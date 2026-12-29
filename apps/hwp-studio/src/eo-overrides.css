@@ -16,6 +16,7 @@
   --control-height-sm: 24px;
   --control-height-md: 28px;
   --control-height-lg: 32px;
+  --control-font-size: 12px;
   --control-padding-x: 9px;
   /* PD-952: main tokens.css와 같은 상자 컨트롤 글자 시작 인셋(테두리 바깥 왼쪽부터). */
   --control-inset-sm: 10px;
@@ -252,8 +253,14 @@ body,
   border-color: var(--accent-strong);
 }
 
-:root[data-theme-effective="dark"] .dialog-btn-primary {
+:root[data-theme-effective="dark"] .dialog-btn-primary:not(:disabled) {
   color: var(--ui-bg);
+}
+
+:root[data-theme-effective="dark"] .dialog-btn-primary:disabled {
+  background: var(--ui-surface-muted);
+  border-color: var(--color-border-lighter);
+  color: var(--ui-text-muted);
 }
 
 .dialog-btn-primary:hover:not(:disabled) {
@@ -532,6 +539,22 @@ input[type="number"].dialog-input {
   font-variant-numeric: tabular-nums;
 }
 
+/* PD-952 / PD-1093 / PD-1117: text and password dialog inputs share the sm box token
+   (24px height, single left-start inset from the outer border, left alignment; no per-screen padding). */
+.dialog-wrap input[type="text"].dialog-input,
+.dialog-wrap input[type="password"].dialog-input,
+.dialog-wrap input:not([type]).dialog-input {
+  height: var(--control-height-sm);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--control-font-size);
+  text-align: left;
+  box-sizing: border-box;
+}
+
 .dialog-wrap input[type="number"]::-webkit-inner-spin-button,
 .dialog-wrap input[type="number"]::-webkit-outer-spin-button,
 input[type="number"].dialog-input::-webkit-inner-spin-button,
@@ -621,14 +644,39 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
 #tb-level-down > .tb-icon-text { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICA8cGF0aCBkPSJNNCA2aDE2TTExIDEwaDlNMTEgMTRoOU00IDE4aDE2IiBzdHJva2U9IiMyQjMwM0EiLz48cGF0aCBkPSJNNy41IDkuNUw0IDEybDMuNSAyLjV2LTVaIiBmaWxsPSIjRDhGMUY2IiBzdHJva2U9IiMwRTc0OTAiLz4KPC9zdmc+Cg=="); }
 .tb-btn[data-cmd="edit:document-history"] > .tb-icon-text { background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNCIgaGVpZ2h0PSIyNCIgdmlld0JveD0iMCAwIDI0IDI0IiBmaWxsPSJub25lIiBzdHJva2Utd2lkdGg9IjEuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICA8cGF0aCBkPSJNNC41IDEyYTcuNSA3LjUgMCAxIDAgMi4yLTUuM0w0LjUgOC44IiBzdHJva2U9IiMyQjMwM0EiLz48cGF0aCBkPSJNNC41IDQuOHY0aDQiIHN0cm9rZT0iIzBFNzQ5MCIvPjxwYXRoIGQ9Ik0xMiA4djQuMmwyLjggMS44IiBzdHJva2U9IiMwRTc0OTAiLz4KPC9zdmc+Cg=="); }
 
-/* 문서 정보 (PD-564): two-column grid with a fixed gap between labels and values; long names
-   and font lists wrap instead of clipping. */
+/* 문서 정보 (PD-564, PD-1117): 5-tab layout matching reference captures (일반 | 문서 요약 | 문서 통계 | 글꼴 정보 | 그림 정보)
+   with shared label-to-control gap, sm text inset, left alignment, and full light/dark token support. */
+.doc-info-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.doc-info-tabs {
+  margin: -4px -4px 0;
+  padding: 0 4px;
+  background: transparent;
+}
+.doc-info-tab-panel {
+  min-height: 276px;
+}
+.doc-info-section {
+  margin-bottom: 0;
+}
 .doc-info-section .dialog-row {
   display: grid;
   grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
-  column-gap: var(--space-8);
+  column-gap: var(--label-control-gap);
   align-items: baseline;
   margin: 0;
+}
+.doc-info-meta .dialog-row {
+  align-items: center;
+}
+.doc-info-meta .dialog-row.doc-info-textarea-row {
+  align-items: start;
+}
+.doc-info-meta .dialog-row.doc-info-textarea-row .dialog-label {
+  padding-top: 5px;
 }
 .doc-info-section .dialog-row + .dialog-row {
   margin-top: var(--space-4);
@@ -637,8 +685,7 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   min-width: 0;
   text-align: right;
   color: var(--ui-text-secondary);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .doc-info-value {
   min-width: 0;
@@ -717,4 +764,483 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
 .doc-tab-close:hover {
   color: var(--color-text);
   background: var(--ui-hover);
+}
+
+/* 문서 정보 (PD-1117): editable fields inherit the shared text .dialog-input box tokens and fill the column. */
+.doc-info-input {
+  width: var(--control-width-full);
+  min-width: 0;
+}
+.doc-info-field-with-btn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.doc-info-inline-btn {
+  height: var(--control-height-sm);
+  min-width: 68px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.doc-info-textarea {
+  width: var(--control-width-full);
+  min-width: 0;
+  height: auto;
+  min-height: 54px;
+  padding: 5px var(--control-padding-x) 5px calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: var(--font-family-ui);
+  font-size: var(--control-font-size);
+  line-height: 1.4;
+  text-align: left;
+  resize: none;
+  box-sizing: border-box;
+}
+.doc-info-stats-wrap,
+.doc-info-fonts-wrap,
+.doc-info-images-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.doc-info-stats-dates .dialog-row {
+  grid-template-columns: minmax(108px, max-content) minmax(0, 1fr);
+  align-items: center;
+}
+.doc-info-table-wrap {
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.doc-info-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--control-font-size);
+}
+.doc-info-table th,
+.doc-info-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--color-border-lighter);
+  text-align: left;
+  color: var(--color-text);
+}
+.doc-info-table th {
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-secondary);
+  font-weight: 600;
+  border-bottom: 1px solid var(--color-border-input);
+}
+.doc-info-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.doc-info-table th.doc-info-stat-num,
+.doc-info-table td.doc-info-stat-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.doc-info-table td.doc-info-empty-cell {
+  text-align: center;
+  color: var(--ui-text-muted);
+  padding: 16px 8px;
+}
+.doc-info-font-lang-row {
+  display: flex;
+  align-items: center;
+  gap: var(--label-control-gap);
+  margin: 0;
+}
+.doc-info-font-lang-row .dialog-label {
+  min-width: 0;
+  color: var(--ui-text-secondary);
+}
+.doc-info-font-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.doc-info-font-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.doc-info-font-col-title {
+  font-size: var(--control-font-size);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.doc-info-font-listbox {
+  height: 184px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  padding: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  box-sizing: border-box;
+}
+.doc-info-font-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--control-font-size);
+  text-align: left;
+  cursor: pointer;
+}
+.doc-info-font-item:hover {
+  background: var(--ui-hover);
+}
+.doc-info-font-item.selected {
+  background: var(--ui-accent-bg);
+  border-color: var(--accent-primary);
+  color: var(--color-text);
+}
+.doc-info-tt-icon {
+  flex: none;
+}
+.doc-info-font-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-info-font-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.doc-info-font-replace-btn {
+  min-width: 28px;
+  width: 28px;
+  height: var(--control-height-sm);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Shared section heading with horizontal rule matching reference HWP dialogs (PD-1117). */
+.hwp-section-rule-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+  margin-bottom: 8px;
+}
+.hwp-section-rule-title::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--color-border-lighter);
+}
+
+/* 전각/반각 바꾸기 (PD-1117): 2 side-by-side preview tiles + 2-column target checkbox grid. */
+.hwp-width-tile-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.hwp-width-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 2px;
+}
+.hwp-width-tile-input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.hwp-width-tile-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 62px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-sizing: border-box;
+}
+.hwp-width-tile-box::before {
+  white-space: pre;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.hwp-width-tile-box--half::before {
+  content: "ABC\A 123";
+}
+.hwp-width-tile-box--full::before {
+  content: "ＡＢＣ\A １２３";
+  letter-spacing: 2px;
+}
+.hwp-width-tile.selected .hwp-width-tile-box {
+  border: 2px solid var(--accent-strong);
+  background: var(--ui-accent-bg);
+}
+.hwp-width-tile:has(.hwp-width-tile-input:focus-visible) .hwp-width-tile-box {
+  outline: 2px solid var(--color-focus-border);
+  outline-offset: 1px;
+}
+.hwp-width-tile-caption {
+  font-size: var(--control-font-size);
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.hwp-width-targets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  gap: 6px 12px;
+}
+
+/* 한자로 바꾸기 (PD-1117): official 2-col category/candidate layout, toolbar, 입력 형식, dictionary preview. */
+.hwp-hanja-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hwp-hanja-top {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 10px;
+}
+.hwp-hanja-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.hwp-hanja-col-title {
+  font-size: var(--control-font-size);
+  font-weight: 600;
+  color: var(--color-text);
+}
+.hwp-hanja-cat-box {
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  padding: 6px 8px;
+  height: 134px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+}
+.hwp-hanja-cand-box {
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  padding: 4px;
+  height: 134px;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 4px;
+  box-sizing: border-box;
+}
+.hwp-hanja-cand-item {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.hwp-hanja-cand-item:hover {
+  background: var(--ui-hover);
+}
+.hwp-hanja-cand-item.selected {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--ui-text-on-accent);
+  font-weight: 600;
+}
+:root[data-theme-effective="dark"] .hwp-hanja-cand-item.selected {
+  color: var(--ui-bg);
+}
+.hwp-hanja-extra-box {
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.hwp-hanja-extra-header {
+  display: flex;
+  border-bottom: 1px solid var(--color-border-lighter);
+  background: var(--ui-surface-muted);
+}
+.hwp-hanja-extra-tab {
+  padding: 4px 10px;
+  font-size: var(--control-font-size);
+  color: var(--ui-text-secondary);
+  border-right: 1px solid var(--color-border-lighter);
+}
+.hwp-hanja-extra-tab.active {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: 600;
+}
+.hwp-hanja-extra-body {
+  padding: 8px 10px;
+  font-size: var(--control-font-size);
+  color: var(--ui-text-muted);
+}
+.hwp-hanja-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.hwp-hanja-tool-btn {
+  min-width: 26px;
+  width: 26px;
+  height: var(--control-height-sm);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hwp-hanja-format-section {
+  display: flex;
+  flex-direction: column;
+}
+.hwp-hanja-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.hwp-hanja-dict-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+}
+.hwp-hanja-dict-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.hwp-hanja-dict-glyph {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border-lighter);
+  border-radius: var(--control-radius);
+  background: var(--ui-surface-muted);
+  color: var(--color-text);
+  font-size: 22px;
+  font-weight: 600;
+  flex: none;
+}
+.hwp-hanja-dict-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hwp-hanja-dict-meta {
+  font-size: var(--control-font-size);
+  color: var(--ui-text-secondary);
+}
+.hwp-hanja-dict-preview {
+  font-size: var(--control-font-size);
+  color: var(--color-text);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hwp-hanja-copy-btn {
+  height: var(--control-height-sm);
+  padding: 0 10px;
+  white-space: nowrap;
+  flex: none;
+}
+
+/* 배포용 문서로 저장 (PD-1117): 1:1 password + 선택 저장 (인쇄 제한, 복사 제한) + notice. */
+.hwp-dist-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hwp-dist-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hwp-dist-row {
+  display: grid;
+  grid-template-columns: minmax(72px, max-content) minmax(0, 1fr);
+  column-gap: var(--label-control-gap);
+  align-items: center;
+  margin: 0;
+}
+.hwp-dist-row .dialog-label {
+  min-width: 0;
+  text-align: right;
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+}
+.hwp-dist-input {
+  width: var(--control-width-full);
+  min-width: 0;
+}
+.hwp-dist-checks {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 2px 4px;
+}
+.hwp-dist-divider {
+  height: 1px;
+  background: var(--color-border-lighter);
+}
+.hwp-dist-notice {
+  margin: 0;
+  font-size: var(--control-font-size);
+  color: var(--ui-text-secondary);
+}
+.hwp-dist-error {
+  margin: 0;
+  font-size: var(--control-font-size);
+  color: var(--ui-danger);
 }

@@ -563,14 +563,25 @@ fn a_deleted_or_moved_original_asks_before_it_is_recreated() {
 fn outcomes_serialize_for_the_webview() {
     let saved =
         serde_json::to_string(&SaveOutcome::saved(Path::new("/home/me/docs/a.pdf"), 3)).unwrap();
-    assert_eq!(saved, r#"{"status":"saved","name":"a.pdf","bytes":3}"#);
+    assert_eq!(
+        saved,
+        r#"{"status":"saved","name":"a.pdf","bytes":3,"path":"/home/me/docs/a.pdf"}"#
+    );
     let cancelled = serde_json::to_string(&SaveOutcome::cancelled()).unwrap();
-    assert_eq!(cancelled, r#"{"status":"cancelled","name":null,"bytes":0}"#);
+    assert_eq!(
+        cancelled,
+        r#"{"status":"cancelled","name":null,"bytes":0,"path":null}"#
+    );
     for path in ["/home/me/docs/보고서.hwpx", "relative/dir/b.docx", "c.txt"] {
         let json = serde_json::to_string(&SaveOutcome::saved(Path::new(path), 1)).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            value["path"], path,
+            "the saved document's own path travels (PD-1117): {json}"
+        );
         assert!(
-            !json.contains('/') && !json.contains('\\'),
-            "no directory leaks: {json}"
+            !json.contains("password") && !json.contains("err"),
+            "no secret or error text travels: {json}"
         );
     }
     let conflict = serde_json::to_string(&SaveOutcome::conflict_saved(
@@ -580,7 +591,7 @@ fn outcomes_serialize_for_the_webview() {
     .unwrap();
     assert_eq!(
         conflict,
-        r#"{"status":"conflict_saved","name":"보고서 (충돌 복구 20261224-120000).docx","bytes":7}"#
+        r#"{"status":"conflict_saved","name":"보고서 (충돌 복구 20261224-120000).docx","bytes":7,"path":"/home/me/docs/보고서 (충돌 복구 20261224-120000).docx"}"#
     );
     let nested_conflict = serde_json::to_string(&SaveOutcome::conflict_saved(
         Path::new("C:/Users/me/계약서 (충돌 복구 20261224-120000).hwp"),
@@ -589,7 +600,7 @@ fn outcomes_serialize_for_the_webview() {
     .unwrap();
     assert_eq!(
         nested_conflict,
-        r#"{"status":"conflict_saved","name":"계약서 (충돌 복구 20261224-120000).hwp","bytes":9}"#
+        r#"{"status":"conflict_saved","name":"계약서 (충돌 복구 20261224-120000).hwp","bytes":9,"path":"C:/Users/me/계약서 (충돌 복구 20261224-120000).hwp"}"#
     );
 }
 

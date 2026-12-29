@@ -41,8 +41,11 @@ export const EMBED_CAPABILITIES = [
   'selection-start-v1',
   // ConsorsOffice extension: getCaretRect RPC (the shell's Copilot pointer reads where the caret is, read only).
   'caret-rect-v1',
-  // ConsorsOffice extension: refreshFileNameFields RPC (updates `%pat $F` file-name codes on save / Save As, PD-477).
+  // ConsorsOffice extension: refreshFileNameFields RPC (updates `%pat $F` file-name codes on save / Save As, PD-477;
+  // PD-1117 adds the optional folder path of the saved document for `경로 포함` codes).
   'refresh-filename-fields-v1',
+  // ConsorsOffice extension (hwp-distribution-v1): exportHwpDistribution RPC (배포용 문서로 저장, PD-1117).
+  'hwp-distribution-v1',
 ] as const;
 
 export interface EmbedConnectAttempt {

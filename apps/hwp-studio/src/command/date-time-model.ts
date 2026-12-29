@@ -230,7 +230,28 @@ function commitFieldRewrites(
   }
 }
 
-export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(), fileName = ''): number {
+const PATH_SEPARATOR = /[/\\]/;
+
+function looksLikePath(value: string): boolean {
+  return PATH_SEPARATOR.test(value);
+}
+
+/** `fileName` with the folder the open document lives in (PD-1117), or `fileName` alone without a folder. */
+export function fileNameCodeText(fileName: string, filePath = '', includePath = false, previous = ''): string {
+  if (!includePath && !looksLikePath(previous)) return fileName;
+  const cleanPath = filePath.trim();
+  if (cleanPath !== '' && !hasControlCharacter(cleanPath) && [...cleanPath].length <= FILE_NAME_TEXT_MAX_CHARS) {
+    return cleanPath;
+  }
+  if (looksLikePath(previous)) {
+    const cut = Math.max(previous.lastIndexOf('/'), previous.lastIndexOf('\\'));
+    const folder = cut >= 0 ? previous.slice(0, cut + 1) : '';
+    if (folder !== '') return folder + fileName;
+  }
+  return fileName;
+}
+
+export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(), fileName = '', filePath = ''): number {
   const fields = parseFieldList(engine);
   if (fields === null) return 0;
   const rewrites: [number, string][] = [];
@@ -239,7 +260,7 @@ export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(
     if (rewrites.length >= DATE_REFRESH_MAX || field.cellField === true) return;
     let text: string;
     if (field.fieldType === 'date' && isBaseDateFormat(field.command)) text = formatDateTime(field.command, now);
-    else if (field.fieldType === 'path' && field.command === FILE_NAME_COMMAND && nameFits) text = fileName;
+    else if (field.fieldType === 'path' && field.command === FILE_NAME_COMMAND && nameFits) text = fileNameCodeText(fileName, filePath, false, field.value);
     else return;
     // The codes after the bound keep the text they were saved with: a document made of thousands of them must not slow the open.
     if (text !== field.value) rewrites.push([index, text]);
@@ -252,7 +273,7 @@ export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(
  * Date codes (`%dte`) and foreign path commands are untouched. Enforces the same `DATE_REFRESH_MAX` and
  * `FILE_NAME_TEXT_MAX_CHARS` Fail-Closed bounds as `refreshCodeFields`.
  */
-export function refreshFileNameFields(engine: CodeFieldEngine, fileName: string): number {
+export function refreshFileNameFields(engine: CodeFieldEngine, fileName: string, filePath = ''): number {
   if (!isUsableFileName(fileName)) return 0;
   const fields = parseFieldList(engine);
   if (fields === null) return 0;
@@ -260,7 +281,8 @@ export function refreshFileNameFields(engine: CodeFieldEngine, fileName: string)
   fields.forEach((field, index) => {
     if (rewrites.length >= DATE_REFRESH_MAX || field.cellField === true) return;
     if (field.fieldType !== 'path' || field.command !== FILE_NAME_COMMAND) return;
-    if (fileName !== field.value) rewrites.push([index, fileName]);
+    const text = fileNameCodeText(fileName, filePath, false, field.value);
+    if (text !== field.value) rewrites.push([index, text]);
   });
   return commitFieldRewrites(engine, rewrites, '[file-name] 파일 이름 코드 갱신 실패:');
 }

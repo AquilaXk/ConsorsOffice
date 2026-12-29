@@ -482,6 +482,14 @@ export const hwpMenuSteps = [
     await dialog.waitFor();
     assert.deepEqual(await dialog.locator('input[name="file-name-format"]').evaluateAll((radios) => radios.map((radio) => [radio.parentElement.textContent.trim(), radio.checked, radio.disabled])), [["파일 이름만", true, false], ["경로 포함", false, true]], "경로 포함 is shown and closed: the editor does not know the folder");
     assert.equal((await dialog.locator("label.dialog-checkbox").textContent()).trim(), "양식 모드에서 편집 가능");
+    assert.deepEqual(
+      await dialog.locator(".dialog-footer .dialog-btn").evaluateAll((btns) => btns.map((b) => ({ text: b.textContent.trim(), primary: b.classList.contains("dialog-btn-primary"), left: b.getBoundingClientRect().left, right: b.getBoundingClientRect().right }))).then((list) => {
+        assert.ok(list.length === 2 && list[0].right < list[1].left, `cancel must sit left of primary: ${JSON.stringify(list)}`);
+        return list.map((b) => [b.text, b.primary]);
+      }),
+      [["취소", false], ["넣기", true]],
+      "footer follows cancel -> primary order",
+    );
     assert.equal((await dialog.locator(".dialog-btn-primary").textContent()).trim(), "넣기", "the official button");
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
@@ -626,7 +634,7 @@ export const hwpMenuSteps = [
     await openSampleWithPanel(page);
     const studio = page.frameLocator("#hwp-frame");
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
-    await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["hello World. ok 12 ひらがな"] }] });
+    await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["hello World. ok 12 ひらがな", "漢字 學校", "한"] }] });
     const texts = async () => (await editorCall(page, "readParagraphRange", { startIndex: 0, count: 20 })).paragraphs.map((p) => p.text);
     const index = (await texts()).findIndex((text) => text.startsWith("hello"));
     assert.ok(index >= 0, `the appended paragraph is there: ${JSON.stringify(await texts())}`);
@@ -635,15 +643,25 @@ export const hwpMenuSteps = [
     const select = () => editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: index, charOffset: 0, length: [...original].length } });
     const edit = studio.locator('#menu-bar .menu-item[data-menu="edit"]');
     assert.deepEqual(await edit.locator(":scope > .menu-dropdown > .md-sub > .md-label").filter({ hasText: "글자 바꾸기" }).allTextContents(), ["글자 바꾸기"]);
-    assert.deepEqual(await edit.locator('.md-item[data-cmd^="edit:change-"] .md-label').allTextContents(), ["대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기"]);
+    assert.deepEqual(await edit.locator('.md-item[data-cmd^="edit:change-"] .md-label').allTextContents(), ["대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기", "한자로 바꾸기", "한글로 바꾸기", "간체/번체 바꾸기"]);
     const dialogOf = (title) => studio.locator(".dialog-wrap").filter({ has: studio.locator(".dialog-title", { hasText: title }) });
     const labels = (dialog, name) => dialog.locator(`input[name="${name}"]`).evaluateAll((radios) => radios.map((radio) => radio.parentElement.textContent.trim()));
+    const assertFooterOrder = async (target, primaryLabel) => {
+      const buttons = await target.locator(".dialog-footer .dialog-btn").evaluateAll((btns) => btns.map((b) => ({
+        text: b.textContent.trim(),
+        primary: b.classList.contains("dialog-btn-primary"),
+        left: b.getBoundingClientRect().left,
+        right: b.getBoundingClientRect().right,
+      })));
+      assert.deepEqual(buttons.map((b) => [b.text, b.primary]), [["취소", false], [primaryLabel, true]], `footer order for ${primaryLabel}`);
+      assert.ok(buttons[0].right < buttons[1].left, `cancel sits left of ${primaryLabel}`);
+    };
     const run = async (id, title) => {
       await select();
       void editorCall(page, "automation.execute", { id, allowDialog: true }).catch(() => {});
       const dialog = dialogOf(title);
       await dialog.waitFor();
-      assert.equal((await dialog.locator(".dialog-btn-primary").textContent()).trim(), "바꾸기", "the official button");
+      await assertFooterOrder(dialog, "바꾸기");
       return dialog;
     };
     // 대문자/소문자 바꾸기
@@ -654,14 +672,16 @@ export const hwpMenuSteps = [
     assert.equal((await texts())[index], "HELLO WORLD. OK 12 ひらがな", "모두 대문자로: only the English letters");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[index], original, "one undo gives the block back");
-    // 전각/반각 바꾸기
+    // 전각/반각 바꾸기 (1:1 reference capture: icon tiles + 2-col checkbox grid with 숫자·영문자·기호 checked by default)
     dialog = await run("edit:change-width", "전각/반각 바꾸기");
     assert.deepEqual(await labels(dialog, "change-width-direction"), ["모두 반각으로", "모두 전각으로"]);
-    assert.deepEqual(await dialog.locator("label.dialog-checkbox").allTextContents(), ["숫자", "영문자", "기호", "(일어) 가타카나", "한글 자모"]);
-    await dialog.locator('input[name="change-width-direction"][value="full"]').check();
+    assert.deepEqual(await dialog.locator("label.dialog-checkbox").allTextContents(), ["숫자", "영문자", "기호", "가타카나", "한글 자모"]);
+    // Uncheck 기호 so spaces and periods stay half-width while digits and English letters become full-width.
+    await dialog.locator('input[type="checkbox"][value="symbols"]').uncheck();
+    await dialog.locator('input[name="change-width-direction"][value="full"]').check({ force: true });
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
-    assert.equal((await texts())[index], "ｈｅｌｌｏ Ｗｏｒｌｄ. ｏｋ １２ ひらがな", "모두 전각으로: the digits and the English letters (the blanks and the full stop are symbols, not checked)");
+    assert.equal((await texts())[index], "ｈｅｌｌｏ Ｗｏｒｌｄ. ｏｋ １２ ひらがな", "모두 전각으로: digits and English letters converted when 기호 is unchecked");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[index], original);
     // 일어 바꾸기
@@ -672,6 +692,56 @@ export const hwpMenuSteps = [
     assert.equal((await texts())[index], "hello World. ok 12 ヒラガナ");
     await editorCall(page, "automation.execute", { id: "edit:undo" });
     assert.equal((await texts())[index], original);
+    // 한글로 바꾸기: Unihan readings of Hanja, one undo takes it back
+    const afterMenu = await texts();
+    const hanjaIndex = afterMenu.indexOf("漢字 學校");
+    const singleIndex = afterMenu.indexOf("한");
+    assert.ok(hanjaIndex >= 0 && singleIndex >= 0, `the Hanja and Hangul paragraphs are there: ${JSON.stringify(afterMenu)}`);
+    const selectText = async (at) => {
+      const text = (await texts())[at];
+      await editorCall(page, "focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: at, charOffset: 0, length: [...text].length } });
+    };
+    const runOn = async (id, title, at) => {
+      await selectText(at);
+      void editorCall(page, "automation.execute", { id, allowDialog: true }).catch(() => {});
+      const target = dialogOf(title);
+      await target.waitFor();
+      await assertFooterOrder(target, "바꾸기");
+      return target;
+    };
+    dialog = await runOn("edit:change-hangul", "한글로 바꾸기", hanjaIndex);
+    assert.deepEqual(await labels(dialog, "change-hangul-method"), ["한자를 한글로", "구결을 한글로"]);
+    assert.deepEqual(await labels(dialog, "change-hangul-display"), ["한글", "漢字(한글)"]);
+    await dialog.locator(".dialog-btn-primary").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal((await texts())[hanjaIndex], "한자 학교", "한글로 바꾸기: the Hanja become Hangul");
+    await editorCall(page, "automation.execute", { id: "edit:undo" });
+    assert.equal((await texts())[hanjaIndex], "漢字 學校");
+    // 간체/번체 바꾸기: official order 간체를 번체로 / 번체를 간체로
+    dialog = await runOn("edit:change-simplified-traditional", "간체/번체 바꾸기", hanjaIndex);
+    assert.deepEqual(await labels(dialog, "change-script-direction"), ["간체를 번체로", "번체를 간체로"]);
+    await dialog.locator('input[name="change-script-direction"][value="to-simplified"]').check();
+    await dialog.locator(".dialog-btn-primary").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal((await texts())[hanjaIndex], "汉字 学校", "번체를 간체로");
+    await editorCall(page, "automation.execute", { id: "edit:undo" });
+    assert.equal((await texts())[hanjaIndex], "漢字 學校");
+    // 한자로 바꾸기: official 1:1 candidate picker dialog with 닫기 -> 바꾸기 footer
+    await selectText(singleIndex);
+    void editorCall(page, "automation.execute", { id: "edit:change-hanja", allowDialog: true }).catch(() => {});
+    dialog = dialogOf("한자로 바꾸기");
+    await dialog.waitFor();
+    assert.deepEqual(
+      await dialog.locator(".dialog-footer .dialog-btn").evaluateAll((btns) => btns.map((b) => [b.textContent.trim(), b.classList.contains("dialog-btn-primary")])),
+      [["닫기", false], ["바꾸기", true]],
+      "한자로 바꾸기 footer is 닫기 -> 바꾸기",
+    );
+    assert.ok((await dialog.locator(".hwp-hanja-cand-item").count()) > 5, "한자로 바꾸기 lists multiple Hanja candidates");
+    await dialog.locator(".dialog-btn-primary").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.equal((await texts())[singleIndex], "汗", "한자로 바꾸기: 한 becomes the selected Hanja");
+    await editorCall(page, "automation.execute", { id: "edit:undo" });
+    assert.equal((await texts())[singleIndex], "한");
     // without a block the command says so and opens nothing
     await select();
     await page.keyboard.press("Home");
@@ -969,6 +1039,49 @@ export const hwpMenuSteps = [
       await assertFooterCancelFirst(scopeLabel);
       await closeDialog();
     }
+
+    // 6. file:document-info (PD-1117 follow-up): single sm box inset, left-aligned text, 8px label gap,
+    // label vertical center == box vertical center, and cancel -> confirm footer order.
+    void editorCall(page, "automation.execute", { id: "file:document-info", allowDialog: true }).catch(() => {});
+    await waitDialog();
+    await assertClean("hwp:file:document-info");
+    const docInfoMetrics = await hwpFrame.evaluate(() => {
+      const dlg = [...document.querySelectorAll(".modal-overlay .dialog-wrap")].at(-1);
+      const inputs = [...dlg.querySelectorAll(".doc-info-meta input.doc-info-input")];
+      const fields = inputs.map((inp) => {
+        const row = inp.closest(".dialog-row");
+        const label = row?.querySelector(".dialog-label");
+        const ir = inp.getBoundingClientRect();
+        const lr = label?.getBoundingClientRect();
+        const cs = getComputedStyle(inp);
+        return {
+          id: inp.id,
+          textAlign: cs.textAlign,
+          height: Math.round(ir.height * 100) / 100,
+          inset: Math.round(((Number.parseFloat(cs.borderLeftWidth) || 0) + (Number.parseFloat(cs.paddingLeft) || 0)) * 100) / 100,
+          centerDiff: lr ? Math.round(Math.abs((lr.top + lr.bottom) / 2 - (ir.top + ir.bottom) / 2) * 100) / 100 : null,
+          gap: lr ? Math.round((ir.left - lr.right) * 100) / 100 : null,
+        };
+      });
+      const footer = [...dlg.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => ({
+        text: b.textContent.trim(),
+        primary: b.classList.contains("dialog-btn-primary"),
+        left: b.getBoundingClientRect().left,
+        right: b.getBoundingClientRect().right,
+      }));
+      return { fields, footer };
+    });
+    assert.equal(docInfoMetrics.fields.length, 4, "document-info shows all 4 editable fields");
+    for (const f of docInfoMetrics.fields) {
+      assert.equal(f.textAlign, "left", `${f.id} must be left-aligned`);
+      assert.equal(f.height, 24, `${f.id} uses --control-height-sm (24px)`);
+      assert.equal(f.inset, insetTokens.sm, `${f.id} uses --control-inset-sm (${insetTokens.sm}px)`);
+      assert.ok(f.centerDiff !== null && f.centerDiff <= 1, `${f.id} label center matches box center (diff ${f.centerDiff}px)`);
+      assert.ok(f.gap !== null && Math.abs(f.gap - labelTokens.beside) <= 1, `${f.id} label gap is ${labelTokens.beside}px (got ${f.gap}px)`);
+    }
+    assert.deepEqual(docInfoMetrics.footer.map((b) => [b.text, b.primary]), [["취소", false], ["확인", true]], "document-info footer is cancel -> confirm");
+    assert.ok(docInfoMetrics.footer[0].right < docInfoMetrics.footer[1].left, "document-info cancel button sits left of confirm");
+    await closeDialog();
   }],
 
   ["보안 ▸ 문서 암호 변경 및 해제: the dialog passes the dialog layout guards and places 취소 before 변경 (PD-1115)", async (page) => {

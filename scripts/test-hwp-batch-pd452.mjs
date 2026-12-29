@@ -202,7 +202,7 @@ test("대문자/소문자 바꾸기: the six official ways, English letters only
 
 test("전각/반각 바꾸기: the five targets both ways, one character for one character", async () => {
   const { convertWidth, WIDTH_TARGETS } = await loadTs(`${COMMAND}/char-convert-model.ts`);
-  assert.deepEqual(WIDTH_TARGETS.map(([, label]) => label), ["숫자", "영문자", "기호", "(일어) 가타카나", "한글 자모"]);
+  assert.deepEqual(WIDTH_TARGETS.map(([, label]) => label), ["숫자", "영문자", "기호", "가타카나", "한글 자모"]);
   const only = (key) => ({ digits: false, letters: false, symbols: false, katakana: false, jamo: false, [key]: true });
   const all = { digits: true, letters: true, symbols: true, katakana: true, jamo: true };
   assert.equal(convertWidth("A1 b2!가", "full", only("digits")), "A１ b２!가");
@@ -278,13 +278,53 @@ test("글자 바꾸기 changes characters in place via hwp2x convertParagraphCha
   doc.free();
 });
 
+test("한자로 바꾸기·한글로 바꾸기·간체/번체 바꾸기 convert through the Unihan tables (PD-1117)", async () => {
+  const {
+    convertHanja,
+    convertScript,
+    convertHanjaToHangul,
+    formatHanjaOutput,
+    hanjaCandidatesForSyllable,
+    HANJA_DIRECTIONS,
+    SCRIPT_DIRECTIONS,
+    HANJA_INPUT_FORMATS,
+    HANGUL_CONVERT_METHODS,
+    HANGUL_DISPLAY_FORMATS,
+  } = await loadTs(`${COMMAND}/char-convert-model.ts`);
+  assert.deepEqual(HANJA_DIRECTIONS.map(([id]) => id), ["to-hanja", "to-hangul"]);
+  assert.deepEqual(SCRIPT_DIRECTIONS, [["to-traditional", "간체를 번체로"], ["to-simplified", "번체를 간체로"]]);
+  assert.equal(HANJA_INPUT_FORMATS.length, 5);
+  assert.deepEqual(HANGUL_CONVERT_METHODS, [["hanja", "한자를 한글로"], ["gugyeol", "구결을 한글로"]]);
+  assert.deepEqual(HANGUL_DISPLAY_FORMATS, [["hangul", "한글"], ["hanja-paren-hangul", "漢字(한글)"]]);
+  assert.equal(convertHanja("大韓民國 學校 學生", "to-hangul"), "대한민국 학교 학생");
+  assert.equal(convertHanjaToHangul("大韓民國 學校", "hanja", "hangul"), "대한민국 학교");
+  assert.equal(convertHanjaToHangul("大韓民國 學校", "hanja", "hanja-paren-hangul"), "大韓民國(대한민국) 學校(학교)");
+  assert.equal(convertHanja("한", "to-hanja"), "汗");
+  const hanCandidates = hanjaCandidatesForSyllable("한");
+  assert.ok(hanCandidates.length > 5, "한 has multiple Unihan Hanja candidates");
+  assert.equal(hanCandidates[0], "汗", "representative Hanja comes first");
+  assert.ok(hanCandidates.includes("韓"), "韓 is included in inverted Unihan candidates");
+  assert.equal(formatHanjaOutput("한", "韓", "hanja"), "韓");
+  assert.equal(formatHanjaOutput("한", "韓", "hanja-paren-hangul"), "韓(한)");
+  assert.equal(formatHanjaOutput("한", "韓", "hangul-paren-hanja"), "한(韓)");
+  assert.equal(formatHanjaOutput("한", "韓", "hanja-hangul"), "韓한");
+  assert.equal(formatHanjaOutput("한", "韓", "hangul-hanja"), "한韓");
+  assert.equal(convertScript("漢字 學校 學生", "to-simplified"), "汉字 学校 学生");
+  assert.equal(convertScript("汉字 学校 学生", "to-traditional"), "漢字 學校 學生");
+  assert.equal(convertHanja("abc 123 한글", "to-hanja").length, "abc 123 한글".length, "one character maps to one character");
+  assert.equal(convertScript("abc 123", "to-simplified"), "abc 123", "non-Han characters stay");
+});
+
 test("the editor module builds one whole-paragraph request per changed slice, with the converted part put back in its place", async () => {
   // char-convert.ts imports the editor's dialog kit and cannot load outside the bundle (the WebKit steps run it); its source is checked here
   const source = readText(path.join(REPO, `${COMMAND}/char-convert.ts`));
   assert.match(source, /convertParagraphChars\(requests\)/);
   assert.match(source, /chars\.splice\(slice\.start, \[\.\.\.slice\.text\]\.length, \.\.\.text\)/);
   assert.match(source, /textbox: block\.kind === 'cell' && block\.textbox/);
+  assert.match(source, /orderDialogFooterCancelFirst\(this\.dialog\)/, "all character-conversion dialogs order footer cancel -> primary");
   assert.doesNotMatch(source, /\.replaceText\(|replaceTextInCell|runInBatch/, "the block is no longer written with replaceText");
+  const fileNameSource = readText(path.join(REPO, `${COMMAND}/file-name.ts`));
+  assert.match(fileNameSource, /orderDialogFooterCancelFirst\(this\.dialog\)/, "file-name dialog orders footer cancel -> primary");
 });
 
 // ─── 메뉴·단축키 연결 ───────────────────────────────────────────────────────────────────────
@@ -310,15 +350,17 @@ test("the editor menu, the registry, the shortcut and the native bar carry the n
   applyOfficialShortcuts(shortcuts, { get: () => undefined, register: () => assert.fail("no registration") });
   assert.ok(shortcuts.some(([def, id]) => id === "format:outline-toggle" && def.key === "insert" && def.ctrl && !def.alt && !def.shift), "Ctrl+Insert runs 개요 적용/해제");
   const nativeJs = readText(path.join(REPO, "crates/consorsoffice-app/ui/native-menu-hwp.js"));
-  for (const id of ["format:outline-toggle", "insert:file-name", "insert:char-overlap", "edit:change-case", "edit:change-width", "edit:change-japanese"]) {
+  for (const id of ["format:outline-toggle", "insert:file-name", "insert:char-overlap", "edit:change-case", "edit:change-width", "edit:change-japanese", "edit:change-hanja", "edit:change-hangul"]) {
     assert.ok(nativeJs.includes(`"${id}": "${id}"`), `${id} runs the editor command of the same name`);
     assert.match(nativeJs, new RegExp(`EDITOR_ONLY_IDS[\\s\\S]*"${id}"`));
   }
+  assert.ok(nativeJs.includes('"edit:change-script": "edit:change-simplified-traditional"'), "the shorter native id runs 간체/번체 바꾸기");
+  assert.match(nativeJs, /EDITOR_ONLY_IDS[\s\S]*"edit:change-script"/);
   const layout = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs"));
   assert.match(layout, /title: "글자 바꾸기"/);
   assert.match(layout, /"insert:file-name",\n\s*\],/);
   const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
-  for (const label of ["파일 이름 넣기", "글자 겹치기", "개요 적용/해제", "대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기"]) assert.ok(items.includes(`"${label}"`), label);
+  for (const label of ["파일 이름 넣기", "글자 겹치기", "개요 적용/해제", "대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기", "한자로 바꾸기", "한글로 바꾸기", "간체/번체 바꾸기"]) assert.ok(items.includes(`"${label}"`), label);
   for (const file of ["file-name", "overlap", "overlap-model", "outline-toggle", "outline-toggle-model", "char-convert", "char-convert-model"]) {
     assert.ok(fs.existsSync(path.join(REPO, `${COMMAND}/${file}.ts`)), file);
   }

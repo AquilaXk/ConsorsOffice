@@ -60,6 +60,9 @@ pub const HWP_SUBMENUS: [TokenSubmenu; 12] = [
             "edit:change-case",
             "edit:change-width",
             "edit:change-japanese",
+            "edit:change-hanja",
+            "edit:change-hangul",
+            "edit:change-script",
         ],
     },
     TokenSubmenu {
@@ -304,6 +307,7 @@ const SECURITY_HWP: MenuSpec = menu(
     &[
         "file:set-password",
         "file:change-password",
+        "file:save-distribution",
         S,
         "file:convert-editable",
         S,

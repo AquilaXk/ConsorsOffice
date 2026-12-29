@@ -34,13 +34,13 @@ function sourceFiles(dir) {
 
 test("파일 이름 넣기 shows the window's file name in an unsaved document and never guesses a $P path command", async () => {
   const fileName = read(`${COMMAND}/file-name.ts`);
-  assert.match(fileName, /const text = services\.wasm\.fileName;/);
-  assert.match(fileName, /if \(text === '' \|\| \[\.\.\.text\]\.length > FILE_NAME_TEXT_MAX_CHARS \|\| \/\\p\{Cc\}\/u\.test\(text\)\)/);
+  assert.match(fileName, /const name = services\.wasm\.fileName;/);
+  assert.match(fileName, /if \(name === '' \|\| \[\.\.\.name\]\.length > FILE_NAME_TEXT_MAX_CHARS \|\| \/\\p\{Cc\}\/u\.test\(name\)\)/);
   assert.match(fileName, /\['name', '파일 이름만'\], \['path', '경로 포함'\]/);
   assert.match(fileName, /radio\.checked = value === 'name';/);
-  assert.match(fileName, /if \(value === 'path'\) \{\n\s*radio\.disabled = true;/);
+  assert.match(fileName, /if \(value === 'path'\) \{\n\s*this\.path = radio;\n\s*radio\.disabled = !this\.pathUsable\(\);/);
   assert.match(fileName, /이 창은 파일이 있는 폴더를 알지 못해 파일 이름만 넣을 수 있습니다\./);
-  assert.match(fileName, /The help page does not say what a document that was never saved shows;/);
+  assert.match(fileName, /The help page does not say\s*\/\/\s*what a document that was never saved shows;/);
 
   const dateTime = read(`${COMMAND}/date-time-model.ts`);
   assert.match(dateTime, /export const FILE_NAME_COMMAND = '\$F';/);
@@ -110,7 +110,7 @@ test("the HWP parity rows and PD-641 record the absent evidence and the summary 
     assert.ok(fileNameRow.includes(token), `파일 이름 넣기 row names ${token}`);
   }
   const pathRow = row("| 입력 | 날짜/시간/파일 이름 ▸ 파일 이름 넣기 ▸ 경로 포함 |");
-  for (const token of ["PD-641", "apps/hwp-studio/src/command/file-name.ts", "insert/date/date(filename).htm", "`$P`", "검색 근거 없음", "범위 밖"]) {
+  for (const token of ["PD-641", "apps/hwp-studio/src/command/file-name.ts", "insert/date/date(filename).htm", "`$P`", "검색 근거 없음", "일부", "PD-1117"]) {
     assert.ok(pathRow.includes(token), `경로 포함 row names ${token}`);
   }
   const policy = read("docs/policy-decisions.md");

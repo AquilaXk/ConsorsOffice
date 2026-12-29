@@ -75,8 +75,16 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 책갈피", "insert:bookmark"],
   ["HWP 필드 입력", "insert:field"],
   ["HWP 날짜/시간 형식", "insert:date-format"],
+  ["HWP 파일 이름 넣기", "insert:file-name"],
   ["HWP 글자 겹치기", "insert:char-overlap"],
   ["HWP 문서 정보", "file:document-info"],
+  ["HWP 대문자/소문자 바꾸기", "edit:change-case"],
+  ["HWP 전각/반각 바꾸기", "edit:change-width"],
+  ["HWP 일어 바꾸기", "edit:change-japanese"],
+  ["HWP 한자로 바꾸기", "edit:change-hanja"],
+  ["HWP 한글로 바꾸기", "edit:change-hangul"],
+  ["HWP 간체/번체 바꾸기", "edit:change-simplified-traditional"],
+  ["HWP 배포용 문서로 저장", "file:save-distribution-dialog"],
   ["HWP 문서 암호 설정", "file:set-password"],
   ["HWP 환경 설정", "tool:options"],
   ["HWP 정렬", "tool:sort"],
@@ -338,7 +346,20 @@ try {
           await page.keyboard.press("Shift+End");
           await page.waitForTimeout(80);
         };
-        const HWP_FULL_GUARD_CMDS = new Set(["format:char-shape", "page:new-page-num", "tool:sort"]);
+        const HWP_FULL_GUARD_CMDS = new Set([
+          "format:char-shape",
+          "page:new-page-num",
+          "tool:sort",
+          "file:document-info",
+          "insert:file-name",
+          "edit:change-case",
+          "edit:change-width",
+          "edit:change-japanese",
+          "edit:change-hanja",
+          "edit:change-hangul",
+          "edit:change-simplified-traditional",
+          "file:save-distribution-dialog",
+        ]);
         // HWP dialogs
         for (const [screenName, cmdId] of HWP_DIALOG_COMMANDS) {
           if (only && !only.has(`HWP:${cmdId}`) && !only.has("HWP")) continue;
@@ -351,7 +372,7 @@ try {
               }
             });
             await page.waitForTimeout(100);
-            if (cmdId === "format:char-shape" || cmdId === "tool:sort") await selectSortBlock();
+            if (cmdId === "format:char-shape" || cmdId === "tool:sort" || cmdId.startsWith("edit:change-")) await selectSortBlock();
             void page.evaluate((id) => window.__eoCall("automation.execute", { id, allowDialog: true }).catch(() => {}), cmdId);
             await hwpFrame.waitForFunction(() => {
               const wraps = [...document.querySelectorAll(".dialog-wrap, .find-dialog")];

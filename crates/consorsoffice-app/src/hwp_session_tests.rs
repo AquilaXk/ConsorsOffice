@@ -825,3 +825,160 @@ fn register_host_font_requires_owned_session_and_protects_builtins_and_cap() {
         "registerHostFont must fail closed past MAX_HOST_HWP_FONTS"
     );
 }
+
+#[test]
+fn document_summary_edits_roundtrip_and_distribution_export_reopens_pd1117() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-1",
+        json!({ "op": "createBlank", "fileName": "보고서.hwp" }),
+        now,
+    );
+    let sid = created["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    let set = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "setDocumentSummary",
+            "sessionId": sid,
+            "title": " 연간 보고서 ",
+            "author": "홍길동",
+            "subject": "결산",
+            "keywords": "보고서, 결산",
+        }),
+        now,
+    );
+    assert_eq!(set["ok"], true, "{set}");
+    assert!(set["dirtyPages"]
+        .as_array()
+        .is_some_and(|pages| !pages.is_empty()));
+    let got = call(
+        &reg,
+        "win-1",
+        json!({ "op": "getDocumentSummary", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(got["title"], "연간 보고서");
+    assert_eq!(got["author"], "홍길동");
+    assert_eq!(got["subject"], "결산");
+    assert_eq!(got["keywords"], "보고서, 결산");
+    let bad = call(
+        &reg,
+        "win-1",
+        json!({ "op": "setDocumentSummary", "sessionId": sid, "title": "a\u{0007}", "author": "", "subject": "", "keywords": "" }),
+        now,
+    );
+    assert_eq!(bad["ok"], false, "{bad}");
+    let cleared = call(
+        &reg,
+        "win-1",
+        json!({ "op": "setDocumentSummary", "sessionId": sid, "title": "", "author": "", "subject": "", "keywords": "" }),
+        now,
+    );
+    assert_eq!(cleared["ok"], true, "{cleared}");
+    let restored = call(
+        &reg,
+        "win-1",
+        json!({ "op": "getDocumentSummary", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(restored["title"], "");
+
+    let exported = call(
+        &reg,
+        "win-1",
+        json!({ "op": "exportHwpDistribution", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(exported["ok"], true, "{exported}");
+    assert_eq!(exported["distribution"], true);
+    assert_eq!(exported["format"], "hwp");
+    let reopened = call(
+        &reg,
+        "win-1",
+        json!({ "op": "openBytes", "fileName": "배포.hwp", "bytesBase64": exported["bytesBase64"] }),
+        now,
+    );
+    assert_eq!(reopened["ok"], true, "{reopened}");
+    assert!(reopened["snapshot"]["pageCount"].as_u64().unwrap_or(0) > 0);
+
+    // Real statistics, date/description fields, and distribution restriction flags + password guard.
+    let typed = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "한글 漢字 테스트" } }
+        }),
+        now,
+    );
+    assert_eq!(typed["ok"], true, "{typed}");
+    let updated = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "setDocumentSummary",
+            "sessionId": sid,
+            "title": "보고서",
+            "author": "김철수",
+            "subject": "요약",
+            "keywords": "첫줄\n둘째줄",
+            "date": "2026년 12월 29일",
+            "description": "설명 첫줄\n둘째줄",
+        }),
+        now,
+    );
+    assert_eq!(updated["ok"], true, "{updated}");
+    let details = call(
+        &reg,
+        "win-1",
+        json!({ "op": "getDocumentSummary", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(details["date"], "2026년 12월 29일");
+    assert_eq!(details["description"], "설명 첫줄\n둘째줄");
+    assert_eq!(details["stats"]["charsWithSpaces"], 9);
+    assert_eq!(details["stats"]["charsWithoutSpaces"], 7);
+    assert_eq!(details["stats"]["hanjaCount"], 2);
+    assert_eq!(details["stats"]["wordCount"], 3);
+    assert_eq!(details["stats"]["paragraphCount"], 1);
+    assert!(details["images"].is_array());
+
+    let short_pw = call(
+        &reg,
+        "win-1",
+        json!({ "op": "exportHwpDistribution", "sessionId": sid, "writePassword": "1234" }),
+        now,
+    );
+    assert_eq!(
+        short_pw["ok"], false,
+        "write password under 5 chars fails closed"
+    );
+    assert!(
+        !short_pw.to_string().contains("1234"),
+        "password never echoed"
+    );
+
+    let protected_dist = call(
+        &reg,
+        "win-1",
+        json!({
+            "op": "exportHwpDistribution",
+            "sessionId": sid,
+            "writePassword": "secret-pass",
+            "printProtect": true,
+            "copyProtect": true,
+        }),
+        now,
+    );
+    assert_eq!(protected_dist["ok"], true, "{protected_dist}");
+    assert_eq!(protected_dist["printProtect"], true);
+    assert_eq!(protected_dist["copyProtect"], true);
+    assert!(!protected_dist.to_string().contains("secret-pass"));
+}

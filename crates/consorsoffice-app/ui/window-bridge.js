@@ -276,7 +276,8 @@
         // The shared decoder uses the webview's `Uint8Array.fromBase64` when it has one and an
         // unrolled byte loop otherwise (`sheet-utils.js`, loaded before this file).
         const bytes = host.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes(res.base64);
-        return { name: baseName(res.name), bytes, base64: res.base64 };
+        const path = typeof res.path === "string" && res.path ? res.path : undefined;
+        return { name: baseName(res.name), bytes, base64: res.base64, path };
       }
       const opener = env.opener;
       if (!launch.handoff || !opener || typeof opener.__CONSORSOFFICE_TAKE_HANDOFF__ !== "function") return null;
@@ -620,7 +621,7 @@
       let opened = false;
       let tracked = false;
       try {
-        const outcome = await openBytes(pending.name, pending.bytes, { sourceBase64: pending.base64 });
+        const outcome = await openBytes(pending.name, pending.bytes, { sourceBase64: pending.base64, path: pending.path });
         opened = outcome?.ok === true;
         // A text-only open (the editor could not show an HWP-family file) rebuilt the document from its text, and
         // a template (`.dotx`/`.template`) opens as a new untitled copy: Save asks where to write, never overwrites.

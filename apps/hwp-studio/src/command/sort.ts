@@ -4,7 +4,7 @@
 // only table block the official page allows: two or more rows, one column, no 위치). One undo step (a snapshot of the document).
 // The dialog is built from the editor's own dialog kit (`ModalDialog`, `.dialog-section`, `.dialog-row`, `.dialog-select`).
 import { ModalDialog } from '@/ui/dialog';
-import { orderFooterCancelFirst } from '../ui/dialog-footer';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer';
 import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { InputHandler } from '@/engine/input-handler';
@@ -244,7 +244,7 @@ export class SortDialog extends ModalDialog {
     // The official button of this dialog is 실행.
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '실행';
-    orderFooterCancelFirst(this.dialog);
+    orderDialogFooterCancelFirst(this.dialog);
   }
 
   private option(value: string, label: string): HTMLOptionElement {

@@ -3,7 +3,7 @@
 // PII through scanThreats and applies RedactPii / SanitizeDocument through runHwpctlAction. The document security level is
 // persisted in user settings; 높음 sanitizes the current document (hidden text, scripts, OLE, metadata) on 설정.
 import { ModalDialog } from '@/ui/dialog';
-import { orderFooterCancelFirst } from '../ui/dialog-footer';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer';
 import { showToast } from '@/ui/toast';
 import { userSettings, type SecurityLevel } from '@/core/user-settings';
 import type { CommandDef, CommandServices } from '@/command/types';
@@ -60,7 +60,7 @@ export class PrivacyProtectionDialog extends ModalDialog {
 
   override show(): void {
     super.show();
-    orderFooterCancelFirst(this.dialog);
+    orderDialogFooterCancelFirst(this.dialog);
   }
 
   protected createBody(): HTMLElement {
@@ -147,7 +147,7 @@ export class DocumentSecurityDialog extends ModalDialog {
 
   override show(): void {
     super.show();
-    orderFooterCancelFirst(this.dialog);
+    orderDialogFooterCancelFirst(this.dialog);
   }
 
   protected createBody(): HTMLElement {

@@ -404,6 +404,7 @@ fn an_abandoned_open_lets_go_of_the_file_and_its_bytes() {
         PendingOpen {
             name: "a.docx".into(),
             bytes: vec![1],
+            path: "/docs/a.docx".into(),
         },
     );
     state.abandon_open("doc-1-a");
@@ -471,6 +472,7 @@ fn app_state_shares_the_registry_and_queue_by_label() {
         PendingOpen {
             name: "a.docx".into(),
             bytes: vec![1],
+            path: "/docs/a.docx".into(),
         },
     );
     assert_eq!(

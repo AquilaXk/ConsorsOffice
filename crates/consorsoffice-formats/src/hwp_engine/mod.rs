@@ -43,12 +43,13 @@ pub use render::{
 pub use session::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     register_session_host_font, session_parse_limits, verify_hwp_bytes, HwpCachedParagraph,
-    HwpCachedSection, HwpCachedTable, HwpCaretQuery, HwpEditTurnDelta, HwpEditorCache,
-    HwpEditorSession, HwpPageInfo, HwpSaveProtection, HwpSecurityLevel, HwpSessionSnapshot,
-    HwpVerifyReport, ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
-    MAX_HWP_SESSION_BATCH_COMMANDS, MAX_HWP_SESSION_DELTA_TREES, MAX_HWP_SESSION_FONT_BASE64_LEN,
-    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INITIAL_TREES, MAX_HWP_SESSION_INPUT_BYTES,
-    MAX_HWP_SESSION_SNAPSHOTS, MAX_HWP_SESSION_SNAPSHOT_BYTES,
+    HwpCachedSection, HwpCachedTable, HwpCaretQuery, HwpDocumentImageEntry, HwpDocumentStatistics,
+    HwpEditTurnDelta, HwpEditorCache, HwpEditorSession, HwpPageInfo, HwpSaveProtection,
+    HwpSecurityLevel, HwpSessionSnapshot, HwpVerifyReport, ZeroizingSecret,
+    MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_BATCH_COMMANDS,
+    MAX_HWP_SESSION_DELTA_TREES, MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES,
+    MAX_HWP_SESSION_INITIAL_TREES, MAX_HWP_SESSION_INPUT_BYTES, MAX_HWP_SESSION_SNAPSHOTS,
+    MAX_HWP_SESSION_SNAPSHOT_BYTES,
 };
 
 use crate::{ConsorsOfficeError, DocumentFormat, FormatDetector};
@@ -296,6 +297,127 @@ pub fn serialize_document_to_hwp5(doc: &Document) -> Result<Vec<u8>, ConsorsOffi
         ..SerializeOptions::for_format(SerializeFormat::Hwp5)
     };
     hwp2x::serialize_document(doc, &opts).map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
+}
+
+/// HWP 5.0 `/FileHeader` license flag bits (bytes `40..44`) matching `hwp2x::LicenseFlags`.
+pub const HWP5_LICENSE_COPY_PROTECT: u32 = 1 << 1;
+pub const HWP5_LICENSE_PRINT_PROTECT: u32 = 1 << 2;
+
+/// Options for distribution (view-only) HWP 5.0 serialization (PD-1117).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HwpDistributionOptions {
+    pub print_protect: bool,
+    pub copy_protect: bool,
+}
+
+impl HwpDistributionOptions {
+    pub const fn license_flags(self) -> u32 {
+        let mut bits = 0u32;
+        if self.copy_protect {
+            bits |= HWP5_LICENSE_COPY_PROTECT;
+        }
+        if self.print_protect {
+            bits |= HWP5_LICENSE_PRINT_PROTECT;
+        }
+        bits
+    }
+}
+
+/// Serializes an [`hwp2x::Document`] into a distribution (view-only) HWP 5.0 binary.
+/// The body sections are written under `/ViewText` with the distribution flag and the
+/// per-section distribution stream encryption; no password is involved (PD-1117).
+pub fn serialize_document_to_hwp5_distribution(
+    doc: &Document,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    serialize_document_to_hwp5_distribution_with_options(doc, HwpDistributionOptions::default())
+}
+
+/// Serializes an [`hwp2x::Document`] into a distribution HWP 5.0 binary and writes optional
+/// `print_protect` / `copy_protect` bits into `/FileHeader` `license_flags` (bytes `40..44`).
+pub fn serialize_document_to_hwp5_distribution_with_options(
+    doc: &Document,
+    dist_opts: HwpDistributionOptions,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let opts = SerializeOptions {
+        format: SerializeFormat::Hwp5Distribution,
+        hwp5: Hwp5SerializeOptions {
+            compress: true,
+            distribution: true,
+            emit_summary_info: true,
+            emit_preview_text: true,
+            emit_contract_streams: true,
+            use_seals: false,
+            version_override: None,
+        },
+        ..SerializeOptions::for_format(SerializeFormat::Hwp5)
+    };
+    let mut bytes = hwp2x::serialize_document(doc, &opts)
+        .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))?;
+    let license_flags = dist_opts.license_flags();
+    if license_flags != 0 {
+        patch_hwp5_file_header_license_flags(&mut bytes, license_flags)?;
+    }
+    Ok(bytes)
+}
+
+/// Applies `license_flags` to `/FileHeader[40..44]` inside a freshly-serialized HWP 5.0 CFB buffer,
+/// failing closed if the exact 256-byte `/FileHeader` stream is not unambiguously located.
+fn patch_hwp5_file_header_license_flags(
+    bytes: &mut [u8],
+    license_flags: u32,
+) -> Result<(), ConsorsOfficeError> {
+    let streams = crate::Ole2ContainerCodec::unpack(bytes)?;
+    let header_stream = streams
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case("FileHeader"))
+        .ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer(
+                "배포용 HWP 파일에 FileHeader 스트림이 없습니다.".to_string(),
+            )
+        })?;
+    if header_stream.data.len() != 256 {
+        return Err(ConsorsOfficeError::CorruptedContainer(
+            "배포용 HWP FileHeader 크기가 256바이트가 아닙니다.".to_string(),
+        ));
+    }
+    let needle = header_stream.data.as_slice();
+    let mut found: Option<usize> = None;
+    for (idx, window) in bytes.windows(256).enumerate() {
+        if window == needle {
+            if found.is_some() {
+                return Err(ConsorsOfficeError::CorruptedContainer(
+                    "배포용 HWP FileHeader 위치를 유일하게 특정할 수 없습니다.".to_string(),
+                ));
+            }
+            found = Some(idx);
+        }
+    }
+    let offset = found.ok_or_else(|| {
+        ConsorsOfficeError::CorruptedContainer(
+            "배포용 HWP FileHeader 오프셋을 찾지 못했습니다.".to_string(),
+        )
+    })?;
+    let existing = u32::from_le_bytes([
+        bytes[offset + 40],
+        bytes[offset + 41],
+        bytes[offset + 42],
+        bytes[offset + 43],
+    ]);
+    let merged = existing | license_flags;
+    bytes[offset + 40..offset + 44].copy_from_slice(&merged.to_le_bytes());
+    let verified_streams = crate::Ole2ContainerCodec::unpack(bytes)?;
+    let verified = verified_streams
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case("FileHeader"))
+        .and_then(|s| s.data.get(40..44))
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .unwrap_or(0);
+    if (verified & license_flags) != license_flags {
+        return Err(ConsorsOfficeError::CorruptedContainer(
+            "배포용 HWP 제한 플래그 기록 검증에 실패했습니다.".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// Converts HWPX bytes into a compliant HWP 5.0 binary via `hwp2x` and verifies it reopens cleanly.

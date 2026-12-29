@@ -31,6 +31,8 @@ export class WasmBoundaryError extends Error {
 export interface TypedWasmDoc {
   free(): void;
   getDocumentInfo(): string;
+  getDocumentSummary?(): string;
+  setDocumentSummary?(summaryJson: string): string;
   splitSection(section: number, paragraph: number, charOffset: number): string;
   insertColumnDefBreak(section: number, paragraph: number, charOffset: number): string;
   getParagraphLength(section: number, paragraph: number): number;

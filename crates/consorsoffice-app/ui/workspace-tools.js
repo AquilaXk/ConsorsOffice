@@ -237,10 +237,11 @@
         try {
           const res = await desktopBridge.saveFile(base64Data, fileName, options);
           if (res.status === "cancelled") return { ok: false, cancelled: true, name: "", error: "" };
+          const path = typeof res.path === "string" && res.path ? res.path : undefined;
           if (res.status === "conflict_saved") {
-            return { ok: true, cancelled: false, conflictSaved: true, name: String(res.name || fileName), error: "" };
+            return { ok: true, cancelled: false, conflictSaved: true, name: String(res.name || fileName), path, error: "" };
           }
-          return { ok: true, cancelled: false, name: String(res.name || fileName), error: "" };
+          return { ok: true, cancelled: false, name: String(res.name || fileName), path, error: "" };
         } catch (err) {
           return { ok: false, cancelled: false, name: "", error: err?.message || String(err) };
         }

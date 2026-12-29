@@ -27,7 +27,7 @@ async function loadEngine() {
 }
 
 test("the engine's document info is summarized with the fields it returns and bounded copies", async () => {
-  const { parseDocumentInfo, documentInfoRows, DOCUMENT_INFO_MAX_FONTS } = await loadModel();
+  const { parseDocumentInfo, documentInfoRows, documentGeneralRows, documentStatisticsRows, computeSelectionStatistics, formatManuscriptPages, DOCUMENT_INFO_MAX_FONTS } = await loadModel();
   const summary = parseDocumentInfo(JSON.stringify({
     version: "5.1.0.1",
     sectionCount: 2,
@@ -36,18 +36,45 @@ test("the engine's document info is summarized with the fields it returns and bo
     hwp3Variant: false,
     fontsUsed: ["함초롬돋움", "함초롬바탕", "함초롬돋움", "", 7],
     fontSubstitutions: [{ from: "A", to: "B" }],
-    title: "ignored",
-  }), "sample.hwp");
-  assert.deepEqual(summary, {
-    fileName: "sample.hwp",
-    version: "5.1.0.1",
-    sectionCount: 2,
-    pageCount: 3,
-    encrypted: false,
-    hwp3Variant: false,
-    fontsUsed: ["함초롬돋움", "함초롬바탕"],
-    fontSubstitutions: 1,
-  });
+    title: "연간 보고서",
+    author: "홍길동",
+    subject: "결산",
+    keywords: "보고서, 결산",
+  }), "sample.hwp", "/Users/me/docs/sample.hwp");
+  assert.equal(summary.fileName, "sample.hwp");
+  assert.equal(summary.filePath, "/Users/me/docs/sample.hwp");
+  assert.equal(summary.title, "연간 보고서");
+  assert.equal(summary.author, "홍길동");
+  assert.equal(summary.subject, "결산");
+  assert.equal(summary.keywords, "보고서, 결산");
+  assert.equal(summary.version, "5.1.0.1");
+  assert.equal(summary.sectionCount, 2);
+  assert.equal(summary.pageCount, 3);
+  assert.equal(summary.encrypted, false);
+  assert.equal(summary.hwp3Variant, false);
+  assert.deepEqual(summary.fontsUsed, ["함초롬돋움", "함초롬바탕"]);
+  assert.equal(summary.fontSubstitutions, 1);
+  assert.deepEqual(summary.fontSubstitutionEntries, [{ from: "A", to: "B" }]);
+  assert.deepEqual(documentGeneralRows(summary), [
+    ["종류", "HWP 5.0"],
+    ["파일 이름", "sample.hwp"],
+    ["위치", "/Users/me/docs"],
+    ["문서 버전", "5.1.0.1"],
+    ["구역 수", "2개"],
+    ["암호", "없음"],
+  ]);
+  const selStats = computeSelectionStatistics([{ text: "大韓民國 만세" }]);
+  assert.equal(selStats.charsWithSpaces, 7);
+  assert.equal(selStats.charsWithoutSpaces, 6);
+  assert.equal(selStats.hanjaCount, 4);
+  assert.equal(selStats.wordCount, 2);
+  assert.equal(formatManuscriptPages(4700), "23.5");
+  const statRows = documentStatisticsRows(selStats, selStats);
+  assert.equal(statRows.length, 9);
+  assert.equal(statRows[0][0], "글자(공백 포함)");
+  assert.equal(statRows[2][0], "글자에 포함된 한자 수");
+  assert.equal(statRows[7][0], "원고지(200자 기준)");
+  assert.equal(statRows[8][0], "표,그림,글상자");
   assert.deepEqual(documentInfoRows(summary), [
     ["파일 이름", "sample.hwp"],
     ["문서 버전", "5.1.0.1"],
@@ -71,12 +98,31 @@ test("malformed or missing engine data fails closed and the file name is a base 
     assert.throws(() => parseDocumentInfo(raw, "a.hwp"), /문서 정보를 읽을 수 없습니다/);
   }
   const summary = parseDocumentInfo("{\"hwp3Variant\":true,\"encrypted\":true}", "C:\\Users\\me\\연간 보고.hwp");
-  assert.deepEqual({ ...summary, version: summary.version, fontsUsed: [...summary.fontsUsed] }, {
-    fileName: "연간 보고.hwp", version: "", sectionCount: 0, pageCount: 0, encrypted: true, hwp3Variant: true, fontsUsed: [], fontSubstitutions: 0,
-  });
+  assert.equal(summary.fileName, "연간 보고.hwp");
+  assert.equal(summary.encrypted, true);
+  assert.equal(summary.hwp3Variant, true);
+  assert.deepEqual(summary.fontsUsed, []);
+  assert.equal(summary.fontSubstitutions, 0);
   assert.throws(() => readDocumentInfo({ fileName: "a.hwp", doc: null }), /문서 정보를 읽을 수 없습니다/);
   assert.throws(() => readDocumentInfo({ fileName: "a.hwp", doc: {} }), /문서 정보를 읽을 수 없습니다/);
   assert.deepEqual(readDocumentInfo({ fileName: "/tmp/a.hwp", doc: { getDocumentInfo: () => "{\"version\":\"5.1.0.1\"}" } }).fileName, "a.hwp");
+});
+
+test("document summary fields are bounded, validated and trimmed before saving (PD-1117)", async () => {
+  const { parseDocumentSummary, validateDocumentSummary, DOCUMENT_INFO_MAX_FIELD } = await loadModel();
+  const parsed = parseDocumentSummary({ title: " 제목 ", author: "작성자", subject: "", keywords: 7, date: " 2026-12-29 ", description: "첫 줄\n둘째 줄" });
+  assert.equal(parsed.title, "제목");
+  assert.equal(parsed.author, "작성자");
+  assert.equal(parsed.subject, "");
+  assert.equal(parsed.keywords, "");
+  assert.equal(parsed.date, "2026-12-29");
+  assert.equal(parsed.description, "첫 줄\n둘째 줄");
+  assert.throws(() => parseDocumentSummary(null), /문서 정보를 읽을 수 없습니다/);
+  assert.deepEqual(validateDocumentSummary({ title: " 제목 ", author: "작성자", subject: "주제", keywords: "키워드\n둘째 줄", date: " 2026-12-29 ", description: "설명\n둘째 줄" }), {
+    title: "제목", author: "작성자", subject: "주제", keywords: "키워드\n둘째 줄", date: "2026-12-29", description: "설명\n둘째 줄",
+  });
+  assert.match(validateDocumentSummary({ title: "a".repeat(DOCUMENT_INFO_MAX_FIELD + 1), author: "", subject: "", keywords: "" }), /제목.*2000자/);
+  assert.match(validateDocumentSummary({ title: "", author: "", subject: "", keywords: "\u0007" }), /키워드.*제어 문자/);
 });
 
 test("a real blank document's infoJson() feeds the dialog summary", async () => {
@@ -101,15 +147,21 @@ test("a real blank document's infoJson() feeds the dialog summary", async () => 
   }
 });
 
-test("문서 정보 is a read-only editor command in the overlay 파일 menu, the command table and the native bar", () => {
+test("문서 정보 is an editor command in the overlay 파일 menu, the command table and the native bar", () => {
   const command = readText(path.join(COMMAND_DIR, "document-info.ts"));
   assert.match(command, /export const DOCUMENT_INFO_COMMAND_ID = 'file:document-info'/);
   assert.match(command, /canExecute: \(ctx\) => ctx\.hasDocument/);
   assert.match(command, /extends ModalDialog/);
   assert.ok(command.includes("'dialog-section doc-info-section'"));
-  assert.match(command, /readDocumentInfo\(services\.wasm\)/);
+  assert.match(command, /readDocumentSummary\(services\.wasm\)/);
+  assert.match(command, /validateDocumentSummary\(/);
+  assert.match(command, /setDocumentSummary\(/);
+  assert.match(command, /orderDialogFooterCancelFirst\(this\.dialog\)/);
   const css = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
-  assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(84px, max-content\) minmax\(0, 1fr\);[^}]*column-gap: var\(--space-8\);/);
+  assert.match(css, /\.dialog-wrap input\[type="text"\]\.dialog-input,[\s\S]*?height: var\(--control-height-sm\);[\s\S]*?padding: 0 var\(--control-padding-x\) 0 calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);[\s\S]*?text-align: left;/);
+  assert.match(css, /\.doc-info-section \.dialog-row \{[^}]*display: grid;[^}]*grid-template-columns: minmax\(84px, max-content\) minmax\(0, 1fr\);[^}]*column-gap: var\(--label-control-gap\);/);
+  assert.match(css, /\.doc-info-meta \.dialog-row \{[^}]*align-items: center;/);
+  assert.match(css, /\.doc-info-input \{\s*width: var\(--control-width-full\);\s*min-width: 0;\s*\}/);
   assert.match(css, /\.doc-info-value \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/);
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
   assert.ok(main.includes("import { documentInfoCommand } from './command/document-info.ts';"));
@@ -126,4 +178,28 @@ test("문서 정보 is a read-only editor command in the overlay 파일 menu, th
   assert.ok(fileLayout.indexOf('"file:print"') < fileLayout.indexOf('"file:document-info"'));
   const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
   assert.ok(items.includes('editor("file:document-info", "문서 정보")'));
+});
+
+test("orderDialogFooterCancelFirst places cancel left of the primary button (PD-1117 follow-up)", async () => {
+  const file = path.join(REPO, "apps/hwp-studio/src/ui/dialog-footer.ts");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-dialog-footer-"));
+  const out = path.join(dir, "dialog-footer.mjs");
+  fs.writeFileSync(out, stripTypeScriptTypes(readText(file)));
+  const { orderDialogFooterCancelFirst } = await import(pathToFileURL(out).href);
+  const FOLLOWING = 4;
+  globalThis.Node ??= { DOCUMENT_POSITION_FOLLOWING: FOLLOWING };
+  const buttons = [{ kind: "primary" }, { kind: "cancel" }];
+  buttons[0].compareDocumentPosition = (other) => (buttons.indexOf(other) > buttons.indexOf(buttons[0]) ? FOLLOWING : 2);
+  const footer = {
+    querySelector: (sel) => (sel === ".dialog-btn-primary" ? buttons.find((b) => b.kind === "primary") : buttons.find((b) => b.kind === "cancel")),
+    insertBefore(node, ref) {
+      buttons.splice(buttons.indexOf(node), 1);
+      buttons.splice(buttons.indexOf(ref), 0, node);
+    },
+  };
+  const dialog = { querySelector: (sel) => (sel === ".dialog-footer" ? footer : null) };
+  orderDialogFooterCancelFirst(dialog);
+  assert.deepEqual(buttons.map((b) => b.kind), ["cancel", "primary"], "moves cancel left of primary");
+  orderDialogFooterCancelFirst(dialog);
+  assert.deepEqual(buttons.map((b) => b.kind), ["cancel", "primary"], "keeps cancel-first order idempotently");
 });

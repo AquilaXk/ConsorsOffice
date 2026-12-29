@@ -27,7 +27,8 @@ use std::time::{Duration, Instant};
 use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession, HwpMemoShape,
-    HwpSecurityLevel, ZeroizingSecret, MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN,
+    HwpSecurityLevel, ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
+    MAX_HWP_SESSION_FONT_BASE64_LEN,
     MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
 };
 use consorsoffice_formats::ConsorsOfficeError;
@@ -763,6 +764,51 @@ fn parse_raw_json_value(raw: &str) -> Result<Value, ConsorsOfficeError> {
     })
 }
 
+const MAX_DOCUMENT_SUMMARY_CHARS: usize = 2000;
+const MIN_DISTRIBUTION_PASSWORD_CHARS: usize = 5;
+
+fn validate_summary_field(
+    key: &str,
+    raw: &str,
+    allow_newlines: bool,
+) -> Result<String, ConsorsOfficeError> {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() > MAX_DOCUMENT_SUMMARY_CHARS {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "문서 정보 항목은 {MAX_DOCUMENT_SUMMARY_CHARS}자까지 입력할 수 있습니다."
+        )));
+    }
+    let bad_ctrl = trimmed
+        .chars()
+        .any(|c| c.is_control() && !(allow_newlines && (c == '\n' || c == '\r')));
+    if bad_ctrl {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "문서 정보 '{key}' 항목에 제어 문자를 넣을 수 없습니다."
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn validate_distribution_write_password(raw: &str) -> Result<(), ConsorsOfficeError> {
+    let len = raw.chars().count();
+    if len < MIN_DISTRIBUTION_PASSWORD_CHARS {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "쓰기 암호는 5자 이상 입력하세요.".to_string(),
+        ));
+    }
+    if len > MAX_HWP_SAVE_PASSWORD_CHARS {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "쓰기 암호는 44자까지 입력할 수 있습니다.".to_string(),
+        ));
+    }
+    if raw.chars().any(char::is_control) {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "암호에 제어 문자를 포함할 수 없습니다.".to_string(),
+        ));
+    }
+    Ok(())
+}
+
 fn dispatch_session_op(
     reg: &Registry,
     op: &str,
@@ -987,6 +1033,41 @@ fn try_dispatch_password_or_export(
                 "format": "hwp",
             }))
         })),
+        "exportHwpDistribution" => {
+            let print_protect = get_bool(obj, &["printProtect", "print_protect"]).unwrap_or(false);
+            let copy_protect = get_bool(obj, &["copyProtect", "copy_protect"]).unwrap_or(false);
+            if let Some(pw) = obj
+                .get("writePassword")
+                .or_else(|| obj.get("write_password"))
+                .and_then(Value::as_str)
+            {
+                if let Err(err) = validate_distribution_write_password(pw) {
+                    return Some(error_json(&err));
+                }
+            }
+            let dist_opts = consorsoffice_formats::hwp_engine::HwpDistributionOptions {
+                print_protect,
+                copy_protect,
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let bytes = session.export_hwp_distribution_with_options(dist_opts)?;
+                    Ok(json!({
+                        "ok": true,
+                        "bytesBase64": encode_standard_base64(&bytes),
+                        "byteLength": bytes.len(),
+                        "format": "hwp",
+                        "distribution": true,
+                        "printProtect": print_protect,
+                        "copyProtect": copy_protect,
+                    }))
+                },
+            ))
+        }
         "exportHwpx" => Some(run_session_json(reg, session_id, owner, now, |session| {
             let bytes = session.export_hwpx()?;
             Ok(json!({
@@ -1062,6 +1143,25 @@ fn try_dispatch_query(
     now: Instant,
 ) -> Option<String> {
     match op {
+        "getDocumentSummary" => Some(run_session_json(reg, session_id, owner, now, |session| {
+            let summary = session.editor().document().summary.clone();
+            let (stats, images) = session.document_statistics_and_images();
+            let description = session.summary_description().to_string();
+            Ok(json!({
+                "ok": true,
+                "title": summary.title,
+                "author": summary.author,
+                "subject": summary.subject,
+                "keywords": summary.keywords,
+                "date": summary.created,
+                "description": description,
+                "created": summary.created,
+                "modified": summary.modified,
+                "lastSavedBy": summary.author,
+                "stats": stats,
+                "images": images,
+            }))
+        })),
         "getSnapshot" => {
             let initial_trees =
                 get_usize(obj, &["initialLayerTreesMax", "initial_layer_trees_max"])
@@ -1802,6 +1902,67 @@ fn try_dispatch_mutation(
     };
 
     match op {
+        "setDocumentSummary" => {
+            let field = |key: &str,
+                         alias: &str,
+                         allow_newlines: bool|
+             -> Result<String, ConsorsOfficeError> {
+                let raw = obj
+                    .get(key)
+                    .or_else(|| obj.get(alias))
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| {
+                        ConsorsOfficeError::InvalidArgument(format!(
+                            "JSON '{key}' 문자열 필드가 필요합니다."
+                        ))
+                    })?;
+                validate_summary_field(key, raw, allow_newlines)
+            };
+            let opt_field =
+                |key: &str, allow_newlines: bool| -> Result<Option<String>, ConsorsOfficeError> {
+                    match obj.get(key).and_then(Value::as_str) {
+                        Some(raw) => validate_summary_field(key, raw, allow_newlines).map(Some),
+                        None => Ok(None),
+                    }
+                };
+            let (title, author, subject, keywords, date, description) = match (
+                field("title", "title", false),
+                field("author", "author", false),
+                field("subject", "subject", false),
+                field("keywords", "keywords", true),
+                opt_field("date", false),
+                opt_field("description", true),
+            ) {
+                (Ok(t), Ok(a), Ok(s), Ok(k), Ok(d), Ok(desc)) => (t, a, s, k, d, desc),
+                (Err(e), _, _, _, _, _)
+                | (_, Err(e), _, _, _, _)
+                | (_, _, Err(e), _, _, _)
+                | (_, _, _, Err(e), _, _)
+                | (_, _, _, _, Err(e), _)
+                | (_, _, _, _, _, Err(e)) => return Some(error_json(&e)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    if let Some(desc) = description {
+                        session.set_summary_description(desc);
+                    }
+                    let summary = &mut session.editor_mut().core_mut().document_mut().summary;
+                    summary.title = title;
+                    summary.author = author;
+                    summary.subject = subject;
+                    summary.keywords = keywords;
+                    if let Some(d) = date {
+                        summary.created = d;
+                    }
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
         "restoreSnapshot" => {
             let snapshot_id = match obj
                 .get("snapshotId")

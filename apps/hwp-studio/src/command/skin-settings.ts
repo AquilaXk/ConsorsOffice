@@ -3,7 +3,7 @@
 // not implemented by the theme system (only the three built-in skins and light/dark/system exist), so they are not shown as
 // dummy controls; the parity row records the difference. Choices persist in user settings through setThemeMode/setThemeSkin.
 import { ModalDialog } from '@/ui/dialog';
-import { orderFooterCancelFirst } from '../ui/dialog-footer';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer';
 import { getThemeMode, getThemeSkin, setThemeMode, setThemeSkin, syncThemeMenu } from '@/core/theme';
 import type { ThemeMode, ThemeSkin } from '@/core/user-settings';
 import type { CommandDef, CommandServices } from '@/command/types';
@@ -116,7 +116,7 @@ export class SkinSettingsDialog extends ModalDialog {
 
   override show(): void {
     super.show();
-    orderFooterCancelFirst(this.dialog);
+    orderDialogFooterCancelFirst(this.dialog);
   }
 
   private apply(mode: ThemeMode, skin: ThemeSkin, notify: boolean): void {

@@ -38,7 +38,7 @@ test("the security dialogs use the engine scan, redact and sanitize actions and 
   assert.match(source, /set_id: 'SanitizeDocument'/);
   assert.match(source, /Deep: true/);
   assert.match(source, /userSettings\.setSecurityLevel\(this\.level\)/);
-  assert.equal((source.match(/orderFooterCancelFirst\(this\.dialog\)/g) ?? []).length, 2, "both security dialogs enforce 취소→확인 footer order");
+  assert.equal((source.match(/orderDialogFooterCancelFirst\(this\.dialog\)/g) ?? []).length, 2, "both security dialogs enforce 취소→확인 footer order");
   const settings = read("apps/hwp-studio/src/upstream/core/user-settings.ts");
   assert.match(settings, /export type SecurityLevel = 'high' \| 'low';/);
   assert.match(settings, /getSecuritySettings\(\): SecuritySettings/);

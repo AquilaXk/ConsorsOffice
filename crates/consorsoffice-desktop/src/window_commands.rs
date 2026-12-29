@@ -762,6 +762,7 @@ fn open_path_with_token(
         PendingOpen {
             name: name.clone(),
             bytes,
+            path: canonical.to_string_lossy().into_owned(),
         },
     );
     if let Err(err) = create_registered_window(app, kind, &label) {

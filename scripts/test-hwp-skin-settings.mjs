@@ -35,7 +35,7 @@ test("the skin dialog offers only the modes and skins the theme system supports 
   assert.match(source, /this\.services\.eventBus\.emit\('document-view-changed'\)/);
   assert.match(source, /if \(!this\.confirmed\) this\.apply\(this\.initialMode, this\.initialSkin, false\)/);
   assert.match(source, /onConfirm\(\): void \{[\s\S]*this\.confirmed = true;/);
-  assert.match(source, /orderFooterCancelFirst\(this\.dialog\)/, "skin settings dialog enforces 취소→확인 footer order");
+  assert.match(source, /orderDialogFooterCancelFirst\(this\.dialog\)/, "skin settings dialog enforces 취소→확인 footer order");
 });
 
 test("the user settings normalize and persist the skin and theme mode", () => {

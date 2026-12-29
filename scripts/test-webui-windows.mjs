@@ -558,10 +558,11 @@ test("a pending open (bytes and display name only) is loaded into the new window
 test("a pending open decodes every byte value and every padding length through the shared decoder", async () => {
   const every = Uint8Array.from({ length: 259 }, (_, i) => i % 256);
   const { host } = await openWindow("?module=DOC&win=w-bytes", {
-    take_pending_open: () => ({ name: "바이트.docx", base64: Buffer.from(every).toString("base64") }),
+    take_pending_open: () => ({ name: "바이트.docx", base64: Buffer.from(every).toString("base64"), path: "C:/문서/바이트.docx" }),
   });
   const taken = await host.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.takePendingOpen();
   assert.equal(taken.name, "바이트.docx");
+  assert.equal(taken.path, "C:/문서/바이트.docx");
   assert.deepEqual([...taken.bytes], [...every]);
 });
 

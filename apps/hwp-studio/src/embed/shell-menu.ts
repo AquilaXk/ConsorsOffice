@@ -15,6 +15,7 @@ export const SHELL_COMMANDS = [
   'recent-dialog',
   'save',
   'save-as',
+  'save-distribution',
   'import-pdf',
   'export-pdf',
   'print-preview',

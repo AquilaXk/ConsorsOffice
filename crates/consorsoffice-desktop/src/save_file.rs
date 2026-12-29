@@ -347,21 +347,26 @@ pub struct SaveOutcome {
     status: &'static str,
     name: Option<String>,
     bytes: usize,
+    /// Where the file was written, for the `경로 포함` file-name code (PD-1117). PD-088 kept paths
+    /// from the page except for the document it already has open; this is that exception.
+    path: Option<String>,
 }
 
 impl SaveOutcome {
-    /// A save reports the file name only, never a path: the page never learns the directory
-    /// (PD-088). Rust keeps the path in the window's tracked file.
+    /// A save reports the file name and the folder of the saved document (PD-1117, the documented
+    /// exception to PD-088); other files' directories and error text never reach the page.
     pub fn saved(path: &Path, bytes: usize) -> Self {
         Self {
             status: "saved",
             name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
             bytes,
+            path: Some(path.to_string_lossy().into_owned()),
         }
     }
 
     /// Unsynced local edits were archived into a separate conflict recovery document while leaving
-    /// the externally modified original file untouched (PD-541). Reports file name only (PD-088).
+    /// the externally modified original file untouched (PD-541). Reports the recovery file's name
+    /// and folder (PD-1117).
     pub fn conflict_saved(recovery_path: &Path, bytes: usize) -> Self {
         Self {
             status: "conflict_saved",
@@ -369,6 +374,7 @@ impl SaveOutcome {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned()),
             bytes,
+            path: Some(recovery_path.to_string_lossy().into_owned()),
         }
     }
 
@@ -377,6 +383,7 @@ impl SaveOutcome {
             status: "cancelled",
             name: None,
             bytes: 0,
+            path: None,
         }
     }
 }

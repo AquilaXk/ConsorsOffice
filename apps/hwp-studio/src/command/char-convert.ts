@@ -1,11 +1,10 @@
-// ConsorsOffice: 편집 > 글자 바꾸기 (PD-452): 대문자/소문자 바꾸기, 전각/반각 바꾸기, 일어 바꾸기. The three official dialogs (help pages of 글자 바꾸기)
-// each have their options and the button 바꾸기, and work on a block (without one the command is off, as the help page says). The
-// conversions are char-convert-model.ts; here the block is read from the editor's selection, the new text is written back over the
-// same characters with the engine's `convertParagraphChars` (local rhwp patch: the characters change in place, so controls, fields,
-// tabs and character shapes stay where they are) and the whole is one undo step.
-// The block is the text of one or more body paragraphs, or of one table cell or text box. Not in a header, footer or footnote.
+// ConsorsOffice: 편집 > 글자 바꾸기 (PD-452, PD-1117): 대문자/소문자 바꾸기, 전각/반각 바꾸기, 일어 바꾸기,
+// 간체/번체 바꾸기 (and re-exports 한자로 바꾸기 / 한글로 바꾸기 from hanja-convert.ts).
+// Every conversion in this module keeps the exact character length and writes in place via `convertParagraphChars`
+// so controls, fields, tabs and character shapes stay where they are in a single undo step.
 import { ModalDialog } from '@/ui/dialog';
 import { showToast } from '@/ui/toast';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer.ts';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { InputHandler } from '@/engine/input-handler';
 import type { WasmBridge } from '@/core/wasm-bridge';
@@ -14,14 +13,17 @@ import {
   CASE_MODES,
   CONVERT_MAX_PARAGRAPHS,
   KANA_DIRECTIONS,
+  SCRIPT_DIRECTIONS,
   WIDTH_TARGETS,
   convertCase,
   convertKana,
+  convertScript,
   convertSlices,
   convertWidth,
   type BlockSlice,
   type CaseMode,
   type KanaDirection,
+  type ScriptDirection,
   type WidthDirection,
   type WidthTargets,
 } from './char-convert-model.ts';
@@ -29,6 +31,7 @@ import {
 export const CHANGE_CASE_COMMAND_ID = 'edit:change-case';
 export const CHANGE_WIDTH_COMMAND_ID = 'edit:change-width';
 export const CHANGE_KANA_COMMAND_ID = 'edit:change-japanese';
+export const CHANGE_SCRIPT_COMMAND_ID = 'edit:change-simplified-traditional';
 
 const NEED_BLOCK = '바꿀 대상을 블록으로 지정하세요.';
 
@@ -39,7 +42,6 @@ export type ConvertBlock =
 
 /** The block of the editor's selection with the text of each paragraph's part, or the reason there is none. */
 export function readConvertBlock(ih: InputHandler, wasm: WasmBridge): ConvertBlock | string {
-  // A header, footer or footnote has a caret space of its own; its selection is not a run of body paragraphs.
   if (ih.isInSeparateCaretSpace() || ih.isInCellSelectionMode() || !ih.hasSelection()) return NEED_BLOCK;
   const selection = ih.getSelection();
   if (!selection) return NEED_BLOCK;
@@ -103,14 +105,7 @@ export function buildConvertRequests(wasm: WasmBridge, block: ConvertBlock, chan
   });
 }
 
-/**
- * Writes the converted text over the block, one undo step. Returns how many paragraphs changed; throws when the engine refuses.
- *
- * The engine changes the characters in place (`convertParagraphChars`): a footnote, a picture anchor, a hyperlink or a click-here
- * field, a tab and the character shapes stay at the character numbers they had. Writing the block with `replaceText` instead
- * moves every control and field boundary inside it to the end of the new text. The engine takes all paragraphs in one call, checks
- * them all first and pages the document once, so a refusal changes nothing.
- */
+/** Writes the converted text over the block in place (`convertParagraphChars`), one undo step. */
 export function applyConversion(services: CommandServices, block: ConvertBlock, convert: (text: string) => string): number {
   const ih = services.getInputHandler();
   if (!ih) return 0;
@@ -145,12 +140,12 @@ interface DialogParts {
   readonly read: () => (text: string) => string;
 }
 
-/** The shared shell of the three dialogs: the block, the official button 바꾸기 and the failure rule of `applyThroughRouter`. */
+/** The shared shell of the character-conversion dialogs: cancel -> primary(바꾸기). */
 class ConvertDialog extends ModalDialog {
   private read!: () => (text: string) => string;
 
-  constructor(title: string, private readonly services: CommandServices, private readonly block: ConvertBlock, private readonly makeParts: () => DialogParts) {
-    super(title, 360);
+  constructor(title: string, private readonly services: CommandServices, private readonly block: ConvertBlock, private readonly makeParts: () => DialogParts, width = 360) {
+    super(title, width);
   }
 
   protected createBody(): HTMLElement {
@@ -161,6 +156,7 @@ class ConvertDialog extends ModalDialog {
 
   override show(): void {
     super.show();
+    orderDialogFooterCancelFirst(this.dialog);
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '바꾸기';
   }
@@ -170,7 +166,6 @@ class ConvertDialog extends ModalDialog {
       applyConversion(this.services, this.block, this.read());
       return true;
     } catch (err) {
-      // A failure keeps the dialog open with the options the person chose.
       console.warn('[글자 바꾸기] 실패:', err);
       showToast({ message: '글자를 바꾸지 못했습니다.' });
       return false;
@@ -180,7 +175,7 @@ class ConvertDialog extends ModalDialog {
 
 function radioGroup<T extends string>(title: string, name: string, items: readonly (readonly [T, string])[]): { section: HTMLElement; value: () => T } {
   const section = el('div', 'dialog-section');
-  section.appendChild(el('div', 'dialog-section-title', title));
+  section.appendChild(el('div', 'hwp-section-rule-title', title));
   const group = el('div', 'nd-radio-group');
   const radios: HTMLInputElement[] = [];
   items.forEach(([value, label], index) => {
@@ -203,29 +198,64 @@ const caseParts = (): DialogParts => {
   return { body: modes.section, read: () => { const mode = modes.value(); return (text) => convertCase(text, mode); } };
 };
 
+/** 1:1 전각/반각 바꾸기 body matching the reference capture: 2 side-by-side icon tiles + 2-column target checkboxes. */
 const widthParts = (): DialogParts => {
-  const body = el('div');
-  const direction = radioGroup<WidthDirection>('바꿀 방법', 'change-width-direction', [['half', '모두 반각으로'], ['full', '모두 전각으로']]);
-  body.appendChild(direction.section);
-  const targets = el('div', 'dialog-section');
-  targets.appendChild(el('div', 'dialog-section-title', '바꿀 대상'));
+  const body = el('div', 'hwp-width-dialog');
+
+  const methodSec = el('div', 'dialog-section');
+  methodSec.appendChild(el('div', 'hwp-section-rule-title', '바꿀 방법'));
+  const tileGroup = el('div', 'hwp-width-tile-group');
+  tileGroup.setAttribute('role', 'radiogroup');
+  tileGroup.setAttribute('aria-label', '바꿀 방법');
+  const radios: HTMLInputElement[] = [];
+  const tiles: HTMLLabelElement[] = [];
+
+  const syncSelected = () => {
+    tiles.forEach((tile, i) => tile.classList.toggle('selected', radios[i].checked));
+  };
+
+  ([['half', '모두 반각으로'], ['full', '모두 전각으로']] as const).forEach(([val, label], idx) => {
+    const tile = el('label', 'hwp-width-tile');
+    const radio = el('input', 'hwp-width-tile-input');
+    radio.type = 'radio';
+    radio.name = 'change-width-direction';
+    radio.value = val;
+    radio.checked = idx === 0;
+    radio.addEventListener('change', syncSelected);
+    const box = el('span', `hwp-width-tile-box hwp-width-tile-box--${val}`);
+    box.setAttribute('aria-hidden', 'true');
+    const caption = el('span', 'hwp-width-tile-caption', label);
+    tile.append(radio, box, caption);
+    radios.push(radio);
+    tiles.push(tile);
+    tileGroup.appendChild(tile);
+  });
+  syncSelected();
+  methodSec.appendChild(tileGroup);
+  body.appendChild(methodSec);
+
+  const targetsSec = el('div', 'dialog-section');
+  targetsSec.appendChild(el('div', 'hwp-section-rule-title', '바꿀 대상'));
+  const grid = el('div', 'hwp-width-targets-grid');
   const checks = new Map<keyof WidthTargets, HTMLInputElement>();
   for (const [key, label] of WIDTH_TARGETS) {
-    const row = el('div', 'dialog-row');
     const wrap = el('label', 'dialog-checkbox');
     const check = el('input');
     check.type = 'checkbox';
-    check.checked = key === 'digits' || key === 'letters';
+    check.value = key;
+    // Reference capture default: 숫자, 영문자, 기호 checked; 가타카나, 한글 자모 unchecked.
+    check.checked = key === 'digits' || key === 'letters' || key === 'symbols';
     checks.set(key, check);
     wrap.append(check, el('span', undefined, label));
-    row.appendChild(wrap);
-    targets.appendChild(row);
+    grid.appendChild(wrap);
   }
-  body.appendChild(targets);
+  targetsSec.appendChild(grid);
+  body.appendChild(targetsSec);
+
   return {
     body,
     read: () => {
-      const way = direction.value();
+      const way = (radios.find((r) => r.checked)?.value ?? 'half') as WidthDirection;
       const on: WidthTargets = {
         digits: checks.get('digits')?.checked ?? false,
         letters: checks.get('letters')?.checked ?? false,
@@ -243,8 +273,13 @@ const kanaParts = (): DialogParts => {
   return { body: directions.section, read: () => { const way = directions.value(); return (text) => convertKana(text, way); } };
 };
 
+const scriptParts = (): DialogParts => {
+  const directions = radioGroup<ScriptDirection>('바꿀 방법', 'change-script-direction', SCRIPT_DIRECTIONS);
+  return { body: directions.section, read: () => { const way = directions.value(); return (text) => convertScript(text, way); } };
+};
+
 /** The command of one dialog: needs a block, says so otherwise. */
-function convertCommand(id: string, label: string, parts: () => DialogParts): CommandDef {
+function convertCommand(id: string, label: string, parts: () => DialogParts, width = 360): CommandDef {
   return {
     id,
     label,
@@ -258,7 +293,7 @@ function convertCommand(id: string, label: string, parts: () => DialogParts): Co
         showToast({ message: block });
         return;
       }
-      new ConvertDialog(label, services, block, parts).show();
+      new ConvertDialog(label, services, block, parts, width).show();
     },
   };
 }
@@ -266,3 +301,4 @@ function convertCommand(id: string, label: string, parts: () => DialogParts): Co
 export const changeCaseCommand = convertCommand(CHANGE_CASE_COMMAND_ID, '대문자/소문자 바꾸기', caseParts);
 export const changeWidthCommand = convertCommand(CHANGE_WIDTH_COMMAND_ID, '전각/반각 바꾸기', widthParts);
 export const changeKanaCommand = convertCommand(CHANGE_KANA_COMMAND_ID, '일어 바꾸기', kanaParts);
+export const changeScriptCommand = convertCommand(CHANGE_SCRIPT_COMMAND_ID, '간체/번체 바꾸기', scriptParts);

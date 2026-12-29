@@ -366,6 +366,7 @@
       const hwpSession = options?.textOnly ? null : deps.getHwpSession?.();
       if (hwpSession && HWP_EXTENSIONS.has(extensionOf(name))) {
         const opened = await hwpSession.openFromBytes(name, data, {
+          path: typeof options?.path === "string" && options.path ? options.path : undefined,
           textFallback: () => openDocumentFromBytes(name, data, { textOnly: true }),
         });
         // The embedded editor now holds this document, which the converter offers as its source.

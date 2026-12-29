@@ -4,7 +4,7 @@
 // 번호 모양 (17 kinds) and 새 번호 모양 추가; custom shapes are saved in the user settings. The model and the engine calls are
 // outline-model.ts. The engine has no per-level 글자 모양 or 번호 위치/본문과의 배치 API, so those official controls are left out.
 import { ModalDialog } from '@/ui/dialog';
-import { orderFooterCancelFirst } from '../ui/dialog-footer';
+import { orderDialogFooterCancelFirst } from '../ui/dialog-footer';
 import { applyThroughRouter } from '@/ui/dialog-apply';
 import { showToast } from '@/ui/toast';
 import { userSettings } from '@/core/user-settings';
@@ -176,7 +176,7 @@ export class OutlineCustomShapeDialog extends ModalDialog {
     this.dialog.classList.add('hwp-oc-dialog');
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '설정';
-    orderFooterCancelFirst(this.dialog);
+    orderDialogFooterCancelFirst(this.dialog);
   }
 
   private storeLevel(): void {
@@ -320,7 +320,7 @@ export class OutlineShapeDialog extends ModalDialog {
     // The official button of this dialog is 설정.
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '설정';
-    orderFooterCancelFirst(this.dialog);
+    orderDialogFooterCancelFirst(this.dialog);
   }
 
   private renderShapes(selectedId?: string): void {

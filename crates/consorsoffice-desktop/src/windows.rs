@@ -489,6 +489,10 @@ impl WindowRegistry {
 pub struct PendingOpen {
     pub name: String,
     pub bytes: Vec<u8>,
+    /// The folder the open file lives in, for the `경로 포함` file-name code (PD-1117). The page
+    /// learns it only for a document it is already editing; PD-088's "name only" rule applies to
+    /// answers that are not about the open document itself.
+    pub path: String,
 }
 
 /// Queue keyed by window label; a window takes its entry exactly once.
@@ -521,6 +525,7 @@ impl PendingOpenQueue {
 pub struct PendingOpenView {
     pub name: String,
     pub base64: String,
+    pub path: String,
 }
 
 impl PendingOpenView {
@@ -528,6 +533,7 @@ impl PendingOpenView {
         Self {
             name: open.name.clone(),
             base64: consorsoffice_app::ConsorsOfficeIpcRouter::encode_base64(&open.bytes),
+            path: open.path.clone(),
         }
     }
 }
@@ -942,6 +948,7 @@ mod tests {
             PendingOpen {
                 name: "a.docx".into(),
                 bytes: vec![1, 2, 3],
+                path: "/docs/a.docx".into(),
             },
         );
         queue.push(
@@ -949,6 +956,7 @@ mod tests {
             PendingOpen {
                 name: "b.hwp".into(),
                 bytes: vec![9],
+                path: "/docs/b.hwp".into(),
             },
         );
         assert_eq!(queue.take("doc-3-c"), None, "other windows get nothing");
@@ -967,23 +975,23 @@ mod tests {
     }
 
     #[test]
-    fn the_page_only_ever_receives_a_name_and_bytes() {
-        let secret_dir = "C:/비밀 폴더/하위";
-        let path = PathBuf::from(format!("{secret_dir}/계약서.pdf"));
+    fn the_page_receives_the_document_folder_for_path_file_name_codes() {
+        let dir = "C:/문서 폴더/하위";
+        let path = PathBuf::from(format!("{dir}/계약서.pdf"));
         let open = PendingOpen {
             name: display_name(&path),
             bytes: b"%PDF-1.7".to_vec(),
+            path: path.to_string_lossy().into_owned(),
         };
         let view = PendingOpenView::from_pending(&open);
         let json = serde_json::to_string(&view).unwrap();
-        assert_eq!(json, r#"{"name":"계약서.pdf","base64":"JVBERi0xLjc="}"#);
-        assert!(
-            !json.contains("비밀") && !json.contains("C:"),
-            "no directory or drive leaks: {json}"
+        assert_eq!(
+            json,
+            r#"{"name":"계약서.pdf","base64":"JVBERi0xLjc=","path":"C:/문서 폴더/하위/계약서.pdf"}"#
         );
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
         keys.sort();
-        assert_eq!(keys, ["base64", "name"]);
+        assert_eq!(keys, ["base64", "name", "path"]);
     }
 }

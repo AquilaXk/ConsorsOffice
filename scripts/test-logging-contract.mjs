@@ -25,7 +25,7 @@ const PATH_LOG_FILES = [
   "crates/consorsoffice-desktop/src/save_error.rs",
 ];
 
-const HWP_CONSOLE_COUNTS = { files: 16, calls: 24, warn: 20, error: 4 };
+const HWP_CONSOLE_COUNTS = { files: 16, calls: 25, warn: 21, error: 4 };
 
 const SENSITIVE_EXPRESSION_RE =
   /\b(?:api_?key|apikey|authorization|bearer|password|passwd|secret|token|payload|content|document_content|base64|raw_?bytes|bytes|body|document)\b/i;
@@ -457,7 +457,7 @@ test("logging contract: JS, HWP editor, and Quick Look log inventories stay boun
     "docs/logging.md HWP console inventory drifted from source",
   );
   assert.match(hwpSection, /16개 파일/);
-  assert.match(hwpSection, /24회/);
+  assert.match(hwpSection, /25회/);
 
   const sessionSource = read("crates/consorsoffice-app/src/hwp_session.rs");
   assert.match(sessionSource, /catch_unwind/);

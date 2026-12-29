@@ -6,7 +6,7 @@
 
 - **Rust 실행 파일**: 별도 로깅 크레이트(`log`·`tracing` 등)를 쓰지 않는다. 표준 출력(`println!`)은 사용자가 요청한 CLI 결과와 스모크 요약에만 쓰고, 진단·실패 문구는 표준 오류(`eprintln!`)로 보낸다. 로그 수준 필터와 타임스탬프는 없다.
 - **앱 WebUI (`crates/consorsoffice-app/ui/`, `vendor/` 제외)**: `console.*` 호출이 0건이다. 사용자에게 보여 줄 실패는 토스트·상태 표시줄·대화상자로 전달한다.
-- **한글 편집기 프레임 (`apps/hwp-studio/src/`)**: 복구 가능한 실패만 `console.warn` 20회, `console.error` 4회로 남긴다(16개 파일, 총 24회). `console.log`·`console.info`·`console.debug`·`console.trace`는 쓰지 않는다.
+- **한글 편집기 프레임 (`apps/hwp-studio/src/`)**: 복구 가능한 실패만 `console.warn` 21회, `console.error` 4회로 남긴다(16개 파일, 총 25회). `console.log`·`console.info`·`console.debug`·`console.trace`는 쓰지 않는다.
 - **macOS Quick Look 확장 (`apps/quicklook/Sources/`)**: OSLog `Logger` 2개로 3회 기록한다. `info`는 미리보기 준비의 쪽 수·바이트 수, `warning`은 건너뛴 이유 코드만 남기며 모두 `privacy: .public` 스칼라다. `print`·`NSLog`·`os_log` 직접 호출은 없고 파일 이름·경로·문서 내용은 기록하지 않는다.
 - **PDF 편집 워커**: 자식 프로세스의 표준 오류는 `Stdio::null()`로 버리고, 셸은 고정 문장만 받는다(PD-170). 워커 안의 파서 오류 상세는 페이지나 로그로 나가지 않는다.
 
@@ -65,7 +65,7 @@ stderr 접두사는 `save:`, `open:`, `new document:`, `confirm:`, `doc hwp:`, `
 | `apps/hwp-studio/src/command/convert-editable.ts` | 1 | 0 |
 | `apps/hwp-studio/src/command/date-time-model.ts` | 1 | 0 |
 | `apps/hwp-studio/src/command/date-time.ts` | 1 | 0 |
-| `apps/hwp-studio/src/command/document-info.ts` | 1 | 0 |
+| `apps/hwp-studio/src/command/document-info.ts` | 2 | 0 |
 | `apps/hwp-studio/src/command/file-name.ts` | 1 | 0 |
 | `apps/hwp-studio/src/command/safe-cut.ts` | 3 | 0 |
 | `apps/hwp-studio/src/command/section-break.ts` | 1 | 0 |
@@ -76,7 +76,7 @@ stderr 접두사는 `save:`, `open:`, `new document:`, `confirm:`, `doc hwp:`, `
 | `apps/hwp-studio/src/embed/open-pipeline.ts` | 3 | 3 |
 | `apps/hwp-studio/src/main.ts` | 1 | 1 |
 
-16개 파일 24회(`warn` 20, `error` 4)다. 한글 엔진은 네이티브 Rust 세션(`crates/consorsoffice-app/src/hwp_session.rs`)에서 `catch_unwind`로 패닉을 격리하고 구조화된 오류 코드만 반환한다(PD-1095). 문서 바이트·파일 이름·문서 내용은 넣지 않는다. 렌더러 진단 전역(`window.__renderBackend`·`__renderBackendFallbackReason`·`__rendererSelection`)은 `apps/hwp-studio/src/main.ts`의 `import.meta.env.DEV` 분기 안에서만 설정한다.
+16개 파일 25회(`warn` 21, `error` 4)다. 한글 엔진은 네이티브 Rust 세션(`crates/consorsoffice-app/src/hwp_session.rs`)에서 `catch_unwind`로 패닉을 격리하고 구조화된 오류 코드만 반환한다(PD-1095). 문서 바이트·파일 이름·문서 내용은 넣지 않는다. 렌더러 진단 전역(`window.__renderBackend`·`__renderBackendFallbackReason`·`__rendererSelection`)은 `apps/hwp-studio/src/main.ts`의 `import.meta.env.DEV` 분기 안에서만 설정한다.
 
 ### macOS Quick Look
 

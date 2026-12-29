@@ -40,6 +40,7 @@
   const PROTECTION_CAPABILITY = "save-protection-v1";
   const PASSWORD_CAPABILITY = "save-password-v1";
   const FILENAME_REFRESH_CAPABILITY = "refresh-filename-fields-v1";
+  const DISTRIBUTION_CAPABILITY = "hwp-distribution-v1";
   const MAX_IMPORT_PDF_BYTES = 10 * 1024 * 1024;
   const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
   // The first page goes to the shell next to the saved bytes, which draws it small and stores it as the
@@ -379,14 +380,17 @@
       return status === "ready" ? "" : "HWP 편집기를 사용할 수 없습니다";
     }
 
-    async function loadIntoEditor(name, data, format) {
+    async function loadIntoEditor(name, data, format, filePath) {
       const copy = copyBuffer(data);
+      const path = typeof filePath === "string" && filePath ? filePath : "";
+      const params = { data: copy, fileName: name, skipUnsavedGuard: true, suppressDialogs: false };
+      if (path) params.filePath = path;
       const result = await hwpHost.call(
         "loadFile",
-        { data: copy, fileName: name, skipUnsavedGuard: true, suppressDialogs: false },
+        params,
         { transfer: [copy], timeoutMs: OPEN_TIMEOUT_MS },
       );
-      current = { name, saveFormat: format === "hwpx" || format === "hwtx" ? "hwpx" : "hwp" };
+      current = { name, saveFormat: format === "hwpx" || format === "hwtx" ? "hwpx" : "hwp", path };
       passwordNoticeShown = false;
       setTabTitle(name);
       setNoticeText(deps.defaultNotice || "");
@@ -449,7 +453,7 @@
       feedback("파일 여는 중: " + name);
       const started = Date.now();
       try {
-        const res = await loadIntoEditor(name, data, format);
+        const res = await loadIntoEditor(name, data, format, hooks?.path);
         setDirty(false);
         await store.remove(tabId).catch(() => null);
         const pages = res?.pageCount ? " · " + res.pageCount + "쪽" : "";
@@ -555,11 +559,13 @@
       return { deliver: options.inPlace ? deps.deliverSavedFile : options.deliver, protectedDoc: true, withPassword: false };
     }
 
-    async function refreshFileNameFields(fileName) {
+    async function refreshFileNameFields(fileName, filePath) {
       const clean = baseName(fileName);
       if (!clean || !hwpHost.getCapabilities().includes(FILENAME_REFRESH_CAPABILITY)) return 0;
       try {
-        const res = await hwpHost.call("refreshFileNameFields", { fileName: clean });
+        const params = { fileName: clean };
+        if (typeof filePath === "string" && filePath) params.filePath = filePath;
+        const res = await hwpHost.call("refreshFileNameFields", params);
         return Number.isSafeInteger(res?.changed) ? res.changed : 0;
       } catch {
         return 0;
@@ -580,13 +586,14 @@
       }
       const savedName = baseName(delivery.name || (baseTitle + "." + exported.format));
       const savedStem = savedName.replace(/\.[A-Za-z0-9]+$/, "") || baseTitle;
-      current = { name: savedName, saveFormat: exported.format };
+      const savedPath = typeof delivery.path === "string" && delivery.path ? delivery.path : "";
+      current = { name: savedName, saveFormat: exported.format, path: savedPath };
       // If Save As picked a different filename and the document has `%pat $F` file-name codes, refresh them now
       // and rewrite the tracked desktop file in place once so disk bytes carry the chosen filename (PD-477).
       let rewriteFailed = false;
       let rewriteError = "";
       if (savedName && savedName !== proposedName && editSeq === startSeq) {
-        const changed = await refreshFileNameFields(savedName);
+        const changed = await refreshFileNameFields(savedName, savedPath);
         if (changed > 0 && deps.canRewriteSavedFile?.() === true && typeof deps.deliverSavedFile === "function") {
           const reExport = await exportVerified(exported.format, withPassword)
             .catch((err) => ({ error: describeError(err) }));
@@ -619,7 +626,7 @@
         tail += " · 저장하는 동안 편집이 있어 수정됨 상태를 유지합니다";
       } else {
         try {
-          await hwpHost.call("notifySaved", { fileName: savedName });
+          await hwpHost.call("notifySaved", { fileName: savedName, ...(savedPath ? { filePath: savedPath } : {}) });
           setDirty(false);
           await store.remove(tabId).catch(() => null);
         } catch (err) {
@@ -642,10 +649,10 @@
         if (gate.failure) return gate.failure;
         const prevName = current?.name || "";
         const proposedName = baseName((options.baseName || "문서") + "." + wanted);
-        const refreshedBefore = await refreshFileNameFields(proposedName);
+        const refreshedBefore = await refreshFileNameFields(proposedName, options.inPlace ? current?.path : undefined);
         const exported = await exportForSave(wanted, gate.withPassword);
         if (!exported.bytes) {
-          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName, current?.path);
           return failure(exported.format, exported.error);
         }
         const base64 = host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(exported.bytes, (s) => env.btoa(s));
@@ -654,15 +661,15 @@
         const thumbnailSvg = gate.withPassword ? null : await readThumbnailSvg();
         const delivery = await gate.deliver(base64, options.baseName, exported.format, thumbnailSvg ? { thumbnailSvg } : undefined);
         if (delivery?.cancelled) {
-          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName, current?.path);
           return failure(exported.format, "", true);
         }
         if (!delivery?.ok) {
-          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName, current?.path);
           return failure(exported.format, delivery?.error || "파일 다운로드를 시작하지 못했습니다");
         }
         if (delivery.conflictSaved) {
-          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName, current?.path);
           if (editSeq === startSeq) {
             setDirty(false);
             await store.remove(tabId).catch(() => null);
@@ -975,8 +982,67 @@
       return result;
     }
 
+    // 보안 ▸ 배포용 문서로 저장 (PD-1117): a view-only copy of the open document in HWP 5.0
+    // `/ViewText` form. It is always a Save As copy; the open document stays editable and keeps
+    // its own save path and dirty state.
+    async function saveAsDistribution() {
+      if (!hwpHost.isEmbedActive() || hwpHost.getStatus() !== "ready") {
+        feedback("배포용 문서로 저장은 HWP 편집기에서만 사용할 수 있습니다");
+        return null;
+      }
+      if (!hwpHost.getCapabilities().includes(DISTRIBUTION_CAPABILITY)) {
+        feedback("이 편집기는 배포용 문서 쓰기를 지원하지 않습니다");
+        return null;
+      }
+      const base = deps.resolveBaseName();
+      const baseNameOnly = baseName(base + ".hwp");
+      try {
+        const bytes = await hwpHost.call(
+          "exportHwpDistribution",
+          { promptDialog: true },
+          { timeoutMs: OPEN_TIMEOUT_MS },
+        );
+        if (bytes && bytes.cancelled === true) {
+          const result = { ok: false, cancelled: true, name: "", format: "hwp", message: "배포용 문서 저장이 취소되었습니다" };
+          feedback(result.message);
+          return result;
+        }
+        if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
+          throw new Error("배포용 문서 바이트가 비어 있습니다");
+        }
+        const copy = copyBuffer(bytes);
+        const verdict = await hwpHost.call("verifyBytes", { data: copy }, { transfer: [copy] });
+        if (verdict?.ok !== true || !(verdict?.pageCount > 0)) {
+          throw new Error("저장 전 검증에 실패했습니다");
+        }
+        const b64 = host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(bytes, (s) => env.btoa(s));
+        const delivery = await deps.deliverSavedFile(b64, baseNameOnly.replace(/\.[A-Za-z0-9]+$/, ""), "hwp");
+        if (delivery?.cancelled) {
+          const result = { ok: false, cancelled: true, name: "", format: "hwp", message: "배포용 문서 저장이 취소되었습니다" };
+          feedback(result.message);
+          return result;
+        }
+        if (!delivery?.ok) {
+          const msg = "배포용 문서 저장 실패: " + (delivery?.error || "파일 다운로드를 시작하지 못했습니다");
+          feedback(msg);
+          return { ok: false, cancelled: false, name: "", format: "hwp", message: msg };
+        }
+        const savedName = baseName(delivery.name || baseNameOnly);
+        const result = {
+          ok: true, cancelled: false, name: savedName, format: "hwp",
+          message: "배포용 문서로 저장 완료 (" + savedName + " · HWP · " + mib(bytes.length) + ")",
+        };
+        feedback(result.message);
+        return result;
+      } catch (err) {
+        const msg = "배포용 문서 저장 실패: " + describeError(err);
+        feedback(msg);
+        return { ok: false, cancelled: false, name: "", format: "hwp", message: msg };
+      }
+    }
+
     return {
-      openFromBytes, save, saveAs, importPdfFromBytes, importPdfPicker, exportPdf, smokePdf, restore, bindUi, getConverterSource, runAutosave,
+      openFromBytes, save, saveAs, saveAsDistribution, importPdfFromBytes, importPdfPicker, exportPdf, smokePdf, restore, bindUi, getConverterSource, runAutosave,
       isDirty: () => dirty,
       getCurrent: () => (current ? { ...current } : null),
       getTabId: () => tabId,

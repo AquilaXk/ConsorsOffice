@@ -1244,3 +1244,175 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   font-size: var(--control-font-size);
   color: var(--ui-danger);
 }
+
+/* 문서 정보 일반 탭 (PD-1117 real-capture parity): header icon+name, 3 grouped metadata sections, 속성 2x2 grid, 문서 연결... */
+.doc-info-general-wrap {
+  display: flex;
+  flex-direction: column;
+}
+.doc-info-general-head {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  column-gap: var(--label-control-gap);
+  align-items: center;
+}
+.doc-info-doc-icon {
+  justify-self: center;
+  display: block;
+}
+.doc-info-divider {
+  height: 1px;
+  background: var(--color-border-lighter);
+  margin: 8px 0;
+}
+.doc-info-section.doc-info-general-group {
+  border: none;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.doc-info-section.doc-info-general-group .dialog-row {
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+}
+.doc-info-general-group .dialog-row + .dialog-row {
+  margin-top: 6px;
+}
+.doc-info-general-group input[readonly].doc-info-input,
+.doc-info-general-head input[readonly].doc-info-input,
+.doc-info-stats-dates input[readonly].doc-info-input,
+.hwp-filename-preview[readonly] {
+  background: var(--ui-surface-muted);
+  color: var(--color-text);
+}
+.doc-info-general-group .dialog-row.doc-info-attr-row {
+  align-items: start;
+}
+.doc-info-attr-row .dialog-label {
+  padding-top: 2px;
+}
+.doc-info-attr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, max-content));
+  gap: 6px 24px;
+}
+.doc-info-attr-item {
+  margin: 0;
+  color: var(--ui-text-muted);
+}
+.doc-info-general-actions {
+  display: flex;
+  align-items: center;
+}
+.doc-info-link-btn {
+  height: var(--control-height-sm);
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+/* 문서 정보 그림 정보 탭 (PD-1117 real-capture parity): scrollable 4-col list box + 3-button action toolbar */
+.doc-info-images-table-wrap {
+  height: 228px;
+  overflow-y: auto;
+}
+.doc-info-images-table {
+  table-layout: fixed;
+}
+.doc-info-img-col-name { width: 22%; }
+.doc-info-img-col-kind { width: 16%; }
+.doc-info-img-col-page { width: 14%; text-align: right; }
+.doc-info-img-col-path { width: 48%; }
+.doc-info-images-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-info-img-row {
+  cursor: pointer;
+}
+.doc-info-img-row:hover td {
+  background: var(--ui-hover);
+}
+.doc-info-img-row.selected td {
+  background: var(--ui-accent-bg);
+}
+.doc-info-images-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.doc-info-img-action-btn {
+  height: var(--control-height-sm);
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.doc-info-btn-icon,
+.doc-info-btn-chevron {
+  flex: none;
+  display: block;
+}
+
+/* 한글로 바꾸기 (PD-1117 real-capture parity): checkboxes + indented inline 표시 방식 radios */
+.hwp-hangul-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hwp-hangul-display-row {
+  display: flex;
+  align-items: center;
+  gap: var(--label-control-gap);
+  padding-left: 22px;
+}
+.hwp-hangul-display-row.is-disabled {
+  opacity: 0.55;
+}
+.hwp-hangul-display-label {
+  font-size: var(--control-font-size);
+  color: var(--ui-text-secondary);
+  white-space: nowrap;
+}
+.hwp-hangul-display-radios {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hwp-hangul-radio-inline {
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* 파일 이름 넣기 (PD-1117 real-capture parity): single framed card with 형식 (radios + preview boxes) and 선택 사항 */
+.hwp-filename-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 0;
+}
+.hwp-filename-group {
+  display: flex;
+  flex-direction: column;
+}
+.hwp-filename-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hwp-filename-option {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hwp-filename-preview-wrap {
+  padding-left: 20px;
+}
+.hwp-filename-preview {
+  width: var(--control-width-full);
+  min-width: 0;
+}
+.hwp-convert-body .dialog-section {
+  margin-bottom: 0;
+}

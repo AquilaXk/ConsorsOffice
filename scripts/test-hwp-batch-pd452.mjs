@@ -283,6 +283,7 @@ test("한자로 바꾸기·한글로 바꾸기·간체/번체 바꾸기 convert 
     convertHanja,
     convertScript,
     convertHanjaToHangul,
+    convertHangulOptions,
     formatHanjaOutput,
     hanjaCandidatesForSyllable,
     HANJA_DIRECTIONS,
@@ -299,6 +300,9 @@ test("한자로 바꾸기·한글로 바꾸기·간체/번체 바꾸기 convert 
   assert.equal(convertHanja("大韓民國 學校 學生", "to-hangul"), "대한민국 학교 학생");
   assert.equal(convertHanjaToHangul("大韓民國 學校", "hanja", "hangul"), "대한민국 학교");
   assert.equal(convertHanjaToHangul("大韓民國 學校", "hanja", "hanja-paren-hangul"), "大韓民國(대한민국) 學校(학교)");
+  assert.equal(convertHangulOptions("大韓民國 學校", { convertHanja: true, convertGugyeol: true, display: "hangul" }), "대한민국 학교");
+  assert.equal(convertHangulOptions("大韓民國 學校", { convertHanja: false, convertGugyeol: true, display: "hangul" }), "大韓民國 學校");
+  assert.equal(convertHangulOptions("大韓民國 學校", { convertHanja: true, convertGugyeol: false, display: "hanja-paren-hangul" }), "大韓民國(대한민국) 學校(학교)");
   assert.equal(convertHanja("한", "to-hanja"), "汗");
   const hanCandidates = hanjaCandidatesForSyllable("한");
   assert.ok(hanCandidates.length > 5, "한 has multiple Unihan Hanja candidates");

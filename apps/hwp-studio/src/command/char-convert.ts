@@ -173,9 +173,9 @@ class ConvertDialog extends ModalDialog {
   }
 }
 
-function radioGroup<T extends string>(title: string, name: string, items: readonly (readonly [T, string])[]): { section: HTMLElement; value: () => T } {
+function radioGroup<T extends string>(title: string | null, name: string, items: readonly (readonly [T, string])[]): { section: HTMLElement; value: () => T } {
   const section = el('div', 'dialog-section');
-  section.appendChild(el('div', 'hwp-section-rule-title', title));
+  if (title) section.appendChild(el('div', 'hwp-section-rule-title', title));
   const group = el('div', 'nd-radio-group');
   const radios: HTMLInputElement[] = [];
   items.forEach(([value, label], index) => {
@@ -269,13 +269,17 @@ const widthParts = (): DialogParts => {
 };
 
 const kanaParts = (): DialogParts => {
-  const directions = radioGroup<KanaDirection>('바꿀 방법', 'change-kana-direction', KANA_DIRECTIONS);
-  return { body: directions.section, read: () => { const way = directions.value(); return (text) => convertKana(text, way); } };
+  const wrap = el('div', 'hwp-convert-body');
+  const directions = radioGroup<KanaDirection>(null, 'change-kana-direction', KANA_DIRECTIONS);
+  wrap.appendChild(directions.section);
+  return { body: wrap, read: () => { const way = directions.value(); return (text) => convertKana(text, way); } };
 };
 
 const scriptParts = (): DialogParts => {
+  const wrap = el('div', 'hwp-convert-body');
   const directions = radioGroup<ScriptDirection>('바꿀 방법', 'change-script-direction', SCRIPT_DIRECTIONS);
-  return { body: directions.section, read: () => { const way = directions.value(); return (text) => convertScript(text, way); } };
+  wrap.appendChild(directions.section);
+  return { body: wrap, read: () => { const way = directions.value(); return (text) => convertScript(text, way); } };
 };
 
 /** The command of one dialog: needs a block, says so otherwise. */

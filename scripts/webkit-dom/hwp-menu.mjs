@@ -721,8 +721,20 @@ export const hwpMenuSteps = [
       return target;
     };
     dialog = await runOn("edit:change-hangul", "한글로 바꾸기", hanjaIndex);
-    assert.deepEqual(await labels(dialog, "change-hangul-method"), ["한자를 한글로", "구결을 한글로"]);
+    assert.deepEqual(await dialog.locator("label.dialog-checkbox").allTextContents(), ["한자를 한글로", "구결을 한글로"]);
+    assert.deepEqual(
+      await dialog.locator('input[type="checkbox"]').evaluateAll((boxes) => boxes.map((b) => b.checked)),
+      [true, true],
+      "한글로 바꾸기: both checkboxes are checked by default",
+    );
     assert.deepEqual(await labels(dialog, "change-hangul-display"), ["한글", "漢字(한글)"]);
+    await dialog.locator('input[name="change-hangul-hanja"]').uncheck();
+    assert.deepEqual(
+      await dialog.locator('input[name="change-hangul-display"]').evaluateAll((radios) => radios.map((r) => r.disabled)),
+      [true, true],
+      "unchecking 한자를 한글로 disables 표시 방식 radios",
+    );
+    await dialog.locator('input[name="change-hangul-hanja"]').check();
     await dialog.locator(".dialog-btn-primary").click();
     await dialog.waitFor({ state: "detached" });
     assert.equal((await texts())[hanjaIndex], "한자 학교", "한글로 바꾸기: the Hanja become Hangul");

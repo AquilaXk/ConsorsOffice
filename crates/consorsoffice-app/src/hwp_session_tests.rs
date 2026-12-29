@@ -948,6 +948,9 @@ fn document_summary_edits_roundtrip_and_distribution_export_reopens_pd1117() {
     assert_eq!(details["stats"]["hanjaCount"], 2);
     assert_eq!(details["stats"]["wordCount"], 3);
     assert_eq!(details["stats"]["paragraphCount"], 1);
+    assert_eq!(details["fileSize"], 0);
+    assert_eq!(details["programVersion"], env!("CARGO_PKG_VERSION"));
+    assert!(details["sourceFormat"].is_string());
     assert!(details["images"].is_array());
 
     let short_pw = call(

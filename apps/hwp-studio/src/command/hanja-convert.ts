@@ -9,15 +9,13 @@ import type { CommandDef, CommandServices } from '@/command/types';
 import {
   HANJA_CATEGORY_ITEMS,
   HANJA_INPUT_FORMATS,
-  HANGUL_CONVERT_METHODS,
   HANGUL_DISPLAY_FORMATS,
+  convertHangulOptions,
   convertHanja,
-  convertHanjaToHangul,
   convertSlicesFlexible,
   formatHanjaOutput,
   hanjaCandidatesForText,
   hanjaReadingOf,
-  type HangulConvertMethod,
   type HangulDisplayFormat,
   type HanjaInputFormat,
 } from './char-convert-model.ts';
@@ -337,66 +335,110 @@ class HanjaConvertDialog extends ModalDialog {
   }
 }
 
-/** Official 한글로 바꾸기 dialog: 바꿀 방법 (한자를 한글로, 구결을 한글로) + 표시 방식 (한글, 漢字(한글)). */
+/** Reference-matched 한글로 바꾸기 dialog: single 바꿀 방법 section with 한자를 한글로 checkbox +
+ *  indented inline 표시 방식 (한글, 漢字(한글)) radios + 구결을 한글로 checkbox. */
 class HangulConvertDialog extends ModalDialog {
-  private method: HangulConvertMethod = 'hanja';
+  private convertHanja = true;
+  private convertGugyeol = true;
   private display: HangulDisplayFormat = 'hangul';
+  private displayRadios: HTMLInputElement[] = [];
+  private displayRowEl: HTMLElement | null = null;
+  private confirmBtn: HTMLButtonElement | null = null;
 
   constructor(private readonly services: CommandServices, private readonly block: ConvertBlock) {
     super('한글로 바꾸기', 360);
   }
 
+  private syncControls(): void {
+    for (const radio of this.displayRadios) {
+      radio.disabled = !this.convertHanja;
+    }
+    this.displayRowEl?.classList.toggle('is-disabled', !this.convertHanja);
+    if (this.confirmBtn) {
+      this.confirmBtn.disabled = !this.convertHanja && !this.convertGugyeol;
+    }
+  }
+
   protected createBody(): HTMLElement {
-    const body = el('div');
+    const body = el('div', 'hwp-hangul-dialog');
+    const sec = el('div', 'dialog-section');
+    sec.appendChild(el('div', 'hwp-section-rule-title', '바꿀 방법'));
 
-    const methodSec = el('div', 'dialog-section');
-    methodSec.appendChild(el('div', 'hwp-section-rule-title', '바꿀 방법'));
-    const methodGroup = el('div', 'nd-radio-group');
-    HANGUL_CONVERT_METHODS.forEach(([value, label], index) => {
-      const wrap = el('label', 'nd-radio-label');
-      const radio = el('input');
-      radio.type = 'radio';
-      radio.name = 'change-hangul-method';
-      radio.value = value;
-      radio.checked = index === 0;
-      radio.addEventListener('change', () => { if (radio.checked) this.method = value; });
-      wrap.append(radio, el('span', undefined, label));
-      methodGroup.appendChild(wrap);
+    const options = el('div', 'hwp-hangul-options');
+
+    // Checkbox 1: 한자를 한글로 (checked by default)
+    const hanjaWrap = el('label', 'dialog-checkbox');
+    const hanjaChk = el('input');
+    hanjaChk.type = 'checkbox';
+    hanjaChk.name = 'change-hangul-hanja';
+    hanjaChk.checked = true;
+    hanjaChk.addEventListener('change', () => {
+      this.convertHanja = hanjaChk.checked;
+      this.syncControls();
     });
-    methodSec.appendChild(methodGroup);
-    body.appendChild(methodSec);
+    hanjaWrap.append(hanjaChk, el('span', undefined, '한자를 한글로'));
+    options.appendChild(hanjaWrap);
 
-    const displaySec = el('div', 'dialog-section');
-    displaySec.appendChild(el('div', 'hwp-section-rule-title', '표시 방식'));
-    const displayGroup = el('div', 'nd-radio-group');
+    // Indented inline row: 표시 방식  (●) 한글  ( ) 漢字(한글)
+    const displayRow = el('div', 'hwp-hangul-display-row');
+    this.displayRowEl = displayRow;
+    displayRow.appendChild(el('span', 'hwp-hangul-display-label', '표시 방식'));
+    const displayGroup = el('div', 'hwp-hangul-display-radios');
+    displayGroup.setAttribute('role', 'radiogroup');
+    displayGroup.setAttribute('aria-label', '표시 방식');
+    this.displayRadios = [];
     HANGUL_DISPLAY_FORMATS.forEach(([value, label], index) => {
-      const wrap = el('label', 'nd-radio-label');
+      const wrap = el('label', 'nd-radio-label hwp-hangul-radio-inline');
       const radio = el('input');
       radio.type = 'radio';
       radio.name = 'change-hangul-display';
       radio.value = value;
       radio.checked = index === 0;
-      radio.addEventListener('change', () => { if (radio.checked) this.display = value; });
+      radio.addEventListener('change', () => {
+        if (radio.checked) this.display = value;
+      });
+      this.displayRadios.push(radio);
       wrap.append(radio, el('span', undefined, label));
       displayGroup.appendChild(wrap);
     });
-    displaySec.appendChild(displayGroup);
-    body.appendChild(displaySec);
+    displayRow.appendChild(displayGroup);
+    options.appendChild(displayRow);
 
+    // Checkbox 2: 구결을 한글로 (checked by default)
+    const gugyeolWrap = el('label', 'dialog-checkbox');
+    const gugyeolChk = el('input');
+    gugyeolChk.type = 'checkbox';
+    gugyeolChk.name = 'change-hangul-gugyeol';
+    gugyeolChk.checked = true;
+    gugyeolChk.addEventListener('change', () => {
+      this.convertGugyeol = gugyeolChk.checked;
+      this.syncControls();
+    });
+    gugyeolWrap.append(gugyeolChk, el('span', undefined, '구결을 한글로'));
+    options.appendChild(gugyeolWrap);
+
+    sec.appendChild(options);
+    body.appendChild(sec);
     return body;
   }
 
   override show(): void {
     super.show();
     orderDialogFooterCancelFirst(this.dialog);
-    const confirm = this.dialog.querySelector('.dialog-btn-primary');
-    if (confirm) confirm.textContent = '바꾸기';
+    this.confirmBtn = this.dialog.querySelector<HTMLButtonElement>('.dialog-btn-primary');
+    if (this.confirmBtn) this.confirmBtn.textContent = '바꾸기';
+    this.syncControls();
   }
 
   protected onConfirm(): boolean {
+    if (!this.convertHanja && !this.convertGugyeol) return false;
     try {
       applyFlexibleConversion(this.services, this.block, (text) =>
-        convertHanjaToHangul(text, this.method, this.display),
+        convertHangulOptions(text, {
+          convertHanja: this.convertHanja,
+          convertGugyeol: this.convertGugyeol,
+          display: this.display,
+        }),
       );
       return true;
     } catch {

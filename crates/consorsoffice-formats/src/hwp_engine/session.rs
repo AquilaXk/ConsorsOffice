@@ -725,6 +725,7 @@ pub struct HwpEditorSession {
     file_name: Option<String>,
     summary_description: String,
     doc_digest: Option<String>,
+    file_size_bytes: usize,
     base_bytes: usize,
     estimated_bytes: usize,
     snapshots: VecDeque<SnapshotEntry>,
@@ -754,6 +755,7 @@ impl HwpEditorSession {
             file_name: clean_file_name(file_name),
             summary_description: String::new(),
             doc_digest,
+            file_size_bytes: 0,
             base_bytes: BASELINE_SESSION_BYTES,
             estimated_bytes,
             snapshots: VecDeque::new(),
@@ -783,6 +785,7 @@ impl HwpEditorSession {
             file_name: clean_file_name(file_name),
             summary_description: String::new(),
             doc_digest,
+            file_size_bytes: 0,
             base_bytes: SAMPLE_SESSION_BYTES,
             estimated_bytes,
             snapshots: VecDeque::new(),
@@ -824,6 +827,7 @@ impl HwpEditorSession {
             file_name: clean_file_name(file_name),
             summary_description: String::new(),
             doc_digest: Some(digest),
+            file_size_bytes: bytes.len(),
             base_bytes,
             estimated_bytes: 0,
             snapshots: VecDeque::new(),
@@ -867,6 +871,11 @@ impl HwpEditorSession {
     /// Returns the approximate memory footprint of this session in bytes.
     pub fn estimated_bytes(&self) -> usize {
         self.estimated_bytes
+    }
+
+    /// Returns the original byte length of the opened document, or `0` for an unsaved blank/sample document.
+    pub fn file_size_bytes(&self) -> usize {
+        self.file_size_bytes
     }
 
     /// Returns the approximate memory footprint of the active document (excluding snapshots).

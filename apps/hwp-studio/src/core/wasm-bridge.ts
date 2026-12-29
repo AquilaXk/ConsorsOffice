@@ -2203,6 +2203,9 @@ export class WasmBridge {
     date: string;
     description: string;
     lastSavedBy: string;
+    fileSize: number;
+    sourceFormat: string;
+    programVersion: string;
     stats: {
       charsWithSpaces: number;
       charsWithoutSpaces: number;
@@ -2243,6 +2246,9 @@ export class WasmBridge {
       date: strOr(response.date, ''),
       description: strOr(response.description, ''),
       lastSavedBy: strOr(response.lastSavedBy, ''),
+      fileSize: numOr(response.fileSize),
+      sourceFormat: strOr(response.sourceFormat, this._rawSourceFormat),
+      programVersion: strOr(response.programVersion, ''),
       stats: {
         charsWithSpaces: numOr(rawStats.charsWithSpaces),
         charsWithoutSpaces: numOr(rawStats.charsWithoutSpaces),
@@ -2253,7 +2259,7 @@ export class WasmBridge {
         pageCount: numOr(rawStats.pageCount) || this.pageCount,
         objectCount: numOr(rawStats.objectCount),
         createdDate: strOr(rawStats.createdDate, strOr(response.date, '')),
-        modifiedDate: strOr(rawStats.modifiedDate, ''),
+        modifiedDate: strOr(rawStats.modifiedDate, strOr(response.modified, '')),
       },
       images,
     };

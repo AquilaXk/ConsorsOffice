@@ -82,23 +82,29 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 }
 
-/** The 파일 이름 넣기 dialog: 형식 (파일 이름만, 경로 포함), 양식 모드에서 편집 가능 and the official button 넣기. */
+/** Reference-matched 파일 이름 넣기 dialog: 형식 (파일 이름만 + preview box, 경로 포함 + preview box),
+ *  선택 사항 (양식 모드에서 편집 가능), and footer 취소 -> 넣기. */
 export class FileNameDialog extends ModalDialog {
   private editable!: HTMLInputElement;
   private path: HTMLInputElement | null = null;
   private lastFormat: 'name' | 'path' = 'name';
 
   constructor(private readonly services: CommandServices) {
-    super('파일 이름 넣기', 340);
+    super('파일 이름 넣기', 380);
   }
 
   protected createBody(): HTMLElement {
-    const body = el('div');
-    const format = el('div', 'dialog-section');
+    const outer = el('div', 'hwp-convert-body');
+    const body = el('div', 'dialog-section hwp-filename-dialog');
+    const fileName = this.services.wasm.fileName || '새 문서.hwp';
+    const filePath = this.pathUsable() ? (this.services.wasm.filePath ?? '') : fileName;
+
+    const format = el('div', 'hwp-filename-group');
     format.appendChild(el('div', 'hwp-section-rule-title', '형식'));
-    const group = el('div', 'dialog-radio-group');
+    const group = el('div', 'hwp-filename-options');
     for (const [value, label] of [['name', '파일 이름만'], ['path', '경로 포함']] as const) {
-      const item = el('label');
+      const optionBlock = el('div', 'hwp-filename-option');
+      const item = el('label', 'nd-radio-label');
       const radio = el('input');
       radio.type = 'radio';
       radio.name = 'file-name-format';
@@ -113,19 +119,31 @@ export class FileNameDialog extends ModalDialog {
         if (radio.checked) this.lastFormat = value;
       });
       item.append(radio, el('span', undefined, label));
-      group.appendChild(item);
+
+      const previewWrap = el('div', 'hwp-filename-preview-wrap');
+      const preview = el('input', 'dialog-input hwp-filename-preview');
+      preview.type = 'text';
+      preview.readOnly = true;
+      preview.value = value === 'name' ? fileName : filePath;
+      preview.setAttribute('aria-label', `${label} 미리 보기`);
+      previewWrap.appendChild(preview);
+
+      optionBlock.append(item, previewWrap);
+      group.appendChild(optionBlock);
     }
     format.appendChild(group);
     body.appendChild(format);
 
-    const row = el('div', 'dialog-row');
+    const optionsSec = el('div', 'hwp-filename-group');
+    optionsSec.appendChild(el('div', 'hwp-section-rule-title', '선택 사항'));
     const wrap = el('label', 'dialog-checkbox');
     this.editable = el('input');
     this.editable.type = 'checkbox';
     wrap.append(this.editable, el('span', undefined, '양식 모드에서 편집 가능'));
-    row.appendChild(wrap);
-    body.appendChild(row);
-    return body;
+    optionsSec.appendChild(wrap);
+    body.appendChild(optionsSec);
+    outer.appendChild(body);
+    return outer;
   }
 
   private pathUsable(): boolean {

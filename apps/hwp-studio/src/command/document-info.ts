@@ -13,6 +13,7 @@ import {
   computeSelectionStatistics,
   documentGeneralRows,
   documentStatisticsRows,
+  fileStemOf,
   formatKoreanDate,
   readDocumentInfo,
   readDocumentSummary,
@@ -48,6 +49,73 @@ function makeTrueTypeIcon(): SVGSVGElement {
   const t2 = svgEl('text', { x: '6.5', y: '12.5', 'font-family': 'serif', 'font-size': '10.5', 'font-weight': '700', fill: 'var(--accent-strong, #0e7490)' });
   t2.textContent = 'T';
   svg.append(t1, t2);
+  return svg;
+}
+
+/** Neutral document page icon for the 일반 tab header matching the reference layout. */
+function makeDocumentPageIcon(): SVGSVGElement {
+  const svg = svgEl('svg', { viewBox: '0 0 24 28', width: '24', height: '28', 'aria-hidden': 'true', class: 'doc-info-doc-icon' });
+  svg.append(
+    svgEl('path', {
+      d: 'M3 2h12l6 6v18H3z',
+      fill: 'var(--color-surface, #fff)',
+      stroke: 'var(--color-border-input, #8c959f)',
+      'stroke-width': '1.25',
+      'stroke-linejoin': 'round',
+    }),
+    svgEl('path', {
+      d: 'M15 2v6h6',
+      fill: 'none',
+      stroke: 'var(--color-border-input, #8c959f)',
+      'stroke-width': '1.25',
+      'stroke-linejoin': 'round',
+    }),
+    svgEl('path', {
+      d: 'M6.5 13h11M6.5 17h11M6.5 21h7',
+      fill: 'none',
+      stroke: 'var(--ui-text-muted, #6e7781)',
+      'stroke-width': '1.25',
+      'stroke-linecap': 'round',
+    }),
+  );
+  return svg;
+}
+
+/** Single chevron-down icon (10x10) for toolbar menu buttons. */
+function makeChevronDownIcon(): SVGSVGElement {
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', width: '10', height: '10', 'aria-hidden': 'true', class: 'doc-info-btn-chevron' });
+  svg.appendChild(svgEl('path', {
+    d: 'M4 6l4 4 4-4',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.6',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+  }));
+  return svg;
+}
+
+/** Picture icon for 그림 삽입 button on 그림 정보 tab. */
+function makeImageInsertIcon(): SVGSVGElement {
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', width: '13', height: '13', 'aria-hidden': 'true', class: 'doc-info-btn-icon' });
+  svg.append(
+    svgEl('rect', { x: '2', y: '3', width: '12', height: '10', rx: '1.2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3' }),
+    svgEl('circle', { cx: '5.5', cy: '6.2', r: '1.1', fill: 'currentColor' }),
+    svgEl('path', { d: 'M3 11.5l3-3 2.2 2.2 1.8-1.8 3 2.6', fill: 'none', stroke: 'var(--accent-strong, #0e7490)', 'stroke-width': '1.3', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+  );
+  return svg;
+}
+
+/** Floppy-save icon for 저장 button on 그림 정보 tab. */
+function makeImageSaveIcon(): SVGSVGElement {
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', width: '13', height: '13', 'aria-hidden': 'true', class: 'doc-info-btn-icon' });
+  svg.appendChild(svgEl('path', {
+    d: 'M3 2.5h8.2l2.3 2.3v8.7H3zM5.5 2.5v3.5h5V2.5M5.5 13.5v-4h5v4',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.25',
+    'stroke-linejoin': 'round',
+  }));
   return svg;
 }
 
@@ -137,13 +205,83 @@ export class DocumentInfoDialog extends ModalDialog {
   }
 
   private buildGeneralTab(): HTMLElement {
-    const section = el('div', 'dialog-section doc-info-section');
-    for (const [label, value] of documentGeneralRows(this.summary)) {
-      const row = el('div', 'dialog-row');
-      row.append(el('span', 'dialog-label', label), el('span', 'doc-info-value', value));
-      section.appendChild(row);
+    const wrap = el('div', 'doc-info-general-wrap');
+
+    // Top row: neutral document icon + read-only file stem box (matches reference 일반 tab capture).
+    const head = el('div', 'doc-info-general-head');
+    head.appendChild(makeDocumentPageIcon());
+    const nameInput = el('input', 'dialog-input doc-info-input');
+    nameInput.type = 'text';
+    nameInput.readOnly = true;
+    nameInput.value = fileStemOf(this.summary.fileName);
+    nameInput.setAttribute('aria-label', '파일 이름');
+    head.appendChild(nameInput);
+    wrap.appendChild(head);
+
+    const rows = documentGeneralRows(this.summary);
+    const groups: readonly (readonly [number, number])[] = [
+      [0, 3], // 종류, 위치, 크기
+      [3, 5], // 문서 버전, 프로그램 버전
+      [5, 8], // 만든 날짜, 수정한 날짜, 사용한 날짜
+    ];
+    for (const [start, end] of groups) {
+      wrap.appendChild(el('div', 'doc-info-divider'));
+      const section = el('div', 'dialog-section doc-info-section doc-info-general-group');
+      for (let i = start; i < end; i += 1) {
+        const [label, value] = rows[i];
+        const row = el('div', 'dialog-row');
+        const id = `doc-info-gen-${i}`;
+        const lbl = el('label', 'dialog-label', label);
+        lbl.htmlFor = id;
+        const inp = el('input', 'dialog-input doc-info-input');
+        inp.id = id;
+        inp.type = 'text';
+        inp.readOnly = true;
+        inp.value = value;
+        inp.setAttribute('aria-label', label);
+        row.append(lbl, inp);
+        section.appendChild(row);
+      }
+      wrap.appendChild(section);
     }
-    return section;
+
+    // 속성 (2x2 read-only checkboxes: 읽기 전용, 숨김, 기록, 시스템)
+    wrap.appendChild(el('div', 'doc-info-divider'));
+    const attrSection = el('div', 'dialog-section doc-info-section doc-info-general-group');
+    const attrRow = el('div', 'dialog-row doc-info-attr-row');
+    attrRow.appendChild(el('span', 'dialog-label', '속성'));
+    const attrGrid = el('div', 'doc-info-attr-grid');
+    const attrs: readonly (readonly [string, boolean])[] = [
+      ['읽기 전용', this.summary.attributes.readOnly],
+      ['숨김', this.summary.attributes.hidden],
+      ['기록', this.summary.attributes.archive],
+      ['시스템', this.summary.attributes.system],
+    ];
+    for (const [label, checked] of attrs) {
+      const item = el('label', 'dialog-checkbox doc-info-attr-item');
+      const chk = el('input');
+      chk.type = 'checkbox';
+      chk.checked = checked;
+      chk.disabled = true;
+      item.append(chk, el('span', undefined, label));
+      attrGrid.appendChild(item);
+    }
+    attrRow.appendChild(attrGrid);
+    attrSection.appendChild(attrRow);
+    wrap.appendChild(attrSection);
+
+    // Bottom action button: 문서 연결...
+    wrap.appendChild(el('div', 'doc-info-divider'));
+    const actions = el('div', 'doc-info-general-actions');
+    const linkBtn = el('button', 'dialog-btn doc-info-link-btn', '문서 연결...');
+    linkBtn.type = 'button';
+    linkBtn.addEventListener('click', () => {
+      showToast({ message: '문서 연결은 현재 지원하지 않습니다.' });
+    });
+    actions.appendChild(linkBtn);
+    wrap.appendChild(actions);
+
+    return wrap;
   }
 
   private buildSummaryTab(): HTMLElement {
@@ -376,37 +514,70 @@ export class DocumentInfoDialog extends ModalDialog {
 
   private buildImagesTab(): HTMLElement {
     const wrap = el('div', 'doc-info-images-wrap');
-    wrap.appendChild(el('div', 'hwp-section-rule-title', '그림 목록'));
-    const tableWrap = el('div', 'doc-info-table-wrap');
+    wrap.appendChild(el('div', 'doc-info-font-col-title', '그림 목록'));
+    const tableWrap = el('div', 'doc-info-table-wrap doc-info-images-table-wrap');
     const table = el('table', 'doc-info-table doc-info-images-table');
     const thead = el('thead');
     const hr = el('tr');
-    for (const col of ['이름', '종류', '쪽 수', '경로']) {
-      hr.appendChild(el('th', undefined, col));
-    }
+    hr.append(
+      el('th', 'doc-info-img-col-name', '이름'),
+      el('th', 'doc-info-img-col-kind', '종류'),
+      el('th', 'doc-info-img-col-page', '쪽 수'),
+      el('th', 'doc-info-img-col-path', '경로'),
+    );
     thead.appendChild(hr);
     const tbody = el('tbody');
-    if (this.summary.images.length === 0) {
-      const tr = el('tr');
-      const td = el('td', 'doc-info-empty-cell', '포함된 그림이 없습니다.');
-      td.colSpan = 4;
-      tr.appendChild(td);
+    let selectedRowIndex = this.summary.images.length > 0 ? 0 : -1;
+    const rowNodes: HTMLTableRowElement[] = [];
+    const syncRowSelection = () => {
+      rowNodes.forEach((tr, idx) => {
+        const active = idx === selectedRowIndex;
+        tr.classList.toggle('selected', active);
+        tr.setAttribute('aria-selected', String(active));
+      });
+    };
+    this.summary.images.forEach((img, idx) => {
+      const tr = el('tr', 'doc-info-img-row');
+      tr.tabIndex = 0;
+      tr.append(
+        el('td', undefined, img.name),
+        el('td', undefined, img.kind),
+        el('td', 'doc-info-stat-num', `${img.page}`),
+        el('td', undefined, img.path),
+      );
+      tr.addEventListener('click', () => {
+        selectedRowIndex = idx;
+        syncRowSelection();
+      });
+      rowNodes.push(tr);
       tbody.appendChild(tr);
-    } else {
-      for (const img of this.summary.images) {
-        const tr = el('tr');
-        tr.append(
-          el('td', undefined, img.name),
-          el('td', undefined, img.kind),
-          el('td', 'doc-info-stat-num', `${img.page}`),
-          el('td', undefined, img.path),
-        );
-        tbody.appendChild(tr);
-      }
-    }
+    });
+    syncRowSelection();
     table.append(thead, tbody);
     tableWrap.appendChild(table);
     wrap.appendChild(tableWrap);
+
+    // Bottom 3-button toolbar matching reference 그림 정보 capture: 그림 삽입 ⌄ | 저장 ⌄ | 더 보기 ⌄
+    const toolbar = el('div', 'doc-info-images-toolbar');
+    const noImages = this.summary.images.length === 0;
+    const makeMenuBtn = (label: string, icon?: SVGSVGElement): HTMLButtonElement => {
+      const btn = el('button', 'dialog-btn doc-info-img-action-btn');
+      btn.type = 'button';
+      btn.disabled = noImages;
+      if (icon) btn.appendChild(icon);
+      btn.append(el('span', undefined, label), makeChevronDownIcon());
+      btn.addEventListener('click', () => {
+        showToast({ message: '그림 일괄 저장·연결 변경은 현재 읽기 전용 정보만 제공합니다.' });
+      });
+      return btn;
+    };
+    toolbar.append(
+      makeMenuBtn('그림 삽입', makeImageInsertIcon()),
+      makeMenuBtn('저장', makeImageSaveIcon()),
+      makeMenuBtn('더 보기'),
+    );
+    wrap.appendChild(toolbar);
+
     return wrap;
   }
 
@@ -481,6 +652,10 @@ export const documentInfoCommand: CommandDef = {
             date: fields.date,
             description: fields.description,
             lastSavedBy: fields.lastSavedBy || fields.author || summary.lastSavedBy,
+            fileSize: fields.fileSize || summary.fileSize,
+            sourceFormat: fields.sourceFormat || summary.sourceFormat,
+            programVersion: fields.programVersion || summary.programVersion,
+            accessedDate: fields.accessedDate || summary.accessedDate,
             stats: mergedStats,
             images: fields.images,
           },

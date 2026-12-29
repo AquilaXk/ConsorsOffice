@@ -1369,6 +1369,8 @@ fn try_dispatch_query(
             let summary = session.editor().document().summary.clone();
             let (stats, images) = session.document_statistics_and_images();
             let description = session.summary_description().to_string();
+            let source_format = session.editor().source_format();
+            let file_size = session.file_size_bytes();
             Ok(json!({
                 "ok": true,
                 "title": summary.title,
@@ -1380,6 +1382,9 @@ fn try_dispatch_query(
                 "created": summary.created,
                 "modified": summary.modified,
                 "lastSavedBy": summary.author,
+                "fileSize": file_size,
+                "sourceFormat": source_format,
+                "programVersion": env!("CARGO_PKG_VERSION"),
                 "stats": stats,
                 "images": images,
             }))

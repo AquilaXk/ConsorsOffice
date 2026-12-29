@@ -340,9 +340,24 @@ export function convertHanjaToHangul(
   method: HangulConvertMethod,
   display: HangulDisplayFormat,
 ): string {
-  if (method === 'gugyeol') return text;
+  return convertHangulOptions(text, {
+    convertHanja: method === 'hanja',
+    convertGugyeol: method === 'gugyeol',
+    display,
+  });
+}
+
+export interface HangulConvertOptions {
+  readonly convertHanja: boolean;
+  readonly convertGugyeol: boolean;
+  readonly display: HangulDisplayFormat;
+}
+
+/** Converts text according to the reference 한글로 바꾸기 checkboxes (한자를 한글로, 구결을 한글로) and 표시 방식. */
+export function convertHangulOptions(text: string, options: HangulConvertOptions): string {
+  if (!options.convertHanja) return text;
   const map = hanjaToHangulMap();
-  if (display === 'hangul') {
+  if (options.display === 'hangul') {
     return [...text].map((c) => map.get(c) ?? c).join('');
   }
   // 漢字(한글): wrap each contiguous run of convertible Hanja with its Hangul reading in parentheses.

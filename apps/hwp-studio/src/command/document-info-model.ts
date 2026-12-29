@@ -59,10 +59,21 @@ export interface DocumentSummaryFields {
   readonly description?: string;
 }
 
+export interface DocumentFileAttributes {
+  readonly readOnly: boolean;
+  readonly hidden: boolean;
+  readonly archive: boolean;
+  readonly system: boolean;
+}
+
 export interface DocumentSummaryPayload extends DocumentSummaryFields {
   readonly date: string;
   readonly description: string;
   readonly lastSavedBy: string;
+  readonly fileSize: number;
+  readonly sourceFormat: string;
+  readonly programVersion: string;
+  readonly accessedDate: string;
   readonly stats: DocumentStatistics;
   readonly images: readonly DocumentImageInfo[];
 }
@@ -87,7 +98,12 @@ export interface DocumentInfoSummary {
   readonly date: string;
   readonly description: string;
   readonly lastSavedBy: string;
+  readonly fileSize: number;
+  readonly sourceFormat: string;
   readonly version: string;
+  readonly programVersion: string;
+  readonly accessedDate: string;
+  readonly attributes: DocumentFileAttributes;
   readonly sectionCount: number;
   readonly pageCount: number;
   readonly encrypted: boolean;
@@ -120,6 +136,13 @@ const ZERO_STATS: DocumentStatistics = {
   modifiedDate: '',
 };
 
+const DEFAULT_ATTRIBUTES: DocumentFileAttributes = {
+  readOnly: false,
+  hidden: false,
+  archive: false,
+  system: false,
+};
+
 const engineOf = (wasm: WasmBridge): DocumentInfoEngine | null =>
   tryWasmDoc(wasm, ['getDocumentInfo']) ?? tryWasmDoc(wasm, ['infoJson']);
 
@@ -137,6 +160,41 @@ function baseNameOf(value: unknown): string {
   const raw = textOf(value, DOCUMENT_INFO_MAX_NAME);
   const base = raw.split(/[\\/]/).pop() ?? '';
   return base.trim().slice(0, DOCUMENT_INFO_MAX_NAME) || '문서';
+}
+
+/** Strips known HWP extensions for the top document title box on the 일반 tab. */
+export function fileStemOf(fileName: string): string {
+  const base = baseNameOf(fileName);
+  const stripped = base.replace(/\.(?:hwp|hwpx|hwt|hwtx|xml)$/i, '');
+  return stripped || base;
+}
+
+/** Formats byte size in the reference 일반 tab convention (e.g. "16.00 KB (16,384 Byte)"). */
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  const n = Math.trunc(bytes);
+  const formattedBytes = n.toLocaleString('ko-KR');
+  if (n < 1024) return `${formattedBytes} Byte`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(2)} KB (${formattedBytes} Byte)`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB (${formattedBytes} Byte)`;
+}
+
+/** Extracts the date-only portion (YYYY년 M월 D일 요일) for 사용한 날짜 when a timestamp string is given. */
+export function dateOnlyOf(timestamp: string): string {
+  const trimmed = textOf(timestamp, 128);
+  if (!trimmed) return '';
+  const ko = /^(\d{4}년\s+\d{1,2}월\s+\d{1,2}일(?:\s+[가-힣]+요일)?)/.exec(trimmed);
+  if (ko) return ko[1];
+  const iso = /^(\d{4}-\d{2}-\d{2})/.exec(trimmed);
+  return iso ? iso[1] : trimmed;
+}
+
+/** Standard neutral document type label for the 일반 tab 종류 field. */
+export function documentKindLabel(summary: Pick<DocumentInfoSummary, 'hwp3Variant' | 'sourceFormat' | 'fileName'>): string {
+  if (summary.hwp3Variant || summary.sourceFormat === 'hwp3') return 'HWP 3.0 문서';
+  if (summary.sourceFormat === 'hwpx' || /\.hwpx$/i.test(summary.fileName)) return 'HWPX 문서';
+  if (summary.sourceFormat === 'hml' || /\.xml$/i.test(summary.fileName)) return 'XML 문서';
+  return 'HWP 5.0 문서';
 }
 
 export function folderOf(filePath: string): string {
@@ -208,9 +266,9 @@ function imagesOf(value: unknown): DocumentImageInfo[] {
     if (!isRecord(item)) continue;
     out.push({
       name: textOf(item.name, DOCUMENT_INFO_MAX_NAME) || `그림 ${out.length + 1}`,
-      kind: textOf(item.kind, 32) || '그림',
+      kind: textOf(item.kind, 32) || '삽입',
       page: Math.max(1, countOf(item.page)),
-      path: textOf(item.path, DOCUMENT_INFO_MAX_PATH) || '문서에 포함됨',
+      path: textOf(item.path, DOCUMENT_INFO_MAX_PATH),
     });
     if (out.length >= DOCUMENT_INFO_MAX_IMAGES) break;
   }
@@ -303,8 +361,10 @@ export function parseDocumentInfo(raw: string, fileName: string, filePath = ''):
   const pageCount = countOf(info.pageCount ?? info.page_count);
   const date = textOf(info.date ?? info.created, 128);
   const subs = substitutionsOf(info.fontSubstitutions);
+  const stats = statsOf(info.stats, pageCount, date);
+  const cleanName = baseNameOf(fileName);
   return {
-    fileName: baseNameOf(fileName),
+    fileName: cleanName,
     filePath: textOf(filePath, DOCUMENT_INFO_MAX_PATH),
     title: textOf(info.title, DOCUMENT_INFO_MAX_FIELD),
     author: textOf(info.author, DOCUMENT_INFO_MAX_FIELD),
@@ -313,7 +373,12 @@ export function parseDocumentInfo(raw: string, fileName: string, filePath = ''):
     date,
     description: multilineTextOf(info.description, DOCUMENT_INFO_MAX_FIELD),
     lastSavedBy: textOf(info.lastSavedBy ?? info.author, DOCUMENT_INFO_MAX_FIELD),
+    fileSize: countOf(info.fileSize),
+    sourceFormat: formatText || (/\.hwpx$/i.test(cleanName) ? 'hwpx' : 'hwp'),
     version: textOf(info.version, DOCUMENT_INFO_MAX_VERSION),
+    programVersion: textOf(info.programVersion, DOCUMENT_INFO_MAX_VERSION),
+    accessedDate: dateOnlyOf(textOf(info.accessedDate, 128) || stats.modifiedDate || stats.createdDate || date),
+    attributes: { ...DEFAULT_ATTRIBUTES, hidden: cleanName.startsWith('.') },
     sectionCount: countOf(info.sectionCount ?? info.section_count),
     pageCount,
     encrypted: info.encrypted === true,
@@ -321,7 +386,7 @@ export function parseDocumentInfo(raw: string, fileName: string, filePath = ''):
     fontsUsed: fontsOf(info.fontsUsed ?? info.font_names),
     fontSubstitutions: subs.length,
     fontSubstitutionEntries: subs,
-    stats: statsOf(info.stats, pageCount, date),
+    stats,
     images: imagesOf(info.images),
   };
 }
@@ -330,6 +395,9 @@ export function parseDocumentInfo(raw: string, fileName: string, filePath = ''):
 export function parseDocumentSummary(raw: unknown): DocumentSummaryPayload {
   if (!isRecord(raw)) throw new Error('문서 정보를 읽을 수 없습니다.');
   const date = textOf(raw.date, 128);
+  const stats = statsOf(raw.stats, 0, date);
+  const modified = textOf(raw.modified, 128) || stats.modifiedDate;
+  const created = textOf(raw.created, 128) || stats.createdDate || date;
   return {
     title: textOf(raw.title, DOCUMENT_INFO_MAX_FIELD),
     author: textOf(raw.author, DOCUMENT_INFO_MAX_FIELD),
@@ -338,7 +406,11 @@ export function parseDocumentSummary(raw: unknown): DocumentSummaryPayload {
     date,
     description: multilineTextOf(raw.description, DOCUMENT_INFO_MAX_FIELD),
     lastSavedBy: textOf(raw.lastSavedBy ?? raw.author, DOCUMENT_INFO_MAX_FIELD),
-    stats: statsOf(raw.stats, 0, date),
+    fileSize: countOf(raw.fileSize),
+    sourceFormat: textOf(raw.sourceFormat, 16).toLowerCase(),
+    programVersion: textOf(raw.programVersion, DOCUMENT_INFO_MAX_VERSION),
+    accessedDate: dateOnlyOf(textOf(raw.accessedDate, 128) || modified || created),
+    stats: { ...stats, createdDate: created, modifiedDate: modified },
     images: imagesOf(raw.images),
   };
 }
@@ -445,22 +517,26 @@ export async function readDocumentSummary(wasm: WasmBridge): Promise<DocumentSum
     date: base.date,
     description: base.description,
     lastSavedBy: base.lastSavedBy,
+    fileSize: base.fileSize,
+    sourceFormat: base.sourceFormat,
+    programVersion: base.programVersion,
+    accessedDate: base.accessedDate,
     stats: base.stats,
     images: base.images,
   };
 }
 
-/** Rows for the 일반 tab of 문서 정보. */
+/** Rows for the 일반 tab of 문서 정보 matching reference captures (종류·위치·크기 / 문서 버전·프로그램 버전 / 만든·수정한·사용한 날짜). */
 export function documentGeneralRows(summary: DocumentInfoSummary): ReadonlyArray<readonly [string, string]> {
-  const format = summary.hwp3Variant ? 'HWP 3.0' : 'HWP 5.0';
-  const location = folderOf(summary.filePath) || '저장되지 않음';
   return [
-    ['종류', format],
-    ['파일 이름', summary.fileName],
-    ['위치', location],
-    ['문서 버전', summary.version || '알 수 없음'],
-    ['구역 수', `${summary.sectionCount}개`],
-    ['암호', summary.encrypted ? '설정됨' : '없음'],
+    ['종류', documentKindLabel(summary)],
+    ['위치', folderOf(summary.filePath)],
+    ['크기', formatFileSize(summary.fileSize)],
+    ['문서 버전', summary.version],
+    ['프로그램 버전', summary.programVersion],
+    ['만든 날짜', summary.stats.createdDate || summary.date],
+    ['수정한 날짜', summary.stats.modifiedDate],
+    ['사용한 날짜', summary.accessedDate],
   ];
 }
 

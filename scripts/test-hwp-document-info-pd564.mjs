@@ -27,9 +27,11 @@ async function loadEngine() {
 }
 
 test("the engine's document info is summarized with the fields it returns and bounded copies", async () => {
-  const { parseDocumentInfo, documentInfoRows, documentGeneralRows, documentStatisticsRows, computeSelectionStatistics, formatManuscriptPages, DOCUMENT_INFO_MAX_FONTS } = await loadModel();
+  const { parseDocumentInfo, documentInfoRows, documentGeneralRows, documentStatisticsRows, computeSelectionStatistics, formatManuscriptPages, formatFileSize, fileStemOf, DOCUMENT_INFO_MAX_FONTS } = await loadModel();
   const summary = parseDocumentInfo(JSON.stringify({
     version: "5.1.0.1",
+    programVersion: "0.4.0",
+    fileSize: 16384,
     sectionCount: 2,
     pageCount: 3,
     encrypted: false,
@@ -40,14 +42,22 @@ test("the engine's document info is summarized with the fields it returns and bo
     author: "홍길동",
     subject: "결산",
     keywords: "보고서, 결산",
+    date: "2026년 12월 29일 화요일 오후 2:00:00",
+    stats: { createdDate: "2026년 12월 29일 화요일 오후 2:00:00", modifiedDate: "2026년 12월 29일 화요일 오후 2:30:00" },
+    images: [{ name: "그림 1", kind: "", page: 2, path: "" }],
   }), "sample.hwp", "/Users/me/docs/sample.hwp");
   assert.equal(summary.fileName, "sample.hwp");
+  assert.equal(fileStemOf(summary.fileName), "sample");
   assert.equal(summary.filePath, "/Users/me/docs/sample.hwp");
   assert.equal(summary.title, "연간 보고서");
   assert.equal(summary.author, "홍길동");
   assert.equal(summary.subject, "결산");
   assert.equal(summary.keywords, "보고서, 결산");
   assert.equal(summary.version, "5.1.0.1");
+  assert.equal(summary.programVersion, "0.4.0");
+  assert.equal(summary.fileSize, 16384);
+  assert.equal(formatFileSize(16384), "16.00 KB (16,384 Byte)");
+  assert.equal(formatFileSize(0), "");
   assert.equal(summary.sectionCount, 2);
   assert.equal(summary.pageCount, 3);
   assert.equal(summary.encrypted, false);
@@ -55,13 +65,16 @@ test("the engine's document info is summarized with the fields it returns and bo
   assert.deepEqual(summary.fontsUsed, ["함초롬돋움", "함초롬바탕"]);
   assert.equal(summary.fontSubstitutions, 1);
   assert.deepEqual(summary.fontSubstitutionEntries, [{ from: "A", to: "B" }]);
+  assert.deepEqual(summary.images, [{ name: "그림 1", kind: "삽입", page: 2, path: "" }]);
   assert.deepEqual(documentGeneralRows(summary), [
-    ["종류", "HWP 5.0"],
-    ["파일 이름", "sample.hwp"],
+    ["종류", "HWP 5.0 문서"],
     ["위치", "/Users/me/docs"],
+    ["크기", "16.00 KB (16,384 Byte)"],
     ["문서 버전", "5.1.0.1"],
-    ["구역 수", "2개"],
-    ["암호", "없음"],
+    ["프로그램 버전", "0.4.0"],
+    ["만든 날짜", "2026년 12월 29일 화요일 오후 2:00:00"],
+    ["수정한 날짜", "2026년 12월 29일 화요일 오후 2:30:00"],
+    ["사용한 날짜", "2026년 12월 29일 화요일"],
   ]);
   const selStats = computeSelectionStatistics([{ text: "大韓民國 만세" }]);
   assert.equal(selStats.charsWithSpaces, 7);
@@ -152,7 +165,8 @@ test("문서 정보 is an editor command in the overlay 파일 menu, the command
   assert.match(command, /export const DOCUMENT_INFO_COMMAND_ID = 'file:document-info'/);
   assert.match(command, /canExecute: \(ctx\) => ctx\.hasDocument/);
   assert.match(command, /extends ModalDialog/);
-  assert.ok(command.includes("'dialog-section doc-info-section'"));
+  assert.ok(command.includes("'dialog-section doc-info-section doc-info-general-group'"));
+  assert.ok(command.includes("'doc-info-images-toolbar'"));
   assert.match(command, /readDocumentSummary\(services\.wasm\)/);
   assert.match(command, /validateDocumentSummary\(/);
   assert.match(command, /setDocumentSummary\(/);

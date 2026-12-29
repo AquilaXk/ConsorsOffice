@@ -2338,6 +2338,7 @@
 
     let stack = [baseState()];
     let pendingBytes = [];
+    let pendingFontBytes = [];
 
     let paraOpen = false;
     let paraAlign = null;
@@ -2347,6 +2348,7 @@
     let inTable = false;
     let trOpen = false;
     let tdOpen = false;
+    let hasVisibleContent = false;
 
     const top = () => stack[stack.length - 1];
 
@@ -2456,6 +2458,7 @@
         runStyle = style;
       }
       runText += text;
+      hasVisibleContent = true;
     }
 
     function lineBreak(st) {
@@ -2466,7 +2469,16 @@
       runStyle = styleOf(st);
     }
 
+    function flushFontBytes() {
+      if (pendingFontBytes.length === 0) return;
+      const st = top();
+      const text = decodeBytes(pendingFontBytes, codePage);
+      pendingFontBytes = [];
+      if (!st.skip && st.dest === "fonttbl") st.fontName += text;
+    }
+
     function flushBytes() {
+      flushFontBytes();
       if (pendingBytes.length === 0) return;
       const text = decodeBytes(pendingBytes, codePage);
       pendingBytes = [];
@@ -2484,6 +2496,10 @@
 
     function fontTableText(ch, st) {
       if (st.skip) return;
+      if (st.pendingSkip > 0) {
+        st.pendingSkip -= 1;
+        return;
+      }
       if (ch === ";") {
         const name = st.fontName.trim();
         if (st.fontNum !== null && name) fonts.set(st.fontNum, name);
@@ -2496,9 +2512,7 @@
 
     function colorTableText(ch, st) {
       if (st.skip || ch !== ";") return;
-      if (colors.length === 0) {
-        colors.push(null);
-      } else if (st.hasColor) {
+      if (st.hasColor) {
         const hex = [st.r, st.g, st.b].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("").toUpperCase();
         colors.push(hex);
       } else {
@@ -2706,6 +2720,8 @@
         case "lang":
         case "noproof":
         case "intbl":
+          if (inTable && !trOpen) startRow();
+          return;
         case "nestcell":
         case "nestrow":
         case "lastrow":
@@ -2754,6 +2770,14 @@
     function handleFontTblWord(word, param, st) {
       if (word === "f") {
         st.fontNum = param !== null && param >= 0 ? param : null;
+      } else if (word === "uc") {
+        st.uc = Math.max(0, Math.min(255, param ?? 1));
+      } else if (word === "u") {
+        const code = param === null ? -1 : param < 0 ? param + 65536 : param;
+        if (code >= 0 && code <= 65535) st.fontName += String.fromCharCode(code);
+        st.pendingSkip = st.uc;
+      } else if (word === "ansicpg" && Number.isInteger(param) && param > 0) {
+        codePage = param;
       }
     }
 
@@ -2800,7 +2824,11 @@
           const st = top();
           if (st.skip || st.dest === "colortbl") continue;
           if (st.dest === "fonttbl") {
-            st.fontName += String.fromCharCode(byte);
+            if (st.pendingSkip > 0) {
+              st.pendingSkip -= 1;
+              continue;
+            }
+            pendingFontBytes.push(byte);
             continue;
           }
           if (st.pendingSkip > 0) {
@@ -2898,7 +2926,7 @@
     }
 
     flushBytes();
-    if (overflow) return "";
+    if (overflow || !hasVisibleContent) return "";
     closePara();
     if (inTable) endTable();
     return out.join("");
@@ -3428,6 +3456,15 @@
   const XML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&apos;" };
   const xml = (text) => String(text ?? "").replace(/[&<>"']/g, (ch) => XML_ESCAPES[ch]);
   const hex = (value) => (/^[0-9a-f]{6}$/i.test(String(value ?? "")) ? "#" + String(value).toLowerCase() : "");
+  const SAFE_FONT_RE = /^[^\u0000-\u001f"'\\;{}<>`]{1,64}$/u;
+  const safeFontFamily = (fmt) => {
+    const families = [];
+    for (const raw of [fmt?.font, fmt?.eastfont]) {
+      const name = typeof raw === "string" ? raw.trim() : "";
+      if (name && SAFE_FONT_RE.test(name) && !families.includes(name)) families.push(name);
+    }
+    return families.length > 0 ? families.map((f) => `'${xml(f)}'`).join(", ") + ", sans-serif" : "sans-serif";
+  };
   const px = (halfPt) => {
     const n = Number.isInteger(halfPt) && halfPt >= 8 && halfPt <= 400 ? halfPt : DEFAULT_HALF_PT;
     return Math.round(((n / 2) * 96) / 72 * 100) / 100;
@@ -3527,8 +3564,10 @@
       else if (line.align === "right" || line.align === "end") x = Math.max(PADDING, WIDTH - PADDING - line.width);
       for (const piece of line.pieces) {
         const fmt = piece.fmt || {};
+        const scriptShift = fmt.superscript ? -piece.size * 0.35 : fmt.subscript ? piece.size * 0.2 : 0;
+        const drawSize = fmt.superscript || fmt.subscript ? Math.round(piece.size * 0.72 * 100) / 100 : piece.size;
         const attrs = [];
-        attrs.push(`x="${Math.round(x * 100) / 100}"`, `y="${Math.round((baseline - piece.size * 0.3) * 100) / 100}"`, `font-family="sans-serif"`, `font-size="${piece.size}"`, `fill="${hex(fmt.color) || "#000000"}"`);
+        attrs.push(`x="${Math.round(x * 100) / 100}"`, `y="${Math.round((baseline - piece.size * 0.3 + scriptShift) * 100) / 100}"`, `font-family="${safeFontFamily(fmt)}"`, `font-size="${drawSize}"`, `fill="${hex(fmt.color) || "#000000"}"`);
         if (fmt.bold) attrs.push(`font-weight="bold"`);
         if (fmt.italic) attrs.push(`font-style="italic"`);
         const deco = [fmt.underline ? "underline" : "", fmt.strike ? "line-through" : ""].filter(Boolean).join(" ");
@@ -3545,24 +3584,59 @@
     return { svg, width: WIDTH, height };
   }
 
-  function blocksFromClipboard(found, env) {
+  function hasDrawableBlock(blocks) {
+    return Array.isArray(blocks) && blocks.some((b) => b?.type === "text" || b?.type === "table");
+  }
+
+  function blocksFromHtml(html, env) {
     const model = host.__CONSORSOFFICE_DOC_PASTE_MODEL__;
     const sanitize = host.__CONSORSOFFICE_DOC_PASTE_SANITIZE__;
+    if (!model || !html || !sanitize?.sanitizeOfficeHtml || html.length > model.LIMITS.MAX_HTML_CHARS) return null;
+    const parsed = model.parseHtml(sanitize.sanitizeOfficeHtml(html), env);
+    return hasDrawableBlock(parsed.blocks) ? parsed.blocks : null;
+  }
+
+  function blocksFromClipboard(found, env) {
+    const model = host.__CONSORSOFFICE_DOC_PASTE_MODEL__;
     if (!model) return null;
-    const html = String(found?.html ?? "");
-    if (html && sanitize?.sanitizeOfficeHtml && html.length <= model.LIMITS.MAX_HTML_CHARS) {
-      const parsed = model.parseHtml(sanitize.sanitizeOfficeHtml(html), env);
-      if (parsed.blocks?.some((b) => b.type === "text" || b.type === "table")) return parsed.blocks;
+    const htmlBlocks = blocksFromHtml(String(found?.html ?? ""), env);
+    if (htmlBlocks) return htmlBlocks;
+    const rtf = String(found?.rtf ?? "");
+    if (rtf) {
+      const rtfHtml = typeof found._rtfHtml === "string" ? found._rtfHtml : host.__CONSORSOFFICE_DOC_RTF__?.rtfToHtml(rtf) || "";
+      const rtfBlocks = blocksFromHtml(rtfHtml, env);
+      if (rtfBlocks) return rtfBlocks;
     }
     const text = String(found?.text ?? "");
     if (!text) return null;
     const parsed = model.parseText(text);
-    return parsed.blocks ?? null;
+    return hasDrawableBlock(parsed.blocks) ? parsed.blocks : null;
   }
 
-  async function rasterize(found, env) {
-    const blocks = blocksFromClipboard(found, env);
-    if (!blocks) return null;
+  // Serializes a non-collapsed editor selection into the same inert paste model (PD-1103).
+  function blocksFromRange(root, range, env) {
+    const model = host.__CONSORSOFFICE_DOC_PASTE_MODEL__;
+    if (!root || !range || range.collapsed || !model) return null;
+    if (typeof range.cloneContents === "function") {
+      const doc = root.ownerDocument || env?.document || host.document;
+      const frag = range.cloneContents();
+      if (frag && doc?.createElement) {
+        const holder = doc.createElement("div");
+        holder.appendChild(frag);
+        if (typeof holder.innerHTML === "string" && holder.innerHTML.trim()) {
+          const parsed = blocksFromHtml(holder.innerHTML, env);
+          if (parsed) return parsed;
+        }
+      }
+    }
+    const text = String(range.toString?.() ?? "");
+    if (!text) return null;
+    const parsed = model.parseText(text);
+    return hasDrawableBlock(parsed.blocks) ? parsed.blocks : null;
+  }
+
+  async function rasterizeBlocks(blocks, env) {
+    if (!hasDrawableBlock(blocks)) return null;
     const built = buildSvg(blocks);
     if (!built) return null;
     const raster = host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__?.rasterizeToPngBytes;
@@ -3574,7 +3648,15 @@
     }
   }
 
-  host.__CONSORSOFFICE_DOC_TEXT_PICTURE__ = { buildSvg, rasterize, blocksFromClipboard };
+  async function rasterize(found, env) {
+    return rasterizeBlocks(blocksFromClipboard(found, env), env);
+  }
+
+  async function rasterizeSelection(root, range, env) {
+    return rasterizeBlocks(blocksFromRange(root, range, env), env);
+  }
+
+  host.__CONSORSOFFICE_DOC_TEXT_PICTURE__ = { buildSvg, rasterize, rasterizeBlocks, rasterizeSelection, blocksFromClipboard, blocksFromRange };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
 ;
 
@@ -4014,7 +4096,7 @@
       const wasEmpty = isEmptyBlock(block);
       if (wasEmpty) block.replaceChildren();
       delete block.dataset.eoFrameCopy;
-      const tail = cleanTail(splitUpTo(block, located.node, located.offset));
+      const tail = cleanTail(wasEmpty ? splitUpTo(block, block, 0) : splitUpTo(block, located.node, located.offset));
       const lead = items[0]?.type === "text" && (inList || !items[0].list) ? items.shift() : null;
       if (lead && wasEmpty && tagOf(block) === "P") block = adoptBlockLook(block, lead);
       const headChars = block.textContent.length;
@@ -4033,7 +4115,7 @@
         for (const node of inlineNodes(last.runs)) tail.insertBefore(node, first);
       }
       attachTail(block, tail, anchor, rest, spread, needsTail);
-      if (wasEmpty && !lead && (tagOf(anchor) === "UL" || tagOf(anchor) === "OL") && tagOf(block) === "P" && block.parentNode) {
+      if (wasEmpty && !lead && (tagOf(anchor) === "UL" || tagOf(anchor) === "OL" || tagOf(anchor) === "IMG") && tagOf(block) === "P" && block.parentNode) {
         block.parentNode.removeChild(block);
       } else if (!block.firstChild) {
         block.appendChild(document.createElement("br"));
@@ -4405,7 +4487,7 @@
     // not given (`htmlTooLarge`, `textTooLarge` say so), so nothing that the plain paste refuses is parsed or listed.
     async function readClipboardFormats(fallbackReadText) {
       const { LIMITS: limits } = model();
-      const found = { html: "", text: "", rtf: "", image: null, htmlTooLarge: false, textTooLarge: false };
+      const found = { html: "", text: "", rtf: "", image: null, htmlTooLarge: false, textTooLarge: false, rtfTooLarge: false };
       const clip = env.navigator?.clipboard;
       if (clip && typeof clip.read === "function") {
         try {
@@ -4423,9 +4505,10 @@
               if (blob.size > limits.MAX_HTML_CHARS * 3) found.htmlTooLarge = true;
               else found.html = await blob.text();
             }
-            if (types.includes("text/rtf") && !found.rtf) {
+            if (types.includes("text/rtf") && !found.rtf && !found.rtfTooLarge) {
               const blob = await item.getType("text/rtf");
-              if (blob.size <= host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__.LIMITS.MAX_RTF_CHARS) found.rtf = await blob.text();
+              if (blob.size > host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__.LIMITS.MAX_RTF_CHARS) found.rtfTooLarge = true;
+              else found.rtf = await blob.text();
             }
           }
         } catch {
@@ -4477,20 +4560,27 @@
           return true;
         }
       }
-      // No picture on the clipboard: its text (or rich HTML) is drawn as a picture (PD-557). An HTML over its limit is
-      // refused as a whole, as for every other paste option, so its plain-text fallback is not drawn either.
-      const textPicture = found.htmlTooLarge ? null : host.__CONSORSOFFICE_DOC_TEXT_PICTURE__;
-      const png = textPicture ? await textPicture.rasterize(found, env) : null;
+      // No picture on the clipboard: its text, rich HTML, or RTF is drawn as a picture (PD-557, PD-1103). When the clipboard
+      // holds nothing usable and editor body text is selected, that selection is converted to an inline picture in one undo
+      // step (PD-1103). Over-limit clipboard payloads fail closed instead of falling back.
+      const textPicture = found.htmlTooLarge || found.rtfTooLarge ? null : host.__CONSORSOFFICE_DOC_TEXT_PICTURE__;
+      let png = textPicture ? await textPicture.rasterize(found, env) : null;
+      let picName = "붙여넣은 그림.png";
+      const root = editor();
+      if ((!png || png.byteLength === 0) && textPicture && root && !found.htmlTooLarge && !found.textTooLarge && !found.rtfTooLarge && range && !range.collapsed && !zoneOf(root, range.startContainer) && !zoneOf(root, range.endContainer ?? range.startContainer)) {
+        png = await textPicture.rasterizeSelection(root, range, env);
+        picName = "선택한 글 그림.png";
+      }
       if (png && png.byteLength > 0) {
         const file = {
           size: png.byteLength,
           type: "image/png",
-          name: "붙여넣은 그림.png",
+          name: picName,
           arrayBuffer: async () => png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength),
         };
         return pasteImageFile(file, range);
       }
-      setFeedback?.(MSG_NO_PICTURE);
+      setFeedback?.(found.rtfTooLarge || found.htmlTooLarge || found.textTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_PICTURE);
       return false;
     }
 
@@ -4503,7 +4593,7 @@
         const rtfHtml = rtfHtmlOf(found);
         if (rtfHtml) return pasteHtmlOrText(rtfHtml, found.text, "", { fallbackRange: range, transform: null });
         if (found.text) return pasteText(found.text, MSG_DONE, range);
-        setFeedback?.(MSG_NO_CONTENT);
+        setFeedback?.(found.rtfTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_CONTENT);
         return false;
       }
       if (kind !== "text" && htmlUsable(found)) {
@@ -4512,7 +4602,7 @@
       }
       if (kind !== "text" && found.image && !found.text) return pasteImageFile(found.image, range);
       if (found.text) return pasteText(found.text, found.htmlTooLarge ? MSG_TOO_LARGE : MSG_DONE, range);
-      setFeedback?.(found.textTooLarge || found.htmlTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_CONTENT);
+      setFeedback?.(found.textTooLarge || found.htmlTooLarge || found.rtfTooLarge ? MSG_TEXT_TOO_LARGE : MSG_NO_CONTENT);
       return false;
     }
 
@@ -4680,10 +4770,11 @@
   // The formats `found` (`readClipboardFormats`) holds that a paste can use.
   function availableFormats(found, api) {
     const html = api.htmlUsable(found);
+    const rtf = Boolean(api.rtfHtml?.(found));
     // A picture of the HTML is one the model takes: a PNG or JPEG `data:` address, or one that is filled in from the RTF or converted.
     const images = host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__;
     const inHtml = html && (images.hasDataPicture(found.html) || images.needsAsyncImagePrep(found.html, found.rtf));
-    const has = { html, rtf: Boolean(api.rtfHtml?.(found)), text: Boolean(found.text), picture: !found.htmlTooLarge && (Boolean(found.image) || Boolean(inHtml) || html || Boolean(found.text)) };
+    const has = { html, rtf, text: Boolean(found.text), picture: !found.htmlTooLarge && (Boolean(found.image) || Boolean(inHtml) || html || rtf || Boolean(found.text)) };
     return FORMATS.filter((format) => has[format.id]);
   }
 
@@ -4714,7 +4805,7 @@
     const found = await api.readClipboardFormats(null);
     const formats = availableFormats(found, api);
     if (formats.length === 0) {
-      setFeedback(found.textTooLarge || found.htmlTooLarge ? "붙여넣을 내용이 너무 큽니다" : MSG_NO_CONTENT);
+      setFeedback(found.textTooLarge || found.htmlTooLarge || found.rtfTooLarge ? "붙여넣을 내용이 너무 큽니다" : MSG_NO_CONTENT);
       return false;
     }
     kitOf ??= bindDialog(document);

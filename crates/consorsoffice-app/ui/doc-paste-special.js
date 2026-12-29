@@ -18,10 +18,11 @@
   // The formats `found` (`readClipboardFormats`) holds that a paste can use.
   function availableFormats(found, api) {
     const html = api.htmlUsable(found);
+    const rtf = Boolean(api.rtfHtml?.(found));
     // A picture of the HTML is one the model takes: a PNG or JPEG `data:` address, or one that is filled in from the RTF or converted.
     const images = host.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__;
     const inHtml = html && (images.hasDataPicture(found.html) || images.needsAsyncImagePrep(found.html, found.rtf));
-    const has = { html, rtf: Boolean(api.rtfHtml?.(found)), text: Boolean(found.text), picture: !found.htmlTooLarge && (Boolean(found.image) || Boolean(inHtml) || html || Boolean(found.text)) };
+    const has = { html, rtf, text: Boolean(found.text), picture: !found.htmlTooLarge && (Boolean(found.image) || Boolean(inHtml) || html || rtf || Boolean(found.text)) };
     return FORMATS.filter((format) => has[format.id]);
   }
 
@@ -52,7 +53,7 @@
     const found = await api.readClipboardFormats(null);
     const formats = availableFormats(found, api);
     if (formats.length === 0) {
-      setFeedback(found.textTooLarge || found.htmlTooLarge ? "붙여넣을 내용이 너무 큽니다" : MSG_NO_CONTENT);
+      setFeedback(found.textTooLarge || found.htmlTooLarge || found.rtfTooLarge ? "붙여넣을 내용이 너무 큽니다" : MSG_NO_CONTENT);
       return false;
     }
     kitOf ??= bindDialog(document);

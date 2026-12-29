@@ -93,6 +93,7 @@
 
     let stack = [baseState()];
     let pendingBytes = [];
+    let pendingFontBytes = [];
 
     let paraOpen = false;
     let paraAlign = null;
@@ -102,6 +103,7 @@
     let inTable = false;
     let trOpen = false;
     let tdOpen = false;
+    let hasVisibleContent = false;
 
     const top = () => stack[stack.length - 1];
 
@@ -211,6 +213,7 @@
         runStyle = style;
       }
       runText += text;
+      hasVisibleContent = true;
     }
 
     function lineBreak(st) {
@@ -221,7 +224,16 @@
       runStyle = styleOf(st);
     }
 
+    function flushFontBytes() {
+      if (pendingFontBytes.length === 0) return;
+      const st = top();
+      const text = decodeBytes(pendingFontBytes, codePage);
+      pendingFontBytes = [];
+      if (!st.skip && st.dest === "fonttbl") st.fontName += text;
+    }
+
     function flushBytes() {
+      flushFontBytes();
       if (pendingBytes.length === 0) return;
       const text = decodeBytes(pendingBytes, codePage);
       pendingBytes = [];
@@ -239,6 +251,10 @@
 
     function fontTableText(ch, st) {
       if (st.skip) return;
+      if (st.pendingSkip > 0) {
+        st.pendingSkip -= 1;
+        return;
+      }
       if (ch === ";") {
         const name = st.fontName.trim();
         if (st.fontNum !== null && name) fonts.set(st.fontNum, name);
@@ -251,9 +267,7 @@
 
     function colorTableText(ch, st) {
       if (st.skip || ch !== ";") return;
-      if (colors.length === 0) {
-        colors.push(null);
-      } else if (st.hasColor) {
+      if (st.hasColor) {
         const hex = [st.r, st.g, st.b].map((v) => Math.max(0, Math.min(255, v)).toString(16).padStart(2, "0")).join("").toUpperCase();
         colors.push(hex);
       } else {
@@ -461,6 +475,8 @@
         case "lang":
         case "noproof":
         case "intbl":
+          if (inTable && !trOpen) startRow();
+          return;
         case "nestcell":
         case "nestrow":
         case "lastrow":
@@ -509,6 +525,14 @@
     function handleFontTblWord(word, param, st) {
       if (word === "f") {
         st.fontNum = param !== null && param >= 0 ? param : null;
+      } else if (word === "uc") {
+        st.uc = Math.max(0, Math.min(255, param ?? 1));
+      } else if (word === "u") {
+        const code = param === null ? -1 : param < 0 ? param + 65536 : param;
+        if (code >= 0 && code <= 65535) st.fontName += String.fromCharCode(code);
+        st.pendingSkip = st.uc;
+      } else if (word === "ansicpg" && Number.isInteger(param) && param > 0) {
+        codePage = param;
       }
     }
 
@@ -555,7 +579,11 @@
           const st = top();
           if (st.skip || st.dest === "colortbl") continue;
           if (st.dest === "fonttbl") {
-            st.fontName += String.fromCharCode(byte);
+            if (st.pendingSkip > 0) {
+              st.pendingSkip -= 1;
+              continue;
+            }
+            pendingFontBytes.push(byte);
             continue;
           }
           if (st.pendingSkip > 0) {
@@ -653,7 +681,7 @@
     }
 
     flushBytes();
-    if (overflow) return "";
+    if (overflow || !hasVisibleContent) return "";
     closePara();
     if (inTable) endTable();
     return out.join("");

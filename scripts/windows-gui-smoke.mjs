@@ -4,9 +4,11 @@
  * launch the desktop executable with a fixture, wait for the editor, click into the page, type a
  * marker, save in place, close, reopen the same file and confirm the app loads it again.
  *
- * The saved bytes are read back with the vendored engine WASM to prove the edit reached disk.
- * msedgedriver is launched with the app binary and fixture path (`browserName: "webview2"`,
- * `ms:edgeOptions.binary`); the driver must match the WebView2 Runtime version (first three parts).
+ * The saved bytes are read back with the native HWP engine to prove the edit reached disk.
+ * The desktop binary is launched directly with the fixture path and an isolated WebView2 remote
+ * debugging port (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>`), and
+ * msedgedriver attaches via `browserName: "webview2"` and `ms:edgeOptions.debuggerAddress`. The
+ * driver must match the WebView2 Runtime version (first three parts).
  *
  * Usage: node scripts/windows-gui-smoke.mjs --app <ConsorsOffice.exe> --driver <msedgedriver.exe>
  *   --webview2-version <x.y.z.w> [--fixture <file>] [--capture-dir <dir>] [--require-lowered]
@@ -232,7 +234,32 @@ async function ensureAppStopped(appPath) {
 
 async function startSession({ driverPath, appPath, fixturePath, log }) {
   const port = await freePort();
+  const debugPort = await freePort();
   const baseUrl = `http://127.0.0.1:${port}`;
+  const debugBaseUrl = `http://127.0.0.1:${debugPort}`;
+  const extraBrowserArgs = [
+    process.env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+    `--remote-debugging-port=${debugPort}`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const appProc = spawn(appPath, [fixturePath], {
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: extraBrowserArgs,
+    },
+  });
+  let appOutput = "";
+  let appExited = false;
+  let appExitCode = null;
+  appProc.stdout.on("data", (chunk) => { appOutput += chunk.toString(); });
+  appProc.stderr.on("data", (chunk) => { appOutput += chunk.toString(); });
+  appProc.on("exit", (code) => {
+    appExited = true;
+    appExitCode = code;
+  });
+
   const driver = spawn(driverPath, [`--port=${port}`, "--verbose"], { stdio: ["ignore", "pipe", "pipe"] });
   let driverOutput = "";
   let exited = false;
@@ -245,6 +272,21 @@ async function startSession({ driverPath, appPath, fixturePath, log }) {
   });
 
   try {
+    await waitFor(async () => {
+      if (appExited) {
+        const failure = new Error(`app exited early with code ${appExitCode}: ${appOutput.slice(-2000)}`);
+        failure.fatal = true;
+        throw failure;
+      }
+      try {
+        const response = await fetch(`${debugBaseUrl}/json/version`);
+        if (!response.ok) return null;
+        return await response.json();
+      } catch {
+        return null;
+      }
+    }, "WebView2 remote debugging endpoint to become ready", 60000);
+
     await waitFor(async () => {
       if (exited) {
         const failure = new Error(`msedgedriver exited with code ${exitCode}: ${driverOutput.slice(-2000)}`);
@@ -266,8 +308,7 @@ async function startSession({ driverPath, appPath, fixturePath, log }) {
         alwaysMatch: {
           browserName: "webview2",
           "ms:edgeOptions": {
-            binary: appPath,
-            args: [fixturePath],
+            debuggerAddress: `127.0.0.1:${debugPort}`,
           },
         },
       },
@@ -283,14 +324,19 @@ async function startSession({ driverPath, appPath, fixturePath, log }) {
       async close() {
         try { await session.quit(); } catch { /* the driver may already be gone */ }
         try { driver.kill(); } catch { /* already exited */ }
+        try { appProc.kill(); } catch { /* already exited */ }
         await sleep(500);
         await ensureAppStopped(appPath);
       },
     };
   } catch (err) {
     try { driver.kill(); } catch { /* already exited */ }
+    try { appProc.kill(); } catch { /* already exited */ }
     await ensureAppStopped(appPath);
-    err.driverOutput = driverOutput.slice(-4000);
+    err.driverOutput = [driverOutput, appOutput ? `--- app output ---\n${appOutput}` : ""]
+      .filter(Boolean)
+      .join("\n")
+      .slice(-4000);
     throw err;
   }
 }

@@ -54,7 +54,7 @@ $script = @"
 cd /d "$repo"
 set "EO_WINDOWS_GUI_SMOKE_LOWERED=1"
 "$nodePath" "$specPath" --app "$appPath" --driver "$driverPath" --webview2-version "$WebView2Version" --capture-dir "$capturePath" --require-lowered > "$log" 2>&1
-echo %ERRORLEVEL%> "$exitFile"
+> "$exitFile" echo %ERRORLEVEL%
 "@
 Set-Content -LiteralPath $wrapper -Value $script -Encoding ASCII
 

@@ -572,10 +572,12 @@ pub(crate) fn normalize_row_runs(mut runs: Vec<(u32, u32)>) -> Vec<(u32, u32)> {
     merged
 }
 
+type VectorHiddenRows = (Option<bool>, Vec<(u32, u32)>);
+
 fn parse_vector_hidden_rows(
     obj: &[(String, StrictJsonValue)],
     outer: Option<&[(String, StrictJsonValue)]>,
-) -> Result<(Option<bool>, Vec<(u32, u32)>), ConsorsOfficeError> {
+) -> Result<VectorHiddenRows, ConsorsOfficeError> {
     let raw_hidden = StrictJsonValue::get_field(obj, "hiddenRows")
         .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "hiddenRows")));
     let explicit = match raw_hidden.filter(|v| !matches!(v, StrictJsonValue::Null)) {

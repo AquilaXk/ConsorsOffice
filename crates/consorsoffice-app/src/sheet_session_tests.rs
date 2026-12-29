@@ -1589,7 +1589,8 @@ fn vector_op_compare_column_filter_guard_exclude_refs_and_read_viewport() {
     .unwrap();
     let igv: serde_json::Value = serde_json::from_str(&implicit_guard).unwrap();
     assert_eq!(igv["ok"], true, "{implicit_guard}");
-    let implicit_cells: Vec<&str> = igv["deltaCells"]
+    assert_eq!(igv["changedCount"], 2, "{implicit_guard}");
+    let implicit_cells: Vec<&str> = igv["sampleDiff"]
         .as_array()
         .unwrap()
         .iter()
@@ -1598,13 +1599,7 @@ fn vector_op_compare_column_filter_guard_exclude_refs_and_read_viewport() {
     assert_eq!(implicit_cells, vec!["F2", "F5"], "{implicit_guard}");
 
     // Unsorted/overlapping/adjacent hidden row runs are normalized and binary-searched accurately.
-    let merged = crate::sheet_session_json::normalize_row_runs(vec![
-        (10, 12),
-        (2, 4),
-        (5, 7),
-        (3, 6),
-        (100, 100),
-    ]);
+    let merged = normalize_row_runs(vec![(10, 12), (2, 4), (5, 7), (3, 6), (100, 100)]);
     assert_eq!(merged, vec![(2, 7), (10, 12), (100, 100)]);
 
     registry().close(&id, owner);

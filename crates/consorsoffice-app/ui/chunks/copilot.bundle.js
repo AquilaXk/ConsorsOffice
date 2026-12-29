@@ -13628,12 +13628,7 @@
       if (overlay && sweep) {
         const registerPersistent = () => {
           if (typeof overlay.setPersistentDraw !== "function" || shadowPatch !== patch) return;
-          if (persistentOverlay && persistentOverlay !== overlay) persistentOverlay.setPersistentDraw?.(null);
-          persistentOverlay = overlay;
-          overlay.setPersistentDraw((ctx, metrics, api) => {
-            if (shadowPatch !== patch) return;
-            sweep.drawStaticSheetShadow(patch, { overlay: api || overlay, ctx, metrics });
-          });
+          bindPersistentShadowOverlay(patch, overlay);
         };
         if (options.animate === false) {
           if (typeof overlay.setPersistentDraw === "function") registerPersistent();

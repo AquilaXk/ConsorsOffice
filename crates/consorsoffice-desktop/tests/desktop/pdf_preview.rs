@@ -13,6 +13,7 @@ use crate::pdf_edit_budget;
 use crate::pdf_edit_budget::{Jobs, MSG_MEMORY, MSG_TIMEOUT};
 use crate::pdf_edit_fixtures::{hand_written_with_xref, sample_pdf};
 use crate::pdf_edit_supervisor::Supervisor;
+#[cfg(unix)]
 use crate::pdf_edit_wire;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;

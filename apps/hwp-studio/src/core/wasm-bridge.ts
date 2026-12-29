@@ -291,7 +291,7 @@ function defaultParaProperties(): ParaProperties {
     alignment: 'justify', lineSpacing: 160, lineSpacingType: 'Percent', indent: 0,
     marginLeft: 0, marginRight: 0, spacingBefore: 0, spacingAfter: 0,
     headType: 'None', paraLevel: 0, numberingId: 0, widowOrphan: false,
-    keepWithNext: false, keepLines: false, pageBreakBefore: false,
+    keepWithNext: false, keepLines: false, pageBreakBefore: false, pageBreak: false, columnBreak: false,
   };
 }
 
@@ -459,6 +459,8 @@ function parseParaPropsRecord(parsed: Record<string, unknown>): { props: ParaPro
     keepWithNext: boolOr(parsed.keepWithNext, false),
     keepLines: boolOr(parsed.keepLinesTogether, false),
     pageBreakBefore: boolOr(parsed.pageBreakBefore, false),
+    pageBreak: boolOr(parsed.pageBreak, false),
+    columnBreak: boolOr(parsed.columnBreak, false),
   };
   return { props, styleId: numOr(parsed.styleId, 0) };
 }
@@ -510,6 +512,7 @@ export class WasmBridge {
   private _currentFileHandle: FileSystemFileHandleLike | null = null;
   private _requiresPasswordForSave = false;
   private _passwordSet = false;
+  private _securityLevel: 'normal' | 'high' = 'high';
   private _isPasswordProtected = false;
   private _isDistribution = false;
   private _loadedHwp3 = false;
@@ -1034,6 +1037,7 @@ export class WasmBridge {
     this._isPasswordProtected = boolOr(snapshot.isPasswordProtected, false);
     this._passwordSet = boolOr(snapshot.passwordSet, false);
     this._requiresPasswordForSave = boolOr(snapshot.requiresPasswordForSave, false);
+    this._securityLevel = snapshot.securityLevel === 'normal' ? 'normal' : 'high';
     this._canUndo = boolOr(snapshot.canUndo, false);
     this._canRedo = boolOr(snapshot.canRedo, false);
     this._revision = numOr(snapshot.revision, 0);
@@ -1226,6 +1230,7 @@ export class WasmBridge {
     this._currentFileHandle = null;
     this._requiresPasswordForSave = false;
     this._passwordSet = false;
+    this._securityLevel = 'high';
     this._isPasswordProtected = false;
     this._loadedHwp3 = false;
     this._documentDigest = null;
@@ -1245,43 +1250,51 @@ export class WasmBridge {
     };
   }
 
-  async getSaveProtection(): Promise<{ passwordProtected: boolean; passwordSet: boolean }> {
+  async getSaveProtection(): Promise<{ passwordProtected: boolean; passwordSet: boolean; securityLevel: 'normal' | 'high' }> {
     await this.flushPendingOps();
     if (!this.sessionId) {
-      return { passwordProtected: false, passwordSet: false };
+      return { passwordProtected: false, passwordSet: false, securityLevel: this._securityLevel };
     }
     const { response } = await this.invokeRaw({ op: 'getSaveProtection', sessionId: this.sessionId });
     this._passwordSet = boolOr(response.passwordSet, false);
     this._requiresPasswordForSave = boolOr(response.requiresPasswordForSave, false);
     this._isPasswordProtected = boolOr(response.isPasswordProtected, false);
+    this._securityLevel = response.securityLevel === 'normal' ? 'normal' : 'high';
     return {
       passwordProtected: this._requiresPasswordForSave,
       passwordSet: this._passwordSet,
+      securityLevel: this._securityLevel,
     };
   }
 
   async setSavePassword(
     password: string,
     currentPassword?: string,
-  ): Promise<{ passwordSet: boolean; requiresPasswordForSave: boolean; isPasswordProtected: boolean }> {
+    securityLevel?: 'normal' | 'high',
+  ): Promise<{ passwordSet: boolean; requiresPasswordForSave: boolean; isPasswordProtected: boolean; securityLevel: 'normal' | 'high' }> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
     const payload: Record<string, unknown> = { op: 'setSavePassword', sessionId: sid, password };
     if (currentPassword !== undefined) payload.currentPassword = currentPassword;
+    if (securityLevel !== undefined) payload.securityLevel = securityLevel;
     const { response } = await this.invokeRaw(payload);
     this._passwordSet = boolOr(response.passwordSet, true);
     this._requiresPasswordForSave = boolOr(response.requiresPasswordForSave, true);
     this._isPasswordProtected = boolOr(response.isPasswordProtected, true);
+    if (response.securityLevel === 'normal' || response.securityLevel === 'high') {
+      this._securityLevel = response.securityLevel;
+    }
     return {
       passwordSet: this._passwordSet,
       requiresPasswordForSave: this._requiresPasswordForSave,
       isPasswordProtected: this._isPasswordProtected,
+      securityLevel: this._securityLevel,
     };
   }
 
   async clearSavePassword(
     currentPassword?: string,
-  ): Promise<{ passwordSet: boolean; requiresPasswordForSave: boolean; isPasswordProtected: boolean }> {
+  ): Promise<{ passwordSet: boolean; requiresPasswordForSave: boolean; isPasswordProtected: boolean; securityLevel: 'normal' | 'high' }> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
     const payload: Record<string, unknown> = { op: 'clearSavePassword', sessionId: sid };
@@ -1290,10 +1303,14 @@ export class WasmBridge {
     this._passwordSet = boolOr(response.passwordSet, false);
     this._requiresPasswordForSave = boolOr(response.requiresPasswordForSave, false);
     this._isPasswordProtected = boolOr(response.isPasswordProtected, false);
+    if (response.securityLevel === 'normal' || response.securityLevel === 'high') {
+      this._securityLevel = response.securityLevel;
+    }
     return {
       passwordSet: this._passwordSet,
       requiresPasswordForSave: this._requiresPasswordForSave,
       isPasswordProtected: this._isPasswordProtected,
+      securityLevel: this._securityLevel,
     };
   }
 
@@ -1477,7 +1494,7 @@ export class WasmBridge {
     secObj.paragraphs.splice(para + 1, 0, {
       text: tail,
       controls: [],
-      paraProps: { ...p.paraProps },
+      paraProps: { ...p.paraProps, pageBreak: false, columnBreak: false },
       styleId: p.styleId,
       tables: new Map(),
     });
@@ -1561,6 +1578,9 @@ export class WasmBridge {
       },
       splitParagraph(section: number, paragraph: number, charOffset: number) {
         return bridge.splitParagraph(section, paragraph, charOffset);
+      },
+      getParagraphCount(section: number) {
+        return bridge.getParagraphCount(section);
       },
       mergeParagraph(section: number, paragraph: number) {
         return bridge.mergeParagraph(section, paragraph);
@@ -1802,6 +1822,7 @@ export class WasmBridge {
   get requiresPasswordForSave(): boolean { return this._requiresPasswordForSave; }
   set requiresPasswordForSave(value: boolean) { this._requiresPasswordForSave = Boolean(value); }
   get passwordSet(): boolean { return this._passwordSet; }
+  get securityLevel(): 'normal' | 'high' { return this._securityLevel; }
   get recoveryCipher(): null { return null; }
   setRecoveryCipher(_cipher: unknown): void {}
   borrowDocumentHandle(): TypedWasmDoc | null { return this.doc; }

@@ -44,8 +44,8 @@ pub use session::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     register_session_host_font, session_parse_limits, verify_hwp_bytes, HwpCachedParagraph,
     HwpCachedSection, HwpCachedTable, HwpCaretQuery, HwpEditTurnDelta, HwpEditorCache,
-    HwpEditorSession, HwpPageInfo, HwpSaveProtection, HwpSessionSnapshot, HwpVerifyReport,
-    ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
+    HwpEditorSession, HwpPageInfo, HwpSaveProtection, HwpSecurityLevel, HwpSessionSnapshot,
+    HwpVerifyReport, ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
     MAX_HWP_SESSION_BATCH_COMMANDS, MAX_HWP_SESSION_DELTA_TREES, MAX_HWP_SESSION_FONT_BASE64_LEN,
     MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INITIAL_TREES, MAX_HWP_SESSION_INPUT_BYTES,
     MAX_HWP_SESSION_SNAPSHOTS, MAX_HWP_SESSION_SNAPSHOT_BYTES,
@@ -170,6 +170,72 @@ pub fn parse_hwp_bytes_with_limits(
 /// Returns `true` when `bytes` is a password-protected or encrypted HWP 5.0 / HWPX container.
 pub fn is_hwp_encrypted(bytes: &[u8]) -> bool {
     preflight::is_hwp_encrypted_preflight(bytes)
+}
+
+/// Reads the document encryption strength from container metadata without decrypting:
+/// HWP 5.0 `EncryptVersion=4` key bits (or legacy compact AES-128) and HWPX manifest cipher URI.
+pub(crate) fn detect_hwp_security_level(bytes: &[u8]) -> Option<HwpSecurityLevel> {
+    if bytes.starts_with(&FormatDetector::OLE2_MAGIC) {
+        let streams = crate::Ole2ContainerCodec::unpack(bytes).ok()?;
+        let header = streams
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case("FileHeader"))?;
+        if header.data.len() < 48 {
+            return None;
+        }
+        let flags = u32::from_le_bytes(header.data[36..40].try_into().ok()?);
+        if (flags & crate::Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED) == 0 {
+            return None;
+        }
+        let encrypt_version = u32::from_le_bytes(header.data[44..48].try_into().ok()?);
+        if encrypt_version != 4 {
+            return Some(HwpSecurityLevel::Normal);
+        }
+        let block = streams
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case("EncryptionInfo"))
+            .map(|s| s.data.as_slice())
+            .filter(|data| data.len() >= 64)
+            .or_else(|| header.data.get(48..).filter(|data| data.len() >= 64))?;
+        let key_bits = u32::from_le_bytes(block[4..8].try_into().ok()?);
+        match key_bits {
+            128 => Some(HwpSecurityLevel::Normal),
+            256 => Some(HwpSecurityLevel::High),
+            _ => None,
+        }
+    } else if bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
+        let policy = crate::ZipSecurityPolicy {
+            max_entries: MAX_HWP_ENTRIES,
+            max_single_entry_uncompressed_bytes: MAX_HWP_ENTRY_BYTES as u64,
+            max_total_uncompressed_bytes: MAX_HWP_TOTAL_UNCOMPRESSED_BYTES as u64,
+            max_compression_ratio: MAX_HWP_COMPRESSION_RATIO,
+            binary_budget: None,
+        };
+        let entries = crate::ZipArchiveCodec::unpack_selected(bytes, &policy, |path| {
+            path.trim_start_matches('/')
+                .eq_ignore_ascii_case("META-INF/manifest.xml")
+        })
+        .ok()?;
+        let manifest = entries.iter().find(|entry| {
+            entry
+                .path
+                .trim_start_matches('/')
+                .eq_ignore_ascii_case("META-INF/manifest.xml")
+        })?;
+        let text = String::from_utf8_lossy(&manifest.data).to_ascii_lowercase();
+        if !text.contains("encryption-data") {
+            return None;
+        }
+        if text.contains("aes256-cbc") {
+            Some(HwpSecurityLevel::High)
+        } else if text.contains("aes128-cbc") {
+            Some(HwpSecurityLevel::Normal)
+        } else {
+            None
+        }
+    } else {
+        None
+    }
 }
 
 /// Re-packs HWPX bytes through [`crate::ZipArchiveCodec::pack_compressed`] (90:1 ratio guard,

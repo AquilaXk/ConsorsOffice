@@ -476,6 +476,14 @@ fn parse_manifest_encryption_entries(
                                     entry.kdf_hash = HwpxHash::Sha256;
                                 }
                             }
+                            if let Some(prf) = attr_value(&e, "prf") {
+                                let lower = prf.to_ascii_lowercase();
+                                if lower.contains("sha256") || lower.contains("sha-256") {
+                                    entry.kdf_hash = HwpxHash::Sha256;
+                                } else if lower.contains("sha1") || lower.contains("sha-1") {
+                                    entry.kdf_hash = HwpxHash::Sha1;
+                                }
+                            }
                             if let Some(it) = attr_value(&e, "iteration-count") {
                                 if let Ok(count) = it.trim().parse::<u32>() {
                                     if count > MAX_HWPX_PBKDF2_ITERATIONS {

@@ -429,6 +429,8 @@ export interface ParaProperties {
   keepWithNext?: boolean;
   keepLines?: boolean;
   pageBreakBefore?: boolean;
+  pageBreak?: boolean;
+  columnBreak?: boolean;
   fontLineHeight?: boolean;
   singleLine?: boolean;
   autoSpaceKrEn?: boolean;

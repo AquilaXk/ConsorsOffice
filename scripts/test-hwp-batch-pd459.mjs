@@ -191,6 +191,29 @@ test("다단 설정 나누기 starts from the column shape that was in use and t
   doc.free();
 });
 
+test("다단 설정 나누기 inserts an empty paragraph after a paragraph that already carries a break or a column definition, and undo takes it back", async () => {
+  const engine = await loadEngine();
+  const { insertColumnDefBreakAt } = await loadTs(`${COMMAND}/column-break-model.ts`);
+  const stripCtrl = (list) => list.map((s) => s.replace(/^0x02/, ""));
+  const first = paragraphsDocument(engine, ["가", "나", "다"]);
+  const firstResult = insertColumnDefBreakAt(first, 0, 0, 0);
+  assert.deepEqual([firstResult.ok, firstResult.para, firstResult.blank], [true, 1, true]);
+  assert.deepEqual(stripCtrl(bodyTexts(first)), ["가", "", "나", "다"]);
+  assert.equal(JSON.parse(first.getColumnDefAt(0, 1)).defPara, 1);
+  assert.equal(first.undo(), true);
+  assert.equal(first.undo(), true);
+  assert.deepEqual(stripCtrl(bodyTexts(first)), ["가", "나", "다"]);
+  first.free();
+
+  const marked = paragraphsDocument(engine, ["가", "나", "다"]);
+  marked.insertColumnDefBreak(0, 1, 0);
+  const markedResult = insertColumnDefBreakAt(marked, 0, 1, 0);
+  assert.deepEqual([markedResult.ok, markedResult.para, markedResult.blank], [true, 2, true]);
+  assert.deepEqual(stripCtrl(bodyTexts(marked)), ["가", "나", "", "다"]);
+  assert.equal(JSON.parse(marked.getColumnDefAt(0, 2)).defPara, 2);
+  marked.free();
+});
+
 test("다단 설정 나누기 refuses out-of-range places cleanly without changing the document", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["가", "나", "다"]);

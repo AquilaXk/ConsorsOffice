@@ -82,8 +82,6 @@ test("PD-566: the five split rows are 같음 and their missing details sit in su
   const find = (file, command) => rowsOf(read(`docs/parity/${file}.md`)).find((r) => r.command === command);
   const cases = [
     ["doc", "주소 블록·인사말·규칙·필드 일치", "주소 블록·인사말·규칙·필드 일치 ▸ Ask·Fill-in·Merge Record #·Set Bookmark 규칙", "없음"],
-    ["hwp", "문서 암호 변경 및 해제", "문서 암호 변경 및 해제 ▸ 보안 수준 표시", "없음"],
-    ["hwp", "문서 암호 변경 및 해제", "문서 암호 변경 및 해제 ▸ 열 때 입력한 현재 암호 확인", "범위 밖"],
     ["sheet", "빠른 채우기", "빠른 채우기 ▸ 날짜·숫자 서식 바꾸기·떨어진 열·입력 중 미리 보기 제안", "없음"],
     ["slide", "소리", "소리 ▸ 번들 소리 목록", "없음"],
     ["pages", "도형으로 마스크·선택 항목으로 마스크", "도형으로 마스크·선택 항목으로 마스크 ▸ 자유 곡선·사용자 지정 도형 마스크", "없음"],

@@ -19,8 +19,8 @@ use super::memo::{
     MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_TEXT_BYTES,
 };
 use super::{
-    host_hwp_font_env, infer_hwp_format, is_hwp_encrypted, map_hwp2x_error,
-    parse_hwp_bytes_with_limits, pd262_parse_limits, register_user_host_hwp_font,
+    detect_hwp_security_level, host_hwp_font_env, infer_hwp_format, is_hwp_encrypted,
+    map_hwp2x_error, parse_hwp_bytes_with_limits, pd262_parse_limits, register_user_host_hwp_font,
     repack_hwpx_with_ratio_guard,
 };
 use crate::{ConsorsOfficeError, DocumentFormat};
@@ -232,6 +232,32 @@ pub fn verify_hwp_bytes(
     })
 }
 
+/// Document encryption strength exposed as 보안 수준 보통 (AES-128) or 높음 (AES-256).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HwpSecurityLevel {
+    Normal,
+    #[default]
+    High,
+}
+
+impl HwpSecurityLevel {
+    pub fn parse(raw: Option<&str>) -> Option<Self> {
+        match raw?.trim().to_ascii_lowercase().as_str() {
+            "normal" => Some(Self::Normal),
+            "high" => Some(Self::High),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::High => "high",
+        }
+    }
+}
+
 /// Save-protection status reported to the UI (never exposes the password itself).
 #[derive(Debug, Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -239,6 +265,7 @@ pub struct HwpSaveProtection {
     pub password_set: bool,
     pub requires_password_for_save: bool,
     pub is_password_protected: bool,
+    pub security_level: HwpSecurityLevel,
 }
 
 /// Lightweight page geometry entry returned inside `getSnapshot`.
@@ -348,6 +375,7 @@ pub struct HwpSessionSnapshot {
     pub is_password_protected: bool,
     pub password_set: bool,
     pub requires_password_for_save: bool,
+    pub security_level: HwpSecurityLevel,
     pub can_undo: bool,
     pub can_redo: bool,
     pub revision: u64,
@@ -380,6 +408,8 @@ struct SnapshotEntry {
 pub struct HwpEditorSession {
     inner: EditorSession,
     save_password: Option<ZeroizingSecret>,
+    opened_password: Option<ZeroizingSecret>,
+    security_level: HwpSecurityLevel,
     requires_password_for_save: bool,
     file_name: Option<String>,
     doc_digest: Option<String>,
@@ -406,6 +436,8 @@ impl HwpEditorSession {
         Self {
             inner,
             save_password: None,
+            opened_password: None,
+            security_level: HwpSecurityLevel::default(),
             requires_password_for_save: false,
             file_name: clean_file_name(file_name),
             doc_digest,
@@ -432,6 +464,8 @@ impl HwpEditorSession {
         Self {
             inner,
             save_password: None,
+            opened_password: None,
+            security_level: HwpSecurityLevel::default(),
             requires_password_for_save: false,
             file_name: clean_file_name(file_name),
             doc_digest,
@@ -464,9 +498,14 @@ impl HwpEditorSession {
         .map_err(|err| classify_open_error(err, password_protected, secret.is_some()))?;
         let digest = sha256_digest_hex(bytes);
         let base_bytes = bytes.len().saturating_mul(2).max(BASELINE_SESSION_BYTES);
+        let security_level = detect_hwp_security_level(bytes).unwrap_or_default();
+        let has_secret = secret.is_some();
+        let opened_password = if password_protected { secret } else { None };
         let mut session = Self {
             inner: EditorSession::from_document(doc, "", password_protected, host_hwp_font_env()),
             save_password: None,
+            opened_password,
+            security_level,
             requires_password_for_save: password_protected,
             file_name: clean_file_name(file_name),
             doc_digest: Some(digest),
@@ -480,7 +519,7 @@ impl HwpEditorSession {
             memo_shapes_explicit: false,
             next_memo_id: 1,
         };
-        if secret.is_none() && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
+        if !has_secret && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
             let (memos, shapes) = parse_hwpx_memos(bytes)?;
             if !memos.is_empty() || !shapes.is_empty() {
                 if !shapes.is_empty() {
@@ -646,6 +685,7 @@ impl HwpEditorSession {
             requires_password_for_save: self.requires_password_for_save,
             is_password_protected: self.inner.is_password_protected()
                 || self.requires_password_for_save,
+            security_level: self.security_level,
         }
     }
 
@@ -655,6 +695,7 @@ impl HwpEditorSession {
         &mut self,
         password: &str,
         current_password: Option<&str>,
+        security_level: Option<HwpSecurityLevel>,
     ) -> Result<HwpSaveProtection, ConsorsOfficeError> {
         if let Some(held) = &self.save_password {
             let Some(candidate) = current_password else {
@@ -663,12 +704,22 @@ impl HwpEditorSession {
             if !held.constant_time_eq(candidate) {
                 return Err(ConsorsOfficeError::WrongPassword);
             }
+        } else if let (Some(held), Some(candidate)) = (&self.opened_password, current_password) {
+            if !held.constant_time_eq(candidate) {
+                return Err(ConsorsOfficeError::WrongPassword);
+            }
         }
         validate_new_password(password)?;
         if let Some(existing) = &mut self.save_password {
             existing.clear();
         }
+        if let Some(mut opened) = self.opened_password.take() {
+            opened.clear();
+        }
         self.save_password = Some(ZeroizingSecret::new(password));
+        if let Some(level) = security_level {
+            self.security_level = level;
+        }
         Ok(self.save_protection())
     }
 
@@ -685,9 +736,16 @@ impl HwpEditorSession {
             if !held.constant_time_eq(candidate) {
                 return Err(ConsorsOfficeError::WrongPassword);
             }
+        } else if let (Some(held), Some(candidate)) = (&self.opened_password, current_password) {
+            if !held.constant_time_eq(candidate) {
+                return Err(ConsorsOfficeError::WrongPassword);
+            }
         }
         if let Some(mut held) = self.save_password.take() {
             held.clear();
+        }
+        if let Some(mut opened) = self.opened_password.take() {
+            opened.clear();
         }
         self.requires_password_for_save = false;
         Ok(self.save_protection())
@@ -706,11 +764,10 @@ impl HwpEditorSession {
             .map(ZeroizingSecret::as_str)
             .or_else(|| one_shot.as_ref().map(ZeroizingSecret::as_str))
             .ok_or_else(|| ConsorsOfficeError::InvalidArgument(MSG_PASSWORD_NOT_SET.to_string()))?;
-        self.inner
-            .export_hwp_with_password(secret_str)
-            .map_err(|_| {
-                ConsorsOfficeError::CorruptedContainer(MSG_PROTECTED_EXPORT_FAILED.to_string())
-            })
+        let opts = self.encrypt_options();
+        super::serialize_hwp5_encrypted_bytes(self.inner.document(), secret_str, &opts).map_err(
+            |_| ConsorsOfficeError::CorruptedContainer(MSG_PROTECTED_EXPORT_FAILED.to_string()),
+        )
     }
 
     /// Exports password-encrypted HWPX bytes using the stored save password (or one-shot
@@ -726,11 +783,10 @@ impl HwpEditorSession {
             .map(ZeroizingSecret::as_str)
             .or_else(|| one_shot.as_ref().map(ZeroizingSecret::as_str))
             .ok_or_else(|| ConsorsOfficeError::InvalidArgument(MSG_PASSWORD_NOT_SET.to_string()))?;
-        self.inner
-            .export_hwpx_with_password(secret_str)
-            .map_err(|_| {
-                ConsorsOfficeError::CorruptedContainer(MSG_PROTECTED_EXPORT_FAILED.to_string())
-            })
+        let opts = self.encrypt_options();
+        super::serialize_hwpx_encrypted_bytes(self.inner.document(), secret_str, &opts).map_err(
+            |_| ConsorsOfficeError::CorruptedContainer(MSG_PROTECTED_EXPORT_FAILED.to_string()),
+        )
     }
 
     /// Verifies that `bytes` reopen cleanly with the session's stored save password AND fail
@@ -765,6 +821,16 @@ impl HwpEditorSession {
             is_distribution: probe.is_distribution(),
             is_password_protected: true,
         })
+    }
+
+    fn encrypt_options(&self) -> hwp2x::EncryptOptions {
+        hwp2x::EncryptOptions {
+            cipher: match self.security_level {
+                HwpSecurityLevel::Normal => hwp2x::CipherAlgorithm::Aes128Cbc,
+                HwpSecurityLevel::High => hwp2x::CipherAlgorithm::Aes256Cbc,
+            },
+            ..hwp2x::EncryptOptions::default()
+        }
     }
 
     fn resolve_export_secret(
@@ -1173,6 +1239,7 @@ impl HwpEditorSession {
             is_password_protected: protection.is_password_protected,
             password_set: protection.password_set,
             requires_password_for_save: protection.requires_password_for_save,
+            security_level: protection.security_level,
             can_undo: self.inner.can_undo(),
             can_redo: self.inner.can_redo(),
             revision: self.inner.revision(),

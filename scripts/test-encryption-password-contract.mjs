@@ -77,7 +77,7 @@ test("format docs describe HWP and PDF password support and all password evidenc
   const hwpRow = formatSupport.split(/\r?\n/).find((line) => line.startsWith("| HWP 5.0 OLE2 |"));
   assert.ok(hwpRow, "HWP format row exists");
   assert.equal(hwpRow.includes("암호로 저장은 없습니다"), false, "HWP password save is implemented");
-  for (const token of ["PD-100", "PD-120", "PD-396", "PD-461", "HWP5 EncryptVersion 4·HWPX ODF AES-256-CBC로 보호 저장", "열 때 입력한 암호는 보관하지 않습니다"]) {
+  for (const token of ["PD-100", "PD-120", "PD-396", "PD-461", "HWP5 EncryptVersion 4·HWPX ODF AES-256-CBC로 보호 저장", "열 때 입력한 암호는 편집기 세션 메모리에만"]) {
     assert.ok(hwpRow.includes(token), `HWP format row names ${token}`);
   }
   const pdfRow = formatSupport.split(/\r?\n/).find((line) => line.startsWith("| PDF ISO 32000 |"));

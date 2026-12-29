@@ -274,6 +274,7 @@
 
   copilotUi = host.__CONSORSOFFICE_CREATE_COPILOT_UI__({
     document, invokeIpc, canStreamIpc, docTabStore, sheetDataStore, sheetRowCounts, slideDeckState,
+    sheetHistory: ribbonHistory.sheetHistory, sheetStoreHelpers,
     getActiveModule: () => activeModule, getActiveSheetName: () => activeSheetName, getActiveSlideIndex: () => activeSlideIndex,
     getSheetController: () => sheetController, getWorkspacePanels: () => workspacePanels, getPdfEdit: () => pdfEdit, getHwpHost: () => hwpHost,
     getPdfRotationDeg: () => pdfRotationDeg, applyPdfRotationDom: (deg) => ribbonHistory.applyPdfRotationDom(deg),

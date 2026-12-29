@@ -983,6 +983,8 @@
       },
       getCanvasOverlay: () => grid.getCanvasOverlay(),
       getGrid: () => grid,
+      store: sheetStoreHelpers,
+      sheetHistory,
       markCellsDirty: (sheet, refs) => {
         const target = sheet || getActiveSheetName();
         sheetStoreHelpers.markCellsDirty?.(target, refs);

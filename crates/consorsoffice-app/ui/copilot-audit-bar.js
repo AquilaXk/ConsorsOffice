@@ -1,5 +1,5 @@
 // ConsorsOffice 코파일럿 인라인 수식 감사 바(Formula Audit Bar) 및 충돌 검토 액션 컨트롤러.
-// 접근성(WCAG 2.2 AA / easyoffice-a11y): `aria-hidden="true"`인 `#eo-copilot-cursor-layer` 내부에 절대 마운트하지 않고,
+// 접근성(WCAG 2.2 AA / WAI-ARIA): `aria-hidden="true"`인 `#eo-copilot-cursor-layer` 내부에 절대 마운트하지 않고,
 // 형제 top-layer 컨테이너 `#eo-copilot-review-bar-layer`에 마운트해 스크린 리더·키보드 순회를 온전히 보존한다.
 
 (function (host) {
@@ -153,7 +153,7 @@
       }
     }
 
-    // Strict easyoffice-a11y keyboard rules:
+    // Strict WAI-ARIA keyboard rules:
     // - Tab / Shift+Tab between child buttons MUST NEVER be hijacked (preserves natural focus traversal).
     // - Tab outside the Audit Bar (e.g. sheet cell editing) is NEVER touched (listener is scoped to `bar`).
     // - Alt+Enter inside the Audit Bar accepts immediately (or Tab only when focus is on the bar container itself).

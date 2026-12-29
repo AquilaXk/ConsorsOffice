@@ -319,7 +319,7 @@ test("DOC Viewport Sweep uses compositor-only transform+opacity band and skips u
   assert.equal(container.children.length, 0);
 });
 
-test("Formula Audit Bar mounts in sibling non-aria-hidden top-layer, obeys easyoffice-a11y Tab/Esc rules, and renders Conflict Review", () => {
+test("Formula Audit Bar mounts in sibling non-aria-hidden top-layer, obeys WAI-ARIA Tab/Esc rules, and renders Conflict Review", () => {
   const env = {};
   loadUiModule(UI("copilot-audit-bar.js"), env);
   const doc = makeStubDoc();

@@ -715,32 +715,30 @@
       }
 
       async function sheetTarget(t) {
-        if (!legacyCellTyping) {
+        const sweepApi = host.__CONSORSOFFICE_COPILOT_SWEEP__;
+        const overlay = getSheetController?.()?.getCanvasOverlay?.();
+        if (!legacyCellTyping && sweepApi?.createViewportSweep && overlay) {
           if (sheetSweepDone) return { typed: t.text.length, completed: !stopped };
           sheetSweepDone = true;
-          const sweepApi = host.__CONSORSOFFICE_COPILOT_SWEEP__;
-          const overlay = getSheetController?.()?.getCanvasOverlay?.();
-          if (sweepApi?.createViewportSweep && overlay) {
-            const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
-            const cells = [];
-            for (const op of operations) {
-              if (opKind(op) !== "sheet.write" || !Array.isArray(op.cells)) continue;
-              const sh = String(op.sheet || getActiveSheetName());
-              if (sh !== getActiveSheetName()) continue;
-              for (const c of op.cells) {
-                const coord = String(c?.coord || "").trim().toUpperCase();
-                const p = parseRef?.(coord);
-                if (p) cells.push({ row: p.row, col: p.col, coord, tone: "planned" });
-              }
+          const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+          const cells = [];
+          for (const op of operations) {
+            if (opKind(op) !== "sheet.write" || !Array.isArray(op.cells)) continue;
+            const sh = String(op.sheet || getActiveSheetName());
+            if (sh !== getActiveSheetName()) continue;
+            for (const c of op.cells) {
+              const coord = String(c?.coord || "").trim().toUpperCase();
+              const p = parseRef?.(coord);
+              if (p) cells.push({ row: p.row, col: p.col, coord, tone: "planned" });
             }
-            activeSweep = sweepApi.createViewportSweep({
-              document,
-              win,
-              isReducedMotion,
-              getSheetController,
-            });
-            await activeSweep.runSheetSweep({ cells, totalChanged: cells.length }, { overlay, durationMs: options?.sweepMs });
           }
+          activeSweep = sweepApi.createViewportSweep({
+            document,
+            win,
+            isReducedMotion,
+            getSheetController,
+          });
+          await activeSweep.runSheetSweep({ cells, totalChanged: cells.length }, { overlay, durationMs: options?.sweepMs });
           return { typed: t.text.length, completed: !stopped };
         }
         if (t.sheet && t.sheet !== getActiveSheetName()) return { typed: t.text.length, skipped: true };

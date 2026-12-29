@@ -245,6 +245,11 @@
         createdReviewLayer = true;
       }
       hostLayer?.removeAttribute?.("aria-hidden");
+      if (hostLayer?.querySelectorAll) {
+        for (const stale of hostLayer.querySelectorAll(".eo-copilot-camera-badge")) {
+          stale.remove?.();
+        }
+      }
 
       const badge = targetDoc?.createElement ? targetDoc.createElement("div") : null;
       let dirEl = null;

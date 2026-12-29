@@ -55179,6 +55179,8 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       },
       getCanvasOverlay: () => grid.getCanvasOverlay(),
       getGrid: () => grid,
+      store: sheetStoreHelpers,
+      sheetHistory,
       markCellsDirty: (sheet, refs) => {
         const target = sheet || getActiveSheetName();
         sheetStoreHelpers.markCellsDirty?.(target, refs);

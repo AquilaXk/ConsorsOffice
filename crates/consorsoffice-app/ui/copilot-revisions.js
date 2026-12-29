@@ -94,11 +94,19 @@
     return Boolean(record && typeof record === "object" && record.kind === "delta" && Array.isArray(record.sheets));
   }
 
+  function isFloat64View(v) {
+    return ArrayBuffer.isView(v) && Object.prototype.toString.call(v) === "[object Float64Array]";
+  }
+
+  function isUint8View(v) {
+    return ArrayBuffer.isView(v) && Object.prototype.toString.call(v) === "[object Uint8Array]";
+  }
+
   function hasSheetDeltaPayload(record) {
     if (!isSheetDeltaRecord(record) || record.sheets.length === 0) return false;
     return record.sheets.some((s) => Boolean(
       s && typeof s === "object" && s.delta && (
-        s.delta.packed instanceof Float64Array
+        isFloat64View(s.delta.packed)
         || Array.isArray(s.delta.refs)
         || Number.isFinite(s.delta.n)
       ),
@@ -145,7 +153,7 @@
 
   function cloneSheetDelta(delta) {
     if (!delta || typeof delta !== "object") return null;
-    if (delta.packed instanceof Float64Array && delta.flags instanceof Uint8Array) {
+    if (isFloat64View(delta.packed) && isUint8View(delta.flags)) {
       return {
         n: delta.n,
         packed: delta.packed.slice(),
@@ -195,7 +203,7 @@
     let bytes = 256;
     for (const sheet of beforeRecord.sheets) {
       if (!sheet || typeof sheet !== "object" || sheet.absent || !sheet.delta) continue;
-      if (!(sheet.delta.packed instanceof Float64Array) || !Number.isFinite(sheet.delta.n)) continue;
+      if (!isFloat64View(sheet.delta.packed) || !Number.isFinite(sheet.delta.n)) continue;
       const liveName = sheet.alias ?? sheet.name;
       const refs = deltaApi.refsOf(sheet.delta);
       const afterDelta = deltaApi.captureRefs(sheetDataStore[liveName], refs);
@@ -867,7 +875,7 @@
         if (!isSheetDeltaRecord(rec) || rec.shift) return false;
         for (const sheet of rec.sheets) {
           if (!sheet || sheet.absent || sheet.alias || !sheet.delta) return false;
-          if (!(sheet.delta.packed instanceof Float64Array)) return false;
+          if (!isFloat64View(sheet.delta.packed)) return false;
           let cellMap = perSheet.get(sheet.name);
           if (!cellMap) {
             cellMap = new Map();

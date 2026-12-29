@@ -147,7 +147,15 @@
 
       async function pointAt(el, hint) {
         if (canAutoScroll() || isChromeControl(el)) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-        const spot = actuator.pointIn(el, hint);
+        let spot = actuator.pointIn(el, hint);
+        if (!spot) {
+          el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+          spot = actuator.pointIn(el, hint);
+        }
+        if (!spot) {
+          el.scrollIntoView?.({ block: "center", inline: "center" });
+          spot = actuator.pointIn(el, hint);
+        }
         if (!spot) throw new StepFailed("대상 요소가 가려졌거나 화면 밖입니다");
         await cursor.moveTo(spot.x, spot.y);
         guard();

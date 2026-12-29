@@ -1583,9 +1583,26 @@ test("Recurrence guard: copilot-real pointAt scrolls chrome toolbar controls eve
   bodyPara.getBoundingClientRect = () => ({ left: 120, top: 200, width: 320, height: 24, right: 440, bottom: 224 });
   editor.appendChild(bodyPara);
 
+  const obscuredCell = document.createElement("td");
+  obscuredCell.textContent = "A1";
+  obscuredCell.isConnected = true;
+  let obscuredScrolled = 0;
+  let obscuredVisible = false;
+  obscuredCell.scrollIntoView = () => {
+    obscuredScrolled += 1;
+    obscuredVisible = true;
+  };
+  obscuredCell.getBoundingClientRect = () => (
+    obscuredVisible
+      ? { left: 80, top: 180, width: 90, height: 32, right: 170, bottom: 212 }
+      : { left: 80, top: -24, width: 90, height: 32, right: 170, bottom: 8 }
+  );
+  document.body.appendChild(obscuredCell);
+
   document.elementFromPoint = (x, y) => {
     if (x >= 220 && x <= 304 && y >= 60 && y <= 88) return chromeBtn;
     if (x >= 120 && x <= 440 && y >= 200 && y <= 224) return bodyPara;
+    if (obscuredVisible && x >= 80 && x <= 170 && y >= 180 && y <= 212) return obscuredCell;
     return null;
   };
   env.__CONSORSOFFICE_ZOOM__.screenRect = (el) => el.getBoundingClientRect();
@@ -1618,7 +1635,7 @@ test("Recurrence guard: copilot-real pointAt scrolls chrome toolbar controls eve
           locations: [],
           steps: [{
             act: "click",
-            find: () => (op.op === "test.chrome" ? chromeBtn : bodyPara),
+            find: () => (op.op === "test.chrome" ? chromeBtn : (op.op === "test.obscured" ? obscuredCell : bodyPara)),
             label: op.op,
           }],
         }),
@@ -1626,18 +1643,29 @@ test("Recurrence guard: copilot-real pointAt scrolls chrome toolbar controls eve
     },
   });
 
-  const handle = runner.run("SLIDE", [{ op: "test.chrome" }, { op: "test.body" }], { canAutoScroll: () => false });
+  const handle = runner.run("SLIDE", [{ op: "test.chrome" }, { op: "test.body" }, { op: "test.obscured" }], { canAutoScroll: () => false });
   let settled = false;
   handle.done.then(() => { settled = true; });
-  for (let i = 0; i < 40 && !settled; i += 1) {
+  for (let i = 0; i < 60 && !settled; i += 1) {
     clock.advance(50);
     await flushAsyncTurns(4);
   }
   const result = await handle.done;
-  assert.equal(result.failure, null, "both chrome and body clicks succeed without error");
-  assert.equal(result.completed, 2, "both operations completed");
+  assert.equal(result.failure, null, "chrome, visible body, and obscured clicks succeed without error");
+  assert.equal(result.completed, 3, "all 3 operations completed");
   assert.equal(chromeScrolled, 1, "chrome toolbar control must scroll into view even when canAutoScroll() is false");
-  assert.equal(bodyScrolled, 0, "document body node must NOT auto-scroll when canAutoScroll() is false");
+  assert.equal(bodyScrolled, 0, "already-visible document body node must NOT auto-scroll when canAutoScroll() is false");
+  assert.equal(obscuredScrolled, 1, "physically obscured/off-screen target must scroll into view when pointIn fails");
+
+  // Also verify Formula Audit Bar sets eo-copilot-preview-busy while busy so top-layer bar never intercepts pointer replay
+  const auditBar = env.__CONSORSOFFICE_COPILOT_AUDIT_BAR__.createFormulaAuditBar({ document, win: env });
+  const barEl = auditBar.show({ phase: "STAGED_REVIEW", changedCount: 2, unit: "cell" });
+  assert.equal(barEl.classList.contains("eo-copilot-preview-busy"), false, "interactive audit bar accepts clicks when idle");
+  auditBar.setBusy(true);
+  assert.equal(barEl.classList.contains("eo-copilot-preview-busy"), true, "busy audit bar must pass pointer events through during replay");
+  auditBar.setBusy(false);
+  assert.equal(barEl.classList.contains("eo-copilot-preview-busy"), false, "audit bar restores pointer events when replay ends");
+  auditBar.destroy();
 });
 
 test("Recurrence guard: DOC delta instant apply commits doc-blocks undo record with 0 full snapshots and cleans trailing non-block nodes on undo/redo", async () => {

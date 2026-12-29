@@ -10047,6 +10047,7 @@
       renderButtons(currentState);
       renderSampleDrawer(state.sampleDiff);
       renderErrorSamples(currentState);
+      bar.classList?.toggle?.("eo-copilot-preview-busy", busy);
       bar.hidden = false;
       visible = true;
       bindDocEscape();
@@ -10062,6 +10063,7 @@
 
     function setBusy(nextBusy) {
       busy = Boolean(nextBusy);
+      bar?.classList?.toggle?.("eo-copilot-preview-busy", busy);
       if (actionsEl && typeof actionsEl.querySelectorAll === "function") {
         for (const btn of actionsEl.querySelectorAll("button[data-audit-action]")) {
           btn.disabled = busy;
@@ -18004,7 +18006,15 @@
 
       async function pointAt(el, hint) {
         if (canAutoScroll() || isChromeControl(el)) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-        const spot = actuator.pointIn(el, hint);
+        let spot = actuator.pointIn(el, hint);
+        if (!spot) {
+          el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+          spot = actuator.pointIn(el, hint);
+        }
+        if (!spot) {
+          el.scrollIntoView?.({ block: "center", inline: "center" });
+          spot = actuator.pointIn(el, hint);
+        }
         if (!spot) throw new StepFailed("대상 요소가 가려졌거나 화면 밖입니다");
         await cursor.moveTo(spot.x, spot.y);
         guard();

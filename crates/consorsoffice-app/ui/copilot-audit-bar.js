@@ -608,6 +608,7 @@
       renderButtons(currentState);
       renderSampleDrawer(state.sampleDiff);
       renderErrorSamples(currentState);
+      bar.classList?.toggle?.("eo-copilot-preview-busy", busy);
       bar.hidden = false;
       visible = true;
       bindDocEscape();
@@ -623,6 +624,7 @@
 
     function setBusy(nextBusy) {
       busy = Boolean(nextBusy);
+      bar?.classList?.toggle?.("eo-copilot-preview-busy", busy);
       if (actionsEl && typeof actionsEl.querySelectorAll === "function") {
         for (const btn of actionsEl.querySelectorAll("button[data-audit-action]")) {
           btn.disabled = busy;

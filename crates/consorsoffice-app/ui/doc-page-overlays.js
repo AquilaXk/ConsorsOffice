@@ -275,10 +275,17 @@
     return out;
   }
 
-  function borderForPage(pageBorder, sectionSetups, secIdx) {
+  function borderAppliesToPage(border, secPageIdx) {
+    if (!border) return null;
+    if (border.display === "firstPage" && secPageIdx !== 0) return null;
+    if (border.display === "notFirstPage" && secPageIdx === 0) return null;
+    return border;
+  }
+
+  function borderForPage(pageBorder, sectionSetups, secIdx, secPageIdx = 0) {
     const entry = sectionSetups?.[secIdx];
-    if (entry && Object.hasOwn(entry, "pageBorder")) return entry.pageBorder || null;
-    return pageBorder || null;
+    const resolved = entry && Object.hasOwn(entry, "pageBorder") ? (entry.pageBorder || null) : (pageBorder || null);
+    return borderAppliesToPage(resolved, secPageIdx);
   }
 
   function backgroundForPage(pageColor, sectionSetups, secIdx) {
@@ -296,10 +303,14 @@
     const lnByPage = lineNumbers && plan ? computeLineNumbers(plan, lineNumbers) : null;
     const sheets = Array.from(layer.children || []);
     const pageSecs = sectionSetups ? sectionIndicesByPage(plan, sheets.length) : null;
+    let prevSec = -1;
+    let secPageIdx = 0;
     for (let k = 0; k < sheets.length; k += 1) {
       const sheet = sheets[k];
       clearOverlays(sheet);
       const secIdx = pageSecs ? pageSecs[k] : 0;
+      secPageIdx = secIdx === prevSec ? secPageIdx + 1 : 0;
+      prevSec = secIdx;
       const bg = backgroundForPage(pageColor, sectionSetups, secIdx);
       if (pageFill) {
         paintPageImage(sheet, "");
@@ -310,7 +321,7 @@
         else sheet.style.backgroundColor = "";
         paintPageImage(sheet, imageUrl, pageImageTile);
       }
-      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx) : pageBorder;
+      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx, secPageIdx) : borderAppliesToPage(pageBorder, k);
       appendOverlaysToPage(document, sheet, watermark, lnByPage?.[k] || null, gapPx, border, plan?.geo);
     }
   }
@@ -324,9 +335,13 @@
     const hypLimit = editor.style?.getPropertyValue?.("hyphenate-limit-lines") || "";
     const printBg = Boolean(host.__CONSORSOFFICE_DOC_OPTIONS__?.printBackground?.());
     const isPages = editor.dataset?.eoDocFlavor === "pages";
+    let prevSec = -1;
+    let secPageIdx = 0;
     for (let k = 0; k < pages.length; k += 1) {
       const page = pages[k];
       const secIdx = pageSecs ? pageSecs[k] : 0;
+      secPageIdx = secIdx === prevSec ? secPageIdx + 1 : 0;
+      prevSec = secIdx;
       const entry = sectionSetups?.[secIdx];
       const hasExplicitSecBg = Boolean(entry && Object.hasOwn(entry, "backgroundColor") && entry.backgroundColor);
       const effBg = backgroundForPage(docPageColor, sectionSetups, secIdx);
@@ -348,7 +363,7 @@
         }
       }
       clearOverlays(page);
-      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx) : pageBorder;
+      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx, secPageIdx) : borderAppliesToPage(pageBorder, k);
       appendOverlaysToPage(document, page, watermark, lnByPage?.[k] || null, gapPx, border, plan?.geo);
     }
   }

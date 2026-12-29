@@ -23,6 +23,11 @@ pub(crate) const ODT_PAGE_BORDER_ART_PT_ATTR: &str = "eo:page-border-art-pt";
 /// Foreign attributes storing whether a text-referenced page border surrounds the header / footer in ODT (PD-1101).
 pub(crate) const ODT_PAGE_BORDER_SURROUND_HEADER_ATTR: &str = "eo:page-border-surround-header";
 pub(crate) const ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR: &str = "eo:page-border-surround-footer";
+/// Foreign attributes storing page-border display scope (`allPages`/`firstPage`/`notFirstPage`), z-order
+/// (`front`/`back`), and `alignBordersAndEdges` in ODT (PD-1102).
+pub(crate) const ODT_PAGE_BORDER_DISPLAY_ATTR: &str = "eo:page-border-display";
+pub(crate) const ODT_PAGE_BORDER_Z_ORDER_ATTR: &str = "eo:page-border-z-order";
+pub(crate) const ODT_PAGE_BORDER_ALIGN_EDGES_ATTR: &str = "eo:page-border-align-edges";
 
 /// Minimum size of an art (picture) page border in whole points (ECMA-376 `ST_Border` art `w:sz`).
 pub const MIN_ART_BORDER_PT: u8 = 1;
@@ -149,6 +154,42 @@ impl RichPageBorderEffect {
     }
 }
 
+/// Which pages of a section display the page border (`w:pgBorders/@w:display`, PD-1102).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RichPageBorderDisplay {
+    #[default]
+    AllPages,
+    FirstPage,
+    NotFirstPage,
+}
+
+impl RichPageBorderDisplay {
+    pub const fn wire_name(self) -> &'static str {
+        match self {
+            Self::AllPages => "allPages",
+            Self::FirstPage => "firstPage",
+            Self::NotFirstPage => "notFirstPage",
+        }
+    }
+
+    pub fn from_wire_name(name: &str) -> Option<Self> {
+        match name.trim() {
+            "allPages" => Some(Self::AllPages),
+            "firstPage" => Some(Self::FirstPage),
+            "notFirstPage" => Some(Self::NotFirstPage),
+            _ => None,
+        }
+    }
+
+    pub const fn applies_to_page(self, page_index_in_section: usize) -> bool {
+        match self {
+            Self::AllPages => true,
+            Self::FirstPage => page_index_in_section == 0,
+            Self::NotFirstPage => page_index_in_section > 0,
+        }
+    }
+}
+
 /// The border around every page of a document. `from_text` measures the lines' distance from the text edge (DOCX
 /// `w:offsetFrom="text"`); otherwise from the page edge.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -166,6 +207,14 @@ pub struct RichPageBorder {
     /// Whether a text-referenced page border surrounds the footer (default `true`; DOCX inverse
     /// `w:bordersDoNotSurroundFooter`).
     pub surround_footer: bool,
+    /// Which pages in the section display this border (`w:pgBorders/@w:display`, default `AllPages`; PD-1102).
+    pub display: RichPageBorderDisplay,
+    /// Whether the page border renders in front of page text/graphics (`w:pgBorders/@w:zOrder`, default `true` =
+    /// `"front"`, `false` = `"back"`; PD-1102).
+    pub always_in_front: bool,
+    /// Whether paragraph borders and table edges align with a text-referenced page border
+    /// (`w:settings/w:alignBordersAndEdges`, default `false`; PD-1102).
+    pub align_borders_and_edges: bool,
 }
 
 impl RichPageBorder {
@@ -200,6 +249,9 @@ impl RichPageBorder {
             art_size_pt,
             surround_header: self.surround_header,
             surround_footer: self.surround_footer,
+            display: self.display,
+            always_in_front: self.always_in_front,
+            align_borders_and_edges: self.align_borders_and_edges,
         })
     }
 }
@@ -213,6 +265,9 @@ pub(crate) struct OdtPageBorderExtras {
     pub art_size_pt: Option<u8>,
     pub surround_header: bool,
     pub surround_footer: bool,
+    pub display: RichPageBorderDisplay,
+    pub always_in_front: bool,
+    pub align_borders_and_edges: bool,
 }
 
 pub(crate) fn parse_odt_bool_default_true(raw: &str) -> bool {
@@ -323,7 +378,14 @@ pub(crate) fn docx_page_borders_xml(border: Option<&RichPageBorder>) -> String {
         return String::new();
     };
     let offset = if border.from_text { "text" } else { "page" };
-    let mut xml = format!("<w:pgBorders w:offsetFrom=\"{offset}\">");
+    let mut xml = format!("<w:pgBorders w:offsetFrom=\"{offset}\"");
+    if !border.always_in_front {
+        xml.push_str(" w:zOrder=\"back\"");
+    }
+    if border.display != RichPageBorderDisplay::AllPages {
+        let _ = write!(xml, " w:display=\"{}\"", border.display.wire_name());
+    }
+    xml.push('>');
     let flag = match border.effect {
         RichPageBorderEffect::None => "",
         RichPageBorderEffect::Shadow => " w:shadow=\"1\"",
@@ -431,6 +493,19 @@ pub(crate) fn odt_page_look(
     }
     if !border.surround_footer {
         let _ = write!(attrs, " {ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR}=\"false\"");
+    }
+    if border.display != RichPageBorderDisplay::AllPages {
+        let _ = write!(
+            attrs,
+            " {ODT_PAGE_BORDER_DISPLAY_ATTR}=\"{}\"",
+            border.display.wire_name()
+        );
+    }
+    if !border.always_in_front {
+        let _ = write!(attrs, " {ODT_PAGE_BORDER_Z_ORDER_ATTR}=\"back\"");
+    }
+    if border.align_borders_and_edges {
+        let _ = write!(attrs, " {ODT_PAGE_BORDER_ALIGN_EDGES_ATTR}=\"true\"");
     }
     let mut layout = *margins;
     for (side, name, margin, line) in [
@@ -582,6 +657,9 @@ pub(crate) fn odt_read_page_look(
         art_size_pt,
         surround_header: extras.surround_header,
         surround_footer: extras.surround_footer,
+        display: extras.display,
+        always_in_front: extras.always_in_front,
+        align_borders_and_edges: extras.align_borders_and_edges,
     }
     .checked();
     (border, margins)

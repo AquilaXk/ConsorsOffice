@@ -1123,6 +1123,7 @@ pub(super) struct DocxSettingsExtras {
     pub(super) gutter_at_top: bool,
     pub(super) book_fold: bool,
     pub(super) display_background: bool,
+    pub(super) align_borders_and_edges: bool,
     pub(super) do_not_surround_header: bool,
     pub(super) do_not_surround_footer: bool,
     pub(super) hyphenation: Option<RichHyphenation>,
@@ -1151,6 +1152,7 @@ pub(super) fn read_settings_extras(settings: &DocumentSettings) -> DocxSettingsE
             "gutterAtTop" => out.gutter_at_top = on_off_attr(el),
             "bookFoldPrinting" => out.book_fold = on_off_attr(el),
             "displayBackgroundShape" => out.display_background = on_off_attr(el),
+            "alignBordersAndEdges" => out.align_borders_and_edges = on_off_attr(el),
             "bordersDoNotSurroundHeader" => out.do_not_surround_header = on_off_attr(el),
             "bordersDoNotSurroundFooter" => out.do_not_surround_footer = on_off_attr(el),
             "autoHyphenation" => auto_hyph = on_off_attr(el),
@@ -1549,6 +1551,13 @@ pub(super) fn parse_sect_pr(sect: &SectPr) -> ParsedSection {
             Some((a, pt)) => (Some(a), Some(pt)),
             None => (None, None),
         };
+        let display = raw_pg_borders
+            .and_then(|el| el.attr("w:display"))
+            .and_then(crate::RichPageBorderDisplay::from_wire_name)
+            .unwrap_or_default();
+        let always_in_front = raw_pg_borders
+            .and_then(|el| el.attr("w:zOrder"))
+            .is_none_or(|v| !v.trim().eq_ignore_ascii_case("back"));
         Some(RichPageBorder {
             borders,
             from_text: pb.offset_from != "page",
@@ -1563,6 +1572,9 @@ pub(super) fn parse_sect_pr(sect: &SectPr) -> ParsedSection {
             art_size_pt,
             surround_header: true,
             surround_footer: true,
+            display,
+            always_in_front,
+            align_borders_and_edges: false,
         })
     });
 

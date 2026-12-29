@@ -62,7 +62,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
   assert.equal(stats.max, 1128);
-  assert.ok(stats.sections >= 959);
+  assert.ok(stats.sections >= 960);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -83,6 +83,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1099).title, /^pptx5-query 0\.9\.3 아주 작은 차트 크기 패닉 로컬 패치/);
   assert.match(byNumber.get(1100).title, /^SHEET 셀 밀기 — 떠 있는 그림·차트·도형 앵커를 셀과 함께 이동/);
   assert.match(byNumber.get(1101).title, /^DOC 페이지 테두리 그림 테두리·머리글\/바닥글 둘러싸기·3차원 ODT 왕복/);
+  assert.match(byNumber.get(1102).title, /^DOC 페이지 테두리 참조 실캡처 1:1 대조 재작업/);
   assert.match(byNumber.get(1103).title, /^DOC 붙여넣기 옵션 `그림` 선택 구간 변환/);
   assert.match(byNumber.get(1104).title, /^SLIDE 전환 52종·전환 소리 프리셋\/반복\/이전 소리 중지·애니메이션 5종 확장/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);

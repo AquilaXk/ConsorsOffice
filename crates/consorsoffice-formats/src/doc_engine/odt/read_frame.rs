@@ -15,10 +15,11 @@ use crate::rich_image::safe_package_path;
 use crate::rich_list_writers::LIST_LEVELS;
 use crate::rich_page_look::{
     odt_read_page_look, parse_odt_bool_default_true, parse_odt_line, parse_rgb,
-    OdtPageBorderExtras, OdtPageBorderFrom, OdtSide, RichPageBorderArt, RichPageBorderEffect,
-    MAX_ART_BORDER_PT, MIN_ART_BORDER_PT, ODT_PAGE_BORDER_ART_ATTR, ODT_PAGE_BORDER_ART_PT_ATTR,
+    OdtPageBorderExtras, OdtPageBorderFrom, OdtSide, RichPageBorderArt, RichPageBorderDisplay,
+    RichPageBorderEffect, MAX_ART_BORDER_PT, MIN_ART_BORDER_PT, ODT_PAGE_BORDER_ALIGN_EDGES_ATTR,
+    ODT_PAGE_BORDER_ART_ATTR, ODT_PAGE_BORDER_ART_PT_ATTR, ODT_PAGE_BORDER_DISPLAY_ATTR,
     ODT_PAGE_BORDER_EFFECT_ATTR, ODT_PAGE_BORDER_FROM_ATTR, ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR,
-    ODT_PAGE_BORDER_SURROUND_HEADER_ATTR,
+    ODT_PAGE_BORDER_SURROUND_HEADER_ATTR, ODT_PAGE_BORDER_Z_ORDER_ATTR,
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
@@ -166,6 +167,9 @@ struct OdtLayout {
     border_art_pt: Option<u8>,
     border_surround_header: bool,
     border_surround_footer: bool,
+    border_display: RichPageBorderDisplay,
+    border_always_in_front: bool,
+    border_align_edges: bool,
     shadow: bool,
 }
 
@@ -312,6 +316,7 @@ fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
                             mirrored,
                             border_surround_header: true,
                             border_surround_footer: true,
+                            border_always_in_front: true,
                             ..OdtLayout::default()
                         },
                     )
@@ -375,6 +380,13 @@ fn read_odt_layouts(xml: &str) -> Result<OdtLayouts, ConsorsOfficeError> {
                     layout.border_surround_footer =
                         attr(&attrs, ODT_PAGE_BORDER_SURROUND_FOOTER_ATTR)
                             .is_none_or(|raw| parse_odt_bool_default_true(&raw));
+                    layout.border_display = attr(&attrs, ODT_PAGE_BORDER_DISPLAY_ATTR)
+                        .and_then(|raw| RichPageBorderDisplay::from_wire_name(&raw))
+                        .unwrap_or_default();
+                    layout.border_always_in_front = attr(&attrs, ODT_PAGE_BORDER_Z_ORDER_ATTR)
+                        .is_none_or(|raw| !raw.trim().eq_ignore_ascii_case("back"));
+                    layout.border_align_edges = attr(&attrs, ODT_PAGE_BORDER_ALIGN_EDGES_ATTR)
+                        .is_some_and(|raw| matches!(raw.trim(), "true" | "1"));
                     layout.shadow = attr(&attrs, "style:shadow").is_some_and(|s| {
                         !s.trim().eq_ignore_ascii_case("none") && !s.trim().is_empty()
                     });
@@ -498,6 +510,9 @@ fn layout_to_section_setup(
             art_size_pt: layout.border_art_pt,
             surround_header: layout.border_surround_header,
             surround_footer: layout.border_surround_footer,
+            display: layout.border_display,
+            always_in_front: layout.border_always_in_front,
+            align_borders_and_edges: layout.border_align_edges,
         },
     );
     if border.is_some() {

@@ -75,7 +75,7 @@ test("a hostile page border is cleaned: width, distance, style, color, effect an
   assert.equal(readBorder("box"), undefined);
   assert.equal(readBorder([]), undefined);
   const kept = readBorder({ top: line({ eighths: 97 }), left: line({ color: "ff0000" }), bottom: "x", effect: "glow", fromText: "yes", evil: { a: 1 } });
-  assert.deepEqual(kept, { left: line({ color: "FF0000" }), fromText: false, effect: "none", surroundHeader: true, surroundFooter: true }, "only the sides that hold are kept");
+  assert.deepEqual(kept, { left: line({ color: "FF0000" }), fromText: false, effect: "none", surroundHeader: true, surroundFooter: true, display: "allPages", alwaysInFront: true, alignBordersAndEdges: false }, "only the sides that hold are kept");
   // Unknown art names are dropped; out-of-range art sizes fall back to default 12pt; surround flags default to true.
   const badArt = readBorder({ top: line(), art: "evilArt", artSizePt: 99, surroundHeader: false, surroundFooter: false });
   assert.equal(badArt.art, undefined);
@@ -273,9 +273,11 @@ test("머리글·바닥글 둘러싸기 option toggles, persists and adjusts tex
   assert.equal(byId(h, "doc-pgo-space"), null, "duplicate space input removed");
   assert.equal(byId(h, "doc-pgo-header").disabled, true, "disabled when measured from page edge");
   assert.equal(byId(h, "doc-pgo-footer").disabled, true);
-  assert.equal(byId(h, "doc-pgo-align").disabled, true);
-  assert.equal(byId(h, "doc-pgo-front").disabled, true);
+  assert.equal(byId(h, "doc-pgo-align").disabled, true, "align edges disabled when measured from page edge");
+  assert.equal(byId(h, "doc-pgo-front").disabled, false, "always in front enabled in both modes (PD-1102)");
+  assert.equal(byId(h, "doc-pgo-front").checked, true, "always in front checked by default");
   change(h, "doc-pgo-from", "text");
+  assert.equal(byId(h, "doc-pgo-align").disabled, false, "align edges enabled when measured from text (PD-1102)");
   assert.equal(byId(h, "doc-pgo-header").disabled, false, "enabled when measured from text");
   assert.equal(byId(h, "doc-pgo-footer").disabled, false);
   byId(h, "doc-pgo-header").checked = false;

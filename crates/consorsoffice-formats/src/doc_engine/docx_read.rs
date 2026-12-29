@@ -247,6 +247,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         page_frame.page_border = s0.page_border.clone().map(|mut b| {
             b.surround_header = !settings_extras.do_not_surround_header;
             b.surround_footer = !settings_extras.do_not_surround_footer;
+            b.align_borders_and_edges = settings_extras.align_borders_and_edges;
             b
         });
         page_frame.paper_source = s0.paper_source;
@@ -270,6 +271,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
             let section_border = s.page_border.clone().map(|mut b| {
                 b.surround_header = !settings_extras.do_not_surround_header;
                 b.surround_footer = !settings_extras.do_not_surround_footer;
+                b.align_borders_and_edges = settings_extras.align_borders_and_edges;
                 b
             });
             let pb_opt = if section_border == page_frame.page_border {

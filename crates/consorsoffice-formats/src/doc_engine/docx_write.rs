@@ -474,10 +474,14 @@ fn finish_docx_package(
     frame.relationships.push_str(&note_parts.relationships);
     frame.content_types.push_str(&note_parts.content_types);
     let pf = &doc.page_frame;
-    let (do_not_surround_header, do_not_surround_footer) = pf
-        .page_border
-        .as_ref()
-        .map_or((false, false), |b| (!b.surround_header, !b.surround_footer));
+    let (align_borders_and_edges, do_not_surround_header, do_not_surround_footer) =
+        pf.page_border.as_ref().map_or((false, false, false), |b| {
+            (
+                b.align_borders_and_edges,
+                !b.surround_header,
+                !b.surround_footer,
+            )
+        });
     let settings = docx_settings(
         pf.binding,
         pf.even_odd_different,
@@ -487,6 +491,7 @@ fn finish_docx_package(
         pf.page_color.is_some() || pf.page_image.is_some() || pf.page_fill.is_some(),
         doc.protection.as_deref(),
         pf.drawing_grid,
+        align_borders_and_edges,
         do_not_surround_header,
         do_not_surround_footer,
     );
@@ -949,10 +954,14 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
         }
         body.push_str("</w:body></w:document>");
         let pf = &doc.page_frame;
-        let (do_not_surround_header, do_not_surround_footer) = pf
-            .page_border
-            .as_ref()
-            .map_or((false, false), |b| (!b.surround_header, !b.surround_footer));
+        let (align_borders_and_edges, do_not_surround_header, do_not_surround_footer) =
+            pf.page_border.as_ref().map_or((false, false, false), |b| {
+                (
+                    b.align_borders_and_edges,
+                    !b.surround_header,
+                    !b.surround_footer,
+                )
+            });
         let settings = docx_settings(
             pf.binding,
             pf.even_odd_different,
@@ -962,6 +971,7 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
             pf.page_color.is_some() || pf.page_image.is_some() || pf.page_fill.is_some(),
             doc.protection.as_deref(),
             pf.drawing_grid,
+            align_borders_and_edges,
             do_not_surround_header,
             do_not_surround_footer,
         );

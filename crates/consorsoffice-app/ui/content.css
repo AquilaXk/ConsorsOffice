@@ -368,8 +368,9 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 }
 .eo-page-watermark-text[data-layout="horizontal"] { transform: none; }
 .eo-page-watermark-image { display: block; max-height: 100%; object-fit: contain; opacity: 0.35; }
-/* The page border (PD-446): one box on each page; the sides' insets and lines are set by `doc-page-look.js`. */
-.eo-page-border { position: absolute; box-sizing: border-box; pointer-events: none; user-select: none; }
+/* The page border (PD-446, PD-1102): one box on each page; z-order front sits above content, back sits behind. */
+.eo-page-border { position: absolute; box-sizing: border-box; pointer-events: none; user-select: none; z-index: 2; }
+.eo-page-border[data-eo-z-order="back"] { z-index: 0; }
 .eo-page-border[data-eo-art],
 .doc-pb-preview[data-eo-art] { border-style: solid; border-color: transparent; }
 .doc-pb-preview[data-eo-effect="shadow"] { box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.5); }

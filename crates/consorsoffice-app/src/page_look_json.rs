@@ -10,9 +10,9 @@ use std::fmt::Write;
 use consorsoffice_formats::rich_page_look::parse_rgb;
 use consorsoffice_formats::{
     base64_codec, ConsorsOfficeError, RichImage, RichPageBorder, RichPageBorderArt,
-    RichPageBorderEffect, RichPageFill, RichPageFrame, RichPageGradient, RichPageGradientStyle,
-    RichPagePattern, DEFAULT_ART_BORDER_PT, MAX_ART_BORDER_PT, MAX_IMAGE_BYTES, MAX_PAGE_PATTERN,
-    MIN_ART_BORDER_PT,
+    RichPageBorderDisplay, RichPageBorderEffect, RichPageFill, RichPageFrame, RichPageGradient,
+    RichPageGradientStyle, RichPagePattern, DEFAULT_ART_BORDER_PT, MAX_ART_BORDER_PT,
+    MAX_IMAGE_BYTES, MAX_PAGE_PATTERN, MIN_ART_BORDER_PT,
 };
 
 use crate::convert_structured::convert_structured_blocks::{parse_border_side, write_line};
@@ -65,6 +65,20 @@ pub(crate) fn parse_page_border_obj(
     } else {
         true
     };
+    let display = match opt_str(obj, "display")?.filter(|d| !d.is_empty()) {
+        None => RichPageBorderDisplay::AllPages,
+        Some(name) => RichPageBorderDisplay::from_wire_name(name).ok_or_else(|| {
+            invalid(format!(
+                "구조화 저장: 알 수 없는 페이지 테두리 적용 범위 '{name}'"
+            ))
+        })?,
+    };
+    let always_in_front = if field(obj, "alwaysInFront").is_some() {
+        opt_bool(obj, "alwaysInFront")?
+    } else {
+        true
+    };
+    let align_borders_and_edges = opt_bool(obj, "alignBordersAndEdges")?;
     RichPageBorder {
         borders: RichParaBorders {
             top: parse_border_side(obj, "top")?,
@@ -78,6 +92,9 @@ pub(crate) fn parse_page_border_obj(
         art_size_pt,
         surround_header,
         surround_footer,
+        display,
+        always_in_front,
+        align_borders_and_edges,
     }
     .checked()
     .ok_or_else(|| {
@@ -227,6 +244,15 @@ pub(crate) fn write_page_border_value(out: &mut String, border: &RichPageBorder)
     if !border.surround_footer {
         out.push_str(",\"surroundFooter\":false");
     }
+    if border.display != RichPageBorderDisplay::AllPages {
+        let _ = write!(out, ",\"display\":\"{}\"", border.display.wire_name());
+    }
+    if !border.always_in_front {
+        out.push_str(",\"alwaysInFront\":false");
+    }
+    if border.align_borders_and_edges {
+        out.push_str(",\"alignBordersAndEdges\":true");
+    }
     out.push('}');
 }
 
@@ -343,6 +369,9 @@ mod tests {
             r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"art":"hearts","artSizePt":32}}"##,
             r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"surroundHeader":"no"}}"##,
             r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"surroundFooter":1}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"display":"oddPages"}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"alwaysInFront":"no"}}"##,
+            r##"{"pageBorder":{"top":{"style":"single","eighths":4,"space":1},"alignBordersAndEdges":1}}"##,
             r##"{"pageBorder":{"fromText":true}}"##,
             r##"{"pageBorder":"box"}"##,
             r##"{"pageBorder":{"top":{"style":"single","eighths":-4,"space":1}}}"##,
@@ -417,6 +446,33 @@ mod tests {
         let mut out = String::new();
         write_page_look(&mut out, &RichPageFrame::default());
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn page_border_display_z_order_and_align_edges_round_trip_in_json() {
+        let parsed = parse(
+            r##"{"pageBorder":{"top":{"style":"single","eighths":8,"space":12},"fromText":true,"display":"firstPage","alwaysInFront":false,"alignBordersAndEdges":true,"surroundHeader":false}}"##,
+        )
+        .expect("parsed");
+        let border = parsed.border.expect("border");
+        assert_eq!(border.display, RichPageBorderDisplay::FirstPage);
+        assert!(!border.always_in_front);
+        assert!(border.align_borders_and_edges);
+        assert!(!border.surround_header);
+        assert!(border.surround_footer);
+        let frame = RichPageFrame {
+            page_border: Some(border.clone()),
+            ..RichPageFrame::default()
+        };
+        let mut out = String::from("{\"x\":1");
+        write_page_look(&mut out, &frame);
+        out.push('}');
+        assert!(out.contains("\"display\":\"firstPage\""));
+        assert!(out.contains("\"alwaysInFront\":false"));
+        assert!(out.contains("\"alignBordersAndEdges\":true"));
+        let again = StrictJsonValue::parse(&out).expect("json");
+        let back = parse_page_look(again.as_object().unwrap()).expect("back");
+        assert_eq!(back.border, Some(border));
     }
 
     #[test]

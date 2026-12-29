@@ -295,6 +295,7 @@
     }
     return out;
   }
+  const PAGE_BORDER_DISPLAYS = ["allPages", "firstPage", "notFirstPage"];
   function cleanPageBorder(raw) {
     if (!raw || typeof raw !== "object") return null;
     const styles = host.__CONSORSOFFICE_DOC_WORD_BLOCKS__?.BORDER_STYLES ?? ["single", "double", "dotted", "dashed"];
@@ -320,6 +321,9 @@
     }
     out.surroundHeader = raw.surroundHeader !== false;
     out.surroundFooter = raw.surroundFooter !== false;
+    out.display = PAGE_BORDER_DISPLAYS.includes(raw.display) ? raw.display : "allPages";
+    out.alwaysInFront = raw.alwaysInFront !== false;
+    out.alignBordersAndEdges = raw.alignBordersAndEdges === true;
     return out;
   }
   // The payload form of a clean border: the engine reads a missing `color` as the automatic one.
@@ -331,6 +335,11 @@
     }
     if (border.surroundHeader === false) out.surroundHeader = false;
     if (border.surroundFooter === false) out.surroundFooter = false;
+    if (border.display && border.display !== "allPages" && PAGE_BORDER_DISPLAYS.includes(border.display)) {
+      out.display = border.display;
+    }
+    if (border.alwaysInFront === false) out.alwaysInFront = false;
+    if (border.alignBordersAndEdges === true) out.alignBordersAndEdges = true;
     for (const side of BORDER_SIDES) {
       if (!border[side]) continue;
       const { style, eighths, color, space } = border[side];

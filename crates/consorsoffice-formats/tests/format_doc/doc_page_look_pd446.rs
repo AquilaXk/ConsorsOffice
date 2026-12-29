@@ -58,6 +58,9 @@ fn box_border(l: &RichBorderLine, from_text: bool, effect: RichPageBorderEffect)
         art_size_pt: None,
         surround_header: true,
         surround_footer: true,
+        display: consorsoffice_formats::RichPageBorderDisplay::AllPages,
+        always_in_front: true,
+        align_borders_and_edges: false,
     }
 }
 
@@ -195,6 +198,9 @@ fn docx_page_border_keeps_each_side_the_text_reference_and_the_effects() {
         art_size_pt: None,
         surround_header: true,
         surround_footer: true,
+        display: consorsoffice_formats::RichPageBorderDisplay::AllPages,
+        always_in_front: true,
+        align_borders_and_edges: false,
     };
     for effect in [RichPageBorderEffect::Shadow, RichPageBorderEffect::ThreeD] {
         border.effect = effect;
@@ -1319,6 +1325,9 @@ fn pdf_with_pictures_draws_line_shadow_three_d_and_art_borders_pd1105() {
                 art_size_pt: None,
                 surround_header: true,
                 surround_footer: true,
+                display: consorsoffice_formats::RichPageBorderDisplay::AllPages,
+                always_in_front: true,
+                align_borders_and_edges: false,
             }),
         ));
         empty_doc.blocks.push(make_pic());
@@ -1396,5 +1405,110 @@ fn pdf_save_loss_warnings_omit_page_border_and_narrow_background_only_pd1105() {
     assert!(
         doc_warnings.iter().any(|w| w.contains("페이지 테두리")),
         "{doc_warnings:?}"
+    );
+}
+
+#[test]
+fn display_scope_z_order_and_align_edges_round_trip_in_docx_odt_and_pdf_pd1102() {
+    use consorsoffice_formats::RichPageBorderDisplay;
+    let single = line(RichBorderStyle::Single, 8, Some("FF0000"), 12);
+    let mut border = box_border(&single, true, RichPageBorderEffect::None);
+    border.display = RichPageBorderDisplay::FirstPage;
+    border.always_in_front = false;
+    border.align_borders_and_edges = true;
+    border.surround_header = false;
+    let mut doc = doc_with(frame(None, Some(border.clone())));
+    doc.page_frame.binding.kind = consorsoffice_formats::RichBindingKind::Duplex;
+    doc.track_changes = true;
+    // Two pages of text so FirstPage / NotFirstPage PDF rendering is exercised across pages.
+    doc.blocks
+        .push(RichBlock::Paragraph(Box::new(RichParagraph {
+            runs: vec![RichRun::plain("둘째 쪽")],
+            page_break_before: true,
+            ..RichParagraph::default()
+        })));
+
+    let docx = encode(&doc, DocumentFormat::Docx);
+    let document = part(&docx, "word/document.xml");
+    assert!(document.contains("w:zOrder=\"back\""), "{document}");
+    assert!(document.contains("w:display=\"firstPage\""), "{document}");
+    let settings = part(&docx, "word/settings.xml");
+    let p_mirror = settings.find("<w:mirrorMargins/>").expect("mirror");
+    let p_align = settings
+        .find("<w:alignBordersAndEdges/>")
+        .expect("alignBordersAndEdges");
+    let p_hdr = settings
+        .find("<w:bordersDoNotSurroundHeader/>")
+        .expect("no hdr");
+    let p_rev = settings.find("<w:trackRevisions/>").expect("rev");
+    assert!(p_mirror < p_align && p_align < p_hdr && p_hdr < p_rev);
+    let back_docx = decode(&docx, "pd1102.docx")
+        .page_frame
+        .page_border
+        .expect("docx");
+    assert_eq!(back_docx.display, RichPageBorderDisplay::FirstPage);
+    assert!(!back_docx.always_in_front);
+    assert!(back_docx.align_borders_and_edges);
+
+    let odt = encode(&doc, DocumentFormat::Odt);
+    let styles = part(&odt, "styles.xml");
+    assert!(styles.contains("eo:page-border-display=\"firstPage\""));
+    assert!(styles.contains("eo:page-border-z-order=\"back\""));
+    assert!(styles.contains("eo:page-border-align-edges=\"true\""));
+    let back_odt = decode(&odt, "pd1102.odt")
+        .page_frame
+        .page_border
+        .expect("odt");
+    assert_eq!(back_odt.display, RichPageBorderDisplay::FirstPage);
+    assert!(!back_odt.always_in_front);
+    assert!(back_odt.align_borders_and_edges);
+
+    // NotFirstPage round-trip in DOCX + ODT.
+    border.display = RichPageBorderDisplay::NotFirstPage;
+    border.always_in_front = true;
+    doc.page_frame.page_border = Some(border.clone());
+    let docx_nf = encode(&doc, DocumentFormat::Docx);
+    assert!(part(&docx_nf, "word/document.xml").contains("w:display=\"notFirstPage\""));
+    assert!(!part(&docx_nf, "word/document.xml").contains("w:zOrder=\"back\""));
+    assert_eq!(
+        decode(&docx_nf, "nf.docx")
+            .page_frame
+            .page_border
+            .expect("nf")
+            .display,
+        RichPageBorderDisplay::NotFirstPage
+    );
+
+    // PDF z-order: back draws border stroke before BT text; front draws border stroke after ET text.
+    let mut back_doc = doc_with(frame(
+        None,
+        Some(box_border(&single, false, RichPageBorderEffect::None)),
+    ));
+    back_doc
+        .page_frame
+        .page_border
+        .as_mut()
+        .unwrap()
+        .always_in_front = false;
+    let pdf_back = String::from_utf8_lossy(&pdf_of(&back_doc, false)).into_owned();
+    let stroke_back = pdf_back.find("1.000 0.000 0.000 RG").expect("stroke back");
+    let text_back = pdf_back.find("BT /").expect("text back");
+    assert!(
+        stroke_back < text_back,
+        "zOrder=back draws border before text"
+    );
+
+    let front_doc = doc_with(frame(
+        None,
+        Some(box_border(&single, false, RichPageBorderEffect::None)),
+    ));
+    let pdf_front = String::from_utf8_lossy(&pdf_of(&front_doc, false)).into_owned();
+    let stroke_front = pdf_front
+        .find("1.000 0.000 0.000 RG")
+        .expect("stroke front");
+    let text_front = pdf_front.find("BT /").expect("text front");
+    assert!(
+        stroke_front > text_front,
+        "zOrder=front draws border after text"
     );
 }

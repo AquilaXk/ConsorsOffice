@@ -113,9 +113,9 @@ fn border_side(canvas: &mut Canvas, from: (f64, f64), to: (f64, f64), line: &Ric
     }
 }
 
-/// The color of the page and the border around it, drawn first so the text is over them (`w`, `h` is the paper in points,
-/// `body` the text area as `(left, bottom, right, top)`). From the text edge the lines are `space` pt outside the text area,
-/// from the page edge `space` pt inside the paper.
+/// The color of the page and (when `always_in_front` is false) the border behind text (`w`, `h` is the paper in
+/// points, `body` the text area as `(left, bottom, right, top)`). Front borders (`always_in_front == true`) are
+/// drawn after page text/headers (PD-1102).
 fn draw_page_look(
     canvas: &mut Canvas,
     frame: &RichPageFrame,
@@ -123,6 +123,7 @@ fn draw_page_look(
     body: (f64, f64, f64, f64),
     page_color: Option<u32>,
     page_image: Option<&str>,
+    page_index: usize,
 ) {
     if let Some(rgb) = page_color {
         canvas.fill_rect(0.0, 0.0, w, h, rgb);
@@ -133,7 +134,9 @@ fn draw_page_look(
         canvas.push_raw_op(op);
     }
     if let Some(border) = &frame.page_border {
-        draw_page_border(canvas, border, (w, h), body);
+        if !border.always_in_front && border.display.applies_to_page(page_index) {
+            draw_page_border(canvas, border, (w, h), body);
+        }
     }
 }
 
@@ -520,11 +523,12 @@ pub(crate) fn laid_document_pages(
             }
             _ => (body_bottom, body_top),
         };
+        let border_body = (body_left, border_bottom, body_right, border_top);
         draw_page_look(
             &mut canvas,
             frame,
             (w, h),
-            (body_left, border_bottom, body_right, border_top),
+            border_body,
             frame
                 .page_color
                 .or_else(|| {
@@ -535,6 +539,7 @@ pub(crate) fn laid_document_pages(
                 })
                 .filter(|_| print_background),
             page_image.as_ref().map(|_| "ImBg"),
+            i,
         );
         if is_vertical {
             let cols_per_page = vert_pages.0;
@@ -596,6 +601,11 @@ pub(crate) fn laid_document_pages(
                 p,
                 to_pt(footer) + (last - n) as f64 * FRAME_LINE_PT,
             );
+        }
+        if let Some(border) = &frame.page_border {
+            if border.always_in_front && border.display.applies_to_page(i) {
+                draw_page_border(&mut canvas, border, (w, h), border_body);
+            }
         }
         let mut entry = canvas.finish(rotation_degrees);
         if let (Some(image), PdfPageEntry::Laid(page)) = (page_image, &mut entry) {

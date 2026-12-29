@@ -4760,27 +4760,55 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #doc-source-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
 #doc-source-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 
-/* Border and shading dialogs (PD-576, PD-591): reference dialog frames, labels above/beside controls, icon combos,
-   preview stages with side marks and the option windows. */
+/* Border and shading dialogs (PD-576, PD-591, PD-1102): reference dialog frames, labels above/beside controls,
+   icon combos, preview stages with left/bottom side marks matching real reference captures, and option windows. */
 #doc-para-border-dialog,
 #doc-cell-border-dialog { width: min(526px, calc(100vw - 32px)); }
 .doc-border-dialog .dialog-wrap { display: flex; flex-direction: column; height: var(--border-dialog-window-height); }
+#doc-para-border-dialog .dialog-wrap { height: auto; min-height: var(--border-dialog-window-height); }
 #doc-cell-border-dialog[data-eo-flavor="hwp"] { width: min(500px, calc(100vw - 32px)); }
 #doc-cell-border-dialog[data-eo-flavor="hwp"] .dialog-wrap { height: var(--border-dialog-window-height-hwp); }
 #doc-cell-border-dialog[data-eo-flavor="hwp"] .doc-table-only { display: none !important; }
 #doc-cell-border-dialog:not([data-eo-flavor="hwp"]) .hwp-only { display: none !important; }
 .doc-border-dialog .dialog-tabs { margin: 8px 13px 0; }
 .doc-border-dialog .dialog-body { box-sizing: border-box; flex: 0 0 auto; height: var(--border-dialog-height); min-height: var(--border-dialog-height); padding: var(--space-2) var(--border-dialog-padding-x) var(--space-4); overflow: hidden; }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-settings { margin-bottom: var(--space-4); }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-settings .dialog-label { width: 78px; min-width: 78px; text-align: right; }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-controls .dialog-row { margin-bottom: var(--space-2); gap: var(--label-control-gap); }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-controls .dialog-label { width: 78px; min-width: 78px; text-align: right; }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-controls .custom-select { width: var(--control-width-md); flex: 0 0 var(--control-width-md); }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-controls .doc-apply-row { flex-direction: row; align-items: center; gap: var(--label-control-gap); margin-top: var(--space-1); }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-controls .doc-apply-row .dialog-label { width: 78px; min-width: 78px; text-align: right; }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-controls .doc-apply-row .custom-select { width: var(--control-width-md); flex: 0 0 var(--control-width-md); }
-#doc-para-border-dialog [data-pb-pane="page"] .doc-border-controls .dialog-row > .doc-options-action { margin-left: 0; margin-inline-start: 156px; }
-#doc-para-border-dialog .dialog-body[data-pb-pane="page"] { overflow: visible; }
+#doc-para-border-dialog .dialog-body { height: auto; min-height: var(--border-dialog-height); overflow: visible; padding: var(--space-3) var(--space-6) var(--space-4); }
+#doc-para-border-dialog .doc-border-settings { margin-bottom: var(--space-4); padding-left: 0; gap: var(--label-control-gap); align-items: center; }
+#doc-para-border-dialog .doc-border-settings .dialog-label { width: 108px; min-width: 108px; text-align: right; }
+#doc-para-border-dialog .doc-border-presets { gap: var(--space-6); }
+#doc-para-border-dialog .doc-border-columns { grid-template-columns: 254px 1fr; column-gap: var(--space-6); align-items: start; }
+#doc-para-border-dialog .doc-border-controls { padding-left: 0; }
+#doc-para-border-dialog .doc-border-controls .dialog-row { margin-bottom: var(--space-3); gap: var(--label-control-gap); }
+#doc-para-border-dialog .doc-border-controls .dialog-label { width: 108px; min-width: 108px; text-align: right; }
+#doc-para-border-dialog .doc-border-controls .custom-select { width: var(--control-width-md); flex: 0 0 var(--control-width-md); }
+#doc-para-border-dialog .doc-border-right { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+#doc-para-border-dialog .doc-border-right .doc-shade-title { margin-bottom: var(--space-2); }
+#doc-para-border-dialog .doc-border-right .doc-border-stage { --doc-preview-size: var(--border-preview-doc); --doc-edge-size: var(--border-edge-size); --doc-stage-extra: var(--border-stage-extra); }
+#doc-para-border-dialog .doc-border-right .doc-border-stage .doc-pb-preview { left: calc(var(--doc-edge-size) + var(--border-edge-gap)); top: 0; cursor: pointer; }
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pb-side="top"],
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pg-side="top"] { left: 0; top: 0; }
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pb-side="bottom"],
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pg-side="bottom"] { left: 0; top: calc(var(--doc-preview-size) - var(--doc-edge-size)); }
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pb-side="left"],
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pg-side="left"] { left: calc(var(--doc-edge-size) + var(--border-edge-gap)); top: calc(var(--doc-preview-size) + var(--border-edge-gap)); }
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pb-side="right"],
+#doc-para-border-dialog .doc-border-right .doc-border-stage [data-pg-side="right"] { left: calc(var(--doc-edge-size) + var(--border-edge-gap) + var(--doc-preview-size) - var(--doc-edge-size)); top: calc(var(--doc-preview-size) + var(--border-edge-gap)); }
+#doc-para-border-dialog .doc-border-right .doc-apply-row { flex-direction: column; align-items: flex-start; gap: var(--label-control-gap-above); margin-top: var(--space-3); margin-bottom: var(--space-3); width: var(--control-width-lg); }
+#doc-para-border-dialog .doc-border-right .doc-apply-row .dialog-label { width: auto; min-width: 0; text-align: left; }
+#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select { width: var(--control-width-lg); flex: 0 0 auto; }
+#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select-menu { top: auto; bottom: calc(100% + 2px); }
+#doc-para-border-dialog .doc-border-right .doc-options-row { width: var(--control-width-lg); justify-content: flex-end; margin-bottom: 0; }
+#doc-para-border-dialog .doc-border-right .doc-options-action { margin-left: auto; width: var(--border-options-button-width); min-width: var(--border-options-button-width); padding: 0; }
+#doc-para-border-dialog .doc-shade-pane { padding: var(--space-3) var(--space-6) var(--space-4); }
+#doc-para-border-dialog .doc-shade-columns { grid-template-columns: 254px 1fr; column-gap: var(--space-6); }
+#doc-para-border-dialog .doc-shade-left { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+#doc-para-border-dialog .doc-shade-left .dialog-row { gap: var(--label-control-gap); }
+#doc-para-border-dialog .doc-shade-left .dialog-label { width: 68px; min-width: 68px; text-align: right; }
+#doc-para-border-dialog .doc-shade-target { gap: var(--label-control-gap-above); margin-top: var(--space-4); width: var(--control-width-lg); }
+#doc-para-border-dialog .doc-shade-target .custom-select { width: var(--control-width-lg); }
+#doc-para-border-dialog .doc-shade-preview .sheet-color-sample { width: var(--control-width-lg); min-width: var(--control-width-lg); height: var(--border-shade-sample-height); display: flex; align-items: center; justify-content: center; padding: var(--space-2); border: var(--control-border-width) solid var(--ui-border-subtle); background: var(--doc-paper); color: var(--caret-color); }
+#doc-para-border-dialog .doc-preview-lines,
+.doc-border-option-dialog .doc-preview-lines { width: 100%; height: 100%; display: block; pointer-events: none; }
 #doc-para-border-dialog .custom-select-menu { max-height: 200px; overflow-y: auto; z-index: 40; }
 .doc-border-dialog[data-eo-flavor="hwp"] .dialog-body { height: var(--border-dialog-height-hwp); min-height: var(--border-dialog-height-hwp); padding: var(--space-3) var(--space-6) var(--space-3); }
 .doc-border-dialog .dialog-footer { flex: 1 1 auto; align-items: flex-start; padding: var(--space-1) var(--space-6) var(--space-2); }
@@ -5029,16 +5057,20 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .sheet-border-stage [data-border-pos="dd"] { left: calc(var(--border-sheet-preview-left) + var(--border-preview-sheet-width) + 5px); top: 0; }
 .sheet-fill-sample { display: none; }
 
-/* Option windows for paragraph and page borders. */
-.doc-border-option-dialog { width: min(var(--border-option-small-dialog-width), calc(100vw - 32px)); }
+/* Option windows for paragraph and page borders (PD-591, PD-1102). */
+.doc-border-option-dialog { width: min(368px, calc(100vw - 32px)); }
 .doc-page-border-option-dialog { width: min(var(--border-option-dialog-width), calc(100vw - 32px)); }
 .doc-page-border-option-dialog .dialog-wrap { min-height: auto; }
-.doc-option-fields { display: grid; grid-template-columns: max-content 120px; gap: var(--space-3) var(--label-control-gap); align-items: center; margin-bottom: var(--space-4); }
-.doc-page-option-fields { grid-template-columns: max-content var(--control-width-md) max-content var(--control-width-md); }
-.doc-page-option-fields .dialog-input { box-sizing: border-box; width: var(--control-width-sm); padding-left: calc(var(--control-inset-sm) - var(--control-border-width)); }
-.doc-option-fields .dialog-label { text-align: right; min-width: max-content; }
-.doc-option-checks { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
+.doc-option-fields { display: grid; grid-template-columns: 68px var(--control-width-sm) 68px var(--control-width-sm); gap: var(--space-3) var(--label-control-gap); align-items: center; margin-bottom: var(--space-3); }
+.doc-option-fields .dialog-label { width: 68px; min-width: 68px; text-align: right; }
+.doc-option-fields .dialog-input { width: var(--control-width-sm); }
+.doc-pgo-from-row { gap: var(--label-control-gap); margin-bottom: var(--space-4); }
+.tool-dialog.doc-page-border-option-dialog .doc-pgo-from-row > .dialog-label { width: 68px; min-width: 68px; text-align: right; }
+.doc-pgo-from-row .custom-select { width: var(--control-width-md); flex: 0 0 var(--control-width-md); }
+.doc-option-checks { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
 .doc-option-checks .dialog-checkbox:has(input:disabled) { color: var(--ui-text-disabled); cursor: default; }
+.doc-option-stage { display: flex; justify-content: center; margin-bottom: var(--space-3); }
+.doc-option-stage .doc-pb-preview { width: 120px; height: 84px; box-sizing: border-box; padding: var(--space-2); display: flex; align-items: center; justify-content: center; border: 1px solid var(--ui-border-subtle); background: var(--doc-paper); color: var(--caret-color); }
 
 /* Icon combo contents. */
 .tool-dialog .custom-select.has-icon .custom-select-trigger { column-gap: var(--space-1); padding-left: calc(var(--control-inset-sm) - var(--control-border-width)); padding-right: var(--space-2); }

@@ -54,6 +54,9 @@ fn simple_border(color: &str, eighths: u8) -> RichPageBorder {
         art_size_pt: None,
         surround_header: true,
         surround_footer: true,
+        display: consorsoffice_formats::RichPageBorderDisplay::AllPages,
+        always_in_front: true,
+        align_borders_and_edges: false,
     }
 }
 

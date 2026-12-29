@@ -215,7 +215,27 @@
       paint();
     }, { clear: true, clearLabel: "자동" });
 
-    // Paragraph border option dialog: four side distances in pt.
+    // Paragraph border option dialog: four side distances in pt + live preview (PD-1102).
+    const paintParaOptionPreview = () => {
+      const preview = byId("doc-po-preview");
+      if (!preview) return;
+      const line = { style, eighths, color: color === "000000" ? "" : color, space: spaces.top };
+      for (const side of SIDES) preview.style["border" + side[0].toUpperCase() + side.slice(1)] = sides.has(side) ? blocks().borderCss(line) : "";
+      paintShade(preview);
+      const padPx = (id) => Math.max(2, Math.min(18, Math.round((Number(byId(id)?.value) || 0) * 0.55))) + "px";
+      preview.style.padding = `${padPx("doc-po-top")} ${padPx("doc-po-right")} ${padPx("doc-po-bottom")} ${padPx("doc-po-left")}`;
+    };
+    byId("doc-pb-preview")?.addEventListener("click", (ev) => {
+      const rect = ev.currentTarget?.getBoundingClientRect?.();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const dx = (ev.clientX - rect.left) / rect.width;
+      const dy = (ev.clientY - rect.top) / rect.height;
+      const dists = [["top", dy], ["bottom", 1 - dy], ["left", dx], ["right", 1 - dx]].sort((a, b) => a[1] - b[1]);
+      const side = dists[0][0];
+      sides[sides.has(side) ? "delete" : "add"](side);
+      presetMode = sides.size === 0 ? "none" : "custom";
+      paint();
+    });
     const openParaOptions = () => {
       const dlg = kit.openDialog("doc-para-option-dialog");
       if (!dlg) return;
@@ -223,7 +243,12 @@
         const input = byId("doc-po-" + side);
         if (input) input.value = String(spaces[side]);
       }
+      paintParaOptionPreview();
     };
+    for (const side of SIDES) {
+      byId("doc-po-" + side)?.addEventListener("input", paintParaOptionPreview);
+      byId("doc-po-" + side)?.addEventListener("change", paintParaOptionPreview);
+    }
     byId("doc-pb-options-toggle")?.addEventListener("click", openParaOptions);
     byId("btn-doc-po-ok")?.addEventListener("click", () => {
       let ok = true;
@@ -241,13 +266,27 @@
     });
     byId("doc-para-option-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog("doc-para-option-dialog")));
 
-    // Page border option dialog (margin box, 기준, header/footer surround options) matching the reference window.
+    // Page border option dialog: margins (pt), 기준, all 4 reference options + live preview (PD-1102).
+    const paintPageOptionPreview = () => {
+      const preview = byId("doc-pgo-preview");
+      if (!preview) return;
+      const curSpaces = {};
+      for (const side of ["top", "bottom", "left", "right"]) {
+        const n = Number(byId("doc-pgo-" + side)?.value);
+        curSpaces[side] = Number.isFinite(n) ? Math.max(0, Math.min(31, n)) : 24;
+      }
+      const curFrom = byId("doc-pgo-from")?.value === "text" ? "text" : "page";
+      pageTab.paintOptionPreview?.(preview, curSpaces, curFrom);
+    };
     const syncPageOptionChecks = () => {
       const isText = byId("doc-pgo-from")?.value === "text";
-      for (const id of ["doc-pgo-header", "doc-pgo-footer"]) {
+      for (const id of ["doc-pgo-align", "doc-pgo-header", "doc-pgo-footer"]) {
         const box = byId(id);
         if (box) box.disabled = !isText;
       }
+      const front = byId("doc-pgo-front");
+      if (front) front.disabled = false;
+      paintPageOptionPreview();
     };
     const openPageOptions = () => {
       const dlg = kit.openDialog("doc-page-border-option-dialog");
@@ -259,6 +298,10 @@
       }
       const from = byId("doc-pgo-from");
       if (from) from.value = opts.from;
+      const align = byId("doc-pgo-align");
+      if (align) align.checked = opts.alignBordersAndEdges === true;
+      const front = byId("doc-pgo-front");
+      if (front) front.checked = opts.alwaysInFront !== false;
       const hdr = byId("doc-pgo-header");
       if (hdr) hdr.checked = opts.surroundHeader !== false;
       const ftr = byId("doc-pgo-footer");
@@ -266,6 +309,10 @@
       syncPageOptionChecks();
     };
     byId("doc-pgo-from")?.addEventListener("change", syncPageOptionChecks);
+    for (const side of ["top", "bottom", "left", "right"]) {
+      byId("doc-pgo-" + side)?.addEventListener("input", paintPageOptionPreview);
+      byId("doc-pgo-" + side)?.addEventListener("change", paintPageOptionPreview);
+    }
     byId("doc-pg-options-toggle")?.addEventListener("click", openPageOptions);
     byId("doc-pgo-ok")?.addEventListener("click", () => {
       const nextSpaces = {};
@@ -277,9 +324,11 @@
       }
       if (!ok) return;
       const from = byId("doc-pgo-from")?.value === "text" ? "text" : "page";
+      const alignBordersAndEdges = byId("doc-pgo-align") ? Boolean(byId("doc-pgo-align").checked) : false;
+      const alwaysInFront = byId("doc-pgo-front") ? Boolean(byId("doc-pgo-front").checked) : true;
       const surroundHeader = byId("doc-pgo-header") ? Boolean(byId("doc-pgo-header").checked) : true;
       const surroundFooter = byId("doc-pgo-footer") ? Boolean(byId("doc-pgo-footer").checked) : true;
-      pageTab.setOptions({ from, spaces: nextSpaces, surroundHeader, surroundFooter });
+      pageTab.setOptions({ from, spaces: nextSpaces, surroundHeader, surroundFooter, alwaysInFront, alignBordersAndEdges });
       kit.closeDialog("doc-page-border-option-dialog");
       pageTab.paint();
     });

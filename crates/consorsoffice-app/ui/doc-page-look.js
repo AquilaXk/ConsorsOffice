@@ -9,9 +9,10 @@
   // tabs (`doc-para-border.js`), the shared palette (`color-picker.js`) and the settings edit with undo (`doc-word-layout.js`);
   // (2) no library holds a page border; (3) the rest is plain DOM work. The border's room is a box on each page
   // (`doc-page-overlays.js` calls `showOn`), the color the editor's `--doc-page-color` that the page sheets inherit.
-  // Not carried: paragraph/table edge alignment (`alignBordersAndEdges`) and always-in-front z-order.
   // PD-1101 adds art (picture) borders (16 ECMA-376 ST_Border values), header/footer surround options
   // (`w:bordersDoNotSurroundHeader` / `w:bordersDoNotSurroundFooter`), and ODT 3-D border round-tripping.
+  // PD-1102 adds display scope (`firstPage` / `notFirstPage`), always-in-front z-order (`w:zOrder`),
+  // and `alignBordersAndEdges` (`w:alignBordersAndEdges`) aligned 1:1 with reference real captures.
   // Per-section page borders (`이 구역`) ride in `eoWordMeta.sectionSetups` (`PD-474`).
 
   const SIDES = ["top", "right", "bottom", "left"];
@@ -97,6 +98,8 @@
     box.className = BORDER_CLASS;
     box.setAttribute("aria-hidden", "true");
     box.dataset.eoEffect = border.effect;
+    box.dataset.eoZOrder = border.alwaysInFront === false ? "back" : "front";
+    if (border.fromText && border.alignBordersAndEdges === true) box.dataset.eoAlignEdges = "1";
     const activeSides = SIDES.filter((s) => Boolean(border[s]));
     const isArt = Boolean(border.art && activeSides.length > 0 && applyArtBorderStyle(box.style, border, activeSides, border.artSizePt ?? DEFAULT_ART_PT));
     if (isArt) box.dataset.eoArt = border.art;
@@ -559,6 +562,8 @@
     let fromText = false;
     let surroundHeader = true;
     let surroundFooter = true;
+    let alwaysInFront = true;
+    let alignBordersAndEdges = false;
     let spaces = { top: DEFAULT_SPACE_PT, bottom: DEFAULT_SPACE_PT, left: DEFAULT_SPACE_PT, right: DEFAULT_SPACE_PT };
     let lastHiddenSpace = String(DEFAULT_SPACE_PT);
 
@@ -602,6 +607,29 @@
       }
     };
 
+    function paintPreviewEl(preview, opts = {}) {
+      if (!preview) return;
+      const isArt = art !== "none";
+      clearArtBorderStyle(preview.style);
+      const activeSides = SIDES.filter((s) => sides.has(s));
+      if (isArt && activeSides.length > 0) {
+        const fakeBorder = { art, artSizePt };
+        for (const s of activeSides) fakeBorder[s] = { color };
+        applyArtBorderStyle(preview.style, fakeBorder, activeSides, Math.min(opts.maxArtPx ?? 20, artSizePt));
+        preview.dataset.eoArt = art;
+      } else {
+        delete preview.dataset.eoArt;
+        const line = { ...lineOf("top"), space: 0, color };
+        for (const side of SIDES) preview.style["border" + cap(side)] = sides.has(side) ? blocks().borderCss(line) : "";
+      }
+      preview.dataset.eoEffect = effect;
+      if (opts.marginSpaces) {
+        const scale = opts.fromText ? 0.35 : 0.55;
+        const padPx = (pt) => Math.max(2, Math.min(18, Math.round(pt * scale))) + "px";
+        preview.style.padding = `${padPx(opts.marginSpaces.top)} ${padPx(opts.marginSpaces.right)} ${padPx(opts.marginSpaces.bottom)} ${padPx(opts.marginSpaces.left)}`;
+      }
+    }
+
     function paint() {
       const preview = byId("doc-pg-preview");
       const isArt = art !== "none";
@@ -612,21 +640,7 @@
       }
       const artSelect = byId("doc-pg-art");
       if (artSelect && artSelect.value !== art) artSelect.value = art;
-      if (preview) {
-        clearArtBorderStyle(preview.style);
-        const activeSides = SIDES.filter((s) => sides.has(s));
-        if (isArt && activeSides.length > 0) {
-          const fakeBorder = { art, artSizePt };
-          for (const s of activeSides) fakeBorder[s] = { color };
-          applyArtBorderStyle(preview.style, fakeBorder, activeSides, Math.min(20, artSizePt));
-          preview.dataset.eoArt = art;
-        } else {
-          delete preview.dataset.eoArt;
-          const line = { ...lineOf("top"), space: 0, color };
-          for (const side of SIDES) preview.style["border" + cap(side)] = sides.has(side) ? blocks().borderCss(line) : "";
-        }
-        preview.dataset.eoEffect = effect;
-      }
+      paintPreviewEl(preview);
       const preset = sides.size === 0 ? "none" : sides.size === SIDES.length && effect === "none" ? "box" : sides.size === SIDES.length ? effect : "custom";
       for (const btn of all("[data-pg-preset]")) btn.setAttribute("aria-pressed", String(btn.dataset.pgPreset === preset));
       for (const btn of all("[data-pg-side]")) btn.setAttribute("aria-pressed", String(sides.has(btn.dataset.pgSide)));
@@ -644,6 +658,8 @@
       fromText = Boolean(border?.fromText);
       surroundHeader = border?.surroundHeader !== false;
       surroundFooter = border?.surroundFooter !== false;
+      alwaysInFront = border?.alwaysInFront !== false;
+      alignBordersAndEdges = border?.alignBordersAndEdges === true;
       const fallback = first?.space ?? DEFAULT_SPACE_PT;
       spaces = Object.fromEntries(SIDES.map((s) => [s, border?.[s]?.space ?? fallback]));
       kit.setVal("doc-pg-color", "#" + (color || "000000").toLowerCase());
@@ -655,13 +671,18 @@
       kit.setSelect("doc-pg-from", fromText ? "text" : "page");
       kit.setVal("doc-pg-space", String(spaces.top));
       lastHiddenSpace = String(spaces.top);
-      kit.setSelect("doc-pg-apply-to", scope === "section" ? "section" : "whole");
+      const targetVal = border?.display === "firstPage" ? "firstPage"
+        : border?.display === "notFirstPage" ? "notFirstPage"
+        : scope === "section" ? "section" : "whole";
+      kit.setSelect("doc-pg-apply-to", targetVal);
       paint();
     }
 
     // The border the controls make: `{ border, scope }` (null for none), or `{ error }`.
     function read() {
-      const scope = kit.val("doc-pg-apply-to") === "section" ? "section" : "whole";
+      const targetVal = kit.val("doc-pg-apply-to") || "whole";
+      const scope = targetVal === "whole" ? "whole" : "section";
+      const display = targetVal === "firstPage" ? "firstPage" : targetVal === "notFirstPage" ? "notFirstPage" : "allPages";
       const hiddenSpace = String(kit.val("doc-pg-space") ?? "");
       if (hiddenSpace !== lastHiddenSpace) {
         const value = Math.round(Number(hiddenSpace));
@@ -678,6 +699,9 @@
       }
       if (!surroundHeader) border.surroundHeader = false;
       if (!surroundFooter) border.surroundFooter = false;
+      if (display !== "allPages") border.display = display;
+      if (!alwaysInFront) border.alwaysInFront = false;
+      if (alignBordersAndEdges) border.alignBordersAndEdges = true;
       for (const side of SIDES) if (sides.has(side)) border[side] = { ...lineOf(side) };
       return { border, scope };
     }
@@ -729,18 +753,38 @@
     byId("doc-pg-from")?.addEventListener("change", () => {
       fromText = kit.val("doc-pg-from") === "text";
     });
+    byId("doc-pg-preview")?.addEventListener("click", (ev) => {
+      const rect = ev.currentTarget?.getBoundingClientRect?.();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const dx = (ev.clientX - rect.left) / rect.width;
+      const dy = (ev.clientY - rect.top) / rect.height;
+      const dists = [["top", dy], ["bottom", 1 - dy], ["left", dx], ["right", 1 - dx]].sort((a, b) => a[1] - b[1]);
+      const side = dists[0][0];
+      sides[sides.has(side) ? "delete" : "add"](side);
+      if (sides.size < SIDES.length) effect = "none";
+      paint();
+    });
     const syncSpace = () => {
       const value = Math.max(0, Math.min(31, Math.round(Number(kit.val("doc-pg-space")) || 0)));
       spaces = { top: value, bottom: value, left: value, right: value };
     };
     byId("doc-pg-space")?.addEventListener("input", syncSpace);
     byId("doc-pg-space")?.addEventListener("change", syncSpace);
-    const getOptions = () => ({ from: fromText ? "text" : "page", spaces: { ...spaces }, surroundHeader, surroundFooter });
+    const getOptions = () => ({
+      from: fromText ? "text" : "page",
+      spaces: { ...spaces },
+      surroundHeader,
+      surroundFooter,
+      alwaysInFront,
+      alignBordersAndEdges,
+    });
     const setOptions = (next) => {
       if (!next) return;
       if (next.from === "text" || next.from === "page") fromText = next.from === "text";
       if (typeof next.surroundHeader === "boolean") surroundHeader = next.surroundHeader;
       if (typeof next.surroundFooter === "boolean") surroundFooter = next.surroundFooter;
+      if (typeof next.alwaysInFront === "boolean") alwaysInFront = next.alwaysInFront;
+      if (typeof next.alignBordersAndEdges === "boolean") alignBordersAndEdges = next.alignBordersAndEdges;
       for (const side of SIDES) {
         const value = Math.round(Number(next.spaces?.[side]));
         if (Number.isFinite(value) && value >= 0 && value <= 31) spaces[side] = value;
@@ -749,7 +793,10 @@
       kit.setVal("doc-pg-space", String(spaces.top));
       lastHiddenSpace = String(spaces.top);
     };
-    return { load, read, paint, getOptions, setOptions };
+    const paintOptionPreview = (el, nextSpaces, nextFrom) => {
+      paintPreviewEl(el, { maxArtPx: 10, marginSpaces: nextSpaces, fromText: nextFrom === "text" });
+    };
+    return { load, read, paint, getOptions, setOptions, paintOptionPreview };
   }
 
   // Sets the page border from the tab; one undo step. `border` null removes it.

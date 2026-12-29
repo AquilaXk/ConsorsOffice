@@ -287,6 +287,7 @@ pub(crate) fn docx_settings(
     page_color: bool,
     protection: Option<&crate::RichDocumentProtection>,
     drawing_grid: Option<RichDrawingGrid>,
+    align_borders_and_edges: bool,
     do_not_surround_header: bool,
     do_not_surround_footer: bool,
 ) -> (String, String, String) {
@@ -295,17 +296,22 @@ pub(crate) fn docx_settings(
     if page_color {
         flags.push_str("<w:displayBackgroundShape/>");
     }
-    match binding.kind {
-        RichBindingKind::Single | RichBindingKind::BookFold => {}
-        RichBindingKind::Duplex => flags.push_str("<w:mirrorMargins/>"),
-        RichBindingKind::Top => flags.push_str("<w:gutterAtTop/>"),
+    if binding.kind == RichBindingKind::Duplex {
+        flags.push_str("<w:mirrorMargins/>");
     }
-    // `bordersDoNotSurroundHeader` / `bordersDoNotSurroundFooter` follow `mirrorMargins` in `CT_Settings` (PD-1101).
+    // ECMA-376 `CT_Settings` order: `alignBordersAndEdges` → `bordersDoNotSurroundHeader` →
+    // `bordersDoNotSurroundFooter` → `gutterAtTop` (PD-1101, PD-1102).
+    if align_borders_and_edges {
+        flags.push_str("<w:alignBordersAndEdges/>");
+    }
     if do_not_surround_header {
         flags.push_str("<w:bordersDoNotSurroundHeader/>");
     }
     if do_not_surround_footer {
         flags.push_str("<w:bordersDoNotSurroundFooter/>");
+    }
+    if binding.kind == RichBindingKind::Top {
+        flags.push_str("<w:gutterAtTop/>");
     }
     if track_changes {
         flags.push_str("<w:trackRevisions/>");

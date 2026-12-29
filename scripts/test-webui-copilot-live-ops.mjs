@@ -681,7 +681,7 @@ test("P0-4 & P1-7: HWP redline/comment/template ops, dynamic cap >2047, >200-par
   assert.equal(applyRes.applied, true);
   assert.ok(bridgeCalls.some((c) => c.method === "suggestRedline" && c.params.paragraphIndex === 2500));
   assert.ok(bridgeCalls.some((c) => c.method === "addComment" && c.params.paragraphIndex === 2500));
-  assert.ok(bridgeCalls.some((c) => c.method === "fillTemplateFields" && c.params.fields[0].name === "수신"));
+  assert.ok(bridgeCalls.some((c) => c.method === "fillTemplateFields" && c.params.fields && !Array.isArray(c.params.fields) && c.params.fields["수신"] === "기획재정부"));
 
   // Graceful structured error when bridge lacks method.
   supportsTemplate = false;

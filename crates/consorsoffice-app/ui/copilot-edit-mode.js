@@ -90,6 +90,25 @@
     return undefined;
   }
 
+  function compareBoxForOp(op, box) {
+    if (!op || !box || op.compareColumn === undefined || op.compareColumn === null || op.compareColumn === "") return null;
+    const colIndexFn = host.__CONSORSOFFICE_SHEET_REFS__?.colIndex;
+    let cmpCol = null;
+    if (Number.isInteger(op.compareColumn) && op.compareColumn >= 1 && op.compareColumn <= 16384) {
+      cmpCol = op.compareColumn;
+    } else if (typeof colIndexFn === "function") {
+      const letters = String(op.compareColumn).trim().toUpperCase().replace(/[^A-Z]/g, "");
+      const idx = letters ? colIndexFn(letters) : 0;
+      if (Number.isInteger(idx) && idx >= 1 && idx <= 16384) cmpCol = idx;
+    }
+    if (!cmpCol) return null;
+    const delta = cmpCol - box.c1;
+    const c1 = box.c1 + delta;
+    const c2 = box.c2 + delta;
+    if (c1 < 1 || c2 > 16384) return null;
+    return { r1: box.r1, r2: box.r2, c1, c2 };
+  }
+
   /** 연산 목록이 건드리는 셀 좌표·범위·문단 인덱스를 추출한다(충돌 감지용). */
   function extractTouchedTargets(mod, operations, activeSheet = "") {
     const ops = Array.isArray(operations) ? operations : [];
@@ -118,7 +137,13 @@
           addSheetRef(sh, op.coord || op.cell);
         } else if (op.range) {
           const box = parseRangeBoxFallback(op.range);
-          if (box) sheetRanges.push({ sheet: sh, ...box });
+          if (box) {
+            sheetRanges.push({ sheet: sh, ...box });
+            const cmpBox = compareBoxForOp(op, box);
+            if (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2)) {
+              sheetRanges.push({ sheet: sh, ...cmpBox });
+            }
+          }
         } else if (kind === "sheet.merge_by_schema" && op.affectedBounds) {
           const box = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.normalizeBoundsBox1?.(op.affectedBounds);
           if (box) sheetRanges.push({ sheet: sh, ...box });
@@ -179,14 +204,22 @@
         if (!coord) return;
         const key = `${sh}!${coord}`;
         if (seenCell.has(key)) return;
-        const directHit = targets.sheetRefs.get(sh)?.has(coord) === true
-          || (sh === activeSheet && targets.sheetRefs.get("")?.has(coord) === true);
+        const shKey = sh.toLowerCase();
+        const activeKey = activeSheet.toLowerCase();
+        let directHit = false;
+        for (const [k, refs] of targets.sheetRefs.entries()) {
+          const kNorm = String(k || "").toLowerCase();
+          if ((kNorm === shKey || (shKey === activeKey && kNorm === "")) && refs.has(coord)) {
+            directHit = true;
+            break;
+          }
+        }
         let rangeHit = false;
         if (!directHit && parseRef && targets.sheetRanges.length > 0) {
           const p = parseRef(coord);
           if (p) {
             rangeHit = targets.sheetRanges.some((box) =>
-              (!box.sheet || box.sheet === sh) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
+              (!box.sheet || String(box.sheet).toLowerCase() === shKey) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
             );
           }
         }
@@ -284,25 +317,28 @@
   /** 충돌 셀·범위·블록을 제외해 사용자 수정을 보존하는 연산 필터 (`resolveConflict("keep_mine")`). */
   function filterConflictingOperations(mod, operations, conflictCells = [], conflictBlocks = [], activeSheet = "") {
     const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    const normSheetKey = (s) => String(s || "").trim().toLowerCase();
+    const activeSheetKey = normSheetKey(activeSheet);
     const cellSet = new Set();
     const conflictBySheet = new Map();
     const addConflictEntry = (sheet, coord) => {
       if (!coord) return;
-      cellSet.add(`${sheet}!${coord}`);
-      if (!sheet || sheet === activeSheet) cellSet.add(coord);
-      let list = conflictBySheet.get(sheet);
+      const shKey = normSheetKey(sheet);
+      cellSet.add(`${shKey}!${coord}`);
+      if (!shKey || shKey === activeSheetKey) cellSet.add(coord);
+      let list = conflictBySheet.get(shKey);
       if (!list) {
         list = new Set();
-        conflictBySheet.set(sheet, list);
+        conflictBySheet.set(shKey, list);
       }
       list.add(coord);
     };
     for (const c of conflictCells) {
       if (typeof c === "string") {
-        const up = c.trim().toUpperCase();
-        const bang = up.indexOf("!");
-        if (bang > 0) addConflictEntry(up.slice(0, bang), up.slice(bang + 1));
-        else addConflictEntry(activeSheet, up);
+        const trimmed = c.trim();
+        const bang = trimmed.indexOf("!");
+        if (bang > 0) addConflictEntry(trimmed.slice(0, bang), trimmed.slice(bang + 1).toUpperCase());
+        else addConflictEntry(activeSheet, trimmed.toUpperCase());
       } else if (c && typeof c === "object") {
         const coord = String(c.coord || c.cell || "").trim().toUpperCase();
         const sh = String(c.sheet || activeSheet || "");
@@ -317,34 +353,37 @@
       const kind = opKind(op);
       if (mod === "SHEET") {
         const sh = String(kind === "sheet.merge_by_schema" ? (op.targetSheet || activeSheet || "") : (op.sheet || activeSheet || ""));
+        const shKey = normSheetKey(sh);
         if (kind === "sheet.write" && Array.isArray(op.cells)) {
           const kept = op.cells.filter((cell) => {
             const coord = String(cell?.coord || "").trim().toUpperCase();
-            return !cellSet.has(`${sh}!${coord}`) && !cellSet.has(coord);
+            return !cellSet.has(`${shKey}!${coord}`) && !cellSet.has(coord);
           });
           if (kept.length > 0) out.push({ ...op, cells: kept });
           continue;
         }
         if (kind === "sheet.note" && (op.coord || op.cell)) {
           const coord = String(op.coord || op.cell).trim().toUpperCase();
-          if (cellSet.has(`${sh}!${coord}`) || cellSet.has(coord)) continue;
+          if (cellSet.has(`${shKey}!${coord}`) || cellSet.has(coord)) continue;
           out.push(op);
           continue;
         }
         if (RANGE_SHEET_KINDS.has(kind) || op.range) {
           const shConflicts = new Set([
-            ...(conflictBySheet.get(sh) || []),
-            ...(sh === activeSheet ? (conflictBySheet.get("") || []) : []),
+            ...(conflictBySheet.get(shKey) || []),
+            ...(shKey === activeSheetKey ? (conflictBySheet.get("") || []) : []),
           ]);
           if (shConflicts.size > 0) {
             const box = op.range ? parseRangeBoxFallback(op.range) : null;
+            const cmpBox = box ? compareBoxForOp(op, box) : null;
+            const boxes = box ? (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2) ? [box, cmpBox] : [box]) : [];
             const matched = [];
             for (const coord of shConflicts) {
-              if (!box || !parseRef) {
+              if (boxes.length === 0 || !parseRef) {
                 matched.push(coord);
               } else {
                 const p = parseRef(coord);
-                if (p && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2) {
+                if (p && boxes.some((b) => p.row >= b.r1 && p.row <= b.r2 && p.col >= b.c1 && p.col <= b.c2)) {
                   matched.push(coord);
                 }
               }
@@ -355,7 +394,7 @@
                 ...(Array.isArray(op.excludeRefs) ? op.excludeRefs.map((r) => String(r || "").trim().toUpperCase()).filter(Boolean) : []),
                 ...matched,
               ])].sort(compareAscii);
-              if (mergedExclude.length >= area) continue;
+              if (!cmpBox && mergedExclude.length >= area) continue;
               out.push({ ...op, excludeRefs: mergedExclude });
               continue;
             }

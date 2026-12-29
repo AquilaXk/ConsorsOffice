@@ -2373,6 +2373,25 @@
     return undefined;
   }
 
+  function compareBoxForOp(op, box) {
+    if (!op || !box || op.compareColumn === undefined || op.compareColumn === null || op.compareColumn === "") return null;
+    const colIndexFn = host.__CONSORSOFFICE_SHEET_REFS__?.colIndex;
+    let cmpCol = null;
+    if (Number.isInteger(op.compareColumn) && op.compareColumn >= 1 && op.compareColumn <= 16384) {
+      cmpCol = op.compareColumn;
+    } else if (typeof colIndexFn === "function") {
+      const letters = String(op.compareColumn).trim().toUpperCase().replace(/[^A-Z]/g, "");
+      const idx = letters ? colIndexFn(letters) : 0;
+      if (Number.isInteger(idx) && idx >= 1 && idx <= 16384) cmpCol = idx;
+    }
+    if (!cmpCol) return null;
+    const delta = cmpCol - box.c1;
+    const c1 = box.c1 + delta;
+    const c2 = box.c2 + delta;
+    if (c1 < 1 || c2 > 16384) return null;
+    return { r1: box.r1, r2: box.r2, c1, c2 };
+  }
+
   /** 연산 목록이 건드리는 셀 좌표·범위·문단 인덱스를 추출한다(충돌 감지용). */
   function extractTouchedTargets(mod, operations, activeSheet = "") {
     const ops = Array.isArray(operations) ? operations : [];
@@ -2401,7 +2420,13 @@
           addSheetRef(sh, op.coord || op.cell);
         } else if (op.range) {
           const box = parseRangeBoxFallback(op.range);
-          if (box) sheetRanges.push({ sheet: sh, ...box });
+          if (box) {
+            sheetRanges.push({ sheet: sh, ...box });
+            const cmpBox = compareBoxForOp(op, box);
+            if (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2)) {
+              sheetRanges.push({ sheet: sh, ...cmpBox });
+            }
+          }
         } else if (kind === "sheet.merge_by_schema" && op.affectedBounds) {
           const box = host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.normalizeBoundsBox1?.(op.affectedBounds);
           if (box) sheetRanges.push({ sheet: sh, ...box });
@@ -2462,14 +2487,22 @@
         if (!coord) return;
         const key = `${sh}!${coord}`;
         if (seenCell.has(key)) return;
-        const directHit = targets.sheetRefs.get(sh)?.has(coord) === true
-          || (sh === activeSheet && targets.sheetRefs.get("")?.has(coord) === true);
+        const shKey = sh.toLowerCase();
+        const activeKey = activeSheet.toLowerCase();
+        let directHit = false;
+        for (const [k, refs] of targets.sheetRefs.entries()) {
+          const kNorm = String(k || "").toLowerCase();
+          if ((kNorm === shKey || (shKey === activeKey && kNorm === "")) && refs.has(coord)) {
+            directHit = true;
+            break;
+          }
+        }
         let rangeHit = false;
         if (!directHit && parseRef && targets.sheetRanges.length > 0) {
           const p = parseRef(coord);
           if (p) {
             rangeHit = targets.sheetRanges.some((box) =>
-              (!box.sheet || box.sheet === sh) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
+              (!box.sheet || String(box.sheet).toLowerCase() === shKey) && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2,
             );
           }
         }
@@ -2567,25 +2600,28 @@
   /** 충돌 셀·범위·블록을 제외해 사용자 수정을 보존하는 연산 필터 (`resolveConflict("keep_mine")`). */
   function filterConflictingOperations(mod, operations, conflictCells = [], conflictBlocks = [], activeSheet = "") {
     const parseRef = host.__CONSORSOFFICE_SHEET_REFS__?.parseRef;
+    const normSheetKey = (s) => String(s || "").trim().toLowerCase();
+    const activeSheetKey = normSheetKey(activeSheet);
     const cellSet = new Set();
     const conflictBySheet = new Map();
     const addConflictEntry = (sheet, coord) => {
       if (!coord) return;
-      cellSet.add(`${sheet}!${coord}`);
-      if (!sheet || sheet === activeSheet) cellSet.add(coord);
-      let list = conflictBySheet.get(sheet);
+      const shKey = normSheetKey(sheet);
+      cellSet.add(`${shKey}!${coord}`);
+      if (!shKey || shKey === activeSheetKey) cellSet.add(coord);
+      let list = conflictBySheet.get(shKey);
       if (!list) {
         list = new Set();
-        conflictBySheet.set(sheet, list);
+        conflictBySheet.set(shKey, list);
       }
       list.add(coord);
     };
     for (const c of conflictCells) {
       if (typeof c === "string") {
-        const up = c.trim().toUpperCase();
-        const bang = up.indexOf("!");
-        if (bang > 0) addConflictEntry(up.slice(0, bang), up.slice(bang + 1));
-        else addConflictEntry(activeSheet, up);
+        const trimmed = c.trim();
+        const bang = trimmed.indexOf("!");
+        if (bang > 0) addConflictEntry(trimmed.slice(0, bang), trimmed.slice(bang + 1).toUpperCase());
+        else addConflictEntry(activeSheet, trimmed.toUpperCase());
       } else if (c && typeof c === "object") {
         const coord = String(c.coord || c.cell || "").trim().toUpperCase();
         const sh = String(c.sheet || activeSheet || "");
@@ -2600,34 +2636,37 @@
       const kind = opKind(op);
       if (mod === "SHEET") {
         const sh = String(kind === "sheet.merge_by_schema" ? (op.targetSheet || activeSheet || "") : (op.sheet || activeSheet || ""));
+        const shKey = normSheetKey(sh);
         if (kind === "sheet.write" && Array.isArray(op.cells)) {
           const kept = op.cells.filter((cell) => {
             const coord = String(cell?.coord || "").trim().toUpperCase();
-            return !cellSet.has(`${sh}!${coord}`) && !cellSet.has(coord);
+            return !cellSet.has(`${shKey}!${coord}`) && !cellSet.has(coord);
           });
           if (kept.length > 0) out.push({ ...op, cells: kept });
           continue;
         }
         if (kind === "sheet.note" && (op.coord || op.cell)) {
           const coord = String(op.coord || op.cell).trim().toUpperCase();
-          if (cellSet.has(`${sh}!${coord}`) || cellSet.has(coord)) continue;
+          if (cellSet.has(`${shKey}!${coord}`) || cellSet.has(coord)) continue;
           out.push(op);
           continue;
         }
         if (RANGE_SHEET_KINDS.has(kind) || op.range) {
           const shConflicts = new Set([
-            ...(conflictBySheet.get(sh) || []),
-            ...(sh === activeSheet ? (conflictBySheet.get("") || []) : []),
+            ...(conflictBySheet.get(shKey) || []),
+            ...(shKey === activeSheetKey ? (conflictBySheet.get("") || []) : []),
           ]);
           if (shConflicts.size > 0) {
             const box = op.range ? parseRangeBoxFallback(op.range) : null;
+            const cmpBox = box ? compareBoxForOp(op, box) : null;
+            const boxes = box ? (cmpBox && (cmpBox.c1 !== box.c1 || cmpBox.c2 !== box.c2) ? [box, cmpBox] : [box]) : [];
             const matched = [];
             for (const coord of shConflicts) {
-              if (!box || !parseRef) {
+              if (boxes.length === 0 || !parseRef) {
                 matched.push(coord);
               } else {
                 const p = parseRef(coord);
-                if (p && p.row >= box.r1 && p.row <= box.r2 && p.col >= box.c1 && p.col <= box.c2) {
+                if (p && boxes.some((b) => p.row >= b.r1 && p.row <= b.r2 && p.col >= b.c1 && p.col <= b.c2)) {
                   matched.push(coord);
                 }
               }
@@ -2638,7 +2677,7 @@
                 ...(Array.isArray(op.excludeRefs) ? op.excludeRefs.map((r) => String(r || "").trim().toUpperCase()).filter(Boolean) : []),
                 ...matched,
               ])].sort(compareAscii);
-              if (mergedExclude.length >= area) continue;
+              if (!cmpBox && mergedExclude.length >= area) continue;
               out.push({ ...op, excludeRefs: mergedExclude });
               continue;
             }
@@ -4378,7 +4417,7 @@
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     if (!layoutApi || !sheetName) return false;
     const runs = layoutApi.hiddenRunsOf?.(sheetName);
-    if (runs && Array.isArray(runs.filtered) && runs.filtered.length > 0) return true;
+    if (runs && ((Array.isArray(runs.filtered) && runs.filtered.length > 0) || (Array.isArray(runs.hidden) && runs.hidden.length > 0))) return true;
     const layout = layoutApi.get?.(sheetName);
     if (Array.isArray(layout?.filter?.hidden) && layout.filter.hidden.length > 0) return true;
     if (Array.isArray(layout?.tables) && layout.tables.some((t) => Array.isArray(t?.filterHidden) && t.filterHidden.length > 0)) {
@@ -4555,6 +4594,9 @@
         if (!formula.startsWith("=")) throw new Error("수식은 '='로 시작해야 합니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
         const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
+        if (box.c1 + colDelta < 1 || box.c2 + colDelta > 16384) {
+          throw new Error("비교 열 위치가 시트 열 범위(1~16384)를 벗어났습니다.");
+        }
         let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {
           if (visibleRowsOnly && isRowHiddenForVector(targetSheet, r, deps)) continue;
@@ -4590,6 +4632,9 @@
         if (area <= 0 || area > maxCells) throw new Error("정규화 셀 수가 허용 상한을 초과했습니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
         const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
+        if (box.c1 + colDelta < 1 || box.c2 + colDelta > 16384) {
+          throw new Error("비교 열 위치가 시트 열 범위(1~16384)를 벗어났습니다.");
+        }
         let changedCount = 0;
         let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {
@@ -5276,11 +5321,27 @@
   const MAX_HWP_TABLE_PATCH_ROWS = 256;
   const MAX_HWP_TABLE_PATCH_CELLS = 4096;
   const MAX_HWP_TABLE_PATCH_BYTES = 256 * 1024;
-  const MAX_HWP_TEMPLATE_FIELDS = 256;
-  const MAX_HWP_TEMPLATE_BYTES = 256 * 1024;
+  const MAX_HWP_TEMPLATE_FIELDS = 128;
+  const MAX_HWP_TEMPLATE_KEY_BYTES = 128;
+  const MAX_HWP_TEMPLATE_VAL_BYTES = 8 * 1024;
+  const MAX_HWP_TEMPLATE_BYTES = 128 * 1024;
+  const MAX_HWP_HIGHLIGHT_LABEL_BYTES = 64;
+  const MAX_HWP_AUTHOR_BYTES = 256;
+  const MAX_HWP_COMMENT_BYTES = 8 * 1024;
   const HWP_CHANGE_DEBOUNCE_MS = 350;
+  const FORBIDDEN_FIELD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+  const FIELD_CONTROL_RE = /[\u0000-\u001F\u007F]/;
   const UTF8_ENC = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const utf8Bytes = (text) => (UTF8_ENC ? UTF8_ENC.encode(String(text ?? "")).byteLength : String(text ?? "").length * 3);
+  const clipUtf8 = (text, maxBytes) => {
+    const fn = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes;
+    if (typeof fn === "function") return fn(String(text ?? ""), maxBytes);
+    let s = String(text ?? "");
+    while (s.length > 0 && utf8Bytes(s) > maxBytes) {
+      s = s.slice(0, Math.max(0, s.length - Math.max(1, Math.ceil((utf8Bytes(s) - maxBytes) / 3))));
+    }
+    return s;
+  };
 
   function maxHwpParagraphIndex(totalParagraphs) {
     const total = Number(totalParagraphs);
@@ -5304,30 +5365,49 @@
   }
 
   function normalizeTemplateFields(rawFields) {
-    const out = [];
+    const out = Object.create(null);
+    let count = 0;
+    let totalBytes = 0;
+    const addEntry = (rawKey, rawVal) => {
+      const name = String(rawKey ?? "").trim();
+      if (!name || FORBIDDEN_FIELD_KEYS.has(name) || FIELD_CONTROL_RE.test(name)) {
+        throw new Error(`HWP 양식 필드 이름이 올바르지 않습니다: ${name}`);
+      }
+      if (Object.hasOwn(out, name)) {
+        throw new Error(`HWP 양식 필드 이름이 중복되었습니다: ${name}`);
+      }
+      const keyBytes = utf8Bytes(name);
+      if (keyBytes > MAX_HWP_TEMPLATE_KEY_BYTES) {
+        throw new Error(`HWP 양식 필드 이름이 허용 상한(${MAX_HWP_TEMPLATE_KEY_BYTES}B)을 초과했습니다.`);
+      }
+      const value = String(rawVal ?? "");
+      const valBytes = utf8Bytes(value);
+      if (valBytes > MAX_HWP_TEMPLATE_VAL_BYTES) {
+        throw new Error(`HWP 양식 필드 값이 허용 상한(${MAX_HWP_TEMPLATE_VAL_BYTES}B)을 초과했습니다.`);
+      }
+      count += 1;
+      if (count > MAX_HWP_TEMPLATE_FIELDS) {
+        throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
+      }
+      totalBytes += keyBytes + valBytes;
+      if (totalBytes > MAX_HWP_TEMPLATE_BYTES) {
+        throw new Error("HWP 양식 필드 데이터가 허용 상한(128KiB)을 초과했습니다.");
+      }
+      out[name] = value;
+    };
+
     if (Array.isArray(rawFields)) {
       for (const item of rawFields) {
-        if (!item || typeof item !== "object") continue;
-        const name = String(item.name ?? item.field ?? item.key ?? "").trim();
-        if (!name) continue;
-        out.push({ name, value: String(item.value ?? item.text ?? "") });
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        addEntry(item.name ?? item.field ?? item.key, item.value ?? item.text);
       }
     } else if (rawFields && typeof rawFields === "object") {
-      for (const [key, val] of Object.entries(rawFields)) {
-        const name = String(key || "").trim();
-        if (!name) continue;
-        out.push({ name, value: String(val ?? "") });
+      for (const key of Object.keys(rawFields)) {
+        addEntry(key, rawFields[key]);
       }
     }
-    if (out.length === 0 || out.length > MAX_HWP_TEMPLATE_FIELDS) {
+    if (count === 0) {
       throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
-    }
-    let totalBytes = 0;
-    for (const f of out) {
-      totalBytes += utf8Bytes(f.name) + utf8Bytes(f.value);
-      if (totalBytes > MAX_HWP_TEMPLATE_BYTES) {
-        throw new Error("HWP 양식 필드 데이터가 허용 상한(256KiB)을 초과했습니다.");
-      }
     }
     return out;
   }
@@ -6241,8 +6321,8 @@
           const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
           if (!targetSpan.trim()) throw new Error("HWP 변경 제안 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
           const replacement = hwpRichTextFromDocItem(String(op?.replacement ?? ""));
-          const rationaleComment = String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim();
-          const author = op?.author ? String(op.author).trim().slice(0, 128) : undefined;
+          const rationaleComment = clipUtf8(String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
           directCalls.push({
             method: "suggestRedline",
             params: {
@@ -6258,27 +6338,28 @@
           const idx = Number(op?.paragraphIndex ?? op?.index);
           if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 메모 대상 문단 번호가 올바르지 않습니다.");
           const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
-          const text = String(op?.text ?? op?.comment ?? "").trim();
+          const text = clipUtf8(String(op?.text ?? op?.comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
           if (!targetSpan.trim()) throw new Error("HWP 메모 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
           if (!text) throw new Error("HWP 메모 본문(text)은 비어 있을 수 없습니다.");
-          const author = op?.author ? String(op.author).trim().slice(0, 128) : undefined;
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
           directCalls.push({
             method: "addComment",
             params: {
               paragraphIndex: idx,
               targetSpan,
-              text: text.slice(0, 8192),
+              text,
               ...(author ? { author } : {}),
             },
           });
           locations.push({ module: "HWP", label: "문단 " + (idx + 1) + " 메모", paragraphIndex: idx });
         } else if (kind === "hwp.fill_template_fields") {
           const fields = normalizeTemplateFields(op?.fields);
+          const fieldCount = Object.keys(fields).length;
           directCalls.push({
             method: "fillTemplateFields",
             params: { fields },
           });
-          locations.push({ module: "HWP", label: `양식 필드 채우기 (${fields.length}건)`, paragraphIndex: 0 });
+          locations.push({ module: "HWP", label: `양식 필드 채우기 (${fieldCount}건)`, paragraphIndex: 0 });
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
           if (op.replacements.length > MAX_HWP_ITEMS) {
             throw new Error("코파일럿 문단 개수가 허용 상한(" + MAX_HWP_ITEMS + "개)을 초과했습니다.");
@@ -6398,11 +6479,13 @@
 
       let expectedDocumentGeneration = cachedHwpSnapshot ? cachedHwpSnapshot.documentGeneration : undefined;
       let lastRes = null;
+      let undoSteps = 0;
       if (steps.length > 0) {
         lastRes = await hwp.call("applyCopilotEdits", {
           ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
           steps,
         });
+        undoSteps += 1;
         if (Number.isFinite(Number(lastRes?.documentGeneration))) {
           expectedDocumentGeneration = Number(lastRes.documentGeneration);
         }
@@ -6412,6 +6495,7 @@
           ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
           ...item.params,
         });
+        undoSteps += 1;
         if (Number.isFinite(Number(lastRes?.documentGeneration))) {
           expectedDocumentGeneration = Number(lastRes.documentGeneration);
         }
@@ -6424,6 +6508,7 @@
       return {
         applied: true,
         locations,
+        undoSteps: Math.max(1, undoSteps),
         afterDocumentGeneration: Number(lastRes?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
       };
     }
@@ -6516,21 +6601,16 @@
       const hwp = getEmbedHwpHost();
       if (!hwp) return false;
       const idx = Number.isInteger(Number(spec?.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
-      const entry = hwpEntryAt(idx);
+      const label = spec?.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
+      const payload = {
+        paragraphIndex: idx,
+        ...(Number.isInteger(Number(spec?.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
+        ...(Number.isInteger(Number(spec?.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
+        ...(label ? { label } : {}),
+        ...(typeof spec?.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
+      };
       try {
-        await hwp.call("highlightTarget", {
-          paragraphIndex: idx,
-          ...(entry ? {
-            target: {
-              kind: "body_paragraph",
-              section: entry.section,
-              paragraph: entry.paragraph,
-              charOffset: 0,
-              length: Array.from(String(entry.text || "")).length,
-            },
-          } : {}),
-          ...(spec?.label ? { label: String(spec.label).slice(0, 64) } : {}),
-        });
+        await hwp.call("highlightTarget", payload);
         return true;
       } catch {
         return false;
@@ -8837,6 +8917,7 @@
               hostLayer.showPopover();
             } catch {
               hostLayer.removeAttribute?.("popover");
+              if (hostLayer.dataset) delete hostLayer.dataset.cameraBadgeVisible;
             }
           }
           return;
@@ -13505,6 +13586,7 @@
         persistentOverlay = overlay;
         overlay.setPersistentDraw((ctx, metrics, api) => {
           if (shadowPatch !== patch) return;
+          if (patch.sheet && typeof getActiveSheetName === "function" && patch.sheet !== getActiveSheetName()) return;
           sweep.drawStaticSheetShadow(patch, { overlay: api || overlay, ctx, metrics });
         });
         return true;
@@ -17933,12 +18015,14 @@
         : Boolean(isInstantApply?.());
       if (instant) {
         let applied = false;
+        let instantHwpUndoSteps = 0;
         const locations = [];
         beginGroup();
         try {
           const res = await applyOperations(mod, mode, operations, turnId, { beforeSnap, noCommit: true });
           locations.push(...(res?.locations || []));
           applied = Boolean(res?.applied);
+          instantHwpUndoSteps = Math.max(1, Number(res?.undoSteps) || 1);
         } catch (error) {
           endGroup();
           endRun();
@@ -17949,7 +18033,7 @@
           if (applied) {
             const commitMeta = {
               ...(pendingSheetStep ? { pendingSheetStep } : {}),
-              hwpUndoSteps: isHwpEmbedTurn() ? 1 : 0,
+              hwpUndoSteps: isHwpEmbedTurn() ? instantHwpUndoSteps : 0,
             };
             commit(beforeSnap, turnId, mod, locations, commitMeta);
           }
@@ -18020,7 +18104,7 @@
         const res = await applyOperations(mod, mode, ops, turnId, { beforeSnap, noCommit: true });
         locations.push(...res.locations);
         applied = applied || res.applied;
-        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += 1;
+        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += Math.max(1, Number(res.undoSteps) || 1);
       };
       beginGroup();
       try {
@@ -18449,13 +18533,16 @@
       };
     }
 
-    function collectDocDeltaIndices(mod, operations, existingLen) {
+    function collectDocDeltaIndices(mod, operations, existingBlocks, tracking = false) {
       if (mod !== "DOC" || !Array.isArray(operations) || operations.length === 0) return null;
+      const existingLen = Array.isArray(existingBlocks) ? existingBlocks.length : 0;
+      const singleEmptyBlock = !tracking && existingLen === 1 && String(existingBlocks[0]?.textContent || "").trim() === "";
       const indexSet = new Set();
       let appendCount = 0;
       for (const op of operations) {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "doc.scrub_pii") return null;
+        if (tracking && (kind === "doc.replace_paragraphs" || kind === "doc.append")) return null;
         if (kind === "doc.replace_span" || kind === "doc.table_patch_rows") {
           const idx = Number(op?.index);
           if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
@@ -18475,7 +18562,7 @@
           for (let i = start; i <= end; i += 1) indexSet.add(i);
         } else if (kind === "doc.append") {
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
-          const base = existingLen === 1 ? 0 : existingLen;
+          const base = singleEmptyBlock ? 0 : existingLen;
           for (let i = 0; i < items.length; i += 1) indexSet.add(base + appendCount + i);
           appendCount += items.length;
         } else {
@@ -19476,8 +19563,9 @@
 
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         const hwpRes = await extOps.applyHwpOperations(operations);
+        const undoSteps = Number.isInteger(hwpRes.undoSteps) && hwpRes.undoSteps > 0 ? hwpRes.undoSteps : 1;
         noteActivity?.();
-        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps: 1 };
+        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps };
         if (!options.dryRun && !options.noCommit) {
           onAiEditCommitted?.({
             module: "HWP",
@@ -19485,18 +19573,19 @@
             locations: hwpRes.locations || [],
             hwpEmbed: true,
             afterGeneration: hwpRes.afterDocumentGeneration,
-            undoSteps: 1,
+            undoSteps,
           });
         }
-        return { applied: hwpRes.applied, locations: hwpRes.locations };
+        return { applied: hwpRes.applied, locations: hwpRes.locations, undoSteps };
       }
 
       if (mod === "SLIDE") getWorkspacePanels()?.syncActiveSlideDomStylesToDeck?.();
       const sheetHistory = mod === "SHEET" && !options.beforeSnap && !options.dryRun ? getSheetHistory() : null;
       const pendingSheetStep = sheetHistory ? sheetHistory.begin(computeSheetScope(operations)) : null;
       const docEditorPre = mod === "DOC" ? document.getElementById("doc-editor") : null;
+      const docTracking = Boolean(docEditorPre && (docHtml?.isTrackChangesActive?.(docEditorPre) || docEditorPre.dataset?.eoTrackChanges === "true"));
       const docDeltaIndices = !options.dryRun && docEditorPre
-        ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre).length)
+        ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking)
         : null;
       const beforeDocBlocks = docDeltaIndices ? captureDocBlocksAt(docDeltaIndices) : null;
       const beforeSnap = pendingSheetStep ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));
@@ -32222,6 +32311,7 @@
         : Array.from(editor?.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || [])
           .filter((el) => el.parentElement === editor && !el.hidden && !el.classList?.contains?.("manuscript-notice"))
     );
+    const ALLOWED_DOC_BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "div"]);
     const buildBlockFromSpec = (spec) => {
       if (!spec) return null;
       const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
@@ -32230,7 +32320,9 @@
         utils.restoreDomChildren(tmp, [spec], document);
         if (tmp.firstChild) return tmp.firstChild;
       }
-      const el = document.createElement(String(spec.tag || "p"));
+      const rawTag = String(spec.tag || "p").toLowerCase();
+      const safeTag = ALLOWED_DOC_BLOCK_TAGS.has(rawTag) ? rawTag : "p";
+      const el = document.createElement(safeTag);
       const txt = Array.isArray(spec.children) ? spec.children.map((c) => String(c?.v ?? "")).join("") : String(spec.v ?? "");
       el.textContent = txt;
       return el;
@@ -32757,8 +32849,18 @@
     }
 
     let draftPiiSummary = null;
+    let draftPiiScannedText = "";
     let draftPiiTimer = null;
     let draftPiiSeq = 0;
+
+    function isRemotePiiEgressBlocked() {
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode !== "block_egress") return false;
+      const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+      const provMeta = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind);
+      if (provMeta?.isLocal === true) return false;
+      return (Number(draftPiiSummary?.total) || 0) > 0;
+    }
 
     function renderPiiShield() {
       const chip = byId("copilot-pii-shield");
@@ -32776,6 +32878,7 @@
       const seq = ++draftPiiSeq;
       if (!raw || typeof invokeIpc !== "function") {
         draftPiiSummary = null;
+        draftPiiScannedText = raw;
         renderPiiShield();
         syncSendButton();
         return null;
@@ -32785,9 +32888,11 @@
         if (seq !== draftPiiSeq) return null;
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
         draftPiiSummary = parsed?.status === "ok" && parsed?.summary ? parsed.summary : null;
+        draftPiiScannedText = raw;
       } catch {
         if (seq !== draftPiiSeq) return null;
         draftPiiSummary = null;
+        draftPiiScannedText = "";
       }
       renderPiiShield();
       syncSendButton();
@@ -32803,6 +32908,7 @@
       if (!raw) {
         draftPiiSeq += 1;
         draftPiiSummary = null;
+        draftPiiScannedText = "";
         renderPiiShield();
         return;
       }
@@ -32833,7 +32939,7 @@
       if (!sendBtn) return;
       const inputEl = byId("copilot-input");
       const hasDraft = Boolean(String(inputEl?.value || "").trim());
-      const piiBlocked = modelUi.getEnterprisePolicy?.()?.piiMode === "block_egress" && (Number(draftPiiSummary?.total) || 0) > 0;
+      const piiBlocked = isRemotePiiEgressBlocked();
       sendBtn.disabled = !running && (!hasDraft || piiBlocked);
       const sendLabel = running ? "중지" : "보내기";
       sendBtn.setAttribute("aria-label", sendLabel);
@@ -33649,10 +33755,33 @@
       return turn ? finishTurn(turn) : undefined;
     }
 
-    function submitPrompt() {
+    async function submitPrompt() {
       const inputEl = byId("copilot-input");
+      const sendBtn = byId("btn-copilot-send");
       const prompt = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
+      if (!running && sendBtn?.disabled && isRemotePiiEgressBlocked()) {
+        setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+        return undefined;
+      }
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode === "block_egress") {
+        const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+        const isLocalProv = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind)?.isLocal === true;
+        if (!isLocalProv) {
+          if (draftPiiTimer !== null) {
+            (host.clearTimeout || clearTimeout)(draftPiiTimer);
+            draftPiiTimer = null;
+          }
+          if (draftPiiScannedText !== prompt) {
+            await scanDraftPii(prompt);
+          }
+          if (isRemotePiiEgressBlocked()) {
+            setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+            return undefined;
+          }
+        }
+      }
       composerSlashCtrl?.closeMenu?.();
       if (running) {
         if (panelExtras?.enqueue(prompt)) {

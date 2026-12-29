@@ -16,11 +16,27 @@
   const MAX_HWP_TABLE_PATCH_ROWS = 256;
   const MAX_HWP_TABLE_PATCH_CELLS = 4096;
   const MAX_HWP_TABLE_PATCH_BYTES = 256 * 1024;
-  const MAX_HWP_TEMPLATE_FIELDS = 256;
-  const MAX_HWP_TEMPLATE_BYTES = 256 * 1024;
+  const MAX_HWP_TEMPLATE_FIELDS = 128;
+  const MAX_HWP_TEMPLATE_KEY_BYTES = 128;
+  const MAX_HWP_TEMPLATE_VAL_BYTES = 8 * 1024;
+  const MAX_HWP_TEMPLATE_BYTES = 128 * 1024;
+  const MAX_HWP_HIGHLIGHT_LABEL_BYTES = 64;
+  const MAX_HWP_AUTHOR_BYTES = 256;
+  const MAX_HWP_COMMENT_BYTES = 8 * 1024;
   const HWP_CHANGE_DEBOUNCE_MS = 350;
+  const FORBIDDEN_FIELD_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+  const FIELD_CONTROL_RE = /[\u0000-\u001F\u007F]/;
   const UTF8_ENC = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const utf8Bytes = (text) => (UTF8_ENC ? UTF8_ENC.encode(String(text ?? "")).byteLength : String(text ?? "").length * 3);
+  const clipUtf8 = (text, maxBytes) => {
+    const fn = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes;
+    if (typeof fn === "function") return fn(String(text ?? ""), maxBytes);
+    let s = String(text ?? "");
+    while (s.length > 0 && utf8Bytes(s) > maxBytes) {
+      s = s.slice(0, Math.max(0, s.length - Math.max(1, Math.ceil((utf8Bytes(s) - maxBytes) / 3))));
+    }
+    return s;
+  };
 
   function maxHwpParagraphIndex(totalParagraphs) {
     const total = Number(totalParagraphs);
@@ -44,30 +60,49 @@
   }
 
   function normalizeTemplateFields(rawFields) {
-    const out = [];
+    const out = Object.create(null);
+    let count = 0;
+    let totalBytes = 0;
+    const addEntry = (rawKey, rawVal) => {
+      const name = String(rawKey ?? "").trim();
+      if (!name || FORBIDDEN_FIELD_KEYS.has(name) || FIELD_CONTROL_RE.test(name)) {
+        throw new Error(`HWP 양식 필드 이름이 올바르지 않습니다: ${name}`);
+      }
+      if (Object.hasOwn(out, name)) {
+        throw new Error(`HWP 양식 필드 이름이 중복되었습니다: ${name}`);
+      }
+      const keyBytes = utf8Bytes(name);
+      if (keyBytes > MAX_HWP_TEMPLATE_KEY_BYTES) {
+        throw new Error(`HWP 양식 필드 이름이 허용 상한(${MAX_HWP_TEMPLATE_KEY_BYTES}B)을 초과했습니다.`);
+      }
+      const value = String(rawVal ?? "");
+      const valBytes = utf8Bytes(value);
+      if (valBytes > MAX_HWP_TEMPLATE_VAL_BYTES) {
+        throw new Error(`HWP 양식 필드 값이 허용 상한(${MAX_HWP_TEMPLATE_VAL_BYTES}B)을 초과했습니다.`);
+      }
+      count += 1;
+      if (count > MAX_HWP_TEMPLATE_FIELDS) {
+        throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
+      }
+      totalBytes += keyBytes + valBytes;
+      if (totalBytes > MAX_HWP_TEMPLATE_BYTES) {
+        throw new Error("HWP 양식 필드 데이터가 허용 상한(128KiB)을 초과했습니다.");
+      }
+      out[name] = value;
+    };
+
     if (Array.isArray(rawFields)) {
       for (const item of rawFields) {
-        if (!item || typeof item !== "object") continue;
-        const name = String(item.name ?? item.field ?? item.key ?? "").trim();
-        if (!name) continue;
-        out.push({ name, value: String(item.value ?? item.text ?? "") });
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        addEntry(item.name ?? item.field ?? item.key, item.value ?? item.text);
       }
     } else if (rawFields && typeof rawFields === "object") {
-      for (const [key, val] of Object.entries(rawFields)) {
-        const name = String(key || "").trim();
-        if (!name) continue;
-        out.push({ name, value: String(val ?? "") });
+      for (const key of Object.keys(rawFields)) {
+        addEntry(key, rawFields[key]);
       }
     }
-    if (out.length === 0 || out.length > MAX_HWP_TEMPLATE_FIELDS) {
+    if (count === 0) {
       throw new Error(`HWP 양식 필드 개수가 허용 상한(1~${MAX_HWP_TEMPLATE_FIELDS}건)을 벗어났습니다.`);
-    }
-    let totalBytes = 0;
-    for (const f of out) {
-      totalBytes += utf8Bytes(f.name) + utf8Bytes(f.value);
-      if (totalBytes > MAX_HWP_TEMPLATE_BYTES) {
-        throw new Error("HWP 양식 필드 데이터가 허용 상한(256KiB)을 초과했습니다.");
-      }
     }
     return out;
   }
@@ -981,8 +1016,8 @@
           const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
           if (!targetSpan.trim()) throw new Error("HWP 변경 제안 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
           const replacement = hwpRichTextFromDocItem(String(op?.replacement ?? ""));
-          const rationaleComment = String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim();
-          const author = op?.author ? String(op.author).trim().slice(0, 128) : undefined;
+          const rationaleComment = clipUtf8(String(op?.rationaleComment ?? op?.rationale_comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
           directCalls.push({
             method: "suggestRedline",
             params: {
@@ -998,27 +1033,28 @@
           const idx = Number(op?.paragraphIndex ?? op?.index);
           if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 메모 대상 문단 번호가 올바르지 않습니다.");
           const targetSpan = plainTextFromDocItem(String(op?.targetSpan ?? op?.target_span ?? ""));
-          const text = String(op?.text ?? op?.comment ?? "").trim();
+          const text = clipUtf8(String(op?.text ?? op?.comment ?? "").trim(), MAX_HWP_COMMENT_BYTES);
           if (!targetSpan.trim()) throw new Error("HWP 메모 대상 문구(targetSpan)는 비어 있을 수 없습니다.");
           if (!text) throw new Error("HWP 메모 본문(text)은 비어 있을 수 없습니다.");
-          const author = op?.author ? String(op.author).trim().slice(0, 128) : undefined;
+          const author = op?.author ? clipUtf8(String(op.author).trim(), MAX_HWP_AUTHOR_BYTES) : undefined;
           directCalls.push({
             method: "addComment",
             params: {
               paragraphIndex: idx,
               targetSpan,
-              text: text.slice(0, 8192),
+              text,
               ...(author ? { author } : {}),
             },
           });
           locations.push({ module: "HWP", label: "문단 " + (idx + 1) + " 메모", paragraphIndex: idx });
         } else if (kind === "hwp.fill_template_fields") {
           const fields = normalizeTemplateFields(op?.fields);
+          const fieldCount = Object.keys(fields).length;
           directCalls.push({
             method: "fillTemplateFields",
             params: { fields },
           });
-          locations.push({ module: "HWP", label: `양식 필드 채우기 (${fields.length}건)`, paragraphIndex: 0 });
+          locations.push({ module: "HWP", label: `양식 필드 채우기 (${fieldCount}건)`, paragraphIndex: 0 });
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
           if (op.replacements.length > MAX_HWP_ITEMS) {
             throw new Error("코파일럿 문단 개수가 허용 상한(" + MAX_HWP_ITEMS + "개)을 초과했습니다.");
@@ -1138,11 +1174,13 @@
 
       let expectedDocumentGeneration = cachedHwpSnapshot ? cachedHwpSnapshot.documentGeneration : undefined;
       let lastRes = null;
+      let undoSteps = 0;
       if (steps.length > 0) {
         lastRes = await hwp.call("applyCopilotEdits", {
           ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
           steps,
         });
+        undoSteps += 1;
         if (Number.isFinite(Number(lastRes?.documentGeneration))) {
           expectedDocumentGeneration = Number(lastRes.documentGeneration);
         }
@@ -1152,6 +1190,7 @@
           ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
           ...item.params,
         });
+        undoSteps += 1;
         if (Number.isFinite(Number(lastRes?.documentGeneration))) {
           expectedDocumentGeneration = Number(lastRes.documentGeneration);
         }
@@ -1164,6 +1203,7 @@
       return {
         applied: true,
         locations,
+        undoSteps: Math.max(1, undoSteps),
         afterDocumentGeneration: Number(lastRes?.documentGeneration || cachedHwpSnapshot?.documentGeneration || 0),
       };
     }
@@ -1256,21 +1296,16 @@
       const hwp = getEmbedHwpHost();
       if (!hwp) return false;
       const idx = Number.isInteger(Number(spec?.paragraphIndex)) ? Math.max(0, Number(spec.paragraphIndex)) : 0;
-      const entry = hwpEntryAt(idx);
+      const label = spec?.label ? clipUtf8(String(spec.label).trim(), MAX_HWP_HIGHLIGHT_LABEL_BYTES) : "";
+      const payload = {
+        paragraphIndex: idx,
+        ...(Number.isInteger(Number(spec?.startOffset)) && Number(spec.startOffset) >= 0 ? { startOffset: Number(spec.startOffset) } : {}),
+        ...(Number.isInteger(Number(spec?.endOffset)) && Number(spec.endOffset) >= 0 ? { endOffset: Number(spec.endOffset) } : {}),
+        ...(label ? { label } : {}),
+        ...(typeof spec?.kind === "string" && spec.kind.trim() ? { kind: spec.kind.trim() } : {}),
+      };
       try {
-        await hwp.call("highlightTarget", {
-          paragraphIndex: idx,
-          ...(entry ? {
-            target: {
-              kind: "body_paragraph",
-              section: entry.section,
-              paragraph: entry.paragraph,
-              charOffset: 0,
-              length: Array.from(String(entry.text || "")).length,
-            },
-          } : {}),
-          ...(spec?.label ? { label: String(spec.label).slice(0, 64) } : {}),
-        });
+        await hwp.call("highlightTarget", payload);
         return true;
       } catch {
         return false;

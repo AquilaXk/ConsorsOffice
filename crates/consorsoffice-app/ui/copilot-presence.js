@@ -301,6 +301,7 @@
               hostLayer.showPopover();
             } catch {
               hostLayer.removeAttribute?.("popover");
+              if (hostLayer.dataset) delete hostLayer.dataset.cameraBadgeVisible;
             }
           }
           return;

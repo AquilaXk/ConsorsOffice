@@ -110,13 +110,16 @@
       };
     }
 
-    function collectDocDeltaIndices(mod, operations, existingLen) {
+    function collectDocDeltaIndices(mod, operations, existingBlocks, tracking = false) {
       if (mod !== "DOC" || !Array.isArray(operations) || operations.length === 0) return null;
+      const existingLen = Array.isArray(existingBlocks) ? existingBlocks.length : 0;
+      const singleEmptyBlock = !tracking && existingLen === 1 && String(existingBlocks[0]?.textContent || "").trim() === "";
       const indexSet = new Set();
       let appendCount = 0;
       for (const op of operations) {
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "doc.scrub_pii") return null;
+        if (tracking && (kind === "doc.replace_paragraphs" || kind === "doc.append")) return null;
         if (kind === "doc.replace_span" || kind === "doc.table_patch_rows") {
           const idx = Number(op?.index);
           if (Number.isInteger(idx) && idx >= 0) indexSet.add(idx);
@@ -136,7 +139,7 @@
           for (let i = start; i <= end; i += 1) indexSet.add(i);
         } else if (kind === "doc.append") {
           const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
-          const base = existingLen === 1 ? 0 : existingLen;
+          const base = singleEmptyBlock ? 0 : existingLen;
           for (let i = 0; i < items.length; i += 1) indexSet.add(base + appendCount + i);
           appendCount += items.length;
         } else {
@@ -1137,8 +1140,9 @@
 
       if (mod === "HWP" && extOps.getEmbedHwpHost()) {
         const hwpRes = await extOps.applyHwpOperations(operations);
+        const undoSteps = Number.isInteger(hwpRes.undoSteps) && hwpRes.undoSteps > 0 ? hwpRes.undoSteps : 1;
         noteActivity?.();
-        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps: 1 };
+        lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: hwpRes.afterDocumentGeneration, undoSteps };
         if (!options.dryRun && !options.noCommit) {
           onAiEditCommitted?.({
             module: "HWP",
@@ -1146,18 +1150,19 @@
             locations: hwpRes.locations || [],
             hwpEmbed: true,
             afterGeneration: hwpRes.afterDocumentGeneration,
-            undoSteps: 1,
+            undoSteps,
           });
         }
-        return { applied: hwpRes.applied, locations: hwpRes.locations };
+        return { applied: hwpRes.applied, locations: hwpRes.locations, undoSteps };
       }
 
       if (mod === "SLIDE") getWorkspacePanels()?.syncActiveSlideDomStylesToDeck?.();
       const sheetHistory = mod === "SHEET" && !options.beforeSnap && !options.dryRun ? getSheetHistory() : null;
       const pendingSheetStep = sheetHistory ? sheetHistory.begin(computeSheetScope(operations)) : null;
       const docEditorPre = mod === "DOC" ? document.getElementById("doc-editor") : null;
+      const docTracking = Boolean(docEditorPre && (docHtml?.isTrackChangesActive?.(docEditorPre) || docEditorPre.dataset?.eoTrackChanges === "true"));
       const docDeltaIndices = !options.dryRun && docEditorPre
-        ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre).length)
+        ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking)
         : null;
       const beforeDocBlocks = docDeltaIndices ? captureDocBlocksAt(docDeltaIndices) : null;
       const beforeSnap = pendingSheetStep ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));

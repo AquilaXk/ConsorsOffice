@@ -1013,6 +1013,7 @@
         persistentOverlay = overlay;
         overlay.setPersistentDraw((ctx, metrics, api) => {
           if (shadowPatch !== patch) return;
+          if (patch.sheet && typeof getActiveSheetName === "function" && patch.sheet !== getActiveSheetName()) return;
           sweep.drawStaticSheetShadow(patch, { overlay: api || overlay, ctx, metrics });
         });
         return true;

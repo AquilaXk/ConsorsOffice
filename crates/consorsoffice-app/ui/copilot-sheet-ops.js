@@ -1078,7 +1078,7 @@
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     if (!layoutApi || !sheetName) return false;
     const runs = layoutApi.hiddenRunsOf?.(sheetName);
-    if (runs && Array.isArray(runs.filtered) && runs.filtered.length > 0) return true;
+    if (runs && ((Array.isArray(runs.filtered) && runs.filtered.length > 0) || (Array.isArray(runs.hidden) && runs.hidden.length > 0))) return true;
     const layout = layoutApi.get?.(sheetName);
     if (Array.isArray(layout?.filter?.hidden) && layout.filter.hidden.length > 0) return true;
     if (Array.isArray(layout?.tables) && layout.tables.some((t) => Array.isArray(t?.filterHidden) && t.filterHidden.length > 0)) {
@@ -1255,6 +1255,9 @@
         if (!formula.startsWith("=")) throw new Error("수식은 '='로 시작해야 합니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
         const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
+        if (box.c1 + colDelta < 1 || box.c2 + colDelta > 16384) {
+          throw new Error("비교 열 위치가 시트 열 범위(1~16384)를 벗어났습니다.");
+        }
         let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {
           if (visibleRowsOnly && isRowHiddenForVector(targetSheet, r, deps)) continue;
@@ -1290,6 +1293,9 @@
         if (area <= 0 || area > maxCells) throw new Error("정규화 셀 수가 허용 상한을 초과했습니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
         const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
+        if (box.c1 + colDelta < 1 || box.c2 + colDelta > 16384) {
+          throw new Error("비교 열 위치가 시트 열 범위(1~16384)를 벗어났습니다.");
+        }
         let changedCount = 0;
         let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {

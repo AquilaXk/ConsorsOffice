@@ -936,3 +936,268 @@ test("P0-1, P0-2, P0-3, P0-4, P1-5, P1-7, P2-9: full copilot-ui live choreograph
   assert.equal(hwpRevert.ok, true, "HWP 1-click AI rollback succeeds");
   assert.equal(hwpUndoCount, 1, "HWP rollback dispatched edit:undo to HWP bridge");
 });
+
+test("Security review regression suite (items 1-10): flat template fields, highlightTarget keys/UTF-8, mixed-case keep_mine & compareColumn, doc-delta non-empty/track-changes, multi-step HWP undoSteps, tab-switch shadow clear, block_egress Enter guard, popover error cleanup", async () => {
+  // 1 & 2 & 5 & 8: HWP ext-ops flat Record<string,string> fields + forbidden/duplicate rejection, highlightTarget allowed keys + UTF-8 byte cap, multi-step undoSteps, UTF-8 Korean comment/author truncation
+  const extEnv = {};
+  loadUiModule(UI("copilot-text.js"), extEnv);
+  loadUiModule(UI("copilot-ext-ops.js"), extEnv);
+  const hwpBridgeCalls = [];
+  let gen = 5;
+  const fakeHwpHost = {
+    usesLegacy: () => false,
+    getStatus: () => "ready",
+    onChange() {},
+    onStatus() {},
+    call: async (method, params) => {
+      hwpBridgeCalls.push({ method, params });
+      if (method === "readParagraphRange") {
+        return { documentGeneration: gen, pageCount: 1, totalParagraphs: 4, paragraphs: [{ index: 0, section: 0, paragraph: 0, text: "원문" }], selection: { hasSelection: false, text: "", startParagraphIndex: 0, endParagraphIndex: 0 } };
+      }
+      if (method === "applyCopilotEdits" || method === "suggestRedline" || method === "addComment" || method === "fillTemplateFields") {
+        gen += 1;
+        return { ok: true, documentGeneration: gen };
+      }
+      return { ok: true };
+    },
+  };
+  const { document } = createStubDom();
+  const extOps = extEnv.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
+    document,
+    getHwpHost: () => fakeHwpHost,
+    getActiveModule: () => "HWP",
+  });
+  await extOps.refreshHwpSnapshot();
+
+  // Item 1: flat Record<string,string>, rejects duplicates, prototype keys, and >128 fields
+  const multiRes = await extOps.applyHwpOperations([
+    { op: "doc.append", blocks: ["첫 문단"] },
+    { op: "doc.suggest_redline", paragraphIndex: 0, targetSpan: "원문", replacement: "수정", author: "가".repeat(200), rationaleComment: "나".repeat(4000) },
+    { op: "hwp.fill_template_fields", fields: [{ name: "수신", value: "행정안전부" }, { name: "제목", value: "공문" }] },
+  ]);
+  assert.equal(multiRes.applied, true);
+  // Item 5: 1 applyCopilotEdits + 1 suggestRedline + 1 fillTemplateFields = 3 undoSteps!
+  assert.equal(multiRes.undoSteps, 3, "multi-step HWP turn must return exact executed mutation count (3)");
+  const fillCall = hwpBridgeCalls.find((c) => c.method === "fillTemplateFields");
+  assert.ok(fillCall && !Array.isArray(fillCall.params.fields) && typeof fillCall.params.fields === "object", "fillTemplateFields sends flat object");
+  assert.equal(fillCall.params.fields["수신"], "행정안전부");
+  assert.equal(fillCall.params.fields["제목"], "공문");
+  // Item 8: Korean author/rationaleComment clipped by UTF-8 bytes
+  const redlineCall = hwpBridgeCalls.find((c) => c.method === "suggestRedline");
+  assert.ok(Buffer.byteLength(redlineCall.params.author, "utf8") <= 256, "author truncated by UTF-8 bytes <= 256");
+  assert.ok(Buffer.byteLength(redlineCall.params.rationaleComment, "utf8") <= 8192, "rationaleComment truncated by UTF-8 bytes <= 8192");
+
+  // Reject duplicate keys, __proto__, and >128 fields
+  await assert.rejects(() => extOps.applyHwpOperations([{ op: "hwp.fill_template_fields", fields: [{ name: "A", value: "1" }, { name: "A", value: "2" }] }]));
+  await assert.rejects(() => extOps.applyHwpOperations([{ op: "hwp.fill_template_fields", fields: [{ name: "__proto__", value: "x" }] }]));
+  await assert.rejects(() => extOps.applyHwpOperations([{ op: "hwp.fill_template_fields", fields: Array.from({ length: 129 }, (_, i) => ({ name: `k${i}`, value: "v" })) }]));
+
+  // Item 2: highlightHwpTarget sends ONLY allowed keys (no `target`) and UTF-8 caps `label` <= 64 bytes
+  await extOps.highlightHwpTarget({ paragraphIndex: 0, label: "한글레이블".repeat(20) });
+  const hlCall = hwpBridgeCalls.find((c) => c.method === "highlightTarget");
+  assert.ok(hlCall, "highlightTarget called");
+  assert.equal("target" in hlCall.params, false, "highlightTarget must NOT send unallowed `target` key");
+  assert.ok(Buffer.byteLength(hlCall.params.label, "utf8") <= 64, "highlightTarget label truncated by UTF-8 bytes <= 64");
+
+  // Items 3 & 9: mixed-case sheet names in keep_mine + compareColumn tracking + hidden rows + 1..16384 bounds
+  const sheetEnv = {};
+  loadUiModule(UI("sheet-refs.js"), sheetEnv);
+  loadUiModule(UI("sheet-names.js"), sheetEnv);
+  loadUiModule(UI("sheet-utils.js"), sheetEnv);
+  loadUiModule(UI("copilot-sheet-ops.js"), sheetEnv);
+  loadUiModule(UI("copilot-edit-mode.js"), sheetEnv);
+  const editMode = sheetEnv.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
+  const sheetOps = sheetEnv.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
+
+  const rangeOps = [{ op: "sheet.apply_range_formula", sheet: "Sheet1", range: "B2:B10", formula: "=A2*2", compareColumn: "D" }];
+  const targets = editMode.extractTouchedTargets("SHEET", rangeOps, "Sheet1");
+  assert.ok(targets.sheetRanges.some((r) => r.c1 === 4 && r.c2 === 4), "extractTouchedTargets tracks compareColumn D");
+  const filtered = editMode.filterConflictingOperations("SHEET", rangeOps, ["SHEET1!B5", "sheet1!D7"], [], "Sheet1");
+  assert.equal(filtered.length, 1);
+  assert.deepEqual(filtered[0].excludeRefs, ["B5", "D7"], "keep_mine matches mixed-case sheet names and compareColumn target cells");
+
+  // Item 9: out-of-bounds compareColumn fails closed in JS fallback & hiddenRuns.hidden triggers visibleRowsOnly
+  sheetEnv.__CONSORSOFFICE_SHEET_LAYOUT__ = {
+    hiddenRunsOf: () => ({ hidden: [[3, 3]], filtered: [] }),
+    rowHidden: (_sh, r) => r === 3,
+  };
+  const hiddenStore = { Sheet1: { A1: { value: "10", formula: "" }, A2: { value: "20", formula: "" }, A3: { value: "30", formula: "" } } };
+  await sheetOps.executeVectorSheetOp(
+    "sheet.apply_range_formula",
+    { op: "sheet.apply_range_formula", sheet: "Sheet1", range: "B1:B3", formula: "=A1*2" },
+    { sheetName: "Sheet1", sheetDataStore: hiddenStore, sheetRowCounts: { Sheet1: 3 }, locations: [] },
+  );
+  assert.equal(hiddenStore.Sheet1.B3, undefined, "hidden row 3 skipped when runs.hidden is non-empty");
+  await assert.rejects(
+    () => sheetOps.executeVectorSheetOp(
+      "sheet.apply_range_formula",
+      { op: "sheet.apply_range_formula", sheet: "Sheet1", range: "A1:C1", formula: "=1", compareColumn: "XFC" },
+      { sheetName: "Sheet1", sheetDataStore: { Sheet1: {} }, sheetRowCounts: { Sheet1: 1 }, locations: [] },
+    ),
+    /1~16384/,
+  );
+
+  // Item 4: non-empty 1-para doc.append appends at index 1 (not 0), and Track Changes falls back from docBlockDelta to full snapshot
+  const docHarness = await createWorkspaceHarness();
+  const docEd = docHarness.document.getElementById("doc-editor");
+  docEd.replaceChildren();
+  const p0 = docHarness.document.createElement("p");
+  p0.textContent = "기존 비어있지 않은 문단";
+  docEd.appendChild(p0);
+  const actEnv = {};
+  loadUiModule(UI("sheet-refs.js"), actEnv);
+  loadUiModule(UI("sheet-utils.js"), actEnv);
+  loadUiModule(UI("chunks/copilot.bundle.js"), actEnv);
+  const committedEvents = [];
+  const actions = actEnv.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+    document: docHarness.document,
+    sheetDataStore: { Sheet1: {} },
+    sheetRowCounts: { Sheet1: 12 },
+    slideDeckState: [],
+    getActiveModule: () => "DOC",
+    getActiveSheetName: () => "Sheet1",
+    getActiveSlideIndex: () => 0,
+    getSheetController: () => null,
+    getWorkspacePanels: () => ({ saveActiveDocTabState() {}, computeSmartStats() {}, renderModuleOutline() {} }),
+    captureWorkspaceSnapshot: () => ({ activeModule: "DOC", docTabs: { DOC: { editorNodes: [] } } }),
+    restoreWorkspaceSnapshot: async () => {},
+    commitDeferredUndoSnapshot: () => {},
+    getHistoryMutationEpoch: () => 1,
+    onAiEditCommitted: (info) => committedEvents.push(info),
+  });
+  await actions.applyOperations("DOC", "edit", [{ op: "doc.append", blocks: ["두 번째 문단"] }], "t-nonempty");
+  assert.equal(committedEvents[0].docBlockDelta.beforeBlocks[0].index, 1, "non-empty 1-para append targets index 1, not 0");
+  assert.equal(committedEvents[0].docBlockDelta.beforeBlocks[0].node, null, "beforeBlock at index 1 is null");
+
+  docEd.dataset.eoTrackChanges = "true";
+  await actions.applyOperations("DOC", "edit", [{ op: "doc.append", blocks: ["추적 문단"] }], "t-track");
+  assert.equal(committedEvents[1].docBlockDelta, undefined, "Track Changes append falls back to full snapshot instead of docBlockDelta");
+
+  // Item 6: Sheet tab switch skips stale persistent shadow diff draw
+  let activeTab = "Sheet1";
+  let persistentCb = null;
+  let shadowDraws = 0;
+  const prevEnv = {};
+  loadUiModule(UI("sheet-refs.js"), prevEnv);
+  loadUiModule(UI("sheet-names.js"), prevEnv);
+  loadUiModule(UI("copilot-text.js"), prevEnv);
+  loadUiModule(UI("copilot-diff.js"), prevEnv);
+  loadUiModule(UI("copilot-sweep.js"), prevEnv);
+  loadUiModule(UI("copilot-preview.js"), prevEnv);
+  const preview = prevEnv.__CONSORSOFFICE_CREATE_COPILOT_PREVIEW__({
+    document,
+    win: { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: true }), getComputedStyle: () => ({ getPropertyValue: () => "" }) },
+    docBlocksOf: () => [],
+    slideDeckState: [],
+    getActiveSlideIndex: () => 0,
+    sheetDataStore: { Sheet1: {}, Sheet2: {} },
+    getActiveSheetName: () => activeTab,
+    getSheetController: () => ({
+      getCanvasOverlay: () => ({
+        setPersistentDraw: (fn) => { persistentCb = fn; },
+        getVisibleRowRange: () => ({ r0: 1, r1: 10, c0: 1, c1: 5 }),
+        getCellRect: () => ({ x: 0, y: 0, width: 80, height: 22, visible: true }),
+        requestDraw: (fn) => { fn({ save() {}, restore() {}, fillRect() { shadowDraws += 1; }, strokeRect() {}, fillText() {}, measureText: () => ({ width: 20 }) }, { width: 400, height: 200, contentLeft: 0, contentTop: 0 }); },
+        clear() {},
+      }),
+    }),
+    extOps: {},
+  });
+  preview.stageShadowPatch({ runId: "r1", module: "SHEET", sheet: "Sheet1", operations: [{ op: "sheet.write", sheet: "Sheet1", cells: [{ coord: "A1", value: "1" }] }] });
+  assert.ok(typeof persistentCb === "function");
+  activeTab = "Sheet2";
+  persistentCb({ save() {}, restore() {}, fillRect() { shadowDraws += 1; }, strokeRect() {}, fillText() {}, measureText: () => ({ width: 20 }) }, { width: 400, height: 200, contentLeft: 0, contentTop: 0 }, null);
+  assert.equal(shadowDraws, 0, "stale shadow diff must NOT draw after switching to Sheet2");
+
+  // Item 10: Popover showPopover() error clears dataset.cameraBadgeVisible
+  const presEnv = {};
+  loadUiModule(UI("copilot-camera-fsm.js"), presEnv);
+  loadUiModule(UI("copilot-presence.js"), presEnv);
+  const { document: pDoc, makeEl } = createStubDom();
+  const brokenLayer = makeEl("div", "eo-copilot-review-bar-layer");
+  brokenLayer.showPopover = () => { throw new Error("popover unsupported"); };
+  pDoc.body.appendChild(brokenLayer);
+  const fsm = presEnv.__CONSORSOFFICE_COPILOT_CAMERA_FSM__.createCameraFsm();
+  const pres = presEnv.__CONSORSOFFICE_COPILOT_PRESENCE__.createCopilotPresence({ document: pDoc, win: { innerWidth: 1280, innerHeight: 800, addEventListener() {}, removeEventListener() {} } });
+  pres.bindCameraFsm(fsm, { document: pDoc, reviewLayer: brokenLayer });
+  fsm.startRun({ aiBaseRev: 1, targetLabel: "A1" });
+  assert.equal(brokenLayer.dataset.cameraBadgeVisible, undefined, "showPopover() failure must clear dataset.cameraBadgeVisible");
+  pres.destroy();
+
+  // Item 7: block_egress Enter before debounce must await scanDraftPii and block remote submission
+  const egressHarness = await createWorkspaceHarness();
+  const egressEnv = {
+    document: egressHarness.document,
+    innerWidth: 1280,
+    innerHeight: 800,
+    setTimeout,
+    clearTimeout,
+    matchMedia: () => ({ matches: true }),
+    addEventListener() {},
+    removeEventListener() {},
+    getComputedStyle: () => ({ getPropertyValue: () => "" }),
+    getSelection: () => ({ rangeCount: 0, isCollapsed: true }),
+    __CONSORSOFFICE_DESKTOP_BRIDGE__: {
+      isAvailable: () => true,
+      copilotShared: {
+        get: async () => ({
+          version: 2,
+          activeProvider: "openai",
+          activeModel: "gpt-4o",
+          urlsByProvider: { openai: "https://api.openai.com/v1" },
+          modelsByProvider: { openai: "gpt-4o" },
+          keysByProvider: { openai: "sk-test-key" },
+          keyUrlsByProvider: { openai: "https://api.openai.com/v1" },
+          discoveredByProvider: {},
+          enterprise: { managed: true, piiMode: "block_egress" },
+        }),
+        set: async () => ({ version: 2 }),
+      },
+    },
+  };
+  loadUiModule(UI("icons.js"), egressEnv);
+  loadUiModule(UI("sheet-refs.js"), egressEnv);
+  loadUiModule(UI("chunks/copilot.bundle.js"), egressEnv);
+  let runCalled = 0;
+  let scanCalled = 0;
+  const egressUi = egressEnv.__CONSORSOFFICE_CREATE_COPILOT_UI__({
+    document: egressHarness.document,
+    canStreamIpc: () => false,
+    invokeIpc: async (_cmd, payload) => {
+      const p = JSON.parse(payload);
+      if (p.action === "copilot_scan_pii") {
+        scanCalled += 1;
+        return { status: "ok", summary: { rrn: 1, phone: 0, email: 0, card: 0, account: 0, passport: 0, driverLicense: 0, bizNo: 0, total: 1 } };
+      }
+      if (p.action === "copilot_run") {
+        runCalled += 1;
+        return { reply: "should not run", operations: [] };
+      }
+      return { status: "ok", tools: [] };
+    },
+    getActiveModule: () => "DOC",
+    getActiveSheetName: () => "Sheet1",
+    getActiveSlideIndex: () => 0,
+    getSheetController: () => null,
+    getWorkspacePanels: () => ({}),
+    sheetDataStore: { Sheet1: {} },
+    sheetRowCounts: { Sheet1: 12 },
+    slideDeckState: [],
+    isImeComposing: () => false,
+    setStatusFeedback() {},
+    captureWorkspaceSnapshot: () => ({}),
+    restoreWorkspaceSnapshot: async () => {},
+    commitDeferredUndoSnapshot: () => {},
+    getHistoryMutationEpoch: () => 1,
+  });
+  egressUi.bind();
+  await flushAsyncTurns(6);
+  egressUi.setOpen(true);
+  const egressInput = egressHarness.document.getElementById("copilot-input");
+  egressInput.value = "주민번호 900101-1234567 전송 시도";
+  // Press Enter immediately BEFORE the 220ms debounce fires!
+  egressInput.dispatchEvent({ type: "keydown", key: "Enter", shiftKey: false, preventDefault() {} });
+  await flushAsyncTurns(8);
+  assert.ok(scanCalled >= 1, "Enter under block_egress must await copilot_scan_pii before sending");
+  assert.equal(runCalled, 0, "block_egress must prevent copilot_run to remote provider when PII is detected");
+});

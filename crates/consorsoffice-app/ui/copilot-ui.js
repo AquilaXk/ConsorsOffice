@@ -56,6 +56,7 @@
         : Array.from(editor?.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || [])
           .filter((el) => el.parentElement === editor && !el.hidden && !el.classList?.contains?.("manuscript-notice"))
     );
+    const ALLOWED_DOC_BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote", "pre", "div"]);
     const buildBlockFromSpec = (spec) => {
       if (!spec) return null;
       const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
@@ -64,7 +65,9 @@
         utils.restoreDomChildren(tmp, [spec], document);
         if (tmp.firstChild) return tmp.firstChild;
       }
-      const el = document.createElement(String(spec.tag || "p"));
+      const rawTag = String(spec.tag || "p").toLowerCase();
+      const safeTag = ALLOWED_DOC_BLOCK_TAGS.has(rawTag) ? rawTag : "p";
+      const el = document.createElement(safeTag);
       const txt = Array.isArray(spec.children) ? spec.children.map((c) => String(c?.v ?? "")).join("") : String(spec.v ?? "");
       el.textContent = txt;
       return el;
@@ -591,8 +594,18 @@
     }
 
     let draftPiiSummary = null;
+    let draftPiiScannedText = "";
     let draftPiiTimer = null;
     let draftPiiSeq = 0;
+
+    function isRemotePiiEgressBlocked() {
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode !== "block_egress") return false;
+      const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+      const provMeta = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind);
+      if (provMeta?.isLocal === true) return false;
+      return (Number(draftPiiSummary?.total) || 0) > 0;
+    }
 
     function renderPiiShield() {
       const chip = byId("copilot-pii-shield");
@@ -610,6 +623,7 @@
       const seq = ++draftPiiSeq;
       if (!raw || typeof invokeIpc !== "function") {
         draftPiiSummary = null;
+        draftPiiScannedText = raw;
         renderPiiShield();
         syncSendButton();
         return null;
@@ -619,9 +633,11 @@
         if (seq !== draftPiiSeq) return null;
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
         draftPiiSummary = parsed?.status === "ok" && parsed?.summary ? parsed.summary : null;
+        draftPiiScannedText = raw;
       } catch {
         if (seq !== draftPiiSeq) return null;
         draftPiiSummary = null;
+        draftPiiScannedText = "";
       }
       renderPiiShield();
       syncSendButton();
@@ -637,6 +653,7 @@
       if (!raw) {
         draftPiiSeq += 1;
         draftPiiSummary = null;
+        draftPiiScannedText = "";
         renderPiiShield();
         return;
       }
@@ -667,7 +684,7 @@
       if (!sendBtn) return;
       const inputEl = byId("copilot-input");
       const hasDraft = Boolean(String(inputEl?.value || "").trim());
-      const piiBlocked = modelUi.getEnterprisePolicy?.()?.piiMode === "block_egress" && (Number(draftPiiSummary?.total) || 0) > 0;
+      const piiBlocked = isRemotePiiEgressBlocked();
       sendBtn.disabled = !running && (!hasDraft || piiBlocked);
       const sendLabel = running ? "중지" : "보내기";
       sendBtn.setAttribute("aria-label", sendLabel);
@@ -1483,10 +1500,33 @@
       return turn ? finishTurn(turn) : undefined;
     }
 
-    function submitPrompt() {
+    async function submitPrompt() {
       const inputEl = byId("copilot-input");
+      const sendBtn = byId("btn-copilot-send");
       const prompt = host.__CONSORSOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
+      if (!running && sendBtn?.disabled && isRemotePiiEgressBlocked()) {
+        setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+        return undefined;
+      }
+      const piiMode = modelUi.getEnterprisePolicy?.()?.piiMode;
+      if (piiMode === "block_egress") {
+        const provKind = modelUi.currentProviderPayload?.()?.kind || "";
+        const isLocalProv = host.__CONSORSOFFICE_COPILOT_CATALOG__?.getProvider?.(provKind)?.isLocal === true;
+        if (!isLocalProv) {
+          if (draftPiiTimer !== null) {
+            (host.clearTimeout || clearTimeout)(draftPiiTimer);
+            draftPiiTimer = null;
+          }
+          if (draftPiiScannedText !== prompt) {
+            await scanDraftPii(prompt);
+          }
+          if (isRemotePiiEgressBlocked()) {
+            setStatusFeedback?.("개인정보 포함으로 외부 전송이 차단되었습니다");
+            return undefined;
+          }
+        }
+      }
       composerSlashCtrl?.closeMenu?.();
       if (running) {
         if (panelExtras?.enqueue(prompt)) {

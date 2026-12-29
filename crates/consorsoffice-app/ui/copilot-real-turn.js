@@ -19,12 +19,14 @@
         : Boolean(isInstantApply?.());
       if (instant) {
         let applied = false;
+        let instantHwpUndoSteps = 0;
         const locations = [];
         beginGroup();
         try {
           const res = await applyOperations(mod, mode, operations, turnId, { beforeSnap, noCommit: true });
           locations.push(...(res?.locations || []));
           applied = Boolean(res?.applied);
+          instantHwpUndoSteps = Math.max(1, Number(res?.undoSteps) || 1);
         } catch (error) {
           endGroup();
           endRun();
@@ -35,7 +37,7 @@
           if (applied) {
             const commitMeta = {
               ...(pendingSheetStep ? { pendingSheetStep } : {}),
-              hwpUndoSteps: isHwpEmbedTurn() ? 1 : 0,
+              hwpUndoSteps: isHwpEmbedTurn() ? instantHwpUndoSteps : 0,
             };
             commit(beforeSnap, turnId, mod, locations, commitMeta);
           }
@@ -106,7 +108,7 @@
         const res = await applyOperations(mod, mode, ops, turnId, { beforeSnap, noCommit: true });
         locations.push(...res.locations);
         applied = applied || res.applied;
-        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += 1;
+        if (res.applied && isHwpEmbedTurn()) hwpUndoSteps += Math.max(1, Number(res.undoSteps) || 1);
       };
       beginGroup();
       try {

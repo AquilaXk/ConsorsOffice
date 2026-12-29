@@ -738,7 +738,8 @@
             isReducedMotion,
             getSheetController,
           });
-          await activeSweep.runSheetSweep({ cells, totalChanged: cells.length }, { overlay, durationMs: options?.sweepMs });
+          const sweepRes = await activeSweep.runSheetSweep({ cells, totalChanged: cells.length }, { overlay, durationMs: options?.sweepMs });
+          if (stopped || sweepRes?.cancelled) return { typed: 0, completed: false };
           return { typed: t.text.length, completed: !stopped };
         }
         if (t.sheet && t.sheet !== getActiveSheetName()) return { typed: t.text.length, skipped: true };

@@ -6483,6 +6483,7 @@
     let activeRunSeq = 0;
     let activeDocBand = null;
     let activeOverlay = null;
+    let activeCancelResolve = null;
 
     function cancelFrame() {
       if (activeRafId === null) return;
@@ -6501,6 +6502,9 @@
       activeRunSeq += 1;
       cancelFrame();
       removeDocBand();
+      const resolveCancelled = activeCancelResolve;
+      activeCancelResolve = null;
+      if (typeof resolveCancelled === "function") resolveCancelled();
     }
 
     function clear() {
@@ -6666,10 +6670,21 @@
       let frameCount = 0;
 
       return new Promise((resolve) => {
+        let settled = false;
+        const finish = (value) => {
+          if (settled) return;
+          settled = true;
+          if (activeCancelResolve === onCancel) activeCancelResolve = null;
+          resolve(value);
+        };
+        const onCancel = () => {
+          finish({ completed: false, cancelled: true, skippedAnimation: false, durationMs, frames: frameCount, totalChanged });
+        };
+        activeCancelResolve = onCancel;
         const step = () => {
           activeRafId = null;
           if (runSeq !== activeRunSeq) {
-            resolve({ completed: false, cancelled: true, skippedAnimation: false, durationMs, frames: frameCount, totalChanged });
+            onCancel();
             return;
           }
           const elapsed = Math.max(0, clock() - startMs);
@@ -6680,7 +6695,7 @@
           const res = paintSheetFrame(overlay, shadowPatch, palette, eased, completed);
           options.onProgress?.({ progress, eased, completed, counterText: res.counterText });
           if (completed) {
-            resolve({
+            finish({
               completed: true,
               skippedAnimation: false,
               durationMs,
@@ -6727,11 +6742,22 @@
       let frameCount = 0;
 
       return new Promise((resolve) => {
+        let settled = false;
+        const finish = (value) => {
+          if (settled) return;
+          settled = true;
+          if (activeCancelResolve === onCancel) activeCancelResolve = null;
+          resolve(value);
+        };
+        const onCancel = () => {
+          removeDocBand();
+          finish({ completed: false, cancelled: true, skippedAnimation: false, durationMs, frames: frameCount });
+        };
+        activeCancelResolve = onCancel;
         const step = () => {
           activeRafId = null;
           if (runSeq !== activeRunSeq) {
-            removeDocBand();
-            resolve({ completed: false, cancelled: true, skippedAnimation: false, durationMs, frames: frameCount });
+            onCancel();
             return;
           }
           const elapsed = Math.max(0, clock() - startMs);
@@ -6744,7 +6770,7 @@
           frameCount += 1;
           if (progress >= 1) {
             removeDocBand();
-            resolve({ completed: true, skippedAnimation: false, durationMs, frames: frameCount });
+            finish({ completed: true, skippedAnimation: false, durationMs, frames: frameCount });
             return;
           }
           activeRafId = frames.requestAnimationFrame(step);
@@ -13794,7 +13820,8 @@
             isReducedMotion,
             getSheetController,
           });
-          await activeSweep.runSheetSweep({ cells, totalChanged: cells.length }, { overlay, durationMs: options?.sweepMs });
+          const sweepRes = await activeSweep.runSheetSweep({ cells, totalChanged: cells.length }, { overlay, durationMs: options?.sweepMs });
+          if (stopped || sweepRes?.cancelled) return { typed: 0, completed: false };
           return { typed: t.text.length, completed: !stopped };
         }
         if (t.sheet && t.sheet !== getActiveSheetName()) return { typed: t.text.length, skipped: true };

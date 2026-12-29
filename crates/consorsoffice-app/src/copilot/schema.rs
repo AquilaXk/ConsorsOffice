@@ -84,6 +84,34 @@ const HWP_EXT_READ_TOOLS: &[CopilotToolSpec] = &[
         parameters_json: READ_HWP_TABLE_ROWS_SCHEMA,
         module: CopilotModule::Hwp,
     },
+    CopilotToolSpec {
+        name: "read_hwp_fields",
+        description: "HWP 문서의 누름틀(CLICK_HERE)과 자리표시자({{key}}) 목록·현재 값을 읽는다.",
+        parameters_json: READ_HWP_FIELDS_SCHEMA,
+        module: CopilotModule::Hwp,
+    },
+];
+
+/// 코파일럿 확장 읽기·검증 도구(MCP 공용 `SHARED_READ_TOOLS` 6종 계약을 깨지 않고 네이티브 도구로 노출).
+const COPILOT_EXT_READ_TOOLS: &[CopilotToolSpec] = &[
+    CopilotToolSpec {
+        name: "verify_doc_numbers",
+        description: "문서 본문 수치와 표 합계·소계 간 일치 여부를 결정적으로 교차검증한다.",
+        parameters_json: VERIFY_DOC_NUMBERS_SCHEMA,
+        module: CopilotModule::Doc,
+    },
+    CopilotToolSpec {
+        name: "trace_sheet_precedents",
+        description: "지정 셀의 수식 선행 참조·종속 셀·교차 시트 참조를 추적한다.",
+        parameters_json: TRACE_SHEET_PRECEDENTS_SCHEMA,
+        module: CopilotModule::Sheet,
+    },
+    CopilotToolSpec {
+        name: "detect_sheet_anomalies",
+        description: "지정 범위에서 중복 행·키, 공백·서식 불일치, 통계적 수치 이상치(IQR/Z-score)를 탐지한다.",
+        parameters_json: DETECT_SHEET_ANOMALIES_SCHEMA,
+        module: CopilotModule::Sheet,
+    },
 ];
 
 /// 코파일럿과 MCP 서버가 공유하는 단일 도구 레지스트리.
@@ -94,6 +122,11 @@ pub fn shared_read_tool_registry() -> &'static [CopilotToolSpec] {
 /// HWP 모듈 전용 확장 읽기 도구 목록.
 pub fn hwp_ext_read_tools() -> &'static [CopilotToolSpec] {
     HWP_EXT_READ_TOOLS
+}
+
+/// DOC/HWP/SHEET 확장 읽기·검증 도구 목록.
+pub fn copilot_ext_read_tools() -> &'static [CopilotToolSpec] {
+    COPILOT_EXT_READ_TOOLS
 }
 
 /// Shared read tool definitions serialized for the WebUI action tool registry.
@@ -129,6 +162,11 @@ const READ_BASE_SCHEMA: &str = r#"{"type":"object","properties":{"offset":{"type
 const READ_SLIDES_SCHEMA: &str = r#"{"type":"object","properties":{"start":{"type":"integer","minimum":0},"count":{"type":"integer","minimum":1,"maximum":20}},"required":["start","count"]}"#;
 const READ_HWP_OUTLINE_SCHEMA: &str = r#"{"type":"object","properties":{"maxItems":{"type":"integer","minimum":1,"maximum":512},"maxBytes":{"type":"integer","minimum":256,"maximum":32768}}}"#;
 const READ_HWP_TABLE_ROWS_SCHEMA: &str = r#"{"type":"object","properties":{"index":{"type":"integer","minimum":0},"controlIndex":{"type":"integer","minimum":0},"startRow":{"type":"integer","minimum":0},"rowCount":{"type":"integer","minimum":1,"maximum":256},"cursor":{"type":"string"},"maxBytes":{"type":"integer","minimum":256,"maximum":262144}},"required":["index"]}"#;
+const READ_HWP_FIELDS_SCHEMA: &str =
+    r#"{"type":"object","properties":{"maxFields":{"type":"integer","minimum":1,"maximum":256}}}"#;
+const VERIFY_DOC_NUMBERS_SCHEMA: &str = r#"{"type":"object","properties":{"startIndex":{"type":"integer","minimum":0},"endIndex":{"type":"integer","minimum":0},"tableIndex":{"type":"integer","minimum":0}}}"#;
+const TRACE_SHEET_PRECEDENTS_SCHEMA: &str = r#"{"type":"object","properties":{"sheet":{"type":"string"},"cell":{"type":"string"},"maxDepth":{"type":"integer","minimum":1,"maximum":5}},"required":["cell"]}"#;
+const DETECT_SHEET_ANOMALIES_SCHEMA: &str = r#"{"type":"object","properties":{"sheet":{"type":"string"},"range":{"type":"string"},"keyColumn":{"type":"string"},"method":{"type":"string","enum":["all","duplicates","format","outliers"]}},"required":["range"]}"#;
 
 const DOC_BLOCK_ITEM_SCHEMA: &str = r#"{"type":"object","properties":{"heading":{"type":"integer","minimum":1},"text":{"type":"string"},"list":{"type":"string","enum":["bullet","ordered","task"]},"items":{"type":"array","items":{"type":"string"}},"table":{"type":"object","properties":{"headerRow":{"type":"boolean"},"rows":{"type":"array","items":{"type":"array","items":{"type":"string"}}}},"required":["rows"]}}}"#;
 const DOC_CHAR_FORMAT_SCHEMA: &str = r#"{"type":"object","properties":{"bold":{"type":"boolean"},"italic":{"type":"boolean"},"underline":{"type":"boolean"},"strikethrough":{"type":"boolean"},"fontSize":{"type":"integer","minimum":100,"maximum":100000},"fontName":{"type":"string"},"textColor":{"type":"string"},"shadeColor":{"type":"string"},"underlineType":{"type":"string","enum":["None","Bottom","Top"]},"underlineColor":{"type":"string"},"strikeColor":{"type":"string"},"superscript":{"type":"boolean"},"subscript":{"type":"boolean"},"kerning":{"type":"boolean"},"emboss":{"type":"boolean"},"engrave":{"type":"boolean"},"outlineType":{"type":"integer","minimum":0,"maximum":255},"shadowType":{"type":"integer","minimum":0,"maximum":255},"shadowColor":{"type":"string"},"shadowOffsetX":{"type":"integer","minimum":-128,"maximum":127},"shadowOffsetY":{"type":"integer","minimum":-128,"maximum":127},"emphasisDot":{"type":"integer","minimum":0,"maximum":255},"underlineShape":{"type":"integer","minimum":0,"maximum":255},"strikeShape":{"type":"integer","minimum":0,"maximum":255}}}"#;
@@ -181,7 +219,7 @@ fn op_item_schema(req: &CopilotRunRequest) -> (String, Option<&'static str>) {
             None,
         ),
         CopilotModule::Sheet => (
-            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["sheet.write","sheet.format","sheet.chart","sheet.table","sheet.pivot","sheet.cond_format","sheet.sort_filter","sheet.structure","sheet.note","sheet.apply_range_formula","sheet.normalize_column","sheet.merge_by_schema","sheet.add_sheet","sheet.delete_sheet","sheet.rename_sheet"]},"sheet":{"type":"string"},"name":{"type":"string"},"newName":{"type":"string"},"range":{"type":"string"},"cells":{"type":"array","items":{"type":"object","properties":{"coord":{"type":"string"},"raw":{"type":"string"},"numFmt":{"type":"string"},"bold":{"type":"boolean"},"fill":{"type":"string"},"color":{"type":"string"}},"required":["coord","raw"]}},"fill":{"type":"string"},"color":{"type":"string"},"bold":{"type":"boolean"},"numFmt":{"type":"string"},"chartType":{"type":"string","enum":["column","bar","line","pie","scatter"]},"dataRange":{"type":"string"},"title":{"type":"string"},"legend":{"type":"string","enum":["right","bottom","top","left","none"]},"switchRowCol":{"type":"boolean"},"action":{"type":"string"},"tableName":{"type":"string"},"style":{"type":"string"},"totalRow":{"type":"boolean"},"sourceRange":{"type":"string"},"destSheet":{"type":"string"},"destCell":{"type":"string"},"rowField":{"type":"string"},"colField":{"type":"string"},"valueField":{"type":"string"},"agg":{"type":"string","enum":["sum","count","average","min","max"]},"preset":{"type":"string"},"value1":{"type":"string"},"value2":{"type":"string"},"colOffset":{"type":"integer"},"ascending":{"type":"boolean"},"query":{"type":"string"},"index":{"type":"integer"},"count":{"type":"integer"},"coord":{"type":"string"},"text":{"type":"string"},"formula":{"type":"string"},"normalizer":{"type":"string","enum":["trim_whitespace","collapse_spaces","date_iso","number_clean","uppercase","lowercase","phone_kr"]},"locale":{"type":"string"},"visibleRowsOnly":{"type":"boolean"},"compareColumn":{"type":"string"},"sourceSheets":{"type":"array","items":{"type":"string"}},"targetSheet":{"type":"string"},"headerAliases":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}},"deduplicateBy":{"type":"string"},"includeSourceCol":{"type":"boolean"}},"required":["kind"]}"#.to_string(),
+            r#"{"type":"object","properties":{"kind":{"type":"string","enum":["sheet.write","sheet.format","sheet.chart","sheet.table","sheet.pivot","sheet.cond_format","sheet.sort_filter","sheet.structure","sheet.note","sheet.apply_range_formula","sheet.normalize_column","sheet.unmerge_fill","sheet.merge_by_schema","sheet.add_sheet","sheet.delete_sheet","sheet.rename_sheet"]},"sheet":{"type":"string"},"name":{"type":"string"},"newName":{"type":"string"},"range":{"type":"string"},"cells":{"type":"array","items":{"type":"object","properties":{"coord":{"type":"string"},"raw":{"type":"string"},"numFmt":{"type":"string"},"bold":{"type":"boolean"},"fill":{"type":"string"},"color":{"type":"string"}},"required":["coord","raw"]}},"fill":{"type":"string"},"color":{"type":"string"},"bold":{"type":"boolean"},"numFmt":{"type":"string"},"chartType":{"type":"string","enum":["column","bar","line","pie","scatter"]},"dataRange":{"type":"string"},"title":{"type":"string"},"legend":{"type":"string","enum":["right","bottom","top","left","none"]},"switchRowCol":{"type":"boolean"},"action":{"type":"string"},"tableName":{"type":"string"},"style":{"type":"string"},"totalRow":{"type":"boolean"},"sourceRange":{"type":"string"},"destSheet":{"type":"string"},"destCell":{"type":"string"},"rowField":{"type":"string"},"colField":{"type":"string"},"valueField":{"type":"string"},"agg":{"type":"string","enum":["sum","count","average","min","max"]},"preset":{"type":"string"},"value1":{"type":"string"},"value2":{"type":"string"},"colOffset":{"type":"integer"},"ascending":{"type":"boolean"},"query":{"type":"string"},"index":{"type":"integer"},"count":{"type":"integer"},"coord":{"type":"string"},"text":{"type":"string"},"formula":{"type":"string"},"normalizer":{"type":"string","enum":["trim_whitespace","collapse_spaces","date_iso","number_clean","uppercase","lowercase","phone_kr"]},"locale":{"type":"string"},"targetUnit":{"type":"string","enum":["won","thousand","million","hundred_million"]},"visibleRowsOnly":{"type":"boolean"},"compareColumn":{"type":"string"},"sourceSheets":{"type":"array","items":{"type":"string"}},"targetSheet":{"type":"string"},"headerAliases":{"type":"object","additionalProperties":{"type":"array","items":{"type":"string"}}},"deduplicateBy":{"type":"string"},"includeSourceCol":{"type":"boolean"}},"required":["kind"]}"#.to_string(),
             None,
         ),
         CopilotModule::Slide => (
@@ -244,6 +282,16 @@ fn provider_tools_for_module(req: &CopilotRunRequest) -> Vec<ToolDef<'_>> {
                 parameters_json: spec.parameters_json,
             });
         }
+    }
+    for spec in COPILOT_EXT_READ_TOOLS
+        .iter()
+        .filter(|spec| spec.module == target_module)
+    {
+        out.push(ToolDef {
+            name: spec.name,
+            description: spec.description,
+            parameters_json: spec.parameters_json,
+        });
     }
     for tool in req.active_mcp_tools() {
         out.push(ToolDef {
@@ -471,8 +519,12 @@ pub fn synthesize_completion_from_tools(
                 | "read_hwp_paragraphs"
                 | "read_hwp_outline"
                 | "read_hwp_table_rows"
+                | "read_hwp_fields"
+                | "verify_doc_numbers"
                 | "read_sheet_range"
                 | "find_sheet_cells"
+                | "trace_sheet_precedents"
+                | "detect_sheet_anomalies"
                 | "search_pdf_pages"
                 | "read_base_records"
                 | "read_slides"

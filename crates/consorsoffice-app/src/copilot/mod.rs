@@ -2,6 +2,7 @@
 
 use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 
+pub mod attachment;
 pub mod cache;
 pub mod cancel;
 pub mod compact;
@@ -84,6 +85,7 @@ pub(crate) fn handle_copilot_ipc_entries(
         "copilot_suggest_next" => compact_summary::handle_suggest_next(entries, host),
         "copilot_cancel" => handle_cancel(entries),
         "copilot_scan_pii" => handle_scan_pii(entries),
+        "copilot_extract_attachment" => attachment::handle_extract_attachment(entries),
         "copilot_tool_registry" => Ok(schema::shared_read_tool_registry_json()),
         "copilot_mcp_info" => Ok(crate::mcp::mcp_registry_info_json()),
         other => Err(ConsorsOfficeError::InvalidArgument(format!(

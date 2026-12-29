@@ -754,22 +754,27 @@ test("copilot-bridge: suggestRedline, addComment, fillTemplateFields, highlightT
   for (let i = 0; i < 129; i += 1) tooMany[`k${i}`] = "v";
   assert.throws(() => bridge.parseFillTemplateFieldsParams({ fields: tooMany }));
 
-  // 5. highlightTarget & clearHighlight are non-destructive and route cleanly via rpc-router
+  // 5. highlightTarget & clearHighlight: non-intrusive border box (empty textContent) + floating pill ABOVE box + kind color + autoScroll
   const removed = [];
-  const overlayEl = {
-    style: {},
-    attributes: {},
-    textContent: "",
-    setAttribute(k, v) { this.attributes[k] = v; },
-    remove() { removed.push(true); },
-  };
-  let appended = 0;
+  const created = [];
+  let scrolledTo = null;
   const host = {
     container: {
-      appendChild() { appended += 1; },
+      appendChild(node) { created.push(node); },
       querySelector() { return null; },
     },
-    createElement() { return overlayEl; },
+    createElement() {
+      return {
+        style: {},
+        attributes: {},
+        textContent: "",
+        setAttribute(k, v) { this.attributes[k] = v; },
+        remove() { removed.push(this); },
+      };
+    },
+    scrollToParagraph(sec, para) {
+      scrolledTo = { sec, para };
+    },
     getParagraphRect(sec, para) {
       return { left: 12, top: para * 20, width: 240, height: 18, visible: sec === 0 };
     },
@@ -778,37 +783,110 @@ test("copilot-bridge: suggestRedline, addComment, fillTemplateFields, highlightT
   const hlRes = hl.highlightTarget(wasm, bridge.parseHighlightTargetParams({
     paragraphIndex: 2510,
     label: "읽는 중",
-    kind: "read",
+    kind: "edit",
+    autoScroll: true,
   }));
   assert.equal(hlRes.ok, true);
   assert.equal(hlRes.visible, true);
-  assert.equal(appended, 1);
-  assert.equal(overlayEl.attributes["aria-hidden"], "true");
+  assert.deepEqual(scrolledTo, { sec: 0, para: 2510 }, "autoScroll must invoke host.scrollToParagraph");
+  assert.equal(created.length, 2, "must create separate highlight box + floating label pill");
+  const [boxEl, pillEl] = created;
+  assert.equal(boxEl.textContent, "", "highlight box must NEVER overwrite body text with label");
+  assert.equal(boxEl.attributes["aria-hidden"], "true");
+  assert.equal(boxEl.attributes["data-eo-copilot-highlight-kind"], "edit");
+  assert.equal(pillEl.attributes["data-eo-copilot-highlight-pill"], "1");
+  assert.equal(pillEl.textContent, "읽는 중");
+  assert.ok(
+    Number.parseInt(pillEl.style.top, 10) < Number.parseInt(boxEl.style.top, 10),
+    `floating pill (${pillEl.style.top}) must be positioned ABOVE highlight box (${boxEl.style.top})`,
+  );
   assert.equal(wasm.documentGeneration, 12, "highlightTarget must not mutate documentGeneration");
   const clearRes = hl.clearHighlight();
   assert.equal(clearRes.ok, true);
   assert.equal(clearRes.cleared, true);
-  assert.equal(removed.length, 1);
+  assert.equal(removed.length, 2, "clearHighlight must remove both box and floating pill");
 
-  // Verify rpc-router exposes all 5 new RPC methods
+  // 6. Atomic suggestRedlineAsync: if insertTrackChangeAsync('insert', ...) fails, rollback preceding delete revision
+  const rolledBack = [];
+  const failingWasm = {
+    ...wasm,
+    async listTrackChangesAsync() { return [{ id: 10 }]; },
+    async insertTrackChangeAsync(_sec, _para, id, op) {
+      if (op === "insert") throw new Error("insert failed");
+      trackChanges.push({ id, op });
+    },
+    async resolveTrackChangeAsync(id, accept) {
+      rolledBack.push({ id, accept });
+    },
+  };
+  await assert.rejects(
+    () => bridge.suggestRedlineAsync(failingWasm, input, {
+      paragraphIndex: 2510,
+      targetSpan: "100만원",
+      replacement: "200만원",
+    }),
+    /insert failed/,
+  );
+  assert.deepEqual(rolledBack, [{ id: 11, accept: false }], "failed insert must roll back delete revision 11");
+
+  // 7. Control-char hardening: reject C1 (\u0080-\u009F), \uFFFE, \uFFFF across params
+  assert.throws(() => bridge.parseHighlightTargetParams({ paragraphIndex: 0, label: "bad\u0085label" }));
+  assert.throws(() => bridge.parseHighlightTargetParams({ paragraphIndex: 0, label: "bad\u009Flabel" }));
+  assert.throws(() => bridge.parseFillTemplateFieldsParams({ fields: { k: "bad\u0080val" } }));
+  assert.throws(() => bridge.parseSuggestRedlineParams({ paragraphIndex: 0, targetSpan: "a", replacement: "b\uFFFE" }));
+
+  // 8. listTemplateFields RPC + rpc-router
+  assert.equal(typeof bridge.listTemplateFields, "function");
+  const listed = bridge.listTemplateFields(wasm, bridge.parseListTemplateFieldsParams({ maxFields: 32 }));
+  assert.equal(listed.ok, true);
+  assert.ok(listed.fields.some((f) => f.name === "담당자" && f.paragraphIndex === 1), `missing CLICK_HERE field: ${JSON.stringify(listed)}`);
+
+  // Verify rpc-router exposes all 6 Copilot RPC methods including listTemplateFields
   let routed = [];
   const fakeHandlers = {
     suggestRedline: async (p) => { routed.push(["suggestRedline", p.paragraphIndex]); return { ok: true }; },
     addComment: async (p) => { routed.push(["addComment", p.paragraphIndex]); return { ok: true }; },
     fillTemplateFields: async (p) => { routed.push(["fillTemplateFields", Object.keys(p.fields).length]); return { ok: true }; },
+    listTemplateFields: async (p) => { routed.push(["listTemplateFields", p.maxFields ?? null]); return { ok: true, fields: [] }; },
     highlightTarget: async (p) => { routed.push(["highlightTarget", p.paragraphIndex]); return { ok: true }; },
     clearHighlight: async () => { routed.push(["clearHighlight"]); return { ok: true }; },
   };
   await router.routeEmbedRequest("suggestRedline", { paragraphIndex: 3, targetSpan: "a", replacement: "b" }, fakeHandlers);
   await router.routeEmbedRequest("addComment", { paragraphIndex: 3, targetSpan: "a", text: "note" }, fakeHandlers);
   await router.routeEmbedRequest("fillTemplateFields", { fields: { k: "v" } }, fakeHandlers);
-  await router.routeEmbedRequest("highlightTarget", { paragraphIndex: 3, label: "검토" }, fakeHandlers);
+  await router.routeEmbedRequest("listTemplateFields", { maxFields: 16 }, fakeHandlers);
+  await router.routeEmbedRequest("highlightTarget", { paragraphIndex: 3, label: "검토", autoScroll: true }, fakeHandlers);
   await router.routeEmbedRequest("clearHighlight", {}, fakeHandlers);
   assert.deepEqual(routed, [
     ["suggestRedline", 3],
     ["addComment", 3],
     ["fillTemplateFields", 1],
+    ["listTemplateFields", 16],
     ["highlightTarget", 3],
     ["clearHighlight"],
   ]);
+
+  // 9. Copilot context action relay & context-menu.ts quick Korean official doc commands
+  const relay = bridge.createCopilotActionRelay();
+  const events = [];
+  const off = relay.add((ev) => events.push(ev));
+  relay.emit("official_outline", { sectionIndex: 0, paragraphIndex: 4, charOffset: 2 });
+  off();
+  relay.emit("rewrite", { sectionIndex: 0, paragraphIndex: 4, charOffset: 2 });
+  assert.deepEqual(events, [{
+    schemaVersion: 1,
+    reason: "shell_copilot_action",
+    action: "official_outline",
+    sectionIndex: 0,
+    paragraphIndex: 4,
+    charOffset: 2,
+  }]);
+
+  const ctxMenuSrc = fs.readFileSync(
+    path.join(REPO, "apps/hwp-studio/src/upstream/ui/context-menu.ts"),
+    "utf8",
+  );
+  for (const label of ["코파일럿 편집…", "개조식 변환", "다시 쓰기", "요약"]) {
+    assert.ok(ctxMenuSrc.includes(label), `context-menu.ts must include '${label}'`);
+  }
 });

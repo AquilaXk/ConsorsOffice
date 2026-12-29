@@ -16,7 +16,7 @@ use consorsoffice_formats::sheet_engine::{
     TypedCellChange,
 };
 use consorsoffice_formats::{
-    numeric_cell_value, parse_strict_json_borrowed, sheet_name_problem, CellValueKind,
+    numeric_cell_value, parse_strict_json_borrowed, sheet_name_problem, CellBox, CellValueKind,
     ConsorsOfficeError, StrictJsonBorrow, StrictJsonValue,
 };
 
@@ -513,6 +513,13 @@ enum VectorOpSpec {
         sheet: String,
         range: CellRange,
         normalizer: String,
+        target_unit: Option<String>,
+        guards: VectorOpGuards,
+    },
+    UnmergeFill {
+        sheet: String,
+        range: CellRange,
+        explicit_merges: Option<Vec<CellBox>>,
         guards: VectorOpGuards,
     },
     MergeBySchema {
@@ -850,11 +857,52 @@ fn parse_vector_op_spec(
                     "지원하지 않는 정규화 규칙입니다: '{normalizer}'"
                 )));
             }
+            let target_unit = match ConsorsOfficeIpcRouter::optional_json_str(obj, "targetUnit")?
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                None => None,
+                Some(raw) => match raw.to_ascii_lowercase().as_str() {
+                    "won" | "원" => Some("won".to_string()),
+                    "thousand" | "천원" => Some("thousand".to_string()),
+                    "million" | "백만원" => Some("million".to_string()),
+                    "hundred_million" | "억원" => Some("hundred_million".to_string()),
+                    _ => {
+                        return Err(ConsorsOfficeError::InvalidArgument(format!(
+                            "지원하지 않는 목표 단위입니다: '{raw}'"
+                        )))
+                    }
+                },
+            };
             let guards = parse_vector_guards(obj, outer)?;
             Ok(VectorOpSpec::NormalizeColumn {
                 sheet,
                 range,
                 normalizer: normalizer.to_string(),
+                target_unit,
+                guards,
+            })
+        }
+        "unmerge_fill" | "sheet.unmerge_fill" => {
+            let range_str =
+                ConsorsOfficeIpcRouter::optional_json_str(obj, "range")?.ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(
+                        "unmerge_fill에는 'range' 필드가 필요합니다.".to_string(),
+                    )
+                })?;
+            let range = parse_vector_range(range_str)?;
+            let explicit_merges = match StrictJsonValue::get_field(obj, "merges")
+                .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "merges")))
+                .filter(|v| !matches!(v, StrictJsonValue::Null))
+            {
+                Some(v) => Some(crate::sheet_layout_json::parse_merges(v)?),
+                None => None,
+            };
+            let guards = parse_vector_guards(obj, outer)?;
+            Ok(VectorOpSpec::UnmergeFill {
+                sheet,
+                range,
+                explicit_merges,
                 guards,
             })
         }
@@ -1031,20 +1079,33 @@ fn is_valid_calendar_date(y: i32, m: u32, d: u32) -> bool {
     d <= max_d
 }
 
+fn expand_two_digit_year(yy: i32) -> i32 {
+    if yy <= 29 {
+        2000 + yy
+    } else {
+        1900 + yy
+    }
+}
+
 fn normalize_date_iso(raw: &str) -> Result<String, &'static str> {
     let t = raw.trim().trim_end_matches('.');
     if t.is_empty() {
         return Err("빈 날짜입니다.");
     }
-    // Korean date: YYYY년 M월 D일
+    // Korean date: YYYY년 M월 D일 or YY년 M월 D일
     if let Some((y_part, rest)) = t.split_once('년') {
         if let Some((m_part, d_rest)) = rest.split_once('월') {
             let d_part = d_rest.trim().trim_end_matches('일').trim();
-            if let (Ok(y), Ok(m), Ok(d)) = (
+            if let (Ok(raw_y), Ok(m), Ok(d)) = (
                 y_part.trim().parse::<i32>(),
                 m_part.trim().parse::<u32>(),
                 d_part.parse::<u32>(),
             ) {
+                let y = if y_part.trim().len() == 2 && (0..=99).contains(&raw_y) {
+                    expand_two_digit_year(raw_y)
+                } else {
+                    raw_y
+                };
                 if is_valid_calendar_date(y, m, d) {
                     return Ok(format!("{y:04}-{m:02}-{d:02}"));
                 }
@@ -1099,6 +1160,35 @@ fn normalize_date_iso(raw: &str) -> Result<String, &'static str> {
                 }
                 return Err("유효하지 않은 달력 날짜입니다.");
             }
+            // Short 2-digit year: YY.MM.DD / YY-MM-DD / YY/MM/DD (and US MM/DD/YY with '/')
+            if parts[0].len() <= 2 && parts[1].len() <= 2 && parts[2].len() <= 2 {
+                let (Ok(a), Ok(b), Ok(c)) = (
+                    parts[0].parse::<u32>(),
+                    parts[1].parse::<u32>(),
+                    parts[2].parse::<u32>(),
+                ) else {
+                    return Err("날짜 숫자를 해석할 수 없습니다.");
+                };
+                if sep == '/' && (1..=12).contains(&a) && b > 12 && b <= 31 {
+                    let y = expand_two_digit_year(c as i32);
+                    if is_valid_calendar_date(y, a, b) {
+                        return Ok(format!("{y:04}-{a:02}-{b:02}"));
+                    }
+                }
+                if parts[0].len() == 2 {
+                    let y = expand_two_digit_year(a as i32);
+                    if is_valid_calendar_date(y, b, c) {
+                        return Ok(format!("{y:04}-{b:02}-{c:02}"));
+                    }
+                }
+                if sep == '/' && parts[2].len() == 2 {
+                    let y = expand_two_digit_year(c as i32);
+                    if is_valid_calendar_date(y, a, b) {
+                        return Ok(format!("{y:04}-{a:02}-{b:02}"));
+                    }
+                }
+                return Err("유효하지 않은 달력 날짜입니다.");
+            }
         }
     }
     // Serial date number
@@ -1119,7 +1209,7 @@ fn normalize_date_iso(raw: &str) -> Result<String, &'static str> {
     Err("ISO 날짜로 변환할 수 없는 값입니다.")
 }
 
-fn normalize_number_clean(raw: &str) -> Result<String, &'static str> {
+fn normalize_number_clean(raw: &str, target_unit: Option<&str>) -> Result<String, &'static str> {
     let mut s = raw.trim().to_string();
     if s.is_empty() {
         return Err("빈 숫자입니다.");
@@ -1128,6 +1218,9 @@ fn normalize_number_clean(raw: &str) -> Result<String, &'static str> {
     if s.starts_with('(') && s.ends_with(')') && s.len() >= 3 {
         neg = true;
         s = s[1..s.len() - 1].trim().to_string();
+    } else if let Some(rest) = s.strip_prefix('△').or_else(|| s.strip_prefix('▲')) {
+        neg = true;
+        s = rest.trim().to_string();
     }
     let is_pct = s.ends_with('%');
     if is_pct {
@@ -1139,7 +1232,23 @@ fn normalize_number_clean(raw: &str) -> Result<String, &'static str> {
             s = rest.trim().to_string();
         }
     }
-    for suffix in ["원", "₩", "$", "KRW", "USD"] {
+    let mut unit_scale = 1.0_f64;
+    const KR_UNITS: [(&str, f64); 6] = [
+        ("백만원", 1_000_000.0),
+        ("억원", 100_000_000.0),
+        ("천원", 1_000.0),
+        ("만원", 10_000.0),
+        ("억", 100_000_000.0),
+        ("원", 1.0),
+    ];
+    for (suffix, scale) in KR_UNITS {
+        if let Some(rest) = s.strip_suffix(suffix) {
+            s = rest.trim().to_string();
+            unit_scale = scale;
+            break;
+        }
+    }
+    for suffix in ["₩", "$", "KRW", "USD"] {
         if let Some(rest) = s.strip_suffix(suffix) {
             s = rest.trim().to_string();
         }
@@ -1154,11 +1263,24 @@ fn normalize_number_clean(raw: &str) -> Result<String, &'static str> {
     if !val.is_finite() {
         return Err("유한한 숫자가 아닙니다.");
     }
+    val *= unit_scale;
+    if let Some(unit) = target_unit {
+        let divisor = match unit {
+            "thousand" => 1_000.0,
+            "million" => 1_000_000.0,
+            "hundred_million" => 100_000_000.0,
+            _ => 1.0,
+        };
+        val /= divisor;
+    }
     if neg {
         val = -val.abs();
     }
     if is_pct {
         val /= 100.0;
+    }
+    if !val.is_finite() {
+        return Err("유한한 숫자가 아닙니다.");
     }
     if val == 0.0 {
         val = 0.0;
@@ -1233,7 +1355,11 @@ fn normalize_phone_kr(raw: &str) -> Result<String, &'static str> {
     Err("국내 전화번호 형식으로 변환할 수 없습니다.")
 }
 
-fn apply_normalizer(normalizer: &str, raw: &str) -> Result<String, &'static str> {
+fn apply_normalizer(
+    normalizer: &str,
+    raw: &str,
+    target_unit: Option<&str>,
+) -> Result<String, &'static str> {
     match normalizer {
         "trim_whitespace" => {
             let trimmed = raw.trim();
@@ -1269,20 +1395,37 @@ fn apply_normalizer(normalizer: &str, raw: &str) -> Result<String, &'static str>
         "uppercase" => Ok(raw.to_uppercase()),
         "lowercase" => Ok(raw.to_lowercase()),
         "date_iso" => normalize_date_iso(raw),
-        "number_clean" => normalize_number_clean(raw),
+        "number_clean" => normalize_number_clean(raw, target_unit),
         "phone_kr" => normalize_phone_kr(raw),
         _ => Err("지원하지 않는 정규화 규칙입니다."),
     }
+}
+
+struct VectorOpExpanded {
+    changes: Vec<TypedCellChange>,
+    new_sheet: Option<String>,
+    unmerged: Vec<(String, CellBox)>,
+}
+
+fn format_cell_box_a1(b: &CellBox) -> String {
+    let start = PackedCellCoordinate::new(b.row0, b.col0)
+        .map(|c| c.to_a1())
+        .unwrap_or_default();
+    let end = PackedCellCoordinate::new(b.row1, b.col1)
+        .map(|c| c.to_a1())
+        .unwrap_or_default();
+    format!("{start}:{end}")
 }
 
 fn expand_vector_op(
     session: &RecalcSession,
     pending_new_sheets: &[String],
     session_hidden_rows: &HashMap<String, Vec<(u32, u32)>>,
+    session_merges: &HashMap<String, Vec<CellBox>>,
     spec: &VectorOpSpec,
     remaining_budget: usize,
     warnings: &mut Vec<CoercionWarning>,
-) -> Result<(Vec<TypedCellChange>, Option<String>), ConsorsOfficeError> {
+) -> Result<VectorOpExpanded, ConsorsOfficeError> {
     let sheet_exists = |name: &str| {
         session.workbook().sheet_index(name).is_some()
             || pending_new_sheets
@@ -1367,12 +1510,17 @@ fn expand_vector_op(
                     });
                 }
             }
-            Ok((changes, None))
+            Ok(VectorOpExpanded {
+                changes,
+                new_sheet: None,
+                unmerged: Vec::new(),
+            })
         }
         VectorOpSpec::NormalizeColumn {
             sheet,
             range,
             normalizer,
+            target_unit,
             guards,
         } => {
             let Some(s_idx) = session.workbook().sheet_index(sheet) else {
@@ -1439,7 +1587,7 @@ fn expand_vector_op(
                 if is_ref_excluded(&sheet_lower, dest_coord, &guards.exclude_refs) {
                     continue;
                 }
-                match apply_normalizer(normalizer, &raw) {
+                match apply_normalizer(normalizer, &raw, target_unit.as_deref()) {
                     Ok(next) => {
                         if guards.compare_column.is_some() || next != raw {
                             if changes.len() >= remaining_budget {
@@ -1468,7 +1616,104 @@ fn expand_vector_op(
                     }
                 }
             }
-            Ok((changes, None))
+            Ok(VectorOpExpanded {
+                changes,
+                new_sheet: None,
+                unmerged: Vec::new(),
+            })
+        }
+        VectorOpSpec::UnmergeFill {
+            sheet,
+            range,
+            explicit_merges,
+            guards,
+        } => {
+            let Some(s_idx) = session.workbook().sheet_index(sheet) else {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "시트를 찾을 수 없습니다: {sheet}"
+                )));
+            };
+            let Some(sh) = session.sheet_at(s_idx) else {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "시트를 찾을 수 없습니다: {sheet}"
+                )));
+            };
+            let (r0, r1) = (
+                range.start.row().min(range.end.row()),
+                range.start.row().max(range.end.row()),
+            );
+            let (c0, c1) = (
+                range.start.col().min(range.end.col()),
+                range.start.col().max(range.end.col()),
+            );
+            let sheet_lower = sheet.to_ascii_lowercase();
+            let merges_slice: &[CellBox] = match explicit_merges {
+                Some(v) => v.as_slice(),
+                None => session_merges
+                    .get(&sheet_lower)
+                    .map_or(&[][..], Vec::as_slice),
+            };
+            let mut intersecting: Vec<CellBox> = merges_slice
+                .iter()
+                .copied()
+                .filter(|m| m.row0 <= r1 && m.row1 >= r0 && m.col0 <= c1 && m.col1 >= c0)
+                .collect();
+            intersecting.sort_by_key(|m| (m.row0, m.col0, m.row1, m.col1));
+
+            let sess_hidden = session_hidden_rows
+                .get(&sheet_lower)
+                .map_or(&[][..], Vec::as_slice);
+            let skip_hidden = guards.visible_rows_only.unwrap_or(false);
+
+            let mut changes = Vec::new();
+            let mut unmerged = Vec::with_capacity(intersecting.len());
+            for box_ref in intersecting {
+                let top_left = PackedCellCoordinate::new(box_ref.row0, box_ref.col0)?;
+                let fill_raw = match sh.raw_cells().get(&top_left) {
+                    Some(raw) if raw.starts_with('=') => session
+                        .prev_value(s_idx, top_left)
+                        .filter(|v| !matches!(v, EvaluatedCellValue::Error(_)))
+                        .map(EvaluatedCellValue::to_display_string)
+                        .unwrap_or_else(|| raw.clone()),
+                    Some(raw) => raw.clone(),
+                    None => String::new(),
+                };
+                for r in box_ref.row0..=box_ref.row1 {
+                    if skip_hidden
+                        && (is_row_in_runs(r, sess_hidden)
+                            || is_row_in_runs(r, &guards.explicit_hidden_rows))
+                    {
+                        continue;
+                    }
+                    for c in box_ref.col0..=box_ref.col1 {
+                        if r == box_ref.row0 && c == box_ref.col0 {
+                            continue;
+                        }
+                        let coord = PackedCellCoordinate::new(r, c)?;
+                        if is_ref_excluded(&sheet_lower, coord, &guards.exclude_refs) {
+                            continue;
+                        }
+                        if changes.len() >= remaining_budget {
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                                "병합 해제 채우기 셀 수가 허용 상한({MAX_DRY_RUN_CHANGES}개)을 초과했습니다."
+                            )));
+                        }
+                        changes.push(TypedCellChange {
+                            sheet: sheet.clone(),
+                            coord,
+                            raw: fill_raw.clone(),
+                            kind: None,
+                            phonetic: None,
+                        });
+                    }
+                }
+                unmerged.push((sheet.clone(), box_ref));
+            }
+            Ok(VectorOpExpanded {
+                changes,
+                new_sheet: None,
+                unmerged,
+            })
         }
         VectorOpSpec::MergeBySchema {
             source_sheets,
@@ -1675,7 +1920,11 @@ fn expand_vector_op(
             } else {
                 None
             };
-            Ok((changes, new_sheet))
+            Ok(VectorOpExpanded {
+                changes,
+                new_sheet,
+                unmerged: Vec::new(),
+            })
         }
     }
 }
@@ -1696,6 +1945,7 @@ struct DryRunReport {
     changed_cells: Vec<(String, PackedCellCoordinate, String)>,
     changed_truncated: bool,
     added_sheets: Vec<String>,
+    unmerged_boxes: Vec<(String, CellBox)>,
     mirror_invalidated: bool,
 }
 
@@ -1765,6 +2015,7 @@ struct SessionReportLimits {
 fn execute_session_changes(
     session: &mut RecalcSession,
     session_hidden_rows: &HashMap<String, Vec<(u32, u32)>>,
+    session_merges: &HashMap<String, Vec<CellBox>>,
     direct_changes: Vec<TypedCellChange>,
     structures: Vec<(String, AxisEdit)>,
     vector_ops: Vec<VectorOpSpec>,
@@ -1799,18 +2050,21 @@ fn execute_session_changes(
         )));
     }
     let mut pending_new_sheets: Vec<String> = Vec::new();
+    let mut unmerged_boxes: Vec<(String, CellBox)> = Vec::new();
     for spec in &vector_ops {
         let remaining = MAX_DRY_RUN_CHANGES.saturating_sub(raw_changes.len());
-        let (expanded, new_sheet) = expand_vector_op(
+        let expanded = expand_vector_op(
             session,
             &pending_new_sheets,
             session_hidden_rows,
+            session_merges,
             spec,
             remaining,
             &mut coercion_warnings,
         )?;
-        raw_changes.extend(expanded);
-        if let Some(sheet_name) = new_sheet {
+        raw_changes.extend(expanded.changes);
+        unmerged_boxes.extend(expanded.unmerged);
+        if let Some(sheet_name) = expanded.new_sheet {
             if !pending_new_sheets
                 .iter()
                 .any(|s| s.eq_ignore_ascii_case(&sheet_name))
@@ -2027,6 +2281,7 @@ fn execute_session_changes(
         changed_cells,
         changed_truncated,
         added_sheets,
+        unmerged_boxes,
         mirror_invalidated,
     })
 }
@@ -2143,6 +2398,18 @@ fn format_report_json(id: &str, dry_run_field: Option<bool>, report: &DryRunRepo
             out.push('"');
         }
         let _ = write!(out, "],\"mirrorInvalidated\":{}", report.mirror_invalidated);
+    }
+    if !report.unmerged_boxes.is_empty() {
+        out.push_str(",\"unmergedRanges\":[");
+        for (i, (_, bx)) in report.unmerged_boxes.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            out.push_str(&format_cell_box_a1(bx));
+            out.push('"');
+        }
+        out.push(']');
     }
     out.push('}');
     out
@@ -2620,6 +2887,7 @@ impl ConsorsOfficeIpcRouter {
         }
 
         let session_hidden = registry().hidden_rows_map(id, owner);
+        let session_merges = registry().merges_map(id, owner);
         let mut vector_ops = Vec::new();
         if let Some(v_val) = StrictJsonValue::get_field(entries, "vectorOp")
             .filter(|v| !matches!(v, StrictJsonValue::Null))
@@ -2653,6 +2921,7 @@ impl ConsorsOfficeIpcRouter {
         let report = execute_session_changes(
             &mut fork,
             &session_hidden,
+            &session_merges,
             direct_changes,
             structures,
             vector_ops,
@@ -2753,6 +3022,7 @@ impl ConsorsOfficeIpcRouter {
             return Ok(EXPIRED.to_string());
         };
         let session_hidden = registry().hidden_rows_map(id, owner);
+        let session_merges = registry().merges_map(id, owner);
 
         if dry_run {
             let max_time_ms = parse_max_time_ms(entries)?;
@@ -2769,6 +3039,7 @@ impl ConsorsOfficeIpcRouter {
             let report = execute_session_changes(
                 &mut fork,
                 &session_hidden,
+                &session_merges,
                 Vec::new(),
                 Vec::new(),
                 vec![spec],
@@ -2791,6 +3062,7 @@ impl ConsorsOfficeIpcRouter {
         let report = execute_session_changes(
             &mut session,
             &session_hidden,
+            &session_merges,
             Vec::new(),
             Vec::new(),
             vec![spec],
@@ -2800,6 +3072,27 @@ impl ConsorsOfficeIpcRouter {
                 changed_limit: MAX_DELTA_LIMIT,
             },
         )?;
+        let mut updated_merges: Vec<(String, Vec<CellBox>)> = Vec::new();
+        if !report.unmerged_boxes.is_empty() {
+            let mut by_sheet: HashMap<String, Vec<CellBox>> = HashMap::new();
+            for (sh_name, bx) in &report.unmerged_boxes {
+                by_sheet.entry(sh_name.clone()).or_default().push(*bx);
+            }
+            for (sh_name, removed) in by_sheet {
+                let remaining: Vec<CellBox> = session_merges
+                    .get(&sh_name.to_ascii_lowercase())
+                    .map(|existing| {
+                        existing
+                            .iter()
+                            .copied()
+                            .filter(|b| !removed.contains(b))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let _ = session.set_sheet_merges(&sh_name, remaining.clone());
+                updated_merges.push((sh_name, remaining));
+            }
+        }
         let after = session.footprint();
         drop(session);
         if !registry().fits(id, after) {
@@ -2807,6 +3100,9 @@ impl ConsorsOfficeIpcRouter {
             return Ok(REFUSED.to_string());
         }
         registry().record_footprint(id, after);
+        for (sh_name, remaining) in updated_merges {
+            registry().record_merges(id, &sh_name, remaining);
+        }
         Ok(format_report_json(id, Some(false), &report))
     }
 
@@ -2918,6 +3214,678 @@ impl ConsorsOfficeIpcRouter {
         out.push_str("]}");
         Ok(out)
     }
+
+    /// Bounded formula precedent/dependent/cross-sheet tracer (`sessionAction: "tracePrecedents"`).
+    pub(crate) fn sheet_session_trace_precedents(
+        entries: &[(String, StrictJsonValue)],
+        owner: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        const MAX_TRACE_REFS: usize = 256;
+        const MAX_DEP_FORMULA_SCAN: usize = 50_000;
+        let id = session_id(entries)?;
+        let requested_sheet = Self::optional_json_str(entries, "sheet")?;
+        let cell_raw = Self::optional_json_str(entries, "cell")?
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "tracePrecedents에는 'cell' 좌표가 필요합니다.".to_string(),
+                )
+            })?;
+        let target_coord = PackedCellCoordinate::parse_a1(cell_raw)?;
+        let max_depth = match StrictJsonValue::get_field(entries, "maxDepth") {
+            None | Some(StrictJsonValue::Null) => 1usize,
+            Some(v) => v
+                .as_u64()
+                .and_then(|u| usize::try_from(u).ok())
+                .filter(|&d| (1..=5).contains(&d))
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(
+                        "'maxDepth'는 1..=5 범위의 정수여야 합니다.".to_string(),
+                    )
+                })?,
+        };
+
+        let Some(handle) = registry().checkout(id, owner, Instant::now()) else {
+            return Ok(EXPIRED.to_string());
+        };
+        let Ok(session) = handle.lock() else {
+            registry().forget(id);
+            return Ok(EXPIRED.to_string());
+        };
+        let target_s_idx = match requested_sheet.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(name) => session.workbook().sheet_index(name).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
+            })?,
+            None => 0,
+        };
+        let target_sheet_name = session
+            .sheet_name(target_s_idx)
+            .unwrap_or("Sheet1")
+            .to_string();
+
+        #[derive(Clone)]
+        struct RefNode {
+            sheet: String,
+            r0: u32,
+            c0: u32,
+            r1: u32,
+            c1: u32,
+            cross_sheet: bool,
+            depth: usize,
+        }
+
+        fn collect_expr_refs(
+            expr: &xlsx6::formula::Expr,
+            own_sheet: &str,
+            depth: usize,
+            out: &mut Vec<RefNode>,
+            truncated: &mut bool,
+            cap: usize,
+        ) {
+            use xlsx6::formula::{Expr, SheetQual};
+            if out.len() >= cap {
+                *truncated = true;
+                return;
+            }
+            let resolve_sheet = |q: &SheetQual| -> (String, bool) {
+                match q {
+                    SheetQual::Local => (own_sheet.to_string(), false),
+                    SheetQual::Named(name) => {
+                        let cross = !name.eq_ignore_ascii_case(own_sheet);
+                        (name.clone(), cross)
+                    }
+                }
+            };
+            match expr {
+                Expr::Cell(q, a) | Expr::SpillRef(q, a) => {
+                    let (sh, cross) = resolve_sheet(q);
+                    let r = a.addr.row.saturating_sub(1);
+                    let c = u32::from(a.addr.col.saturating_sub(1));
+                    out.push(RefNode {
+                        sheet: sh,
+                        r0: r,
+                        c0: c,
+                        r1: r,
+                        c1: c,
+                        cross_sheet: cross,
+                        depth,
+                    });
+                }
+                Expr::Range(q, a, b) => {
+                    let (sh, cross) = resolve_sheet(q);
+                    let r0 = a.addr.row.min(b.addr.row).saturating_sub(1);
+                    let r1 = a.addr.row.max(b.addr.row).saturating_sub(1);
+                    let c0 = u32::from(a.addr.col.min(b.addr.col).saturating_sub(1));
+                    let c1 = u32::from(a.addr.col.max(b.addr.col).saturating_sub(1));
+                    out.push(RefNode {
+                        sheet: sh,
+                        r0,
+                        c0,
+                        r1,
+                        c1,
+                        cross_sheet: cross,
+                        depth,
+                    });
+                }
+                Expr::Binary(_, l, r) => {
+                    collect_expr_refs(l, own_sheet, depth, out, truncated, cap);
+                    collect_expr_refs(r, own_sheet, depth, out, truncated, cap);
+                }
+                Expr::UnaryNeg(e)
+                | Expr::UnaryPlus(e)
+                | Expr::Percent(e)
+                | Expr::Paren(e)
+                | Expr::ImplicitIntersect(e) => {
+                    collect_expr_refs(e, own_sheet, depth, out, truncated, cap);
+                }
+                Expr::Call(_, args) => {
+                    for arg in args {
+                        collect_expr_refs(arg, own_sheet, depth, out, truncated, cap);
+                    }
+                }
+                Expr::Invoke(f, args) => {
+                    collect_expr_refs(f, own_sheet, depth, out, truncated, cap);
+                    for arg in args {
+                        collect_expr_refs(arg, own_sheet, depth, out, truncated, cap);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let format_ref_box = |r0: u32, c0: u32, r1: u32, c1: u32| -> String {
+            let a = PackedCellCoordinate::new(r0, c0)
+                .map(|c| c.to_a1())
+                .unwrap_or_default();
+            if r0 == r1 && c0 == c1 {
+                a
+            } else {
+                let b = PackedCellCoordinate::new(r1, c1)
+                    .map(|c| c.to_a1())
+                    .unwrap_or_default();
+                format!("{a}:{b}")
+            }
+        };
+
+        let mut precedents: Vec<RefNode> = Vec::new();
+        let mut cross_sheet_refs: Vec<String> = Vec::new();
+        let mut cross_seen: HashSet<String> = HashSet::new();
+        let mut truncated = false;
+
+        // BFS up to max_depth for precedents
+        let mut frontier: Vec<(usize, PackedCellCoordinate, usize)> =
+            vec![(target_s_idx, target_coord, 1)];
+        let mut visited: HashSet<(usize, PackedCellCoordinate)> = HashSet::new();
+        visited.insert((target_s_idx, target_coord));
+        while let Some((s_idx, coord, depth)) = frontier.pop() {
+            let Some(sh) = session.sheet_at(s_idx) else {
+                continue;
+            };
+            let Some(raw) = sh.raw_cells().get(&coord) else {
+                continue;
+            };
+            if !raw.starts_with('=') {
+                continue;
+            }
+            let Ok(ast) = xlsx6::formula::parse_formula(raw) else {
+                continue;
+            };
+            let mut found = Vec::new();
+            collect_expr_refs(
+                &ast,
+                &sh.name,
+                depth,
+                &mut found,
+                &mut truncated,
+                MAX_TRACE_REFS.saturating_sub(precedents.len()),
+            );
+            for node in found {
+                let ref_str = format_ref_box(node.r0, node.c0, node.r1, node.c1);
+                if node.cross_sheet {
+                    let qual = format!("{}!{ref_str}", node.sheet);
+                    if cross_seen.insert(qual.clone()) {
+                        cross_sheet_refs.push(qual);
+                    }
+                }
+                if depth < max_depth && node.r0 == node.r1 && node.c0 == node.c1 {
+                    if let (Some(next_s), Ok(next_c)) = (
+                        session.workbook().sheet_index(&node.sheet),
+                        PackedCellCoordinate::new(node.r0, node.c0),
+                    ) {
+                        if visited.insert((next_s, next_c)) {
+                            frontier.push((next_s, next_c, depth + 1));
+                        }
+                    }
+                }
+                if precedents.len() < MAX_TRACE_REFS {
+                    precedents.push(node);
+                } else {
+                    truncated = true;
+                    break;
+                }
+            }
+        }
+
+        // Bounded scan for direct dependents across all workbook sheets
+        let mut dependents: Vec<(String, PackedCellCoordinate, bool)> = Vec::new();
+        let mut scanned_formulas = 0usize;
+        let (tr, tc) = (target_coord.row(), target_coord.col());
+        'dep_scan: for s_idx in 0..session.sheet_count() {
+            let Some(sh) = session.sheet_at(s_idx) else {
+                continue;
+            };
+            let mut formula_cells: Vec<(PackedCellCoordinate, &str)> = sh
+                .raw_cells()
+                .iter()
+                .filter(|(_, raw)| raw.starts_with('='))
+                .map(|(&c, raw)| (c, raw.as_str()))
+                .collect();
+            formula_cells.sort_by_key(|(c, _)| (c.row(), c.col()));
+            for (coord, raw) in formula_cells {
+                if s_idx == target_s_idx && coord == target_coord {
+                    continue;
+                }
+                scanned_formulas += 1;
+                if scanned_formulas > MAX_DEP_FORMULA_SCAN {
+                    truncated = true;
+                    break 'dep_scan;
+                }
+                let Ok(ast) = xlsx6::formula::parse_formula(raw) else {
+                    continue;
+                };
+                let mut refs = Vec::new();
+                let mut dummy_trunc = false;
+                collect_expr_refs(&ast, &sh.name, 1, &mut refs, &mut dummy_trunc, 64);
+                let hits_target = refs.iter().any(|n| {
+                    n.sheet.eq_ignore_ascii_case(&target_sheet_name)
+                        && (n.r0..=n.r1).contains(&tr)
+                        && (n.c0..=n.c1).contains(&tc)
+                });
+                if hits_target {
+                    let cross = s_idx != target_s_idx;
+                    if cross {
+                        let qual = format!("{}!{}", sh.name, coord.to_a1());
+                        if cross_seen.insert(qual.clone()) {
+                            cross_sheet_refs.push(qual);
+                        }
+                    }
+                    if dependents.len() < MAX_TRACE_REFS {
+                        dependents.push((sh.name.clone(), coord, cross));
+                    } else {
+                        truncated = true;
+                        break 'dep_scan;
+                    }
+                }
+            }
+        }
+
+        let target_raw = session
+            .sheet_at(target_s_idx)
+            .and_then(|sh| sh.raw_cells().get(&target_coord))
+            .map(String::as_str)
+            .unwrap_or("");
+        let target_val = session
+            .prev_value(target_s_idx, target_coord)
+            .map(EvaluatedCellValue::to_display_string)
+            .unwrap_or_else(|| target_raw.to_string());
+
+        let mut out = String::with_capacity(512);
+        out.push_str("{\"ok\":true,\"session\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, id);
+        out.push_str("\",\"sheet\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &target_sheet_name);
+        out.push_str("\",\"cell\":\"");
+        target_coord.write_a1(&mut out);
+        out.push_str("\",\"formula\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, target_raw);
+        out.push_str("\",\"value\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &target_val);
+        out.push_str("\",\"precedents\":[");
+        for (i, p) in precedents.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let r_str = format_ref_box(p.r0, p.c0, p.r1, p.c1);
+            out.push_str("{\"sheet\":\"");
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &p.sheet);
+            out.push_str("\",\"ref\":\"");
+            out.push_str(&r_str);
+            let _ = write!(
+                out,
+                "\",\"crossSheet\":{},\"depth\":{}}}",
+                p.cross_sheet, p.depth
+            );
+        }
+        out.push_str("],\"dependents\":[");
+        for (i, (sh_name, coord, cross)) in dependents.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"sheet\":\"");
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, sh_name);
+            out.push_str("\",\"cell\":\"");
+            coord.write_a1(&mut out);
+            let _ = write!(out, "\",\"crossSheet\":{cross}}}");
+        }
+        out.push_str("],\"crossSheetRefs\":[");
+        for (i, r) in cross_sheet_refs.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, r);
+            out.push('"');
+        }
+        let _ = write!(out, "],\"truncated\":{truncated}}}");
+        Ok(out)
+    }
+
+    /// Bounded anomaly scanner (`sessionAction: "detectAnomalies"`): duplicate rows/keys,
+    /// whitespace & format mismatches, and statistical IQR / Z-score numeric outliers.
+    pub(crate) fn sheet_session_detect_anomalies(
+        entries: &[(String, StrictJsonValue)],
+        owner: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        const MAX_ANOMALY_SCAN_CELLS: usize = 100_000;
+        const MAX_ANOMALIES_PER_KIND: usize = 128;
+
+        let id = session_id(entries)?;
+        let requested_sheet = Self::optional_json_str(entries, "sheet")?;
+        let range_str = Self::optional_json_str(entries, "range")?.ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "detectAnomalies에는 'range' 필드가 필요합니다.".to_string(),
+            )
+        })?;
+        let range = parse_vector_range(range_str)?;
+        if range.cell_count() > MAX_ANOMALY_SCAN_CELLS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "detectAnomalies 범위 셀 수({})가 상한({MAX_ANOMALY_SCAN_CELLS}개)을 초과했습니다.",
+                range.cell_count()
+            )));
+        }
+        let key_col: Option<u32> = match Self::optional_json_str(entries, "keyColumn")?
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            None => None,
+            Some(col) => {
+                if col.len() > 3 || !col.bytes().all(|b| b.is_ascii_alphabetic()) {
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
+                        "유효하지 않은 keyColumn입니다: '{col}'"
+                    )));
+                }
+                let upper = col.to_ascii_uppercase();
+                let coord = PackedCellCoordinate::parse_a1(&format!("{upper}1"))?;
+                Some(coord.col())
+            }
+        };
+        let method = Self::optional_json_str(entries, "method")?
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("all");
+        if !matches!(method, "all" | "duplicates" | "format" | "outliers") {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 이상치 탐지 방식입니다: '{method}'"
+            )));
+        }
+
+        let Some(handle) = registry().checkout(id, owner, Instant::now()) else {
+            return Ok(EXPIRED.to_string());
+        };
+        let Ok(session) = handle.lock() else {
+            registry().forget(id);
+            return Ok(EXPIRED.to_string());
+        };
+        let s_idx = match requested_sheet.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(name) => session.workbook().sheet_index(name).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
+            })?,
+            None => 0,
+        };
+        let Some(sh) = session.sheet_at(s_idx) else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "검사할 시트가 없습니다.".to_string(),
+            ));
+        };
+
+        let (r0, r1) = (
+            range.start.row().min(range.end.row()),
+            range.start.row().max(range.end.row()),
+        );
+        let (c0, c1) = (
+            range.start.col().min(range.end.col()),
+            range.start.col().max(range.end.col()),
+        );
+        let has_header = r1 > r0;
+        let data_r0 = if has_header { r0 + 1 } else { r0 };
+
+        let mut rows_data: BTreeMap<u32, BTreeMap<u32, String>> = BTreeMap::new();
+        let mut scanned_cells = 0usize;
+        for (&coord, raw) in sh.raw_cells() {
+            let (r, c) = (coord.row(), coord.col());
+            if (data_r0..=r1).contains(&r) && (c0..=c1).contains(&c) && !raw.is_empty() {
+                let effective = if raw.starts_with('=') {
+                    session
+                        .prev_value(s_idx, coord)
+                        .map(EvaluatedCellValue::to_display_string)
+                        .unwrap_or_else(|| raw.clone())
+                } else {
+                    raw.clone()
+                };
+                rows_data.entry(r).or_default().insert(c, effective);
+                scanned_cells += 1;
+            }
+        }
+
+        let mut truncated = false;
+        let mut duplicates: Vec<(u32, u32, String)> = Vec::new();
+        let mut format_mismatches: Vec<(
+            u32,
+            u32,
+            String,
+            &'static str,
+            &'static str,
+            &'static str,
+        )> = Vec::new();
+        let mut outliers: Vec<(u32, u32, f64, f64, String)> = Vec::new();
+
+        // 1. Duplicate rows / keys
+        if matches!(method, "all" | "duplicates") {
+            let mut seen_keys: HashMap<String, u32> = HashMap::new();
+            for (&r, cols) in &rows_data {
+                let key = match key_col {
+                    Some(kc) => cols
+                        .get(&kc)
+                        .map(|s| s.trim().to_lowercase())
+                        .unwrap_or_default(),
+                    None => {
+                        let mut sig = String::new();
+                        for c in c0..=c1 {
+                            if c > c0 {
+                                sig.push('\x1f');
+                            }
+                            if let Some(v) = cols.get(&c) {
+                                sig.push_str(&v.trim().to_lowercase());
+                            }
+                        }
+                        sig
+                    }
+                };
+                if key.trim().is_empty() {
+                    continue;
+                }
+                if let Some(&first_r) = seen_keys.get(&key) {
+                    if duplicates.len() < MAX_ANOMALIES_PER_KIND {
+                        duplicates.push((r, first_r, clip_utf8_chars(&key, 64)));
+                    } else {
+                        truncated = true;
+                        break;
+                    }
+                } else {
+                    seen_keys.insert(key, r);
+                }
+            }
+        }
+
+        // Collect per-column stats for format mismatch & outlier checks
+        let mut col_kinds: BTreeMap<u32, [usize; 6]> = BTreeMap::new();
+        let mut col_nums: BTreeMap<u32, Vec<(u32, f64)>> = BTreeMap::new();
+        let mut col_cells: BTreeMap<u32, Vec<(u32, &str, SummaryCellKind)>> = BTreeMap::new();
+        for (&r, cols) in &rows_data {
+            for (&c, val) in cols {
+                let (kind, num_opt) = classify_summary_cell(val);
+                col_kinds.entry(c).or_insert([0; 6])[kind as usize] += 1;
+                col_cells
+                    .entry(c)
+                    .or_default()
+                    .push((r, val.as_str(), kind));
+                if let Some(n) = num_opt {
+                    col_nums.entry(c).or_default().push((r, n));
+                }
+            }
+        }
+
+        // 2. Whitespace & format/type mismatches
+        if matches!(method, "all" | "format") {
+            let kind_name = |idx: usize| -> &'static str {
+                match idx {
+                    0 => "number",
+                    1 => "date",
+                    2 => "string",
+                    3 => "formula",
+                    4 => "bool",
+                    _ => "error",
+                }
+            };
+            'fmt_scan: for (&c, cells) in &col_cells {
+                let counts = col_kinds.get(&c).copied().unwrap_or([0; 6]);
+                let total: usize = counts.iter().sum();
+                let dom_idx = (0..5)
+                    .max_by_key(|&i| (counts[i], usize::MAX - i))
+                    .unwrap_or(2);
+                let dom_name = kind_name(dom_idx);
+                for &(r, val, kind) in cells {
+                    let has_ws_issue = val != val.trim() || val.contains("  ");
+                    if has_ws_issue {
+                        if format_mismatches.len() < MAX_ANOMALIES_PER_KIND {
+                            format_mismatches.push((
+                                r,
+                                c,
+                                clip_utf8_chars(val, 48),
+                                "whitespace",
+                                "trimmed",
+                                "extra_whitespace",
+                            ));
+                        } else {
+                            truncated = true;
+                            break 'fmt_scan;
+                        }
+                    } else if total >= 3 && kind as usize != dom_idx && counts[dom_idx] * 2 >= total
+                    {
+                        if format_mismatches.len() < MAX_ANOMALIES_PER_KIND {
+                            format_mismatches.push((
+                                r,
+                                c,
+                                clip_utf8_chars(val, 48),
+                                "type_mismatch",
+                                dom_name,
+                                kind_name(kind as usize),
+                            ));
+                        } else {
+                            truncated = true;
+                            break 'fmt_scan;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Statistical numeric outliers (IQR fence + Z-score > 3.0)
+        if matches!(method, "all" | "outliers") {
+            'out_scan: for (&c, vals) in &col_nums {
+                if vals.len() < 4 {
+                    continue;
+                }
+                let mut sorted: Vec<f64> = vals.iter().map(|(_, v)| *v).collect();
+                sorted.sort_by(|a, b| a.total_cmp(b));
+                let n = sorted.len();
+                let q1 = sorted[n / 4];
+                let q3 = sorted[(3 * n) / 4];
+                let iqr = q3 - q1;
+                let lo_fence = q1 - 1.5 * iqr;
+                let hi_fence = q3 + 1.5 * iqr;
+
+                let mean = sorted.iter().sum::<f64>() / (n as f64);
+                let variance = sorted
+                    .iter()
+                    .map(|v| {
+                        let d = v - mean;
+                        d * d
+                    })
+                    .sum::<f64>()
+                    / (n as f64);
+                let stddev = variance.sqrt();
+
+                for &(r, v) in vals {
+                    let iqr_out = iqr > 0.0 && (v < lo_fence || v > hi_fence);
+                    let z = if stddev > 0.0 {
+                        (v - mean) / stddev
+                    } else {
+                        0.0
+                    };
+                    let z_out = stddev > 0.0 && z.abs() > 3.0;
+                    if iqr_out || z_out {
+                        if outliers.len() < MAX_ANOMALIES_PER_KIND {
+                            let fence_desc = format!(
+                                "[{}, {}]",
+                                consorsoffice_formats::sheet_engine::format_general_number(
+                                    lo_fence
+                                ),
+                                consorsoffice_formats::sheet_engine::format_general_number(
+                                    hi_fence
+                                )
+                            );
+                            outliers.push((r, c, v, z, fence_desc));
+                        } else {
+                            truncated = true;
+                            break 'out_scan;
+                        }
+                    }
+                }
+            }
+        }
+
+        let total_anomalies = duplicates.len() + format_mismatches.len() + outliers.len();
+        let mut out = String::with_capacity(512);
+        out.push_str("{\"ok\":true,\"session\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, id);
+        out.push_str("\",\"sheet\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &sh.name);
+        out.push_str("\",\"range\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, range_str.trim());
+        let _ = write!(
+            out,
+            "\",\"scannedRows\":{},\"scannedCells\":{scanned_cells},\"duplicates\":[",
+            rows_data.len()
+        );
+        for (i, (r, first_r, key)) in duplicates.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let _ = write!(
+                out,
+                "{{\"row\":{},\"firstRow\":{},\"key\":\"",
+                r + 1,
+                first_r + 1
+            );
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, key);
+            out.push_str("\"}");
+        }
+        out.push_str("],\"formatMismatches\":[");
+        for (i, (r, c, val, issue, exp, got)) in format_mismatches.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let cell_a1 = PackedCellCoordinate::new(*r, *c)
+                .map(|coord| coord.to_a1())
+                .unwrap_or_default();
+            let _ = write!(
+                out,
+                "{{\"cell\":\"{cell_a1}\",\"row\":{},\"col\":\"{}\",\"value\":\"",
+                r + 1,
+                col_letters(*c)
+            );
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, val);
+            let _ = write!(
+                out,
+                "\",\"issue\":\"{issue}\",\"expected\":\"{exp}\",\"got\":\"{got}\"}}"
+            );
+        }
+        out.push_str("],\"outliers\":[");
+        for (i, (r, c, v, z, fence)) in outliers.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let cell_a1 = PackedCellCoordinate::new(*r, *c)
+                .map(|coord| coord.to_a1())
+                .unwrap_or_default();
+            let val_s = consorsoffice_formats::sheet_engine::format_general_number(*v);
+            let _ = write!(
+                out,
+                "{{\"cell\":\"{cell_a1}\",\"row\":{},\"col\":\"{}\",\"value\":\"{val_s}\",\"zScore\":{z:.2},\"iqrFence\":\"",
+                r + 1,
+                col_letters(*c)
+            );
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, fence);
+            out.push_str("\"}");
+        }
+        let _ = write!(
+            out,
+            "],\"totalAnomalies\":{total_anomalies},\"truncated\":{truncated}}}"
+        );
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -2934,9 +3902,11 @@ pub(crate) fn execute_merge_by_schema_for_test(
         include_source_col: false,
     };
     let empty_hidden = HashMap::new();
+    let empty_merges = HashMap::new();
     let _ = execute_session_changes(
         session,
         &empty_hidden,
+        &empty_merges,
         Vec::new(),
         Vec::new(),
         vec![spec],

@@ -36,6 +36,8 @@ export const COPILOT_MAX_HIGHLIGHT_LABEL_BYTES = 64;
 const DEFAULT_COPILOT_AUTHOR = 'ConsorsOffice Copilot';
 const COPILOT_MAX_CURSOR_LEN = 128;
 export const SHELL_COPILOT_TOGGLE_REASON = 'shell_copilot_toggle' as const;
+export const SHELL_COPILOT_ACTION_REASON = 'shell_copilot_action' as const;
+export type CopilotContextActionId = 'inline_edit' | 'official_outline' | 'rewrite' | 'summarize';
 
 export type TablePageBreakMode = 'None' | 'Cell' | 'Table';
 
@@ -274,6 +276,8 @@ export interface CopilotWasmSource {
     author: string,
     text: string,
   ): Promise<void>;
+  resolveTrackChangeAsync?(id: number | null, accept: boolean): Promise<void>;
+  undo?(): boolean;
   insertMemo?(
     target: {
       section: number;
@@ -596,6 +600,24 @@ export interface FillTemplateFieldsResult {
   diffs: TemplateFieldFillDiff[];
 }
 
+export interface ListTemplateFieldsParams {
+  maxFields?: number;
+}
+
+export interface TemplateFieldEntry {
+  name: string;
+  currentValue: string;
+  paragraphIndex: number;
+  matchKind: 'click_here' | 'placeholder';
+}
+
+export interface ListTemplateFieldsResult {
+  ok: true;
+  documentGeneration: number;
+  fields: TemplateFieldEntry[];
+  truncated: boolean;
+}
+
 export type HighlightKind = 'read' | 'edit' | 'verify';
 
 export interface HighlightTargetParams {
@@ -604,6 +626,7 @@ export interface HighlightTargetParams {
   endOffset?: number;
   label?: string;
   kind?: HighlightKind;
+  autoScroll?: boolean;
 }
 
 export interface HighlightTargetResult {
@@ -648,6 +671,7 @@ export interface HighlightHost {
     startOffset?: number,
     endOffset?: number,
   ): HighlightRect;
+  scrollToParagraph?(section: number, paragraph: number): void;
 }
 
 export interface HighlightController {
@@ -4010,10 +4034,52 @@ export function createCopilotToggleRelay(): CopilotToggleRelay {
   };
 }
 
+export interface CopilotActionEvent {
+  schemaVersion: 1;
+  reason: typeof SHELL_COPILOT_ACTION_REASON;
+  action: CopilotContextActionId;
+  sectionIndex?: number;
+  paragraphIndex?: number;
+  charOffset?: number;
+}
+
+export interface CopilotActionRelay {
+  add(listener: (event: CopilotActionEvent) => void): () => void;
+  emit(action: CopilotContextActionId, start?: HwpSelectionStart): void;
+}
+
+export function createCopilotActionRelay(): CopilotActionRelay {
+  const listeners = new Set<(event: CopilotActionEvent) => void>();
+  return {
+    add(listener) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    emit(action, start) {
+      const payload: CopilotActionEvent = {
+        schemaVersion: 1,
+        reason: SHELL_COPILOT_ACTION_REASON,
+        action,
+        ...(start !== undefined ? {
+          sectionIndex: start.sectionIndex,
+          paragraphIndex: start.paragraphIndex,
+          charOffset: start.charOffset,
+        } : {}),
+      };
+      for (const listener of listeners) listener(payload);
+    },
+  };
+}
+
 function hasDisallowedXmlControlChars(text: string): boolean {
   for (let i = 0; i < text.length; i += 1) {
     const code = text.charCodeAt(i);
-    if ((code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f || code === 0xfffe || code === 0xffff) {
+    if (
+      (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d)
+      || (code >= 0x7f && code <= 0x9f)
+      || code === 0xfffe
+      || code === 0xffff
+    ) {
       return true;
     }
   }
@@ -4136,7 +4202,21 @@ export async function suggestRedlineAsync(
   let insertRevisionId: number | null = null;
   if (params.replacement.length > 0) {
     insertRevisionId = deleteRevisionId + 1;
-    await wasm.insertTrackChangeAsync(target.section, target.paragraph, insertRevisionId, 'insert', author, params.replacement);
+    try {
+      await wasm.insertTrackChangeAsync(target.section, target.paragraph, insertRevisionId, 'insert', author, params.replacement);
+    } catch (insertErr) {
+      // Atomic rollback: remove the preceding delete revision so no half-redline remains.
+      try {
+        if (typeof wasm.resolveTrackChangeAsync === 'function') {
+          await wasm.resolveTrackChangeAsync(deleteRevisionId, false);
+        } else if (typeof wasm.undo === 'function') {
+          wasm.undo();
+        }
+      } catch {
+        // Preserve original insert error if rollback itself fails.
+      }
+      throw insertErr;
+    }
   }
 
   let commentId: number | null = null;
@@ -4471,10 +4551,135 @@ export function fillTemplateFields(
   };
 }
 
+export function parseListTemplateFieldsParams(raw: Record<string, unknown>): ListTemplateFieldsParams {
+  assertOnlyKeys(raw, ['maxFields'], 'listTemplateFields params');
+  if (raw.maxFields === undefined || raw.maxFields === null) {
+    return {};
+  }
+  const maxFields = asNonNegativeSafeInt(raw.maxFields, 'maxFields');
+  if (maxFields < 1 || maxFields > 256) {
+    throw new Error('maxFields must be in 1..=256');
+  }
+  return { maxFields };
+}
+
+/**
+ * Lists all HWPX `CLICK_HERE` template fields and `{{key}}` placeholders with their current
+ * values and flat paragraph index for interactive preview and `read_hwp_fields`.
+ */
+export function listTemplateFields(
+  wasm: CopilotWasmSource,
+  params: ListTemplateFieldsParams = {},
+): ListTemplateFieldsResult {
+  const maxFields = params.maxFields ?? COPILOT_MAX_TEMPLATE_FIELDS;
+  const table = buildFlatParagraphTable(wasm);
+  const fields: TemplateFieldEntry[] = [];
+  const seen = new Set<string>();
+  let truncated = false;
+
+  // Pass 1: CLICK_HERE fields from getFieldList().
+  if (typeof wasm.getFieldList === 'function') {
+    let rawList: unknown;
+    try {
+      rawList = wasm.getFieldList();
+    } catch {
+      rawList = null;
+    }
+    let parsedList: unknown = rawList;
+    if (typeof rawList === 'string') {
+      try {
+        parsedList = parseWasmJson(rawList, isUnknownArray, 'getFieldList');
+      } catch {
+        parsedList = null;
+      }
+    }
+    if (Array.isArray(parsedList)) {
+      for (const entry of parsedList) {
+        if (!isRecord(entry) || entry.cellField === true) continue;
+        const name = extractClickHereFieldKey(entry);
+        if (!name) continue;
+        const loc = isRecord(entry.location) ? entry.location : entry;
+        const sec = typeof loc.sectionIndex === 'number' && Number.isSafeInteger(loc.sectionIndex) && loc.sectionIndex >= 0
+          ? loc.sectionIndex
+          : 0;
+        const paraVal = loc.paraIndex !== undefined ? loc.paraIndex : loc.paragraphIndex;
+        if (typeof paraVal !== 'number' || !Number.isSafeInteger(paraVal) || paraVal < 0) continue;
+        if (sec >= wasm.getSectionCount() || paraVal >= wasm.getParagraphCount(sec)) continue;
+        const flatIndex = (table.sectionOffsets[sec] ?? 0) + paraVal;
+        const paraLen = wasm.getParagraphLength(sec, paraVal);
+        const curText = paraLen > 0
+          ? cleanPlainText(wasm.getTextRange(sec, paraVal, 0, Math.min(paraLen, COPILOT_MAX_PARAGRAPH_CHARS)))
+          : '';
+        const startOffset = typeof entry.startOffset === 'number' && Number.isSafeInteger(entry.startOffset) && entry.startOffset >= 0
+          ? Math.min(entry.startOffset, curText.length)
+          : 0;
+        const spanLen = typeof entry.length === 'number' && Number.isSafeInteger(entry.length) && entry.length >= 0
+          ? Math.min(entry.length, Math.max(0, curText.length - startOffset))
+          : curText.length;
+        const currentValue = curText.slice(startOffset, startOffset + spanLen);
+        const dedupKey = `click:${flatIndex}:${name}`;
+        if (seen.has(dedupKey)) continue;
+        if (fields.length >= maxFields) {
+          truncated = true;
+          break;
+        }
+        seen.add(dedupKey);
+        fields.push({
+          name,
+          currentValue,
+          paragraphIndex: flatIndex,
+          matchKind: 'click_here',
+        });
+      }
+    }
+  }
+
+  // Pass 2: {{key}} mustache placeholders in body paragraphs.
+  const scanLimit = Math.min(table.total, COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS);
+  for (let flatIdx = 0; flatIdx < scanLimit && !truncated; flatIdx += 1) {
+    const c = coordAt(table, flatIdx);
+    if (!c) break;
+    const paraLen = wasm.getParagraphLength(c.section, c.paragraph);
+    if (paraLen <= 0 || paraLen > COPILOT_MAX_PARAGRAPH_CHARS) continue;
+    const text = cleanPlainText(wasm.getTextRange(c.section, c.paragraph, 0, paraLen));
+    if (!text.includes('{{')) continue;
+    let pos = 0;
+    while (pos < text.length) {
+      const open = text.indexOf('{{', pos);
+      if (open < 0) break;
+      const close = text.indexOf('}}', open + 2);
+      if (close < 0) break;
+      const key = text.slice(open + 2, close).trim();
+      pos = close + 2;
+      if (key.length === 0 || key.includes('\n') || key.includes('\r') || key.includes('{{')) continue;
+      const dedupKey = `mustache:${flatIdx}:${key}`;
+      if (seen.has(dedupKey)) continue;
+      if (fields.length >= maxFields) {
+        truncated = true;
+        break;
+      }
+      seen.add(dedupKey);
+      fields.push({
+        name: key,
+        currentValue: text.slice(open, close + 2),
+        paragraphIndex: flatIdx,
+        matchKind: 'placeholder',
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    documentGeneration: wasm.documentGeneration,
+    fields,
+    truncated,
+  };
+}
+
 export function parseHighlightTargetParams(raw: Record<string, unknown>): HighlightTargetParams {
   assertOnlyKeys(
     raw,
-    ['paragraphIndex', 'index', 'startOffset', 'endOffset', 'label', 'kind'],
+    ['paragraphIndex', 'index', 'startOffset', 'endOffset', 'label', 'kind', 'autoScroll'],
     'highlightTarget params',
   );
   const rawIdx = raw.paragraphIndex !== undefined ? raw.paragraphIndex : raw.index;
@@ -4506,34 +4711,73 @@ export function parseHighlightTargetParams(raw: Record<string, unknown>): Highli
     }
     kind = raw.kind;
   }
+  let autoScroll: boolean | undefined;
+  if (raw.autoScroll !== undefined && raw.autoScroll !== null) {
+    if (typeof raw.autoScroll !== 'boolean') {
+      throw new Error('autoScroll must be a boolean');
+    }
+    autoScroll = raw.autoScroll;
+  }
   return {
     paragraphIndex,
     ...(startOffset !== undefined ? { startOffset } : {}),
     ...(endOffset !== undefined ? { endOffset } : {}),
     ...(label !== undefined ? { label } : {}),
     ...(kind !== undefined ? { kind } : {}),
+    ...(autoScroll !== undefined ? { autoScroll } : {}),
   };
 }
 
+const HIGHLIGHT_KIND_TOKENS: Record<HighlightKind, { border: string; bg: string; pillBg: string }> = {
+  read: {
+    border: 'var(--eo-copilot-hl-read-border, var(--accent-color, #1473e6))',
+    bg: 'var(--eo-copilot-hl-read-bg, var(--accent-subtle, rgba(20, 115, 230, 0.10)))',
+    pillBg: 'var(--eo-copilot-hl-read-pill, var(--accent-color, #1473e6))',
+  },
+  edit: {
+    border: 'var(--eo-copilot-hl-edit-border, var(--status-warning-color, #d97706))',
+    bg: 'var(--eo-copilot-hl-edit-bg, rgba(217, 119, 6, 0.12))',
+    pillBg: 'var(--eo-copilot-hl-edit-pill, var(--status-warning-color, #d97706))',
+  },
+  verify: {
+    border: 'var(--eo-copilot-hl-verify-border, var(--status-positive-color, #12805c))',
+    bg: 'var(--eo-copilot-hl-verify-bg, rgba(18, 128, 92, 0.12))',
+    pillBg: 'var(--eo-copilot-hl-verify-pill, var(--status-positive-color, #12805c))',
+  },
+};
+
 /**
  * Lightweight non-destructive in-iframe highlight overlay for live AI telemetry cursor/read radar.
- * Never mutates the document model, undo history, or `documentGeneration`.
+ * Renders a subtle border box (never overwriting body text) plus a separate floating label pill
+ * positioned above the highlight box. Never mutates document model, undo history, or `documentGeneration`.
  */
 export function createHighlightController(host: HighlightHost): HighlightController {
   let activeOverlay: HighlightOverlayElement | null = null;
+  let activePill: HighlightOverlayElement | null = null;
 
   const clearHighlight = (): ClearHighlightResult => {
-    const hadOverlay = activeOverlay !== null;
+    let cleared = false;
     if (activeOverlay) {
       activeOverlay.remove();
       activeOverlay = null;
+      cleared = true;
     }
-    const stale = host.container?.querySelector('[data-eo-copilot-highlight="1"]') ?? null;
-    if (stale) {
-      stale.remove();
-      return { ok: true, cleared: true };
+    if (activePill) {
+      activePill.remove();
+      activePill = null;
+      cleared = true;
     }
-    return { ok: true, cleared: hadOverlay };
+    const staleBox = host.container?.querySelector('[data-eo-copilot-highlight="1"]') ?? null;
+    if (staleBox) {
+      staleBox.remove();
+      cleared = true;
+    }
+    const stalePill = host.container?.querySelector('[data-eo-copilot-highlight-pill="1"]') ?? null;
+    if (stalePill) {
+      stalePill.remove();
+      cleared = true;
+    }
+    return { ok: true, cleared };
   };
 
   const highlightTarget = (
@@ -4542,6 +4786,9 @@ export function createHighlightController(host: HighlightHost): HighlightControl
   ): HighlightTargetResult => {
     const coord = requireParagraphCoord(wasm, params.paragraphIndex);
     clearHighlight();
+    if (params.autoScroll === true && typeof host.scrollToParagraph === 'function') {
+      host.scrollToParagraph(coord.section, coord.paragraph);
+    }
     const rect = host.getParagraphRect(coord.section, coord.paragraph, params.startOffset, params.endOffset);
     if (!rect.visible || !host.container || ![rect.left, rect.top, rect.width, rect.height].every(Number.isFinite)) {
       return {
@@ -4552,30 +4799,55 @@ export function createHighlightController(host: HighlightHost): HighlightControl
         paragraph: coord.paragraph,
       };
     }
+    const kind: HighlightKind = params.kind ?? 'read';
+    const palette = HIGHLIGHT_KIND_TOKENS[kind];
+    const boxLeft = Math.max(0, Math.round(rect.left));
+    const boxTop = Math.max(0, Math.round(rect.top));
+
     const el = host.createElement('div');
     el.setAttribute('data-eo-copilot-highlight', '1');
-    el.setAttribute('data-eo-copilot-highlight-kind', params.kind ?? 'read');
+    el.setAttribute('data-eo-copilot-highlight-kind', kind);
     el.setAttribute('aria-hidden', 'true');
     el.style.position = 'absolute';
     el.style.pointerEvents = 'none';
-    el.style.left = `${Math.max(0, Math.round(rect.left))}px`;
-    el.style.top = `${Math.max(0, Math.round(rect.top))}px`;
+    el.style.left = `${boxLeft}px`;
+    el.style.top = `${boxTop}px`;
     el.style.width = `${Math.max(24, Math.round(rect.width))}px`;
     el.style.height = `${Math.max(16, Math.round(rect.height))}px`;
     el.style.zIndex = '40';
-    el.style.borderRadius = '2px';
+    el.style.borderRadius = '3px';
     el.style.boxSizing = 'border-box';
-    el.style.border = '1px solid var(--accent-color, #1473e6)';
-    el.style.backgroundColor = 'var(--accent-subtle, rgba(20, 115, 230, 0.12))';
-    if (params.label) {
-      el.setAttribute('data-eo-copilot-highlight-label', params.label);
-      el.textContent = params.label;
-      el.style.fontSize = '11px';
-      el.style.lineHeight = '14px';
-      el.style.padding = '0 4px';
-    }
+    el.style.border = `1.5px solid ${palette.border}`;
+    el.style.backgroundColor = palette.bg;
+    el.style.transition = 'top 140ms ease-out, left 140ms ease-out, width 140ms ease-out, height 140ms ease-out';
     host.container.appendChild(el);
     activeOverlay = el;
+
+    if (params.label) {
+      el.setAttribute('data-eo-copilot-highlight-label', params.label);
+      const pill = host.createElement('div');
+      pill.setAttribute('data-eo-copilot-highlight-pill', '1');
+      pill.setAttribute('data-eo-copilot-highlight-kind', kind);
+      pill.setAttribute('aria-hidden', 'true');
+      pill.textContent = params.label;
+      pill.style.position = 'absolute';
+      pill.style.pointerEvents = 'none';
+      pill.style.left = `${boxLeft}px`;
+      pill.style.top = `${Math.max(0, boxTop - 22)}px`;
+      pill.style.zIndex = '41';
+      pill.style.borderRadius = '4px';
+      pill.style.padding = '1px 6px';
+      pill.style.fontSize = '11px';
+      pill.style.lineHeight = '16px';
+      pill.style.fontWeight = '600';
+      pill.style.color = '#ffffff';
+      pill.style.backgroundColor = palette.pillBg;
+      pill.style.whiteSpace = 'nowrap';
+      pill.style.boxShadow = '0 1px 3px rgba(0, 0, 0, 0.16)';
+      host.container.appendChild(pill);
+      activePill = pill;
+    }
+
     return {
       ok: true,
       visible: true,

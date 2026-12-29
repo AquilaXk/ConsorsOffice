@@ -307,6 +307,7 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::SheetNote { .. }
         | CopilotOperation::SheetApplyRangeFormula { .. }
         | CopilotOperation::SheetNormalizeColumn { .. }
+        | CopilotOperation::SheetUnmergeFill { .. }
         | CopilotOperation::SheetMergeBySchema { .. }
         | CopilotOperation::SheetAddSheet { .. }
         | CopilotOperation::SheetDeleteSheet { .. }
@@ -624,6 +625,7 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             range,
             normalizer,
             locale,
+            target_unit,
             visible_rows_only,
             compare_column,
         } => {
@@ -637,6 +639,10 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
                 out.push_str(",\"locale\":");
                 push_json_str(out, loc);
             }
+            if let Some(unit) = target_unit {
+                out.push_str(",\"targetUnit\":");
+                push_json_str(out, unit);
+            }
             if let Some(vis) = visible_rows_only {
                 let _ = write!(out, ",\"visibleRowsOnly\":{vis}");
             }
@@ -644,6 +650,13 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
                 out.push_str(",\"compareColumn\":");
                 push_json_str(out, col);
             }
+            out.push('}');
+        }
+        CopilotOperation::SheetUnmergeFill { sheet, range } => {
+            out.push_str("{\"kind\":\"sheet.unmerge_fill\",\"sheet\":");
+            push_json_str(out, sheet);
+            out.push_str(",\"range\":");
+            push_json_str(out, range);
             out.push('}');
         }
         CopilotOperation::SheetMergeBySchema {

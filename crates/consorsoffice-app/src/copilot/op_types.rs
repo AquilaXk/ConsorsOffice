@@ -267,8 +267,13 @@ pub enum CopilotOperation {
         range: String,
         normalizer: String,
         locale: Option<String>,
+        target_unit: Option<String>,
         visible_rows_only: Option<bool>,
         compare_column: Option<String>,
+    },
+    SheetUnmergeFill {
+        sheet: String,
+        range: String,
     },
     SheetMergeBySchema {
         source_sheets: Vec<String>,
@@ -450,6 +455,25 @@ pub enum CopilotToolCall {
         row_count: Option<usize>,
         cursor: Option<String>,
         max_bytes: Option<usize>,
+    },
+    ReadHwpFields {
+        max_fields: Option<usize>,
+    },
+    VerifyDocNumbers {
+        start_index: Option<usize>,
+        end_index: Option<usize>,
+        table_index: Option<usize>,
+    },
+    TraceSheetPrecedents {
+        sheet: Option<String>,
+        cell: String,
+        max_depth: Option<usize>,
+    },
+    DetectSheetAnomalies {
+        sheet: Option<String>,
+        range: String,
+        key_column: Option<String>,
+        method: Option<String>,
     },
     ReadSheetRange {
         sheet: Option<String>,
@@ -736,6 +760,68 @@ pub fn write_tool_call_json(out: &mut String, tc: &CopilotToolCall) {
             }
             if let Some(v) = max_bytes {
                 let _ = write!(out, ",\"maxBytes\":{v}");
+            }
+            out.push('}');
+        }
+        CopilotToolCall::ReadHwpFields { max_fields } => {
+            out.push_str("{\"name\":\"read_hwp_fields\"");
+            if let Some(v) = max_fields {
+                let _ = write!(out, ",\"maxFields\":{v}");
+            }
+            out.push('}');
+        }
+        CopilotToolCall::VerifyDocNumbers {
+            start_index,
+            end_index,
+            table_index,
+        } => {
+            out.push_str("{\"name\":\"verify_doc_numbers\"");
+            if let Some(v) = start_index {
+                let _ = write!(out, ",\"startIndex\":{v}");
+            }
+            if let Some(v) = end_index {
+                let _ = write!(out, ",\"endIndex\":{v}");
+            }
+            if let Some(v) = table_index {
+                let _ = write!(out, ",\"tableIndex\":{v}");
+            }
+            out.push('}');
+        }
+        CopilotToolCall::TraceSheetPrecedents {
+            sheet,
+            cell,
+            max_depth,
+        } => {
+            out.push_str("{\"name\":\"trace_sheet_precedents\",\"cell\":");
+            push_json_str(out, cell);
+            if let Some(s) = sheet {
+                out.push_str(",\"sheet\":");
+                push_json_str(out, s);
+            }
+            if let Some(d) = max_depth {
+                let _ = write!(out, ",\"maxDepth\":{d}");
+            }
+            out.push('}');
+        }
+        CopilotToolCall::DetectSheetAnomalies {
+            sheet,
+            range,
+            key_column,
+            method,
+        } => {
+            out.push_str("{\"name\":\"detect_sheet_anomalies\",\"range\":");
+            push_json_str(out, range);
+            if let Some(s) = sheet {
+                out.push_str(",\"sheet\":");
+                push_json_str(out, s);
+            }
+            if let Some(k) = key_column {
+                out.push_str(",\"keyColumn\":");
+                push_json_str(out, k);
+            }
+            if let Some(m) = method {
+                out.push_str(",\"method\":");
+                push_json_str(out, m);
             }
             out.push('}');
         }

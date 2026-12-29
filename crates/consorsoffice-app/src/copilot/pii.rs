@@ -437,7 +437,8 @@ impl PiiVault {
                 *sheet = self.restore_text(sheet);
                 *formula = self.restore_text(formula);
             }
-            CopilotOperation::SheetNormalizeColumn { sheet, .. } => {
+            CopilotOperation::SheetNormalizeColumn { sheet, .. }
+            | CopilotOperation::SheetUnmergeFill { sheet, .. } => {
                 *sheet = self.restore_text(sheet);
             }
             CopilotOperation::SheetMergeBySchema {
@@ -698,8 +699,12 @@ impl PiiVault {
                 CopilotToolCall::ReadDocBlocks { .. }
                 | CopilotToolCall::ReadHwpOutline { .. }
                 | CopilotToolCall::ReadHwpTableRows { .. }
+                | CopilotToolCall::ReadHwpFields { .. }
+                | CopilotToolCall::VerifyDocNumbers { .. }
                 | CopilotToolCall::ReadSlides { .. } => {}
-                CopilotToolCall::ReadSheetRange { sheet, .. } => {
+                CopilotToolCall::ReadSheetRange { sheet, .. }
+                | CopilotToolCall::TraceSheetPrecedents { sheet, .. }
+                | CopilotToolCall::DetectSheetAnomalies { sheet, .. } => {
                     self.restore_opt(sheet);
                 }
                 CopilotToolCall::FindSheetCells { sheet, query } => {
@@ -953,6 +958,7 @@ mod tests {
             range: "A2:A10".to_string(),
             normalizer: "trim_whitespace".to_string(),
             locale: None,
+            target_unit: None,
             visible_rows_only: None,
             compare_column: None,
         };

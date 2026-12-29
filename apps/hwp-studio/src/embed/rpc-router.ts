@@ -6,6 +6,7 @@ import {
   parseApplyCopilotEditsParams,
   parseFillTemplateFieldsParams,
   parseHighlightTargetParams,
+  parseListTemplateFieldsParams,
   parsePreviewCopilotTextParams,
   parseReadParagraphRangeParams,
   parseReadTableRowsParams,
@@ -22,6 +23,8 @@ import {
   type HighlightTargetParams,
   type HighlightTargetResult,
   type HwpSelectionStart,
+  type ListTemplateFieldsParams,
+  type ListTemplateFieldsResult,
   type PreviewCopilotTextParams,
   type PreviewCopilotTextResult,
   type ReadParagraphRangeParams,
@@ -118,6 +121,8 @@ export interface EmbedRpcHandlers {
   addComment(params: AddCommentParams): Promise<AddCommentResult>;
   /** ConsorsOffice extension (copilot-v1): deterministic CLICK_HERE and {{key}} template filler. */
   fillTemplateFields(params: FillTemplateFieldsParams): Promise<FillTemplateFieldsResult>;
+  /** ConsorsOffice extension (copilot-v1): lists CLICK_HERE and {{key}} template fields for preview & read_hwp_fields. */
+  listTemplateFields(params: ListTemplateFieldsParams): Promise<ListTemplateFieldsResult>;
   /** ConsorsOffice extension (copilot-v1): lightweight non-destructive live telemetry highlight overlay. */
   highlightTarget(params: HighlightTargetParams): Promise<HighlightTargetResult>;
   /** ConsorsOffice extension (copilot-v1): removes the active non-destructive highlight overlay. */
@@ -304,6 +309,8 @@ export async function routeEmbedRequest(
       return handlers.addComment(parseAddCommentParams(params));
     case 'fillTemplateFields':
       return handlers.fillTemplateFields(parseFillTemplateFieldsParams(params));
+    case 'listTemplateFields':
+      return handlers.listTemplateFields(parseListTemplateFieldsParams(params));
     case 'highlightTarget':
       return handlers.highlightTarget(parseHighlightTargetParams(params));
     case 'clearHighlight':

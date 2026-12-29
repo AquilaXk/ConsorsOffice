@@ -1604,3 +1604,208 @@ fn vector_op_compare_column_filter_guard_exclude_refs_and_read_viewport() {
 
     registry().close(&id, owner);
 }
+
+#[test]
+fn r2_unmerge_fill_extended_normalize_trace_precedents_and_detect_anomalies() {
+    let owner = "win-r2-sheet-ops";
+    let opened = dispatch_sheet(
+        r#"{"sessionAction":"open","sheets":["Data","Summary"]}"#,
+        owner,
+    )
+    .unwrap();
+    let id = serde_json::from_str::<serde_json::Value>(&opened).unwrap()["session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Seed workbook: merged region A2:A4 ("서울"), mixed dates in B2:B5, accounting/KR units in C2:C6,
+    // numeric outliers + duplicates + whitespace mismatches, and cross-sheet formula in Summary!B2.
+    let _ = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"apply","session":"{id}","recalc":true,"changes":[
+                {{"sheet":"Data","cell":"A1","value":"부서"}},
+                {{"sheet":"Data","cell":"B1","value":"일자"}},
+                {{"sheet":"Data","cell":"C1","value":"금액"}},
+                {{"sheet":"Data","cell":"D1","value":"비고"}},
+                {{"sheet":"Data","cell":"A2","value":"서울본부"}},
+                {{"sheet":"Data","cell":"B2","value":"24.12.29"}},
+                {{"sheet":"Data","cell":"C2","value":"(1,200)"}},
+                {{"sheet":"Data","cell":"D2","value":"정상"}},
+                {{"sheet":"Data","cell":"B3","value":"12/29/2026"}},
+                {{"sheet":"Data","cell":"C3","value":"350천원"}},
+                {{"sheet":"Data","cell":"D3","value":"  공백오류  "}},
+                {{"sheet":"Data","cell":"B4","value":"45655"}},
+                {{"sheet":"Data","cell":"C4","value":"12백만원"}},
+                {{"sheet":"Data","cell":"D4","value":"정상"}},
+                {{"sheet":"Data","cell":"A5","value":"부산본부"}},
+                {{"sheet":"Data","cell":"B5","value":"26-01-05"}},
+                {{"sheet":"Data","cell":"C5","value":"1.5억원"}},
+                {{"sheet":"Data","cell":"D5","value":"정상"}},
+                {{"sheet":"Data","cell":"A6","value":"부산본부"}},
+                {{"sheet":"Data","cell":"B6","value":"2026-01-05"}},
+                {{"sheet":"Data","cell":"C6","value":"100"}},
+                {{"sheet":"Data","cell":"D6","value":"정상"}},
+                {{"sheet":"Data","cell":"E2","value":"=C2+100"}},
+                {{"sheet":"Summary","cell":"A1","value":"합계"}},
+                {{"sheet":"Summary","cell":"B2","value":"=SUM(Data!C2:C5)+Data!E2"}}
+            ]}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+
+    // Register merged regions on Data
+    let _ = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"merges","session":"{id}","sheet":"Data","merges":["A2:A4"]}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+
+    // 1. unmerge_fill dryRun previews filling A3 and A4 without mutating live session
+    let uf_dry = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":true,"op":"sheet.unmerge_fill","sheet":"Data","range":"A1:A10"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let ufd: serde_json::Value = serde_json::from_str(&uf_dry).unwrap();
+    assert_eq!(ufd["ok"], true, "{uf_dry}");
+    assert_eq!(ufd["changedCount"], 2, "{uf_dry}");
+    assert_eq!(ufd["unmergedRanges"], serde_json::json!(["A2:A4"]));
+
+    // Commit unmerge_fill live -> A3 and A4 filled with "서울본부"
+    let uf_live = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"sheet.unmerge_fill","sheet":"Data","range":"A1:A10"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let ufl: serde_json::Value = serde_json::from_str(&uf_live).unwrap();
+    assert_eq!(ufl["ok"], true, "{uf_live}");
+    assert_eq!(ufl["unmergedRanges"], serde_json::json!(["A2:A4"]));
+
+    // 2. Extended normalize_column date_iso (YY.MM.DD, MM/DD/YYYY, serial date 45655, YY-MM-DD)
+    let norm_date = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"normalize_column","sheet":"Data","range":"B2:B5","normalizer":"date_iso"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let nd: serde_json::Value = serde_json::from_str(&norm_date).unwrap();
+    assert_eq!(nd["ok"], true, "{norm_date}");
+    assert_eq!(
+        nd["coercionWarnings"].as_array().unwrap().len(),
+        0,
+        "{norm_date}"
+    );
+
+    // 3. Extended normalize_column number_clean ((1,200), 천원, 백만원, 억원)
+    let norm_num = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"normalize_column","sheet":"Data","range":"C2:C5","normalizer":"number_clean"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let nn: serde_json::Value = serde_json::from_str(&norm_num).unwrap();
+    assert_eq!(nn["ok"], true, "{norm_num}");
+    assert_eq!(
+        nn["coercionWarnings"].as_array().unwrap().len(),
+        0,
+        "{norm_num}"
+    );
+
+    {
+        let handle = registry().checkout(&id, owner, Instant::now()).unwrap();
+        let session = handle.lock().unwrap();
+        let idx = session.workbook().sheet_index("Data").unwrap();
+        let sh = session.sheet_at(idx).unwrap();
+        assert_eq!(sh.get_raw_cell("A3"), Some("서울본부"));
+        assert_eq!(sh.get_raw_cell("A4"), Some("서울본부"));
+        assert_eq!(sh.get_raw_cell("B2"), Some("2024-12-29"));
+        assert_eq!(sh.get_raw_cell("B3"), Some("2026-12-29"));
+        assert_eq!(sh.get_raw_cell("B4"), Some("2024-12-29"));
+        assert_eq!(sh.get_raw_cell("B5"), Some("2026-01-05"));
+        assert_eq!(sh.get_raw_cell("C2"), Some("-1200"));
+        assert_eq!(sh.get_raw_cell("C3"), Some("350000"));
+        assert_eq!(sh.get_raw_cell("C4"), Some("12000000"));
+        assert_eq!(sh.get_raw_cell("C5"), Some("150000000"));
+    }
+
+    // 4. tracePrecedents on Summary!B2 (cross-sheet precedents) and Data!C2 (cross-sheet & same-sheet dependents)
+    let trace_sum = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"tracePrecedents","session":"{id}","sheet":"Summary","cell":"B2","maxDepth":2}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let ts: serde_json::Value = serde_json::from_str(&trace_sum).unwrap();
+    assert_eq!(ts["ok"], true, "{trace_sum}");
+    assert!(
+        ts["crossSheetRefs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str().unwrap_or("").contains("Data!")),
+        "expected Data! cross-sheet ref: {trace_sum}"
+    );
+    let trace_c2 = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"tracePrecedents","session":"{id}","sheet":"Data","cell":"C2","maxDepth":2}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let tc: serde_json::Value = serde_json::from_str(&trace_c2).unwrap();
+    assert_eq!(tc["ok"], true, "{trace_c2}");
+    let deps = tc["dependents"].as_array().unwrap();
+    assert!(
+        deps.iter()
+            .any(|d| d["sheet"] == "Data" && d["cell"] == "E2"),
+        "expected same-sheet dependent Data!E2: {trace_c2}"
+    );
+    assert!(
+        deps.iter()
+            .any(|d| d["sheet"] == "Summary" && d["cell"] == "B2"),
+        "expected cross-sheet dependent Summary!B2: {trace_c2}"
+    );
+
+    // 5. detectAnomalies on Data!A1:D6 (duplicate key "부산본부", whitespace mismatch D3, numeric outlier C5=150000000)
+    let anom = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"detectAnomalies","session":"{id}","sheet":"Data","range":"A1:D6","keyColumn":"A","method":"all"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let av: serde_json::Value = serde_json::from_str(&anom).unwrap();
+    assert_eq!(av["ok"], true, "{anom}");
+    assert!(
+        !av["duplicates"].as_array().unwrap().is_empty(),
+        "expected duplicate key 부산본부: {anom}"
+    );
+    assert!(
+        av["formatMismatches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["cell"] == "D3"),
+        "expected whitespace mismatch at D3: {anom}"
+    );
+    assert!(
+        av["outliers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|o| o["cell"] == "C5"),
+        "expected numeric outlier at C5: {anom}"
+    );
+
+    registry().close(&id, owner);
+}

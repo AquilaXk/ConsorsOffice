@@ -35,7 +35,9 @@ pub const MIN_CHART_WIDTH: u64 = 180;
 pub const MAX_CHART_WIDTH: u64 = 1_600;
 pub const MIN_CHART_HEIGHT: u64 = 140;
 pub const MAX_CHART_HEIGHT: u64 = 1_200;
-pub const MAX_DOC_PARAGRAPHS: usize = 2_048;
+pub const MAX_DOC_PARAGRAPHS: usize = 100_000;
+/// `read_doc_blocks` 단일 호출당 허용되는 최대 문단 창 크기.
+pub const MAX_READ_DOC_BLOCKS_WINDOW: usize = 200;
 /// 모델 프롬프트에 싣는 문단 수. 클라이언트가 보내는 문단 수(`MAX_CONTEXT_PARAGRAPHS`)와 같다.
 pub const MAX_PROMPT_DOC_PARAGRAPHS: usize = 200;
 pub const MAX_PROMPT_SHEET_CELLS: usize = 300;
@@ -858,6 +860,7 @@ pub struct CopilotRunRequest {
     pub mode: CopilotMode,
     pub module: CopilotModule,
     pub command: Option<CopilotCommand>,
+    pub style_preset: Option<String>,
     pub prompt: String,
     pub instructions: String,
     pub history: Vec<HistoryMessage>,
@@ -1019,6 +1022,7 @@ impl CopilotRunRequest {
             mode: CopilotMode::Ask,
             module,
             command: None,
+            style_preset: None,
             prompt: "확인".to_string(),
             instructions: String::new(),
             history: Vec::new(),
@@ -1259,6 +1263,30 @@ pub fn parse_run_request(
     let mode = CopilotMode::parse(opt_str(entries, "mode")?.unwrap_or("ask"))?;
     let module = CopilotModule::parse(opt_str(entries, "module")?.unwrap_or("DOC"))?;
     let command = CopilotCommand::parse_optional(opt_str(entries, "command")?.unwrap_or(""))?;
+    let style_preset = match opt_str(entries, "stylePreset")? {
+        None => None,
+        Some(raw) => {
+            let trimmed = raw.trim().to_ascii_lowercase();
+            if trimmed.is_empty() {
+                None
+            } else if matches!(
+                trimmed.as_str(),
+                "default"
+                    | "concise"
+                    | "formal"
+                    | "friendly"
+                    | "official_outline"
+                    | "draft_doc"
+                    | "press_release"
+            ) {
+                Some(trimmed)
+            } else {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "지원하지 않는 문체 프리셋입니다: {trimmed}"
+                )));
+            }
+        }
+    };
     let prompt_raw = opt_str(entries, "prompt")?.unwrap_or("");
     if prompt_raw.len() > MAX_PROMPT_BYTES {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
@@ -1322,6 +1350,7 @@ pub fn parse_run_request(
         mode,
         module,
         command,
+        style_preset,
         prompt,
         instructions,
         history,

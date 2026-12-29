@@ -64,6 +64,8 @@ pub const MAX_TABLE_READ_BYTES: usize = 256 * 1024;
 pub const MAX_TABLE_PATCH_ROWS: usize = 256;
 /// Maximum cells accepted in a single atomic `patchTableRows` call.
 pub const MAX_TABLE_PATCH_CELLS: usize = 4_096;
+/// Maximum total cells (`rows * cols`) accepted by `create_table_with_properties`.
+pub const MAX_TABLE_CREATE_CELLS: usize = 16_384;
 /// Maximum UTF-8 text bytes accepted in a single atomic `patchTableRows` call (256 KiB).
 pub const MAX_TABLE_PATCH_BYTES: usize = 256 * 1024;
 /// Maximum outline items returned in an enhanced `readDocumentOutline` summary.
@@ -2697,6 +2699,20 @@ impl HwpEditorSession {
                 req.rows, req.cols
             )));
         }
+        let total_cells = usize::from(req.rows)
+            .checked_mul(usize::from(req.cols))
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "표 총 셀 수({}x{})가 허용 상한({MAX_TABLE_CREATE_CELLS}셀)을 초과했습니다.",
+                    req.rows, req.cols
+                ))
+            })?;
+        if total_cells > MAX_TABLE_CREATE_CELLS {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "표 총 셀 수({}x{}={total_cells})가 허용 상한({MAX_TABLE_CREATE_CELLS}셀)을 초과했습니다.",
+                req.rows, req.cols
+            )));
+        }
         if let Some(spacing) = req.cell_spacing_hu {
             if !(0..=MAX_TABLE_CELL_SPACING_HU).contains(&spacing) {
                 return Err(ConsorsOfficeError::InvalidArgument(format!(
@@ -3792,5 +3808,35 @@ mod tests {
         assert!(!props.treat_as_char);
         assert!(props.repeat_header);
         assert_eq!(props.page_break, "Cell");
+
+        // Malicious table creation (5000 x 256 = 1,280,000 cells > MAX_TABLE_CREATE_CELLS) must fail closed before allocation.
+        let bomb_err = tbl_sess.create_table_with_properties(&HwpCreateTableRequest {
+            section: 0,
+            para: 0,
+            rows: 5_000,
+            cols: 256,
+            treat_as_char: None,
+            repeat_header: None,
+            page_break: None,
+            cell_spacing_hu: None,
+        });
+        assert!(
+            matches!(bomb_err, Err(ConsorsOfficeError::InvalidArgument(_))),
+            "5000x256 table creation must fail closed with InvalidArgument, got {bomb_err:?}"
+        );
+        let over_cap_err = tbl_sess.create_table_with_properties(&HwpCreateTableRequest {
+            section: 0,
+            para: 0,
+            rows: 1_000,
+            cols: 17,
+            treat_as_char: None,
+            repeat_header: None,
+            page_break: None,
+            cell_spacing_hu: None,
+        });
+        assert!(
+            matches!(over_cap_err, Err(ConsorsOfficeError::InvalidArgument(_))),
+            "1000x17=17000 > MAX_TABLE_CREATE_CELLS must fail closed, got {over_cap_err:?}"
+        );
     }
 }

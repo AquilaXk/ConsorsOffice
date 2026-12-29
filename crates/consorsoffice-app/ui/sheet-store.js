@@ -813,7 +813,51 @@
       delete req.sheetsMap;
       const onDone = (_r, answer) => {
         if (req.dryRun !== true && answer) {
+          const addedSheets = Array.isArray(answer.addedSheets) ? answer.addedSheets : [];
+          const hasInvalidation =
+            answer.mirrorInvalidated === true ||
+            answer.deltaTruncated === true ||
+            answer.changedTruncated === true ||
+            addedSheets.length > 0 ||
+            typeof answer.addedSheet === "string" ||
+            (typeof answer.deltaOffset === "number" && answer.deltaOffset > 0);
+          if (hasInvalidation) {
+            // Engine session mutated beyond returned deltas or added a sheet: invalidate local
+            // mirror & sheetKey so next sync reopens/resyncs cleanly without stale state.
+            session.sheetKey = "";
+            session.raw = new Map();
+            session.values = new Map();
+            session.links = new Map();
+            resetTracking();
+            return;
+          }
+          const deltaCells = Array.isArray(answer.deltaCells) ? answer.deltaCells : null;
+          if (deltaCells) {
+            for (const d of deltaCells) {
+              if (!d || typeof d.sheet !== "string" || typeof d.cell !== "string") continue;
+              let mirror = session.raw.get(d.sheet);
+              if (!mirror) {
+                mirror = new Map();
+                session.raw.set(d.sheet, mirror);
+              }
+              const raw = typeof d.raw === "string" ? d.raw : "";
+              if (raw === "") {
+                mirror.delete(d.cell);
+                session.values.delete(d.sheet + "!" + d.cell);
+              } else {
+                mirror.set(d.cell, { raw, t: "", ph: "", gen: session.gen });
+                if (d.value !== undefined) {
+                  session.values.set(d.sheet + "!" + d.cell, d.value);
+                }
+              }
+            }
+          } else if ((answer.changedCount || 0) > 0) {
+            // Response omitted deltaCells for a mutating op: invalidate mirror so next sync resyncs.
+            session.sheetKey = "";
+            session.raw = new Map();
+          }
           for (const c of Array.isArray(answer.changed) ? answer.changed : []) {
+            if (!c || typeof c.sheet !== "string" || typeof c.cell !== "string") continue;
             session.values.set(c.sheet + "!" + c.cell, c.value);
           }
           resetTracking();
@@ -1089,6 +1133,7 @@
       runDryRun,
       summarizeSheet,
       runVectorOp,
+      sessionValue,
       getMirrorStats: () => ({
         tracked: session.tracked,
         lastDiffMode: session.lastDiffMode,

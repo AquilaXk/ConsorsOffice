@@ -378,6 +378,7 @@ const MAX_SAMPLE_DIFF: usize = 32;
 const MAX_COERCION_WARNINGS: usize = 64;
 const MAX_DELTA_LIMIT: usize = 4_096;
 const DEFAULT_DELTA_LIMIT: usize = 1_024;
+const MIN_SHEET_SUMMARY_BYTES: usize = 256;
 const MAX_SHEET_SUMMARY_BYTES: usize = 1_536;
 const MAX_SUMMARY_UNIQUE_TRACK: usize = 64;
 const MAX_SUMMARY_SAMPLE_ROWS: usize = 5;
@@ -404,53 +405,16 @@ struct SampleDiffEntry {
     raw: String,
 }
 
-struct BoundsTracker {
-    sheet: Option<String>,
+struct SheetBounds {
+    sheet: String,
     row0: u32,
     col0: u32,
     row1: u32,
     col1: u32,
-    has_any: bool,
 }
 
-impl BoundsTracker {
-    fn new() -> Self {
-        Self {
-            sheet: None,
-            row0: u32::MAX,
-            col0: u32::MAX,
-            row1: 0,
-            col1: 0,
-            has_any: false,
-        }
-    }
-
-    fn include(&mut self, sheet: &str, coord: PackedCellCoordinate) {
-        if !self.has_any {
-            self.sheet = Some(sheet.to_string());
-            self.row0 = coord.row();
-            self.col0 = coord.col();
-            self.row1 = coord.row();
-            self.col1 = coord.col();
-            self.has_any = true;
-        } else if self
-            .sheet
-            .as_deref()
-            .is_some_and(|s| s.eq_ignore_ascii_case(sheet))
-        {
-            self.row0 = self.row0.min(coord.row());
-            self.col0 = self.col0.min(coord.col());
-            self.row1 = self.row1.max(coord.row());
-            self.col1 = self.col1.max(coord.col());
-        }
-    }
-
+impl SheetBounds {
     fn write_json(&self, out: &mut String) {
-        if !self.has_any {
-            out.push_str("null");
-            return;
-        }
-        let sheet = self.sheet.as_deref().unwrap_or("");
         let start = PackedCellCoordinate::new(self.row0, self.col0)
             .map(|c| c.to_a1())
             .unwrap_or_default();
@@ -463,7 +427,7 @@ impl BoundsTracker {
             format!("{start}:{end}")
         };
         out.push_str("{\"sheet\":\"");
-        ConsorsOfficeIpcRouter::escape_json_into(out, sheet);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &self.sheet);
         out.push_str("\",\"range\":\"");
         ConsorsOfficeIpcRouter::escape_json_into(out, &range);
         let _ = write!(
@@ -471,6 +435,59 @@ impl BoundsTracker {
             "\",\"row0\":{},\"col0\":{},\"row1\":{},\"col1\":{}}}",
             self.row0, self.col0, self.row1, self.col1
         );
+    }
+}
+
+struct BoundsTracker {
+    sheets: Vec<SheetBounds>,
+}
+
+impl BoundsTracker {
+    fn new() -> Self {
+        Self { sheets: Vec::new() }
+    }
+
+    fn include(&mut self, sheet: &str, coord: PackedCellCoordinate) {
+        if sheet.is_empty() {
+            return;
+        }
+        let (r, c) = (coord.row(), coord.col());
+        if let Some(existing) = self
+            .sheets
+            .iter_mut()
+            .find(|b| b.sheet.eq_ignore_ascii_case(sheet))
+        {
+            existing.row0 = existing.row0.min(r);
+            existing.col0 = existing.col0.min(c);
+            existing.row1 = existing.row1.max(r);
+            existing.col1 = existing.col1.max(c);
+        } else {
+            self.sheets.push(SheetBounds {
+                sheet: sheet.to_string(),
+                row0: r,
+                col0: c,
+                row1: r,
+                col1: c,
+            });
+        }
+    }
+
+    fn write_json(&self, out: &mut String) {
+        match self.sheets.first() {
+            Some(primary) => primary.write_json(out),
+            None => out.push_str("null"),
+        }
+    }
+
+    fn write_all_json(&self, out: &mut String) {
+        out.push('[');
+        for (i, bounds) in self.sheets.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            bounds.write_json(out);
+        }
+        out.push(']');
     }
 }
 
@@ -1014,18 +1031,25 @@ fn apply_normalizer(normalizer: &str, raw: &str) -> Result<String, &'static str>
 }
 
 fn expand_vector_op(
-    session: &mut RecalcSession,
+    session: &RecalcSession,
+    pending_new_sheets: &[String],
     spec: &VectorOpSpec,
     remaining_budget: usize,
     warnings: &mut Vec<CoercionWarning>,
-) -> Result<Vec<TypedCellChange>, ConsorsOfficeError> {
+) -> Result<(Vec<TypedCellChange>, Option<String>), ConsorsOfficeError> {
+    let sheet_exists = |name: &str| {
+        session.workbook().sheet_index(name).is_some()
+            || pending_new_sheets
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(name))
+    };
     match spec {
         VectorOpSpec::ApplyRangeFormula {
             sheet,
             range,
             formula,
         } => {
-            if session.workbook().sheet_index(sheet).is_none() {
+            if !sheet_exists(sheet) {
                 return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "시트를 찾을 수 없습니다: {sheet}"
                 )));
@@ -1067,7 +1091,7 @@ fn expand_vector_op(
                     });
                 }
             }
-            Ok(changes)
+            Ok((changes, None))
         }
         VectorOpSpec::NormalizeColumn {
             sheet,
@@ -1136,7 +1160,7 @@ fn expand_vector_op(
                     }
                 }
             }
-            Ok(changes)
+            Ok((changes, None))
         }
         VectorOpSpec::MergeBySchema {
             source_sheets,
@@ -1328,16 +1352,22 @@ fn expand_vector_op(
                 }
             }
 
-            // Create target sheet only after every row/cell passed Fail-Closed budget checks.
-            if session.workbook().sheet_index(target_sheet).is_none() {
-                if session.sheet_count() >= LIMITS.max_sheets {
+            // Defer sheet creation until pre-mutation budget validation succeeds.
+            let new_sheet = if !sheet_exists(target_sheet) {
+                if session
+                    .sheet_count()
+                    .saturating_add(pending_new_sheets.len())
+                    >= LIMITS.max_sheets
+                {
                     return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "시트 수 상한을 초과하여 병합 대상 시트를 추가할 수 없습니다.".to_string(),
                     ));
                 }
-                session.add_sheet(target_sheet)?;
-            }
-            Ok(changes)
+                Some(target_sheet.clone())
+            } else {
+                None
+            };
+            Ok((changes, new_sheet))
         }
     }
 }
@@ -1355,6 +1385,10 @@ struct DryRunReport {
     delta_total: usize,
     delta_offset: usize,
     delta_truncated: bool,
+    changed_cells: Vec<(String, PackedCellCoordinate, String)>,
+    changed_truncated: bool,
+    added_sheets: Vec<String>,
+    mirror_invalidated: bool,
 }
 
 fn snapshot_before_display(
@@ -1372,6 +1406,23 @@ fn snapshot_before_display(
         .unwrap_or_default()
 }
 
+fn deduplicate_changes_last_write_wins(changes: Vec<TypedCellChange>) -> Vec<TypedCellChange> {
+    let mut deduped: Vec<TypedCellChange> = Vec::with_capacity(changes.len());
+    let mut slot_by_key: HashMap<(String, PackedCellCoordinate), usize> =
+        HashMap::with_capacity(changes.len());
+    for ch in changes {
+        let key = (ch.sheet.to_ascii_lowercase(), ch.coord);
+        if let Some(&slot) = slot_by_key.get(&key) {
+            deduped[slot] = ch;
+        } else {
+            let slot = deduped.len();
+            slot_by_key.insert(key, slot);
+            deduped.push(ch);
+        }
+    }
+    deduped
+}
+
 fn execute_session_changes(
     session: &mut RecalcSession,
     direct_changes: Vec<TypedCellChange>,
@@ -1379,6 +1430,7 @@ fn execute_session_changes(
     vector_ops: Vec<VectorOpSpec>,
     delta_limit: usize,
     delta_offset: usize,
+    changed_limit: usize,
 ) -> Result<DryRunReport, ConsorsOfficeError> {
     let mut coercion_warnings = Vec::new();
     let mut bounds = BoundsTracker::new();
@@ -1396,26 +1448,77 @@ fn execute_session_changes(
         }
     }
 
-    let mut all_changes = direct_changes;
-    if all_changes.len() > MAX_DRY_RUN_CHANGES {
+    let mut raw_changes = direct_changes;
+    if raw_changes.len() > MAX_DRY_RUN_CHANGES {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "변경 셀 수({})가 허용 상한({MAX_DRY_RUN_CHANGES}개)을 초과했습니다.",
-            all_changes.len()
+            raw_changes.len()
         )));
     }
+    let mut pending_new_sheets: Vec<String> = Vec::new();
     for spec in &vector_ops {
-        let remaining = MAX_DRY_RUN_CHANGES.saturating_sub(all_changes.len());
-        let expanded = expand_vector_op(session, spec, remaining, &mut coercion_warnings)?;
-        all_changes.extend(expanded);
+        let remaining = MAX_DRY_RUN_CHANGES.saturating_sub(raw_changes.len());
+        let (expanded, new_sheet) = expand_vector_op(
+            session,
+            &pending_new_sheets,
+            spec,
+            remaining,
+            &mut coercion_warnings,
+        )?;
+        raw_changes.extend(expanded);
+        if let Some(sheet_name) = new_sheet {
+            if !pending_new_sheets
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(&sheet_name))
+            {
+                pending_new_sheets.push(sheet_name);
+            }
+        }
     }
 
-    // Record before-state for sample diffs & changed-count deduplication.
+    // Deduplicate writes by (sheet, coord) with last-write-wins semantics so overwriting
+    // an existing sheet never emits duplicate deltaCells entries or redundant writes.
+    let all_changes = deduplicate_changes_last_write_wins(raw_changes);
+
+    // Verify every referenced sheet exists (or is queued for creation) and validate session
+    // footprint budget BEFORE mutating the live session (no leaked empty sheets on OverBudget).
+    for ch in &all_changes {
+        let exists = session.workbook().sheet_index(&ch.sheet).is_some()
+            || pending_new_sheets
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(&ch.sheet));
+        if !exists {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "시트를 찾을 수 없습니다: {}",
+                ch.sheet
+            )));
+        }
+    }
+    session.check_typed_changes_budget(&all_changes)?;
+
+    // Record before-state for sample diffs & changed-count deduplication prior to mutation.
+    let mut added_indices: Vec<(usize, String)> = Vec::with_capacity(pending_new_sheets.len());
+    for sheet_name in pending_new_sheets {
+        match session.add_sheet(&sheet_name) {
+            Ok(idx) => added_indices.push((idx, sheet_name)),
+            Err(err) => {
+                for (idx, _) in added_indices.into_iter().rev() {
+                    session.pop_added_sheet(idx);
+                }
+                return Err(err.into());
+            }
+        }
+    }
+
     let mut written_before: HashMap<(usize, PackedCellCoordinate), (String, String)> =
         HashMap::new();
     let mut written_keys: HashSet<(usize, PackedCellCoordinate)> =
         HashSet::with_capacity(all_changes.len());
     for ch in &all_changes {
         let Some(s_idx) = session.workbook().sheet_index(&ch.sheet) else {
+            for (idx, _) in added_indices.into_iter().rev() {
+                session.pop_added_sheet(idx);
+            }
             return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "시트를 찾을 수 없습니다: {}",
                 ch.sheet
@@ -1428,14 +1531,18 @@ fn execute_session_changes(
                 let before = snapshot_before_display(session, s_idx, ch.coord);
                 written_before.insert(key, (before, ch.raw.clone()));
             }
-        } else if let Some(entry) = written_before.get_mut(&key) {
-            entry.1 = ch.raw.clone();
         }
     }
 
     if !all_changes.is_empty() {
-        session.apply_typed(&all_changes)?;
+        if let Err(err) = session.apply_typed(&all_changes) {
+            for (idx, _) in added_indices.into_iter().rev() {
+                session.pop_added_sheet(idx);
+            }
+            return Err(err.into());
+        }
     }
+    let added_sheets: Vec<String> = added_indices.into_iter().map(|(_, name)| name).collect();
     let outcome = session.recalculate();
 
     let mut formula_errors = 0usize;
@@ -1444,6 +1551,8 @@ fn execute_session_changes(
     let mut sample_diff = Vec::new();
     let mut seen_diff: HashSet<(usize, PackedCellCoordinate)> = HashSet::new();
     let mut changed_keys: HashSet<(usize, PackedCellCoordinate)> = written_keys;
+    let mut changed_cells: Vec<(String, PackedCellCoordinate, String)> = Vec::new();
+    let changed_truncated = outcome.changed.len() > changed_limit;
 
     // Inspect formula changes from recalculation.
     for c in &outcome.changed {
@@ -1451,6 +1560,10 @@ fn execute_session_changes(
         changed_keys.insert(key);
         let sheet_name = session.sheet_name(c.sheet).unwrap_or_default().to_string();
         bounds.include(&sheet_name, c.coord);
+        let display_val = c.value.to_display_string();
+        if changed_cells.len() < changed_limit {
+            changed_cells.push((sheet_name.clone(), c.coord, display_val.clone()));
+        }
         if let EvaluatedCellValue::Error(err) = c.value {
             if seen_errors.insert(key) {
                 formula_errors += 1;
@@ -1479,7 +1592,7 @@ fn execute_session_changes(
                 sheet: sheet_name,
                 cell: c.coord.to_a1(),
                 before,
-                after: c.value.to_display_string(),
+                after: display_val,
                 raw,
             });
         }
@@ -1522,7 +1635,7 @@ fn execute_session_changes(
         }
     }
 
-    // Build bounded/paginated deltaCells for UI mirror sync.
+    // Build bounded/paginated deduplicated deltaCells for UI mirror sync.
     let delta_total = all_changes.len();
     let delta_truncated = delta_offset.saturating_add(delta_limit) < delta_total;
     let mut delta_cells = Vec::new();
@@ -1539,6 +1652,8 @@ fn execute_session_changes(
             delta_cells.push((ch.sheet.clone(), ch.coord, ch.raw.clone(), value));
         }
     }
+    let mirror_invalidated =
+        delta_truncated || delta_offset > 0 || changed_truncated || !added_sheets.is_empty();
 
     Ok(DryRunReport {
         changed_count: changed_keys.len().saturating_add(structure_touched),
@@ -1553,6 +1668,10 @@ fn execute_session_changes(
         delta_total,
         delta_offset,
         delta_truncated,
+        changed_cells,
+        changed_truncated,
+        added_sheets,
+        mirror_invalidated,
     })
 }
 
@@ -1619,6 +1738,8 @@ fn format_report_json(id: &str, dry_run_field: Option<bool>, report: &DryRunRepo
     }
     out.push_str("],\"affectedBounds\":");
     report.affected_bounds.write_json(&mut out);
+    out.push_str(",\"affectedSheets\":");
+    report.affected_bounds.write_all_json(&mut out);
     if dry_run_field.is_some() {
         out.push_str(",\"deltaCells\":[");
         for (i, (sheet, coord, raw, value)) in report.delta_cells.iter().enumerate() {
@@ -1637,9 +1758,35 @@ fn format_report_json(id: &str, dry_run_field: Option<bool>, report: &DryRunRepo
         }
         let _ = write!(
             out,
-            "],\"deltaTotal\":{},\"deltaOffset\":{},\"deltaTruncated\":{}",
+            "],\"deltaTotal\":{},\"deltaOffset\":{},\"deltaTruncated\":{},\"changed\":[",
             report.delta_total, report.delta_offset, report.delta_truncated
         );
+        for (i, (sheet, coord, value)) in report.changed_cells.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"sheet\":\"");
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, sheet);
+            out.push_str("\",\"cell\":\"");
+            coord.write_a1(&mut out);
+            out.push_str("\",\"value\":\"");
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, value);
+            out.push_str("\"}");
+        }
+        let _ = write!(
+            out,
+            "],\"changedTruncated\":{},\"addedSheets\":[",
+            report.changed_truncated
+        );
+        for (i, sheet_name) in report.added_sheets.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push('"');
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, sheet_name);
+            out.push('"');
+        }
+        let _ = write!(out, "],\"mirrorInvalidated\":{}", report.mirror_invalidated);
     }
     out.push('}');
     out
@@ -1750,10 +1897,35 @@ struct ColSummaryAcc {
     samples_by_kind: [Vec<(u32, String)>; 6],
 }
 
+fn clip_utf8_json_escaped_bytes(s: &str, max_bytes: usize) -> String {
+    let mut out = String::new();
+    let mut used = 0usize;
+    for ch in s.chars() {
+        let normalized = if matches!(ch, '\r' | '\n' | '\t') {
+            ' '
+        } else {
+            ch
+        };
+        let esc_len = match normalized {
+            '"' | '\\' => 2,
+            c if (c as u32) < 0x20 => 6,
+            c => c.len_utf8(),
+        };
+        if used + esc_len > max_bytes {
+            break;
+        }
+        out.push(normalized);
+        used += esc_len;
+    }
+    out
+}
+
 fn build_sheet_summary_json(
     session: &RecalcSession,
     requested_sheet: Option<&str>,
+    max_bytes: usize,
 ) -> Result<String, ConsorsOfficeError> {
+    let budget = max_bytes.clamp(MIN_SHEET_SUMMARY_BYTES, MAX_SHEET_SUMMARY_BYTES);
     let s_idx = match requested_sheet.map(str::trim).filter(|s| !s.is_empty()) {
         Some(name) => session.workbook().sheet_index(name).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
@@ -1962,9 +2134,18 @@ fn build_sheet_summary_json(
         sample_row_jsons.push(rj);
     }
 
-    // Progressive budget-strict serialization guaranteed <= MAX_SHEET_SUMMARY_BYTES (1,536 B).
-    let sheet_clipped = clip_utf8_chars(&sh.name, 48);
-    let mut out = String::with_capacity(MAX_SHEET_SUMMARY_BYTES);
+    // Progressive budget-strict serialization guaranteed <= `budget` (256..=1,536 B UTF-8 JSON).
+    // Closing suffixes:
+    //   columns:     `],"sampleRows":[],"outlierRows":[],"truncated":true}` (52 B)
+    //   sampleRows:  `],"outlierRows":[],"truncated":true}`                 (36 B)
+    //   outlierRows: `],"truncated":true}`                                  (19 B)
+    const RESERVE_AFTER_COLUMNS: usize = 52;
+    const RESERVE_AFTER_SAMPLES: usize = 36;
+    const RESERVE_AFTER_OUTLIERS: usize = 19;
+
+    let sheet_budget = budget.saturating_sub(184).clamp(8, 144);
+    let sheet_clipped = clip_utf8_json_escaped_bytes(&clip_utf8_chars(&sh.name, 48), sheet_budget);
+    let mut out = String::with_capacity(budget);
     out.push_str("{\"ok\":true,\"sheet\":\"");
     ConsorsOfficeIpcRouter::escape_json_into(&mut out, &sheet_clipped);
     out.push_str("\",\"dimensions\":{\"rows\":");
@@ -1975,13 +2156,11 @@ fn build_sheet_summary_json(
     ConsorsOfficeIpcRouter::escape_json_into(&mut out, &used_range);
     out.push_str("\"},\"columns\":[");
 
-    // Reserve bytes for closing arrays, optional truncated flag, and closing brace.
-    const RESERVE_END: usize = 64;
     let mut truncated = false;
 
     for (i, cj) in col_jsons.iter().enumerate() {
         let sep = usize::from(i > 0);
-        if out.len() + sep + cj.len() + RESERVE_END > MAX_SHEET_SUMMARY_BYTES {
+        if out.len() + sep + cj.len() + RESERVE_AFTER_COLUMNS > budget {
             truncated = true;
             break;
         }
@@ -1993,7 +2172,7 @@ fn build_sheet_summary_json(
     out.push_str("],\"sampleRows\":[");
     for (i, rj) in sample_row_jsons.iter().enumerate() {
         let sep = usize::from(i > 0);
-        if out.len() + sep + rj.len() + RESERVE_END > MAX_SHEET_SUMMARY_BYTES {
+        if out.len() + sep + rj.len() + RESERVE_AFTER_SAMPLES > budget {
             truncated = true;
             break;
         }
@@ -2005,7 +2184,7 @@ fn build_sheet_summary_json(
     out.push_str("],\"outlierRows\":[");
     for (i, (_, _, oj)) in outlier_candidates.iter().enumerate() {
         let sep = usize::from(i > 0);
-        if out.len() + sep + oj.len() + 24 > MAX_SHEET_SUMMARY_BYTES {
+        if out.len() + sep + oj.len() + RESERVE_AFTER_OUTLIERS > budget {
             truncated = true;
             break;
         }
@@ -2019,7 +2198,7 @@ fn build_sheet_summary_json(
     } else {
         out.push_str("]}");
     }
-    debug_assert!(out.len() <= MAX_SHEET_SUMMARY_BYTES);
+    debug_assert!(out.len() <= budget);
     Ok(out)
 }
 
@@ -2115,17 +2294,37 @@ impl ConsorsOfficeIpcRouter {
         }
 
         let report =
-            execute_session_changes(&mut fork, direct_changes, structures, vector_ops, 0, 0)?;
+            execute_session_changes(&mut fork, direct_changes, structures, vector_ops, 0, 0, 0)?;
         Ok(format_report_json(id, None, &report))
     }
 
-    /// Single-pass O(N) large-sheet schema & outlier summary capped strictly at <= 1,536 bytes UTF-8 JSON.
+    /// Single-pass O(N) large-sheet schema & outlier summary capped strictly at `maxBytes`
+    /// (optional, clamped `256..=1,536` bytes UTF-8 JSON; Fail-Closed on invalid/zero).
     pub(crate) fn sheet_session_summarize(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
     ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let sheet = Self::optional_json_str(entries, "sheet")?;
+        let max_bytes = match StrictJsonValue::get_field(entries, "maxBytes") {
+            None | Some(StrictJsonValue::Null) => MAX_SHEET_SUMMARY_BYTES,
+            Some(v) => {
+                let raw = v
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok())
+                    .ok_or_else(|| {
+                        ConsorsOfficeError::InvalidArgument(
+                            "JSON 'maxBytes'는 양의 정수여야 합니다.".to_string(),
+                        )
+                    })?;
+                if raw == 0 {
+                    return Err(ConsorsOfficeError::InvalidArgument(
+                        "JSON 'maxBytes'는 1 이상이어야 합니다.".to_string(),
+                    ));
+                }
+                raw.clamp(MIN_SHEET_SUMMARY_BYTES, MAX_SHEET_SUMMARY_BYTES)
+            }
+        };
         let Some(handle) = registry().checkout(id, owner, Instant::now()) else {
             return Ok(EXPIRED.to_string());
         };
@@ -2133,7 +2332,7 @@ impl ConsorsOfficeIpcRouter {
             registry().forget(id);
             return Ok(EXPIRED.to_string());
         };
-        build_sheet_summary_json(&session, sheet)
+        build_sheet_summary_json(&session, sheet, max_bytes)
     }
 
     /// Deterministic Rust vector operation (`sessionAction: "vectorOp"`) supporting both
@@ -2210,6 +2409,7 @@ impl ConsorsOfficeIpcRouter {
                 vec![spec],
                 delta_limit,
                 delta_offset,
+                0,
             )?;
             return Ok(format_report_json(id, Some(true), &report));
         }
@@ -2228,6 +2428,7 @@ impl ConsorsOfficeIpcRouter {
             vec![spec],
             delta_limit,
             delta_offset,
+            MAX_DELTA_LIMIT,
         )?;
         let after = session.footprint();
         drop(session);
@@ -2238,4 +2439,21 @@ impl ConsorsOfficeIpcRouter {
         registry().record_footprint(id, after);
         Ok(format_report_json(id, Some(false), &report))
     }
+}
+
+#[cfg(test)]
+pub(crate) fn execute_merge_by_schema_for_test(
+    session: &mut RecalcSession,
+    source_sheets: Vec<String>,
+    target_sheet: String,
+) -> Result<(), ConsorsOfficeError> {
+    let spec = VectorOpSpec::MergeBySchema {
+        source_sheets,
+        target_sheet,
+        header_aliases: Vec::new(),
+        deduplicate_by: None,
+        include_source_col: false,
+    };
+    let _ = execute_session_changes(session, Vec::new(), Vec::new(), vec![spec], 0, 0, 0)?;
+    Ok(())
 }

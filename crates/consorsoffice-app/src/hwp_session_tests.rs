@@ -1394,3 +1394,58 @@ fn table_properties_roundtrip_large_table_row_read_and_atomic_multipage_patch() 
         "writing to merged-cell covered coordinate must fail closed: {covered_patch}"
     );
 }
+
+#[test]
+fn legacy_read_paragraph_range_honors_section_even_when_max_bytes_is_supplied() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(&reg, "win-sec", json!({ "op": "createBlank" }), now);
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    // Create 2 sections, then populate section 0 and section 1 with distinct text.
+    let setup = call(
+        &reg,
+        "win-sec",
+        json!({
+            "op": "executeBatch",
+            "sessionId": sid,
+            "label": "two-sections",
+            "commands": [
+                { "SplitSection": { "section": 0, "paragraph": 0 } },
+                { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "SEC0-ALPHA" } },
+                { "InsertText": { "section": 1, "paragraph": 0, "char_offset": 0, "text": "SEC1-BETA" } }
+            ]
+        }),
+        now,
+    );
+    assert_eq!(setup["ok"], true, "{setup}");
+
+    // Supplying `section: 1, start: 0, count: 5, maxBytes: 4096` MUST route to legacy (section, start)
+    // and return section 1's paragraph rather than misrouting to flat cursor index 0 (section 0).
+    let legacy = call(
+        &reg,
+        "win-sec",
+        json!({
+            "op": "readParagraphRange",
+            "sessionId": sid,
+            "section": 1,
+            "start": 0,
+            "count": 5,
+            "maxBytes": 4096
+        }),
+        now,
+    );
+    assert_eq!(legacy["ok"], true, "{legacy}");
+    let paras = legacy["paragraphs"].as_array().expect("paragraphs array");
+    assert_eq!(paras.len(), 1);
+    assert_eq!(paras[0]["section"], 1);
+    let first_text = paras[0]
+        .as_str()
+        .or_else(|| paras[0]["text"].as_str())
+        .unwrap_or("");
+    assert_eq!(
+        first_text, "SEC1-BETA",
+        "section=1 with maxBytes must read section 1, not flat index 0: {legacy}"
+    );
+}

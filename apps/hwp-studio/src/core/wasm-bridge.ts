@@ -528,7 +528,9 @@ export class WasmBridge {
   private _isDistribution = false;
   private _loadedHwp3 = false;
   private _documentDigest: string | null = null;
+  private _sessionGeneration = 0;
   private _documentGeneration = 0;
+  private _rustRevision = 0;
   private _revision = 0;
   private _pageCount = 0;
   private _sectionCount = 0;
@@ -622,13 +624,17 @@ export class WasmBridge {
     return res;
   }
 
-  private async resyncSessionFromRust(sid: string, gen: number): Promise<void> {
-    if (!this.rpc || gen !== this._documentGeneration || this.sessionId !== sid) return;
+  private async resyncSessionFromRust(sid: string, sessionGen: number): Promise<void> {
+    if (!this.rpc || sessionGen !== this._sessionGeneration || this.sessionId !== sid) return;
     try {
       const { response } = await this.rpc.invoke({ op: 'getSnapshot', sessionId: sid, initialLayerTreesMax: 4 });
-      if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+      if (sessionGen !== this._sessionGeneration || this.sessionId !== sid) return;
       if (response.ok === true && isRecord(response.snapshot)) {
+        const prevRustRev = this._rustRevision;
         this.hydrateSnapshot(response.snapshot);
+        if (this._rustRevision !== prevRustRev) {
+          this._documentGeneration += 1;
+        }
         this.onViewSyncNeeded?.();
       } else if (response.expired === true) {
         this.sessionId = null;
@@ -651,7 +657,7 @@ export class WasmBridge {
   ): void {
     const sid = this.sessionId;
     if (!sid || !this.rpc) return;
-    const gen = this._documentGeneration;
+    const sessionGen = this._sessionGeneration;
     if (opPayload.includeCacheSync === true) {
       this.needsTailCacheSync = true;
     }
@@ -659,13 +665,13 @@ export class WasmBridge {
     const task = async () => {
       let decremented = false;
       try {
-        if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+        if (sessionGen !== this._sessionGeneration || this.sessionId !== sid) return;
         const payload: Record<string, unknown> = { ...opPayload, sessionId: sid };
         if (this.pendingOpsCount === 1 && payload.includeCacheSync === false && (this.needsTailCacheSync || this._cacheTruncated)) {
           payload.includeCacheSync = true;
         }
         const { response } = await this.rpc!.invoke(payload);
-        if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+        if (sessionGen !== this._sessionGeneration || this.sessionId !== sid) return;
         this.pendingOpsCount = Math.max(0, this.pendingOpsCount - 1);
         decremented = true;
         if (this.pendingOpsCount === 0) {
@@ -687,11 +693,11 @@ export class WasmBridge {
           return;
         }
         this.recordQueueFailure(opPayload.op, normalizeRpcError(response, false));
-        await this.resyncSessionFromRust(sid, gen);
+        await this.resyncSessionFromRust(sid, sessionGen);
       } catch (err) {
         this.recordQueueFailure(opPayload.op, err instanceof Error ? err : new Error(String(err || 'HWP 세션 IPC 오류')));
-        if (gen === this._documentGeneration && this.sessionId === sid) {
-          await this.resyncSessionFromRust(sid, gen);
+        if (sessionGen === this._sessionGeneration && this.sessionId === sid) {
+          await this.resyncSessionFromRust(sid, sessionGen);
         }
       } finally {
         if (!decremented) {
@@ -1066,7 +1072,9 @@ export class WasmBridge {
     this._securityLevel = snapshot.securityLevel === 'normal' ? 'normal' : 'high';
     this._canUndo = boolOr(snapshot.canUndo, false);
     this._canRedo = boolOr(snapshot.canRedo, false);
-    this._revision = numOr(snapshot.revision, 0);
+    const snapRev = numOr(snapshot.revision, 0);
+    this._rustRevision = snapRev;
+    this._revision = snapRev;
     this._documentDigest = typeof snapshot.docDigest === 'string' ? snapshot.docDigest : null;
     this.hydratePageInfos(snapshot.pageInfos, this._pageCount);
     this.pageTreeCache.clear();
@@ -1086,8 +1094,29 @@ export class WasmBridge {
     this.hydrateMemos(snapshot.memos, snapshot.memoShapes, snapshot.nextMemoId);
   }
 
+  private syncRustRevision(nextRev: unknown): number {
+    if (typeof nextRev === 'number' && Number.isFinite(nextRev)) {
+      if (nextRev !== this._rustRevision) {
+        this._rustRevision = nextRev;
+        this._documentGeneration += 1;
+      }
+      this._revision = Math.max(this._revision, nextRev);
+    }
+    return this._rustRevision;
+  }
+
+  private resolveExpectedRustRevision(expectedDocumentGeneration?: number): number | undefined {
+    if (expectedDocumentGeneration === undefined) return undefined;
+    if (expectedDocumentGeneration !== this._documentGeneration) {
+      throw new Error(
+        `documentGeneration mismatch: expected ${expectedDocumentGeneration}, actual ${this._documentGeneration}`,
+      );
+    }
+    return this._rustRevision;
+  }
+
   private applyEditTurnDelta(delta: Record<string, unknown>): void {
-    if (typeof delta.revision === 'number') this._revision = delta.revision;
+    this.syncRustRevision(delta.revision);
     if (typeof delta.pageCount === 'number') this._pageCount = delta.pageCount;
     if (typeof delta.sectionCount === 'number') this._sectionCount = delta.sectionCount;
     if (typeof delta.canUndo === 'boolean') this._canUndo = delta.canUndo;
@@ -1155,7 +1184,9 @@ export class WasmBridge {
     this._fileName = fileName;
     this._currentFileHandle = null;
     this._loadedHwp3 = isHwp3;
+    this._sessionGeneration += 1;
     this._documentGeneration += 1;
+    this._rustRevision = 0;
     this.queueFailure = null;
     this.needsTailCacheSync = false;
     this._cacheTruncated = false;
@@ -1225,7 +1256,9 @@ export class WasmBridge {
     const prev = this.sessionId;
     this.sessionId = null;
     this.doc = null;
+    this._sessionGeneration += 1;
     this._documentGeneration += 1;
+    this._rustRevision = 0;
     this._pageCount = 0;
     this._sectionCount = 0;
     this._paraCounts = [];
@@ -1519,13 +1552,7 @@ export class WasmBridge {
   }): Promise<Record<string, unknown>> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
-    if (
-      params.expectedDocumentGeneration !== undefined
-      && params.expectedDocumentGeneration !== this._documentGeneration
-      && params.expectedDocumentGeneration !== this._revision
-    ) {
-      throw new Error('documentGeneration mismatch');
-    }
+    const expectedRustRev = this.resolveExpectedRustRevision(params.expectedDocumentGeneration);
     const req: Record<string, unknown> = {
       op: 'readParagraphRangeCursor',
       sessionId: sid,
@@ -1534,11 +1561,11 @@ export class WasmBridge {
     if (params.cursor !== undefined) req.cursor = params.cursor;
     else if (params.startIndex !== undefined) req.startIndex = params.startIndex;
     if (params.maxBytes !== undefined) req.maxBytes = params.maxBytes;
-    if (params.expectedDocumentGeneration !== undefined) {
-      req.expectedDocumentGeneration = this._revision;
+    if (expectedRustRev !== undefined) {
+      req.expectedDocumentGeneration = expectedRustRev;
     }
     const { response } = await this.invokeRaw(req);
-    const rustGen = numOr(response.documentGeneration, this._revision);
+    const rustGen = this.syncRustRevision(response.documentGeneration);
     return {
       ...response,
       documentGeneration: this._documentGeneration,
@@ -1560,13 +1587,7 @@ export class WasmBridge {
   }): Promise<Record<string, unknown>> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
-    if (
-      params.expectedDocumentGeneration !== undefined
-      && params.expectedDocumentGeneration !== this._documentGeneration
-      && params.expectedDocumentGeneration !== this._revision
-    ) {
-      throw new Error('documentGeneration mismatch');
-    }
+    const expectedRustRev = this.resolveExpectedRustRevision(params.expectedDocumentGeneration);
     const req: Record<string, unknown> = {
       op: 'readTableRows',
       sessionId: sid,
@@ -1582,11 +1603,11 @@ export class WasmBridge {
     else if (params.startRow !== undefined) req.startRow = params.startRow;
     if (params.rowCount !== undefined) req.rowCount = params.rowCount;
     if (params.maxBytes !== undefined) req.maxBytes = params.maxBytes;
-    if (params.expectedDocumentGeneration !== undefined) {
-      req.expectedDocumentGeneration = this._revision;
+    if (expectedRustRev !== undefined) {
+      req.expectedDocumentGeneration = expectedRustRev;
     }
     const { response } = await this.invokeRaw(req);
-    const rustGen = numOr(response.documentGeneration, this._revision);
+    const rustGen = this.syncRustRevision(response.documentGeneration);
     return {
       ...response,
       documentGeneration: this._documentGeneration,
@@ -1609,13 +1630,7 @@ export class WasmBridge {
   }): Promise<Record<string, unknown>> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
-    if (
-      params.expectedDocumentGeneration !== undefined
-      && params.expectedDocumentGeneration !== this._documentGeneration
-      && params.expectedDocumentGeneration !== this._revision
-    ) {
-      throw new Error('documentGeneration mismatch');
-    }
+    const expectedRustRev = this.resolveExpectedRustRevision(params.expectedDocumentGeneration);
     const req: Record<string, unknown> = {
       op: 'patchTableRows',
       sessionId: sid,
@@ -1635,8 +1650,8 @@ export class WasmBridge {
     if (params.treatAsChar !== undefined) req.treatAsChar = params.treatAsChar;
     if (params.repeatHeader !== undefined) req.repeatHeader = params.repeatHeader;
     if (params.pageBreak !== undefined) req.pageBreak = params.pageBreak;
-    if (params.expectedDocumentGeneration !== undefined) {
-      req.expectedDocumentGeneration = this._revision;
+    if (expectedRustRev !== undefined) {
+      req.expectedDocumentGeneration = expectedRustRev;
     }
     const { response } = await this.invokeRaw(req);
     this.applyEditTurnDelta(response);
@@ -1646,7 +1661,7 @@ export class WasmBridge {
       ...resultObj,
       ok: true,
       documentGeneration: this._documentGeneration,
-      revision: numOr(response.revision, this._revision),
+      revision: this._rustRevision,
     };
   }
 
@@ -1663,7 +1678,7 @@ export class WasmBridge {
     if (params?.maxItems !== undefined) req.maxItems = params.maxItems;
     if (params?.maxBytes !== undefined) req.maxBytes = params.maxBytes;
     const { response } = await this.invokeRaw(req);
-    const rustGen = numOr(response.documentGeneration, this._revision);
+    const rustGen = this.syncRustRevision(response.documentGeneration);
     return {
       ...response,
       documentGeneration: this._documentGeneration,
@@ -1725,13 +1740,7 @@ export class WasmBridge {
   ): Promise<Record<string, unknown>> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
-    if (
-      expectedDocumentGeneration !== undefined
-      && expectedDocumentGeneration !== this._documentGeneration
-      && expectedDocumentGeneration !== this._revision
-    ) {
-      throw new Error('documentGeneration mismatch');
-    }
+    const expectedRustRev = this.resolveExpectedRustRevision(expectedDocumentGeneration);
     const req: Record<string, unknown> = {
       op: 'setTableProperties',
       sessionId: sid,
@@ -1746,11 +1755,17 @@ export class WasmBridge {
     if (typeof props.repeatHeader === 'boolean') req.repeatHeader = props.repeatHeader;
     if (props.pageBreak !== undefined) req.pageBreak = props.pageBreak;
     if (typeof props.cellSpacing === 'number') req.cellSpacing = props.cellSpacing;
-    if (expectedDocumentGeneration !== undefined) req.expectedDocumentGeneration = this._revision;
+    if (expectedRustRev !== undefined) req.expectedDocumentGeneration = expectedRustRev;
     const { response } = await this.invokeRaw(req);
     this.applyEditTurnDelta(response);
     this.onViewSyncNeeded?.();
-    return response;
+    const resultObj = isRecord(response.result) ? response.result : response;
+    return {
+      ...resultObj,
+      ok: true,
+      documentGeneration: this._documentGeneration,
+      revision: this._rustRevision,
+    };
   }
 
   private ensureCachedParagraph(section: number, para: number): CachedParagraph {
@@ -1831,17 +1846,17 @@ export class WasmBridge {
   private fetchPageLayerTreeAsync(pageIndex: number): void {
     if (!this.sessionId || !this.rpc || this.inFlightPageTrees.has(pageIndex)) return;
     const sid = this.sessionId;
-    const gen = this._documentGeneration;
-    const startRev = this._revision;
+    const sessionGen = this._sessionGeneration;
+    const startRev = this._rustRevision;
     const epoch = this.pageCacheEpoch;
     this.inFlightPageTrees.add(pageIndex);
     this.inFlightPageTreeEpochs.set(pageIndex, epoch);
     void this.rpc.invoke({ op: 'getPageLayerTree', sessionId: sid, pageIndex })
       .then(({ response }) => {
-        if (gen !== this._documentGeneration || this.sessionId !== sid) return;
+        if (sessionGen !== this._sessionGeneration || this.sessionId !== sid) return;
         if (this.inFlightPageTreeEpochs.get(pageIndex) !== epoch) return;
         const respRev = typeof response.revision === 'number' ? response.revision : startRev;
-        if (respRev < this._revision) return;
+        if (respRev < this._rustRevision) return;
         if (response.ok === true && response.layerTree) {
           this.storeLayerTree(pageIndex, response.layerTree, respRev);
           this.onViewSyncNeeded?.();
@@ -2127,6 +2142,7 @@ export class WasmBridge {
   set filePath(path: string) { this._filePath = typeof path === 'string' ? path : ''; }
   get documentDigest(): string | null { return this._documentDigest; }
   get documentGeneration(): number { return this._documentGeneration; }
+  get rustRevision(): number { return this._rustRevision; }
   get currentFileHandle(): FileSystemFileHandleLike | null { return this._currentFileHandle; }
   set currentFileHandle(handle: FileSystemFileHandleLike | null) { this._currentFileHandle = handle; }
   get requiresPasswordForSave(): boolean { return this._requiresPasswordForSave; }

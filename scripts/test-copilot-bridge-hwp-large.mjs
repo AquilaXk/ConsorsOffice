@@ -426,3 +426,179 @@ test("copilot-bridge: sync table_patch_rows fallback preserves multi-page layout
   assert.equal(cells.get(35).text, "100");
   assert.deepEqual(appliedProps, { treatAsChar: false, pageBreak: "Cell", repeatHeader: true });
 });
+
+test("WasmBridge: tracks _rustRevision strictly, rejects stale expectedDocumentGeneration, and ignores local layout refreshes", async () => {
+  const { registerHooks } = await import("node:module");
+  const { fileURLToPath, pathToFileURL } = await import("node:url");
+  const hwpSrcRoot = path.join(REPO, "apps/hwp-studio/src");
+  const hwpUpstreamRoot = path.join(hwpSrcRoot, "upstream");
+  const resolveCandidate = (baseDir, rel) => {
+    const clean = rel.replace(/\.(?:ts|js)$/, "");
+    for (const cand of [
+      path.join(baseDir, rel),
+      path.join(baseDir, `${clean}.ts`),
+      path.join(baseDir, clean, "index.ts"),
+    ]) {
+      if (fs.existsSync(cand) && fs.statSync(cand).isFile()) return cand;
+    }
+    return null;
+  };
+  const aliasHook = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier.startsWith("@/")) {
+        const rel = specifier.slice(2);
+        const hit = resolveCandidate(hwpSrcRoot, rel) || resolveCandidate(hwpUpstreamRoot, rel);
+        if (hit) return nextResolve(pathToFileURL(hit).href, context);
+      }
+      if ((specifier.startsWith("./") || specifier.startsWith("../")) && context.parentURL?.startsWith("file://")) {
+        const parentDir = path.dirname(fileURLToPath(context.parentURL));
+        const direct = resolveCandidate(parentDir, specifier);
+        if (direct) return nextResolve(pathToFileURL(direct).href, context);
+        if (parentDir.startsWith(hwpUpstreamRoot)) {
+          const relFromUpstream = path.relative(hwpUpstreamRoot, path.resolve(parentDir, specifier));
+          const overlayHit = resolveCandidate(hwpSrcRoot, relFromUpstream);
+          if (overlayHit) return nextResolve(pathToFileURL(overlayHit).href, context);
+        }
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  let WasmBridge;
+  try {
+    ({ WasmBridge } = await import("../apps/hwp-studio/src/core/wasm-bridge.ts"));
+  } finally {
+    aliasHook.deregister();
+  }
+  let rustRev = 0;
+  const sentPayloads = [];
+  const bridge = new WasmBridge({
+    async invoke(payload) {
+      sentPayloads.push(payload);
+      if (payload.op === "createBlank") {
+        rustRev = 0;
+        return {
+          response: {
+            ok: true,
+            sessionId: "hwp-s1",
+            snapshot: {
+              revision: rustRev,
+              sectionCount: 1,
+              pageCount: 1,
+              paraCounts: [1],
+              sourceFormat: "blank",
+              pageInfos: [],
+              editorCache: { sections: [{ totalParagraphs: 1, paragraphs: [{ text: "", controls: [] }] }] },
+            },
+          },
+        };
+      }
+      if (payload.op === "readParagraphRangeCursor" || payload.op === "readTableRows") {
+        if (payload.expectedDocumentGeneration !== undefined && payload.expectedDocumentGeneration !== rustRev) {
+          return { response: { ok: false, error: `documentGeneration mismatch: expected ${payload.expectedDocumentGeneration}, actual ${rustRev}` } };
+        }
+        return {
+          response: {
+            ok: true,
+            documentGeneration: rustRev,
+            pageCount: 1,
+            totalParagraphs: 1,
+            startIndex: 0,
+            hasMore: false,
+            truncatedByBytes: false,
+            paragraphs: [{ index: 0, section: 0, paragraph: 0, text: "hello", hasControls: false }],
+            cells: [],
+            rowCount: 1,
+            colCount: 1,
+            startRow: 0,
+          },
+        };
+      }
+      if (payload.op === "patchTableRows" || payload.op === "setTableProperties" || payload.op === "executeCommand") {
+        if (payload.expectedDocumentGeneration !== undefined && payload.expectedDocumentGeneration !== rustRev) {
+          return { response: { ok: false, error: `documentGeneration mismatch: expected ${payload.expectedDocumentGeneration}, actual ${rustRev}` } };
+        }
+        rustRev += 1;
+        return {
+          response: {
+            ok: true,
+            revision: rustRev,
+            pageCount: 1,
+            sectionCount: 1,
+            canUndo: true,
+            canRedo: false,
+            result: { updatedCells: 1, updatedRows: 1, treatAsChar: false, repeatHeader: true, pageBreak: "Cell" },
+          },
+        };
+      }
+      return { response: { ok: true } };
+    },
+  });
+
+  await bridge.createNewDocument();
+  const initialGen = bridge.documentGeneration;
+  assert.equal(initialGen, 1);
+  assert.equal(bridge.rustRevision, 0);
+
+  // Local UI-only layout/font refreshes must NEVER bump _rustRevision or documentGeneration.
+  bridge.invalidateCanvasMetrics();
+  bridge.invalidateCanvasMetricFonts();
+  bridge.releaseCanvasFontResources();
+  bridge.refreshLayout();
+  assert.equal(bridge.rustRevision, 0);
+  assert.equal(bridge.documentGeneration, initialGen);
+
+  // Guarded read passes authoritative _rustRevision (0), NOT locally bumped _revision -> succeeds!
+  const readOk = await bridge.readParagraphRangeAsync({
+    startIndex: 0,
+    count: 10,
+    expectedDocumentGeneration: initialGen,
+  });
+  assert.equal(readOk.documentGeneration, initialGen);
+  assert.equal(readOk.revision, 0);
+  assert.equal(sentPayloads.at(-1).expectedDocumentGeneration, 0);
+
+  // Mutating edit advances Rust revision 0 -> 1 and bumps documentGeneration 1 -> 2.
+  const patchOk = await bridge.patchTableRowsAsync({
+    section: 0,
+    para: 0,
+    tableIndex: 0,
+    rows: [{ row: 0, cells: ["updated"] }],
+    expectedDocumentGeneration: initialGen,
+  });
+  assert.equal(patchOk.revision, 1);
+  assert.equal(patchOk.documentGeneration, initialGen + 1);
+  assert.equal(bridge.rustRevision, 1);
+  assert.equal(bridge.documentGeneration, initialGen + 1);
+
+  // Stale expectedDocumentGeneration (initialGen = 1) MUST fail closed BEFORE invoking RPC!
+  const countBeforeStale = sentPayloads.length;
+  await assert.rejects(
+    () => bridge.patchTableRowsAsync({
+      section: 0,
+      para: 0,
+      tableIndex: 0,
+      rows: [{ row: 0, cells: ["stale"] }],
+      expectedDocumentGeneration: initialGen,
+    }),
+    /documentGeneration mismatch/,
+  );
+  await assert.rejects(
+    () => bridge.readParagraphRangeAsync({ startIndex: 0, count: 10, expectedDocumentGeneration: initialGen }),
+    /documentGeneration mismatch/,
+  );
+  await assert.rejects(
+    () => bridge.readTableRowsAsync({ section: 0, para: 0, tableIndex: 0, expectedDocumentGeneration: initialGen }),
+    /documentGeneration mismatch/,
+  );
+  await assert.rejects(
+    () => bridge.setTablePropertiesAsync(0, 0, 0, { treatAsChar: false }, initialGen),
+    /documentGeneration mismatch/,
+  );
+  assert.equal(sentPayloads.length, countBeforeStale, "stale guards must reject locally without overwriting expectedDocumentGeneration");
+
+  // Fresh generation succeeds and sends authoritative _rustRevision (1).
+  const setOk = await bridge.setTablePropertiesAsync(0, 0, 0, { treatAsChar: false }, bridge.documentGeneration);
+  assert.equal(sentPayloads.at(-1).expectedDocumentGeneration, 1);
+  assert.equal(setOk.revision, 2);
+  assert.equal(setOk.documentGeneration, initialGen + 2);
+});

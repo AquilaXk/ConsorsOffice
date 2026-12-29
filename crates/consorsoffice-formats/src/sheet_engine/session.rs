@@ -336,6 +336,73 @@ impl RecalcSession {
         Ok(idx)
     }
 
+    /// Removes the most recently added sheet if its index matches `expected_idx`,
+    /// preserving atomic rollback when a follow-up batch apply fails.
+    pub fn pop_added_sheet(&mut self, expected_idx: usize) {
+        if self.wb.sheets.len() != expected_idx.saturating_add(1) {
+            return;
+        }
+        let _ = self.wb.pop_sheet();
+        let _ = self.prev_values.pop();
+        let _ = self.formula_cells.pop();
+        let _ = self.hyperlink_cells.pop();
+        let _ = self.dirty_cells.pop();
+        let _ = self.prev_spill_ghosts.pop();
+        let _ = self.rules.remove(&expected_idx);
+    }
+
+    /// Pre-validates whether applying `changes` (assumed deduplicated per `(sheet, coord)`)
+    /// would stay within the session's footprint budget, without mutating the workbook.
+    pub fn check_typed_changes_budget(
+        &self,
+        changes: &[TypedCellChange],
+    ) -> Result<(), RecalcError> {
+        let mut cell_count = self.cell_count;
+        let mut raw_bytes = self.raw_bytes;
+        let mut formula_edges = self.formula_edges;
+        let mut formula_bytes = self.formula_bytes;
+        for ch in changes {
+            if let Some(s_idx) = self.wb.sheet_index(&ch.sheet) {
+                if let Some(old_raw) = self.wb.sheets[s_idx].cells.get(&ch.coord) {
+                    cell_count = cell_count.saturating_sub(1);
+                    raw_bytes = raw_bytes.saturating_sub(old_raw.len());
+                    if old_raw.starts_with('=') {
+                        formula_edges = formula_edges.saturating_sub(count_formula_edges(old_raw));
+                        formula_bytes = formula_bytes.saturating_sub(old_raw.len());
+                    }
+                }
+            }
+            if !ch.raw.is_empty() {
+                cell_count = cell_count.saturating_add(1);
+                raw_bytes = raw_bytes.saturating_add(ch.raw.len());
+                if ch.raw.starts_with('=') {
+                    formula_edges = formula_edges.saturating_add(count_formula_edges(&ch.raw));
+                    formula_bytes = formula_bytes.saturating_add(ch.raw.len());
+                }
+            }
+        }
+        let rule_bytes: usize = self.rules.values().map(RuleRuntime::heap_bytes).sum();
+        let graph_bytes = formula_edges.saturating_mul(8);
+        let projected = Footprint {
+            cells: cell_count,
+            raw_bytes,
+            edges: formula_edges,
+            graph_bytes,
+            ast_bytes: formula_bytes,
+            rule_bytes,
+            spill_bytes: 0,
+            memo_bytes: 0,
+            dynamic_bytes: 0,
+        };
+        if projected.total_bytes() > self.budget.max_bytes
+            || projected.edges > self.budget.max_edges
+            || projected.graph_bytes > self.budget.max_graph_bytes
+        {
+            return Err(RecalcError::OverBudget);
+        }
+        Ok(())
+    }
+
     /// Last evaluated value of `(sheet_idx, coord)` prior to the next recalculation, if cached.
     pub fn prev_value(
         &self,

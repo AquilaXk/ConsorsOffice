@@ -364,3 +364,93 @@ test("sheet-store: exposes runDryRun, summarizeSheet, runVectorOp and keeps diff
   assert.equal(vecCommit.answer.dryRun, false);
   assert.equal(store.getMirrorStats().tracked, false, "mutating vectorOp resets tracking so next sync reconciles");
 });
+
+test("sheet-store: live vectorOp syncs deltaCells + downstream changed and invalidates mirror on truncation or addedSheet", async () => {
+  let openCount = 0;
+  let vectorAnswer = null;
+  const applyBatches = [];
+  const invokeIpc = async (_cmd, raw) => {
+    const body = JSON.parse(raw);
+    if (body.sessionAction === "open") {
+      openCount += 1;
+      return { session: `sess-${openCount}` };
+    }
+    if (body.sessionAction === "apply") {
+      applyBatches.push(body.changes || []);
+      return { session: body.session, changed: [], circular: false };
+    }
+    if (body.sessionAction === "vectorOp") {
+      return vectorAnswer;
+    }
+    return {};
+  };
+
+  const { sandbox } = await createWorkspaceHarness();
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
+    invokeIpc,
+    normalizeFormattedNumericCell: (v) => v,
+    tokenizeFormulaStringLiterals: () => [],
+  });
+  store.enableSheetSessions(true);
+
+  const sheets = {
+    Sheet1: {
+      A1: { value: "10", formula: "" },
+      B1: { value: "", formula: "=A1*2" },
+      C1: { value: "old", formula: "" },
+    },
+  };
+  await store.evaluateLiveFormulaTargets(sheets, "Sheet1");
+  assert.equal(openCount, 1);
+  applyBatches.length = 0;
+
+  // 1. Non-truncated live vectorOp updates session.raw (including cleared C1) and session.values (deltaCells + downstream B1).
+  vectorAnswer = {
+    ok: true,
+    dryRun: false,
+    changedCount: 3,
+    deltaCells: [
+      { sheet: "Sheet1", cell: "A1", raw: "50", value: "50" },
+      { sheet: "Sheet1", cell: "C1", raw: "", value: "" },
+    ],
+    deltaTotal: 2,
+    deltaOffset: 0,
+    deltaTruncated: false,
+    changed: [{ sheet: "Sheet1", cell: "B1", value: "100" }],
+    changedTruncated: false,
+    addedSheets: [],
+    mirrorInvalidated: false,
+  };
+  const live1 = await store.runVectorOp({ op: "normalize_column", dryRun: false });
+  assert.equal(live1.ok, true);
+  assert.equal(store.sessionValue("Sheet1!A1"), "50");
+  assert.equal(store.sessionValue("Sheet1!B1"), "100", "downstream recalculated formula value synced");
+  assert.equal(store.sessionValue("Sheet1!C1"), undefined, "cleared cell removed from session.values");
+
+  // Syncing with matching updated UI state sends zero redundant cell changes and does not reopen session.
+  sheets.Sheet1.A1 = { value: "50", formula: "" };
+  delete sheets.Sheet1.C1;
+  await store.evaluateLiveFormulaTargets(sheets, "Sheet1");
+  assert.equal(openCount, 1, "non-truncated live vectorOp preserves session without reopen");
+  assert.equal(applyBatches.flat().length, 0, "updated mirror produces zero redundant diffs");
+
+  // 2. Truncated or addedSheets live vectorOp invalidates mirror & sheetKey, forcing clean reopen on next sync.
+  vectorAnswer = {
+    ok: true,
+    dryRun: false,
+    changedCount: 5000,
+    deltaCells: [{ sheet: "Sheet1", cell: "A1", raw: "99", value: "99" }],
+    deltaTotal: 5000,
+    deltaOffset: 0,
+    deltaTruncated: true,
+    changed: [],
+    changedTruncated: false,
+    addedSheets: ["Merged"],
+    mirrorInvalidated: true,
+  };
+  const live2 = await store.runVectorOp({ op: "merge_by_schema", dryRun: false });
+  assert.equal(live2.ok, true);
+  assert.equal(store.sessionValue("Sheet1!B1"), undefined, "invalidated mirror clears stale values");
+  await store.evaluateLiveFormulaTargets(sheets, "Sheet1");
+  assert.equal(openCount, 2, "invalidated sheetKey forces clean reopen + full resync on next call");
+});

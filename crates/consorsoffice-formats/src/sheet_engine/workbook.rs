@@ -1396,6 +1396,11 @@ impl WorkbookEngine {
         Ok(self.sheets.last_mut().expect("just pushed"))
     }
 
+    pub(crate) fn pop_sheet(&mut self) -> Option<SheetEngine> {
+        self.invalidate_cache();
+        self.sheets.pop()
+    }
+
     pub fn set_cell(
         &mut self,
         sheet: &str,

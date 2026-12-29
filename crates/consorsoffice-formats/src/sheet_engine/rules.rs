@@ -768,6 +768,7 @@ struct RangeStats {
     mean: f64,
     m2: f64,
     sorted_nums: Option<Vec<f64>>,
+    sorted_dirty: bool,
     has_dups: bool,
     cell_keys: HashMap<PackedCellCoordinate, String>,
     freq: HashMap<String, usize>,
@@ -826,6 +827,9 @@ impl RangeStats {
 
     fn insert_num_initial(&mut self, coord: PackedCellCoordinate, n: f64) {
         self.cell_nums.insert(coord, n);
+        if self.sorted_nums.is_some() {
+            self.sorted_dirty = true;
+        }
         if self.count == 0 {
             self.min_val = n;
             self.min_count = 1;
@@ -907,10 +911,14 @@ impl RangeStats {
     }
 
     fn ensure_sorted(&mut self) -> &[f64] {
-        if self.sorted_nums.is_none() {
-            let mut v: Vec<f64> = self.cell_nums.values().copied().collect();
-            v.sort_by(f64::total_cmp);
+        if self.sorted_nums.is_none() || self.sorted_dirty {
+            let mut v = self.sorted_nums.take().unwrap_or_default();
+            v.clear();
+            v.reserve(self.cell_nums.len());
+            v.extend(self.cell_nums.values().copied());
+            v.sort_unstable_by(f64::total_cmp);
             self.sorted_nums = Some(v);
+            self.sorted_dirty = false;
         }
         self.sorted_nums.as_deref().unwrap_or(&[])
     }
@@ -945,6 +953,7 @@ impl RangeStats {
         coord: PackedCellCoordinate,
         val: &EvaluatedCellValue,
         track_nums: bool,
+        defer_sorted: bool,
         delta_out: &mut RangeDelta,
     ) {
         if track_nums {
@@ -955,12 +964,18 @@ impl RangeStats {
                 delta_out.sorted_changed = true;
                 let mut need_min_max_rescan = false;
                 let mut need_welford_resync = false;
+                let defer_this = defer_sorted || self.sorted_dirty;
+                if defer_this && self.sorted_nums.is_some() {
+                    self.sorted_dirty = true;
+                }
 
                 if let Some(old) = old_num {
                     self.cell_nums.remove(&coord);
-                    if let Some(sorted) = &mut self.sorted_nums {
-                        if let Ok(idx) = sorted.binary_search_by(|x| x.total_cmp(&old)) {
-                            sorted.remove(idx);
+                    if !defer_this {
+                        if let Some(sorted) = &mut self.sorted_nums {
+                            if let Ok(idx) = sorted.binary_search_by(|x| x.total_cmp(&old)) {
+                                sorted.remove(idx);
+                            }
                         }
                     }
                     if old.total_cmp(&self.min_val) == std::cmp::Ordering::Equal {
@@ -997,11 +1012,13 @@ impl RangeStats {
 
                 if let Some(n) = new_num {
                     self.cell_nums.insert(coord, n);
-                    if let Some(sorted) = &mut self.sorted_nums {
-                        let pos = sorted
-                            .binary_search_by(|x| x.total_cmp(&n))
-                            .unwrap_or_else(|p| p);
-                        sorted.insert(pos, n);
+                    if !defer_this {
+                        if let Some(sorted) = &mut self.sorted_nums {
+                            let pos = sorted
+                                .binary_search_by(|x| x.total_cmp(&n))
+                                .unwrap_or_else(|p| p);
+                            sorted.insert(pos, n);
+                        }
                     }
                     if !need_min_max_rescan {
                         if self.min_count == 0 {
@@ -1134,6 +1151,27 @@ impl RangeStatsCache {
 
     fn recount_cells(&mut self) {
         self.total_cells = self.entries.values().map(RangeStats::tracked_cells).sum();
+    }
+
+    fn enforce_cell_budget(&mut self, max_cells: usize) {
+        self.recount_cells();
+        while self.total_cells > max_cells && !self.entries.is_empty() {
+            let victim = self
+                .entries
+                .iter()
+                .max_by(|(ka, sa), (kb, sb)| {
+                    sa.tracked_cells()
+                        .cmp(&sb.tracked_cells())
+                        .then_with(|| ka.len().cmp(&kb.len()))
+                })
+                .map(|(k, _)| k.clone());
+            let Some(victim_key) = victim else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&victim_key) {
+                self.total_cells = self.total_cells.saturating_sub(removed.tracked_cells());
+            }
+        }
     }
 }
 
@@ -1511,7 +1549,31 @@ impl RuleRuntime {
                     if need_dups {
                         existing.ensure_dups(wb, sheet, &candidates);
                     }
-                    cached_key = Some(key);
+                    let grew_over_budget = self
+                        .stats_cache
+                        .entries
+                        .values()
+                        .map(RangeStats::tracked_cells)
+                        .sum::<usize>()
+                        > MAX_STATS_CACHE_CELLS;
+                    if grew_over_budget {
+                        self.stats_cache.enforce_cell_budget(MAX_STATS_CACHE_CELLS);
+                        if self.stats_cache.entries.contains_key(&key) {
+                            cached_key = Some(key);
+                        } else {
+                            temp_stats = Some(RangeStats::build(
+                                wb,
+                                sheet,
+                                &candidates,
+                                need_nums,
+                                need_sorted,
+                                need_dups,
+                            ));
+                        }
+                    } else {
+                        self.stats_cache.recount_cells();
+                        cached_key = Some(key);
+                    }
                 } else if self.stats_cache.can_insert(candidates.len()) {
                     let built = RangeStats::build(
                         wb,
@@ -1659,19 +1721,43 @@ impl RuleRuntime {
             }
         }
         if !unique_touched.is_empty() {
+            let defer_sorted = unique_touched.len() > 1;
+            let mut evicted_keys: Vec<RangeKey> = Vec::new();
+            let mut running_total = self.stats_cache.total_cells;
             for (key, stats) in &mut self.stats_cache.entries {
                 let track_nums = range_needs_nums.get(key).copied().unwrap_or(false);
                 let mut rdelta = RangeDelta::default();
+                let before_cells = stats.tracked_cells();
+                let mut over_budget = false;
                 for &coord in &unique_touched {
                     if rule_contains(key, coord) {
                         if let Some(val) = touched_vals.get(&coord) {
-                            stats.update_cell(coord, val, track_nums, &mut rdelta);
+                            stats.update_cell(coord, val, track_nums, defer_sorted, &mut rdelta);
+                            let now_cells = stats.tracked_cells();
+                            let projected = running_total
+                                .saturating_sub(before_cells)
+                                .saturating_add(now_cells);
+                            if projected > MAX_STATS_CACHE_CELLS {
+                                over_budget = true;
+                                break;
+                            }
                         }
                     }
                 }
-                range_deltas.insert(key.clone(), rdelta);
+                if over_budget {
+                    running_total = running_total.saturating_sub(before_cells);
+                    evicted_keys.push(key.clone());
+                } else {
+                    running_total = running_total
+                        .saturating_sub(before_cells)
+                        .saturating_add(stats.tracked_cells());
+                    range_deltas.insert(key.clone(), rdelta);
+                }
             }
-            self.stats_cache.recount_cells();
+            for key in evicted_keys {
+                self.stats_cache.entries.remove(&key);
+            }
+            self.stats_cache.enforce_cell_budget(MAX_STATS_CACHE_CELLS);
         }
 
         // Step 2: Prepare every rule (hoisted once!) and collect dirty coords that need re-eval.
@@ -1684,6 +1770,7 @@ impl RuleRuntime {
 
         let mut populated_opt: Option<Vec<PackedCellCoordinate>> = None;
         let mut prepared_rules: Vec<PreparedKind> = Vec::with_capacity(self.rules.len());
+        let mut pending_sigs: Vec<Vec<u64>> = Vec::with_capacity(self.rules.len());
         let mut complete = true;
 
         for (rule_idx, rule) in self.rules.iter().enumerate() {
@@ -1758,9 +1845,7 @@ impl RuleRuntime {
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
             let sig_changed = !new_sig.is_empty() && prev_sig != new_sig.as_slice();
-            if let Some(slot) = self.last_rule_signatures.get_mut(rule_idx) {
-                *slot = new_sig;
-            }
+            pending_sigs.push(new_sig);
 
             let mut needs_full_range = false;
             if formula_bound && any_workbook_change {
@@ -1805,9 +1890,13 @@ impl RuleRuntime {
         }
 
         if !complete {
+            // Partial evaluation must invalidate incremental state so the next edit reconciles all skipped cells.
+            self.initialized = false;
+            self.stats_cache.clear();
             return (Vec::new(), false);
         }
         if dirty_coords.is_empty() {
+            self.last_rule_signatures = pending_sigs;
             return (Vec::new(), true);
         }
 
@@ -1858,6 +1947,12 @@ impl RuleRuntime {
                 self.emitted.insert(coord, vis);
                 delta.push(vis);
             }
+        }
+        if complete {
+            self.last_rule_signatures = pending_sigs;
+        } else {
+            self.initialized = false;
+            self.stats_cache.clear();
         }
         delta.sort_by_key(|v| (v.coord.row(), v.coord.col()));
         (delta, complete)
@@ -2952,5 +3047,151 @@ mod databar_tests {
         let (_, ok_fm) = fresh_many.evaluate_all(&wb, "S", None);
         assert!(ok_fm);
         assert_eq!(bounded_rt.current_visuals(), fresh_many.current_visuals());
+    }
+
+    #[test]
+    fn evaluate_delta_invalidates_on_partial_timeout_or_max_hits_and_recovers() {
+        let mut wb = WorkbookEngine::new();
+        for r in 0..40u32 {
+            let _ = wb.set_cell("S", &format!("A{}", r + 1), format!("{}", r + 1));
+        }
+        let rules = SheetRules {
+            cf: vec![CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: 39,
+                    col1: 0,
+                }],
+                priority: 1,
+                stop_if_true: false,
+                kind: CfKind::Top {
+                    n: 10,
+                    percent: false,
+                    bottom: false,
+                },
+                style: CfStyle {
+                    bg: Some(0xAA_BB_CC),
+                    ..CfStyle::default()
+                },
+            }],
+            ..SheetRules::default()
+        };
+        let mut rt = RuleRuntime::new(rules.clone());
+        let (_, ok0) = rt.evaluate_all(&wb, "S", None);
+        assert!(ok0);
+        assert!(rt.initialized);
+
+        // Mutate A1 -> 1000 (shifts Top-10 cutoff) and trigger an immediate deadline expiry.
+        let _ = wb.set_cell("S", "A1", "1000");
+        let a1 = PackedCellCoordinate::new(0, 0).unwrap();
+        let expired = Instant::now().checked_sub(std::time::Duration::from_secs(1));
+        let (_, ok_timeout) = rt.evaluate_delta(&wb, "S", &[a1], true, expired);
+        assert!(!ok_timeout, "expired deadline must return complete=false");
+        assert!(
+            !rt.initialized,
+            "partial timeout must invalidate incremental state so skipped cells are not left stale"
+        );
+        assert!(rt.stats_cache.entries.is_empty());
+
+        // Subsequent delta call recovers completely and matches fresh evaluate_all.
+        let (_, ok_recover) = rt.evaluate_delta(&wb, "S", &[], false, None);
+        assert!(ok_recover);
+        assert!(rt.initialized);
+        let mut fresh = RuleRuntime::new(rules.clone());
+        let (_, ok_fresh) = fresh.evaluate_all(&wb, "S", None);
+        assert!(ok_fresh);
+        assert_eq!(rt.current_visuals(), fresh.current_visuals());
+
+        // Also test max_hits truncation during evaluate_delta invalidates state cleanly.
+        let mut capped_rt = RuleRuntime::new(rules.clone());
+        let (_, ok_c0) = capped_rt.evaluate_all(&wb, "S", None);
+        assert!(ok_c0);
+        capped_rt.max_hits = 10; // already at 10 emitted hits; adding a new match triggers max_hits break.
+        let _ = wb.set_cell("S", "A2", "1000");
+        let a2 = PackedCellCoordinate::new(1, 0).unwrap();
+        let (_, ok_cap) = capped_rt.evaluate_delta(&wb, "S", &[a2], true, None);
+        assert!(!ok_cap, "hitting max_hits must return complete=false");
+        assert!(!capped_rt.initialized);
+        capped_rt.max_hits = 100;
+        let (_, ok_cap_recover) = capped_rt.evaluate_delta(&wb, "S", &[], false, None);
+        assert!(ok_cap_recover);
+        let mut fresh2 = RuleRuntime::new(rules);
+        let _ = fresh2.evaluate_all(&wb, "S", None);
+        assert_eq!(capped_rt.current_visuals(), fresh2.current_visuals());
+    }
+
+    #[test]
+    fn batch_delta_defers_sorted_rebuild_and_enforces_max_stats_cache_cells() {
+        let mut wb = WorkbookEngine::new();
+        for r in 0..200u32 {
+            let _ = wb.set_cell("S", &format!("A{}", r + 1), format!("{}", r + 1));
+        }
+        let rules = SheetRules {
+            cf: vec![CfRule {
+                ranges: vec![CellBox {
+                    row0: 0,
+                    col0: 0,
+                    row1: 199,
+                    col1: 0,
+                }],
+                priority: 1,
+                stop_if_true: false,
+                kind: CfKind::Top {
+                    n: 20,
+                    percent: false,
+                    bottom: false,
+                },
+                style: CfStyle {
+                    bg: Some(0x11_22_33),
+                    ..CfStyle::default()
+                },
+            }],
+            ..SheetRules::default()
+        };
+        let mut rt = RuleRuntime::new(rules.clone());
+        let (_, ok0) = rt.evaluate_all(&wb, "S", None);
+        assert!(ok0);
+
+        // Batch edit 50 cells at once: deferred sort produces exact parity with evaluate_all.
+        let mut touched = Vec::with_capacity(50);
+        for r in 0..50u32 {
+            let _ = wb.set_cell("S", &format!("A{}", r + 1), format!("{}", 1000 + r));
+            touched.push(PackedCellCoordinate::new(r, 0).unwrap());
+        }
+        let (_, ok1) = rt.evaluate_delta(&wb, "S", &touched, true, None);
+        assert!(ok1);
+        let mut fresh = RuleRuntime::new(rules);
+        let _ = fresh.evaluate_all(&wb, "S", None);
+        assert_eq!(rt.current_visuals(), fresh.current_visuals());
+
+        // Enforce cell budget eviction cleanly when total_cells exceeds cap.
+        let mut cache = RangeStatsCache::default();
+        let k1 = vec![CellBox {
+            row0: 0,
+            col0: 0,
+            row1: 9,
+            col1: 0,
+        }];
+        let k2 = vec![CellBox {
+            row0: 10,
+            col0: 0,
+            row1: 29,
+            col1: 0,
+        }];
+        let mut s1 = RangeStats::default();
+        for r in 0..10u32 {
+            s1.insert_num_initial(PackedCellCoordinate::new(r, 0).unwrap(), f64::from(r));
+        }
+        let mut s2 = RangeStats::default();
+        for r in 10..30u32 {
+            s2.insert_num_initial(PackedCellCoordinate::new(r, 0).unwrap(), f64::from(r));
+        }
+        cache.entries.insert(k1.clone(), s1);
+        cache.entries.insert(k2.clone(), s2);
+        cache.enforce_cell_budget(15);
+        assert!(cache.total_cells <= 15);
+        assert!(cache.entries.contains_key(&k1));
+        assert!(!cache.entries.contains_key(&k2));
     }
 }

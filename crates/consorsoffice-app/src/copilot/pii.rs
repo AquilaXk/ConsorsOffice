@@ -295,16 +295,21 @@ impl PiiVault {
             CopilotOperation::SheetNote { text, .. } => {
                 *text = self.restore_text(text);
             }
-            CopilotOperation::SheetApplyRangeFormula { formula, .. } => {
+            CopilotOperation::SheetApplyRangeFormula { sheet, formula, .. } => {
+                *sheet = self.restore_text(sheet);
                 *formula = self.restore_text(formula);
             }
-            CopilotOperation::SheetNormalizeColumn { .. } => {}
+            CopilotOperation::SheetNormalizeColumn { sheet, .. } => {
+                *sheet = self.restore_text(sheet);
+            }
             CopilotOperation::SheetMergeBySchema {
+                source_sheets,
                 target_sheet,
                 header_aliases,
                 deduplicate_by,
                 ..
             } => {
+                self.restore_vec(source_sheets);
                 *target_sheet = self.restore_text(target_sheet);
                 for (canon, aliases) in header_aliases {
                     *canon = self.restore_text(canon);
@@ -720,5 +725,64 @@ mod tests {
             restored,
             "담당자 kim@example.com, 연락처 010-1234-5678, 재확인 kim@example.com 입니다."
         );
+    }
+
+    #[test]
+    fn restore_operation_restores_sheet_names_in_vector_ops() {
+        use super::CopilotOperation;
+
+        let mut vault = PiiVault::new();
+        let redacted_sheet = vault.redact_text("고객_kim@example.com");
+        let redacted_src = vault.redact_text("원본_010-1234-5678");
+        let redacted_target = vault.redact_text("통합_kim@example.com");
+        let redacted_formula = vault.redact_text("=IF(A1=\"kim@example.com\",1,0)");
+
+        let mut formula_op = CopilotOperation::SheetApplyRangeFormula {
+            sheet: redacted_sheet.clone(),
+            range: "B1:B10".to_string(),
+            formula: redacted_formula,
+        };
+        vault.restore_operation(&mut formula_op);
+        match formula_op {
+            CopilotOperation::SheetApplyRangeFormula { sheet, formula, .. } => {
+                assert_eq!(sheet, "고객_kim@example.com");
+                assert_eq!(formula, "=IF(A1=\"kim@example.com\",1,0)");
+            }
+            _ => unreachable!(),
+        }
+
+        let mut norm_op = CopilotOperation::SheetNormalizeColumn {
+            sheet: redacted_sheet,
+            range: "A2:A10".to_string(),
+            normalizer: "trim_whitespace".to_string(),
+            locale: None,
+        };
+        vault.restore_operation(&mut norm_op);
+        match norm_op {
+            CopilotOperation::SheetNormalizeColumn { sheet, .. } => {
+                assert_eq!(sheet, "고객_kim@example.com");
+            }
+            _ => unreachable!(),
+        }
+
+        let mut merge_op = CopilotOperation::SheetMergeBySchema {
+            source_sheets: vec![redacted_src, "Q2".to_string()],
+            target_sheet: redacted_target,
+            header_aliases: vec![],
+            deduplicate_by: None,
+            include_source_col: true,
+        };
+        vault.restore_operation(&mut merge_op);
+        match merge_op {
+            CopilotOperation::SheetMergeBySchema {
+                source_sheets,
+                target_sheet,
+                ..
+            } => {
+                assert_eq!(source_sheets, vec!["원본_010-1234-5678", "Q2"]);
+                assert_eq!(target_sheet, "통합_kim@example.com");
+            }
+            _ => unreachable!(),
+        }
     }
 }

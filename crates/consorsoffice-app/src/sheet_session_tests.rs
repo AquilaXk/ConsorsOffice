@@ -1218,3 +1218,198 @@ fn sse_stream_event_json_forwards_text_and_telemetry_cleanly() {
     assert_eq!(parsed["affectedBounds"], "Data!A1:D50");
     assert_eq!(parsed["warningCells"], serde_json::json!(["B3", "C5"]));
 }
+
+#[test]
+fn vector_op_live_emits_changed_deduped_delta_and_atomic_merge_rollback() {
+    let owner = "win-wave1-fix";
+    let opened = dispatch_sheet(
+        r#"{"sessionAction":"open","sheets":["S1","S2","Summary"]}"#,
+        owner,
+    )
+    .unwrap();
+    let id = serde_json::from_str::<serde_json::Value>(&opened).unwrap()["session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let _ = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"apply","session":"{id}","recalc":true,"changes":[
+                {{"sheet":"S1","cell":"A1","value":"이름"}},
+                {{"sheet":"S1","cell":"B1","value":"금액"}},
+                {{"sheet":"S1","cell":"A2","value":"Alpha"}},
+                {{"sheet":"S1","cell":"B2","value":"1,000원"}},
+                {{"sheet":"S2","cell":"A1","value":"이름"}},
+                {{"sheet":"S2","cell":"B1","value":"금액"}},
+                {{"sheet":"S2","cell":"A2","value":"Beta"}},
+                {{"sheet":"S2","cell":"B2","value":"2000"}},
+                {{"sheet":"Summary","cell":"A1","value":"=S1!B2*2"}}
+            ]}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+
+    // 1. Live normalize_column on S1!B2 must emit BOTH deduplicated `deltaCells` AND downstream
+    // recalculated `changed` (Summary!A1 = 2000) plus multi-sheet `affectedSheets`.
+    let norm_res = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":false,"op":"normalize_column","sheet":"S1","range":"B2:B2","normalizer":"number_clean"}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let nv: serde_json::Value = serde_json::from_str(&norm_res).unwrap();
+    assert_eq!(nv["ok"], true);
+    assert_eq!(nv["deltaTruncated"], false);
+    assert_eq!(nv["changedTruncated"], false);
+    assert_eq!(nv["mirrorInvalidated"], false);
+    assert_eq!(nv["addedSheets"], serde_json::json!([]));
+    assert_eq!(nv["deltaCells"].as_array().unwrap().len(), 1);
+    assert_eq!(nv["deltaCells"][0]["sheet"], "S1");
+    assert_eq!(nv["deltaCells"][0]["cell"], "B2");
+    assert_eq!(nv["deltaCells"][0]["raw"], "1000");
+    let changed = nv["changed"].as_array().unwrap();
+    assert!(
+        changed
+            .iter()
+            .any(|c| c["sheet"] == "Summary" && c["cell"] == "A1" && c["value"] == "2000"),
+        "expected downstream Summary!A1=2000 in changed: {nv}"
+    );
+    let affected_sheets = nv["affectedSheets"].as_array().unwrap();
+    assert!(
+        affected_sheets.iter().any(|s| s["sheet"] == "S1")
+            && affected_sheets.iter().any(|s| s["sheet"] == "Summary"),
+        "multi-sheet op must report bounds for both S1 and Summary: {nv}"
+    );
+
+    // 2. First merge_by_schema adds new sheet "Merged" -> sets addedSheets and mirrorInvalidated=true.
+    let merge1 = dispatch_sheet(
+        &format!(
+            r#"{{
+                "sessionAction":"vectorOp","session":"{id}","dryRun":false,
+                "op":"merge_by_schema","sourceSheets":["S1","S2"],"targetSheet":"Merged"
+            }}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let m1: serde_json::Value = serde_json::from_str(&merge1).unwrap();
+    assert_eq!(m1["ok"], true);
+    assert_eq!(m1["addedSheets"], serde_json::json!(["Merged"]));
+    assert_eq!(m1["mirrorInvalidated"], true);
+
+    // 3. Second merge_by_schema overwriting existing "Merged" (with fewer rows, S1 only)
+    // must deduplicate deltaCells per (sheet, cell) with last-write-wins semantics!
+    let merge2 = dispatch_sheet(
+        &format!(
+            r#"{{
+                "sessionAction":"vectorOp","session":"{id}","dryRun":false,
+                "op":"merge_by_schema","sourceSheets":["S1"],"targetSheet":"Merged"
+            }}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let m2: serde_json::Value = serde_json::from_str(&merge2).unwrap();
+    assert_eq!(m2["ok"], true);
+    assert_eq!(m2["addedSheets"], serde_json::json!([]));
+    let deltas = m2["deltaCells"].as_array().unwrap();
+    let mut seen_coords = std::collections::HashSet::new();
+    for entry in deltas {
+        let key = format!(
+            "{}!{}",
+            entry["sheet"].as_str().unwrap(),
+            entry["cell"].as_str().unwrap()
+        );
+        assert!(
+            seen_coords.insert(key.clone()),
+            "duplicate deltaCells entry emitted for {key}: {m2}"
+        );
+    }
+    let a1 = deltas.iter().find(|d| d["cell"] == "A1").unwrap();
+    assert_eq!(a1["raw"], "이름");
+    assert_eq!(a1["value"], "이름");
+    let a3 = deltas.iter().find(|d| d["cell"] == "A3").unwrap();
+    assert_eq!(a3["raw"], "");
+    assert_eq!(a3["value"], "");
+
+    // 4. Summarize respects optional maxBytes (clamped 256..=1536, Fail-Closed on 0 / invalid).
+    let sum_small = dispatch_sheet(
+        &format!(r#"{{"sessionAction":"summarize","session":"{id}","sheet":"S1","maxBytes":300}}"#),
+        owner,
+    )
+    .unwrap();
+    assert!(
+        sum_small.len() <= 300,
+        "summarize with maxBytes=300 exceeded budget: {} bytes",
+        sum_small.len()
+    );
+    let sv: serde_json::Value = serde_json::from_str(&sum_small).unwrap();
+    assert_eq!(sv["ok"], true);
+
+    let sum_clamp_min = dispatch_sheet(
+        &format!(r#"{{"sessionAction":"summarize","session":"{id}","sheet":"S1","maxBytes":50}}"#),
+        owner,
+    )
+    .unwrap();
+    assert!(
+        sum_clamp_min.len() <= 256,
+        "clamped min maxBytes=256 exceeded: {} bytes",
+        sum_clamp_min.len()
+    );
+
+    assert!(matches!(
+        dispatch_sheet(
+            &format!(
+                r#"{{"sessionAction":"summarize","session":"{id}","sheet":"S1","maxBytes":0}}"#
+            ),
+            owner,
+        ),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        dispatch_sheet(
+            &format!(
+                r#"{{"sessionAction":"summarize","session":"{id}","sheet":"S1","maxBytes":"bad"}}"#
+            ),
+            owner,
+        ),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+
+    // 5. Atomic live MergeBySchema rollback: OverBudget fails closed WITHOUT leaking targetSheet.
+    let mut wb = consorsoffice_formats::sheet_engine::WorkbookEngine::new();
+    wb.set_cell("Src", "A1", "H1").unwrap();
+    wb.set_cell("Src", "A2", "X".repeat(300)).unwrap();
+    let tight_budget = consorsoffice_formats::sheet_engine::Budget {
+        max_bytes: 512,
+        ..consorsoffice_formats::sheet_engine::Budget::default()
+    };
+    let mut tight_session =
+        consorsoffice_formats::sheet_engine::RecalcSession::with_budget(wb, tight_budget).unwrap();
+    let before_sheets = tight_session.sheet_count();
+    let merge_err = super::execute_merge_by_schema_for_test(
+        &mut tight_session,
+        vec!["Src".to_string()],
+        "LeakedTarget".to_string(),
+    );
+    assert!(
+        matches!(
+            merge_err,
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+        ),
+        "OverBudget live MergeBySchema must fail closed, got {merge_err:?}"
+    );
+    assert_eq!(
+        tight_session.sheet_count(),
+        before_sheets,
+        "failed MergeBySchema must not leak an empty targetSheet"
+    );
+    assert!(tight_session
+        .workbook()
+        .sheet_index("LeakedTarget")
+        .is_none());
+
+    registry().close(&id, owner);
+}

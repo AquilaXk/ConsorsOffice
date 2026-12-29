@@ -1569,14 +1569,13 @@ fn try_dispatch_query(
             ))
         }
         "readParagraphRange" => {
-            let uses_cursor_mode = obj.contains_key("cursor")
-                || obj.contains_key("startIndex")
-                || obj.contains_key("start_index")
-                || obj.contains_key("expectedDocumentGeneration")
-                || obj.contains_key("expected_document_generation")
-                || obj.contains_key("maxBytes")
-                || obj.contains_key("max_bytes")
-                || get_usize(obj, &["section", "sectionIndex", "sectionIdx"]).is_none();
+            // Whenever `section` is explicitly supplied (non-null), ALWAYS route to legacy
+            // `(section, start, count)` mode so callers passing `maxBytes` are never misrouted
+            // to flat cursor pagination.
+            let has_section = ["section", "sectionIndex", "sectionIdx"]
+                .iter()
+                .any(|k| obj.get(*k).is_some_and(|v| !v.is_null()));
+            let uses_cursor_mode = !has_section;
             if uses_cursor_mode {
                 let req = match parse_paragraph_cursor_request(obj) {
                     Ok(r) => r,

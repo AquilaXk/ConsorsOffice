@@ -23,8 +23,8 @@ use consorsoffice_formats::sheet_engine::{
     SheetLock, TypedCellChange, Verdict, WorkbookEngine, MAX_EVAL_TIME,
 };
 use consorsoffice_formats::{
-    sheet_name_problem, ConsorsOfficeError, DvAlert, SheetNameProblem, SheetRules, StrictJsonValue,
-    MAX_SHEET_NAME_UNITS,
+    sheet_name_problem, CellBox, ConsorsOfficeError, DvAlert, SheetNameProblem, SheetRules,
+    StrictJsonValue, MAX_SHEET_NAME_UNITS,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -97,6 +97,8 @@ struct Entry {
     lock_bytes: HashMap<String, usize>,
     /// Merged 0-based inclusive hidden + filtered row runs per lowercase sheet name.
     hidden_rows: HashMap<String, Vec<(u32, u32)>>,
+    /// Merged cell ranges per lowercase sheet name (recorded via `sessionAction: "merges"`).
+    merges: HashMap<String, Vec<CellBox>>,
 }
 
 impl Entry {
@@ -222,6 +224,7 @@ impl Registry {
                 base_bytes,
                 lock_bytes: HashMap::new(),
                 hidden_rows: HashMap::new(),
+                merges: HashMap::new(),
             },
         );
         Ok(id)
@@ -538,6 +541,30 @@ impl Registry {
             .get(id)
             .filter(|e| e.owner == owner)
             .map(|e| e.hidden_rows.clone())
+            .unwrap_or_default()
+    }
+
+    /// Records the merged cell boxes for `sheet` on session `id`.
+    pub(crate) fn record_merges(&self, id: &str, sheet: &str, boxes: Vec<CellBox>) {
+        let mut inner = lock(&self.inner);
+        if let Some(entry) = inner.sessions.get_mut(id) {
+            let key = sheet.to_ascii_lowercase();
+            if boxes.is_empty() {
+                entry.merges.remove(&key);
+            } else {
+                entry.merges.insert(key, boxes);
+            }
+        }
+    }
+
+    /// Returns a copy of the session's recorded merged cell boxes per lowercase sheet name.
+    pub(crate) fn merges_map(&self, id: &str, owner: &str) -> HashMap<String, Vec<CellBox>> {
+        let inner = lock(&self.inner);
+        inner
+            .sessions
+            .get(id)
+            .filter(|e| e.owner == owner)
+            .map(|e| e.merges.clone())
             .unwrap_or_default()
     }
 
@@ -910,6 +937,8 @@ impl ConsorsOfficeIpcRouter {
             "summarize" => Self::sheet_session_summarize(entries, owner),
             "vectorOp" => Self::sheet_session_vector_op(entries, owner),
             "readViewport" | "readWindow" => Self::sheet_session_read_viewport(entries, owner),
+            "tracePrecedents" => Self::sheet_session_trace_precedents(entries, owner),
+            "detectAnomalies" => Self::sheet_session_detect_anomalies(entries, owner),
             "protectHash" => Self::sheet_protect_hash(entries),
             "protectVerify" => Self::sheet_protect_verify(entries),
             "close" => {

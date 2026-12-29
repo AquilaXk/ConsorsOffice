@@ -361,15 +361,16 @@ test("@ context mentions attach document/selection/file context with fail-closed
   assert.ok(opts.some((o) => o.dataset.mentionOpt === "ctx:headings"), "offers @문서 개요");
 
   // Arrow keys, Home and End move the active candidate and keep aria-activedescendant in sync.
+  const lastOptId = opts.at(-1).dataset.mentionOpt;
   input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
   assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
   assert.equal(input.getAttribute("aria-activedescendant"), mentionMenu.querySelector('[aria-selected="true"]').id);
   input.dispatchEvent({ type: "keydown", key: "End", target: input, preventDefault() {} });
-  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, lastOptId);
   input.dispatchEvent({ type: "keydown", key: "Home", target: input, preventDefault() {} });
   assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:doc");
   input.dispatchEvent({ type: "keydown", key: "ArrowUp", target: input, preventDefault() {} });
-  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:headings");
+  assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, lastOptId);
   input.dispatchEvent({ type: "keydown", key: "ArrowDown", target: input, preventDefault() {} });
   assert.equal(mentionMenu.querySelector('[aria-selected="true"]').dataset.mentionOpt, "ctx:doc");
 
@@ -827,7 +828,7 @@ test("R2-P0-01 + PD-534: reviewing typing keeps Presence stable and accept/undo/
   const draftToc = document.createElement("nav");
   draftToc.className = "eo-doc-toc";
   draftToc.textContent = "임시 목차";
-  editor.appendChild(draftToc);
+  (editor.children?.at?.(-1) || editor).appendChild(draftToc);
   document.dispatchEvent({ type: "eo-doc-mutated", target: editor });
   document.dispatchEvent({ type: "click", target: editor, bubbles: true });
   assert.match(pagesLoss.textContent, /목차/, "Pages loss badge reflects loss item present before discard");

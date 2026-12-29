@@ -437,7 +437,7 @@ fn resource_budgets_fail_closed_with_resource_budget_exceeded() {
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
-    let paras = vec![r#""문단""#; 2_049].join(",");
+    let paras = vec!["null"; consorsoffice_app::copilot::types::MAX_DOC_PARAGRAPHS + 1].join(",");
     let over_paras = format!(
         r#"{{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","context":{{"doc":{{"paragraphs":[{paras}]}}}},"provider":{{"kind":"ollama"}}}}"#
     );

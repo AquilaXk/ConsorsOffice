@@ -326,12 +326,17 @@
       refreshWindowFromModel();
     }
 
+    function invalidateSessionBackedMirror(sheetName = null) {
+      host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.clearSessionBackedRanges?.(sheetDataStore, sheetName);
+    }
+
     // Cells of a sheet were written back by an undo or a redo: `written` are the packed addresses that now hold
     // content, `removed` those that hold none. The used extent grows with the first; a cell removed at its edge makes it
     // be read again when asked for.
     // `moved`: the cells of the sheet were shifted by a row or column edit, so the extent is read again.
     function noteCellsRestored(sheetName, { written, removed, moved }) {
       if (moved) {
+        invalidateSessionBackedMirror(sheetName);
         delete extentCache[sheetName];
         sheetStoreHelpers.markCellsUntracked?.();
         if (sheetName === getActiveSheetName()) grid.markRowFitAllDirty?.();
@@ -360,6 +365,7 @@
     }
 
     function replaceLiveSheetDataStore(nextSheets, nextRowCounts) {
+      invalidateSessionBackedMirror(null);
       extentCache = Object.create(null);
       grid.markRowFitAllDirty?.();
       Object.keys(sheetDataStore).forEach((k) => delete sheetDataStore[k]);
@@ -683,6 +689,10 @@
       afterSwitch: (target) => {
         if (getActiveModule() === "SHEET" && typeof onSheetSwitchedOutline === "function") onSheetSwitchedOutline();
         if (typeof onSheetSwitched === "function") onSheetSwitched(target);
+        const ev = typeof host.CustomEvent === "function"
+          ? new host.CustomEvent("consorsoffice:sheet-tab-switched", { bubbles: true, detail: { sheet: target } })
+          : { type: "consorsoffice:sheet-tab-switched", detail: { sheet: target } };
+        document.dispatchEvent?.(ev);
         const fb = document.getElementById("status-command-feedback");
         if (fb) fb.textContent = "시트 탭 전환: " + target;
         structure.refreshSheetChrome();
@@ -783,7 +793,10 @@
       refreshWindowFromModel,
       recalculateActiveSheetFormulas,
       getExtent: () => getSheetExtent(getActiveSheetName()),
-      sortRange: (target) => ops.sortActiveSheetRange(target),
+      sortRange: (target) => {
+        invalidateSessionBackedMirror(getActiveSheetName());
+        return ops.sortActiveSheetRange(target);
+      },
       viewLive,
       getWorkbookName: deps.getWorkbookName,
       enqueueWorkspaceHistoryOp,
@@ -823,7 +836,10 @@
     const layoutStale = () => sheetStoreHelpers.hiddenRowsStale(getActiveSheetName()) || sheetStoreHelpers.pivotsStale() || Boolean(sheetStoreHelpers.cellMetaStale?.(sheetDataStore));
     host.__CONSORSOFFICE_SHEET_LAYOUT__.onChange(
       ["hiddenRows", "hiddenCols", "filter", "tables", "outline", "pivots", "protect", "unlockedRows", "unlockedCols"],
-      () => {
+      (kind) => {
+        if (kind === "filter" || kind === "hiddenRows" || kind === "hiddenCols") {
+          invalidateSessionBackedMirror(getActiveSheetName());
+        }
         if (getActiveModule() === "SHEET") rulesUi?.syncClearMenu();
         if (getActiveModule() !== "SHEET" || !layoutStale()) return;
         void enqueueWorkspaceHistoryOp(async () => {
@@ -940,8 +956,17 @@
       bindSheetCellEvents,
       applyCellEdits,
       runSheetClipboardCommand,
-      runSheetStructure: structure.run,
-      sortActiveSheetRange: ops.sortActiveSheetRange,
+      runSheetStructure: (act, ...rest) => {
+        if (/^(?:row|col|sort|filter|sheet-tab)-/.test(String(act || ""))) {
+          invalidateSessionBackedMirror(getActiveSheetName());
+        }
+        return structure.run(act, ...rest);
+      },
+      invalidateSessionBackedMirror,
+      sortActiveSheetRange: (target) => {
+        invalidateSessionBackedMirror(getActiveSheetName());
+        return ops.sortActiveSheetRange(target);
+      },
       applySheetChartSummary: ops.applySheetChartSummary,
       applySheetFormatCommand: format.applyCommand,
       openConditionalFormatDialog: () => rulesUi.openConditionalFormatDialog(),

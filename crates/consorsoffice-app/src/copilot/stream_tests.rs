@@ -393,6 +393,7 @@ fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_stre
         usage_so_far: None,
         session_taint: super::super::taint::SessionTaint::default(),
         command: None,
+        style_preset: None,
         lightweight: false,
         allow_pii_once: false,
         prompt_cache_key: None,

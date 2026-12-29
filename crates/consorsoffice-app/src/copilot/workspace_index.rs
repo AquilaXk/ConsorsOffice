@@ -444,13 +444,18 @@ impl WorkspaceIndex {
                 total_bytes = total_bytes
                     .saturating_add(sh.name.len())
                     .saturating_add(sh.text.len());
+                hasher.update(sh.name.as_bytes());
+                hasher.update(b"\0");
+                hasher.update(sh.text.as_bytes());
+                hasher.update(b"\0");
                 for row in &sh.rows {
                     for cell in row {
                         total_bytes = total_bytes.saturating_add(cell.len());
+                        hasher.update(cell.as_bytes());
+                        hasher.update(b"\x1f");
                     }
+                    hasher.update(b"\x1e");
                 }
-                hasher.update(sh.name.as_bytes());
-                hasher.update(sh.text.as_bytes());
             }
             if total_bytes > MAX_INDEX_BYTES {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
@@ -977,5 +982,27 @@ mod tests {
             })
             .collect();
         assert!(WorkspaceIndex::build(&too_many).is_err());
+    }
+
+    #[test]
+    fn index_id_hashes_sheet_rows_so_row_edits_never_collide() {
+        let make = |val: &str| {
+            vec![WorkspaceFileInput {
+                id: "book".to_string(),
+                name: "실적.xlsx".to_string(),
+                format: "xlsx".to_string(),
+                text: String::new(),
+                sections: Vec::new(),
+                sheets: vec![WorkspaceSheetInput {
+                    name: "Sheet1".to_string(),
+                    range: Some("A1:B2".to_string()),
+                    text: String::new(),
+                    rows: vec![vec!["매출".to_string(), val.to_string()]],
+                }],
+            }]
+        };
+        let a = WorkspaceIndex::build(&make("100")).unwrap();
+        let b = WorkspaceIndex::build(&make("200")).unwrap();
+        assert_ne!(a.index_id, b.index_id);
     }
 }

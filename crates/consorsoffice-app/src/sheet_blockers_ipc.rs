@@ -58,8 +58,12 @@ impl Registry {
             return Ok(Applied::Expired);
         };
         let mut recorded_hidden: Option<Vec<(u32, u32)>> = None;
+        let mut recorded_merges: Option<Vec<CellBox>> = None;
         let set = match blockers {
-            Blockers::Merges(boxes) => session.set_sheet_merges(sheet, boxes),
+            Blockers::Merges(boxes) => {
+                recorded_merges = Some(boxes.clone());
+                session.set_sheet_merges(sheet, boxes)
+            }
             Blockers::HiddenRows((hidden, filtered)) => {
                 let mut merged = Vec::with_capacity(hidden.len() + filtered.len());
                 merged.extend_from_slice(&hidden);
@@ -87,6 +91,9 @@ impl Registry {
         drop(session);
         if let Some(runs) = recorded_hidden {
             self.record_hidden_rows(id, sheet, runs);
+        }
+        if let Some(boxes) = recorded_merges {
+            self.record_merges(id, sheet, boxes);
         }
         Ok(Applied::Done(json))
     }

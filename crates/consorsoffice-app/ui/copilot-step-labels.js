@@ -60,18 +60,38 @@
     return "HWP 표 행 읽음";
   }
 
+  function sheetUnmergeFill(tc) {
+    const range = String(tc.range || "").trim();
+    return CELL_RANGE.test(range) ? `${range.toUpperCase()} 병합 해제 채우기` : "병합 해제 채우기";
+  }
+
+  function traceSheetPrecedents(tc) {
+    const cell = String(tc.cell || "").trim().toUpperCase();
+    return CELL_RANGE.test(cell) ? `${cell} 수식 참조 추적` : "시트 수식 참조 추적";
+  }
+
+  function detectSheetAnomalies(tc) {
+    const range = String(tc.range || "").trim();
+    return CELL_RANGE.test(range) ? `${range.toUpperCase()} 이상치 탐지` : "시트 데이터 이상 탐지";
+  }
+
   const LABELS = Object.freeze({
     read_doc_blocks: docBlocks,
     read_hwp_paragraphs: docBlocks,
     read_hwp_outline: () => "HWP 문서 개요 읽음",
     read_hwp_table_rows: hwpTableRows,
+    read_hwp_fields: () => "HWP 양식 필드 읽음",
+    verify_doc_numbers: () => "본문·표 수치 교차검증",
     read_sheet_range: sheetRange,
     find_sheet_cells: () => "시트에서 셀 찾음",
+    trace_sheet_precedents: traceSheetPrecedents,
+    detect_sheet_anomalies: detectSheetAnomalies,
     search_pdf_pages: () => "PDF 쪽 검색",
     read_base_records: baseRecords,
     read_slides: slides,
     "sheet.apply_range_formula": sheetRangeFormula,
     "sheet.normalize_column": sheetNormalizeColumn,
+    "sheet.unmerge_fill": sheetUnmergeFill,
     "sheet.merge_by_schema": () => "시트 스키마 병합",
     "doc.table_patch_rows": docTablePatchRows,
   });

@@ -334,14 +334,15 @@
       if ((entry.status || "pending") !== "pending") return null;
       const bar = makeNode("div", compact ? "eo-copilot-overlay-actions" : "eo-copilot-change-actions");
       const disabled = Boolean(handlers.isBusy?.());
-      for (const [act, label] of [["accept", "수락"], ["reject", "거절"]]) {
+      for (const [act, label, compactGlyph] of [["accept", "수락", "✓"], ["reject", "거절", "✕"]]) {
         const fn = act === "accept" ? handlers.onAcceptItem : handlers.onRejectItem;
         if (!fn) continue;
-        const btn = makeNode("button", "eo-copilot-item-btn eo-copilot-item-btn--" + act, label);
+        const btn = makeNode("button", "eo-copilot-item-btn eo-copilot-item-btn--" + act, compact ? compactGlyph : label);
         btn.type = "button";
         btn.disabled = disabled;
         btn.dataset.copilotItemAction = act;
         btn.dataset.entryId = String(entry.id || "");
+        btn.title = label;
         btn.setAttribute("aria-label", `${entry.label} ${label}`);
         btn.addEventListener("click", (ev) => {
           ev.stopPropagation?.();
@@ -350,6 +351,43 @@
         bar.appendChild(btn);
       }
       return bar;
+    }
+
+    function renderTemplateFieldsPreview(entry) {
+      const wrap = makeNode("div", "eo-copilot-hwp-fields-preview");
+      const table = document.createElement("table");
+      table.className = "eo-copilot-hwp-fields-table";
+      table.setAttribute("aria-label", "양식 필드 변경 미리보기");
+      const thead = document.createElement("thead");
+      const headTr = document.createElement("tr");
+      for (const colTitle of ["필드명", "이전값", "이후값"]) {
+        const th = document.createElement("th");
+        th.setAttribute("scope", "col");
+        th.textContent = colTitle;
+        headTr.appendChild(th);
+      }
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      for (const row of entry.templateFields) {
+        const tr = document.createElement("tr");
+        if (row.missing) tr.dataset.missing = "true";
+        for (const val of [String(row.name ?? ""), String(row.before ?? ""), String(row.after ?? "")]) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      if (Array.isArray(entry.missingFields) && entry.missingFields.length > 0) {
+        const warnText = entry.missingWarning || `문서에 없는 필드 ${entry.missingFields.length}건: ${entry.missingFields.join(", ")}`;
+        const warn = makeNode("div", "eo-copilot-hwp-fields-warn", warnText);
+        warn.setAttribute("role", "status");
+        wrap.appendChild(warn);
+      }
+      return wrap;
     }
 
     function createChangeCard(entry, onLocate, itemHandlers = null, showItemActions = false) {
@@ -378,7 +416,9 @@
       header.appendChild(meta);
       card.appendChild(header);
 
-      if (entry.segments.length > 0 && status === "pending") {
+      if (status === "pending" && Array.isArray(entry.templateFields) && entry.templateFields.length > 0) {
+        card.appendChild(renderTemplateFieldsPreview(entry));
+      } else if (entry.segments.length > 0 && status === "pending") {
         for (const spec of DIFF_PANE_SPECS) {
           if (spec.onlyReplace && entry.kind !== "replace") continue;
           const pane = makeNode("div", "eo-copilot-change-side");
@@ -471,6 +511,29 @@
     }
 
     const toPlain = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
+    const screenRectOf = (el) => {
+      const zoomApi = host.__CONSORSOFFICE_ZOOM__;
+      const raw = typeof zoomApi?.screenRect === "function" ? zoomApi.screenRect(el) : el.getBoundingClientRect();
+      return toPlain(raw);
+    };
+    const visualScaleOf = (el) => {
+      const zoomApi = host.__CONSORSOFFICE_ZOOM__;
+      if (typeof zoomApi?.visualScale === "function") {
+        const k = Number(zoomApi.visualScale(el));
+        if (Number.isFinite(k) && k > 0) return k;
+      }
+      if (typeof zoomApi?.scale === "function") {
+        const k = Number(zoomApi.scale());
+        if (Number.isFinite(k) && k > 0) return k;
+      }
+      return 1;
+    };
+    const toLayoutIn = (screenPx, scaleFactor) => {
+      const zoomApi = host.__CONSORSOFFICE_ZOOM__;
+      if (Number.isFinite(scaleFactor) && scaleFactor > 0 && scaleFactor !== 1) return screenPx / scaleFactor;
+      if (scaleFactor === 1) return screenPx;
+      return typeof zoomApi?.toLayout === "function" ? zoomApi.toLayout(screenPx) : screenPx;
+    };
     const pendingOnly = (changes) => (Array.isArray(changes?.entries) ? changes.entries.filter((e) => (e.status || "pending") === "pending") : []);
 
     function attachOverlay(container, el) {
@@ -519,10 +582,11 @@
       const pending = pendingOnly(changes);
       if (pending.length === 0) return;
       const blocks = docBlocksOf(editor);
-      const hostRect = toPlain(container.getBoundingClientRect());
+      const zoomK = visualScaleOf(container);
+      const hostRect = screenRectOf(container);
       const scrollTop = Number(container.scrollTop) || 0;
       const scrollLeft = Number(container.scrollLeft) || 0;
-      const showPerItem = Boolean(handlers && pending.length >= 2);
+      const showPerItem = Boolean(handlers && pending.length >= 1);
       const STYLE_PROPS = ["font-family", "font-weight", "text-align", "letter-spacing", "padding-top", "padding-bottom", "padding-left", "padding-right"];
 
       // Phase 1: Pure DOM/style read pass (zero DOM or stylesheet writes).
@@ -531,10 +595,12 @@
         if (entry.docIndex === undefined && !entry.docAppend) continue;
         const target = entry.docAppend ? blocks.at(-1) : blocks[entry.docIndex];
         if (!target) continue;
-        const rect = toPlain(target.getBoundingClientRect());
+        const rect = screenRectOf(target);
         const last = entry.docEnd === undefined ? target : blocks[entry.docEnd] || target;
-        const lastRect = last === target ? rect : toPlain(last.getBoundingClientRect());
-        const scale = target.offsetWidth ? rect.width / target.offsetWidth : 1;
+        const lastRect = last === target ? rect : screenRectOf(last);
+        const layoutWidth = toLayoutIn(rect.width, zoomK);
+        const layoutHeight = entry.docAppend ? 0 : toLayoutIn(lastRect.top + lastRect.height - rect.top, zoomK);
+        const scale = target.offsetWidth ? layoutWidth / target.offsetWidth : 1;
         const style = win.getComputedStyle?.(target);
         const copiedProps = [];
         let fontSizePx = null;
@@ -553,18 +619,18 @@
         let directLast = last;
         while (directLast && directLast.parentNode !== editor) directLast = directLast.parentNode;
         const nth = entry.docAppend ? 0 : (Array.prototype.indexOf.call(editor.children, directLast) + 1);
+        const topDeltaLayout = toLayoutIn((entry.docAppend ? lastRect.top + lastRect.height : rect.top) - hostRect.top, zoomK);
         planned.push({
           entry,
-          rect,
-          lastRect,
+          layoutWidth,
           copiedProps,
           fontSizePx,
           lineHeightCss,
           lastMarginBottom,
           nth,
-          height: entry.docAppend ? 0 : lastRect.top + lastRect.height - rect.top,
-          baseTopInHost: (entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top) - hostRect.top + scrollTop,
-          leftInHost: rect.left - hostRect.left + scrollLeft,
+          height: layoutHeight,
+          baseTopInHost: (entry.docAppend ? topDeltaLayout + 8 : topDeltaLayout) + scrollTop,
+          leftInHost: toLayoutIn(rect.left - hostRect.left, zoomK) + scrollLeft,
         });
       }
       if (planned.length === 0) return;
@@ -581,7 +647,7 @@
         if (!showPerItem) box.setAttribute("aria-hidden", "true");
         box.style.setProperty("left", `${plan.leftInHost}px`);
         box.style.setProperty("top", `${plan.baseTopInHost}px`);
-        box.style.setProperty("width", `${plan.rect.width}px`);
+        box.style.setProperty("width", `${plan.layoutWidth}px`);
         box.style.setProperty("min-height", `${plan.height}px`);
         for (const [prop, value] of plan.copiedProps) box.style.setProperty(prop, value);
         if (plan.fontSizePx) box.style.setProperty("font-size", plan.fontSizePx);
@@ -632,7 +698,8 @@
       const pending = pendingOnly(changes);
       if (pending.length === 0) return;
       const activeSheet = getActiveSheetName();
-      const hostRect = toPlain(wrap.getBoundingClientRect());
+      const zoomK = visualScaleOf(wrap);
+      const hostRect = screenRectOf(wrap);
       const scrollTop = Number(wrap.scrollTop) || 0;
       const scrollLeft = Number(wrap.scrollLeft) || 0;
       const showPerItem = Boolean(handlers && pending.length >= 2);
@@ -649,7 +716,7 @@
             unmatched.push(entry);
             continue;
           }
-          const r = toPlain(cell.getBoundingClientRect());
+          const r = screenRectOf(cell);
           if (r.width <= 0 || r.height <= 0) {
             unmatched.push(entry);
             continue;
@@ -658,10 +725,10 @@
           box.dataset.entryId = String(entry.id || "");
           box.dataset.cell = entry.sheetCoord;
           box.title = entry.segments.map((s) => s.text).join("");
-          box.style.setProperty("left", `${r.left - hostRect.left + scrollLeft}px`);
-          box.style.setProperty("top", `${r.top - hostRect.top + scrollTop}px`);
-          box.style.setProperty("width", `${r.width}px`);
-          box.style.setProperty("height", `${r.height}px`);
+          box.style.setProperty("left", `${toLayoutIn(r.left - hostRect.left, zoomK) + scrollLeft}px`);
+          box.style.setProperty("top", `${toLayoutIn(r.top - hostRect.top, zoomK) + scrollTop}px`);
+          box.style.setProperty("width", `${toLayoutIn(r.width, zoomK)}px`);
+          box.style.setProperty("height", `${toLayoutIn(r.height, zoomK)}px`);
           for (const node of segmentNodes(entry.segments)) box.appendChild(node);
           attachOverlay(wrap, box);
           continue;
@@ -671,20 +738,20 @@
         const firstCell = parts[0] ? pane.querySelector?.(`td[data-cell="${parts[0]}"]`) : null;
         const lastCell = (parts[1] || parts[0]) ? pane.querySelector?.(`td[data-cell="${parts[1] || parts[0]}"]`) : null;
         if (firstCell && lastCell) {
-          const r1 = toPlain(firstCell.getBoundingClientRect());
-          const r2 = toPlain(lastCell.getBoundingClientRect());
+          const r1 = screenRectOf(firstCell);
+          const r2 = screenRectOf(lastCell);
           const left = Math.min(r1.left, r2.left);
           const top = Math.min(r1.top, r2.top);
           const right = Math.max(r1.left + r1.width, r2.left + r2.width);
           const bottom = Math.max(r1.top + r1.height, r2.top + r2.height);
           if (right > left && bottom > top) {
-            const rangeTopInHost = top - hostRect.top + scrollTop;
+            const rangeTopInHost = toLayoutIn(top - hostRect.top, zoomK) + scrollTop;
             const box = makeNode("div", "eo-copilot-range-diff eo-copilot-transient");
             box.dataset.entryId = String(entry.id || "");
-            box.style.setProperty("left", `${left - hostRect.left + scrollLeft}px`);
+            box.style.setProperty("left", `${toLayoutIn(left - hostRect.left, zoomK) + scrollLeft}px`);
             box.style.setProperty("top", `${rangeTopInHost}px`);
-            box.style.setProperty("width", `${right - left}px`);
-            box.style.setProperty("height", `${bottom - top}px`);
+            box.style.setProperty("width", `${toLayoutIn(right - left, zoomK)}px`);
+            box.style.setProperty("height", `${toLayoutIn(bottom - top, zoomK)}px`);
             const badge = makeNode("div", rangeTopInHost < 24 ? "eo-copilot-range-diff-badge eo-copilot-range-diff-badge--inside" : "eo-copilot-range-diff-badge");
             badge.appendChild(makeNode("span", undefined, entry.label));
             const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
@@ -707,7 +774,8 @@
       if (!stage) return;
       const pending = pendingOnly(changes);
       if (pending.length === 0) return;
-      const hostRect = toPlain(stage.getBoundingClientRect());
+      const zoomK = visualScaleOf(stage);
+      const hostRect = screenRectOf(stage);
       const scrollTop = Number(stage.scrollTop) || 0;
       const scrollLeft = Number(stage.scrollLeft) || 0;
       const showPerItem = Boolean(handlers && pending.length >= 2);
@@ -718,14 +786,14 @@
         const onActiveSlide = entry.location?.slideIndex === undefined || entry.location.slideIndex === activeSlideIdx;
         const zoneId = onActiveSlide ? (entry.slideField === "title" ? "slide-title-zone" : entry.slideField === "body" ? "slide-lower-zone" : null) : null;
         const zone = zoneId ? document.getElementById(zoneId) : null;
-        const r = zone ? toPlain(zone.getBoundingClientRect()) : null;
+        const r = zone ? screenRectOf(zone) : null;
         if (zone && r && r.width > 0 && r.height > 0 && entry.segments.length > 0) {
           const box = makeNode("div", "eo-copilot-diff-block eo-copilot-slide-diff eo-copilot-transient");
           box.dataset.entryId = String(entry.id || "");
-          box.style.setProperty("left", `${r.left - hostRect.left + scrollLeft}px`);
-          box.style.setProperty("top", `${r.top - hostRect.top + scrollTop}px`);
-          box.style.setProperty("width", `${r.width}px`);
-          box.style.setProperty("min-height", `${r.height}px`);
+          box.style.setProperty("left", `${toLayoutIn(r.left - hostRect.left, zoomK) + scrollLeft}px`);
+          box.style.setProperty("top", `${toLayoutIn(r.top - hostRect.top, zoomK) + scrollTop}px`);
+          box.style.setProperty("width", `${toLayoutIn(r.width, zoomK)}px`);
+          box.style.setProperty("min-height", `${toLayoutIn(r.height, zoomK)}px`);
           const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
           if (actions) box.appendChild(actions);
           for (const node of segmentNodes(entry.segments)) box.appendChild(node);

@@ -425,7 +425,11 @@
       for (const item of list.slice(0, MAX_THREADS)) {
         if (containsSecretKey(item)) continue;
         const clean = sanitizeThreadRecord(item);
-        if (clean) accepted.push(clean);
+        if (clean) {
+          // Defense-in-depth: never import staged/untrusted pendingReview operations from external JSON.
+          delete clean.pendingReview;
+          accepted.push(clean);
+        }
       }
       if (accepted.length === 0) {
         return { ok: false, importedCount: 0, error: "가져올 수 있는 유효한 대화가 없습니다." };

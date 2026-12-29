@@ -75,9 +75,11 @@ import {
   addComment,
   applyCopilotEditsAsync,
   countTotalParagraphs,
+  createCopilotActionRelay,
   createCopilotToggleRelay,
   createHighlightController,
   fillTemplateFields,
+  listTemplateFields,
   previewCopilotText,
   readCaretRect,
   readDocumentOutlineAsync,
@@ -418,6 +420,7 @@ registry.registerAll(createMemoCommands(() => memoController));
 // 공식 메뉴의 키: 문자표 Ctrl+F10, 줄/칸 추가하기 Alt+Insert(줄/칸 지우기는 Alt+Delete), chord 표기는 Ctrl+K,H 꼴.
 applyOfficialShortcuts(defaultShortcuts, registry);
 const copilotToggleRelay = createCopilotToggleRelay();
+const copilotActionRelay = createCopilotActionRelay();
 registry.register({
   id: 'tool:copilot',
   label: '코파일럿',
@@ -608,7 +611,10 @@ async function initialize(): Promise<void> {
 
     // InputHandler에 커맨드 디스패처 및 컨텍스트 메뉴 주입
     inputHandler.setDispatcher(dispatcher);
-    inputHandler.setContextMenu(new ContextMenu(dispatcher, registry));
+    inputHandler.setContextMenu(new ContextMenu(dispatcher, registry, (action) => {
+      const sel = readSelectionStart(wasm, toCopilotInputBridge(inputHandler));
+      copilotActionRelay.emit(action, sel);
+    }));
     inputHandler.setCommandPalette(new CommandPalette(registry, dispatcher));
     inputHandler.setCellSelectionRenderer(
       new CellSelectionRenderer(
@@ -869,6 +875,30 @@ const copilotHighlighter = createHighlightController({
     }
     return { visible: false, left: 0, top: 0, width: 0, height: 0 };
   },
+  scrollToParagraph(section: number, paragraph: number) {
+    const sc = document.getElementById('scroll-container');
+    if (!sc) return;
+    const len = wasm.getParagraphLength(section, paragraph);
+    const rects = len > 0 && typeof wasm.getSelectionRects === 'function'
+      ? wasm.getSelectionRects(section, paragraph, 0, paragraph, Math.max(1, Math.min(len, 16)))
+      : [];
+    const first = rects[0];
+    if (first && Number.isFinite(first.top)) {
+      const targetTop = Math.max(0, Math.round(first.top - sc.clientHeight * 0.3));
+      sc.scrollTo({ top: targetTop, behavior: 'smooth' });
+      return;
+    }
+    const pageRes = wasm.getPageOfPosition(section, paragraph);
+    if (pageRes.ok && typeof pageRes.page === 'number' && Number.isSafeInteger(pageRes.page) && pageRes.page >= 0) {
+      const vs = canvasView?.getVirtualScroll();
+      if (vs) {
+        const y = vs.getPageOffset(pageRes.page);
+        if (Number.isFinite(y)) {
+          sc.scrollTo({ top: Math.max(0, Math.round(y)), behavior: 'smooth' });
+        }
+      }
+    }
+  },
 });
 
 installEmbedRuntime({
@@ -881,6 +911,7 @@ installEmbedRuntime({
       shellShortcutRelay.add(listener),
       shellCommandRelay.add(listener),
       copilotToggleRelay.add(listener),
+      copilotActionRelay.add(listener),
       observeChromeInsets(listener),
       onToolbarLabelsToggle((visible) => listener({ schemaVersion: 1, reason: SHELL_TOOLBAR_LABELS_REASON, visible })),
       shellFontBridge.relay.add((request) => listener({ ...request })),
@@ -1014,6 +1045,11 @@ installEmbedRuntime({
         sbMessage().textContent = t('ui.sbMessage.filePages', { p1: wasm.fileName, p2: wasm.pageCount });
       }
       return result;
+    },
+    async listTemplateFields(params) {
+      await initPromise;
+      await wasm.flushPendingOps();
+      return listTemplateFields(wasm, params);
     },
     async highlightTarget(params) {
       await initPromise;

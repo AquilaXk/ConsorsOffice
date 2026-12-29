@@ -191,6 +191,7 @@
       row.className = "md-item";
       row.setAttribute("role", "menuitem");
       row.tabIndex = -1;
+      if (spec.copilotAction) row.dataset.docCopilotAction = spec.copilotAction;
       const disabled = Boolean(spec.disabled) || (editBlocked && spec.edits !== false);
       if (disabled) row.setAttribute("aria-disabled", "true");
       appendIcon(row, spec.icon);
@@ -258,7 +259,24 @@
       });
     }
 
+    function dispatchCopilotContextAction(spec) {
+      const detail = {
+        module: "DOC",
+        ...spec,
+        handled: false,
+      };
+      deps.onCopilotAction?.(detail);
+      const ev = typeof env.CustomEvent === "function"
+        ? new env.CustomEvent("consorsoffice:copilot-context-action", { bubbles: true, cancelable: true, detail })
+        : { type: "consorsoffice:copilot-context-action", detail, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      document.dispatchEvent?.(ev);
+      if (detail.action === "inline" && !ev.defaultPrevented && !detail.handled && typeof host.__CONSORSOFFICE_COPILOT_UI__?.openInlineEdit === "function") {
+        host.__CONSORSOFFICE_COPILOT_UI__.openInlineEdit();
+      }
+    }
+
     function buildCommonEntries() {
+      const isMac = /Mac|iPhone|iPad|iPod/i.test(String(env.navigator?.platform || env.navigator?.userAgent || ""));
       const runPasteOption = (cmd) => {
         if (refuseEditIfBlocked()) return;
         const item = document.querySelector(`.studio-menubar .md-item[data-studio-menu-cmd="${cmd}"]`);
@@ -294,6 +312,65 @@
         { sep: true },
         { label: "새 메모…", icon: "new-note", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
         { sep: true },
+        {
+          label: "코파일럿 편집…",
+          icon: "message-square",
+          shortcut: isMac ? "⌥⌘K" : "Ctrl+Alt+K",
+          edits: true,
+          copilotAction: "inline",
+          run: () => {
+            if (refuseEditIfBlocked()) return;
+            dispatchCopilotContextAction({ action: "inline" });
+          },
+        },
+        {
+          label: "코파일럿",
+          icon: "message-square",
+          edits: true,
+          sub: [
+            {
+              label: "다시 쓰기",
+              edits: true,
+              copilotAction: "rewrite",
+              run: () => {
+                if (refuseEditIfBlocked()) return;
+                dispatchCopilotContextAction({ action: "recipe", command: "rewrite", label: "다시 쓰기", prompt: "선택한 내용을 다시 써 줘" });
+              },
+            },
+            {
+              label: "개조식 변환",
+              edits: true,
+              copilotAction: "official_outline",
+              run: () => {
+                if (refuseEditIfBlocked()) return;
+                dispatchCopilotContextAction({
+                  action: "recipe",
+                  command: "official_outline",
+                  label: "개조식 변환",
+                  prompt: "선택한 내용을 공문서 개조식(□, ○, -, ·)으로 변환해 줘",
+                });
+              },
+            },
+            {
+              label: "맞춤법 수정",
+              edits: true,
+              copilotAction: "fix_spelling",
+              run: () => {
+                if (refuseEditIfBlocked()) return;
+                dispatchCopilotContextAction({ action: "recipe", command: "fix_spelling", label: "맞춤법 수정", prompt: "맞춤법을 고쳐 줘" });
+              },
+            },
+            {
+              label: "요약",
+              edits: true,
+              copilotAction: "summarize",
+              run: () => {
+                if (refuseEditIfBlocked()) return;
+                dispatchCopilotContextAction({ action: "recipe", command: "summarize", label: "요약", prompt: "선택한 내용을 요약해 줘" });
+              },
+            },
+          ],
+        },
         {
           label: "자동 완성", icon: "autocomplete", edits: true,
           sub: [

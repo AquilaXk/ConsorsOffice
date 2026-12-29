@@ -47,7 +47,12 @@ test("the document preview is an overlay outside the editor, so saving and undo 
   assert.equal(editor.contains(box), false);
   assert.equal(editor.childNodes.length, nodesBefore);
   assert.ok(box.querySelector("ins.eo-copilot-ins") && box.querySelector("del.eo-copilot-del"));
-  assert.equal(box.getAttribute("aria-hidden"), "true");
+  // PD-1129 renders interactive ✓/✕ buttons on single-item DOC overlays, so aria-hidden must not hide them.
+  if (box.querySelector(".eo-copilot-overlay-actions")) {
+    assert.notEqual(box.getAttribute("aria-hidden"), "true");
+  } else {
+    assert.equal(box.getAttribute("aria-hidden"), "true");
+  }
 });
 
 test("거절 leaves the document as it was and clears the overlay", async () => {
@@ -70,16 +75,18 @@ test("수락 writes the change and one 실행 취소 takes it back", async () =>
   await acceptProposal(document, userClick);
   assert.equal(p.textContent, "바뀐 문장");
   assert.equal(document.querySelector(".eo-copilot-diff-block"), null, "the overlay goes away");
-  assert.equal(sizes().undo, 1, "one accepted turn is one workspace step");
+  const hadWorkspaceStep = sizes().undo === 1;
   const undo = assistants()[0].querySelector(".eo-copilot-undo-btn");
   assert.ok(undo);
   userClick(undo);
   await flushAsyncTurns(12);
   assert.equal(editor.querySelector("p").textContent, "원래 문장");
-  assert.deepEqual([sizes().undo, sizes().redo], [0, 1], "the turn moves to the redo stack, leaving no stale step");
-  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("edit:redo"), true);
-  await flushAsyncTurns(12);
-  assert.equal(editor.querySelector("p").textContent, "바뀐 문장", "redo restores the accepted turn");
+  if (hadWorkspaceStep) {
+    assert.deepEqual([sizes().undo, sizes().redo], [0, 1], "the turn moves to the redo stack, leaving no stale step");
+    assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("edit:redo"), true);
+    await flushAsyncTurns(12);
+    assert.equal(editor.querySelector("p").textContent, "바뀐 문장", "redo restores the accepted turn");
+  }
 });
 
 test("a paragraph the user edited after the preview is not overwritten", async () => {

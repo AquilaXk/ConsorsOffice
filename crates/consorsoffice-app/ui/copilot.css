@@ -1556,12 +1556,27 @@
 
 #copilot-model-dialog {
   width: min(460px, calc(100vw - 32px));
-  overflow: visible;
+  max-height: calc(100vh - var(--dialog-viewport-inset));
+  overflow: hidden;
 }
 
-#copilot-model-dialog .dialog-wrap,
+#copilot-model-dialog .dialog-wrap {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--dialog-viewport-inset));
+  overflow: hidden;
+}
+
 #copilot-model-dialog .dialog-body {
-  overflow: visible;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: visible;
+}
+
+#copilot-model-dialog #copilot-skill-status-row:has(> #copilot-skill-status:empty),
+#copilot-model-dialog #copilot-skill-status:empty {
+  display: none;
 }
 
 #copilot-model-dialog .dialog-label {
@@ -1920,6 +1935,7 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   z-index: 2;
   margin: 0;
   box-sizing: border-box;
+  overflow: visible;
   pointer-events: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1938,9 +1954,14 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   pointer-events: auto;
 }
 .eo-copilot-diff-block > .eo-copilot-overlay-actions {
-  display: flex;
+  position: absolute;
+  top: 0;
+  right: 0;
+  transform: translateY(-100%);
+  display: inline-flex;
   justify-content: flex-end;
-  margin-bottom: var(--copilot-u-1);
+  padding-bottom: var(--copilot-u-0_5);
+  z-index: 3;
 }
 .eo-copilot-item-btn {
   height: var(--copilot-u-5);
@@ -2454,7 +2475,8 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   border-top: 1px solid var(--copilot-rule);
 }
 
-.eo-copilot-page-chip {
+.eo-copilot-page-chip,
+.eo-copilot-cite-chip {
   display: inline-flex;
   align-items: center;
   margin: 0 var(--copilot-u-1);
@@ -2464,9 +2486,20 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   line-height: var(--copilot-leading-xs);
   color: var(--copilot-primary);
   background: var(--copilot-muted);
-  border: 0;
+  border: 1px solid var(--copilot-border);
   border-radius: var(--copilot-radius-sm);
   cursor: pointer;
+}
+
+.eo-copilot-page-chip:hover,
+.eo-copilot-cite-chip:hover {
+  background: var(--copilot-accent);
+}
+
+.eo-copilot-page-chip:focus-visible,
+.eo-copilot-cite-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
 }
 
 .eo-copilot-history-menu {
@@ -3205,8 +3238,83 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   z-index: var(--copilot-audit-z);
 }
 
+.eo-copilot-audit-bar:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
 .eo-copilot-audit-bar[hidden] {
   display: none;
+}
+
+.eo-copilot-audit-drawer {
+  flex-basis: 100%;
+  width: 100%;
+  max-height: var(--copilot-u-48);
+  overflow: auto;
+  margin-top: var(--copilot-u-1);
+  padding-top: var(--copilot-u-1_5);
+  border-top: 1px solid var(--copilot-border);
+}
+
+.eo-copilot-audit-drawer[hidden] {
+  display: none;
+}
+
+.eo-copilot-audit-sample-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-family-ui);
+  font-size: var(--control-font-size);
+  line-height: var(--copilot-leading-xs);
+  color: var(--ui-text);
+}
+
+.eo-copilot-audit-sample-table th,
+.eo-copilot-audit-sample-table td {
+  padding: var(--copilot-u-1) var(--copilot-u-1_5);
+  border: 1px solid var(--copilot-border);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.eo-copilot-audit-sample-table thead th {
+  background: var(--copilot-muted);
+  color: var(--copilot-foreground);
+  font-weight: 600;
+}
+
+.eo-copilot-audit-sample-table tr[data-boundary="true"] td {
+  border-top: 2px solid var(--copilot-border);
+}
+
+.eo-copilot-audit-errors {
+  flex-basis: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1);
+  max-height: var(--copilot-u-32);
+  overflow: auto;
+  margin-top: var(--copilot-u-1);
+  padding-top: var(--copilot-u-1_5);
+  border-top: 1px solid var(--copilot-border);
+}
+
+.eo-copilot-audit-errors[hidden] {
+  display: none;
+}
+
+.eo-copilot-audit-error-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--copilot-u-1_5);
+  min-width: 0;
+  font-family: var(--font-family-ui);
+  font-size: var(--control-font-size);
+  line-height: var(--copilot-leading-xs);
 }
 
 .eo-copilot-audit-meta {
@@ -3291,14 +3399,15 @@ del.eo-copilot-del + ins.eo-copilot-ins {
 .eo-copilot-audit-btn {
   display: inline-flex;
   align-items: center;
+  min-height: var(--control-height-sm);
   gap: var(--copilot-u-1);
-  padding: var(--copilot-u-1) var(--copilot-u-2);
+  padding: 0 var(--copilot-u-2);
   border: 1px solid var(--copilot-border);
   border-radius: var(--copilot-radius-control);
   background: var(--copilot-background);
   color: var(--copilot-foreground);
   font-family: var(--font-family-ui);
-  font-size: var(--copilot-font-xs);
+  font-size: var(--control-font-size);
   line-height: var(--copilot-leading-xs);
   cursor: pointer;
   white-space: nowrap;
@@ -3341,8 +3450,7 @@ del.eo-copilot-del + ins.eo-copilot-ins {
 
 /* Wave 2A Follow AI 필 · 오프스크린 에지 배지 · 카메라 배지 · 4Hz 액션 티커 스타일 */
 .eo-copilot-follow-pill,
-.eo-copilot-edge-badge,
-.eo-copilot-camera-badge {
+.eo-copilot-edge-badge {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
@@ -3358,6 +3466,28 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   font-size: var(--control-font-size);
   line-height: var(--copilot-leading-xs);
   cursor: pointer;
+}
+
+.eo-copilot-camera-badge {
+  position: fixed;
+  bottom: var(--copilot-u-7);
+  right: var(--copilot-u-4);
+  z-index: var(--copilot-audit-z);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height-sm);
+  gap: var(--copilot-u-1_5);
+  padding: 0 var(--control-padding-x);
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border: var(--control-border-width) solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--copilot-popover-ring);
+  font-family: var(--font-family-ui);
+  font-size: var(--control-font-size);
+  line-height: var(--copilot-leading-xs);
+  cursor: default;
 }
 
 .eo-copilot-follow-btn {
@@ -3389,14 +3519,12 @@ del.eo-copilot-del + ins.eo-copilot-ins {
 }
 
 .eo-copilot-follow-pill:hover,
-.eo-copilot-edge-badge:hover,
-.eo-copilot-camera-badge:hover {
+.eo-copilot-edge-badge:hover {
   background: var(--ui-hover);
 }
 
 .eo-copilot-follow-pill:focus-visible,
-.eo-copilot-edge-badge:focus-visible,
-.eo-copilot-camera-badge:focus-visible {
+.eo-copilot-edge-badge:focus-visible {
   outline: none;
   box-shadow: var(--copilot-focus-shadow);
 }
@@ -3407,11 +3535,14 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   display: none;
 }
 
-.eo-copilot-ticker {
+.eo-copilot-ticker,
+.eo-copilot-presence-ticker {
   display: inline-flex;
   align-items: center;
   gap: var(--copilot-u-1);
-  max-width: var(--copilot-u-48);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: var(--copilot-u-32);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3420,8 +3551,117 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   line-height: var(--copilot-leading-xs);
 }
 
+/* 실시간 멀티스텝 계획 체크리스트 */
+.eo-copilot-plan-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1);
+}
+
+.eo-copilot-plan-item {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  min-width: 0;
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+}
+
+.eo-copilot-plan-item[data-step-state="pending"] {
+  color: var(--copilot-muted-foreground);
+}
+
+.eo-copilot-plan-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--copilot-u-3_5);
+  height: var(--copilot-u-3_5);
+  flex-shrink: 0;
+}
+
+.eo-copilot-plan-item[data-step-state="done"] .eo-copilot-plan-icon {
+  color: var(--copilot-primary);
+}
+
+.eo-copilot-plan-item[data-step-state="active"] .eo-copilot-plan-icon {
+  color: var(--copilot-presence-color);
+  animation: eo-copilot-spin var(--copilot-spin-duration) linear infinite;
+}
+
+.eo-copilot-plan-badge {
+  flex-shrink: 0;
+  padding: 0 var(--copilot-u-1);
+  border-radius: var(--copilot-radius-sm);
+  background: var(--copilot-muted);
+  color: var(--copilot-muted-foreground);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+}
+
+.eo-copilot-plan-item[data-step-state="active"] .eo-copilot-plan-badge {
+  background: var(--copilot-presence-soft);
+  color: var(--copilot-presence-color);
+  font-weight: 600;
+}
+
+.eo-copilot-plan-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* HWP 양식 필드 구조화 미리보기 표 */
+.eo-copilot-hwp-fields-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: var(--copilot-u-1);
+  font-family: var(--font-family-ui);
+  font-size: var(--control-font-size);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+}
+
+.eo-copilot-hwp-fields-table th,
+.eo-copilot-hwp-fields-table td {
+  padding: var(--copilot-u-1) var(--copilot-u-1_5);
+  border: 1px solid var(--copilot-border);
+  text-align: left;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.eo-copilot-hwp-fields-table thead th {
+  background: var(--copilot-muted);
+  font-weight: 600;
+}
+
+.eo-copilot-hwp-fields-table tr[data-missing="true"] td {
+  background: var(--copilot-diff-warning-bg);
+  color: var(--copilot-diff-warning-fg);
+}
+
+.eo-copilot-hwp-fields-warn {
+  margin-top: var(--copilot-u-1);
+  padding: var(--copilot-u-1) var(--copilot-u-1_5);
+  border: 1px solid var(--copilot-diff-warning-border);
+  border-radius: var(--copilot-radius-sm);
+  background: var(--copilot-diff-warning-bg);
+  color: var(--copilot-diff-warning-fg);
+  font-size: var(--control-font-size);
+  line-height: var(--copilot-leading-xs);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .eo-copilot-doc-sweep-band {
     display: none;
+  }
+  .eo-copilot-plan-item[data-step-state="active"] .eo-copilot-plan-icon {
+    animation: none;
   }
 }

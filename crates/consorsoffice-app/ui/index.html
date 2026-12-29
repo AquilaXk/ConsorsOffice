@@ -6727,6 +6727,9 @@
               <option value="concise">간결</option>
               <option value="formal">격식</option>
               <option value="friendly">친근</option>
+              <option value="official_outline">공문서(개조식)</option>
+              <option value="draft_doc">기안문</option>
+              <option value="press_release">보도자료</option>
             </select>
           </div>
           <div class="dialog-row">
@@ -6749,12 +6752,15 @@
           <div id="copilot-skill-row" class="dialog-row">
             <label class="dialog-label" for="copilot-skill-name">사용자 스킬</label>
             <input id="copilot-skill-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="이름" />
-            <input id="copilot-skill-triggers" class="dialog-text-input" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="키워드" />
+            <input id="copilot-skill-triggers" class="dialog-text-input" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="키워드" aria-label="스킬 키워드" />
           </div>
           <div id="copilot-skill-prompt-row" class="dialog-row">
             <label class="dialog-label" for="copilot-skill-prompt">스킬 규칙</label>
             <input id="copilot-skill-prompt" class="dialog-text-input" type="text" maxlength="500" autocomplete="off" spellcheck="false" placeholder="지침" />
             <button id="btn-copilot-skill-save" type="button" class="dialog-btn">저장</button>
+          </div>
+          <div id="copilot-skill-status-row" class="dialog-row">
+            <span class="dialog-label" aria-hidden="true"></span>
             <output id="copilot-skill-status" class="dialog-preview-code"></output>
           </div>
           <div class="dialog-status-row"><span id="copilot-model-status" class="dialog-status" role="status" aria-live="polite"></span></div>
@@ -6786,7 +6792,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-copilot-mcp-copy" type="button" class="dialog-btn">설정 복사</button>
-          <button id="btn-copilot-mcp-register" type="button" class="dialog-btn dialog-btn-primary">원클릭 등록</button>
+          <button id="btn-copilot-mcp-register" type="button" class="dialog-btn dialog-btn-primary">자동 등록</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>

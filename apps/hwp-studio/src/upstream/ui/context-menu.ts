@@ -10,6 +10,25 @@ export interface ContextMenuItem {
   label?: string;
 }
 
+export type CopilotContextMenuActionId =
+  | 'inline_edit'
+  | 'official_outline'
+  | 'rewrite'
+  | 'summarize';
+
+export type CopilotContextMenuHandler = (action: CopilotContextMenuActionId) => void;
+
+const COPILOT_CONTEXT_MENU_ITEMS: ReadonlyArray<{
+  action: CopilotContextMenuActionId;
+  label: string;
+  shortcut?: string;
+}> = [
+  { action: 'inline_edit', label: '코파일럿 편집…', shortcut: 'Alt+Mod+K' },
+  { action: 'official_outline', label: '개조식 변환' },
+  { action: 'rewrite', label: '다시 쓰기' },
+  { action: 'summarize', label: '요약' },
+];
+
 /**
  * 우클릭 컨텍스트 메뉴
  *
@@ -25,6 +44,7 @@ export class ContextMenu {
   constructor(
     private dispatcher: CommandDispatcher,
     private registry: CommandRegistry,
+    private onCopilotAction?: CopilotContextMenuHandler,
   ) {}
 
   /** clientX/Y에 메뉴를 표시한다 */
@@ -76,6 +96,33 @@ export class ContextMenu {
       });
 
       menu.appendChild(row);
+    }
+
+    if (this.onCopilotAction) {
+      const handler = this.onCopilotAction;
+      if (menu.childElementCount > 0) {
+        const sep = document.createElement('div');
+        sep.className = 'md-sep';
+        menu.appendChild(sep);
+      }
+      for (const copilotItem of COPILOT_CONTEXT_MENU_ITEMS) {
+        const row = document.createElement('div');
+        row.className = 'md-item';
+        row.dataset.copilotAction = copilotItem.action;
+        row.appendChild(document.createTextNode(copilotItem.label));
+        if (copilotItem.shortcut) {
+          const shortcut = document.createElement('span');
+          shortcut.className = 'md-shortcut';
+          shortcut.textContent = formatShortcutLabel(copilotItem.shortcut);
+          row.appendChild(shortcut);
+        }
+        row.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handler(copilotItem.action);
+          this.hide();
+        });
+        menu.appendChild(row);
+      }
     }
 
     document.body.appendChild(menu);

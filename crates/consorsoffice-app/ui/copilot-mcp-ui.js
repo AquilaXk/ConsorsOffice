@@ -78,7 +78,8 @@
     function canInvokeDesktopMcpIpc() {
       if (typeof invokeIpc !== "function") return false;
       const b = bridge();
-      if (b && typeof b.isAvailable === "function" && !b.isAvailable()) return false;
+      if (b && typeof b.isAvailable === "function") return Boolean(b.isAvailable());
+      if (typeof host.window !== "undefined" && !host.__TAURI_INTERNALS__) return false;
       return true;
     }
 
@@ -217,7 +218,7 @@
       const existing = Array.from(byName.values()).find((e) => e.serverId === sId && e.toolName === tName) || null;
       const schemaHash = String(opts?.schemaHash ?? existing?.schemaHash ?? "").trim();
       const scope = normalizeApprovalScope(opts?.scope, cleanTier === "allow" ? "persist" : "persist");
-      if (typeof invokeIpc === "function") {
+      if (canInvokeDesktopMcpIpc()) {
         const payload = {
           action: "copilot_mcp_approval_set",
           serverId: sId,
@@ -300,7 +301,7 @@
         || (typeof onRequestApproval === "function" && askOrTainted)
         || (entry.hasApprovalContract && askOrTainted);
 
-      if (needsApproval && (typeof onRequestApproval === "function" || entry.rugPullDetected)) {
+      if (needsApproval) {
         if (typeof onRequestApproval !== "function") {
           throw new Error("로컬 MCP 도구 승인 확인이 필요합니다: " + entry.toolName);
         }
@@ -338,7 +339,7 @@
     }
 
     async function getPoolStatus() {
-      if (typeof invokeIpc !== "function") return null;
+      if (!canInvokeDesktopMcpIpc()) return null;
       try {
         const res = await invokeIpc(
           "run_smart_assistant",
@@ -418,7 +419,7 @@
       if (regBtn) {
         regBtn.disabled = busy;
         regBtn.textContent = desktopMode
-          ? (cur?.registered ? "등록 해제" : "원클릭 등록")
+          ? (cur?.registered ? "등록 해제" : "자동 등록")
           : "원클릭 설정 복사";
         regBtn.dataset.mcpAction = desktopMode ? (cur?.registered ? "unregister" : "register") : "copy";
       }
@@ -444,11 +445,21 @@
         const label = document.createElement("span");
         const alerts = [];
         if (tool.rugPullDetected) alerts.push("스키마 변경됨");
-        if (tool.shadowingDetected) alerts.push("도구 이름 충돌");
+        if (tool.shadowingDetected) {
+          const peers = Array.isArray(tool.shadowedServers) && tool.shadowedServers.length > 0
+            ? ` (${tool.shadowedServers.join(", ")})`
+            : "";
+          alerts.push(`도구 이름 충돌${peers}`);
+        }
         const alertSuffix = alerts.length > 0 ? ` · ${alerts.join(" · ")}` : "";
         label.textContent = `${tool.toolName} (${APPROVAL_TIER_LABELS[tool.approvalTier] || "확인"})${alertSuffix}`;
         if (tool.rugPullDetected) label.dataset.rugPull = "true";
-        if (tool.shadowingDetected) label.dataset.shadowing = "true";
+        if (tool.shadowingDetected) {
+          label.dataset.shadowing = "true";
+          if (Array.isArray(tool.shadowedServers) && tool.shadowedServers.length > 0) {
+            label.dataset.shadowedServers = tool.shadowedServers.join(",");
+          }
+        }
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "dialog-btn";
@@ -575,9 +586,36 @@
       }
     }
 
+    let lastOpener = null;
+
+    function restoreDialogFocus() {
+      const target = lastOpener;
+      lastOpener = null;
+      const isVisibleTarget = (el) => Boolean(
+        el
+        && el !== document.body
+        && el.isConnected !== false
+        && typeof el.focus === "function"
+        && (!el.closest || !el.closest("[hidden]")),
+      );
+      if (isVisibleTarget(target)) {
+        target.focus();
+        return;
+      }
+      const fallback = byId("btn-copilot-more") || byId("copilot-input");
+      if (isVisibleTarget(fallback)) fallback.focus();
+    }
+
     function openDialog() {
       const dlg = byId("copilot-mcp-dialog");
       if (!dlg) return;
+      const active = document.activeElement;
+      const moreMenuEl = byId("copilot-more-menu");
+      if (active && active !== document.body && (!moreMenuEl || !moreMenuEl.contains(active))) {
+        lastOpener = active;
+      } else {
+        lastOpener = byId("btn-copilot-more") || byId("copilot-input") || null;
+      }
       setStatus("");
       renderDialog();
       if (typeof dlg.showModal === "function") {
@@ -591,8 +629,13 @@
     function closeDialog() {
       const dlg = byId("copilot-mcp-dialog");
       if (!dlg) return;
-      if (typeof dlg.close === "function") dlg.close();
-      else dlg.open = false;
+      if (typeof dlg.close === "function") {
+        if (dlg.open) dlg.close();
+        else restoreDialogFocus();
+      } else {
+        dlg.open = false;
+        restoreDialogFocus();
+      }
     }
 
     function bind() {
@@ -607,6 +650,13 @@
           for (const closeBtn of dlg.querySelectorAll("[data-dialog-close]")) {
             closeBtn.addEventListener("click", () => closeDialog());
           }
+          dlg.addEventListener("cancel", (ev) => {
+            ev.preventDefault?.();
+            closeDialog();
+          });
+          dlg.addEventListener("close", () => {
+            restoreDialogFocus();
+          });
         }
       };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;

@@ -160,6 +160,7 @@ pub const SHEET_ALLOWED_OPS: &[&str] = &[
     "sheet.note",
     "sheet.apply_range_formula",
     "sheet.normalize_column",
+    "sheet.unmerge_fill",
     "sheet.merge_by_schema",
     "sheet.add_sheet",
     "sheet.delete_sheet",
@@ -1366,7 +1367,7 @@ fn validate_doc_format_paragraph_op(
     req: &CopilotRunRequest,
     obj: &[(String, StrictJsonValue)],
 ) -> Option<CopilotOperation> {
-    if !only_allowed_fields(obj, &["kind", "op", "index", "format"]) {
+    if !only_allowed_fields(obj, &["kind", "op", "index", "format", "paragraphFormat"]) {
         return None;
     }
     let max_para = effective_doc_para_count(req);
@@ -1374,7 +1375,14 @@ fn validate_doc_format_paragraph_op(
     if index >= max_para {
         return None;
     }
-    let format = parse_para_format_value(StrictJsonValue::get_field(obj, "format")?)?;
+    let format_value = match (
+        StrictJsonValue::get_field(obj, "format"),
+        StrictJsonValue::get_field(obj, "paragraphFormat"),
+    ) {
+        (Some(_), Some(_)) | (None, None) => return None,
+        (Some(v), None) | (None, Some(v)) => v,
+    };
+    let format = parse_para_format_value(format_value)?;
     if format.is_empty() {
         return None;
     }
@@ -1942,6 +1950,7 @@ fn validate_single_operation(
         | "sheet.note"
         | "sheet.apply_range_formula"
         | "sheet.normalize_column"
+        | "sheet.unmerge_fill"
         | "sheet.merge_by_schema"
         | "sheet.add_sheet"
         | "sheet.delete_sheet"
@@ -2293,5 +2302,26 @@ mod tests {
             assert_eq!(res.operations.len(), 0, "should reject {bad}");
             assert_eq!(res.dropped, 1);
         }
+    }
+
+    #[test]
+    fn doc_format_paragraph_accepts_paragraph_format_alias_and_rejects_both() {
+        let with_alias = accepted(
+            r#"[{"kind":"doc.format_paragraph","index":0,"paragraphFormat":{"alignment":"center","lineSpacing":160}}]"#,
+        );
+        assert_eq!(with_alias.dropped, 0, "{:?}", with_alias.dropped_reasons);
+        assert_eq!(with_alias.operations.len(), 1);
+
+        let with_format = accepted(
+            r#"[{"kind":"doc.format_paragraph","index":0,"format":{"alignment":"right"}}]"#,
+        );
+        assert_eq!(with_format.dropped, 0, "{:?}", with_format.dropped_reasons);
+        assert_eq!(with_format.operations.len(), 1);
+
+        let with_both = accepted(
+            r#"[{"kind":"doc.format_paragraph","index":0,"format":{"alignment":"left"},"paragraphFormat":{"alignment":"right"}}]"#,
+        );
+        assert_eq!(with_both.operations.len(), 0);
+        assert_eq!(with_both.dropped, 1);
     }
 }

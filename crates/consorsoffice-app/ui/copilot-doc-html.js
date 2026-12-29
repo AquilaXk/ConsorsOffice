@@ -282,6 +282,7 @@
     if (activeHref && isSafeHref(activeHref)) {
       const a = document.createElement("a");
       a.setAttribute("href", activeHref);
+      a.setAttribute("rel", "noopener noreferrer");
       a.dataset.eoLink = "true";
       parent.appendChild(a);
       targetParent = a;

@@ -7,11 +7,12 @@
   const UTF8_ENCODER = typeof host.TextEncoder === "function" ? new host.TextEncoder() : null;
   const MAX_MENTIONS = 4;
   const MAX_ATTACH_FILE_BYTES = 64 * 1024;
+  const MAX_ATTACH_OFFICE_FILE_BYTES = 8 * 1024 * 1024;
   const MAX_ATTACH_IMAGE_FILE_BYTES = 16 * 1024 * 1024;
   const MAX_MENTION_CONTENT_BYTES = 4096;
   const MAX_MENTION_LABEL_BYTES = 128;
   const ALLOWED_FILE_EXTS = new Set([".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm", ".log", ".tsv"]);
-  const ALLOWED_OFFICE_EXTS = new Set([".pdf", ".hwp", ".hwpx", ".docx", ".xlsx", ".pptx"]);
+  const ALLOWED_OFFICE_EXTS = new Set([".xlsx", ".docx", ".hwpx", ".hwp", ".pdf", ".pptx"]);
   const ALLOWED_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
   const MAX_WORKSPACE_INDEX_FILES = 256;
   const MAX_WORKSPACE_SEARCH_HITS = 20;
@@ -297,6 +298,40 @@
       });
     }
 
+    const openTabs = typeof deps.getOpenTabs === "function"
+      ? deps.getOpenTabs()
+      : (typeof host.__CONSORSOFFICE_GET_OPEN_TABS__ === "function" ? host.__CONSORSOFFICE_GET_OPEN_TABS__() : []);
+    if (Array.isArray(openTabs)) {
+      const modIcon = (m) => {
+        const key = String(m || "").toUpperCase();
+        if (key === "SHEET") return "file-sheet";
+        if (key === "SLIDE") return "file-slide";
+        return "file-doc";
+      };
+      for (const tab of openTabs.slice(0, 12)) {
+        if (!tab || typeof tab !== "object" || tab.active === true) continue;
+        const tabId = sanitizeLabel(tab.id || tab.tabId || tab.title);
+        const tabTitle = clipUtf8(sanitizeLabel(tab.title || tab.name || tabId), 64);
+        if (!tabId || !tabTitle) continue;
+        list.push({
+          id: "ctx:tab:" + tabId,
+          kind: "doc",
+          label: tabTitle,
+          icon: modIcon(tab.module),
+          keywords: ["문서", "탭", "열린", "tab", "doc", tabTitle.toLowerCase()],
+          resolve: () => {
+            const raw = typeof tab.summarize === "function" ? tab.summarize() : String(tab.content ?? tab.summary ?? "");
+            return {
+              id: "ctx:tab:" + tabId,
+              kind: "doc",
+              label: tabTitle,
+              content: clipUtf8(String(raw || ""), MAX_MENTION_CONTENT_BYTES),
+            };
+          },
+        });
+      }
+    }
+
     list.push({
       id: "ctx:file",
       kind: "file",
@@ -497,6 +532,93 @@
     };
   }
 
+  function bytesToBase64(bytes) {
+    if (typeof Buffer === "function") return Buffer.from(bytes).toString("base64");
+    let binary = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return host.btoa(binary);
+  }
+
+  async function extractOfficeAttachment(file, opts = {}) {
+    if (!file) return { ok: false, error: "첨부할 파일이 없습니다." };
+    const name = clipUtf8(sanitizeLabel(file.name) || "파일", MAX_MENTION_LABEL_BYTES);
+    const ext = fileExtensionOf(name);
+    if (!ALLOWED_OFFICE_EXTS.has(ext)) {
+      return { ok: false, error: "지원하지 않는 파일 형식입니다." };
+    }
+    const declaredSize = Number(file.size);
+    if (Number.isFinite(declaredSize) && declaredSize > MAX_ATTACH_OFFICE_FILE_BYTES) {
+      return { ok: false, error: "8MB 이하의 오피스 파일만 첨부할 수 있습니다." };
+    }
+    let bytes = null;
+    try {
+      if (typeof file.arrayBuffer === "function") {
+        const buf = await file.arrayBuffer();
+        bytes = new Uint8Array(buf);
+      } else if (file.bytes instanceof Uint8Array) {
+        bytes = file.bytes;
+      }
+    } catch {
+      return { ok: false, error: "오피스 파일을 읽을 수 없습니다." };
+    }
+    if (!bytes || bytes.byteLength === 0) {
+      return { ok: false, error: "오피스 파일이 비어 있습니다." };
+    }
+    if (bytes.byteLength > MAX_ATTACH_OFFICE_FILE_BYTES) {
+      return { ok: false, error: "8MB 이하의 오피스 파일만 첨부할 수 있습니다." };
+    }
+
+    const customExtractor = typeof opts.extractOfficeAttachment === "function"
+      ? opts.extractOfficeAttachment
+      : (typeof host.__CONSORSOFFICE_COPILOT_EXTRACT_ATTACHMENT__ === "function"
+        ? host.__CONSORSOFFICE_COPILOT_EXTRACT_ATTACHMENT__
+        : null);
+    const invokeIpc = typeof opts.invokeIpc === "function"
+      ? opts.invokeIpc
+      : (typeof host.__TAURI__?.core?.invoke === "function" ? host.__TAURI__.core.invoke : null);
+
+    let extracted = null;
+    try {
+      if (customExtractor) {
+        extracted = await customExtractor({ fileName: name, ext, bytes, maxOutputBytes: MAX_MENTION_CONTENT_BYTES });
+      } else if (invokeIpc) {
+        const rawRes = await invokeIpc("run_smart_assistant", JSON.stringify({
+          action: "copilot_extract_attachment",
+          filename: name,
+          base64: bytesToBase64(bytes),
+          maxSummaryBytes: MAX_MENTION_CONTENT_BYTES,
+        }));
+        extracted = typeof rawRes === "string" ? JSON.parse(rawRes) : rawRes;
+      } else {
+        return { ok: false, error: "오피스 파일 추출 경로를 사용할 수 없습니다." };
+      }
+    } catch (err) {
+      return { ok: false, error: String(err?.message || "오피스 파일 내용을 추출할 수 없습니다.") };
+    }
+
+    if (!extracted || extracted.ok === false || extracted.status === "error") {
+      return { ok: false, error: String(extracted?.error || extracted?.message || "오피스 파일 내용을 추출할 수 없습니다.") };
+    }
+    const contentText = typeof extracted === "string"
+      ? extracted
+      : String(extracted.content ?? extracted.summary ?? extracted.text ?? "");
+    if (!contentText.trim()) {
+      return { ok: false, error: "오피스 파일에서 추출할 텍스트가 없습니다." };
+    }
+    return {
+      ok: true,
+      mention: {
+        id: "file:" + name,
+        kind: "file",
+        label: name,
+        content: clipUtf8(contentText, MAX_MENTION_CONTENT_BYTES),
+      },
+    };
+  }
+
   function createMentionController(deps) {
     const {
       document,
@@ -632,7 +754,8 @@
 
     async function attachFile(file) {
       const name = clipUtf8(sanitizeLabel(file?.name) || "파일", MAX_MENTION_LABEL_BYTES);
-      if (ALLOWED_IMAGE_EXTS.has(fileExtensionOf(name))) {
+      const ext = fileExtensionOf(name);
+      if (ALLOWED_IMAGE_EXTS.has(ext)) {
         const vision = host.__CONSORSOFFICE_COPILOT_VISION__;
         if (typeof vision?.readImageFileBounded !== "function") {
           onNotify?.("이미지 첨부를 사용할 수 없습니다.");
@@ -652,6 +775,14 @@
           data: img.data,
         });
       }
+      if (ALLOWED_OFFICE_EXTS.has(ext)) {
+        const officeRes = await extractOfficeAttachment(file, deps);
+        if (!officeRes.ok) {
+          onNotify?.(officeRes.error);
+          return false;
+        }
+        return addMention(officeRes.mention);
+      }
       const res = await readTextFileBounded(file);
       if (!res.ok) {
         onNotify?.(res.error);
@@ -660,8 +791,25 @@
       return addMention(res.mention);
     }
 
+    async function attachFiles(fileList) {
+      const files = Array.from(fileList || []).filter(Boolean);
+      let added = 0;
+      for (const file of files) {
+        if (attached.length >= MAX_MENTIONS) {
+          onNotify?.(`문맥은 ${MAX_MENTIONS}개까지 첨부할 수 있습니다`);
+          break;
+        }
+        const ok = await attachFile(file);
+        if (ok) added += 1;
+      }
+      return added;
+    }
+
     function openFilePicker() {
+      const acceptAll = [...ALLOWED_FILE_EXTS, ...ALLOWED_OFFICE_EXTS, ...ALLOWED_IMAGE_EXTS].join(",");
       if (fileInputEl) {
+        fileInputEl.multiple = true;
+        fileInputEl.accept = acceptAll;
         fileInputEl.value = "";
         fileInputEl.click?.();
         return;
@@ -669,7 +817,8 @@
       disposeDynamicPicker();
       const picker = document.createElement("input");
       picker.type = "file";
-      picker.accept = [...ALLOWED_FILE_EXTS, ...ALLOWED_IMAGE_EXTS].join(",");
+      picker.multiple = true;
+      picker.accept = acceptAll;
       picker.hidden = true;
       picker.tabIndex = -1;
       picker.setAttribute("aria-label", "문맥 파일 첨부");
@@ -678,9 +827,9 @@
         picker.remove?.();
       };
       picker.addEventListener("change", () => {
-        const file = picker.files?.[0];
+        const files = Array.from(picker.files || []);
         cleanup();
-        if (file) void attachFile(file);
+        if (files.length > 0) void attachFiles(files);
       });
       picker.addEventListener("cancel", cleanup);
       activePicker = picker;
@@ -837,8 +986,8 @@
         if (!menuEl.contains(ev.target) && !textarea.contains(ev.target)) closeMenu();
       });
       fileInputEl?.addEventListener("change", () => {
-        const file = fileInputEl.files?.[0];
-        if (file) void attachFile(file);
+        const files = Array.from(fileInputEl.files || []);
+        if (files.length > 0) void attachFiles(files);
       });
     }
 
@@ -853,6 +1002,7 @@
       addMention,
       removeMention,
       attachFile,
+      attachFiles,
       openFilePicker,
       clear,
       closeMenu,
@@ -865,12 +1015,16 @@
   host.__CONSORSOFFICE_COPILOT_MENTIONS__ = Object.freeze({
     MAX_MENTIONS,
     MAX_ATTACH_FILE_BYTES,
+    MAX_ATTACH_OFFICE_FILE_BYTES,
     MAX_ATTACH_IMAGE_FILE_BYTES,
     MAX_MENTION_CONTENT_BYTES,
     ALLOWED_FILE_EXTS,
     ALLOWED_OFFICE_EXTS,
+    ALLOWED_IMAGE_EXTS,
     findTriggerMatch,
     readTextFileBounded,
+    extractOfficeAttachment,
+    collectCandidates,
     isSupportedWorkspaceFile,
     indexWorkspaceFiles,
     searchWorkspace,

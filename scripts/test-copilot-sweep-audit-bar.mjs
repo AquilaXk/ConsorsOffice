@@ -279,8 +279,8 @@ test("60fps Viewport Sweep: 50,000-row patch draws ONLY visible viewport rows wi
   assert.equal(result.durationMs, 900, "duration clamped to MAX_SWEEP_MS");
   assert.equal(result.frames, 5);
   assert.equal(result.visibleCount, 20, "only 20 visible rows projected out of 47,999");
-  assert.equal(result.counterText, "47,999셀 스테이징 완료");
-  assert.ok(overlay.drawCalls.at(-1).texts.includes("47,999셀 스테이징 완료"));
+  assert.equal(result.counterText, "47,999셀 적용 대기");
+  assert.ok(overlay.drawCalls.at(-1).texts.includes("47,999셀 적용 대기"));
 
   // Under prefers-reduced-motion: reduce, skips animation and snaps immediately in 1 draw.
   const reducedSweep = sweepApi.createViewportSweep({
@@ -430,7 +430,7 @@ test("Formula Audit Bar mounts in sibling non-aria-hidden top-layer, obeys WAI-A
     assert.equal(auditBar.isVisible(), false, "document-level Escape dismisses visible Audit Bar");
   }
 
-  // Conflict Review mode shows [내 수정 유지], [AI 병합 커밋], [거절].
+  // Conflict Review mode shows [내 수정 유지], [함께 적용], [거절].
   auditBar.show({
     phase: "CONFLICT_REVIEW",
     formula: "=SUM(B2:B10)",

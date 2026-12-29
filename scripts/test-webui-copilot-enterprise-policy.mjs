@@ -235,6 +235,9 @@ test("기업 정책의 piiMode가 mandatory 또는 block_egress이면 원문 다
       shellCommands: shell,
       tauriInvoke: async (_cmd, { payload }) => {
         const req = JSON.parse(payload || "{}");
+        if (req.action === "copilot_scan_pii") {
+          return { status: "ok", summary: { total: 0 } };
+        }
         if (req.action === "copilot_run") {
           return {
             status: "ok",

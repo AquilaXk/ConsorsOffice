@@ -824,9 +824,41 @@
       });
     }
 
+    let lastDialogOpener = null;
+
+    function restoreDialogFocus() {
+      const target = lastDialogOpener;
+      lastDialogOpener = null;
+      const isVisibleTarget = (el) => Boolean(
+        el
+        && el !== document.body
+        && el.isConnected !== false
+        && typeof el.focus === "function"
+        && (!el.closest || !el.closest("[hidden]")),
+      );
+      if (isVisibleTarget(target)) {
+        target.focus();
+        return;
+      }
+      const fallback = byId("btn-copilot-more") || byId("btn-copilot-model") || byId("copilot-input");
+      if (isVisibleTarget(fallback)) fallback.focus();
+    }
+
     function openDialog(overrideKind, overrideModel, initialStatus = "") {
       const dlg = byId("copilot-model-dialog");
       if (!dlg || typeof dlg.showModal !== "function") return;
+      const active = document.activeElement;
+      const moreMenuEl = byId("copilot-more-menu");
+      const modelMenuEl = byId("copilot-model-menu");
+      if (moreMenuEl?.contains?.(active)) {
+        lastDialogOpener = byId("btn-copilot-more") || byId("copilot-input") || null;
+      } else if (modelMenuEl?.contains?.(active)) {
+        lastDialogOpener = byId("btn-copilot-model") || byId("copilot-input") || null;
+      } else if (active && active !== document.body) {
+        lastDialogOpener = active;
+      } else {
+        lastDialogOpener = byId("btn-copilot-more") || byId("btn-copilot-model") || byId("copilot-input") || null;
+      }
       dialogDirty = false;
       dialogOverrideKind = overrideKind || "";
       const locked = isEnterpriseLocked();
@@ -1246,6 +1278,7 @@
           dialogDirty = false;
           dialogOverrideKind = "";
           clearKeyField();
+          restoreDialogFocus();
         });
         keychainUi?.bind?.();
       };
@@ -1265,6 +1298,7 @@
       syncModelButton,
       currentProviderPayload,
       currentInstructions: () => instructions?.current?.() || "",
+      currentStylePreset: () => instructions?.getState?.()?.preset || "default",
       supportsVision: (kind = providerKind, model = providerModel) => Boolean(catalog.supportsVision?.(kind, model, discoveredByProvider)),
       setFastModel,
       getFastModel,

@@ -86,6 +86,8 @@
   const SHELL_COMMAND_REASON = "shell_command";
   const SHELL_TOOLBAR_LABELS_REASON = "shell_toolbar_labels";
   const SHELL_COPILOT_TOGGLE_REASON = "shell_copilot_toggle";
+  const SHELL_COPILOT_ACTION_REASON = "shell_copilot_action";
+  const ALLOWED_HWP_COPILOT_ACTIONS = new Set(["inline_edit", "official_outline", "rewrite", "summarize"]);
   const SHELL_CHROME_INSETS_REASON = "shell_chrome_insets";
   const MAX_CHROME_TOP = 400;
   const MAX_CHROME_BOTTOM = 120;
@@ -192,6 +194,7 @@
     const commandListeners = new Set();
     const toolbarLabelsListeners = new Set();
     const copilotToggleListeners = new Set();
+    const copilotActionListeners = new Set();
     const chromeInsetsListeners = new Set();
     let lastChromeInsets = null;
     // Pushed into the editor (`setShellContext`): theme, recent-documents list, pdf capability, toolbar labels, and Copilot chrome state.
@@ -627,6 +630,19 @@
         for (const listener of copilotToggleListeners) listener();
         return;
       }
+      if (payload?.reason === SHELL_COPILOT_ACTION_REASON) {
+        const action = typeof payload.action === "string" ? payload.action.trim() : "";
+        if (ALLOWED_HWP_COPILOT_ACTIONS.has(action)) {
+          const sanitized = {
+            action,
+            ...(isCount(payload.sectionIndex) ? { sectionIndex: payload.sectionIndex } : {}),
+            ...(isCount(payload.paragraphIndex) ? { paragraphIndex: payload.paragraphIndex } : {}),
+            ...(isCount(payload.charOffset) ? { charOffset: payload.charOffset } : {}),
+          };
+          for (const listener of copilotActionListeners) listener({ ...sanitized });
+        }
+        return;
+      }
       if (payload?.reason === SHELL_CHROME_INSETS_REASON) {
         const top = Number(payload.top);
         const bottom = Number(payload.bottom);
@@ -898,6 +914,11 @@
       return () => copilotToggleListeners.delete(listener);
     }
 
+    function onCopilotAction(listener) {
+      copilotActionListeners.add(listener);
+      return () => copilotActionListeners.delete(listener);
+    }
+
     function onChromeInsets(listener) {
       chromeInsetsListeners.add(listener);
       if (lastChromeInsets) listener({ ...lastChromeInsets });
@@ -981,7 +1002,7 @@
 
     return {
       onModuleActivated, paneForModule, isEmbedActive, usesLegacy, call, reconnect, useLegacyEditor,
-      exportHwp, exportBytes, exportHwpBase64, saveDocument, isDirty, onChange, onShortcut, onCommand, onToolbarLabels, onCopilotToggle, onChromeInsets, setShellContext, setDragOver, onStatus, whenSettled, runSmoke, runFrameProbe,
+      exportHwp, exportBytes, exportHwpBase64, saveDocument, isDirty, onChange, onShortcut, onCommand, onToolbarLabels, onCopilotToggle, onCopilotAction, onChromeInsets, setShellContext, setDragOver, onStatus, whenSettled, runSmoke, runFrameProbe,
       getStatus: () => status,
       getCapabilities: () => capabilities.slice(),
       getFrame: () => frame,

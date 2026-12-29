@@ -213,13 +213,15 @@ impl PiiVault {
 
     /// Scans adjacent spreadsheet cells in the same row for split PII (e.g. RRN `900101` | `1234567`,
     /// phone `010` | `1234` | `5678`) and replaces matched cell values with vault placeholders inside
-    /// `context_block` so split PII cannot bypass redaction or `BlockEgress`.
+    /// `context_block` so split PII cannot bypass redaction or `BlockEgress`, scoped strictly to the
+    /// matched row/cell entries without corrupting unrelated numbers or cell coordinates.
     pub fn redact_sheet_split_cells(
         &mut self,
         sheet: &super::context::SheetContext,
         context_block: &str,
     ) -> String {
         let mut parsed_cells: Vec<(u32, u32, &str)> = Vec::with_capacity(sheet.cells.len());
+        let mut coord_by_rc: Vec<(u32, u32, &str)> = Vec::with_capacity(sheet.cells.len());
         for c in &sheet.cells {
             if let Some((r, col)) = super::compact::parse_cell_coord(&c.coord) {
                 let text = if !c.value.trim().is_empty() {
@@ -228,13 +230,19 @@ impl PiiVault {
                     c.raw.as_str()
                 };
                 parsed_cells.push((r, col, text));
+                coord_by_rc.push((r, col, c.coord.as_str()));
             }
         }
         let hits = scan_adjacent_cells_pii(&parsed_cells);
         if hits.is_empty() {
             return context_block.to_string();
         }
-        let mut out = context_block.to_string();
+        let mut sorted_cols: Vec<u32> = parsed_cells.iter().map(|(_, c, _)| *c).collect();
+        sorted_cols.sort_unstable();
+        sorted_cols.dedup();
+
+        // Collect per-cell replacement specs: (row, col, coord_upper, trimmed_val, token).
+        let mut replacements: Vec<(u32, u32, String, String, String)> = Vec::new();
         for hit in hits {
             let kind = match hit.category {
                 "rrn" => PiiKind::ResidentId,
@@ -253,12 +261,70 @@ impl PiiVault {
                     let trimmed = orig.trim();
                     if !trimmed.is_empty() {
                         let tok = self.token_for(kind, trimmed).to_string();
-                        out = out.replace(trimmed, &tok);
+                        let coord = coord_by_rc
+                            .iter()
+                            .find(|(r, c, _)| *r == hit.row && *c == *col)
+                            .map(|(_, _, cd)| cd.trim().to_ascii_uppercase())
+                            .unwrap_or_default();
+                        replacements.push((hit.row, *col, coord, trimmed.to_string(), tok));
                     }
                 }
             }
         }
-        out
+        if replacements.is_empty() {
+            return context_block.to_string();
+        }
+
+        let mut lines: Vec<String> = Vec::new();
+        for line in context_block.split('\n') {
+            let trimmed_start = line.trim_start();
+            // Case 1: dense TSV row format `  [row] col0\tcol1\t...`
+            if let Some(rest_after_bracket) = trimmed_start.strip_prefix('[') {
+                if let Some((row_str, body_after)) = rest_after_bracket.split_once("] ") {
+                    if let Ok(line_row) = row_str.parse::<u32>() {
+                        let row_reps: Vec<_> = replacements
+                            .iter()
+                            .filter(|(r, _, _, _, _)| *r == line_row)
+                            .collect();
+                        if !row_reps.is_empty() {
+                            let prefix_len = line.len() - body_after.len();
+                            let prefix = &line[..prefix_len];
+                            let mut cells: Vec<String> =
+                                body_after.split('\t').map(ToString::to_string).collect();
+                            for (_, col, _, needle, tok) in row_reps {
+                                if let Some(slot_idx) = sorted_cols.iter().position(|c| c == col) {
+                                    if let Some(slot) = cells.get_mut(slot_idx) {
+                                        if slot.trim() == needle {
+                                            *slot = tok.clone();
+                                            continue;
+                                        }
+                                    }
+                                }
+                                // Fallback within the matched row only: replace first exact cell match.
+                                for slot in &mut cells {
+                                    if slot.trim() == needle {
+                                        *slot = tok.clone();
+                                        break;
+                                    }
+                                }
+                            }
+                            lines.push(format!("{prefix}{}", cells.join("\t")));
+                            continue;
+                        }
+                    }
+                }
+            }
+            // Case 2: sparse `  A1: value` or `A1=value` cell entry format
+            let mut updated = line.to_string();
+            for (_, _, coord, needle, tok) in &replacements {
+                if coord.is_empty() {
+                    continue;
+                }
+                updated = replace_scoped_coord_entry(&updated, coord, needle, tok);
+            }
+            lines.push(updated);
+        }
+        lines.join("\n")
     }
 
     pub fn redact_history(&mut self, history: &[HistoryMessage]) -> Vec<HistoryMessage> {
@@ -495,7 +561,8 @@ impl PiiVault {
                 *sheet = self.restore_text(sheet);
                 *formula = self.restore_text(formula);
             }
-            CopilotOperation::SheetNormalizeColumn { sheet, .. } => {
+            CopilotOperation::SheetNormalizeColumn { sheet, .. }
+            | CopilotOperation::SheetUnmergeFill { sheet, .. } => {
                 *sheet = self.restore_text(sheet);
             }
             CopilotOperation::SheetMergeBySchema {
@@ -788,9 +855,13 @@ impl PiiVault {
                 CopilotToolCall::ReadDocBlocks { .. }
                 | CopilotToolCall::ReadHwpOutline { .. }
                 | CopilotToolCall::ReadHwpTableRows { .. }
+                | CopilotToolCall::ReadHwpFields { .. }
+                | CopilotToolCall::VerifyDocNumbers { .. }
                 | CopilotToolCall::ReadSlides { .. } => {}
                 CopilotToolCall::ReadSheetRange { sheet, .. }
-                | CopilotToolCall::TraceSheetDependencies { sheet, .. } => {
+                | CopilotToolCall::TraceSheetDependencies { sheet, .. }
+                | CopilotToolCall::TraceSheetPrecedents { sheet, .. }
+                | CopilotToolCall::DetectSheetAnomalies { sheet, .. } => {
                     self.restore_opt(sheet);
                 }
                 CopilotToolCall::FindSheetCells { sheet, query, .. } => {
@@ -998,6 +1069,54 @@ fn scan_pii_spans(text: &str) -> Vec<(usize, usize, PiiKind)> {
     spans
 }
 
+/// Replaces `needle` inside a sparse cell entry labeled with `coord` (`A1: needle` or `A1=needle`)
+/// on a single line without touching unrelated coordinates (e.g. `A1010:`) or numbers (e.g. `2010`).
+fn replace_scoped_coord_entry(line: &str, coord_upper: &str, needle: &str, tok: &str) -> String {
+    let bytes = line.as_bytes();
+    let coord_bytes = coord_upper.as_bytes();
+    if coord_bytes.is_empty() || needle.is_empty() || bytes.len() < coord_bytes.len() + 1 {
+        return line.to_string();
+    }
+    let mut i = 0usize;
+    while i + coord_bytes.len() <= bytes.len() {
+        let left_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+        let matched = left_ok
+            && bytes[i..i + coord_bytes.len()]
+                .iter()
+                .zip(coord_bytes.iter())
+                .all(|(a, b)| a.to_ascii_uppercase() == *b);
+        if matched {
+            let after_coord = i + coord_bytes.len();
+            if after_coord < bytes.len() && matches!(bytes[after_coord], b':' | b'=') {
+                let mut val_start = after_coord + 1;
+                while val_start < bytes.len() && bytes[val_start] == b' ' {
+                    val_start += 1;
+                }
+                let mut val_end = val_start;
+                while val_end < bytes.len()
+                    && !matches!(bytes[val_end], b'|' | b'\t' | b'\r' | b'\n')
+                {
+                    val_end += 1;
+                }
+                let seg = &line[val_start..val_end];
+                if seg.trim() == needle {
+                    let trimmed_start = val_start + (seg.len() - seg.trim_start().len());
+                    let trimmed_end = trimmed_start + needle.len();
+                    if trimmed_end <= line.len() && &line[trimmed_start..trimmed_end] == needle {
+                        let mut out = String::with_capacity(line.len() + tok.len());
+                        out.push_str(&line[..trimmed_start]);
+                        out.push_str(tok);
+                        out.push_str(&line[trimmed_end..]);
+                        return out;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    line.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::PiiVault;
@@ -1050,6 +1169,7 @@ mod tests {
             range: "A2:A10".to_string(),
             normalizer: "trim_whitespace".to_string(),
             locale: None,
+            target_unit: None,
             visible_rows_only: None,
             compare_column: None,
         };
@@ -1132,5 +1252,54 @@ mod tests {
         assert_eq!(v["summary"]["driverLicense"], 1);
         assert_eq!(v["summary"]["bizNo"], 1);
         assert_eq!(v["summary"]["total"], 8);
+    }
+
+    #[test]
+    fn redact_sheet_split_cells_scopes_replacement_without_corrupting_unrelated_numbers_or_coords()
+    {
+        use super::super::context::{SheetCellInput, SheetContext};
+        let sheet = SheetContext {
+            name: "Sheet1".to_string(),
+            used_range: Some("A1:D2".to_string()),
+            cells: vec![
+                SheetCellInput {
+                    coord: "A1".to_string(),
+                    raw: "010".to_string(),
+                    value: "010".to_string(),
+                },
+                SheetCellInput {
+                    coord: "B1".to_string(),
+                    raw: "1234".to_string(),
+                    value: "1234".to_string(),
+                },
+                SheetCellInput {
+                    coord: "C1".to_string(),
+                    raw: "5678".to_string(),
+                    value: "5678".to_string(),
+                },
+                SheetCellInput {
+                    coord: "A1010".to_string(),
+                    raw: "2010".to_string(),
+                    value: "2010".to_string(),
+                },
+            ],
+            ..SheetContext::default()
+        };
+        let mut vault = PiiVault::new();
+        let sparse = "  A1: 010\n  B1: 1234\n  C1: 5678\n  A1010: 2010\n  D2: 2010";
+        let redacted_sparse = vault.redact_sheet_split_cells(&sheet, sparse);
+        assert!(redacted_sparse.contains("A1010: 2010"), "{redacted_sparse}");
+        assert!(redacted_sparse.contains("D2: 2010"), "{redacted_sparse}");
+        assert!(!redacted_sparse.contains("A1: 010"), "{redacted_sparse}");
+        assert!(redacted_sparse.contains("[PII_PHONE_"), "{redacted_sparse}");
+
+        let mut vault2 = PiiVault::new();
+        let tsv = "  [1] 010\t1234\t5678\n  [2] 2010\t010\t9999";
+        let redacted_tsv = vault2.redact_sheet_split_cells(&sheet, tsv);
+        assert!(
+            redacted_tsv.contains("[2] 2010\t010\t9999"),
+            "{redacted_tsv}"
+        );
+        assert!(!redacted_tsv.contains("[1] 010\t"), "{redacted_tsv}");
     }
 }

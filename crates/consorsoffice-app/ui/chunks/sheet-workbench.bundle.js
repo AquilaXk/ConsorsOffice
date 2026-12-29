@@ -42991,6 +42991,110 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     let shiftMode = "insert";
     let shiftBound = false;
 
+    const isMacPlatform = () => /Mac|iPhone|iPad|iPod/i.test(String(host.navigator?.platform || host.navigator?.userAgent || ""));
+
+    const COPILOT_RECIPES = Object.freeze([
+      { ctx: "copilot-formula", command: "sheet_formula", label: "수식 생성", prompt: "선택한 범위에 맞는 수식을 생성해 줘" },
+      { ctx: "copilot-unmerge-fill", command: "sheet_unmerge_fill", label: "병합셀 채우기", prompt: "선택한 범위의 병합된 셀을 해제하고 위 값으로 채워 줘" },
+      { ctx: "copilot-normalize", command: "sheet_normalize", label: "열 정리", prompt: "선택한 열의 날짜·숫자·공백 형식을 정리해 줘" },
+      { ctx: "copilot-explain-error", command: "sheet_explain_error", label: "오류 설명", prompt: "선택한 범위의 수식 오류 원인과 해결 방법을 설명해 줘" },
+    ]);
+
+    function formatRangeA1(rg) {
+      if (!rg || !Number.isInteger(rg.r1) || !Number.isInteger(rg.c1)) return "A1";
+      const start = grid.refOf(rg.r1, rg.c1);
+      const end = grid.refOf(rg.r2 ?? rg.r1, rg.c2 ?? rg.c1);
+      return start === end ? start : `${start}:${end}`;
+    }
+
+    function dispatchCopilotContextAction(spec) {
+      const detail = {
+        module: "SHEET",
+        sheet: getActiveSheetName(),
+        range: formatRangeA1(getRange()),
+        ...spec,
+        handled: false,
+      };
+      deps.onCopilotAction?.(detail);
+      const ev = typeof host.CustomEvent === "function"
+        ? new host.CustomEvent("consorsoffice:copilot-context-action", { bubbles: true, cancelable: true, detail })
+        : { type: "consorsoffice:copilot-context-action", detail, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+      document.dispatchEvent?.(ev);
+      if (detail.action === "copilot-inline" && !ev.defaultPrevented && !detail.handled && typeof host.__CONSORSOFFICE_COPILOT_UI__?.openInlineEdit === "function") {
+        host.__CONSORSOFFICE_COPILOT_UI__.openInlineEdit({ target: { selection: { range: detail.range } } });
+      }
+    }
+
+    function ensureCopilotMenuItems(el) {
+      if (!el || el.querySelector?.('[data-sheet-ctx="copilot-inline"]')) return;
+      const sep = document.createElement("div");
+      sep.className = "md-sep";
+      sep.setAttribute("role", "separator");
+
+      const inlineItem = document.createElement("div");
+      inlineItem.className = "md-item";
+      inlineItem.dataset.sheetCtx = "copilot-inline";
+      inlineItem.setAttribute("role", "menuitem");
+      inlineItem.tabIndex = -1;
+      const iconEl = document.createElement("span");
+      iconEl.className = "md-icon";
+      iconEl.dataset.icon = "message-square";
+      iconEl.setAttribute("aria-hidden", "true");
+      const labelEl = document.createElement("span");
+      labelEl.className = "md-label";
+      labelEl.textContent = "코파일럿 편집…";
+      const scEl = document.createElement("span");
+      scEl.className = "md-shortcut";
+      scEl.textContent = isMacPlatform() ? "⌥⌘K" : "Ctrl+Alt+K";
+      inlineItem.appendChild(iconEl);
+      inlineItem.appendChild(labelEl);
+      inlineItem.appendChild(scEl);
+
+      const sub = document.createElement("div");
+      sub.className = "md-sub";
+      sub.setAttribute("role", "menuitem");
+      sub.setAttribute("aria-haspopup", "menu");
+      sub.tabIndex = -1;
+      const subIcon = document.createElement("span");
+      subIcon.className = "md-icon";
+      subIcon.dataset.icon = "message-square";
+      subIcon.setAttribute("aria-hidden", "true");
+      const subLabel = document.createElement("span");
+      subLabel.className = "md-label";
+      subLabel.textContent = "코파일럿";
+      const arrow = document.createElement("span");
+      arrow.className = "md-arrow md-caret";
+      arrow.dataset.icon = "chevron-right";
+      const panel = document.createElement("div");
+      panel.className = "md-sub-panel menu-dropdown md-submenu";
+      panel.setAttribute("role", "menu");
+      panel.setAttribute("aria-label", "코파일럿");
+      for (const rec of COPILOT_RECIPES) {
+        const row = document.createElement("div");
+        row.className = "md-item";
+        row.dataset.sheetCtx = rec.ctx;
+        row.setAttribute("role", "menuitem");
+        row.tabIndex = -1;
+        const lbl = document.createElement("span");
+        lbl.className = "md-label";
+        lbl.textContent = rec.label;
+        row.appendChild(lbl);
+        panel.appendChild(row);
+      }
+      sub.appendChild(subIcon);
+      sub.appendChild(subLabel);
+      sub.appendChild(arrow);
+      sub.appendChild(panel);
+      sub.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        sub.classList.toggle("open");
+      });
+
+      el.appendChild(sep);
+      el.appendChild(inlineItem);
+      el.appendChild(sub);
+    }
+
     // The lines of the menu itself; the items of a submenu are reached through its line (ArrowRight).
     const visibleItems = () => Array.from(menuEl()?.querySelectorAll(":scope > .md-item, :scope > .md-sub") || []).filter((el) => !el.hidden && el.getAttribute("aria-disabled") !== "true");
     const subItems = (sub) => Array.from(sub.querySelectorAll(".md-sub-panel .md-item")).filter((el) => el.getAttribute("aria-disabled") !== "true");
@@ -43279,10 +43383,16 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       "cell-format": () => void openFormatDialog(),
       "note-insert": () => void runStructureAct("note-insert"),
       "link-edit": () => void runStructureAct("link-edit"),
+      "copilot-inline": () => dispatchCopilotContextAction({ action: "copilot-inline" }),
+      ...Object.fromEntries(COPILOT_RECIPES.map((rec) => [
+        rec.ctx,
+        () => dispatchCopilotContextAction({ action: rec.ctx, command: rec.command, prompt: rec.prompt, label: rec.label }),
+      ])),
     };
 
     function bind() {
       const el = menuEl();
+      ensureCopilotMenuItems(el);
       const viewport = $("sheet-viewport");
       viewport?.addEventListener("keydown", onKeydownViewport);
       viewport?.addEventListener("scroll", () => close(false));
@@ -54559,12 +54669,17 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       refreshWindowFromModel();
     }
 
+    function invalidateSessionBackedMirror(sheetName = null) {
+      host.__CONSORSOFFICE_COPILOT_SHEET_OPS__?.clearSessionBackedRanges?.(sheetDataStore, sheetName);
+    }
+
     // Cells of a sheet were written back by an undo or a redo: `written` are the packed addresses that now hold
     // content, `removed` those that hold none. The used extent grows with the first; a cell removed at its edge makes it
     // be read again when asked for.
     // `moved`: the cells of the sheet were shifted by a row or column edit, so the extent is read again.
     function noteCellsRestored(sheetName, { written, removed, moved }) {
       if (moved) {
+        invalidateSessionBackedMirror(sheetName);
         delete extentCache[sheetName];
         sheetStoreHelpers.markCellsUntracked?.();
         if (sheetName === getActiveSheetName()) grid.markRowFitAllDirty?.();
@@ -54593,6 +54708,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     }
 
     function replaceLiveSheetDataStore(nextSheets, nextRowCounts) {
+      invalidateSessionBackedMirror(null);
       extentCache = Object.create(null);
       grid.markRowFitAllDirty?.();
       Object.keys(sheetDataStore).forEach((k) => delete sheetDataStore[k]);
@@ -54916,6 +55032,10 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       afterSwitch: (target) => {
         if (getActiveModule() === "SHEET" && typeof onSheetSwitchedOutline === "function") onSheetSwitchedOutline();
         if (typeof onSheetSwitched === "function") onSheetSwitched(target);
+        const ev = typeof host.CustomEvent === "function"
+          ? new host.CustomEvent("consorsoffice:sheet-tab-switched", { bubbles: true, detail: { sheet: target } })
+          : { type: "consorsoffice:sheet-tab-switched", detail: { sheet: target } };
+        document.dispatchEvent?.(ev);
         const fb = document.getElementById("status-command-feedback");
         if (fb) fb.textContent = "시트 탭 전환: " + target;
         structure.refreshSheetChrome();
@@ -55016,7 +55136,10 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       refreshWindowFromModel,
       recalculateActiveSheetFormulas,
       getExtent: () => getSheetExtent(getActiveSheetName()),
-      sortRange: (target) => ops.sortActiveSheetRange(target),
+      sortRange: (target) => {
+        invalidateSessionBackedMirror(getActiveSheetName());
+        return ops.sortActiveSheetRange(target);
+      },
       viewLive,
       getWorkbookName: deps.getWorkbookName,
       enqueueWorkspaceHistoryOp,
@@ -55056,7 +55179,10 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     const layoutStale = () => sheetStoreHelpers.hiddenRowsStale(getActiveSheetName()) || sheetStoreHelpers.pivotsStale() || Boolean(sheetStoreHelpers.cellMetaStale?.(sheetDataStore));
     host.__CONSORSOFFICE_SHEET_LAYOUT__.onChange(
       ["hiddenRows", "hiddenCols", "filter", "tables", "outline", "pivots", "protect", "unlockedRows", "unlockedCols"],
-      () => {
+      (kind) => {
+        if (kind === "filter" || kind === "hiddenRows" || kind === "hiddenCols") {
+          invalidateSessionBackedMirror(getActiveSheetName());
+        }
         if (getActiveModule() === "SHEET") rulesUi?.syncClearMenu();
         if (getActiveModule() !== "SHEET" || !layoutStale()) return;
         void enqueueWorkspaceHistoryOp(async () => {
@@ -55173,8 +55299,17 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       bindSheetCellEvents,
       applyCellEdits,
       runSheetClipboardCommand,
-      runSheetStructure: structure.run,
-      sortActiveSheetRange: ops.sortActiveSheetRange,
+      runSheetStructure: (act, ...rest) => {
+        if (/^(?:row|col|sort|filter|sheet-tab)-/.test(String(act || ""))) {
+          invalidateSessionBackedMirror(getActiveSheetName());
+        }
+        return structure.run(act, ...rest);
+      },
+      invalidateSessionBackedMirror,
+      sortActiveSheetRange: (target) => {
+        invalidateSessionBackedMirror(getActiveSheetName());
+        return ops.sortActiveSheetRange(target);
+      },
       applySheetChartSummary: ops.applySheetChartSummary,
       applySheetFormatCommand: format.applyCommand,
       openConditionalFormatDialog: () => rulesUi.openConditionalFormatDialog(),

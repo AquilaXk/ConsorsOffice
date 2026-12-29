@@ -335,28 +335,83 @@
     );
   }
 
+  function parseCitationMatch(match) {
+    if (match[1] !== undefined) {
+      const page = Number.parseInt(match[1], 10);
+      if (Number.isInteger(page) && page >= 1) {
+        return { kind: "pdf_page", module: "PDF", page, label: match[0] };
+      }
+      return null;
+    }
+    if (match[2] !== undefined) {
+      const n = Number.parseInt(match[2], 10);
+      if (Number.isInteger(n) && n >= 1) {
+        return { kind: "doc_paragraph", module: "DOC", paragraphIndex: n - 1, label: match[0] };
+      }
+      return null;
+    }
+    if (match[3] !== undefined) {
+      const n = Number.parseInt(match[3], 10);
+      if (Number.isInteger(n) && n >= 1) {
+        return { kind: "doc_table", module: "DOC", tableIndex: n - 1, label: match[0] };
+      }
+      return null;
+    }
+    if (match[4] !== undefined) {
+      const n = Number.parseInt(match[4], 10);
+      if (Number.isInteger(n) && n >= 1) {
+        return { kind: "slide", module: "SLIDE", slideIndex: n - 1, label: match[0] };
+      }
+      return null;
+    }
+    if (match[5] !== undefined && match[6] !== undefined) {
+      const rawSheet = match[5];
+      const sheet = rawSheet.startsWith("'") && rawSheet.endsWith("'")
+        ? rawSheet.slice(1, -1).replace(/''/g, "'")
+        : rawSheet;
+      const range = match[6].toUpperCase();
+      return { kind: "sheet_range", module: "SHEET", sheet, range, label: match[0] };
+    }
+    return null;
+  }
+
   function appendTextWithPageChips(document, parent, text, options) {
     if (!text) return;
+    const onCiteClick = typeof options?.onCiteClick === "function" ? options.onCiteClick : null;
     const onPageJump = typeof options?.onPageJump === "function" ? options.onPageJump : null;
-    if (!onPageJump) {
+    if (!onCiteClick && !onPageJump) {
       parent.appendChild(document.createTextNode(text));
       return;
     }
-    const pageRe = /\[(\d{1,5})\s*쪽\]/g;
+    const citeRe = onCiteClick
+      ? /\[(\d{1,5})\s*쪽\]|\[문단\s*(\d{1,6})\]|\[표\s*(\d{1,4})\]|\[슬라이드\s*(\d{1,4})\]|(?<![A-Za-z0-9_:/])('(?:[^'\n]{1,64})'|[A-Za-z가-힣_][A-Za-z0-9가-힣_-]{0,31})!(\$?[A-Za-z]{1,3}\$?\d{1,7}(?::\$?[A-Za-z]{1,3}\$?\d{1,7})?)\b/g
+      : /\[(\d{1,5})\s*쪽\]/g;
     let lastIdx = 0;
     let match;
-    while ((match = pageRe.exec(text)) !== null) {
+    while ((match = citeRe.exec(text)) !== null) {
       if (match.index > lastIdx) {
         parent.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
       }
-      const pageNum = Number.parseInt(match[1], 10);
-      if (Number.isInteger(pageNum) && pageNum >= 1) {
+      const target = parseCitationMatch(match);
+      if (target) {
         const chip = document.createElement("button");
         chip.type = "button";
-        chip.className = "eo-copilot-page-chip";
-        chip.dataset.pdfPage = String(pageNum);
+        chip.className = target.kind === "pdf_page" ? "eo-copilot-page-chip eo-copilot-cite-chip" : "eo-copilot-cite-chip";
+        chip.dataset.citeKind = target.kind;
+        chip.dataset.citeTarget = target.label;
+        if (target.kind === "pdf_page") chip.dataset.pdfPage = String(target.page);
+        else if (target.kind === "doc_paragraph") chip.dataset.paragraphIndex = String(target.paragraphIndex);
+        else if (target.kind === "doc_table") chip.dataset.tableIndex = String(target.tableIndex);
+        else if (target.kind === "slide") chip.dataset.slideIndex = String(target.slideIndex);
+        else if (target.kind === "sheet_range") {
+          chip.dataset.sheet = target.sheet;
+          chip.dataset.range = target.range;
+        }
         chip.textContent = match[0];
-        chip.addEventListener("click", () => onPageJump(pageNum));
+        chip.addEventListener("click", () => {
+          if (onCiteClick) onCiteClick(target);
+          else if (target.kind === "pdf_page" && onPageJump) onPageJump(target.page);
+        });
         parent.appendChild(chip);
       } else {
         parent.appendChild(document.createTextNode(match[0]));

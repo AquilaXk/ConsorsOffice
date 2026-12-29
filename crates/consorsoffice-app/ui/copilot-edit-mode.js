@@ -23,27 +23,78 @@
   const DESTRUCTIVE_TABLE_ACTIONS = new Set(["delete_row", "delete_column"]);
 
   // R2-P0-2: Network / exfiltration spreadsheet formulas and external URL link detectors.
-  const EXFIL_FORMULA_FN_RE = /(?:^|[^A-Z0-9_])(?:WEBSERVICE|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTFEED|IMPORTRANGE|FILTERXML|RTD|CALL|REGISTER\.ID|DDE)\s*\(/i;
-  const DDE_PIPE_FORMULA_RE = /^[=+\-@]\s*[A-Za-z0-9_.\\/-]{1,64}\|[^\r\n]{1,512}!/;
-  const HYPERLINK_FN_RE = /(?:^|[^A-Z0-9_])HYPERLINK\s*\(([\s\S]{0,2048})/i;
+  const FORMULA_SMUGGLING_RE = /(?:\uDB40[\uDC00-\uDC7F]|[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u034F\u180E])/g;
+  const EXFIL_FORMULA_FN_RE = /(?:^|[^A-Z0-9_])(?:(?:_XLFN|_XLWS)\.)*(?:WEBSERVICE|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTFEED|IMPORTRANGE|FILTERXML|RTD|CALL|REGISTER\.ID|DDE)\s*\(/i;
+  const DDE_PIPE_FORMULA_RE = /^[=+\-@]\s*(?:'[^'\r\n]{1,64}'|"[^"\r\n]{1,64}"|[A-Za-z0-9_.\\/-]{1,64})\s*\|[^\r\n]{1,512}!/;
+  const HYPERLINK_FN_RE = /(?:^|[^A-Z0-9_])(?:(?:_XLFN|_XLWS)\.)*HYPERLINK\s*\(([\s\S]{0,2048})/i;
+  const DANGEROUS_SCHEME_RE = /^(?:javascript:|vbscript:|file:|data:|cmd:|\/\/|\\\\)/i;
+  const EXTERNAL_SCHEME_RE = /^(?:https?:\/\/|mailto:)/i;
   const EXTERNAL_URL_RE = /\b(?:https?:\/\/|mailto:)/i;
   const HTML_LINK_HREF_RE = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
   const MD_LINK_RE = /\[[^\]\r\n]{0,200}\]\(\s*(https?:\/\/[^)\s]+|mailto:[^)\s]+)\s*\)/gi;
 
+  function extractFirstFormulaArg(argsPart) {
+    let depth = 0;
+    let inDq = false;
+    for (let i = 0; i < argsPart.length; i += 1) {
+      const ch = argsPart[i];
+      if (ch === '"') {
+        if (inDq && argsPart[i + 1] === '"') {
+          i += 1;
+          continue;
+        }
+        inDq = !inDq;
+      } else if (!inDq) {
+        if (ch === "(") depth += 1;
+        else if (ch === ")") {
+          if (depth === 0) return argsPart.slice(0, i).trim();
+          depth -= 1;
+        } else if ((ch === "," || ch === ";") && depth === 0) {
+          return argsPart.slice(0, i).trim();
+        }
+      }
+    }
+    return argsPart.trim();
+  }
+
+  function unquotePureFormulaLiteral(arg) {
+    const t = String(arg || "").trim();
+    if (t.length < 2 || t[0] !== '"' || t[t.length - 1] !== '"') return null;
+    const inner = t.slice(1, -1);
+    let out = "";
+    for (let i = 0; i < inner.length; i += 1) {
+      if (inner[i] === '"') {
+        if (inner[i + 1] === '"') {
+          out += '"';
+          i += 1;
+          continue;
+        }
+        return null;
+      }
+      out += inner[i];
+    }
+    return out;
+  }
+
   function isExfiltrationFormula(rawValue, allowedUrls = null) {
-    const text = String(rawValue ?? "").trim();
-    if (!text || text.length > 8192) return text.length > 8192 && /^[=+\-@]/.test(text);
+    const rawStr = String(rawValue ?? "");
+    const text = rawStr.replace(FORMULA_SMUGGLING_RE, "").trim();
+    if (!text) return false;
+    if (rawStr.length > 8192 || text.length > 8192) return /^[=+\-@]/.test(text);
     if (!/^[=+\-@]/.test(text)) return false;
     if (EXFIL_FORMULA_FN_RE.test(text) || DDE_PIPE_FORMULA_RE.test(text)) return true;
     const hlMatch = HYPERLINK_FN_RE.exec(text);
     if (hlMatch) {
-      const argsPart = hlMatch[1] || "";
-      // Dynamic formula concatenation or external http(s)/mailto target always triggers review
-      if (EXTERNAL_URL_RE.test(argsPart) || /[&]|CONCAT|TEXTJOIN/i.test(argsPart)) {
-        if (allowedUrls && !/[&]|CONCAT|TEXTJOIN/i.test(argsPart)) {
+      const firstArg = extractFirstFormulaArg(hlMatch[1] || "");
+      const literal = unquotePureFormulaLiteral(firstArg);
+      // Any non-literal / dynamic first argument (`=HYPERLINK(A1, ...)`, `&`, CONCAT, TEXTJOIN) is blocked/reviewed.
+      if (literal === null) return true;
+      const compactUrl = literal.replace(/[\u0000-\u001F\u007F-\u009F\s]+/g, "");
+      if (DANGEROUS_SCHEME_RE.test(compactUrl)) return true;
+      if (EXTERNAL_SCHEME_RE.test(compactUrl)) {
+        if (allowedUrls) {
           const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
-          const urls = docHtml?.extractUrlsFromText?.(argsPart);
-          if (urls && urls.size > 0 && Array.from(urls).every((u) => docHtml.isUrlAllowedInContext(u, allowedUrls))) {
+          if (docHtml?.isUrlAllowedInContext?.(compactUrl, allowedUrls)) {
             return false;
           }
         }
@@ -195,6 +246,20 @@
       if (kind === "sheet.apply_range_formula" && isExfiltrationFormula(op.formula, isTainted ? null : allowedUrls)) {
         exfilWrites.push(String(op.range || "range"));
         reasons.push(`외부 네트워크 수식(${String(op.range || "범위")})`);
+      }
+
+      if (kind === "sheet.set_validation") {
+        const candidates = [];
+        if (op.min !== undefined && op.min !== null) candidates.push(op.min);
+        if (op.max !== undefined && op.max !== null) candidates.push(op.max);
+        if (Array.isArray(op.values)) candidates.push(...op.values);
+        for (const expr of candidates) {
+          if (isExfiltrationFormula(expr, isTainted ? null : allowedUrls)) {
+            exfilWrites.push(String(op.range || "validation"));
+            reasons.push(`외부 네트워크 유효성 수식(${String(op.range || "범위")})`);
+            break;
+          }
+        }
       }
 
       const unattributedLinks = findUnattributedExternalLinks(op, allowedUrls, isTainted);
@@ -767,10 +832,10 @@
     }
   }
 
-  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 수락(2건 이상이면 모두 수락)·(아래에 삽입)·거절(모두 거절), 충돌 검토는 내 수정 유지·AI 병합 커밋·거절, 초안은 유지·되돌리기. */
+  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 수락(2건 이상이면 모두 수락)·(아래에 삽입)·거절(모두 거절), 충돌 검토는 내 수정 유지·함께 적용·거절, 초안은 유지·되돌리기. */
   function reviewActions(change) {
     if (change?.state === "conflict") {
-      return [["keep_mine", "내 수정 유지"], ["merge_ai", "AI 병합 커밋"], ["discard", "거절"]];
+      return [["keep_mine", "내 수정 유지"], ["merge_ai", "함께 적용"], ["discard", "거절"]];
     }
     if (change?.state === "pending") {
       const multi = pendingCount(change) >= 2;
@@ -1270,6 +1335,7 @@
     REVIEW_ACTIONS,
     DISCARDED_LABEL,
     discardedLabel,
+    isExfiltrationFormula,
     requiresDestructiveApproval,
     pendingEntries,
     pendingCount,

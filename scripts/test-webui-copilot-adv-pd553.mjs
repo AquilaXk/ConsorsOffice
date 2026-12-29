@@ -46,7 +46,10 @@ test("copilot-instructions resolves presets with custom text inside the byte cap
   loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-text.js", import.meta.url)), env);
   loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-instructions.js", import.meta.url)), env);
   const api = env.__CONSORSOFFICE_COPILOT_INSTRUCTIONS__;
-  assert.deepEqual(api.PRESETS.map((p) => p.label), ["기본", "간결", "격식", "친근"]);
+  assert.deepEqual(
+    api.PRESETS.map((p) => p.label),
+    ["기본", "간결", "격식", "친근", "공문서(개조식)", "기안문", "보도자료"],
+  );
   assert.equal(api.resolveInstructions({ preset: "default", custom: "" }), "");
   assert.equal(api.resolveInstructions({ preset: "formal", custom: "" }), "격식 있고 정중한 문체로 답하세요.");
   assert.equal(

@@ -4,8 +4,8 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 319,
-    "totalSourceBytes": 6301483,
-    "totalBundleBytes": 6319728,
+    "totalSourceBytes": 6419050,
+    "totalBundleBytes": 6437295,
     "lazySourceBytes": 435667
   },
   "chunks": [
@@ -163,9 +163,9 @@
       "lazy": false,
       "output": "chunks/sheet-workbench.bundle.js",
       "fileCount": 143,
-      "sourceBytes": 2398121,
-      "bundleBytes": 2408272,
-      "sha256": "243b4bf13a56d2c5b7f007bcd3fb8f10fda32e3f487e8482b6598a745c2420ce",
+      "sourceBytes": 2404427,
+      "bundleBytes": 2414578,
+      "sha256": "49da6412108a15a1f7de98aff6fa58310253bbb667d72a20980180c237add33f",
       "files": [
         "sheet-pivot-model.js",
         "sheet-row-height.js",
@@ -318,9 +318,9 @@
       "lazy": false,
       "output": "chunks/copilot.bundle.js",
       "fileCount": 64,
-      "sourceBytes": 1734547,
-      "bundleBytes": 1733899,
-      "sha256": "d3eb99a1d6ccfe17d55a8050630f94197c4ed4e02230889106447bd773c67637",
+      "sourceBytes": 1845808,
+      "bundleBytes": 1845160,
+      "sha256": "cfbbc963efd6da04d0d796baccc7efeb2a8cbddd81172bdb7cbf7df3491f6eca",
       "files": [
         "copilot-catalog.js",
         "copilot-text.js",

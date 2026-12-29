@@ -89,7 +89,8 @@
     }
     return null;
   }
-  const SMUGGLING_CHARS_RE = /(?:\uDB40[\uDC00-\uDC7F]|[\u202A-\u202E\u2066-\u2069])/g;
+  const SMUGGLING_CHARS_RE = /(?:\uDB40[\uDC00-\uDC7F]|[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF\u034F\u180E])/g;
+  const BOUNDARY_XML_TAG_RE = /([<\uFF1C\uFE64])(\s*\/?\s*(?:tool_result|document_context|attached_context|local_mcp_tools)\b)/gi;
   const PAGES_LOSS_LABEL_MAP = Object.freeze({
     "doc.add_comment": "메모",
     "doc.suggest_redline": "변경 내용 추적",
@@ -98,6 +99,10 @@
   function stripSmugglingChars(text) {
     const str = String(text ?? "");
     return SMUGGLING_CHARS_RE.test(str) ? str.replace(SMUGGLING_CHARS_RE, "") : str;
+  }
+
+  function sanitizeToolResultPayload(text) {
+    return stripSmugglingChars(text).replace(BOUNDARY_XML_TAG_RE, "&lt;$2");
   }
 
   function escapeToolResultBody(text) {
@@ -1368,7 +1373,7 @@
         const kind = String(op?.op || op?.type || op?.kind || "").trim();
         if (kind === "sheet.structure" && op?.action !== "freeze" && op?.action !== "unfreeze") return true;
         if (kind === "sheet.table" && (op?.action === "total_row" || ((op?.action || "create") === "create" && op?.totalRow === true))) return true;
-        if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.merge_by_schema") return true;
+        if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.unmerge_fill" || kind === "sheet.merge_by_schema") return true;
         if (kind === "sheet.write" && Array.isArray(op.cells)) {
           return op.cells.some((c) => String(c?.raw ?? c?.formula ?? "").startsWith("="));
         }
@@ -1403,7 +1408,7 @@
               at: Math.max(1, Number(op.at ?? op.index) || 1),
               count: Math.max(1, Math.min(64, Number(op.count) || 1)),
             });
-          } else if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.merge_by_schema") {
+          } else if (kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.unmerge_fill" || kind === "sheet.merge_by_schema") {
             vectorOps.push({ ...op, kind, sheet: sh });
           } else if (kind === "sheet.table") {
             canUseSessionDryRun = false;
@@ -1609,17 +1614,26 @@
         ev.startIndex = startIndex;
         ev.endIndex = endIndex;
         ev.cursorTarget = endIndex > startIndex ? `문단 ${startIndex + 1}~${endIndex + 1}` : `문단 ${startIndex + 1}`;
-      } else if (name === "read_sheet_range" || name === "read_sheet_cells" || name === "find_sheet_cells") {
+      } else if (name === "read_sheet_range" || name === "read_sheet_cells" || name === "find_sheet_cells" || name === "trace_sheet_precedents" || name === "detect_sheet_anomalies") {
         const sheet = typeof tc.sheet === "string" ? tc.sheet : "";
-        const range = typeof tc.range === "string" ? tc.range : "";
+        const range = typeof tc.range === "string" ? tc.range : (typeof tc.cell === "string" ? tc.cell : "");
         ev.sheet = sheet;
         ev.range = range;
         ev.affectedBounds = range;
         ev.cursorTarget = range ? (sheet ? `${sheet}!${range}` : range) : String(tc.query || sheet || "");
-      } else if (name === "read_hwp_outline" || name === "read_hwp_table_rows" || name === "read_table_rows" || name.startsWith("read_hwp_")) {
+      } else if (name === "read_hwp_outline" || name === "read_hwp_table_rows" || name === "read_hwp_fields" || name === "read_table_rows" || name.startsWith("read_hwp_")) {
         const idx = Number(tc.index ?? tc.paragraphIndex ?? 0);
         ev.paragraphIndex = Number.isInteger(idx) && idx >= 0 ? idx : 0;
-        ev.cursorTarget = name === "read_hwp_outline" ? "HWP 개요" : `문단 ${ev.paragraphIndex + 1}`;
+        ev.cursorTarget = name === "read_hwp_outline"
+          ? "HWP 문서 개요"
+          : (name === "read_hwp_fields" ? "HWP 양식 필드" : `문단 ${ev.paragraphIndex + 1}`);
+      } else if (name === "verify_doc_numbers") {
+        const startIndex = Math.max(0, Number(tc.startIndex) || 0);
+        ev.paragraphIndex = startIndex;
+        ev.startIndex = startIndex;
+        ev.cursorTarget = Number.isInteger(Number(tc.tableIndex))
+          ? `표 ${Number(tc.tableIndex) + 1} 수치 검증`
+          : "본문·표 수치 교차검증";
       } else if (name === "read_slides") {
         const start = Math.max(0, Number(tc.start) || 0);
         ev.slideIndex = start;
@@ -1713,7 +1727,8 @@
       }
     }
 
-    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0, onTelemetry = null) {
+    async function executeToolCalls(mod, toolCalls, compactor, turnOrdinal = 0, onTelemetry = null, onPlanStep = null) {
+      const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall || (() => "문서 내용 확인");
       const valid = [];
       for (let i = 0; i < toolCalls.length; i += 1) {
         const tc = toolCalls[i];
@@ -1721,20 +1736,23 @@
           const callId = typeof tc.id === "string" && tc.id.trim()
             ? tc.id.trim()
             : `call_turn_${turnOrdinal}_${i}`;
-          valid.push({ idx: i, tc, callId });
+          const stepId = `step_${turnOrdinal}_${i}`;
+          const label = describeToolCall(tc);
+          valid.push({ idx: i, tc, callId, stepId, label });
+          onPlanStep?.({ stepId, label, status: i === 0 ? "active" : "pending" });
         }
       }
       const ordered = new Array(valid.length);
       const localItems = [];
       const mcpByServer = new Map();
       for (let slot = 0; slot < valid.length; slot += 1) {
-        const { tc } = valid[slot];
+        const { tc, stepId, label } = valid[slot];
         if (isMcpClientCall(tc)) {
           const sk = mcpServerKey(tc.name);
           if (!mcpByServer.has(sk)) mcpByServer.set(sk, []);
-          mcpByServer.get(sk).push({ slot, tc });
+          mcpByServer.get(sk).push({ slot, tc, stepId, label });
         } else {
-          localItems.push({ slot, tc });
+          localItems.push({ slot, tc, stepId, label });
         }
       }
 
@@ -1748,14 +1766,18 @@
           while (localCursor < localItems.length) {
             const item = localItems[localCursor];
             localCursor += 1;
+            onPlanStep?.({ stepId: item.stepId, label: item.label, status: "active" });
             ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor, onTelemetry);
+            onPlanStep?.({ stepId: item.stepId, label: item.label, status: "done" });
           }
         })());
       }
       for (const serverQueue of mcpByServer.values()) {
         workers.push((async () => {
           for (const item of serverQueue) {
+            onPlanStep?.({ stepId: item.stepId, label: item.label, status: "active" });
             ordered[item.slot] = await runSingleToolCall(mod, item.tc, compactor, onTelemetry);
+            onPlanStep?.({ stepId: item.stepId, label: item.label, status: "done" });
           }
         })());
       }
@@ -1789,7 +1811,7 @@
           toolCallId: alignedId,
           name: item.name,
           source: item.source,
-          output: escapeToolResultBody(finalBody),
+          output: sanitizeToolResultPayload(finalBody),
           isError: Boolean(item.isError),
           ...(wasTruncated ? { truncated: true } : {}),
         });
@@ -1889,6 +1911,7 @@
         onTelemetry,
         onActiveRequestId,
         onToolStep,
+        onPlanStep,
         onPresenceState,
         onTickerUpdate,
         onUsageUpdate,
@@ -2216,7 +2239,7 @@
             totalToolCallsExecuted += toolCalls.length;
             detector?.recordProgress?.();
             onPresenceState?.("reading");
-            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns, onTelemetry);
+            const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns, onTelemetry, onPlanStep);
             if (isCancelled()) return null;
             if (taintTracker && Array.isArray(execRes.toolResults)) {
               for (const tr of execRes.toolResults) {
@@ -2321,6 +2344,8 @@
           && (baseReq.module === "DOC" || baseReq.module === "HWP" || baseReq.module === "SLIDE" || baseReq.module === "SHEET" || baseReq.module === "BASE" || baseReq.module === "BOARD" || baseReq.module === "PDF")
         ) {
           onPresenceState?.("reviewing");
+          const reviewStepId = `review_${stepTurns}_${lintRetries}`;
+          onPlanStep?.({ stepId: reviewStepId, label: "변경 사항 자체 검토", status: "active" });
           const normalizedOps = copilotActions.normalizeOperations(baseReq.module, ops, params.frozenSelection);
           const reviewEditMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
           const allowFormulaToLiteral = isFormulaToLiteralIntent(baseReq.prompt);
@@ -2333,6 +2358,7 @@
             : await verifyDomain(baseReq.module, normalizedOps);
           lastReview = gate || { ok: true, stage: "review", checkedCount: normalizedOps.length, issues: [] };
           if (isCancelled()) return null;
+          onPlanStep?.({ stepId: reviewStepId, label: "변경 사항 자체 검토", status: "done" });
           if (gate && !gate.ok) {
             if (gate.issues.length > 0 && lintRetries < MAX_LINT_RETRIES && stepTurns < MAX_TURNS) {
               lintRetries += 1;

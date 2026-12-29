@@ -136,7 +136,7 @@
     restoreWorkspaceSnapshot: ribbonHistory.restoreWorkspaceSnapshot,
     sheetHistory: ribbonHistory.sheetHistory,
     onSheetSwitchedOutline: () => workspacePanels.renderModuleOutline("SHEET"),
-    onSheetSwitched: (target) => findReplace?.onSheetSwitched?.(target),
+    onSheetSwitched: (target) => { findReplace?.onSheetSwitched?.(target); copilotUi?.onSheetSwitched?.(target); },
     onClearMenuStateChanged: () => shellChrome?.pushMenuState?.(),
   });
   host.__CONSORSOFFICE_SHEET_CONTROLLER__ = sheetController;

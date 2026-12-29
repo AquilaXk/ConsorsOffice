@@ -271,7 +271,7 @@ impl EnterprisePolicy {
         &self,
         overrides: std::collections::BTreeMap<
             (String, String),
-            consorsoffice_app::mcp::inspection::McpApprovalTier,
+            consorsoffice_app::mcp::inspection::McpApprovalRecord,
         >,
     ) -> consorsoffice_app::mcp::inspection::McpApprovalPolicy {
         consorsoffice_app::mcp::inspection::McpApprovalPolicy {

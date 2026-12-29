@@ -189,6 +189,10 @@ struct McpApprovalSetActionRequest {
     server_id: String,
     tool_name: String,
     tier: String,
+    #[serde(default)]
+    scope: Option<String>,
+    #[serde(default)]
+    schema_hash: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -221,6 +225,16 @@ struct AuditExportActionRequest {
     action: String,
     #[serde(default)]
     max_bytes: Option<usize>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AuditSummaryActionRequest {
+    #[expect(
+        dead_code,
+        reason = "action discriminator matched before deserialization"
+    )]
+    action: String,
 }
 
 /// Multiplexes desktop-owned MCP pool and tamper-evident audit actions on top of the existing
@@ -278,6 +292,8 @@ fn try_dispatch_desktop_smart_action(
                 &req.server_id,
                 &req.tool_name,
                 &req.tier,
+                req.scope.as_deref(),
+                req.schema_hash.as_deref(),
             )
             .and_then(|res| {
                 serde_json::to_string(&res)
@@ -335,6 +351,26 @@ fn try_dispatch_desktop_smart_action(
                 .and_then(|res| {
                     serde_json::to_string(&res)
                         .map_err(|_| "감사 로그 내보내기 응답 직렬화에 실패했습니다.".to_string())
+                })
+                .map_err(IpcError::new);
+            Some(result)
+        }
+        "copilot_audit_summary" => {
+            let _req: AuditSummaryActionRequest = match serde_json::from_str(trimmed) {
+                Ok(v) => v,
+                Err(_) => {
+                    return Some(Err(IpcError::new(
+                        "copilot_audit_summary 요청 형식이 올바르지 않습니다.",
+                    )));
+                }
+            };
+            let Some(app_data) = app_data_dir else {
+                return Some(Err(IpcError::new("감사 로그 폴더를 확인할 수 없습니다.")));
+            };
+            let result = audit_log::summarize_audit_metrics_under_app_data(app_data)
+                .and_then(|res| {
+                    serde_json::to_string(&res)
+                        .map_err(|_| "감사 로그 요약 응답 직렬화에 실패했습니다.".to_string())
                 })
                 .map_err(IpcError::new);
             Some(result)
@@ -1231,13 +1267,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let app_data = dir.path();
 
-        // Non-desktop action falls through to None so shared router handles it.
-        assert!(try_dispatch_desktop_smart_action(
-            Some(app_data),
-            None,
-            r#"{"action":"copilot_mcp_info"}"#
-        )
-        .is_none());
+        // Non-desktop actions (including workspace index/search & recipes) fall through to None
+        // so `consorsoffice_app::run_smart_assistant` handles them cleanly with no whitelist drop.
+        for passthrough in [
+            r#"{"action":"copilot_mcp_info"}"#,
+            r#"{"action":"copilot_workspace_index","files":[]}"#,
+            r#"{"action":"copilot_workspace_search","query":"예산"}"#,
+            r#"{"action":"copilot_recipes_list"}"#,
+        ] {
+            assert!(
+                try_dispatch_desktop_smart_action(Some(app_data), None, passthrough).is_none(),
+                "action must forward cleanly to consorsoffice_app: {passthrough}"
+            );
+        }
 
         // 1. copilot_mcp_pool_status -> { activeServers, cachedToolsCount, idleTtlSecs }
         let pool_raw = try_dispatch_desktop_smart_action(
@@ -1252,7 +1294,7 @@ mod tests {
         assert!(pool_json.get("cachedToolsCount").is_some());
         assert_eq!(pool_json["idleTtlSecs"], 180);
 
-        // 2. copilot_mcp_approval_set -> persists and returns { ok, serverId, toolName, tier }
+        // 2. copilot_mcp_approval_set -> supports default persist, once, session, and schemaHash
         let approve_raw = try_dispatch_desktop_smart_action(
             Some(app_data),
             None,
@@ -1265,6 +1307,22 @@ mod tests {
         assert_eq!(approve_json["serverId"], "0123456789ab");
         assert_eq!(approve_json["toolName"], "lookup");
         assert_eq!(approve_json["tier"], "allow");
+        assert_eq!(approve_json["scope"], "persist");
+
+        let hash_hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let approve_once_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            &format!(
+                r#"{{"action":"copilot_mcp_approval_set","serverId":"0123456789ab","toolName":"lookup_once","tier":"allow","scope":"once","schemaHash":"{hash_hex}"}}"#
+            ),
+        )
+        .unwrap()
+        .unwrap();
+        let approve_once_json: serde_json::Value = serde_json::from_str(&approve_once_raw).unwrap();
+        assert_eq!(approve_once_json["ok"], true);
+        assert_eq!(approve_once_json["scope"], "once");
+        assert_eq!(approve_once_json["schemaHash"], hash_hex);
 
         // 3. copilot_mcp_list_tools -> returns ok snapshot
         let list_raw = try_dispatch_desktop_smart_action(
@@ -1278,7 +1336,7 @@ mod tests {
         assert_eq!(list_json["status"], "ok");
         assert!(list_json["tools"].is_array());
 
-        // 4. copilot_audit_verify & copilot_audit_export over real hash-chained log
+        // 4. copilot_audit_verify, copilot_audit_export, and copilot_audit_summary over real hash-chained log
         let audit_cfg = audit_log::AuditLogConfig {
             enabled: true,
             max_file_bytes: 1024 * 1024,
@@ -1297,8 +1355,30 @@ mod tests {
                     outcome: "ok",
                     error_kind: None,
                     latency_ms: 4,
+                    rug_pull_detected: false,
+                    shadowing_detected: false,
+                    schema_hash_prefix: None,
                 },
                 1_700_000_000_001,
+            )
+            .unwrap();
+        logger
+            .append_mcp_event_at(
+                &audit_log::McpAuditEvent {
+                    event: "mcp_tool_call",
+                    server_hash: "0123456789ab",
+                    tool_name: Some("lookup"),
+                    approval_tier: Some("ask"),
+                    network_mode: consorsoffice_app::NetworkMode::LoopbackOnly,
+                    pii_mode: consorsoffice_app::PiiMode::Mandatory,
+                    outcome: "blocked",
+                    error_kind: Some("rug_pull_detected"),
+                    latency_ms: 9,
+                    rug_pull_detected: true,
+                    shadowing_detected: false,
+                    schema_hash_prefix: Some(hash_hex),
+                },
+                1_700_000_000_002,
             )
             .unwrap();
 
@@ -1311,7 +1391,7 @@ mod tests {
         .unwrap();
         let verify_json: serde_json::Value = serde_json::from_str(&verify_raw).unwrap();
         assert_eq!(verify_json["ok"], true);
-        assert_eq!(verify_json["verifiedEntries"], 1);
+        assert_eq!(verify_json["verifiedEntries"], 2);
         assert_eq!(verify_json["rotatedFiles"], 0);
         assert!(verify_json.get("brokenAtLine").is_none());
 
@@ -1325,18 +1405,44 @@ mod tests {
         let export_json: serde_json::Value = serde_json::from_str(&export_raw).unwrap();
         assert_eq!(export_json["ok"], true);
         assert_eq!(export_json["format"], "jsonl");
-        assert_eq!(export_json["entryCount"], 1);
+        assert_eq!(export_json["entryCount"], 2);
         assert_eq!(export_json["truncated"], false);
         assert!(export_json["content"]
             .as_str()
             .unwrap()
             .contains("mcp_tools_list"));
 
+        let summary_raw = try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_audit_summary"}"#,
+        )
+        .unwrap()
+        .unwrap();
+        let summary_json: serde_json::Value = serde_json::from_str(&summary_raw).unwrap();
+        assert_eq!(summary_json["ok"], true);
+        assert_eq!(summary_json["totalEntries"], 2);
+        assert_eq!(summary_json["totalCachedTokens"], 0);
+        assert_eq!(summary_json["totalCacheWriteTokens"], 0);
+        assert_eq!(summary_json["cacheHitRatePct"], 0.0);
+        assert_eq!(summary_json["medianTtftMs"], 0);
+        assert_eq!(summary_json["totalCostNanoUsd"], 0);
+        assert_eq!(summary_json["mcpRugPullBlocks"], 1);
+        assert_eq!(summary_json["taintBlocks"], 0);
+        assert_eq!(summary_json["rotatedFiles"], 0);
+
         // Unknown fields fail closed.
         assert!(try_dispatch_desktop_smart_action(
             Some(app_data),
             None,
             r#"{"action":"copilot_audit_verify","unexpected":true}"#
+        )
+        .unwrap()
+        .is_err());
+        assert!(try_dispatch_desktop_smart_action(
+            Some(app_data),
+            None,
+            r#"{"action":"copilot_audit_summary","unexpected":true}"#
         )
         .unwrap()
         .is_err());

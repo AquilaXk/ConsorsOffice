@@ -32,9 +32,12 @@ const AUDIT_HASH_DOMAIN_TAG: &[u8] = b"consorsoffice.audit.v1\0";
 const GENESIS_PREV_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 const HEX_LOWER_LUT: &[u8; 16] = b"0123456789abcdef";
 const MAX_FIELD_BYTES: usize = 256;
+const MAX_SCHEMA_HASH_PREFIX_CHARS: usize = 12;
 const MAX_AUDIT_LINE_BYTES: usize = 16 * 1024;
 const MAX_VERIFY_FILE_BYTES: u64 = MAX_AUDIT_MAX_FILE_BYTES + (64 * 1024);
 const MAX_VERIFY_ENTRIES_PER_FILE: usize = 2_000_000;
+const MAX_SUMMARY_SCAN_ENTRIES: usize = 250_000;
+const MAX_TTFT_SAMPLES: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AuditLogConfig {
@@ -103,6 +106,22 @@ struct AuditLogPayloadRef<'a> {
     mcp_approval_tier: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     latency_bucket: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cached_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cache_write_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ttft_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cost_nano_usd: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    taint_level: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_rug_pull_detected: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_shadowing_detected: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp_schema_hash_prefix: Option<&'a str>,
 }
 
 /// Persisted JSONL audit line. Contains strictly metadata — no prompts, replies, paths, or secrets.
@@ -138,7 +157,36 @@ pub struct AuditLogEntry {
     pub mcp_approval_tier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latency_bucket: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_write_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttft_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_nano_usd: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taint_level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_rug_pull_detected: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_shadowing_detected: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_schema_hash_prefix: Option<String>,
     pub hash: String,
+}
+
+/// Optional metadata-only observability telemetry attached to a Copilot audit record.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AuditTelemetryExtras<'a> {
+    pub cached_tokens: Option<u64>,
+    pub cache_write_tokens: Option<u64>,
+    pub ttft_ms: Option<u64>,
+    pub cost_nano_usd: Option<u64>,
+    pub taint_level: Option<&'a str>,
+    pub mcp_rug_pull_detected: Option<bool>,
+    pub mcp_shadowing_detected: Option<bool>,
+    pub mcp_schema_hash_prefix: Option<&'a str>,
 }
 
 /// Metadata-only audit event for local MCP `tools/list` and `tools/call` operations.
@@ -153,6 +201,9 @@ pub struct McpAuditEvent<'a> {
     pub outcome: &'a str,
     pub error_kind: Option<&'a str>,
     pub latency_ms: u64,
+    pub rug_pull_detected: bool,
+    pub shadowing_detected: bool,
+    pub schema_hash_prefix: Option<&'a str>,
 }
 
 pub const fn latency_bucket(duration_ms: u64) -> &'static str {
@@ -197,6 +248,33 @@ pub struct AuditExportResult {
     pub entry_count: usize,
     pub truncated: bool,
     pub content: String,
+}
+
+/// Wire contract response for `action: "copilot_audit_summary"` (metadata-only telemetry).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditMetricsSummary {
+    pub ok: bool,
+    pub total_entries: usize,
+    pub total_cached_tokens: u64,
+    pub total_cache_write_tokens: u64,
+    pub cache_hit_rate_pct: f64,
+    pub median_ttft_ms: u64,
+    pub total_cost_nano_usd: u64,
+    pub mcp_rug_pull_blocks: usize,
+    pub taint_blocks: usize,
+    pub rotated_files: usize,
+}
+
+fn sanitize_schema_hash_prefix(raw: &str) -> Option<String> {
+    let prefix: String = raw
+        .trim()
+        .chars()
+        .filter(char::is_ascii_hexdigit)
+        .take(MAX_SCHEMA_HASH_PREFIX_CHARS)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    (!prefix.is_empty()).then_some(prefix)
 }
 
 fn sanitize_meta(raw: &str) -> String {
@@ -254,6 +332,14 @@ fn canonical_payload_for(entry: &AuditLogEntry) -> Result<String, String> {
         mcp_tool_name: entry.mcp_tool_name.as_deref(),
         mcp_approval_tier: entry.mcp_approval_tier.as_deref(),
         latency_bucket: entry.latency_bucket.as_deref(),
+        cached_tokens: entry.cached_tokens,
+        cache_write_tokens: entry.cache_write_tokens,
+        ttft_ms: entry.ttft_ms,
+        cost_nano_usd: entry.cost_nano_usd,
+        taint_level: entry.taint_level.as_deref(),
+        mcp_rug_pull_detected: entry.mcp_rug_pull_detected,
+        mcp_shadowing_detected: entry.mcp_shadowing_detected,
+        mcp_schema_hash_prefix: entry.mcp_schema_hash_prefix.as_deref(),
     };
     serde_json::to_string(&payload)
         .map_err(|_| "감사 로그 항목을 직렬화하지 못했습니다.".to_string())
@@ -478,12 +564,22 @@ impl AuditLogger {
     }
 
     pub fn append_event(&self, event: &CopilotAuditEvent<'_>) -> Result<AuditLogEntry, String> {
-        self.append_event_at(event, now_unix_ms())
+        self.append_event_with_telemetry_at(event, &AuditTelemetryExtras::default(), now_unix_ms())
     }
 
+    #[cfg(test)]
     pub fn append_event_at(
         &self,
         event: &CopilotAuditEvent<'_>,
+        ts_ms: u64,
+    ) -> Result<AuditLogEntry, String> {
+        self.append_event_with_telemetry_at(event, &AuditTelemetryExtras::default(), ts_ms)
+    }
+
+    pub fn append_event_with_telemetry_at(
+        &self,
+        event: &CopilotAuditEvent<'_>,
+        extras: &AuditTelemetryExtras<'_>,
         ts_ms: u64,
     ) -> Result<AuditLogEntry, String> {
         let entry = AuditLogEntry {
@@ -511,6 +607,19 @@ impl AuditLogger {
             mcp_tool_name: None,
             mcp_approval_tier: None,
             latency_bucket: None,
+            cached_tokens: extras.cached_tokens,
+            cache_write_tokens: extras.cache_write_tokens,
+            ttft_ms: extras.ttft_ms,
+            cost_nano_usd: extras.cost_nano_usd,
+            taint_level: extras
+                .taint_level
+                .map(sanitize_meta)
+                .filter(|s| !s.is_empty()),
+            mcp_rug_pull_detected: extras.mcp_rug_pull_detected,
+            mcp_shadowing_detected: extras.mcp_shadowing_detected,
+            mcp_schema_hash_prefix: extras
+                .mcp_schema_hash_prefix
+                .and_then(sanitize_schema_hash_prefix),
             hash: String::new(),
         };
         self.append_entry(entry)
@@ -553,6 +662,16 @@ impl AuditLogger {
                 .map(sanitize_meta)
                 .filter(|s| !s.is_empty()),
             latency_bucket: Some(latency_bucket(event.latency_ms).to_string()),
+            cached_tokens: None,
+            cache_write_tokens: None,
+            ttft_ms: None,
+            cost_nano_usd: None,
+            taint_level: None,
+            mcp_rug_pull_detected: event.rug_pull_detected.then_some(true),
+            mcp_shadowing_detected: event.shadowing_detected.then_some(true),
+            mcp_schema_hash_prefix: event
+                .schema_hash_prefix
+                .and_then(sanitize_schema_hash_prefix),
             hash: String::new(),
         };
         self.append_entry(entry)
@@ -995,6 +1114,140 @@ pub fn export_audit_jsonl_under_app_data(
     export_audit_jsonl(&app_data_dir.join(AUDIT_DIR_NAME), max_bytes)
 }
 
+fn is_taint_block_entry(entry: &AuditLogEntry) -> bool {
+    let blocked = entry.outcome == "blocked" || entry.outcome == "denied";
+    if !blocked {
+        return false;
+    }
+    let taint_flagged = entry.taint_level.as_deref().is_some_and(|level| {
+        let lower = level.trim().to_ascii_lowercase();
+        !lower.is_empty() && !matches!(lower.as_str(), "clean" | "trusted" | "public" | "none")
+    });
+    let error_flagged = entry
+        .error_kind
+        .as_deref()
+        .is_some_and(|kind| kind.to_ascii_lowercase().contains("taint"));
+    taint_flagged || error_flagged
+}
+
+fn median_u64(samples: &mut [u64]) -> u64 {
+    if samples.is_empty() {
+        return 0;
+    }
+    samples.sort_unstable();
+    let n = samples.len();
+    if n % 2 == 1 {
+        samples[n / 2]
+    } else {
+        let lo = samples[n / 2 - 1];
+        let hi = samples[n / 2];
+        (lo / 2) + (hi / 2) + ((lo % 2 + hi % 2) / 2)
+    }
+}
+
+/// Aggregates bounded metadata-only telemetry metrics across active and rotated audit logs.
+///
+/// Rejects symlinks (`symlink_metadata` + `O_NOFOLLOW`), oversized lines, and malformed JSON.
+pub fn summarize_audit_metrics(dir: &Path) -> Result<AuditMetricsSummary, String> {
+    if let Err(err) = fs::symlink_metadata(dir) {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            return Ok(AuditMetricsSummary {
+                ok: true,
+                total_entries: 0,
+                total_cached_tokens: 0,
+                total_cache_write_tokens: 0,
+                cache_hit_rate_pct: 0.0,
+                median_ttft_ms: 0,
+                total_cost_nano_usd: 0,
+                mcp_rug_pull_blocks: 0,
+                taint_blocks: 0,
+                rotated_files: 0,
+            });
+        }
+    }
+
+    let (files, rotated_files) = collect_chronological_files(dir)?;
+    let mut total_entries = 0usize;
+    let mut total_in_tokens = 0u64;
+    let mut total_cached_tokens = 0u64;
+    let mut total_cache_write_tokens = 0u64;
+    let mut total_cost_nano_usd = 0u64;
+    let mut mcp_rug_pull_blocks = 0usize;
+    let mut taint_blocks = 0usize;
+    let mut ttft_samples: Vec<u64> = Vec::new();
+
+    'scan: for path in &files {
+        let file = open_read_secure(path)?;
+        let mut reader = BufReader::new(file);
+        let mut line_buf = Vec::new();
+        while let Some(line) = read_bounded_line(&mut reader, &mut line_buf)? {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if total_entries >= MAX_SUMMARY_SCAN_ENTRIES {
+                break 'scan;
+            }
+            let entry: AuditLogEntry = serde_json::from_str(trimmed).map_err(|_| {
+                "감사 로그 JSON 항목이 손상되어 요약을 집계할 수 없습니다.".to_string()
+            })?;
+            if entry.v != AUDIT_SCHEMA_VERSION {
+                return Err("지원하지 않는 감사 로그 스키마 버전입니다.".to_string());
+            }
+            total_entries = total_entries.saturating_add(1);
+            let cached = entry.cached_tokens.unwrap_or(0);
+            let cache_write = entry.cache_write_tokens.unwrap_or(0);
+            let in_tok = entry.in_tokens.unwrap_or(0).max(cached);
+            total_in_tokens = total_in_tokens.saturating_add(in_tok);
+            total_cached_tokens = total_cached_tokens.saturating_add(cached);
+            total_cache_write_tokens = total_cache_write_tokens.saturating_add(cache_write);
+            total_cost_nano_usd =
+                total_cost_nano_usd.saturating_add(entry.cost_nano_usd.unwrap_or(0));
+
+            if let Some(ttft) = entry.ttft_ms {
+                if ttft_samples.len() < MAX_TTFT_SAMPLES {
+                    ttft_samples.push(ttft);
+                }
+            }
+            if entry.mcp_rug_pull_detected == Some(true)
+                || entry.error_kind.as_deref() == Some("rug_pull_detected")
+            {
+                mcp_rug_pull_blocks = mcp_rug_pull_blocks.saturating_add(1);
+            }
+            if is_taint_block_entry(&entry) {
+                taint_blocks = taint_blocks.saturating_add(1);
+            }
+        }
+    }
+
+    let cache_hit_rate_pct = if total_in_tokens == 0 {
+        0.0
+    } else {
+        let raw = ((total_cached_tokens as f64) / (total_in_tokens as f64)) * 100.0;
+        (raw.clamp(0.0, 100.0) * 100.0).round() / 100.0
+    };
+    let median_ttft_ms = median_u64(&mut ttft_samples);
+
+    Ok(AuditMetricsSummary {
+        ok: true,
+        total_entries,
+        total_cached_tokens,
+        total_cache_write_tokens,
+        cache_hit_rate_pct,
+        median_ttft_ms,
+        total_cost_nano_usd,
+        mcp_rug_pull_blocks,
+        taint_blocks,
+        rotated_files,
+    })
+}
+
+pub fn summarize_audit_metrics_under_app_data(
+    app_data_dir: &Path,
+) -> Result<AuditMetricsSummary, String> {
+    summarize_audit_metrics(&app_data_dir.join(AUDIT_DIR_NAME))
+}
+
 static RUNTIME_AUDIT_LOGGER: OnceLock<Result<Option<AuditLogger>, String>> = OnceLock::new();
 
 /// Initializes the process audit logger once at desktop setup when `config.enabled == true`.
@@ -1327,6 +1580,9 @@ mod tests {
                         outcome: "ok",
                         error_kind: None,
                         latency_ms: 15,
+                        rug_pull_detected: false,
+                        shadowing_detected: false,
+                        schema_hash_prefix: None,
                     },
                     1_700_000_000_000 + (i as u64),
                 )
@@ -1378,6 +1634,151 @@ mod tests {
                 export_audit_jsonl(&sym_audit_dir, None).is_err(),
                 "export must refuse symlinked audit file"
             );
+        }
+    }
+
+    #[test]
+    fn telemetry_fields_preserve_v1_chain_compat_detect_tampering_and_summarize_accurately() {
+        let root = TempAuditDir::new("telemetry-summary");
+        let cfg = AuditLogConfig {
+            enabled: true,
+            max_file_bytes: 1024 * 1024,
+            max_files: 4,
+        };
+        let logger = AuditLogger::open_under_app_data(&root.0, cfg).unwrap();
+
+        // 1. Legacy-shaped v1 entry (all telemetry fields None -> omitted in JSON)
+        let e1 = logger
+            .append_event_at(&sample_event("ok", 0), 1_700_000_000_001)
+            .unwrap();
+        let active_path = logger.dir().join(AUDIT_ACTIVE_FILE);
+        let line1 = fs::read_to_string(&active_path).unwrap();
+        assert!(!line1.contains("cachedTokens"));
+        assert!(!line1.contains("ttftMs"));
+        assert!(!line1.contains("mcpRugPullDetected"));
+
+        // 2. Copilot entry with cache + TTFT + cost + clean taint
+        let mut ev2 = sample_event("ok", 1);
+        ev2.in_tokens = Some(1_000);
+        ev2.out_tokens = Some(200);
+        let e2 = logger
+            .append_event_with_telemetry_at(
+                &ev2,
+                &AuditTelemetryExtras {
+                    cached_tokens: Some(750),
+                    cache_write_tokens: Some(150),
+                    ttft_ms: Some(120),
+                    cost_nano_usd: Some(2_500_000),
+                    taint_level: Some("clean"),
+                    ..AuditTelemetryExtras::default()
+                },
+                1_700_000_000_002,
+            )
+            .unwrap();
+        assert_eq!(e2.cached_tokens, Some(750));
+        assert_eq!(e2.ttft_ms, Some(120));
+
+        // 3. Second Copilot entry with cache + TTFT + cost + taint block
+        let mut ev3 = sample_event("blocked", 2);
+        ev3.in_tokens = Some(1_000);
+        ev3.error_kind = Some("taint_sink_blocked");
+        logger
+            .append_event_with_telemetry_at(
+                &ev3,
+                &AuditTelemetryExtras {
+                    cached_tokens: Some(250),
+                    cache_write_tokens: Some(50),
+                    ttft_ms: Some(480),
+                    cost_nano_usd: Some(1_500_000),
+                    taint_level: Some("untrusted"),
+                    ..AuditTelemetryExtras::default()
+                },
+                1_700_000_000_003,
+            )
+            .unwrap();
+
+        // 4. Third Copilot entry with TTFT to verify median (120, 300, 480 -> median = 300)
+        let mut ev4 = sample_event("ok", 0);
+        ev4.in_tokens = Some(0);
+        logger
+            .append_event_with_telemetry_at(
+                &ev4,
+                &AuditTelemetryExtras {
+                    cached_tokens: None,
+                    cache_write_tokens: None,
+                    ttft_ms: Some(300),
+                    cost_nano_usd: Some(500_000),
+                    taint_level: Some("untrusted"), // outcome=ok -> informational, not a taint block
+                    ..AuditTelemetryExtras::default()
+                },
+                1_700_000_000_004,
+            )
+            .unwrap();
+
+        // 5. MCP Rug-Pull block with full 64-char hash input -> prefix clamped to <=12 hex chars
+        let e5 = logger
+            .append_mcp_event_at(
+                &McpAuditEvent {
+                    event: "mcp_tool_call",
+                    server_hash: "0123456789ab",
+                    tool_name: Some("lookup"),
+                    approval_tier: Some("ask"),
+                    network_mode: NetworkMode::LoopbackOnly,
+                    pii_mode: PiiMode::Mandatory,
+                    outcome: "blocked",
+                    error_kind: Some("rug_pull_detected"),
+                    latency_ms: 8,
+                    rug_pull_detected: true,
+                    shadowing_detected: false,
+                    schema_hash_prefix: Some("ABCDEF0123456789deadbeef"),
+                },
+                1_700_000_000_005,
+            )
+            .unwrap();
+        assert_eq!(e5.mcp_rug_pull_detected, Some(true));
+        assert_eq!(e5.mcp_schema_hash_prefix.as_deref(), Some("abcdef012345"));
+        assert_eq!(e5.mcp_schema_hash_prefix.as_ref().unwrap().len(), 12);
+
+        // Verify entire hash chain across legacy + telemetry entries.
+        let audit_dir = logger.dir().to_path_buf();
+        let report = verify_audit_chain(&audit_dir).unwrap();
+        assert_eq!(report.entries_verified, 5);
+        assert_eq!(report.last_seq, 5);
+        assert_eq!(e1.seq, 1);
+
+        // Verify summary metrics aggregation.
+        // total_in = 42 (e1) + 1000 (e2) + 1000 (e3) + 0 (e4) + 0 (e5) = 2042
+        // total_cached = 750 + 250 = 1000 -> hit rate = round(1000 / 2042 * 10000) / 100 = 48.97%
+        let summary = summarize_audit_metrics(&audit_dir).unwrap();
+        assert!(summary.ok);
+        assert_eq!(summary.total_entries, 5);
+        assert_eq!(summary.total_cached_tokens, 1_000);
+        assert_eq!(summary.total_cache_write_tokens, 200);
+        assert!((summary.cache_hit_rate_pct - 48.97).abs() < 0.01);
+        assert_eq!(summary.median_ttft_ms, 300);
+        assert_eq!(summary.total_cost_nano_usd, 4_500_000);
+        assert_eq!(summary.mcp_rug_pull_blocks, 1);
+        assert_eq!(summary.taint_blocks, 1);
+        assert_eq!(summary.rotated_files, 0);
+
+        // Tampering with a new telemetry field MUST break verify_audit_chain!
+        let original = fs::read_to_string(&active_path).unwrap();
+        let tampered = original.replacen(r#""costNanoUsd":2500000"#, r#""costNanoUsd":0"#, 1);
+        assert_ne!(original, tampered);
+        fs::write(&active_path, &tampered).unwrap();
+        assert!(verify_audit_chain(&audit_dir).is_err());
+
+        // Symlink refusal on summarize_audit_metrics
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let sym_root = TempAuditDir::new("summary-symlink");
+            let decoy = sym_root.0.join("decoy.jsonl");
+            fs::write(&decoy, &original).unwrap();
+            let sym_audit_dir = sym_root.0.join(AUDIT_DIR_NAME);
+            fs::create_dir_all(&sym_audit_dir).unwrap();
+            symlink(&decoy, sym_audit_dir.join(AUDIT_ACTIVE_FILE)).unwrap();
+            assert!(summarize_audit_metrics(&sym_audit_dir).is_err());
         }
     }
 }

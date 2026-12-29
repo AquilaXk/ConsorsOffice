@@ -599,4 +599,52 @@ fn enterprise_mcp_policy_enforces_forbid_allow_and_cannot_be_weakened_by_env() {
     )
     .unwrap();
     assert!(load_enterprise_policy(&EnterpriseEnv::default(), Some(&dir.0)).is_err());
+
+    // Verify mcp_approval_policy enforces scopes: forbidAllow blocks persist/session allow,
+    // permits single-shot once confirmation, and deniedTools/allowedServerIds block even once.
+    let approval_policy = policy.mcp_approval_policy(std::collections::BTreeMap::new());
+    use consorsoffice_app::mcp::inspection::{McpApprovalScope, McpApprovalTier};
+    assert!(approval_policy
+        .validate_tier_change_for_scope(
+            "0123456789ab",
+            "safe_op",
+            McpApprovalTier::Allow,
+            McpApprovalScope::Persist
+        )
+        .is_err());
+    assert!(approval_policy
+        .validate_tier_change_for_scope(
+            "0123456789ab",
+            "safe_op",
+            McpApprovalTier::Allow,
+            McpApprovalScope::Session
+        )
+        .is_err());
+    assert_eq!(
+        approval_policy
+            .validate_tier_change_for_scope(
+                "0123456789ab",
+                "safe_op",
+                McpApprovalTier::Allow,
+                McpApprovalScope::Once
+            )
+            .unwrap(),
+        McpApprovalTier::Allow
+    );
+    assert!(approval_policy
+        .validate_tier_change_for_scope(
+            "0123456789ab",
+            "danger_op",
+            McpApprovalTier::Allow,
+            McpApprovalScope::Once
+        )
+        .is_err());
+    assert!(approval_policy
+        .validate_tier_change_for_scope(
+            "unlisted_srv",
+            "safe_op",
+            McpApprovalTier::Allow,
+            McpApprovalScope::Once
+        )
+        .is_err());
 }

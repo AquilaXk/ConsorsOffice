@@ -1471,6 +1471,67 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Copilot agent harness loop guards, compaction, inspection, skills and offline eval patterns (`PD-1125`)
+
+Nothing here is vendored or linked at runtime. Each permissive MIT or Apache-2.0 reference pattern below was adapted into Rust or plain JavaScript with fail-closed resource bounds, XML/Unicode-Tag sanitization, and `PiiVault` redaction, with its source named in the leading header comment of each file. Non-permissive repositories (such as GPL-3.0 or CC-BY-SA-4.0 projects) were strictly excluded and zero code or fixture data was copied from them.
+
+- **All-Hands-AI/OpenHands (MIT, Copyright (c) All Hands AI)** — Source: https://github.com/All-Hands-AI/OpenHands:
+  - `openhands/sdk/conversation/stuck_detector.py` (5-pattern stuck detection thresholds: repeated action-observation 4, repeated action-error 3, consecutive monologue 3, ABAB oscillation 6, ineffective compaction loop): adapted into `crates/consorsoffice-app/ui/copilot-stuck-detector.js`.
+  - `KnowledgeMicroagent` keyword-triggered dynamic style skill injection pattern: adapted into `crates/consorsoffice-app/ui/copilot-skills.js`.
+- **anomalyco/opencode (MIT, Copyright (c) Anomaly)** — Source: https://github.com/anomalyco/opencode:
+  - `packages/core/src/session/processor.ts` (`DOOM_LOOP_THRESHOLD = 3` cross-turn identical tool+args guard): adapted into `crates/consorsoffice-app/ui/copilot-stuck-detector.js`.
+  - `packages/core/src/session/compaction.ts` (`PRUNE_PROTECT` / `PRUNE_MINIMUM` two-stage proactive loop pruning) and `truncation.ts` (pagination re-read hints on truncation): adapted into `crates/consorsoffice-app/ui/copilot-context-compact.js`.
+- **cline/cline (Apache-2.0, Copyright (c) Cline Bot Inc.)** — Source: https://github.com/cline/cline:
+  - `src/core/task/index.ts` (`consecutiveMistakeCount = 3` circuit breaker with user-turn reset): adapted into `crates/consorsoffice-app/ui/copilot-stuck-detector.js`.
+  - `src/core/assistant-message/diff.ts` (4-stage fuzzy span matching fallback: exact, line-trimmed, collapsed whitespace, block anchor): adapted into `crates/consorsoffice-app/ui/copilot-agent-loop.js`.
+  - `src/services/mcp/McpHub.ts` (persistent stdio MCP session pooling and cached tool discovery): adapted into `crates/consorsoffice-app/src/mcp/client.rs`, `crates/consorsoffice-desktop/src/mcp_client.rs`, and `crates/consorsoffice-app/ui/copilot-mcp-ui.js`.
+- **aaif-goose/goose (Apache-2.0, Copyright (c) Block, Inc. / AAIF Goose Contributors)** — Source: https://github.com/aaif-goose/goose:
+  - `crates/goose/src/agents/tool_inspection.rs` (two-stage `security_inspector` -> `permission_inspector` pipeline): adapted into `crates/consorsoffice-app/src/mcp/inspection.rs` and `crates/consorsoffice-app/ui/copilot-edit-mode.js`.
+- **pydantic/pydantic-ai (MIT, Copyright (c) Pydantic Services Inc.)** — Source: https://github.com/pydantic/pydantic-ai:
+  - Three-tier structured output fallback (`Native` -> `json_object` -> bounded JSON repair + `ModelRetry` field-level validation diagnostics): adapted into `crates/consorsoffice-app/src/copilot/{llm_client.rs,op_reasons.rs}` and `crates/consorsoffice-app/ui/copilot-agent-loop.js`.
+- **langchain-ai/langgraph (MIT, Copyright (c) LangChain, Inc.)** — Source: https://github.com/langchain-ai/langgraph:
+  - Destructive operation `interrupt` / `resume` confirmation checkpointing and resumable thread review state: adapted into `crates/consorsoffice-app/ui/copilot-edit-mode.js` and `crates/consorsoffice-app/ui/copilot-threads.js`.
+- **openai/openai-agents-python (MIT, Copyright (c) OpenAI)** — Source: https://github.com/openai/openai-agents-python:
+  - Fail-closed input guardrail / tripwire enforcement for prompt boundaries and vision egress policy: adapted into `crates/consorsoffice-app/src/copilot/{prompt.rs,llm_client.rs}` and `crates/consorsoffice-app/ui/copilot-actions.js`.
+
+```text
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+```text
+Apache License, Version 2.0
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
 ## HWP 공개 문서 고지
 
 본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.

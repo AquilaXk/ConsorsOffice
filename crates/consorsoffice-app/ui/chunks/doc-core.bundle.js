@@ -8167,6 +8167,18 @@
 
     function handleKeydown(ev) {
       if (!isDocModule()) return;
+      if (ev.key === "F9" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey) {
+        const root = editor();
+        if (root && !docRestricted()) {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.run?.("field-update", {
+            document, editor: root, module: getActiveModule(),
+            runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ ?? host.__CONSORSOFFICE_DOC_RUNS__,
+          });
+          return;
+        }
+      }
       if (getActiveModule() === "DOC" && (ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.code !== "NumpadAdd" && (ev.code === "Equal" || ev.key === "=" || ev.key === "+")) {
         const root = editor();
         const target = ev.target || document.activeElement;

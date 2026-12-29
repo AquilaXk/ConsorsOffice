@@ -96,10 +96,14 @@
     return sources.length === 0 && style === DEFAULT_STYLE ? null : { style, sources };
   }
 
-  // ---- the author text of the form: `성, 이름 중간; 성, 이름`, a name without a comma is `이름 성` (a Latin name) or a whole name
+  // ---- the author text of the form: `성, 이름 중간; 성, 이름`, a name without a comma is `이름 성` (a Latin name),
+  // `성 이름` (a two-word Hangul personal name), or a whole name (PD-457, PD-1120).
 
   const HANGUL_RE = /[ᄀ-ᇿ㄰-㆏가-힯]/;
+  const PURE_HANGUL_RE = /^[가-힣]+$/;
   const isHangul = (value) => HANGUL_RE.test(value);
+  const isKoreanPerson = (person) => Boolean(person && isHangul(String(person.last ?? "") + String(person.first ?? "") + String(person.middle ?? "")));
+  const isKoreanSource = (source) => Boolean(source && !source.corporate && Array.isArray(source.authors) && source.authors.length > 0 && source.authors.every(isKoreanPerson));
 
   function personFromText(entry) {
     const comma = entry.indexOf(",");
@@ -109,7 +113,14 @@
     };
     if (comma >= 0) return { last: entry.slice(0, comma).trim(), ...split(entry.slice(comma + 1)) };
     const words = entry.split(/\s+/).filter(Boolean);
-    if (words.length < 2 || isHangul(entry)) return { last: entry, first: "", middle: "" };
+    if (words.length < 2) return { last: entry, first: "", middle: "" };
+    if (isHangul(entry)) {
+      // Korean personal name separated by a space: 1-2 char surname + 1-3 char given name (`홍 길동`, `남궁 민수`).
+      if (words.length === 2 && PURE_HANGUL_RE.test(words[0]) && PURE_HANGUL_RE.test(words[1]) && words[0].length <= 2 && words[1].length <= 3) {
+        return { last: words[0], first: words[1], middle: "" };
+      }
+      return { last: entry, first: "", middle: "" };
+    }
     return { last: words[words.length - 1], ...split(words.slice(0, -1).join(" ")) };
   }
 
@@ -226,10 +237,18 @@
     return sortSources((sources ?? []).filter((source) => matchesQuery(source, query)), sort);
   }
 
+  // Built-in bibliography gallery items (PD-1120): the three titled content-control styles plus plain insertion.
+  const BIBLIOGRAPHY_GALLERY = Object.freeze([
+    Object.freeze({ id: "bibliography", label: "참고 문헌", title: "참고 문헌", sdt: true }),
+    Object.freeze({ id: "references", label: "참고 자료", title: "참고 자료", sdt: true }),
+    Object.freeze({ id: "works-cited", label: "인용된 저작", title: "인용된 저작", sdt: true }),
+    Object.freeze({ id: "plain", label: "참고 문헌 삽입", title: "", sdt: false }),
+  ]);
+
   host.__CONSORSOFFICE_DOC_CITE_MODEL__ = {
     MAX_SOURCES, MAX_AUTHORS, MAX_FIELD_CHARS, MAX_NAME_CHARS, MAX_TAG_CHARS, STYLES, DEFAULT_STYLE, TYPES, FIELD_LABELS,
-    SORT_KEYS, LANGUAGE_SWITCH, CITATION_SWITCHES,
-    typeOf, clean, cleanSource, personFromText, authorsFromText, authorsToText, makeTag, isHangul, isTag: (tag) => TAG_RE.test(String(tag)),
+    SORT_KEYS, LANGUAGE_SWITCH, CITATION_SWITCHES, BIBLIOGRAPHY_GALLERY,
+    typeOf, clean, cleanSource, personFromText, authorsFromText, authorsToText, makeTag, isHangul, isKoreanPerson, isKoreanSource, isTag: (tag) => TAG_RE.test(String(tag)),
     parseCitationCode, formatCitationCode, cleanPage, isPage: (value) => PAGE_RE.test(String(value ?? "").trim()),
     labelOf, matchesQuery, sortSources, listSources,
   };

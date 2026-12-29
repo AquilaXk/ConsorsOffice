@@ -111,8 +111,10 @@
 
   // The container of an opened block; `elSpec(tag, children, style, attrs)` is the opener's own.
   function navSpec(block, elSpec) {
-    const attrs = { class: "eo-doc-toc", "data-doc-toc": "true", contenteditable: "false" };
+    const isBib = block.tocSource?.kind === "bibliography";
+    const attrs = { class: isBib ? "eo-doc-toc eo-bib-sdt" : "eo-doc-toc", "data-doc-toc": "true", contenteditable: "false" };
     if (sourceKey(block)) attrs["data-eo-toc-source"] = sourceKey(block);
+    if (isBib) attrs["data-eo-bib-sdt"] = "1";
     if (typeof block.tocSource?.switches === "string") attrs["data-eo-toc-switches"] = block.tocSource.switches;
     return elSpec("nav", [], {}, attrs);
   }

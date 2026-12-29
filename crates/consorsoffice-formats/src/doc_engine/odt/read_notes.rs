@@ -680,7 +680,8 @@ impl OdtNotesState {
                 }
             }
             _ => {
-                self.word.on_field_start(name, attrs);
+                self.word
+                    .on_field_start(name, attrs, paras.last_mut().map(|p| &mut p.runs));
             }
         }
     }

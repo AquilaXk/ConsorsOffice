@@ -62,8 +62,15 @@
   }
 
   // The block of the entries of the cited sources, in the order of the style (`old` is the block it replaces).
-  function buildBibliography(document, list, cited, bySource, old) {
+  function buildBibliography(document, list, cited, bySource, old, meta = null) {
     const nav = G().createBlock(document, G().BIBLIOGRAPHY_SOURCE, old);
+    const sdt = meta?.sdt ?? (old?.dataset?.eoBibSdt === "1");
+    const bibTitle = meta?.title !== undefined ? meta.title : (old?.dataset?.eoBibTitle ?? "");
+    if (sdt) {
+      nav.dataset.eoBibSdt = "1";
+      nav.classList.add("eo-bib-sdt");
+    }
+    if (bibTitle) nav.dataset.eoBibTitle = bibTitle;
     const present = [...new Set(cited)].filter((tag) => bySource.has(tag));
     const number = new Map(present.map((tag, i) => [tag, i + 1]));
     const sources = present.map((tag) => bySource.get(tag));
@@ -78,7 +85,7 @@
 
   const editOf = (field) => M().parseCitationCode(field.dataset.eoFieldCode) ?? { page: "", hideAuthor: false, hideTitle: false, hideYear: false };
 
-  // Every citation and every bibliography shown again from the list and the style; `{ citations, blocks }`.
+  // Every citation and every bibliography shown again from the list and the style; `{ citations, blocks, changed }`.
   function refresh(root) {
     const list = listOf(root);
     const bySource = new Map(list.sources.map((s) => [s.tag, s]));
@@ -86,14 +93,23 @@
     const cited = citedTags(fields);
     const present = cited.filter((tag) => bySource.has(tag));
     const number = new Map(present.map((tag, i) => [tag, i + 1]));
+    let changed = 0;
     for (const field of fields) {
       const source = bySource.get(tagOf(field));
       const text = source ? FMT().citation(source, list.style, number.get(source.tag), editOf(field)) : MSG_NO_SOURCE;
-      if (field.textContent !== text) field.textContent = text;
+      if (field.textContent !== text) {
+        field.textContent = text;
+        changed += 1;
+      }
     }
     const blocks = Array.from(root.querySelectorAll(BIBLIOGRAPHY_SELECTOR)).filter(inBody);
-    for (const old of blocks) G().place(root, buildBibliography(root.ownerDocument, list, cited, bySource, old), old, null);
-    return { citations: fields.length, blocks: blocks.length };
+    for (const old of blocks) {
+      const prevText = old.textContent;
+      const next = buildBibliography(root.ownerDocument, list, cited, bySource, old);
+      G().place(root, next, old, null);
+      if (next.textContent !== prevText) changed += 1;
+    }
+    return { citations: fields.length, blocks: blocks.length, changed };
   }
 
   // The list written and every citation and block shown again; `rename` (`{ from, to }`) moves the citations of a source
@@ -146,24 +162,33 @@
     return true;
   }
 
-  // 참고 문헌: the title and the block before the block the caret is in; `{ error }` when no source is cited.
-  function insertBibliography(env) {
+  // 참고 문헌: the optional title and the bibliography block (with built-in content-control metadata when requested)
+  // before the block the caret is in; `{ error }` when no source is cited.
+  function insertBibliography(env, options = {}) {
     const root = env.editor;
     const list = listOf(root);
     const bySource = new Map(list.sources.map((s) => [s.tag, s]));
     const cited = citedTags(citationFields(root)).filter((tag) => bySource.has(tag));
     if (cited.length === 0) return { error: MSG_NO_CITED };
-    const range = env.runs.currentRange();
+    const title = options.title !== undefined ? String(options.title) : BIBLIOGRAPHY_TITLE;
+    const sdt = options.sdt !== undefined ? Boolean(options.sdt) : Boolean(title);
+    const range = options.range ?? env.runs.currentRange();
     env.runs.withUndo(() => {
-      const heading = env.document.createElement("h1");
-      heading.textContent = BIBLIOGRAPHY_TITLE;
       const block = G().insertionPoint(root, range);
-      root.insertBefore(heading, block);
-      root.insertBefore(buildBibliography(env.document, list, cited, bySource, null), block);
+      if (title) {
+        const heading = env.document.createElement("h1");
+        heading.textContent = title;
+        if (sdt) heading.dataset.eoBibHeading = "1";
+        root.insertBefore(heading, block);
+      }
+      root.insertBefore(buildBibliography(env.document, list, cited, bySource, null, { sdt, title }), block);
       return { changed: true };
     });
-    return { count: cited.length };
+    return { count: cited.length, title, sdt };
   }
+
+  // The tags currently cited in the document body.
+  const citedTagSet = (root) => new Set(citedTags(citationFields(root)));
 
   // ---- the commands
 
@@ -193,7 +218,7 @@
 
   // The dialogs bind on the first use of one of their commands (the editor window is then there).
   let dialogsInstalled = false;
-  for (const cmd of ["insert-citation", "cite-manage", "cite-placeholder"]) {
+  for (const cmd of ["insert-citation", "cite-manage", "cite-placeholder", "bibliography-gallery"]) {
     commands?.register(cmd, (env) => {
       if (!dialogsInstalled) {
         dialogsInstalled = true;
@@ -203,5 +228,5 @@
     });
   }
 
-  host.__CONSORSOFFICE_DOC_CITE__ = { listOf, citationFields, refresh, storeAndRefresh, buildBibliography, insertCitation, insertBibliography, editCitation, editOf, CITATION_SELECTOR, BIBLIOGRAPHY_SELECTOR };
+  host.__CONSORSOFFICE_DOC_CITE__ = { listOf, citationFields, citedTagSet, refresh, storeAndRefresh, buildBibliography, insertCitation, insertBibliography, editCitation, editOf, CITATION_SELECTOR, BIBLIOGRAPHY_SELECTOR };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

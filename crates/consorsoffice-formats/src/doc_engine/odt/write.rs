@@ -158,7 +158,8 @@ fn finish_odt_package(
             "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" ",
             "xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" ",
             "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" ",
-            "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" {}",
+            "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ",
+            "xmlns:eo=\"urn:consorsoffice:odf-extension:1\" {}",
             "office:version=\"1.2\" title=\"{}\">{}<office:body><office:text>{}{}</office:text></office:body></office:document-content>"
         ),
         ODT_PICTURE_NAMESPACES,
@@ -168,8 +169,19 @@ fn finish_odt_package(
         body
     );
     XmlSanitizer::validate_safe_xml(&content)?;
+    let bib_xml = doc
+        .bibliography
+        .as_ref()
+        .and_then(|b| b.clone().checked())
+        .map(|b| b.to_xml());
+    if let Some(ref xml) = bib_xml {
+        XmlSanitizer::validate_safe_xml(xml)?;
+    }
     let mut listing = media.listing();
     listing.insert(0, ("styles.xml".to_string(), "text/xml"));
+    if bib_xml.is_some() {
+        listing.push(("eo/bibliography.xml".to_string(), "text/xml"));
+    }
     let manifest = OdfCodec::build_manifest_with_media(OdfCodec::MIMETYPE_ODT, &listing);
     let extra_sections: Vec<_> = extra_section_indices
         .iter()
@@ -252,6 +264,9 @@ fn finish_odt_package(
         ("content.xml".to_string(), content.into_bytes()),
         ("styles.xml".to_string(), styles_xml.into_bytes()),
     ];
+    if let Some(xml) = bib_xml {
+        entries.push(("eo/bibliography.xml".to_string(), xml.into_bytes()));
+    }
     entries.extend(media.into_entries());
     Ok(entries)
 }

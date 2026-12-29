@@ -16,6 +16,7 @@
   const M = () => host.__CONSORSOFFICE_DOC_CITE_MODEL__;
   const C = () => host.__CONSORSOFFICE_DOC_CITE__;
   const MASTER_KEY = "consorsoffice.doc-cite.master-list.v1";
+  const BIB_PRESET_KEY = "consorsoffice.doc-cite.bib-preset.v1";
   const MSG_NO_PLACE = "본문에서 삽입할 위치를 먼저 선택하세요";
   const MSG_TAG = "태그 이름은 글자·숫자·밑줄·하이픈 40자 이하여야 합니다";
   const MSG_TAG_TAKEN = "이미 있는 태그 이름입니다";
@@ -30,11 +31,14 @@
   const MSG_PAGE = "쪽 번호는 숫자·영문·하이픈 16자 이하여야 합니다";
   const MSG_PICK_COPY = "복사할 원본을 선택하세요";
   const MSG_IN_CURRENT = "이미 현재 목록에 있는 태그 이름입니다";
+  const MSG_IN_MASTER = "이미 마스터 목록에 있는 태그 이름입니다";
   const MSG_COPIED = "현재 목록에 복사했습니다";
+  const MSG_COPIED_MASTER = "마스터 목록에 복사했습니다";
   const MSG_FIELD_GONE = "편집할 인용을 찾을 수 없습니다";
   const LIST_LABELS = { master: "마스터 목록", current: "현재 목록" };
 
   let sessionMaster = [];
+  let sessionBibPreset = "bibliography";
   const listModels = new WeakMap();
 
   // The list boxes are focusable and follow the selection with the arrow keys, Home and End. The selected option is
@@ -52,6 +56,10 @@
         li.textContent = item.label;
         li.setAttribute("role", "option");
         li.setAttribute("aria-selected", item.value === selected ? "true" : "false");
+        if (item.cited) {
+          li.dataset.cited = "true";
+          li.title = "문서에서 인용됨";
+        }
         li.addEventListener("click", () => {
           onPick(item.value);
           list.focus?.();
@@ -165,8 +173,9 @@
 
     // The list shown (마스터 목록 or 현재 목록) with the search and the sort key of the 원본 관리자.
     function paintAdmin() {
+      const cited = state.list === "current" ? (C().citedTagSet?.(state.env.editor) ?? new Set()) : new Set();
       const shown = M().listSources(activeSources(), { sort: state.sort, query: state.query });
-      paintList(document, "doc-sources-list", shown.map((s) => ({ label: M().labelOf(s), value: s.tag })), state.picked, (tag) => {
+      paintList(document, "doc-sources-list", shown.map((s) => ({ label: M().labelOf(s), value: s.tag, cited: cited.has(s.tag) })), state.picked, (tag) => {
         state.picked = tag;
         paintAdmin();
       });
@@ -181,7 +190,7 @@
         tab.tabIndex = on ? 0 : -1;
       }
       const copy = byId("btn-doc-sources-copy");
-      if (copy) copy.disabled = state.list !== "master" || !sourceOfPicked();
+      if (copy) copy.disabled = !sourceOfPicked();
       paintCiteList();
     }
 
@@ -326,23 +335,100 @@
       paintAdmin();
     }
 
-    function copyToCurrent() {
-      if (state.list !== "master") return;
+    function copyPicked() {
       const source = sourceOfPicked();
       if (!source) return kit.note("doc-sources-status", MSG_PICK_COPY);
-      const list = listOf();
-      if (list.sources.some((s) => s.tag === source.tag)) return kit.note("doc-sources-status", MSG_IN_CURRENT);
-      if (list.sources.length >= M().MAX_SOURCES) return kit.note("doc-sources-status", MSG_FULL);
       const copy = M().cleanSource(source);
       if (!copy) return;
-      state.env.runs.withUndo(() => {
-        C().storeAndRefresh(state.env.editor, { ...list, sources: [...list.sources, copy] }, null);
-        return { changed: true };
-      });
-      state.list = "current";
+      if (state.list === "master") {
+        const list = listOf();
+        if (list.sources.some((s) => s.tag === copy.tag)) return kit.note("doc-sources-status", MSG_IN_CURRENT);
+        if (list.sources.length >= M().MAX_SOURCES) return kit.note("doc-sources-status", MSG_FULL);
+        state.env.runs.withUndo(() => {
+          C().storeAndRefresh(state.env.editor, { ...list, sources: [...list.sources, copy] }, null);
+          return { changed: true };
+        });
+        state.list = "current";
+        state.picked = copy.tag;
+        paintAdmin();
+        kit.note("doc-sources-status", MSG_COPIED);
+        return;
+      }
+      const master = masterSources();
+      if (master.some((s) => s.tag === copy.tag)) return kit.note("doc-sources-status", MSG_IN_MASTER);
+      if (master.length >= M().MAX_SOURCES) return kit.note("doc-sources-status", MSG_FULL);
+      storeMaster([...master, copy]);
+      state.list = "master";
       state.picked = copy.tag;
       paintAdmin();
-      kit.note("doc-sources-status", MSG_COPIED);
+      kit.note("doc-sources-status", MSG_COPIED_MASTER);
+    }
+
+    // ---- 참고 문헌 갤러리 (PD-1120)
+
+    function loadBibPreset() {
+      try {
+        const saved = host.localStorage?.getItem(BIB_PRESET_KEY);
+        if (M().BIBLIOGRAPHY_GALLERY.some((g) => g.id === saved)) return saved;
+      } catch { /* fallback to session */ }
+      return sessionBibPreset;
+    }
+
+    function saveBibPreset(id) {
+      sessionBibPreset = id;
+      try { host.localStorage?.setItem(BIB_PRESET_KEY, id); } catch { /* noop */ }
+    }
+
+    function paintBibGallery(selectedId) {
+      const grid = byId("doc-bib-gallery");
+      if (!grid) return;
+      const items = M().BIBLIOGRAPHY_GALLERY;
+      const activeId = items.some((g) => g.id === selectedId) ? selectedId : items[0].id;
+      state.bibPreset = activeId;
+      grid.replaceChildren(
+        ...items.map((item) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "doc-bib-card";
+          btn.dataset.bibPreset = item.id;
+          btn.setAttribute("role", "radio");
+          btn.setAttribute("aria-checked", item.id === activeId ? "true" : "false");
+          btn.tabIndex = item.id === activeId ? 0 : -1;
+          const head = document.createElement("span");
+          head.className = "doc-bib-card-title";
+          head.textContent = item.label;
+          const sample = document.createElement("span");
+          sample.className = "doc-bib-card-sample";
+          sample.textContent = item.sdt ? "콘텐츠 컨트롤 · " + item.title : "제목 없이 필드만 삽입";
+          btn.appendChild(head);
+          btn.appendChild(sample);
+          btn.addEventListener("click", () => {
+            paintBibGallery(item.id);
+            btn.focus?.();
+          });
+          return btn;
+        })
+      );
+    }
+
+    function openBibGallery(e) {
+      state.env = e;
+      const range = e.runs.currentRange();
+      state.place = range?.cloneRange?.() ?? range ?? null;
+      paintBibGallery(loadBibPreset());
+      kit.note("doc-bib-status", "");
+      kit.openDialog("doc-bib-dialog");
+      focusIn("doc-bib-dialog", '.doc-bib-card[aria-checked="true"]');
+    }
+
+    function commitBibGallery() {
+      const preset = M().BIBLIOGRAPHY_GALLERY.find((g) => g.id === state.bibPreset) ?? M().BIBLIOGRAPHY_GALLERY[0];
+      const result = C().insertBibliography(state.env, { title: preset.title, sdt: preset.sdt, range: state.place });
+      if (result.error) return kit.note("doc-bib-status", result.error);
+      saveBibPreset(preset.id);
+      kit.closeDialog("doc-bib-dialog");
+      const fb = state.env.document.getElementById("status-command-feedback");
+      if (fb) fb.textContent = (preset.title || "참고 문헌") + " " + result.count + "항목";
     }
 
     // ---- 새 자리 표시자 추가
@@ -451,7 +537,27 @@
       openForm(source);
     });
     on("btn-doc-sources-delete", removePicked);
-    on("btn-doc-sources-copy", copyToCurrent);
+    on("btn-doc-sources-copy", copyPicked);
+    on("btn-doc-bib-ok", commitBibGallery);
+    byId("doc-bib-gallery")?.addEventListener("keydown", (ev) => {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+      const items = M().BIBLIOGRAPHY_GALLERY;
+      const cur = Math.max(0, items.findIndex((g) => g.id === state.bibPreset));
+      let next = null;
+      if (ev.key === "ArrowDown" || ev.key === "ArrowRight") next = (cur + 1) % items.length;
+      else if (ev.key === "ArrowUp" || ev.key === "ArrowLeft") next = (cur - 1 + items.length) % items.length;
+      else if (ev.key === "Home") next = 0;
+      else if (ev.key === "End") next = items.length - 1;
+      else if (ev.key === "Enter") {
+        ev.preventDefault?.();
+        commitBibGallery();
+        return;
+      }
+      if (next === null) return;
+      ev.preventDefault?.();
+      paintBibGallery(items[next].id);
+      focusIn("doc-bib-dialog", `.doc-bib-card[data-bib-preset="${items[next].id}"]`);
+    });
     byId("doc-sources-tab-master")?.addEventListener("click", () => showList("master"));
     byId("doc-sources-tab-current")?.addEventListener("click", () => showList("current"));
     bindTabKeys("doc-sources-tab-master", "master");
@@ -500,6 +606,7 @@
       focusIn("doc-sources-dialog", "#doc-sources-list");
     });
     commands.register("cite-placeholder", openPlaceholder);
+    commands.register("bibliography-gallery", openBibGallery);
     commands.register("citation-edit", (e) => {
       state.env = e;
       const range = e.runs.currentRange();
@@ -587,7 +694,69 @@
     return installed;
   }
 
+  // The bibliography content control bar (`#doc-bib-sdt-bar`, PD-1120): clicking a bibliography block shows its
+  // built-in content control header and `인용 및 참고 문헌 업데이트` action.
+  function bindBibliographyBar() {
+    const doc = host.document;
+    const bar = doc?.getElementById?.("doc-bib-sdt-bar");
+    const label = doc?.getElementById?.("doc-bib-sdt-title");
+    const updateBtn = doc?.getElementById?.("btn-doc-bib-sdt-update");
+    const editor = doc?.getElementById?.("doc-editor");
+    if (!doc || !bar || !updateBtn || !editor) return;
+    let activeNav = null;
+    const hide = () => {
+      bar.hidden = true;
+      activeNav?.classList?.remove?.("is-sdt-active");
+      activeNav = null;
+    };
+    const showFor = (nav) => {
+      if (activeNav && activeNav !== nav) activeNav.classList?.remove?.("is-sdt-active");
+      activeNav = nav;
+      nav.classList?.add?.("is-sdt-active");
+      const prev = nav.previousElementSibling;
+      const title = nav.dataset?.eoBibTitle || (prev?.tagName === "H1" ? prev.textContent.trim() : "") || "참고 문헌";
+      if (label) label.textContent = title;
+      const rect = nav.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+      const barH = bar.offsetHeight || 26;
+      const left = Math.max(4, rect.left ?? 0);
+      const top = Math.max(4, (rect.top ?? 0) - barH - 2);
+      bar.style.left = left + "px";
+      bar.style.top = top + "px";
+      bar.hidden = false;
+    };
+    editor.addEventListener("click", (ev) => {
+      const nav = ev.target?.closest?.(C()?.BIBLIOGRAPHY_SELECTOR ?? "");
+      if (nav && editor.contains(nav)) showFor(nav);
+      else if (!bar.contains(ev.target)) hide();
+    });
+    updateBtn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+    updateBtn.addEventListener("click", (ev) => {
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      const runs = host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ ?? host.__CONSORSOFFICE_DOC_RUNS__;
+      let result = null;
+      runs?.withUndo?.(() => {
+        result = C()?.refresh?.(editor) ?? { blocks: 0 };
+        return { changed: result.blocks > 0 };
+      });
+      const fb = doc.getElementById("status-command-feedback");
+      if (fb) fb.textContent = result?.blocks ? "참고 문헌 " + result.blocks + "개 업데이트 완료" : "업데이트할 참고 문헌이 없습니다";
+      hide();
+    });
+    doc.addEventListener("click", (ev) => {
+      if (bar.hidden || bar.contains(ev.target)) return;
+      if (ev.target?.closest?.(C()?.BIBLIOGRAPHY_SELECTOR ?? "")) return;
+      hide();
+    });
+    doc.addEventListener("scroll", hide, true);
+    doc.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") hide();
+    });
+    doc.defaultView?.addEventListener?.("resize", hide);
+  }
+
   bindCitationButton();
+  bindBibliographyBar();
 
   host.__CONSORSOFFICE_DOC_CITE_UI__ = {
     install: (env) => { ensure(env); },

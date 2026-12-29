@@ -350,6 +350,7 @@ const INSERT_DOC: MenuSpec = menu(
         "insert:doc-cite-placeholder",
         "insert:doc-cite-manage",
         DOC_CITE_STYLE,
+        "insert:doc-bibliography-gallery",
         "insert:doc-bibliography",
         "insert:doc-bibliography-update",
         "insert:doc-datetime",

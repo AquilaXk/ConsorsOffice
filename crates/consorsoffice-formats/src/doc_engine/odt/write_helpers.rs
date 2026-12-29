@@ -22,6 +22,9 @@ use crate::{CharAdvanced, XmlSanitizer};
 const TOC_INDENT_TWIPS: u32 = 220;
 const ODT_TAB_POS_CM: &str = "17cm";
 const ODT_TOC_CLOSE: &str = "</text:index-body></text:table-of-content>";
+const ODT_CAPTIONS_CLOSE: &str = "</text:index-body></text:illustration-index>";
+const ODT_INDEX_CLOSE: &str = "</text:index-body></text:alphabetical-index>";
+const ODT_BIB_CLOSE: &str = "</text:index-body></text:bibliography>";
 
 /// Interned automatic-style keys, in first-use order.
 pub(super) struct StyleTable<K: Eq + std::hash::Hash + Clone> {
@@ -267,10 +270,16 @@ fn shape_from(blocks: &[RichBlock], index: usize) -> TocShape {
     shape
 }
 
-fn odt_toc_style_name(role: RichToc) -> String {
-    match role {
-        RichToc::Title | RichToc::Group => "Contents_20_Heading".to_string(),
-        RichToc::Entry(level) => format!("Contents_20_{level}"),
+fn odt_toc_style_name(role: RichToc, source: &RichTocSource) -> String {
+    match (role, source) {
+        (RichToc::Group, _) => "Index_20_Heading".to_string(),
+        (RichToc::Title, _) => "Contents_20_Heading".to_string(),
+        (RichToc::Entry(_), RichTocSource::Bibliography { .. }) => "Bibliography_20_1".to_string(),
+        (RichToc::Entry(_), RichTocSource::Captions { .. }) => {
+            "Illustration_20_Index_20_1".to_string()
+        }
+        (RichToc::Entry(level), RichTocSource::Index { .. }) => format!("Index_20_{level}"),
+        (RichToc::Entry(level), RichTocSource::Headings) => format!("Contents_20_{level}"),
     }
 }
 
@@ -282,7 +291,7 @@ fn odt_toc_page(p: &RichParagraph) -> String {
 }
 
 fn odt_toc_paragraph_style(role: RichToc, p: &RichParagraph) -> String {
-    let name = odt_toc_style_name(role);
+    let name = odt_toc_style_name(role, p.block_source());
     if matches!(role, RichToc::Entry(_)) && p.toc_page.is_some() && !p.toc_dots {
         format!("{name}_20_Plain")
     } else {
@@ -290,70 +299,126 @@ fn odt_toc_paragraph_style(role: RichToc, p: &RichParagraph) -> String {
     }
 }
 
-fn odt_toc_open(shape: &TocShape) -> String {
-    let levels = shape.levels;
-    let page = match shape.dots {
-        Some(dots) => format!(
-            "<text:index-entry-tab-stop style:type=\"right\" style:leader-char=\"{}\"/><text:index-entry-page-number/>",
-            if dots { "." } else { " " }
-        ),
-        None => String::new(),
-    };
-    let mut xml = format!(
-        "<text:table-of-content text:name=\"Table of Contents1\"><text:table-of-content-source text:outline-level=\"{levels}\">"
-    );
-    for level in 1..=levels {
-        let _ = write!(
-            xml,
-            "<text:table-of-content-entry-template text:outline-level=\"{level}\" text:style-name=\"{}\"><text:index-entry-link-start/><text:index-entry-text/>{page}<text:index-entry-link-end/></text:table-of-content-entry-template>",
-            odt_toc_style_name(RichToc::Entry(level))
-        );
+fn odt_toc_open(source: &RichTocSource, shape: &TocShape) -> (String, &'static str) {
+    match source {
+        RichTocSource::Headings => {
+            let levels = shape.levels;
+            let page = match shape.dots {
+                Some(dots) => format!(
+                    "<text:index-entry-tab-stop style:type=\"right\" style:leader-char=\"{}\"/><text:index-entry-page-number/>",
+                    if dots { "." } else { " " }
+                ),
+                None => String::new(),
+            };
+            let mut xml = format!(
+                "<text:table-of-content text:name=\"Table of Contents1\"><text:table-of-content-source text:outline-level=\"{levels}\">"
+            );
+            for level in 1..=levels {
+                let _ = write!(
+                    xml,
+                    "<text:table-of-content-entry-template text:outline-level=\"{level}\" text:style-name=\"{}\"><text:index-entry-link-start/><text:index-entry-text/>{page}<text:index-entry-link-end/></text:table-of-content-entry-template>",
+                    odt_toc_style_name(RichToc::Entry(level), &RichTocSource::Headings)
+                );
+            }
+            xml.push_str("</text:table-of-content-source><text:index-body>");
+            (xml, ODT_TOC_CLOSE)
+        }
+        RichTocSource::Captions { label, switches } => {
+            let esc_label = XmlSanitizer::escape(label);
+            let sw = switches
+                .as_deref()
+                .map(|s| format!(" eo:toc-switches=\"{}\"", XmlSanitizer::escape(s)))
+                .unwrap_or_default();
+            let xml = format!(
+                "<text:illustration-index text:name=\"Illustration Index1\" eo:toc-source=\"captions\" eo:toc-label=\"{esc_label}\"{sw}><text:illustration-index-source text:caption-sequence-name=\"{esc_label}\"/><text:index-body>"
+            );
+            (xml, ODT_CAPTIONS_CLOSE)
+        }
+        RichTocSource::Index {
+            columns,
+            right_align,
+            switches,
+        } => {
+            let sw = switches
+                .as_deref()
+                .map(|s| format!(" eo:toc-switches=\"{}\"", XmlSanitizer::escape(s)))
+                .unwrap_or_default();
+            let xml = format!(
+                "<text:alphabetical-index text:name=\"Alphabetical Index1\" eo:toc-source=\"index\" eo:toc-cols=\"{columns}\" eo:toc-right=\"{}\"{sw}><text:alphabetical-index-source/><text:index-body>",
+                u8::from(*right_align)
+            );
+            (xml, ODT_INDEX_CLOSE)
+        }
+        RichTocSource::Bibliography { switches } => {
+            let sw = switches
+                .as_deref()
+                .map(|s| format!(" eo:toc-switches=\"{}\"", XmlSanitizer::escape(s)))
+                .unwrap_or_default();
+            let xml = format!(
+                "<text:bibliography text:name=\"Bibliography1\" eo:toc-source=\"bibliography\"{sw}><text:bibliography-source/><text:index-body>"
+            );
+            (xml, ODT_BIB_CLOSE)
+        }
     }
-    xml.push_str("</text:table-of-content-source><text:index-body>");
-    xml
 }
 
 pub(super) fn odt_toc_styles_xml() -> String {
-    let mut xml = format!(
-        "<style:style style:name=\"{}\" style:family=\"paragraph\"><style:text-properties fo:font-size=\"16pt\" fo:font-weight=\"bold\"/></style:style>",
-        odt_toc_style_name(RichToc::Title)
+    let mut xml = String::from(
+        "<style:style style:name=\"Contents_20_Heading\" style:family=\"paragraph\"><style:text-properties fo:font-size=\"16pt\" fo:font-weight=\"bold\"/></style:style>",
     );
+    xml.push_str("<style:style style:name=\"Index_20_Heading\" style:family=\"paragraph\"><style:text-properties fo:font-weight=\"bold\"/></style:style>");
+    xml.push_str("<style:style style:name=\"Bibliography_20_1\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"24pt\" fo:text-indent=\"-24pt\"/></style:style>");
+    for (suffix, leader) in [
+        ("", "style:leader-style=\"dotted\" style:leader-text=\".\""),
+        ("_20_Plain", "style:leader-style=\"none\""),
+    ] {
+        let _ = write!(
+            xml,
+            "<style:style style:name=\"Illustration_20_Index_20_1{suffix}\" style:family=\"paragraph\"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position=\"{ODT_TAB_POS_CM}\" style:type=\"right\" {leader}/></style:tab-stops></style:paragraph-properties></style:style>"
+        );
+    }
     for level in 1..=MAX_TOC_LEVEL {
         let indent = u32::from(level - 1) * TOC_INDENT_TWIPS / 20;
-        for (suffix, leader) in [
-            ("", "style:leader-style=\"dotted\" style:leader-text=\".\""),
-            ("_20_Plain", "style:leader-style=\"none\""),
-        ] {
-            let _ = write!(
-                xml,
-                "<style:style style:name=\"{}{suffix}\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"{indent}pt\"><style:tab-stops><style:tab-stop style:position=\"{ODT_TAB_POS_CM}\" style:type=\"right\" {leader}/></style:tab-stops></style:paragraph-properties></style:style>",
-                odt_toc_style_name(RichToc::Entry(level))
-            );
+        for prefix in ["Contents_20_", "Index_20_"] {
+            for (suffix, leader) in [
+                ("", "style:leader-style=\"dotted\" style:leader-text=\".\""),
+                ("_20_Plain", "style:leader-style=\"none\""),
+            ] {
+                let _ = write!(
+                    xml,
+                    "<style:style style:name=\"{prefix}{level}{suffix}\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-left=\"{indent}pt\"><style:tab-stops><style:tab-stop style:position=\"{ODT_TAB_POS_CM}\" style:type=\"right\" {leader}/></style:tab-stops></style:paragraph-properties></style:style>"
+                );
+            }
         }
     }
     xml
 }
 
 pub(super) struct TocScope {
-    open: bool,
+    open: Option<(RichTocSource, &'static str)>,
 }
 
 impl TocScope {
     pub(super) fn odt() -> Self {
-        Self { open: false }
+        Self { open: None }
     }
 
     pub(super) fn enter(&mut self, out: &mut String, blocks: &[RichBlock], index: usize) {
-        let in_toc = blocks.get(index).is_some_and(is_toc_block);
-        if in_toc == self.open {
+        let wanted = blocks
+            .get(index)
+            .filter(|b| is_toc_block(b))
+            .map(|_| source_at(blocks, index));
+        if self.open.as_ref().map(|(s, _)| s) == wanted.as_ref() {
             return;
         }
-        if in_toc {
-            out.push_str(&odt_toc_open(&shape_from(blocks, index)));
-        } else {
-            out.push_str(ODT_TOC_CLOSE);
+        if let Some((_, close)) = self.open.take() {
+            out.push_str(close);
         }
-        self.open = in_toc;
+        if let Some(src) = wanted {
+            let (open_xml, close) = odt_toc_open(&src, &shape_from(blocks, index));
+            out.push_str(&open_xml);
+            self.open = Some((src, close));
+        }
     }
 }
 

@@ -1436,14 +1436,29 @@
    새 자리 표시자 추가 and 인용 편집 dialogs, and the `인용 편집` button beside a citation clicked in the text. */
 #doc-cite-list:empty::before, #doc-sources-list:empty::before { content: ""; padding: 0; }
 #doc-cite-list, #doc-sources-list { min-height: var(--control-height-sm); }
+#doc-source-dialog .custom-select, #doc-source-dialog .dialog-select { width: var(--modal-doc-box-width-lg); }
 #doc-sources-dialog { width: min(520px, calc(100vw - 32px)); }
+#doc-sources-dialog .custom-select, #doc-sources-dialog .dialog-select { width: var(--modal-doc-box-width-md); }
 #doc-sources-dialog .dialog-list { max-height: 180px; }
 #doc-sources-dialog .dialog-text-input { flex: 1; min-width: 0; width: var(--control-width-full); }
+#doc-sources-list li[data-cited="true"]::before { content: "✓"; margin-right: var(--space-4); color: var(--color-primary); font-weight: 700; }
 #doc-cite-edit-dialog .doc-cite-edit-hides { gap: var(--dialog-gap); }
 #doc-cite-edit-dialog .doc-cite-edit-hides .dialog-label { flex: 0 0 auto; }
+#doc-bib-dialog { width: min(440px, calc(100vw - 32px)); }
+.doc-bib-gallery { display: flex; flex-direction: column; gap: var(--space-4); }
+.doc-bib-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); width: var(--control-width-full); padding: var(--space-4) var(--control-inset-sm); border: var(--control-border-width) solid var(--color-border); border-radius: var(--button-radius); background: var(--color-surface); color: var(--color-text); text-align: left; cursor: pointer; }
+.doc-bib-card:hover { border-color: var(--color-primary-subtle); background: var(--color-accent-bg); }
+.doc-bib-card[aria-checked="true"] { border-color: var(--color-primary); background: var(--color-accent-bg); box-shadow: inset 0 0 0 var(--control-border-width) var(--color-primary); }
+.doc-bib-card-title { font-size: var(--control-font-size); font-weight: 600; color: var(--color-text); }
+.doc-bib-card-sample { font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .doc-cite-edit-fab { position: fixed; z-index: 900; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border-dark); border-radius: var(--button-radius); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-dropdown); font-size: var(--control-font-size); line-height: 1; white-space: nowrap; cursor: pointer; }
 .doc-cite-edit-fab:hover { background: var(--color-accent-bg); border-color: var(--color-primary-subtle); }
 .doc-cite-edit-fab[hidden] { display: none; }
+.doc-bib-sdt-bar { position: fixed; z-index: 900; display: inline-flex; align-items: center; gap: var(--space-4); padding: 0 var(--control-padding-x); height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-primary); border-radius: var(--button-radius); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-dropdown); font-size: var(--control-font-size); }
+.doc-bib-sdt-bar[hidden] { display: none; }
+.doc-bib-sdt-label { font-weight: 600; color: var(--color-primary); white-space: nowrap; }
+.doc-bib-sdt-action { border: 0; padding: 0 var(--space-2); height: var(--control-height-sm); border-radius: var(--button-radius); background: var(--color-accent-bg); color: var(--color-text); font-size: var(--control-font-size); cursor: pointer; white-space: nowrap; }
+.doc-bib-sdt-action:hover { background: var(--color-primary); color: var(--color-surface-raised); }
 #sheet-consolidate-dialog { width: min(420px, calc(100vw - 32px)); }
 #sheet-name-edit-dialog .dialog-label { width: 64px; min-width: 64px; flex-shrink: 0; }
 /* The name list of the 이름 관리 dialog: the list cell of the rules dialog, three columns (PD-214). */

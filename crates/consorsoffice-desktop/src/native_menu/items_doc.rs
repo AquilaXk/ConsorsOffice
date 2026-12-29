@@ -167,6 +167,11 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "cite-style-turabian"
     ),
     sc!(
+        "insert:doc-bibliography-gallery",
+        "참고 문헌…",
+        "bibliography-gallery"
+    ),
+    sc!(
         "insert:doc-bibliography",
         "참고 문헌 삽입",
         "bibliography-insert"

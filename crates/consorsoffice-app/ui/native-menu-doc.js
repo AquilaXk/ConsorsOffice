@@ -72,6 +72,7 @@
     "insert:doc-cite-style-harvard": "studio-cmd:cite-style-harvard",
     "insert:doc-cite-style-sist02": "studio-cmd:cite-style-sist02",
     "insert:doc-cite-style-turabian": "studio-cmd:cite-style-turabian",
+    "insert:doc-bibliography-gallery": "studio-cmd:bibliography-gallery",
     "insert:doc-bibliography": "studio-cmd:bibliography-insert",
     "insert:doc-bibliography-update": "studio-cmd:bibliography-update",
     "insert:doc-datetime": "studio-cmd:insert-datetime",

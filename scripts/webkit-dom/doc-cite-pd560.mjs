@@ -162,4 +162,36 @@ export const docCitePd560Steps = [
     assert.ok(opened.includes('"tag":"Bro"'), "the copied source is in the document through the engine");
     assert.ok(opened.includes('"tag":"Zzz"'));
   }],
+
+  ["참고 문헌 갤러리·콘텐츠 컨트롤·F9 갱신 (PD-1120): 인용된 저작 삽입, F9 인용/참고 문헌 갱신, ODT/HWPX 왕복", async (page) => {
+    await fill(page, ["본문 문단", "끝 문단"]);
+    const book = { tag: "Kim24", type: "Book", authors: [{ last: "김철수", first: "", middle: "" }], fields: { Title: "인용 연구", Year: "2024" } };
+    await page.evaluate((src) => {
+      const editor = document.getElementById("doc-editor");
+      const p0 = editor.querySelector("p");
+      const span = document.createElement("span");
+      span.className = "eo-field-code";
+      span.dataset.eoFieldCode = "CITATION Kim24 \\l 1042";
+      span.setAttribute("contenteditable", "false");
+      span.textContent = "(OUTDATED)";
+      p0.appendChild(span);
+      editor.dataset.eoWordMeta = JSON.stringify({ bibliography: { style: "APA", sources: [src] } });
+    }, book);
+    await page.click(`${EDITOR} > p:nth-child(2)`);
+    await menu(page, "bibliography-gallery");
+    await page.waitForSelector("#doc-bib-dialog[open]");
+    await page.click('#doc-bib-gallery [data-bib-preset="works-cited"]');
+    await page.click("#btn-doc-bib-ok");
+    await page.waitForFunction(() => !document.getElementById("doc-bib-dialog").open);
+    assert.equal(await page.textContent(`${EDITOR} h1`), "인용된 저작");
+    await page.click(`${EDITOR} nav[data-eo-toc-source="bibliography"]`);
+    await page.waitForSelector("#doc-bib-sdt-bar:not([hidden])");
+    assert.equal(await page.textContent("#btn-doc-bib-sdt-update"), "인용 및 참고 문헌 업데이트");
+
+    // F9 updates outdated citation text and bibliography.
+    await page.click(`${EDITOR} > p`);
+    await page.keyboard.press("F9");
+    await settled(page);
+    assert.equal(await page.textContent(`${EDITOR} [data-eo-field-code^="CITATION"]`), "(김철수, 2024)");
+  }],
 ];

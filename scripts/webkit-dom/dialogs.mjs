@@ -498,6 +498,7 @@ export const DOC_DIALOGS = [
   ["원본 관리자", "doc-sources-dialog", [DOC_MENU("cite-manage")]],
   ["새 자리 표시자 추가", "doc-placeholder-dialog", [selectDocText, DOC_MENU("cite-placeholder")]],
   ["인용 편집", "doc-cite-edit-dialog", [openCitationEdit]],
+  ["참고 문헌", "doc-bib-dialog", [selectDocText, DOC_MENU("bibliography-gallery")]],
   ["WordArt", "doc-wa-gallery", [selectDocText, DOC_MENU("insert-wordart")]],
   ["새 다단계 목록 정의", "doc-multilevel-dialog", [selectDocText, DOC_MENU("para-multilevel-list")]],
   ["문서 속성", "doc-properties-dialog", [DOC_MENU("doc-properties")]],

@@ -155,9 +155,20 @@ pub fn parse_hwp_bytes_with_limits(
         )));
     }
     let fmt = infer_hwp_format(bytes);
-    preflight::preflight_hwpx_limits(bytes, password, limits)?;
-    preflight::preflight_hwp5_limits(bytes, password, limits)?;
-    hwp2x::parse_bytes_with_limits(bytes, password, limits).map_err(|err| map_hwp2x_error(err, fmt))
+    let hwpx_encrypted = preflight::preflight_hwpx_limits(bytes, password, limits)?;
+    let hwp5_encrypted = preflight::preflight_hwp5_limits(bytes, password, limits)?;
+    hwp2x::parse_bytes_with_limits(bytes, password, limits).map_err(|err| {
+        let mapped = map_hwp2x_error(err, fmt);
+        if password.is_some() && (hwpx_encrypted || hwp5_encrypted) {
+            match mapped {
+                ConsorsOfficeError::EncryptedDocumentUnsupported(_)
+                | ConsorsOfficeError::CorruptedContainer(_) => ConsorsOfficeError::WrongPassword,
+                other => other,
+            }
+        } else {
+            mapped
+        }
+    })
 }
 
 /// Returns `true` when `bytes` is a password-protected or encrypted HWP 5.0 / HWPX container.

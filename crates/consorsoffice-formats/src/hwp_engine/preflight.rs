@@ -12,6 +12,7 @@ use hwp2x::ParseLimits;
 use miniz_oxide::inflate::core::{decompress, DecompressorOxide};
 use miniz_oxide::inflate::TINFLStatus;
 use sha1::Digest as _;
+use subtle::ConstantTimeEq as _;
 
 use crate::ole2_codec::read_u32_le;
 use crate::{
@@ -218,13 +219,14 @@ fn is_hwp5_bindata_stream(name: &str) -> bool {
 }
 
 /// Fail-Closed PD-262 preflight for HWP 5.0 OLE2 containers before invoking `hwp2x`.
+/// Returns `Ok(true)` when the container carries password/distribution protection.
 pub(crate) fn preflight_hwp5_limits(
     bytes: &[u8],
     password: Option<&str>,
     limits: &ParseLimits,
-) -> Result<(), ConsorsOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     if !bytes.starts_with(&FormatDetector::OLE2_MAGIC) {
-        return Ok(());
+        return Ok(false);
     }
     let streams = Ole2ContainerCodec::unpack(bytes)?;
     if streams.len() > limits.max_entries {
@@ -287,17 +289,18 @@ pub(crate) fn preflight_hwp5_limits(
             }
         }
     }
-    Ok(())
+    Ok(is_encrypted || is_distribution)
 }
 
 /// Fail-Closed PD-262 preflight for HWPX ZIP containers before invoking `hwp2x`.
+/// Returns `Ok(true)` when `META-INF/manifest.xml` marks the package as encrypted.
 pub(crate) fn preflight_hwpx_limits(
     bytes: &[u8],
     password: Option<&str>,
     limits: &ParseLimits,
-) -> Result<(), ConsorsOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     if !bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
-        return Ok(());
+        return Ok(false);
     }
     let policy = ZipSecurityPolicy {
         max_entries: limits.max_entries,
@@ -335,7 +338,7 @@ pub(crate) fn preflight_hwpx_limits(
             preflight_decrypted_hwpx_xml_parts(&entries, pw, limits)?;
         }
     }
-    Ok(())
+    Ok(encrypted)
 }
 
 /// Lightweight header/manifest-only encryption probe (never invokes `hwp2x::parse_bytes_with_limits`).
@@ -401,6 +404,14 @@ enum HwpxHash {
     Sha256,
 }
 
+#[derive(Clone, Copy)]
+enum HwpxChecksumType {
+    Sha256First1k,
+    Sha1First1k,
+    Sha256,
+    Sha1,
+}
+
 struct ManifestEncryptionEntry {
     full_path: String,
     cipher: HwpxCipher,
@@ -409,6 +420,67 @@ struct ManifestEncryptionEntry {
     iterations: u32,
     kdf_hash: HwpxHash,
     start_key_hash: HwpxHash,
+    checksum_type: Option<HwpxChecksumType>,
+    checksum: Option<Vec<u8>>,
+}
+
+fn decode_b64(raw: &str) -> Option<Vec<u8>> {
+    let compact: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+    base64::engine::general_purpose::STANDARD
+        .decode(compact)
+        .ok()
+}
+
+fn parse_checksum_type(raw: &str) -> Option<HwpxChecksumType> {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("sha256-1k")
+        || lower.contains("sha-256-1k")
+        || lower.contains("sha256/1k")
+        || lower.contains("sha-256/1k")
+    {
+        Some(HwpxChecksumType::Sha256First1k)
+    } else if lower.contains("sha1-1k")
+        || lower.contains("sha-1-1k")
+        || lower.contains("sha1/1k")
+        || lower.contains("sha-1/1k")
+    {
+        Some(HwpxChecksumType::Sha1First1k)
+    } else if lower.contains("sha256") || lower.contains("sha-256") {
+        Some(HwpxChecksumType::Sha256)
+    } else if lower.contains("sha1") || lower.contains("sha-1") {
+        Some(HwpxChecksumType::Sha1)
+    } else {
+        None
+    }
+}
+
+fn compute_entry_checksum(data: &[u8], kind: HwpxChecksumType) -> Vec<u8> {
+    match kind {
+        HwpxChecksumType::Sha256First1k => {
+            sha2::Sha256::digest(&data[..data.len().min(1024)]).to_vec()
+        }
+        HwpxChecksumType::Sha1First1k => sha1::Sha1::digest(&data[..data.len().min(1024)]).to_vec(),
+        HwpxChecksumType::Sha256 => sha2::Sha256::digest(data).to_vec(),
+        HwpxChecksumType::Sha1 => sha1::Sha1::digest(data).to_vec(),
+    }
+}
+
+fn entry_checksum_matches(data: &[u8], info: &ManifestEncryptionEntry) -> bool {
+    match (info.checksum.as_deref(), info.checksum_type) {
+        (Some(expected), Some(kind)) => {
+            let actual = compute_entry_checksum(data, kind);
+            bool::from(actual.as_slice().ct_eq(expected))
+        }
+        _ => true,
+    }
+}
+
+fn starts_with_xml_tag(bytes: &[u8]) -> bool {
+    let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    trimmed
+        .iter()
+        .find(|&&b| !b.is_ascii_whitespace())
+        .is_some_and(|&b| b == b'<')
 }
 
 fn attr_value(e: &quick_xml::events::BytesStart<'_>, local_name: &str) -> Option<String> {
@@ -441,6 +513,11 @@ fn parse_manifest_encryption_entries(
                     }
                     "encryption-data" => {
                         if let Some(path) = cur_path.clone() {
+                            let checksum_type = attr_value(&e, "checksum-type")
+                                .as_deref()
+                                .and_then(parse_checksum_type);
+                            let checksum =
+                                attr_value(&e, "checksum").as_deref().and_then(decode_b64);
                             cur_entry = Some(ManifestEncryptionEntry {
                                 full_path: path,
                                 cipher: HwpxCipher::Aes128Cbc,
@@ -449,22 +526,25 @@ fn parse_manifest_encryption_entries(
                                 iterations: 1024,
                                 kdf_hash: HwpxHash::Sha1,
                                 start_key_hash: HwpxHash::Sha1,
+                                checksum_type,
+                                checksum,
                             });
                         }
                     }
                     "algorithm" => {
                         if let Some(entry) = cur_entry.as_mut() {
                             if let Some(alg) = attr_value(&e, "algorithm-name") {
-                                if alg.to_ascii_lowercase().contains("aes256") {
+                                let lower = alg.to_ascii_lowercase();
+                                if lower.contains("aes256") || lower.contains("aes-256") {
                                     entry.cipher = HwpxCipher::Aes256Cbc;
                                 }
                             }
-                            if let Some(iv_b64) = attr_value(&e, "initialisation-vector") {
-                                if let Ok(iv) =
-                                    base64::engine::general_purpose::STANDARD.decode(iv_b64.trim())
-                                {
-                                    entry.iv = iv;
-                                }
+                            if let Some(iv) = attr_value(&e, "initialisation-vector")
+                                .or_else(|| attr_value(&e, "initialization-vector"))
+                                .as_deref()
+                                .and_then(decode_b64)
+                            {
+                                entry.iv = iv;
                             }
                         }
                     }
@@ -474,6 +554,14 @@ fn parse_manifest_encryption_entries(
                                 let lower = kdf.to_ascii_lowercase();
                                 if lower.contains("sha256") || lower.contains("sha-256") {
                                     entry.kdf_hash = HwpxHash::Sha256;
+                                }
+                            }
+                            if let Some(prf) = attr_value(&e, "prf") {
+                                let lower = prf.to_ascii_lowercase();
+                                if lower.contains("sha256") || lower.contains("sha-256") {
+                                    entry.kdf_hash = HwpxHash::Sha256;
+                                } else if lower.contains("sha1") || lower.contains("sha-1") {
+                                    entry.kdf_hash = HwpxHash::Sha1;
                                 }
                             }
                             if let Some(it) = attr_value(&e, "iteration-count") {
@@ -489,16 +577,16 @@ fn parse_manifest_encryption_entries(
                                 }
                             }
                             if let Some(ks) = attr_value(&e, "key-size") {
-                                if ks.trim() == "32" {
-                                    entry.cipher = HwpxCipher::Aes256Cbc;
+                                match ks.trim() {
+                                    "32" => entry.cipher = HwpxCipher::Aes256Cbc,
+                                    "16" => entry.cipher = HwpxCipher::Aes128Cbc,
+                                    _ => {}
                                 }
                             }
-                            if let Some(salt_b64) = attr_value(&e, "salt") {
-                                if let Ok(salt) = base64::engine::general_purpose::STANDARD
-                                    .decode(salt_b64.trim())
-                                {
-                                    entry.salt = salt;
-                                }
+                            if let Some(salt) =
+                                attr_value(&e, "salt").as_deref().and_then(decode_b64)
+                            {
+                                entry.salt = salt;
                             }
                         }
                     }
@@ -632,6 +720,33 @@ fn decrypt_aes_cbc(
     }
 }
 
+fn decrypt_and_verify_xml_entry(
+    ciphertext: &[u8],
+    key: &[u8],
+    iv: &[u8; 16],
+    info: &ManifestEncryptionEntry,
+    cap: usize,
+) -> Option<Result<Vec<u8>, ConsorsOfficeError>> {
+    if let Some(dec) = decrypt_aes_cbc(ciphertext, key, iv, info.cipher, true) {
+        let pre_match = entry_checksum_matches(&dec, info);
+        match crate::deflate::inflate_raw(&dec, cap) {
+            Ok(inf) if pre_match || entry_checksum_matches(&inf, info) => return Some(Ok(inf)),
+            Ok(_) => {}
+            Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Some(Err(e)),
+            Err(_) if pre_match && starts_with_xml_tag(&dec) => return Some(Ok(dec)),
+            Err(_) => {}
+        }
+    }
+    let dec = decrypt_aes_cbc(ciphertext, key, iv, info.cipher, false)?;
+    let pre_match = entry_checksum_matches(&dec, info);
+    match crate::deflate::inflate_raw(&dec, cap) {
+        Ok(inf) if pre_match || entry_checksum_matches(&inf, info) => Some(Ok(inf)),
+        Ok(_) => None,
+        Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => Some(Err(e)),
+        Err(_) => None,
+    }
+}
+
 /// Validates XML nesting depth and DOCTYPE on decrypted HWPX XML parts when a password is supplied.
 fn preflight_decrypted_hwpx_xml_parts(
     entries: &[ZipArchiveEntry],
@@ -674,35 +789,12 @@ fn preflight_decrypted_hwpx_xml_parts(
             }
         };
 
-        let plain_candidate = decrypt_aes_cbc(&zip_entry.data, &key, &iv, info.cipher, true)
-            .and_then(|dec| {
-                let remaining = limits
-                    .max_total_uncompressed_bytes
-                    .saturating_sub(cumulative_plain);
-                let cap = limits.max_entry_bytes.min(remaining);
-                match crate::deflate::inflate_raw(&dec, cap) {
-                    Ok(inf) => Some(Ok(inf)),
-                    Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => Some(Err(e)),
-                    Err(_) if dec.starts_with(b"<") || dec.starts_with(b"\xEF\xBB\xBF<") => {
-                        Some(Ok(dec))
-                    }
-                    Err(_) => None,
-                }
-            })
-            .or_else(|| {
-                let dec = decrypt_aes_cbc(&zip_entry.data, &key, &iv, info.cipher, false)?;
-                let remaining = limits
-                    .max_total_uncompressed_bytes
-                    .saturating_sub(cumulative_plain);
-                let cap = limits.max_entry_bytes.min(remaining);
-                match crate::deflate::inflate_raw(&dec, cap) {
-                    Ok(inf) => Some(Ok(inf)),
-                    Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => Some(Err(e)),
-                    Err(_) => None,
-                }
-            });
-
-        if let Some(plain_res) = plain_candidate {
+        let remaining = limits
+            .max_total_uncompressed_bytes
+            .saturating_sub(cumulative_plain);
+        let cap = limits.max_entry_bytes.min(remaining);
+        if let Some(plain_res) = decrypt_and_verify_xml_entry(&zip_entry.data, &key, &iv, info, cap)
+        {
             let plain = plain_res?;
             cumulative_plain = cumulative_plain.saturating_add(plain.len());
             if cumulative_plain > limits.max_total_uncompressed_bytes {
@@ -715,4 +807,235 @@ fn preflight_decrypted_hwpx_xml_parts(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hwp_engine::{
+        parse_hwp_bytes_with_limits, pd262_parse_limits, serialize_hwpx_encrypted_bytes,
+        verify_hwp_bytes,
+    };
+    use aes::cipher::{block_padding::NoPadding, BlockModeEncrypt};
+    use hwp2x::{Document, EncryptOptions};
+
+    fn encrypt_aes256_pkcs7(plain: &[u8], key: &[u8], iv: &[u8; 16]) -> Vec<u8> {
+        let mut buf = vec![0u8; plain.len() + 16];
+        buf[..plain.len()].copy_from_slice(plain);
+        let enc =
+            cbc::Encryptor::<aes::Aes256>::new_from_slices(key, iv).expect("AES-256-CBC encryptor");
+        enc.encrypt_padded::<Pkcs7>(&mut buf, plain.len())
+            .expect("PKCS#7 encrypt")
+            .to_vec()
+    }
+
+    fn encrypt_aes256_raw(plain_padded: &[u8], key: &[u8], iv: &[u8; 16]) -> Vec<u8> {
+        let mut buf = plain_padded.to_vec();
+        let len = buf.len();
+        let enc =
+            cbc::Encryptor::<aes::Aes256>::new_from_slices(key, iv).expect("AES-256-CBC encryptor");
+        enc.encrypt_padded::<NoPadding>(&mut buf, len)
+            .expect("raw block encrypt")
+            .to_vec()
+    }
+
+    fn derive_sha256_key(password: &str, salt: &[u8], iterations: u32) -> Vec<u8> {
+        let start_key = sha2::Sha256::digest(password.as_bytes());
+        pbkdf2_hmac_sha256(&start_key, salt, iterations, 32)
+    }
+
+    fn pack_encrypted_hwpx_with_manifest(
+        ciphertext: Vec<u8>,
+        salt: &[u8],
+        iv: &[u8; 16],
+        iterations: u32,
+        checksum: &[u8],
+        iv_attr_name: &str,
+    ) -> Vec<u8> {
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let manifest = format!(
+            concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">"#,
+                r#"<manifest:file-entry manifest:full-path="Contents/section0.xml" manifest:media-type="application/xml">"#,
+                r#"<manifest:encryption-data manifest:checksum-type="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k" manifest:checksum="{csum}">"#,
+                r#"<manifest:algorithm manifest:algorithm-name="http://www.w3.org/2001/04/xmlenc#aes256-cbc" manifest:{iv_attr}="{iv}"/>"#,
+                r#"<manifest:key-derivation manifest:key-derivation-name="PBKDF2" manifest:prf="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256" manifest:iteration-count="{iters}" manifest:salt="{salt}" manifest:key-size="32"/>"#,
+                r#"<manifest:start-key-generation manifest:start-key-generation-name="http://www.w3.org/2000/09/xmldsig#sha256" manifest:key-size="32"/>"#,
+                r#"</manifest:encryption-data>"#,
+                r#"</manifest:file-entry>"#,
+                r#"</manifest:manifest>"#
+            ),
+            csum = b64.encode(checksum),
+            iv_attr = iv_attr_name,
+            iv = b64.encode(iv),
+            iters = iterations,
+            salt = b64.encode(salt),
+        );
+        ZipArchiveCodec::pack(&[
+            ("mimetype".to_string(), b"application/hwp+zip".to_vec()),
+            ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
+            ("Contents/section0.xml".to_string(), ciphertext),
+        ])
+        .expect("pack encrypted HWPX")
+    }
+
+    #[test]
+    fn encrypted_hwpx_sha256_prf_rejects_doctype_in_preflight() {
+        let salt = [0x12u8; 16];
+        let iv = [0x34u8; 16];
+        let iterations = 64;
+        let key = derive_sha256_key("correct-pw", &salt, iterations);
+        let xml = br#"<?xml version="1.0"?><!DOCTYPE evil [<!ENTITY x "a">]><hs:sec/>"#;
+        let deflated = crate::deflate::deflate_raw(xml);
+        let csum = sha2::Sha256::digest(&deflated[..deflated.len().min(1024)]);
+        let ct = encrypt_aes256_pkcs7(&deflated, &key, &iv);
+
+        for iv_attr in ["initialisation-vector", "initialization-vector"] {
+            let hwpx = pack_encrypted_hwpx_with_manifest(
+                ct.clone(),
+                &salt,
+                &iv,
+                iterations,
+                &csum,
+                iv_attr,
+            );
+            let err = preflight_hwpx_limits(&hwpx, Some("correct-pw"), &pd262_parse_limits())
+                .expect_err("encrypted HWPX with SHA-256 prf DOCTYPE must fail preflight");
+            assert!(
+                matches!(err, ConsorsOfficeError::SecurityViolation(_)),
+                "{iv_attr}: expected SecurityViolation, got {err:?}"
+            );
+        }
+
+        // Post-inflate checksum + 0x00 block-boundary padding (zero-padded raw-DEFLATE HWPX
+        // format) must also reject DOCTYPE.
+        let mut zero_padded = deflated.clone();
+        while !zero_padded.len().is_multiple_of(16) {
+            zero_padded.push(0);
+        }
+        let ct_zero = encrypt_aes256_raw(&zero_padded, &key, &iv);
+        let post_csum = sha2::Sha256::digest(&xml[..xml.len().min(1024)]);
+        let hwpx_zero = pack_encrypted_hwpx_with_manifest(
+            ct_zero,
+            &salt,
+            &iv,
+            iterations,
+            &post_csum,
+            "initialisation-vector",
+        );
+        let err = preflight_hwpx_limits(&hwpx_zero, Some("correct-pw"), &pd262_parse_limits())
+            .expect_err("0x00-padded post-inflate checksum DOCTYPE must fail preflight");
+        assert!(
+            matches!(err, ConsorsOfficeError::SecurityViolation(_)),
+            "expected SecurityViolation for zero-padded HWPX, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn encrypted_hwpx_sha256_prf_rejects_excessive_xml_depth_in_preflight() {
+        let salt = [0x56u8; 16];
+        let iv = [0x78u8; 16];
+        let iterations = 64;
+        let key = derive_sha256_key("correct-pw", &salt, iterations);
+
+        let mut deep_xml = String::from(r#"<?xml version="1.0" encoding="UTF-8"?>"#);
+        for _ in 0..300 {
+            deep_xml.push_str("<a>");
+        }
+        deep_xml.push_str("payload");
+        for _ in 0..300 {
+            deep_xml.push_str("</a>");
+        }
+        let deflated = crate::deflate::deflate_raw(deep_xml.as_bytes());
+        let csum = sha2::Sha256::digest(&deflated[..deflated.len().min(1024)]);
+        let ct = encrypt_aes256_pkcs7(&deflated, &key, &iv);
+        let hwpx = pack_encrypted_hwpx_with_manifest(
+            ct,
+            &salt,
+            &iv,
+            iterations,
+            &csum,
+            "initialisation-vector",
+        );
+
+        let err = preflight_hwpx_limits(&hwpx, Some("correct-pw"), &pd262_parse_limits())
+            .expect_err("encrypted HWPX exceeding max_xml_depth must fail preflight");
+        assert!(
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+            "expected ResourceBudgetExceeded, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn encrypted_hwpx_sha256_prf_wrong_password_with_inflatable_garbage_returns_wrong_password() {
+        let salt = [0x9Au8; 16];
+        let iv = [0xBCu8; 16];
+        let iterations = 64;
+        let wrong_key = derive_sha256_key("wrong-pw", &salt, iterations);
+
+        // Craft a 16-byte block that decrypts under `wrong_key` (raw AES-CBC) to a valid
+        // final stored raw-DEFLATE block inflating to non-XML bytes `<bad!?`, while the manifest
+        // carries the real checksum of a valid XML document.
+        let mut fake_deflate_block = [0u8; 16];
+        fake_deflate_block[..11].copy_from_slice(&[
+            0x01, 0x06, 0x00, 0xF9, 0xFF, b'<', b'b', b'a', b'd', b'!', b'?',
+        ]);
+        assert_eq!(
+            crate::deflate::inflate_raw(&fake_deflate_block, 1024).expect("crafted block inflates"),
+            b"<bad!?"
+        );
+        let crafted_ct = encrypt_aes256_raw(&fake_deflate_block, &wrong_key, &iv);
+        let real_xml_csum = sha2::Sha256::digest(b"<hs:sec/>");
+        let crafted_hwpx = pack_encrypted_hwpx_with_manifest(
+            crafted_ct,
+            &salt,
+            &iv,
+            iterations,
+            &real_xml_csum,
+            "initialisation-vector",
+        );
+
+        let limits = pd262_parse_limits();
+        preflight_hwpx_limits(&crafted_hwpx, Some("wrong-pw"), &limits)
+            .expect("wrong-password checksum mismatch must skip XML depth check instead of failing with CorruptedContainer");
+        let err = parse_hwp_bytes_with_limits(&crafted_hwpx, Some("wrong-pw"), &limits)
+            .expect_err("wrong password must fail parse_hwp_bytes_with_limits");
+        assert!(
+            matches!(err, ConsorsOfficeError::WrongPassword),
+            "expected WrongPassword for crafted wrong-password HWPX, got {err:?}"
+        );
+
+        // Sweep deterministic seeds against real `hwp2x` SHA-256 prf encryption.
+        let mut doc = Document::new_blank();
+        doc.sections[0].paragraphs[0]
+            .runs
+            .push(hwp2x::model::Run::text(0, "암호화 왕복 안정성 검증"));
+        for seed_byte in 0u8..32u8 {
+            let hwpx = serialize_hwpx_encrypted_bytes(
+                &doc,
+                "correct-pw",
+                &EncryptOptions::deterministic_test([seed_byte; 32]),
+            )
+            .expect("encrypt HWPX");
+            preflight_hwpx_limits(&hwpx, Some("correct-pw"), &limits)
+                .unwrap_or_else(|e| panic!("seed {seed_byte}: correct-pw preflight failed: {e:?}"));
+            parse_hwp_bytes_with_limits(&hwpx, Some("correct-pw"), &limits)
+                .unwrap_or_else(|e| panic!("seed {seed_byte}: correct-pw parse failed: {e:?}"));
+            preflight_hwpx_limits(&hwpx, Some("wrong-pw"), &limits)
+                .unwrap_or_else(|e| panic!("seed {seed_byte}: wrong-pw preflight failed: {e:?}"));
+            let wrong_err = parse_hwp_bytes_with_limits(&hwpx, Some("wrong-pw"), &limits)
+                .expect_err("wrong-pw must fail");
+            assert!(
+                matches!(wrong_err, ConsorsOfficeError::WrongPassword),
+                "seed {seed_byte}: expected WrongPassword, got {wrong_err:?}"
+            );
+            let verify_err = verify_hwp_bytes(&hwpx, Some("wrong-pw"))
+                .expect_err("verify_hwp_bytes must reject wrong password");
+            assert!(
+                matches!(verify_err, ConsorsOfficeError::WrongPassword),
+                "seed {seed_byte}: expected WrongPassword from verify_hwp_bytes, got {verify_err:?}"
+            );
+        }
+    }
 }

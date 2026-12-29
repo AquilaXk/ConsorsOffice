@@ -45,6 +45,8 @@
     // Hybrid Canvas 2D overlay state (mounted inside `#sheet-viewport` on demand, zero DOM `<td>` mutations).
     let overlayCanvas = null, overlayCtx = null, overlayRafId = null, overlayRafIsTimeout = false;
     let overlayPendingDraw = null;
+    let overlayPersistentDraw = null;
+    let syncingOverlay = false;
     let overlayW = -1, overlayH = -1, overlayDpr = -1, overlayScrollL = -1, overlayScrollT = -1;
     let overlayApi = null;
     // Hidden rows and columns and merged ranges of the active sheet (PD-194).
@@ -897,7 +899,7 @@
       if (wrapRowsPossible() && syncRows()) renderWindow(true);
       const table = tableEl();
       if (table && view) syncTableWidth(table, view);
-      syncOverlay();
+      syncOverlay(true);
       return set;
     }
 
@@ -925,7 +927,7 @@
 
     // ---- Hybrid Canvas 2D Overlay (zero DOM <td> mutations for sweeps & shadow diff) ----------
 
-    function syncOverlay() {
+    function syncOverlay(redrawIfPersistent = false) {
       if (!overlayCanvas) return null;
       const vp = viewportEl();
       if (!vp) return null;
@@ -935,7 +937,9 @@
       const dpr = Math.max(1, Number(host.devicePixelRatio) || 1);
       const sl = Math.max(0, vp.scrollLeft || 0);
       const st = Math.max(0, vp.scrollTop || 0);
-      if (w !== overlayW || h !== overlayH || dpr !== overlayDpr) {
+      const sizeChanged = w !== overlayW || h !== overlayH || dpr !== overlayDpr;
+      const scrollChanged = sl !== overlayScrollL || st !== overlayScrollT;
+      if (sizeChanged) {
         overlayW = w;
         overlayH = h;
         overlayDpr = dpr;
@@ -944,11 +948,24 @@
         overlayCanvas.style.width = w + "px";
         overlayCanvas.style.height = h + "px";
       }
-      if (sl !== overlayScrollL || st !== overlayScrollT) {
+      if (scrollChanged) {
         overlayScrollL = sl;
         overlayScrollT = st;
         overlayCanvas.style.left = sl + "px";
         overlayCanvas.style.top = st + "px";
+      }
+      if (
+        !syncingOverlay &&
+        typeof overlayPersistentDraw === "function" &&
+        (redrawIfPersistent || sizeChanged || scrollChanged) &&
+        !overlayPendingDraw
+      ) {
+        syncingOverlay = true;
+        try {
+          requestOverlayDraw(overlayPersistentDraw);
+        } finally {
+          syncingOverlay = false;
+        }
       }
       return overlayCanvas;
     }
@@ -971,7 +988,13 @@
         overlayScrollL = -1;
         overlayScrollT = -1;
       }
-      return syncOverlay();
+      const prevSyncing = syncingOverlay;
+      syncingOverlay = true;
+      try {
+        return syncOverlay(false);
+      } finally {
+        syncingOverlay = prevSyncing;
+      }
     }
 
     function getOverlayViewportMetrics() {
@@ -1054,9 +1077,21 @@
     function clearOverlay() {
       cancelOverlayFrame();
       overlayPendingDraw = null;
+      overlayPersistentDraw = null;
       if (overlayCtx && overlayCanvas) {
         overlayCtx.setTransform?.(1, 0, 0, 1, 0, 0);
         overlayCtx.clearRect?.(0, 0, overlayCanvas.width || 0, overlayCanvas.height || 0);
+      }
+    }
+
+    function setPersistentDraw(drawFn) {
+      const prev = overlayPersistentDraw;
+      overlayPersistentDraw = typeof drawFn === "function" ? drawFn : null;
+      if (overlayPersistentDraw) {
+        requestOverlayDraw(overlayPersistentDraw);
+      } else if (prev && overlayPendingDraw === prev) {
+        cancelOverlayFrame();
+        overlayPendingDraw = null;
       }
     }
 
@@ -1101,6 +1136,8 @@
           getCellRect: getOverlayCellRect,
           getVisibleRowRange: getOverlayVisibleRowRange,
           requestDraw: requestOverlayDraw,
+          setPersistentDraw,
+          getPersistentDraw: () => overlayPersistentDraw,
           clear: clearOverlay,
         };
       }
@@ -1112,14 +1149,14 @@
       if (vp && typeof vp.addEventListener === "function") {
         vp.addEventListener("scroll", () => {
           renderWindow(false);
-          syncOverlay();
+          syncOverlay(true);
         });
       }
       const RO = host.ResizeObserver;
       if (vp && typeof RO === "function") {
         new RO(() => {
           renderWindow(false);
-          syncOverlay();
+          syncOverlay(true);
         }).observe(vp);
       }
     }

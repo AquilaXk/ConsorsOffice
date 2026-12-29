@@ -704,6 +704,16 @@
     parent.removeChild(node);
   }
 
+  function enclosingCellOrItem(node, blockEl) {
+    let cur = node?.parentNode || null;
+    while (cur && cur !== blockEl) {
+      const tag = (cur.tagName || "").toLowerCase();
+      if (tag === "td" || tag === "th" || tag === "li") return cur;
+      cur = cur.parentNode || null;
+    }
+    return null;
+  }
+
   function replaceSpanWithTrackChanges(document, editor, blockEl, search, replace) {
     const cleanSearch = String(search ?? "");
     const cleanReplace = String(replace ?? "");
@@ -724,17 +734,51 @@
 
     // 표와 목록은 칸·항목을 지키며 한 칸 안의 글만 바꾼다(문단 하나로 합치지 않는다).
     if (isTableOrListBlock(blockEl)) {
-      if (isTrackChangesActive(editor)) {
-        throw new Error("변경 추적 중에는 표·목록 안의 글을 부분 교체할 수 없습니다.");
-      }
       let at = 0;
-      const touched = entries.filter((entry) => {
+      const touched = [];
+      for (const entry of entries) {
         const start = at;
-        at += entry.text.length;
-        return at > firstAt && start < endAt;
-      });
-      if (touched.length !== 1 || touched[0].br) {
+        const end = start + entry.text.length;
+        at = end;
+        if (end > firstAt && start < endAt) {
+          touched.push({ entry, start, end });
+        }
+      }
+      const containers = new Set(
+        touched.map((item) => (item.entry.br ? null : enclosingCellOrItem(item.entry.node, blockEl))),
+      );
+      if (touched.length === 0 || touched.some((item) => item.entry.br) || containers.size !== 1 || containers.has(null)) {
         throw new Error("표·목록의 여러 칸·항목에 걸친 구간은 바꿀 수 없습니다. 한 칸 안의 구간으로 지정해 주세요.");
+      }
+      if (isTrackChangesActive(editor)) {
+        const revId = nextRevisionId(editor);
+        const dateIso = new Date().toISOString();
+        let inserted = false;
+        for (const { entry, start, end } of touched) {
+          const node = entry.node;
+          const localStart = Math.max(0, firstAt - start);
+          const localEnd = Math.min(entry.text.length, endAt - start);
+          const before = entry.text.slice(0, localStart);
+          const after = entry.text.slice(localEnd);
+          if (!inserted) {
+            inserted = true;
+            const holder = document.createElement("span");
+            if (before) holder.appendChild(document.createTextNode(before));
+            const delEl = makeRevisionWrapper(document, "del", revId, dateIso);
+            appendPlainRuns(document, delEl, cleanSearch);
+            holder.appendChild(delEl);
+            if (cleanReplace.length > 0) {
+              const insEl = makeRevisionWrapper(document, "ins", revId + 1, dateIso);
+              populateSanitizedInline(document, insEl, cleanReplace);
+              holder.appendChild(insEl);
+            }
+            if (after) holder.appendChild(document.createTextNode(after));
+            swapNodeForChildren(node, holder);
+          } else {
+            node.data = before + after;
+          }
+        }
+        return blockEl;
       }
     }
 

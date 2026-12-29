@@ -110,6 +110,7 @@
     function clear() {
       cancel();
       const overlay = activeOverlay || getSheetController?.()?.getCanvasOverlay?.();
+      overlay?.setPersistentDraw?.(null);
       overlay?.clear?.();
       activeOverlay = null;
     }
@@ -160,74 +161,96 @@
       return [];
     }
 
-    function paintSheetFrame(overlay, shadowPatch, palette, eased, completed) {
-      let drawnCount = 0;
+    function renderSheetFrameOnCtx(ctx, metrics, overlay, shadowPatch, palette, eased, completed) {
+      if (!ctx || !metrics) return { visibleCount: 0, drawnCount: 0, counterText: "" };
       const range = overlay.getVisibleRowRange?.();
       const visibleCells = collectVisibleCellsForOverlay(shadowPatch, range);
       const totalChanged = Number(shadowPatch?.totalChanged) || visibleCells.length;
       const counterText = totalChanged > 0 ? formatCellCounter(totalChanged, completed) : "";
-      overlay.requestDraw((ctx, metrics) => {
-        if (!ctx || !metrics) return;
-        const contentLeft = Number(metrics.contentLeft) || 0;
-        const contentTop = Number(metrics.contentTop) || 0;
-        const contentW = Math.max(0, (Number(metrics.width) || 0) - contentLeft);
-        const contentH = Math.max(0, (Number(metrics.height) || 0) - contentTop);
-        if (contentW <= 0 || contentH <= 0) return;
+      const contentLeft = Number(metrics.contentLeft) || 0;
+      const contentTop = Number(metrics.contentTop) || 0;
+      const contentW = Math.max(0, (Number(metrics.width) || 0) - contentLeft);
+      const contentH = Math.max(0, (Number(metrics.height) || 0) - contentTop);
+      if (contentW <= 0 || contentH <= 0) {
+        return { visibleCount: visibleCells.length, drawnCount: 0, counterText };
+      }
 
-        ctx.save?.();
-        if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function" && typeof ctx.clip === "function") {
-          ctx.beginPath();
-          ctx.rect(contentLeft, contentTop, contentW, contentH);
-          ctx.clip();
-        }
+      let drawnCount = 0;
+      ctx.save?.();
+      if (typeof ctx.beginPath === "function" && typeof ctx.rect === "function" && typeof ctx.clip === "function") {
+        ctx.beginPath();
+        ctx.rect(contentLeft, contentTop, contentW, contentH);
+        ctx.clip();
+      }
 
-        const sweepY = contentTop + eased * contentH;
-        let bandLeft = Infinity;
-        let bandRight = -Infinity;
+      const sweepY = contentTop + eased * contentH;
+      let bandLeft = Infinity;
+      let bandRight = -Infinity;
 
-        for (let i = 0; i < visibleCells.length; i += 1) {
-          const cell = visibleCells[i];
-          const rect = overlay.getCellRect?.(cell.row, cell.col);
-          if (!rect || rect.visible === false || rect.width <= 0 || rect.height <= 0) continue;
-          bandLeft = Math.min(bandLeft, rect.x);
-          bandRight = Math.max(bandRight, rect.x + rect.width);
-          if (!completed && rect.y > sweepY) continue;
-          const colors = toneColors(palette, cell.tone);
-          ctx.fillStyle = colors.fill;
-          ctx.fillRect?.(rect.x, rect.y, rect.width, rect.height);
-          ctx.strokeStyle = colors.stroke;
-          ctx.lineWidth = 1;
-          ctx.strokeRect?.(rect.x + 0.5, rect.y + 0.5, Math.max(0, rect.width - 1), Math.max(0, rect.height - 1));
-          drawnCount += 1;
-        }
+      for (let i = 0; i < visibleCells.length; i += 1) {
+        const cell = visibleCells[i];
+        const rect = overlay.getCellRect?.(cell.row, cell.col);
+        if (!rect || rect.visible === false || rect.width <= 0 || rect.height <= 0) continue;
+        bandLeft = Math.min(bandLeft, rect.x);
+        bandRight = Math.max(bandRight, rect.x + rect.width);
+        if (!completed && rect.y > sweepY) continue;
+        const colors = toneColors(palette, cell.tone);
+        ctx.fillStyle = colors.fill;
+        ctx.fillRect?.(rect.x, rect.y, rect.width, rect.height);
+        ctx.strokeStyle = colors.stroke;
+        ctx.lineWidth = 1;
+        ctx.strokeRect?.(rect.x + 0.5, rect.y + 0.5, Math.max(0, rect.width - 1), Math.max(0, rect.height - 1));
+        drawnCount += 1;
+      }
 
-        if (!completed && eased < 1) {
-          const left = Number.isFinite(bandLeft) ? Math.max(contentLeft, bandLeft) : contentLeft;
-          const right = Number.isFinite(bandRight) ? Math.min(contentLeft + contentW, bandRight) : (contentLeft + contentW);
-          const width = Math.max(0, right - left);
-          if (width > 0) {
-            const bandTop = Math.max(contentTop, sweepY - SWEEP_BAND_HEIGHT);
-            const bandH = Math.max(0, sweepY - bandTop);
-            if (bandH > 0) {
-              ctx.fillStyle = palette.sweepBg;
-              ctx.fillRect?.(left, bandTop, width, bandH);
-            }
-            ctx.fillStyle = palette.sweepEdge;
-            ctx.fillRect?.(left, Math.max(contentTop, sweepY - 2), width, 2);
+      if (!completed && eased < 1) {
+        const left = Number.isFinite(bandLeft) ? Math.max(contentLeft, bandLeft) : contentLeft;
+        const right = Number.isFinite(bandRight) ? Math.min(contentLeft + contentW, bandRight) : (contentLeft + contentW);
+        const width = Math.max(0, right - left);
+        if (width > 0) {
+          const bandTop = Math.max(contentTop, sweepY - SWEEP_BAND_HEIGHT);
+          const bandH = Math.max(0, sweepY - bandTop);
+          if (bandH > 0) {
+            ctx.fillStyle = palette.sweepBg;
+            ctx.fillRect?.(left, bandTop, width, bandH);
           }
+          ctx.fillStyle = palette.sweepEdge;
+          ctx.fillRect?.(left, Math.max(contentTop, sweepY - 2), width, 2);
         }
+      }
 
-        if (counterText) drawCounterPill(ctx, metrics, palette, counterText);
-        ctx.restore?.();
-      });
+      if (counterText) drawCounterPill(ctx, metrics, palette, counterText);
+      ctx.restore?.();
       return { visibleCount: visibleCells.length, drawnCount, counterText };
+    }
+
+    function paintSheetFrame(overlay, shadowPatch, palette, eased, completed) {
+      let summary = null;
+      const fallbackTotal = Number(shadowPatch?.totalChanged) || 0;
+      overlay.requestDraw((ctx, metrics, liveApi) => {
+        summary = renderSheetFrameOnCtx(ctx, metrics, liveApi || overlay, shadowPatch, palette, eased, completed);
+      });
+      if (summary) return summary;
+      const range = overlay.getVisibleRowRange?.();
+      const visibleCells = collectVisibleCellsForOverlay(shadowPatch, range);
+      const totalChanged = fallbackTotal || visibleCells.length;
+      return {
+        visibleCount: visibleCells.length,
+        drawnCount: 0,
+        counterText: totalChanged > 0 ? formatCellCounter(totalChanged, completed) : "",
+      };
     }
 
     function drawStaticSheetShadow(shadowPatch, options = {}) {
       const overlay = options.overlay || getSheetController?.()?.getCanvasOverlay?.();
-      if (!overlay || typeof overlay.requestDraw !== "function") return false;
+      if (!overlay) return false;
       activeOverlay = overlay;
       const palette = resolvePalette(win, document);
+      if (options.ctx && options.metrics) {
+        renderSheetFrameOnCtx(options.ctx, options.metrics, overlay, shadowPatch, palette, 1, true);
+        return true;
+      }
+      if (typeof overlay.requestDraw !== "function") return false;
       paintSheetFrame(overlay, shadowPatch, palette, 1, true);
       return true;
     }

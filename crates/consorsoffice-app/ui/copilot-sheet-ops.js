@@ -6,6 +6,10 @@
 
   const MAX_RANGE_CELLS = 4096;
   const MAX_VECTOR_JS_CELLS = 50000;
+  const MAX_SYNC_HYDRATION_CELLS = 2048;
+  const MAX_VIEWPORT_READ_CELLS = 4096;
+  const COMPARE_INLINE_MAX_CELLS = 1024;
+  const JS_VECTOR_CHUNK_ROWS = 4096;
   const MAX_FILTER_ROWS = 200000;
   const MAX_FILTER_QUERY_CHARS = 253;
   const MAX_READ_TOOL_CELLS = 512;
@@ -1024,19 +1028,213 @@
     throw new Error("지원하지 않는 정규화 규칙입니다: " + normalizer);
   }
 
+  const sessionBackedByStore = new WeakMap();
+
+  function getSessionBackedMap(sheetDataStore, create = false) {
+    if (!sheetDataStore || typeof sheetDataStore !== "object") return null;
+    let map = sessionBackedByStore.get(sheetDataStore);
+    if (!map && create) {
+      map = new Map();
+      sessionBackedByStore.set(sheetDataStore, map);
+    }
+    return map || null;
+  }
+
+  function markSessionBackedRange(sheetDataStore, sheetName, box, totalChanged = 0) {
+    if (!box || !sheetName) return;
+    const map = getSessionBackedMap(sheetDataStore, true);
+    if (!map) return;
+    const list = map.get(sheetName) || [];
+    list.push({ r1: box.r1, c1: box.c1, r2: box.r2, c2: box.c2, totalChanged: Number(totalChanged) || 0 });
+    if (list.length > 64) list.splice(0, list.length - 64);
+    map.set(sheetName, list);
+  }
+
+  function getSessionBackedRanges(sheetDataStore, sheetName) {
+    const map = getSessionBackedMap(sheetDataStore, false);
+    const list = map?.get(sheetName);
+    return Array.isArray(list) ? list.slice() : [];
+  }
+
+  function isSessionBackedCell(sheetDataStore, sheetName, row, col) {
+    if (!Number.isInteger(row) || !Number.isInteger(col) || row < 1 || col < 1) return false;
+    const list = getSessionBackedRanges(sheetDataStore, sheetName);
+    for (let i = 0; i < list.length; i += 1) {
+      const b = list[i];
+      if (row >= b.r1 && row <= b.r2 && col >= b.c1 && col <= b.c2) return true;
+    }
+    return false;
+  }
+
+  function clearSessionBackedRanges(sheetDataStore, sheetName = null) {
+    const map = getSessionBackedMap(sheetDataStore, false);
+    if (!map) return;
+    if (sheetName) map.delete(sheetName);
+    else map.clear();
+  }
+
+  function hasFilteredHiddenRowsOnSheet(sheetName, deps) {
+    if (typeof deps?.hasFilteredHiddenRows === "function") return Boolean(deps.hasFilteredHiddenRows(sheetName));
+    const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    if (!layoutApi || !sheetName) return false;
+    const runs = layoutApi.hiddenRunsOf?.(sheetName);
+    if (runs && Array.isArray(runs.filtered) && runs.filtered.length > 0) return true;
+    const layout = layoutApi.get?.(sheetName);
+    if (Array.isArray(layout?.filter?.hidden) && layout.filter.hidden.length > 0) return true;
+    if (Array.isArray(layout?.tables) && layout.tables.some((t) => Array.isArray(t?.filterHidden) && t.filterHidden.length > 0)) {
+      return true;
+    }
+    return false;
+  }
+
+  function isRowHiddenForVector(sheetName, row, deps) {
+    if (typeof deps?.isRowHidden === "function") return Boolean(deps.isRowHidden(row, sheetName));
+    const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    return Boolean(layoutApi?.rowHidden?.(sheetName, row));
+  }
+
+  function normalizeExcludeRefSet(rawRefs, targetSheet) {
+    const set = new Set();
+    const list = [];
+    if (!Array.isArray(rawRefs)) return { set, list };
+    const sheetPrefix = targetSheet ? `${String(targetSheet).toUpperCase()}!` : "";
+    for (const item of rawRefs) {
+      const raw = typeof item === "string" ? item : (item && typeof item === "object" ? (item.ref || item.coord || item.cell || "") : "");
+      const cleaned = String(raw || "").trim().toUpperCase();
+      if (!cleaned) continue;
+      const bang = cleaned.indexOf("!");
+      let bare = cleaned;
+      if (bang > 0) {
+        const prefix = cleaned.slice(0, bang + 1);
+        if (sheetPrefix && prefix !== sheetPrefix) continue;
+        bare = cleaned.slice(bang + 1);
+      }
+      if (!bare || set.has(bare)) continue;
+      set.add(bare);
+      list.push(bare);
+    }
+    return { set, list };
+  }
+
+  function resolveCompareColIndex(rawCompareCol, colIndex) {
+    if (rawCompareCol === undefined || rawCompareCol === null || rawCompareCol === "") return null;
+    if (Number.isInteger(rawCompareCol) && rawCompareCol >= 1) return rawCompareCol;
+    const s = String(rawCompareCol).trim().toUpperCase().replace(/[^A-Z]/g, "");
+    if (!s) return null;
+    const idx = colIndex(s);
+    return Number.isInteger(idx) && idx >= 1 ? idx : null;
+  }
+
+  /**
+   * Viewport-windowed mirror helper: hydrates ONLY the visible viewport window (bounded to 4,096 cells,
+   * fail-closed) from the active Rust sheet session (`sessionAction: "readViewport"`), avoiding 200k-cell
+   * main-thread JS allocations.
+   */
+  async function syncVisibleViewportFromSession({
+    sheet,
+    sheetDataStore,
+    sheetRowCounts,
+    store,
+    sheetController,
+    viewportRange,
+    overscanRows = 16,
+  } = {}) {
+    if (!sheet || !sheetDataStore || !store) return { ok: false, syncedCount: 0, syncedRefs: [] };
+    const hasReadViewport = typeof store.readViewport === "function";
+    const hasCallAction = typeof store.callSheetAction === "function";
+    if (!hasReadViewport && !hasCallAction) return { ok: false, syncedCount: 0, syncedRefs: [] };
+
+    const { parseRef } = host.__CONSORSOFFICE_SHEET_REFS__ || {};
+    const vr = viewportRange || sheetController?.getCanvasOverlay?.()?.getVisibleRowRange?.() || { r0: 1, r1: 60, c0: 1, c1: 26 };
+    const safeOverscan = Math.max(0, Math.min(64, Math.floor(Number(overscanRows) || 0)));
+    const rawR0 = Math.max(1, Math.floor(Number(vr.r0 ?? vr.startRow ?? vr.rowStart) || 1));
+    const rawR1 = Math.max(rawR0, Math.floor(Number(vr.r1 ?? vr.endRow ?? vr.rowEnd) || (rawR0 + 59)));
+    const rawC0 = Math.max(1, Math.floor(Number(vr.c0 ?? vr.startCol ?? vr.colStart) || 1));
+    const rawC1 = Math.max(rawC0, Math.floor(Number(vr.c1 ?? vr.endCol ?? vr.colEnd) || (rawC0 + 25)));
+
+    const rowStart = Math.max(1, rawR0 - safeOverscan);
+    let rowEnd = Math.min(1048576, rawR1 + safeOverscan);
+    const colStart = rawC0;
+    let colEnd = Math.min(16384, rawC1);
+    const colSpan = Math.max(1, colEnd - colStart + 1);
+    if (colSpan > MAX_VIEWPORT_READ_CELLS) {
+      colEnd = colStart + MAX_VIEWPORT_READ_CELLS - 1;
+    }
+    const maxRowsForBudget = Math.max(1, Math.floor(MAX_VIEWPORT_READ_CELLS / Math.max(1, colEnd - colStart + 1)));
+    if (rowEnd - rowStart + 1 > maxRowsForBudget) {
+      rowEnd = rowStart + maxRowsForBudget - 1;
+    }
+
+    const req = { sheet, rowStart, rowEnd, colStart, colEnd };
+    let res = null;
+    try {
+      res = hasReadViewport
+        ? await store.readViewport(req)
+        : await store.callSheetAction({ sessionAction: "readViewport", ...req });
+    } catch {
+      return { ok: false, syncedCount: 0, syncedRefs: [], range: req };
+    }
+    const payload = res?.answer && typeof res.answer === "object" ? res.answer : res;
+    if (!payload || payload.ok === false || payload.refused) {
+      return { ok: false, syncedCount: 0, syncedRefs: [], range: req };
+    }
+    const cells = Array.isArray(payload.cells)
+      ? payload.cells
+      : Array.isArray(payload.deltaCells)
+        ? payload.deltaCells
+        : [];
+    const targetMap = Object.hasOwn(sheetDataStore, sheet) ? sheetDataStore[sheet] : (sheetDataStore[sheet] = Object.create(null));
+    const syncedRefs = [];
+    const cap = Math.min(cells.length, MAX_VIEWPORT_READ_CELLS);
+    for (let i = 0; i < cap; i += 1) {
+      const d = cells[i];
+      if (!d || typeof d.cell !== "string") continue;
+      const cellSheet = typeof d.sheet === "string" && d.sheet ? d.sheet : sheet;
+      const map = Object.hasOwn(sheetDataStore, cellSheet) ? sheetDataStore[cellSheet] : (sheetDataStore[cellSheet] = Object.create(null));
+      const raw = String(d.raw ?? "");
+      const val = d.value !== undefined && d.value !== null ? String(d.value) : (raw.startsWith("=") ? "" : raw);
+      if (raw === "" && val === "") {
+        delete map[d.cell];
+      } else {
+        const prev = map[d.cell];
+        map[d.cell] = {
+          ...(prev?.style ? { style: prev.style } : {}),
+          value: val,
+          formula: raw.startsWith("=") ? raw : "",
+        };
+      }
+      const p = parseRef?.(d.cell);
+      if (p && sheetRowCounts && p.row > (sheetRowCounts[cellSheet] || 12)) sheetRowCounts[cellSheet] = p.row;
+      if (cellSheet === sheet) syncedRefs.push(d.cell);
+    }
+    void targetMap;
+    return { ok: true, syncedCount: syncedRefs.length, syncedRefs, range: req };
+  }
+
   /**
    * 결정적 벡터 시트 연산(`sheet.apply_range_formula`, `sheet.normalize_column`, `sheet.merge_by_schema`)을 실행한다.
-   * Rust 시트 세션(`sheetStore.runVectorOp`)이 활성이면 Rust 엔진에서 실행하고, 무상태 환경에서는 결정적 JS 폴백을 사용한다.
-   * 변경된 셀 목록(`dirtyRefs`)을 `sheet-store.js` / `sheetController.markCellsDirty`에 명시 전달해 미러 diff를 O(changed)로 유지한다.
+   * Rust 시트 세션(`sheetStore.runVectorOp`)이 활성이면 Rust 엔진에서 실행하고, 대규모 변경(`deltaTruncated`/`mirrorInvalidated`) 시
+   * 200k 셀 동기 JS 할당 대신 뷰포트 윈도우 미러(`syncVisibleViewportFromSession`)로 가시 영역만 동기화한다.
    */
   async function executeVectorSheetOp(kind, op, deps, options = {}) {
     const { sheetName, sheetDataStore, sheetRowCounts, locations, getSheetController, sheetStoreHelpers } = deps;
     const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
-    const { colName, refOf, parseRef } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const { colName, colIndex, refOf, parseRef } = host.__CONSORSOFFICE_SHEET_REFS__;
     const sc = typeof getSheetController === "function" ? getSheetController() : null;
     const store = sc?.store || sheetStoreHelpers || null;
     const targetSheet = kind === "sheet.merge_by_schema" ? String(op.targetSheet || sheetName) : String(op.sheet || sheetName);
     if (guard?.isOn(targetSheet)) throw new Error("보호된 시트에서는 벡터 연산을 실행할 수 없습니다.");
+
+    const visibleRowsOnly = op.visibleRowsOnly !== undefined
+      ? Boolean(op.visibleRowsOnly)
+      : options.visibleRowsOnly !== undefined
+        ? Boolean(options.visibleRowsOnly)
+        : hasFilteredHiddenRowsOnSheet(targetSheet, deps);
+    const excludeInfo = normalizeExcludeRefSet(
+      Array.isArray(op.excludeRefs) && op.excludeRefs.length > 0 ? op.excludeRefs : options.excludeRefs,
+      targetSheet,
+    );
+    const compareColIdx = resolveCompareColIndex(op.compareColumn, colIndex);
 
     const markDirty = (sh, refs) => {
       if (!refs || refs.length === 0 || options.dryRun) return;
@@ -1044,7 +1242,7 @@
       store?.markCellsDirty?.(sh, refs);
     };
 
-    const applyDeterministicJsVectorOp = (maxCells = MAX_VECTOR_JS_CELLS) => {
+    const applyDeterministicJsVectorOp = async (maxCells = MAX_VECTOR_JS_CELLS) => {
       const dirtyRefs = [];
       const coercionWarnings = [];
       const sampleDiff = [];
@@ -1056,21 +1254,33 @@
         const formula = String(op.formula || "").trim();
         if (!formula.startsWith("=")) throw new Error("수식은 '='로 시작해야 합니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+        const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
+        let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {
+          if (visibleRowsOnly && isRowHiddenForVector(targetSheet, r, deps)) continue;
           const shifted = shiftFormulaRelativeRows(formula, r - box.r1);
           for (let c = box.c1; c <= box.c2; c += 1) {
-            const ref = refOf(r, c);
-            const prev = map[ref];
+            const dstCol = c + colDelta;
+            const srcRef = refOf(r, c);
+            const dstRef = refOf(r, dstCol);
+            if (excludeInfo.set.has(srcRef) || excludeInfo.set.has(dstRef)) continue;
+            const prev = map[dstRef];
             const before = prev ? String(prev.formula || prev.value || "") : "";
             if (!options.dryRun) {
-              map[ref] = { ...(prev?.style ? { style: prev.style } : {}), value: "", formula: shifted };
+              map[dstRef] = { ...(prev?.style ? { style: prev.style } : {}), value: "", formula: shifted };
             }
-            dirtyRefs.push(ref);
-            if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: shifted, raw: shifted });
+            dirtyRefs.push(dstRef);
+            if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: dstRef, before, after: shifted, raw: shifted });
+          }
+          processedInChunk += 1;
+          if (processedInChunk >= JS_VECTOR_CHUNK_ROWS) {
+            processedInChunk = 0;
+            await Promise.resolve();
           }
         }
         if (!options.dryRun && box.r2 > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = box.r2;
-        return { changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+        const outBox = colDelta !== 0 ? { r1: box.r1, r2: box.r2, c1: box.c1 + colDelta, c2: box.c2 + colDelta } : box;
+        return { changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: outBox, dirtyRefs };
       }
 
       if (kind === "sheet.normalize_column") {
@@ -1079,28 +1289,53 @@
         const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
         if (area <= 0 || area > maxCells) throw new Error("정규화 셀 수가 허용 상한을 초과했습니다.");
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+        const colDelta = compareColIdx !== null ? compareColIdx - box.c1 : 0;
         let changedCount = 0;
+        let processedInChunk = 0;
         for (let r = box.r1; r <= box.r2; r += 1) {
+          if (visibleRowsOnly && isRowHiddenForVector(targetSheet, r, deps)) continue;
           for (let c = box.c1; c <= box.c2; c += 1) {
-            const ref = refOf(r, c);
-            const prev = map[ref];
-            if (!prev || prev.formula) continue;
+            const srcRef = refOf(r, c);
+            const dstRef = refOf(r, c + colDelta);
+            if (excludeInfo.set.has(srcRef) || excludeInfo.set.has(dstRef)) continue;
+            const prev = map[srcRef];
+            if (!prev) continue;
+            if (prev.formula) {
+              if (colDelta !== 0) {
+                const rawFormula = String(prev.formula);
+                if (!options.dryRun) map[dstRef] = { ...(map[dstRef]?.style ? { style: map[dstRef].style } : {}), value: String(prev.value ?? ""), formula: rawFormula };
+                dirtyRefs.push(dstRef);
+                changedCount += 1;
+                if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: dstRef, before: rawFormula, after: rawFormula, raw: rawFormula });
+              }
+              continue;
+            }
             const before = String(prev.value ?? "");
             if (before === "") continue;
             const res = applyJsNormalizer(before, String(op.normalizer || ""));
             if (res.warned) {
-              coercionWarnings.push({ sheet: targetSheet, cell: ref, original: before, reason: res.reason || "정규화 주의" });
-              continue;
+              coercionWarnings.push({ sheet: targetSheet, cell: srcRef, original: before, reason: res.reason || "정규화 주의" });
+              if (colDelta === 0) continue;
             }
-            if (res.value !== before) {
-              if (!options.dryRun) map[ref] = { ...prev, value: res.value, formula: "" };
-              dirtyRefs.push(ref);
+            if (colDelta !== 0 || res.value !== before) {
+              if (!options.dryRun) {
+                const baseEntry = colDelta !== 0 ? map[dstRef] : prev;
+                map[dstRef] = { ...(baseEntry?.style ? { style: baseEntry.style } : {}), value: res.value, formula: "" };
+              }
+              dirtyRefs.push(dstRef);
               changedCount += 1;
-              if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: res.value, raw: res.value });
+              if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: dstRef, before, after: res.value, raw: res.value });
             }
           }
+          processedInChunk += 1;
+          if (processedInChunk >= JS_VECTOR_CHUNK_ROWS) {
+            processedInChunk = 0;
+            await Promise.resolve();
+          }
         }
-        return { changedCount, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+        if (!options.dryRun && box.r2 > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = box.r2;
+        const outBox = colDelta !== 0 ? { r1: box.r1, r2: box.r2, c1: box.c1 + colDelta, c2: box.c2 + colDelta } : box;
+        return { changedCount, coercionWarnings, sampleDiff, affectedBounds: outBox, dirtyRefs };
       }
 
       if (kind === "sheet.merge_by_schema") {
@@ -1147,6 +1382,7 @@
         const mergedRows = [];
         for (const item of parsedSheets) {
           for (let r = 2; r <= item.maxR; r += 1) {
+            if (visibleRowsOnly && isRowHiddenForVector(item.sh, r, deps)) continue;
             const rowObj = Object.create(null);
             let hasAny = false;
             for (const [c, h] of item.colToHeader.entries()) {
@@ -1167,15 +1403,20 @@
             }
           }
         }
-        const dstMap = options.dryRun ? Object.create(null) : (sheetDataStore[targetSheet] = Object.create(null));
+        const existingDst = sheetDataStore[targetSheet] || Object.create(null);
+        const dstMap = options.dryRun
+          ? Object.create(null)
+          : (excludeInfo.set.size > 0 ? existingDst : (sheetDataStore[targetSheet] = Object.create(null)));
         headers.forEach((h, idx) => {
           const ref = refOf(1, idx + 1);
+          if (excludeInfo.set.has(ref)) return;
           dstMap[ref] = { value: h, formula: "" };
           dirtyRefs.push(ref);
         });
         mergedRows.forEach((rowObj, rIdx) => {
           headers.forEach((h, cIdx) => {
             const ref = refOf(rIdx + 2, cIdx + 1);
+            if (excludeInfo.set.has(ref)) return;
             const val = String(rowObj[h] ?? "");
             if (val !== "") {
               dstMap[ref] = { value: val, formula: "" };
@@ -1193,10 +1434,18 @@
       throw new Error("지원하지 않는 벡터 시트 작업입니다: " + kind);
     };
 
-    // 1. Prefer Wave 1 Rust session `runVectorOp` when active.
+    // 1. Prefer Rust session `runVectorOp` when active.
     if (typeof store?.runVectorOp === "function") {
+      const forwardedOp = {
+        ...op,
+        kind,
+        sheet: targetSheet,
+        visibleRowsOnly,
+        ...(excludeInfo.list.length > 0 ? { excludeRefs: excludeInfo.list } : {}),
+        ...(compareColIdx !== null ? { compareColumn: colName(compareColIdx) } : {}),
+      };
       const reqPayload = {
-        operation: { ...op, kind, sheet: targetSheet },
+        operation: forwardedOp,
         dryRun: Boolean(options.dryRun),
       };
       const res = await store.runVectorOp(reqPayload, sheetDataStore);
@@ -1211,6 +1460,8 @@
           }
           set.add(cell);
         };
+        let viewportWindowed = false;
+        let sessionBackedBounds = null;
         if (!options.dryRun) {
           for (const addedSh of Array.isArray(ans.addedSheets) ? ans.addedSheets : []) {
             if (!Object.hasOwn(sheetDataStore, addedSh)) sheetDataStore[addedSh] = Object.create(null);
@@ -1220,17 +1471,42 @@
           }
           const deltaList = Array.isArray(ans.deltaCells) ? ans.deltaCells : [];
           const rustChangedCount = Number(ans.changedCount) || 0;
-          const needsFullHydration =
+          const needsHydration =
             ans.deltaTruncated === true ||
             ans.mirrorInvalidated === true ||
             (rustChangedCount > deltaList.length && rustChangedCount > 0);
-          if (needsFullHydration) {
-            // Hydrate 100% of cells into `sheetDataStore` via deterministic JS vector expansion
-            // before Rust's local mirror invalidation triggers a reopen on `flushSheetEvaluationAndFormats`,
-            // so cells beyond the 1,024-cell delta cap are never lost.
-            const hydrationCap = Math.min(200000, Math.max(MAX_VECTOR_JS_CELLS, rustChangedCount));
-            const jsHydrated = applyDeterministicJsVectorOp(hydrationCap);
-            for (const ref of jsHydrated.dirtyRefs) addDirty(targetSheet, ref);
+          if (needsHydration) {
+            const hasViewportReader = typeof store.readViewport === "function" || typeof store.callSheetAction === "function";
+            const useViewportWindow =
+              options.viewportWindowed === true ||
+              hasViewportReader ||
+              rustChangedCount > MAX_SYNC_HYDRATION_CELLS;
+            if (useViewportWindow) {
+              // Viewport-windowed mirror: never run synchronous JS expansion across 200k cells on the main thread.
+              viewportWindowed = true;
+              sessionBackedBounds = normalizeBoundsBox1(ans.affectedBounds) || (op.range ? parseRangeBox1(op.range) : null);
+              if (sessionBackedBounds) {
+                markSessionBackedRange(sheetDataStore, targetSheet, sessionBackedBounds, rustChangedCount);
+                if (sessionBackedBounds.r2 > (sheetRowCounts[targetSheet] || 12)) {
+                  sheetRowCounts[targetSheet] = sessionBackedBounds.r2;
+                }
+              }
+              if (hasViewportReader) {
+                const vpRes = await syncVisibleViewportFromSession({
+                  sheet: targetSheet,
+                  sheetDataStore,
+                  sheetRowCounts,
+                  store,
+                  sheetController: sc,
+                  viewportRange: options.viewportRange,
+                });
+                for (const ref of vpRes.syncedRefs || []) addDirty(targetSheet, ref);
+              }
+            } else {
+              // Small-sheet fallback (<= MAX_SYNC_HYDRATION_CELLS when readViewport is unavailable).
+              const jsHydrated = await applyDeterministicJsVectorOp(MAX_SYNC_HYDRATION_CELLS);
+              for (const ref of jsHydrated.dirtyRefs) addDirty(targetSheet, ref);
+            }
           }
           for (const d of deltaList) {
             if (!d || typeof d.sheet !== "string" || typeof d.cell !== "string") continue;
@@ -1270,8 +1546,11 @@
         locations?.push({ module: "SHEET", label: rangeLabel, sheet: targetSheet, range: rangeLabel });
         return {
           viaSession: true,
+          viewportWindowed,
+          sessionBackedBounds,
           changedCount: Number(ans.changedCount) || 0,
           coercionWarnings: Array.isArray(ans.coercionWarnings) ? ans.coercionWarnings : [],
+          errorSamples: Array.isArray(ans.errorSamples) ? ans.errorSamples : [],
           sampleDiff: Array.isArray(ans.sampleDiff) ? ans.sampleDiff : [],
           affectedBounds: ans.affectedBounds || null,
           dirtyRefs: dirtyBySheet.has(targetSheet) ? [...dirtyBySheet.get(targetSheet)] : [],
@@ -1279,15 +1558,18 @@
       }
     }
 
-    // 2. Deterministic stateless JS fallback (bounded fail-closed).
-    const jsRes = applyDeterministicJsVectorOp(MAX_VECTOR_JS_CELLS);
+    // 2. Deterministic stateless JS fallback (bounded fail-closed, chunked async for large ranges).
+    const jsRes = await applyDeterministicJsVectorOp(MAX_VECTOR_JS_CELLS);
     markDirty(targetSheet, jsRes.dirtyRefs);
     const rangeStr = formatSelectionA1(jsRes.affectedBounds, colName);
     locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
     return {
       viaSession: false,
+      viewportWindowed: false,
+      sessionBackedBounds: null,
       changedCount: jsRes.changedCount,
       coercionWarnings: jsRes.coercionWarnings,
+      errorSamples: [],
       sampleDiff: jsRes.sampleDiff,
       affectedBounds: jsRes.affectedBounds,
       dirtyRefs: jsRes.dirtyRefs,
@@ -1298,7 +1580,7 @@
    * "새 열에 나란히 비교": 원본 열을 덮어쓰지 않고 바로 오른쪽에 새 열을 삽입해 제안 값·수식을 배치한다.
    * 입력 `operations`와 `sheetDataStore`는 변경하지 않고 새 연산 배열을 반환한다.
    */
-  function toSideBySideCompareOps(operations, sheetDataStore, activeSheet) {
+  function toSideBySideCompareOps(operations, sheetDataStore, activeSheet, options = {}) {
     const ops = Array.isArray(operations) ? operations : [];
     const { colName, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
     const out = [];
@@ -1395,28 +1677,49 @@
         const box = parseRangeBox1(op.range);
         if (box) {
           const store = sheetDataStore?.[sh] || {};
-          const copyCells = [];
+          const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+          const headerCells = [];
           if (box.r1 > 1) {
             for (let c = box.c1; c <= box.c2; c += 1) {
               const hdr = String(store[refOf(1, c)]?.value ?? "").trim();
-              if (hdr) copyCells.push({ coord: refOf(1, c + colOffset), raw: `${hdr} (AI 비교)` });
+              if (hdr) headerCells.push({ coord: refOf(1, c + colOffset), raw: `${hdr} (AI 비교)` });
             }
           }
-          for (let r = box.r1; r <= box.r2 && copyCells.length < 1024; r += 1) {
-            for (let c = box.c1; c <= box.c2 && copyCells.length < 1024; c += 1) {
-              const src = store[refOf(r, c)];
-              if (!src) continue;
-              const raw = String(src.formula || src.value || "");
-              if (raw === "") continue;
-              const norm = src.formula ? { value: raw } : applyJsNormalizer(raw, String(op.normalizer || ""));
-              copyCells.push({ coord: refOf(r, c + colOffset), raw: norm.value });
+          // Delegate full-column comparisons (>1,024 rows or active session) via `compareColumn` to avoid silent truncation.
+          if (options.hasSession === true || area > COMPARE_INLINE_MAX_CELLS) {
+            if (headerCells.length > 0) {
+              out.push({ kind: "sheet.write", sheet: sh, cells: headerCells });
             }
-          }
-          if (copyCells.length > 0) {
-            out.push({ kind: "sheet.write", sheet: sh, cells: copyCells });
+            out.push({
+              ...op,
+              kind: "sheet.normalize_column",
+              sheet: sh,
+              range: op.range,
+              compareColumn: colName(box.c1 + colOffset),
+            });
           } else {
-            const nextRange = formatSelectionA1({ r1: box.r1, r2: box.r2, c1: box.c1 + colOffset, c2: box.c2 + colOffset }, colName);
-            out.push({ ...op, kind: "sheet.normalize_column", sheet: sh, range: nextRange });
+            const copyCells = [...headerCells];
+            for (let r = box.r1; r <= box.r2; r += 1) {
+              for (let c = box.c1; c <= box.c2; c += 1) {
+                const src = store[refOf(r, c)];
+                if (!src) continue;
+                const raw = String(src.formula || src.value || "");
+                if (raw === "") continue;
+                const norm = src.formula ? { value: raw } : applyJsNormalizer(raw, String(op.normalizer || ""));
+                copyCells.push({ coord: refOf(r, c + colOffset), raw: norm.value });
+              }
+            }
+            if (copyCells.length > 0) {
+              out.push({ kind: "sheet.write", sheet: sh, cells: copyCells });
+            } else {
+              out.push({
+                ...op,
+                kind: "sheet.normalize_column",
+                sheet: sh,
+                range: op.range,
+                compareColumn: colName(box.c1 + colOffset),
+              });
+            }
           }
         } else {
           out.push(op);
@@ -1450,6 +1753,10 @@
     remapFormulaForStructureEdit,
     executeExtendedSheetOp,
     executeVectorSheetOp,
+    syncVisibleViewportFromSession,
+    getSessionBackedRanges,
+    isSessionBackedCell,
+    clearSessionBackedRanges,
     toSideBySideCompareOps,
     previewEntryForExtendedSheetOp,
     computeSheetFingerprint,

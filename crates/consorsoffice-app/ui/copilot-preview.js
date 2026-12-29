@@ -6,8 +6,10 @@
 (function (host) {
   "use strict";
 
-  // 변경 목록은 이만큼까지 그리고 나머지는 개수로만 알린다. 한 칸의 글도 이만큼에서 자른다.
-  const MAX_ENTRIES = 40;
+  // 변경 목록은 페이지당 40건씩 표시해 41건 이상도 개별 검토·전환할 수 있게 한다.
+  const PAGE_SIZE = 40;
+  const MAX_ENTRIES = PAGE_SIZE;
+  const MAX_PREVIEW_ENTRIES = 2000;
   const MAX_ENTRY_CHARS = 600;
   const ELEMENT_LABELS = Object.freeze({ textbox: "텍스트 상자", textBox: "텍스트 상자", shape: "도형", image: "그림", table: "표", chart: "차트" });
 
@@ -20,6 +22,7 @@
     let overlays = [];
     let shadowPatch = null;
     let sweepController = null;
+    let persistentOverlay = null;
     // 덧씌움이 원래 문단보다 길어질 때 뒤 문단을 미는 규칙들. 편집 DOM의 인라인 스타일이 아니라 따로 둔 스타일 시트에 넣는다.
     let pushRules = [];
     let pushSheet = null;
@@ -215,7 +218,7 @@
       entries.push(change("format", "서식 " + String(op.range || ""), "", "", { module: "SHEET", sheet, range: String(op.range || "") }, { op, sheetRange: String(op.range || ""), sheetName: sheet }));
     }
 
-    /** 연산이 바꿀 곳의 목록. 건수와 글자 수는 상한을 둔다. */
+    /** 연산이 바꿀 곳의 목록. 40건 단위 페이지네이션으로 41..N건도 개별 검토할 수 있게 유지한다. */
     function buildChanges(mod, operations) {
       const entries = [];
       for (const op of Array.isArray(operations) ? operations : []) {
@@ -230,15 +233,21 @@
         else if (mod === "BASE") extOps?.baseEntries?.(op, entries, change);
         else if (mod === "BOARD") extOps?.boardEntries?.(op, entries, change);
         else if (mod === "PDF") pdfOps?.entries?.(op, entries, change);
-        if (entries.length > MAX_ENTRIES * 8) break;
+        if (entries.length > MAX_PREVIEW_ENTRIES) break;
       }
       entries.forEach((entry, idx) => {
         entry.id = "item-" + idx;
         if (!entry.status) entry.status = "pending";
       });
-      const shown = entries.slice(0, MAX_ENTRIES);
-      const omittedOps = entries.slice(MAX_ENTRIES).map((e) => e.op).filter(Boolean);
-      return { entries: shown, omitted: Math.max(0, entries.length - MAX_ENTRIES), omittedOps };
+      const shown = entries.slice(0, MAX_PREVIEW_ENTRIES);
+      const omittedOps = entries.slice(MAX_PREVIEW_ENTRIES).map((e) => e.op).filter(Boolean);
+      return {
+        entries: shown,
+        omitted: Math.max(0, entries.length - MAX_PREVIEW_ENTRIES),
+        omittedOps,
+        page: 0,
+        pageSize: PAGE_SIZE,
+      };
     }
 
     /** 연산이 건드리는 곳의 지금 내용. 미리보기를 본 뒤 그 곳이 바뀌었으면 적용하지 않는다. */
@@ -388,10 +397,74 @@
 
     function renderList(changes, onLocate, itemHandlers = null) {
       const list = makeNode("div", "eo-copilot-changes");
-      const totalItems = (changes.entries?.length || 0) + (changes.omitted || 0);
+      const allEntries = Array.isArray(changes?.entries) ? changes.entries : [];
+      const pageSize = Math.max(1, Number(changes?.pageSize) || PAGE_SIZE);
+      const totalItems = allEntries.length + (changes?.omitted || 0);
       const showItemActions = Boolean(itemHandlers && totalItems >= 2);
-      for (const entry of changes.entries) list.appendChild(createChangeCard(entry, onLocate, itemHandlers, showItemActions));
-      if (changes.omitted > 0) {
+      const totalPages = Math.max(1, Math.ceil(allEntries.length / pageSize));
+      let currentPage = Math.max(0, Math.min(totalPages - 1, Math.floor(Number(changes?.page) || 0)));
+
+      const pageWrap = makeNode("div", "eo-copilot-changes");
+      list.appendChild(pageWrap);
+
+      let prevBtn = null;
+      let nextBtn = null;
+      let pageStatus = null;
+
+      const renderCurrentPage = () => {
+        const start = currentPage * pageSize;
+        const end = Math.min(allEntries.length, start + pageSize);
+        const cards = [];
+        for (let i = start; i < end; i += 1) {
+          cards.push(createChangeCard(allEntries[i], onLocate, itemHandlers, showItemActions));
+        }
+        pageWrap.replaceChildren(...cards);
+        if (changes && typeof changes === "object") changes.page = currentPage;
+        if (prevBtn) prevBtn.disabled = currentPage <= 0;
+        if (nextBtn) nextBtn.disabled = currentPage >= totalPages - 1;
+        if (pageStatus) {
+          pageStatus.textContent = `${start + 1}~${end} / ${allEntries.length}건`;
+        }
+      };
+
+      if (allEntries.length > pageSize) {
+        const nav = makeNode("div", "eo-copilot-change-pagination eo-copilot-change-meta");
+        nav.setAttribute("role", "navigation");
+        nav.setAttribute("aria-label", "변경 목록 페이지");
+
+        prevBtn = makeNode("button", "eo-copilot-item-btn", `이전 ${pageSize}건`);
+        prevBtn.type = "button";
+        prevBtn.dataset.copilotPage = "prev";
+        prevBtn.style?.setProperty?.("min-height", "var(--control-height-sm)");
+        prevBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          if (currentPage <= 0) return;
+          currentPage -= 1;
+          renderCurrentPage();
+        });
+
+        pageStatus = makeNode("span", "eo-copilot-change-more", "");
+
+        nextBtn = makeNode("button", "eo-copilot-item-btn", `다음 ${pageSize}건`);
+        nextBtn.type = "button";
+        nextBtn.dataset.copilotPage = "next";
+        nextBtn.style?.setProperty?.("min-height", "var(--control-height-sm)");
+        nextBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          if (currentPage >= totalPages - 1) return;
+          currentPage += 1;
+          renderCurrentPage();
+        });
+
+        nav.appendChild(prevBtn);
+        nav.appendChild(pageStatus);
+        nav.appendChild(nextBtn);
+        list.appendChild(nav);
+      }
+
+      renderCurrentPage();
+
+      if (changes?.omitted > 0) {
         list.appendChild(makeNode("div", "eo-copilot-change-more", `외 ${changes.omitted}건`));
       }
       return list;
@@ -433,7 +506,11 @@
       attachOverlay(container, stack);
     }
 
-    /** 문서 위에 바뀔 문단의 삭제·삽입 표시를 그린다. 편집 DOM은 건드리지 않는다. */
+    /**
+     * 문서 위에 바뀔 문단의 삭제·삽입 표시를 그린다. 편집 DOM은 건드리지 않는다.
+     * 레이아웃 스래싱을 막기 위해 읽기(getBoundingClientRect/getComputedStyle) → DOM 생성·부착 →
+     * 사후 높이 측정 → 단일 `adoptedStyleSheets` 갱신 순으로 분리한다.
+     */
     function showDocOverlays(changes, handlers = null) {
       clear();
       const editor = document.getElementById("doc-editor");
@@ -446,57 +523,104 @@
       const scrollTop = Number(container.scrollTop) || 0;
       const scrollLeft = Number(container.scrollLeft) || 0;
       const showPerItem = Boolean(handlers && pending.length >= 2);
-      let maxOverlayBottomInHost = -Infinity;
+      const STYLE_PROPS = ["font-family", "font-weight", "text-align", "letter-spacing", "padding-top", "padding-bottom", "padding-left", "padding-right"];
+
+      // Phase 1: Pure DOM/style read pass (zero DOM or stylesheet writes).
+      const planned = [];
       for (const entry of pending) {
         if (entry.docIndex === undefined && !entry.docAppend) continue;
         const target = entry.docAppend ? blocks.at(-1) : blocks[entry.docIndex];
         if (!target) continue;
         const rect = toPlain(target.getBoundingClientRect());
         const last = entry.docEnd === undefined ? target : blocks[entry.docEnd] || target;
-        const lastRect = toPlain(last.getBoundingClientRect());
+        const lastRect = last === target ? rect : toPlain(last.getBoundingClientRect());
         const scale = target.offsetWidth ? rect.width / target.offsetWidth : 1;
         const style = win.getComputedStyle?.(target);
+        const copiedProps = [];
+        let fontSizePx = null;
+        let lineHeightCss = null;
+        if (style) {
+          for (const prop of STYLE_PROPS) {
+            const value = style.getPropertyValue?.(prop);
+            if (value) copiedProps.push([prop, value]);
+          }
+          const size = Number.parseFloat(style.fontSize);
+          if (Number.isFinite(size)) fontSizePx = `${size * scale}px`;
+          const line = Number.parseFloat(style.lineHeight);
+          lineHeightCss = Number.isFinite(line) ? `${line * scale}px` : "1.5";
+        }
+        const lastMarginBottom = entry.docAppend ? 0 : (Number.parseFloat(win.getComputedStyle?.(last)?.marginBottom) || 0);
+        let directLast = last;
+        while (directLast && directLast.parentNode !== editor) directLast = directLast.parentNode;
+        const nth = entry.docAppend ? 0 : (Array.prototype.indexOf.call(editor.children, directLast) + 1);
+        planned.push({
+          entry,
+          rect,
+          lastRect,
+          copiedProps,
+          fontSizePx,
+          lineHeightCss,
+          lastMarginBottom,
+          nth,
+          height: entry.docAppend ? 0 : lastRect.top + lastRect.height - rect.top,
+          baseTopInHost: (entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top) - hostRect.top + scrollTop,
+          leftInHost: rect.left - hostRect.left + scrollLeft,
+        });
+      }
+      if (planned.length === 0) return;
+
+      // Phase 2: Pure DOM write pass (batch construct & mount all overlay boxes with zero layout reads).
+      const fragment = typeof document.createDocumentFragment === "function" ? document.createDocumentFragment() : null;
+      const mounted = [];
+      for (let i = 0; i < planned.length; i += 1) {
+        const plan = planned[i];
+        const { entry } = plan;
         const box = document.createElement("div");
         box.className = "eo-copilot-diff-block eo-copilot-transient";
         box.dataset.entryId = String(entry.id || "");
         if (!showPerItem) box.setAttribute("aria-hidden", "true");
-        const baseTopInHost = (entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top) - hostRect.top + scrollTop;
-        const topInHost = entry.docAppend && Number.isFinite(maxOverlayBottomInHost)
-          ? Math.max(baseTopInHost, maxOverlayBottomInHost + 10)
-          : baseTopInHost;
-        const height = entry.docAppend ? 0 : lastRect.top + lastRect.height - rect.top;
-        box.style.setProperty("left", `${rect.left - hostRect.left + scrollLeft}px`);
-        box.style.setProperty("top", `${topInHost}px`);
-        box.style.setProperty("width", `${rect.width}px`);
-        box.style.setProperty("min-height", `${height}px`);
-        if (style) {
-          for (const prop of ["font-family", "font-weight", "text-align", "letter-spacing", "padding-top", "padding-bottom", "padding-left", "padding-right"]) {
-            const value = style.getPropertyValue?.(prop);
-            if (value) box.style.setProperty(prop, value);
-          }
-          const size = Number.parseFloat(style.fontSize);
-          if (Number.isFinite(size)) box.style.setProperty("font-size", `${size * scale}px`);
-          const line = Number.parseFloat(style.lineHeight);
-          box.style.setProperty("line-height", Number.isFinite(line) ? `${line * scale}px` : "1.5");
-        }
+        box.style.setProperty("left", `${plan.leftInHost}px`);
+        box.style.setProperty("top", `${plan.baseTopInHost}px`);
+        box.style.setProperty("width", `${plan.rect.width}px`);
+        box.style.setProperty("min-height", `${plan.height}px`);
+        for (const [prop, value] of plan.copiedProps) box.style.setProperty(prop, value);
+        if (plan.fontSizePx) box.style.setProperty("font-size", plan.fontSizePx);
+        if (plan.lineHeightCss) box.style.setProperty("line-height", plan.lineHeightCss);
         const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
         if (actions) box.appendChild(actions);
         for (const node of segmentNodes(entry.segments)) box.appendChild(node);
-        attachOverlay(container, box);
-        const boxHeight = Math.max(height, Number(box.offsetHeight) || 0);
-        maxOverlayBottomInHost = Math.max(maxOverlayBottomInHost, topInHost + boxHeight);
-        // 새 글이 더 길면 덧씌움이 뒤 문단을 가린다: 마지막 문단의 아래 여백을 규칙으로 늘려 자리를 만든다(문서 DOM은 건드리지 않는다).
-        const extra = entry.docAppend ? 0 : box.offsetHeight - height;
-        if (Number.isFinite(extra) && extra > 1) {
-          const bottom = Number.parseFloat(win.getComputedStyle?.(last)?.marginBottom) || 0;
-          let directLast = last;
-          while (directLast && directLast.parentNode !== editor) directLast = directLast.parentNode;
-          const nth = Array.prototype.indexOf.call(editor.children, directLast) + 1;
-          if (nth > 0) {
-            pushRules.push(`#doc-editor > :nth-child(${nth}) { margin-bottom: ${bottom + extra}px !important; }`);
-            applyPushRules();
-          }
+        overlays.push(box);
+        if (fragment) fragment.appendChild(box);
+        else container.appendChild(box);
+        mounted.push({ plan, box });
+      }
+      if (fragment) container.appendChild(fragment);
+
+      // Phase 3: Single post-mount read pass, then single batched style/adoptedStyleSheets write.
+      const measuredHeights = mounted.map(({ box }) => Number(box.offsetHeight) || 0);
+      let maxOverlayBottomInHost = -Infinity;
+      const topAdjustments = [];
+      for (let i = 0; i < mounted.length; i += 1) {
+        const { plan, box } = mounted[i];
+        const measuredH = measuredHeights[i];
+        const topInHost = plan.entry.docAppend && Number.isFinite(maxOverlayBottomInHost)
+          ? Math.max(plan.baseTopInHost, maxOverlayBottomInHost + 10)
+          : plan.baseTopInHost;
+        if (topInHost !== plan.baseTopInHost) {
+          topAdjustments.push([box, `${topInHost}px`]);
         }
+        const boxHeight = Math.max(plan.height, measuredH);
+        maxOverlayBottomInHost = Math.max(maxOverlayBottomInHost, topInHost + boxHeight);
+        const extra = plan.entry.docAppend ? 0 : measuredH - plan.height;
+        if (Number.isFinite(extra) && extra > 1 && plan.nth > 0) {
+          pushRules.push(`#doc-editor > :nth-child(${plan.nth}) { margin-bottom: ${plan.lastMarginBottom + extra}px !important; }`);
+        }
+      }
+      for (const [box, topCss] of topAdjustments) {
+        box.style.setProperty("top", topCss);
+      }
+      if (pushRules.length > 0) {
+        applyPushRules();
       }
     }
 
@@ -879,6 +1003,21 @@
         return out;
       }
 
+      function bindPersistentShadowOverlay(patch, overlayOpt = null) {
+        const overlay = overlayOpt || getSheetController?.()?.getCanvasOverlay?.();
+        const sweep = getSweepController();
+        if (!patch || !overlay || typeof overlay.setPersistentDraw !== "function" || !sweep) return false;
+        if (persistentOverlay && persistentOverlay !== overlay) {
+          persistentOverlay.setPersistentDraw?.(null);
+        }
+        persistentOverlay = overlay;
+        overlay.setPersistentDraw((ctx, metrics, api) => {
+          if (shadowPatch !== patch) return;
+          sweep.drawStaticSheetShadow(patch, { overlay: api || overlay, ctx, metrics });
+        });
+        return true;
+      }
+
       shadowPatch = {
         runId: String(spec.runId || ""),
         aiBaseRev: Number.isFinite(Number(spec.aiBaseRev)) ? Number(spec.aiBaseRev) : 0,
@@ -896,7 +1035,16 @@
         operations: ops,
         getVisibleCells,
       };
+      if (shadowPatch.module === "SHEET" && spec.registerPersistent !== false) {
+        bindPersistentShadowOverlay(shadowPatch, spec.overlay || null);
+      }
       return shadowPatch;
+    }
+
+    function clearPersistentShadowOverlay() {
+      const overlay = persistentOverlay || getSheetController?.()?.getCanvasOverlay?.();
+      persistentOverlay = null;
+      overlay?.setPersistentDraw?.(null);
     }
 
     function showSheetShadowOverlay(patch = shadowPatch, options = {}) {
@@ -904,11 +1052,24 @@
       const overlay = options.overlay || getSheetController?.()?.getCanvasOverlay?.();
       const sweep = getSweepController();
       if (overlay && sweep) {
+        const registerPersistent = () => {
+          if (typeof overlay.setPersistentDraw !== "function" || shadowPatch !== patch) return;
+          if (persistentOverlay && persistentOverlay !== overlay) persistentOverlay.setPersistentDraw?.(null);
+          persistentOverlay = overlay;
+          overlay.setPersistentDraw((ctx, metrics, api) => {
+            if (shadowPatch !== patch) return;
+            sweep.drawStaticSheetShadow(patch, { overlay: api || overlay, ctx, metrics });
+          });
+        };
         if (options.animate === false) {
-          sweep.drawStaticSheetShadow(patch, { overlay });
+          if (typeof overlay.setPersistentDraw === "function") registerPersistent();
+          else sweep.drawStaticSheetShadow(patch, { overlay });
           return Promise.resolve({ completed: true, skippedAnimation: true, frames: 1, totalChanged: patch.totalChanged });
         }
-        return sweep.runSheetSweep(patch, { ...options, overlay });
+        return sweep.runSheetSweep(patch, { ...options, overlay }).then((res) => {
+          if (res?.completed) registerPersistent();
+          return res;
+        });
       }
       // Canvas overlay unavailable fallback: render bounded visible DOM semantic diff boxes (<= MAX_ENTRIES).
       const pane = document.getElementById("pane-sheet");
@@ -944,6 +1105,7 @@
     /** O(1) Shadow Patch 폐기: live `sheetDataStore`·`hwp_session`을 전혀 건드리지 않고 오버레이와 버퍼만 즉시 비운다. */
     function discardShadow() {
       shadowPatch = null;
+      clearPersistentShadowOverlay();
       sweepController?.clear?.();
       clear();
       return true;
@@ -951,6 +1113,7 @@
 
     function clear() {
       shadowPatch = null;
+      clearPersistentShadowOverlay();
       sweepController?.clear?.();
       for (const box of overlays) box.remove();
       overlays = [];
@@ -971,6 +1134,7 @@
       clear,
       blockText,
       MAX_ENTRIES,
+      PAGE_SIZE,
       stageShadowPatch,
       getShadowPatch: () => shadowPatch,
       showSheetShadowOverlay,

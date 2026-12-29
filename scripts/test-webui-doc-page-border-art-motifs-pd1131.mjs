@@ -124,3 +124,15 @@ test("PD-1131: save-payload-doc-meta accepts all 164 art names and rejects hosti
     assert.equal(cleaned.artSizePt, undefined);
   }
 });
+
+test("PD-1131: border dialog and DOC view ribbon preserve Linux-safe widths and <=10px label-above gap", () => {
+  const css = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url), "utf8");
+  const labelW = Number(/#doc-para-border-dialog \.doc-border-controls \.dialog-label \{[^}]*width:\s*(\d+)px/.exec(css)?.[1] || 0);
+  const selectW = Number(/#doc-para-border-dialog \.doc-border-controls \.custom-select \{[^}]*width:\s*(\d+)px/.exec(css)?.[1] || 0);
+  const applyW = Number(/#doc-para-border-dialog \.doc-border-right \.doc-apply-row \.custom-select \{[^}]*width:\s*(\d+)px/.exec(css)?.[1] || 0);
+  assert.ok(labelW >= 114, `테두리 장식하기(R): label width must be >= 114px for Linux CJK fonts (got ${labelW})`);
+  assert.ok(selectW >= 148, `doc-pg-art combo width must be >= 148px for 164 motif labels (got ${selectW})`);
+  assert.ok(applyW >= 230, `doc-pg-apply-to combo width must be >= 230px for Linux CJK fonts (got ${applyW})`);
+  assert.match(css, /#doc-para-border-dialog \.doc-border-right \.doc-apply-row \{[^}]*gap:\s*var\(--space-3\)/);
+  assert.match(css, /\[data-module="DOC"\]\[data-eo-ribbon-tab="view"\] > #eo-ribbon-tab-body:not\(\[hidden\]\)/);
+});

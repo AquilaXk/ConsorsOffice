@@ -620,6 +620,8 @@ test("the Windows GUI smoke launcher drops privileges and propagates the spec ex
   assert.match(spec, /#scroll-container canvas/);
   assert.match(spec, /textarea\[aria-label="문서 편집 입력"\]/);
   assert.match(spec, /#eo-quick-save/);
+  assert.match(spec, /#menu-bar \.menu-item\[data-menu="file"\] \.menu-title/);
+  assert.match(spec, /#menu-bar \.md-item\[data-shell-cmd="save"\]/);
   assert.match(spec, /열기 완료/);
   assert.match(spec, /문서 저장 완료/);
   assert.match(spec, /EO_WINDOWS_GUI_SMOKE_LOWERED/);

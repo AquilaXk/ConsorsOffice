@@ -379,31 +379,65 @@ async function waitForDocumentOpened(session, fixtureName) {
 async function editDocument(session, marker) {
   const frame = await waitFor(() => session.findOptional("css selector", "#hwp-frame"), "the embedded HWP editor frame");
   await session.switchFrame(frame);
-  const canvas = await waitFor(() => session.findOptional("css selector", "#scroll-container canvas"), "the HWP page canvas");
-  await session.click(canvas);
-  await session.actions([
-    {
-      type: "key",
-      id: "keyboard",
-      actions: [
-        { type: "keyDown", value: "\uE009" },
-        { type: "keyDown", value: "\uE010" },
-        { type: "keyUp", value: "\uE010" },
-        { type: "keyUp", value: "\uE009" },
-      ],
-    },
-  ]);
-  const input = await waitFor(
-    () => session.findOptional("css selector", 'textarea[aria-label="문서 편집 입력"]'),
-    "the editor typing target",
-  );
-  await session.sendKeys(input, marker);
-  await session.switchFrame(null);
+  try {
+    const canvas = await waitFor(() => session.findOptional("css selector", "#scroll-container canvas"), "the HWP page canvas");
+    await session.click(canvas);
+    await session.actions([
+      {
+        type: "key",
+        id: "keyboard",
+        actions: [
+          { type: "keyDown", value: "\uE009" },
+          { type: "keyDown", value: "\uE010" },
+          { type: "keyUp", value: "\uE010" },
+          { type: "keyUp", value: "\uE009" },
+        ],
+      },
+    ]);
+    const input = await waitFor(
+      () => session.findOptional("css selector", 'textarea[aria-label="문서 편집 입력"]'),
+      "the editor typing target",
+    );
+    await session.sendKeys(input, marker);
+  } finally {
+    await session.switchFrame(null);
+  }
 }
 
 async function saveDocument(session) {
-  const saveButton = await waitFor(() => session.findOptional("css selector", "#eo-quick-save"), "the save toolbar button");
-  await session.click(saveButton);
+  const quickSaveVisible = await session.execute(`
+    const button = document.getElementById("eo-quick-save");
+    if (!button) return false;
+    const rect = button.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && getComputedStyle(button).visibility !== "hidden";
+  `);
+  if (quickSaveVisible) {
+    const saveButton = await waitFor(() => session.findOptional("css selector", "#eo-quick-save"), "the save toolbar button");
+    await session.click(saveButton);
+  } else {
+    const frame = await waitFor(() => session.findOptional("css selector", "#hwp-frame"), "the embedded HWP editor frame");
+    await session.switchFrame(frame);
+    try {
+      const fileMenu = await waitFor(
+        () => session.findOptional("css selector", '#menu-bar .menu-item[data-menu="file"] .menu-title'),
+        "the HWP editor File menu",
+      );
+      await session.click(fileMenu);
+      const saveItem = await waitFor(async () => {
+        const visible = await session.execute(`
+          const item = document.querySelector('#menu-bar .md-item[data-shell-cmd="save"]');
+          if (!item) return false;
+          const rect = item.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && getComputedStyle(item).visibility !== "hidden";
+        `);
+        if (!visible) return null;
+        return session.findOptional("css selector", '#menu-bar .md-item[data-shell-cmd="save"]');
+      }, "the HWP editor Save menu item");
+      await session.click(saveItem);
+    } finally {
+      await session.switchFrame(null);
+    }
+  }
   return waitFor(async () => {
     const feedback = await session.execute('return document.getElementById("status-command-feedback")?.textContent || "";');
     if (feedback.includes("문서 저장 실패")) {

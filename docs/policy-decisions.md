@@ -16455,6 +16455,21 @@
 - **Verified by** `cargo test -p consorsoffice-formats --test format_doc doc_page_look_pd446`, `node --test scripts/test-doc-page-border-residual-pd1105.mjs scripts/test-doc-odt-page-border-pd668.mjs scripts/test-doc-pdf-page-border-pd620.mjs scripts/test-policy-decisions-contract.mjs`, hygiene·커밋 가드·Rust fmt/clippy(workspace·desktop)·전체 Node, 상세 보고서 `.scratch/report-doc-page-border-residual.md`.
 - **Revisit when** 그림 문서 엔진 PDF에 쪽 색·쪽 그림·배경 채우기(`page_fill`)를 그리거나, `단락 테두리와 표 모서리를 페이지 테두리에 맞춤`·`항상 앞에 표시` 옵션을 구현할 때.
 
+## PD-1106: SHEET 보기 ▸ 창 범위 밖 확정 — 새 창·모두 정렬·나란히 보기·창 숨기기 재확인
+
+- **Status** Implemented (QA 정책 재확인 2026-12-28; 기준 `origin/main` `ae7a3dd5e`). UI·Rust 동작 변경 없음(기존 정책·소스 확인과 표·정책 기록·시험 고정만 추가). 시험: `scripts/{test-webui-sheet-window-pd1106.mjs,test-policy-decisions-contract.mjs,policy-decisions-contract.mjs,node-test-weights.json}`, 문서: `docs/{parity/sheet.md,office-parity.md,policy-decisions.md}`, 보고서: `.scratch/report-sheet-window-views.md`.
+- **Context** 로컬 작업 목록의 시트 잔여 항목 `새 창·모두 정렬·나란히 보기, 창 숨기기`가 PD-454에서 "QA가 범위 밖으로 확정하면 표를 고친다"로 남아 있었다. PD-562가 이미 `docs/parity/sheet.md`의 `보기 ▸ 창` 두 행을 `범위 밖`으로 정리했는데도 항목이 남아 있어, 현재 소스와 정책으로 판정을 다시 확인할 필요가 있었다.
+- **Decision (`PD-1106`)**
+  1. **판정 유지**: 시트 `보기 ▸ 창`의 `새 창·모두 정렬·나란히 보기·동시 스크롤·창 전환`과 `숨기기·숨기기 취소(창)` 두 행을 `범위 밖`으로 유지하고 기능·메뉴·문구를 새로 만들지 않는다(PD-454, PD-562).
+  2. **소스 근거**: 창 모델은 창 하나에 문서 하나·엔진 세션 하나다(`crates/consorsoffice-desktop/src/windows.rs`, `ui/window-bridge.js`). 새 창 명령 `open_document_window`는 복구 레코드(`recover`)를 채택하거나 새 창을 만들 뿐 실행 중인 창의 엔진 세션에 붙는 경로가 없어, 같은 통합 문서를 두 창이 함께 편집하는 시트 `새 창`은 복사본끼리 저장이 덮어쓴다. 창 명령은 `ui/doc-window-actions.js`가 `getActiveModule() !== "DOC"`로 막고, `ui/workspace-session.js`의 `STUDIO_COMMAND_MODULES`와 `ui/index.html` 항목도 DOC 전용이다. 시트 macOS 네이티브 메뉴(`native_menu/layout/bars.rs`의 `VIEW_SHEET`, `native_menu/items_sheet.rs`, `ui/native-menu-sheet.js`)에는 창 명령이 없고, 셸 명령 목록(`app_commands.rs`)·capability·브리지에 창 숨기기 명령이 없다. 창 배치·숨기기는 운영체제 창 관리의 몫이며, 시트 탭의 `숨기기`·`숨기기 취소`는 별개 기능이다.
+  3. **표·정책 정합**: `docs/parity/sheet.md` 두 행의 근거에 `PD-1106`과 재확인 메모를 더하고 `docs/office-parity.md`의 창 관리·화면 설정 제외 근거에 `PD-1106`을 더한다. 항목 수·상태 수는 바꾸지 않는다. 정책 계약의 기존 공백 목록에는 이 번호 앞의 미할당 번호를 더하고 최고 번호를 `PD-1106`으로 갱신한다.
+  4. **시험 고정**: `scripts/test-webui-sheet-window-pd1106.mjs`가 두 행의 `범위 밖` 상태·근거, 시트 웹·네이티브 메뉴의 창 명령 부재, DOC 전용 가드, 셸·브리지의 창 숨기기 명령 부재를 검사한다.
+- **Why** PD-562로 이미 정책이 확정된 항목을 다시 구현하면 문서 하나·세션 하나 구조와 운영체제 창 관리 원칙을 거스르고, 확인 없이 시트 메뉴에 없는 명령을 지어내게 된다. 표와 시험으로 판정을 고정해 같은 잔여 항목이 반복되지 않게 한다.
+- **Trade-offs** 시트 `보기 ▸ 창` 메뉴에는 `틀 고정`·`창 나누기`만 남고, `새 창`·`모두 정렬`·`나란히 보기`·`창 숨기기`는 제공하지 않는다. 로컬 작업 목록의 시트 잔여 항목은 이 브랜치에서 TODO를 고치지 않는 규칙에 따라 그대로 남는다.
+- **Alternatives rejected** PD-561의 DOC 새 창 복사본 방식을 시트에 그대로 노출하기(두 창 편집이 어긋나 저장이 덮어씀), `모두 정렬`·`나란히 보기`만 시트 메뉴에 열기(확정된 범위 밖 정책과 어긋남), 창 숨기기를 별도 셸 명령으로 새로 만들기(운영체제 창 숨기기·최소화와 중복).
+- **Verified by** `node --test scripts/test-webui-sheet-window-pd1106.mjs scripts/test-webui-parity-remainder6-pd562.mjs scripts/test-webui-doc-window.mjs scripts/test-webui-sheet-wording-pd440.mjs scripts/test-policy-decisions-contract.mjs scripts/test-webui-menu-kinds.mjs scripts/test-webui-native-menu.mjs`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`(전체 Node), `.scratch/report-sheet-window-views.md`.
+- **Revisit when** QA가 시트 창의 공유 편집·창 배치·창 숨기기를 범위 안으로 다시 요청하거나 한 창에서 여러 통합 문서 세션을 나누는 구조가 생길 때.
+
 ## PD-1107: SLIDE 도형 서식 열 창과 열 사이 기본 간격
 
 - **Status** Implemented (QA 요청 2026-12-28; 기준 `origin/main` `00f81fabe`; UI: `crates/consorsoffice-app/ui/{slide-text-cols.js,slide-format.js,index.html,shell.css,content.css}`, 번들: `crates/consorsoffice-app/ui/chunks/{slide.bundle.js,manifest.json}`, 시험: `scripts/test-webui-slide-shape-columns-pd1107.mjs`, 가중치: `scripts/node-test-weights.json`, 계약: `scripts/{policy-decisions-contract.mjs,test-policy-decisions-contract.mjs}`, 문서: `docs/{parity/slide.md,policy-decisions.md}`, 보고서: `.scratch/report-slide-shape-columns.md`). 상태: **QA 승인 완료**(2026-12-29 통합 반영).

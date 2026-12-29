@@ -65,20 +65,20 @@ $policySpecs = @(
   @{ Path = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\UserDataFolder"; Value = $webviewProfile }
 )
 $savedPolicies = @()
-foreach ($spec in $policySpecs) {
-  $existed = Test-Path -LiteralPath $spec.Path
+foreach ($policySpec in $policySpecs) {
+  $existed = Test-Path -LiteralPath $policySpec.Path
   $prevVal = $null
   $hadValue = $false
   if ($existed) {
-    $props = Get-ItemProperty -LiteralPath $spec.Path -ErrorAction SilentlyContinue
+    $props = Get-ItemProperty -LiteralPath $policySpec.Path -ErrorAction SilentlyContinue
     if ($null -ne $props -and $null -ne $props.PSObject.Properties[$appName]) {
       $hadValue = $true
       $prevVal = $props.$appName
     }
   }
-  $savedPolicies += @{ Path = $spec.Path; HadValue = $hadValue; PrevValue = $prevVal }
-  New-Item -Path $spec.Path -Force | Out-Null
-  Set-ItemProperty -LiteralPath $spec.Path -Name $appName -Value $spec.Value -Type String
+  $savedPolicies += @{ Path = $policySpec.Path; HadValue = $hadValue; PrevValue = $prevVal }
+  New-Item -Path $policySpec.Path -Force | Out-Null
+  Set-ItemProperty -LiteralPath $policySpec.Path -Name $appName -Value $policySpec.Value -Type String
 }
 
 try {

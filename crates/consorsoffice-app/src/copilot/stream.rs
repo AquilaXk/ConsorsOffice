@@ -571,6 +571,33 @@ struct ToolSlot {
     parsed: Option<StrictJsonValue>,
 }
 
+/// High-level streaming phase emitted as transient telemetry on real phase transitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamPhase {
+    Idle,
+    Thinking,
+    Drafting,
+    ToolPlanning,
+}
+
+impl StreamPhase {
+    pub const fn as_label(self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::Thinking => "thinking",
+            Self::Drafting => "drafting",
+            Self::ToolPlanning => "tool_planning",
+        }
+    }
+}
+
+/// Deduplicated phase transition captured during [`StreamAssembler::feed_chunk`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamPhaseTransition {
+    pub phase: StreamPhase,
+    pub tool_name: Option<String>,
+}
+
 pub struct StreamAssembler {
     kind: ProviderKind,
     wire: Wire,
@@ -581,6 +608,11 @@ pub struct StreamAssembler {
     emit_reply_scan: ReplyPrefixScanner,
     emit_reply_scanned: usize,
     plain_guard: PlainJsonGuard,
+    phase: StreamPhase,
+    last_tool_name: Option<String>,
+    pending_transitions: Vec<StreamPhaseTransition>,
+    emit_ops_announced: bool,
+    plain_ops_announced: bool,
     usage: TokenUsage,
     has_usage: bool,
     tool_bytes: usize,
@@ -605,6 +637,11 @@ impl StreamAssembler {
             emit_reply_scan: ReplyPrefixScanner::default(),
             emit_reply_scanned: 0,
             plain_guard: PlainJsonGuard::default(),
+            phase: StreamPhase::Idle,
+            last_tool_name: None,
+            pending_transitions: Vec::new(),
+            emit_ops_announced: false,
+            plain_ops_announced: false,
             usage: TokenUsage::default(),
             has_usage: false,
             tool_bytes: 0,
@@ -616,6 +653,31 @@ impl StreamAssembler {
             refusal: None,
             failure: None,
         }
+    }
+
+    fn record_phase(&mut self, next: StreamPhase, tool_name: Option<&str>) {
+        let same_phase = self.phase == next;
+        let same_tool = match (self.last_tool_name.as_deref(), tool_name) {
+            (Some(a), Some(b)) => a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        if same_phase && same_tool {
+            return;
+        }
+        self.phase = next;
+        self.last_tool_name = tool_name.map(ToString::to_string);
+        if self.pending_transitions.len() < 16 {
+            self.pending_transitions.push(StreamPhaseTransition {
+                phase: next,
+                tool_name: tool_name.map(ToString::to_string),
+            });
+        }
+    }
+
+    /// Drains any real phase transitions observed during the latest `feed_chunk` call(s).
+    pub fn take_phase_transitions(&mut self) -> Vec<StreamPhaseTransition> {
+        std::mem::take(&mut self.pending_transitions)
     }
 
     fn apply_tool_start(&mut self, slot: usize, name: String) -> bool {
@@ -740,7 +802,12 @@ impl StreamAssembler {
                                     matches!(fr.as_str(), "length" | "max_tokens" | "MAX_TOKENS");
                                 self.finish_reason = Some(fr);
                             }
-                            StreamAtom::Thinking(t) => self.reasoning.push_str(&t),
+                            StreamAtom::Thinking(t) => {
+                                if !t.is_empty() && self.phase == StreamPhase::Idle {
+                                    self.record_phase(StreamPhase::Thinking, None);
+                                }
+                                self.reasoning.push_str(&t);
+                            }
                             StreamAtom::Text(t) => {
                                 if !self.text_non_ws && t.chars().any(|c| !c.is_whitespace()) {
                                     self.text_non_ws = true;
@@ -749,7 +816,13 @@ impl StreamAssembler {
                                 self.plain_guard.advance(&self.text, &t, &mut added);
                             }
                             StreamAtom::ToolStart { slot, name } => {
+                                let is_emit = name == "emit_copilot_turn";
+                                let non_emit_name =
+                                    (!is_emit && !name.is_empty()).then(|| name.clone());
                                 touched_emit |= self.apply_tool_start(slot, name);
+                                if let Some(tool) = non_emit_name {
+                                    self.record_phase(StreamPhase::ToolPlanning, Some(&tool));
+                                }
                             }
                             StreamAtom::ToolArgs { slot, fragment } => {
                                 touched_emit |= self.apply_tool_args(slot, fragment);
@@ -759,7 +832,11 @@ impl StreamAssembler {
                                     .tool_bytes
                                     .saturating_add(arguments.to_json_string().len());
                                 if self.tool_slots.len() < MAX_LLM_TOOL_CALLS * 2 {
-                                    touched_emit |= name == "emit_copilot_turn";
+                                    let is_emit = name == "emit_copilot_turn";
+                                    if !is_emit && !name.is_empty() {
+                                        self.record_phase(StreamPhase::ToolPlanning, Some(&name));
+                                    }
+                                    touched_emit |= is_emit;
                                     self.tool_slots.push(ToolSlot {
                                         slot: usize::MAX,
                                         name,
@@ -785,6 +862,37 @@ impl StreamAssembler {
                     self.emit_reply_scan.feed(&emit.args[start..], &mut added);
                     self.emit_reply_scanned = emit.args.len();
                 }
+            }
+        }
+        if !added.is_empty() && !matches!(self.phase, StreamPhase::Drafting) {
+            self.record_phase(StreamPhase::Drafting, None);
+        }
+        if touched_emit && !self.emit_ops_announced && self.refusal.is_none() {
+            let emit_tool_section = self
+                .tool_slots
+                .iter()
+                .find(|s| s.name == "emit_copilot_turn")
+                .and_then(|emit| {
+                    if emit.args.contains("\"operations\"") {
+                        Some("operations")
+                    } else if emit.args.contains("\"toolCalls\"") {
+                        Some("toolCalls")
+                    } else {
+                        None
+                    }
+                });
+            if let Some(section) = emit_tool_section {
+                self.emit_ops_announced = true;
+                self.record_phase(StreamPhase::ToolPlanning, Some(section));
+            }
+        }
+        if self.text_non_ws && !self.plain_ops_announced && self.refusal.is_none() {
+            if self.text.contains("\"operations\"") {
+                self.plain_ops_announced = true;
+                self.record_phase(StreamPhase::ToolPlanning, Some("operations"));
+            } else if self.text.contains("\"toolCalls\"") {
+                self.plain_ops_announced = true;
+                self.record_phase(StreamPhase::ToolPlanning, Some("toolCalls"));
             }
         }
         if self

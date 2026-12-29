@@ -24,6 +24,16 @@ export const COPILOT_MAX_TABLE_PATCH_BYTES = 256 * 1024;
 export const COPILOT_MULTI_PAGE_TABLE_ROW_THRESHOLD = 15;
 export const COPILOT_MAX_TABLES_PER_PARAGRAPH = 8;
 export const COPILOT_MAX_TABLES_READ = 32;
+export const COPILOT_MAX_TEMPLATE_FIELDS = 128;
+export const COPILOT_MAX_TEMPLATE_KEY_BYTES = 128;
+export const COPILOT_MAX_TEMPLATE_VALUE_BYTES = 8_192;
+export const COPILOT_MAX_TEMPLATE_TOTAL_BYTES = 128 * 1024;
+export const COPILOT_MAX_REDLINE_SPAN_BYTES = 8_192;
+export const COPILOT_MAX_REDLINE_REPLACEMENT_BYTES = 24 * 1024;
+export const COPILOT_MAX_COMMENT_BYTES = 8_192;
+export const COPILOT_MAX_AUTHOR_BYTES = 256;
+export const COPILOT_MAX_HIGHLIGHT_LABEL_BYTES = 64;
+const DEFAULT_COPILOT_AUTHOR = 'ConsorsOffice Copilot';
 const COPILOT_MAX_CURSOR_LEN = 128;
 export const SHELL_COPILOT_TOGGLE_REASON = 'shell_copilot_toggle' as const;
 
@@ -255,6 +265,33 @@ export interface CopilotWasmSource {
     expectedDocumentGeneration?: number;
   }): Promise<Record<string, unknown>>;
   readDocumentOutlineAsync?(params?: { maxItems?: number; maxBytes?: number }): Promise<Record<string, unknown>>;
+  listTrackChangesAsync?(): Promise<Array<Record<string, unknown>>>;
+  insertTrackChangeAsync?(
+    section: number,
+    paragraph: number,
+    id: number,
+    op: 'insert' | 'delete',
+    author: string,
+    text: string,
+  ): Promise<void>;
+  insertMemo?(
+    target: {
+      section: number;
+      para: number;
+      cellPath: Array<{ controlIndex: number; cellIndex: number; para: number }>;
+    },
+    start: number,
+    end: number,
+    author: string,
+    text: string,
+  ): string;
+  getSelectionRects?(
+    section: number,
+    startPara: number,
+    startOffset: number,
+    endPara: number,
+    endOffset: number,
+  ): Array<{ left: number; top: number; width: number; height: number }>;
 }
 
 export interface CopilotInputBridge {
@@ -485,7 +522,138 @@ export type CopilotEditStep =
     pageBreak?: TablePageBreakMode;
   }
   | { kind: 'replace_blocks'; startIndex: number; endIndex: number; blocks: CopilotBlockSpec[] }
-  | { kind: 'append_blocks'; blocks: CopilotBlockSpec[] };
+  | { kind: 'append_blocks'; blocks: CopilotBlockSpec[] }
+  | {
+    kind: 'suggest_redline';
+    paragraphIndex: number;
+    targetSpan: string;
+    replacement: string;
+    rationaleComment?: string;
+    author?: string;
+  }
+  | {
+    kind: 'add_comment';
+    paragraphIndex: number;
+    targetSpan: string;
+    text: string;
+    author?: string;
+  }
+  | {
+    kind: 'fill_template_fields';
+    fields: Record<string, string>;
+  };
+
+export interface SuggestRedlineParams {
+  paragraphIndex: number;
+  targetSpan: string;
+  replacement: string;
+  rationaleComment?: string;
+  author?: string;
+  expectedDocumentGeneration?: number;
+}
+
+export interface SuggestRedlineResult {
+  ok: true;
+  documentGeneration: number;
+  paragraphIndex: number;
+  deleteRevisionId: number;
+  insertRevisionId: number | null;
+  commentId: number | null;
+}
+
+export interface AddCommentParams {
+  paragraphIndex: number;
+  targetSpan: string;
+  text: string;
+  author?: string;
+  expectedDocumentGeneration?: number;
+}
+
+export interface AddCommentResult {
+  ok: true;
+  documentGeneration: number;
+  paragraphIndex: number;
+  commentId: number;
+}
+
+export interface FillTemplateFieldsParams {
+  fields: Record<string, string>;
+  expectedDocumentGeneration?: number;
+}
+
+export interface TemplateFieldFillDiff {
+  location: string;
+  fieldKey: string;
+  matchKind: 'click_here' | 'placeholder';
+  before: string;
+  after: string;
+}
+
+export interface FillTemplateFieldsResult {
+  ok: true;
+  documentGeneration: number;
+  filledCount: number;
+  diffs: TemplateFieldFillDiff[];
+}
+
+export type HighlightKind = 'read' | 'edit' | 'verify';
+
+export interface HighlightTargetParams {
+  paragraphIndex: number;
+  startOffset?: number;
+  endOffset?: number;
+  label?: string;
+  kind?: HighlightKind;
+}
+
+export interface HighlightTargetResult {
+  ok: true;
+  visible: boolean;
+  paragraphIndex: number;
+  section: number;
+  paragraph: number;
+}
+
+export interface ClearHighlightResult {
+  ok: true;
+  cleared: boolean;
+}
+
+export interface HighlightRect {
+  visible: boolean;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface HighlightOverlayElement {
+  style: Record<string, string>;
+  textContent: string | null;
+  setAttribute(name: string, value: string): void;
+  remove(): void;
+}
+
+export interface HighlightContainer {
+  appendChild(node: HighlightOverlayElement): unknown;
+  querySelector(selector: string): HighlightOverlayElement | null;
+}
+
+export interface HighlightHost {
+  readonly container: HighlightContainer | null;
+  createElement(tag: string): HighlightOverlayElement;
+  getParagraphRect(
+    section: number,
+    paragraph: number,
+    startOffset?: number,
+    endOffset?: number,
+  ): HighlightRect;
+}
+
+export interface HighlightController {
+  highlightTarget(wasm: CopilotWasmSource, params: HighlightTargetParams): HighlightTargetResult;
+  clearHighlight(): ClearHighlightResult;
+}
 
 export interface ApplyCopilotEditsParams {
   expectedDocumentGeneration?: number;
@@ -1115,6 +1283,11 @@ function buildFlatParagraphTable(wasm: CopilotWasmSource): FlatParagraphTable {
     total += wasm.getParagraphCount(sec);
   }
   return { sectionOffsets, total };
+}
+
+/** Exact total paragraph count across all sections (no 2047 or 512 cache cap). */
+export function countTotalParagraphs(wasm: CopilotWasmSource): number {
+  return buildFlatParagraphTable(wasm).total;
 }
 
 function coordAt(table: FlatParagraphTable, index: number): FlatParagraphCoord | undefined {
@@ -1802,15 +1975,24 @@ export async function readParagraphRangeAsync(
   ) {
     throw new Error('documentGeneration mismatch');
   }
-  if (typeof wasm.readParagraphRangeAsync === 'function' && params.aroundCursor !== true) {
+  if (typeof wasm.readParagraphRangeAsync === 'function') {
+    const table = buildFlatParagraphTable(wasm);
+    let startIndex = params.startIndex;
+    if (params.aroundCursor === true && params.cursor === undefined && table.total > 0) {
+      const cursorIdx = input
+        ? globalIndexOfPos(input.getCursorPosition(), table.sectionOffsets, table.total)
+        : 0;
+      const half = Math.floor(params.count / 2);
+      const maxStart = Math.max(0, table.total - params.count);
+      startIndex = Math.max(0, Math.min(cursorIdx - half, maxStart));
+    }
     const raw = await wasm.readParagraphRangeAsync({
-      startIndex: params.startIndex,
+      startIndex,
       count: params.count,
       ...(params.cursor !== undefined ? { cursor: params.cursor } : {}),
       ...(params.maxBytes !== undefined ? { maxBytes: params.maxBytes } : {}),
       ...(params.expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration: params.expectedDocumentGeneration } : {}),
     });
-    const table = buildFlatParagraphTable(wasm);
     const tableReadBudget = { remaining: 8 * 1024, total: 0 };
     const paragraphs: HwpParagraphEntry[] = Array.isArray(raw.paragraphs)
       ? raw.paragraphs
@@ -1843,7 +2025,7 @@ export async function readParagraphRangeAsync(
       documentGeneration: typeof raw.documentGeneration === 'number' ? raw.documentGeneration : wasm.documentGeneration,
       pageCount: typeof raw.pageCount === 'number' ? raw.pageCount : wasm.pageCount,
       totalParagraphs,
-      startIndex: typeof raw.startIndex === 'number' ? raw.startIndex : params.startIndex,
+      startIndex: typeof raw.startIndex === 'number' ? raw.startIndex : startIndex,
       truncatedByBytes: Boolean(raw.truncatedByBytes),
       nextStartIndex,
       nextCursor,
@@ -2073,6 +2255,9 @@ export function readParagraphRange(
     effectiveStartIndex = Math.max(0, Math.min(cursorIdx - half, maxStart));
   }
   const endExclusive = Math.min(totalParagraphs, effectiveStartIndex + params.count);
+  const maxBytes = params.maxBytes !== undefined
+    ? Math.min(params.maxBytes, COPILOT_MAX_READ_BYTES)
+    : COPILOT_MAX_READ_BYTES;
   const paragraphs: HwpParagraphEntry[] = [];
   let usedBytes = 0;
   let truncatedByBytes = false;
@@ -2088,7 +2273,7 @@ export function readParagraphRange(
     const controlPositions = controlPositionsOf(wasm, c.section, c.paragraph);
     const controlCount = controlPositions.length;
     const hasControls = paragraphHasInlineControls(wasm, c.section, c.paragraph);
-    const remain = COPILOT_MAX_READ_BYTES - usedBytes;
+    const remain = maxBytes - usedBytes;
     if (remain <= 0) {
       truncatedByBytes = true;
       break;
@@ -2120,6 +2305,7 @@ export function readParagraphRange(
     documentGeneration: docGen(wasm),
     pageCount: wasm.pageCount,
     totalParagraphs,
+    startIndex: effectiveStartIndex,
     truncatedByBytes,
     nextStartIndex,
     hasMore,
@@ -2592,6 +2778,43 @@ export function parseApplyCopilotEditsParams(raw: Record<string, unknown>): Appl
       assertOnlyKeys(obj, ['kind', 'blocks'], `steps[${stepIdx}]`);
       const blocks = parseBlockSpecs(obj.blocks, `steps[${stepIdx}].blocks`);
       return { kind: 'append_blocks', blocks };
+    }
+    if (kind === 'suggest_redline') {
+      const parsed = parseSuggestRedlineParams(
+        Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'kind')),
+      );
+      chargeText(parsed.replacement);
+      return {
+        kind: 'suggest_redline',
+        paragraphIndex: parsed.paragraphIndex,
+        targetSpan: parsed.targetSpan,
+        replacement: parsed.replacement,
+        ...(parsed.rationaleComment !== undefined ? { rationaleComment: parsed.rationaleComment } : {}),
+        ...(parsed.author !== undefined ? { author: parsed.author } : {}),
+      };
+    }
+    if (kind === 'add_comment') {
+      const parsed = parseAddCommentParams(
+        Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'kind')),
+      );
+      chargeText(parsed.text);
+      return {
+        kind: 'add_comment',
+        paragraphIndex: parsed.paragraphIndex,
+        targetSpan: parsed.targetSpan,
+        text: parsed.text,
+        ...(parsed.author !== undefined ? { author: parsed.author } : {}),
+      };
+    }
+    if (kind === 'fill_template_fields') {
+      const parsed = parseFillTemplateFieldsParams(
+        Object.fromEntries(Object.entries(obj).filter(([k]) => k !== 'kind')),
+      );
+      for (const val of Object.values(parsed.fields)) chargeText(val);
+      return {
+        kind: 'fill_template_fields',
+        fields: parsed.fields,
+      };
     }
     throw new Error(`Unknown copilot edit step kind: ${String(kind)}`);
   });
@@ -3533,8 +3756,11 @@ export async function applyCopilotEditsAsync(
     throw new Error('미리보기 생성 이후 문서가 변경되어 적용을 중단했습니다.');
   }
   const hasNativePatch = typeof wasm.patchTableRowsAsync === 'function';
+  const hasExtendedAsyncSteps = params.steps.some(
+    (s) => s.kind === 'suggest_redline' || s.kind === 'add_comment' || s.kind === 'fill_template_fields',
+  );
   const allTablePatchRows = hasNativePatch && params.steps.every((s) => s.kind === 'table_patch_rows');
-  if (!allTablePatchRows) {
+  if (!allTablePatchRows && !hasExtendedAsyncSteps) {
     if (!hasNativePatch || !params.steps.some((s) => s.kind === 'table_patch_rows')) {
       return applyCopilotEdits(wasm, input, params);
     }
@@ -3562,6 +3788,38 @@ export async function applyCopilotEditsAsync(
       });
       lastCoord = target;
       lastGen = typeof res.documentGeneration === 'number' ? res.documentGeneration : wasm.documentGeneration;
+      expectedGen = undefined;
+    } else if (step.kind === 'suggest_redline') {
+      const target = requireParagraphCoord(wasm, step.paragraphIndex);
+      const res = await suggestRedlineAsync(wasm, input, {
+        paragraphIndex: step.paragraphIndex,
+        targetSpan: step.targetSpan,
+        replacement: step.replacement,
+        ...(step.rationaleComment !== undefined ? { rationaleComment: step.rationaleComment } : {}),
+        ...(step.author !== undefined ? { author: step.author } : {}),
+        ...(expectedGen !== undefined ? { expectedDocumentGeneration: expectedGen } : {}),
+      });
+      lastCoord = target;
+      lastGen = res.documentGeneration;
+      expectedGen = undefined;
+    } else if (step.kind === 'add_comment') {
+      const target = requireParagraphCoord(wasm, step.paragraphIndex);
+      const res = addComment(wasm, {
+        paragraphIndex: step.paragraphIndex,
+        targetSpan: step.targetSpan,
+        text: step.text,
+        ...(step.author !== undefined ? { author: step.author } : {}),
+        ...(expectedGen !== undefined ? { expectedDocumentGeneration: expectedGen } : {}),
+      });
+      lastCoord = target;
+      lastGen = res.documentGeneration;
+      expectedGen = undefined;
+    } else if (step.kind === 'fill_template_fields') {
+      const res = fillTemplateFields(wasm, input, {
+        fields: step.fields,
+        ...(expectedGen !== undefined ? { expectedDocumentGeneration: expectedGen } : {}),
+      });
+      lastGen = res.documentGeneration;
       expectedGen = undefined;
     } else {
       const sub = applyCopilotEdits(wasm, input, {
@@ -3750,4 +4008,569 @@ export function createCopilotToggleRelay(): CopilotToggleRelay {
       for (const listener of listeners) listener(payload);
     },
   };
+}
+
+function hasDisallowedXmlControlChars(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if ((code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f || code === 0xfffe || code === 0xffff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function parseOptionalAuthor(raw: unknown, label: string): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== 'string') throw new Error(`${label} must be a string`);
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) return undefined;
+  if (utf8ByteLength(trimmed) > COPILOT_MAX_AUTHOR_BYTES || hasDisallowedXmlControlChars(trimmed)) {
+    throw new Error(`${label} is invalid or exceeds ${COPILOT_MAX_AUTHOR_BYTES} bytes`);
+  }
+  return trimmed;
+}
+
+function findUniqueSpanUtf16(paragraphText: string, targetSpan: string): number {
+  const firstAt = paragraphText.indexOf(targetSpan);
+  if (firstAt < 0) {
+    throw new Error('대상 문구(targetSpan)를 문단에서 찾을 수 없습니다.');
+  }
+  if (paragraphText.indexOf(targetSpan, firstAt + 1) >= 0) {
+    throw new Error('대상 문구(targetSpan)가 문단에 여러 번 나타나 위치를 특정할 수 없습니다.');
+  }
+  return firstAt;
+}
+
+export function parseSuggestRedlineParams(raw: Record<string, unknown>): SuggestRedlineParams {
+  assertOnlyKeys(
+    raw,
+    ['paragraphIndex', 'index', 'targetSpan', 'replacement', 'rationaleComment', 'author', 'expectedDocumentGeneration'],
+    'suggestRedline params',
+  );
+  const rawIdx = raw.paragraphIndex !== undefined ? raw.paragraphIndex : raw.index;
+  const paragraphIndex = asNonNegativeSafeInt(rawIdx, 'paragraphIndex');
+  if (typeof raw.targetSpan !== 'string') throw new Error('targetSpan must be a string');
+  if (typeof raw.replacement !== 'string') throw new Error('replacement must be a string');
+  if (raw.targetSpan.trim().length === 0 || utf8ByteLength(raw.targetSpan) > COPILOT_MAX_REDLINE_SPAN_BYTES || hasDisallowedXmlControlChars(raw.targetSpan)) {
+    throw new Error('targetSpan is empty or exceeds size limit');
+  }
+  if (utf8ByteLength(raw.replacement) > COPILOT_MAX_REDLINE_REPLACEMENT_BYTES || hasDisallowedXmlControlChars(raw.replacement)) {
+    throw new Error('replacement exceeds size limit or contains invalid control characters');
+  }
+  let rationaleComment: string | undefined;
+  if (raw.rationaleComment !== undefined && raw.rationaleComment !== null) {
+    if (typeof raw.rationaleComment !== 'string') throw new Error('rationaleComment must be a string');
+    const trimmed = raw.rationaleComment.trim();
+    if (trimmed.length > 0) {
+      if (utf8ByteLength(trimmed) > COPILOT_MAX_COMMENT_BYTES || hasDisallowedXmlControlChars(trimmed)) {
+        throw new Error('rationaleComment exceeds size limit or contains invalid control characters');
+      }
+      rationaleComment = trimmed;
+    }
+  }
+  const author = parseOptionalAuthor(raw.author, 'author');
+  const expectedDocumentGeneration = raw.expectedDocumentGeneration === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.expectedDocumentGeneration, 'expectedDocumentGeneration');
+  return {
+    paragraphIndex,
+    targetSpan: raw.targetSpan,
+    replacement: raw.replacement,
+    ...(rationaleComment !== undefined ? { rationaleComment } : {}),
+    ...(author !== undefined ? { author } : {}),
+    ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+  };
+}
+
+function nextTrackChangeRevisionId(existing: Array<Record<string, unknown>>): number {
+  let maxId = 0;
+  for (const item of existing) {
+    const id = item.id;
+    if (typeof id === 'number' && Number.isSafeInteger(id) && id > maxId) {
+      maxId = id;
+    }
+  }
+  return maxId + 1;
+}
+
+/**
+ * Applies a non-destructive Copilot redline proposal (`doc.suggest_redline`) on an HWP/HWPX
+ * paragraph at any valid index (including past 2047) using native track-change revisions and
+ * optional rationale memo.
+ */
+export async function suggestRedlineAsync(
+  wasm: CopilotWasmSource,
+  input: CopilotInputBridge | null,
+  params: SuggestRedlineParams,
+): Promise<SuggestRedlineResult> {
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('documentGeneration mismatch');
+  }
+  if (typeof wasm.insertTrackChangeAsync !== 'function') {
+    throw new Error('이 HWP 편집기 인스턴스는 변경 추적 제안을 지원하지 않습니다.');
+  }
+  const target = requireParagraphCoord(wasm, params.paragraphIndex);
+  const paraLen = wasm.getParagraphLength(target.section, target.paragraph);
+  const paraText = paraLen > 0
+    ? cleanPlainText(wasm.getTextRange(target.section, target.paragraph, 0, Math.min(paraLen, COPILOT_MAX_PARAGRAPH_CHARS)))
+    : '';
+  const matchUtf16 = findUniqueSpanUtf16(paraText, params.targetSpan);
+  const charStart = codePointIndexOfUtf16(paraText, matchUtf16);
+  const charEnd = charStart + codePointLength(params.targetSpan);
+
+  const author = params.author ?? DEFAULT_COPILOT_AUTHOR;
+  const existing = typeof wasm.listTrackChangesAsync === 'function' ? await wasm.listTrackChangesAsync() : [];
+  const deleteRevisionId = nextTrackChangeRevisionId(existing);
+  await wasm.insertTrackChangeAsync(target.section, target.paragraph, deleteRevisionId, 'delete', author, params.targetSpan);
+
+  let insertRevisionId: number | null = null;
+  if (params.replacement.length > 0) {
+    insertRevisionId = deleteRevisionId + 1;
+    await wasm.insertTrackChangeAsync(target.section, target.paragraph, insertRevisionId, 'insert', author, params.replacement);
+  }
+
+  let commentId: number | null = null;
+  if (params.rationaleComment !== undefined && typeof wasm.insertMemo === 'function') {
+    const memoRaw = wasm.insertMemo(
+      { section: target.section, para: target.paragraph, cellPath: [] },
+      charStart,
+      charEnd,
+      author,
+      params.rationaleComment,
+    );
+    const memoParsed = parseWasmJson(memoRaw, isRecord, 'insertMemo');
+    if (memoParsed.ok === true && typeof memoParsed.id === 'number' && Number.isSafeInteger(memoParsed.id)) {
+      commentId = memoParsed.id;
+    }
+  }
+
+  if (typeof input?.moveCursorTo === 'function') {
+    input.moveCursorTo({ sectionIndex: target.section, paragraphIndex: target.paragraph, charOffset: charStart });
+  }
+
+  return {
+    ok: true,
+    documentGeneration: wasm.documentGeneration,
+    paragraphIndex: params.paragraphIndex,
+    deleteRevisionId,
+    insertRevisionId,
+    commentId,
+  };
+}
+
+export function parseAddCommentParams(raw: Record<string, unknown>): AddCommentParams {
+  assertOnlyKeys(
+    raw,
+    ['paragraphIndex', 'index', 'targetSpan', 'text', 'author', 'expectedDocumentGeneration'],
+    'addComment params',
+  );
+  const rawIdx = raw.paragraphIndex !== undefined ? raw.paragraphIndex : raw.index;
+  const paragraphIndex = asNonNegativeSafeInt(rawIdx, 'paragraphIndex');
+  if (typeof raw.targetSpan !== 'string') throw new Error('targetSpan must be a string');
+  if (typeof raw.text !== 'string') throw new Error('text must be a string');
+  if (raw.targetSpan.trim().length === 0 || utf8ByteLength(raw.targetSpan) > COPILOT_MAX_REDLINE_SPAN_BYTES || hasDisallowedXmlControlChars(raw.targetSpan)) {
+    throw new Error('targetSpan is empty or exceeds size limit');
+  }
+  const text = raw.text.trim();
+  if (text.length === 0 || utf8ByteLength(text) > COPILOT_MAX_COMMENT_BYTES || hasDisallowedXmlControlChars(text)) {
+    throw new Error('text is empty or exceeds size limit');
+  }
+  const author = parseOptionalAuthor(raw.author, 'author');
+  const expectedDocumentGeneration = raw.expectedDocumentGeneration === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.expectedDocumentGeneration, 'expectedDocumentGeneration');
+  return {
+    paragraphIndex,
+    targetSpan: raw.targetSpan,
+    text,
+    ...(author !== undefined ? { author } : {}),
+    ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+  };
+}
+
+/**
+ * Anchors a review memo (`doc.add_comment`) to a unique text span in any valid HWP/HWPX paragraph.
+ */
+export function addComment(
+  wasm: CopilotWasmSource,
+  params: AddCommentParams,
+): AddCommentResult {
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('documentGeneration mismatch');
+  }
+  if (typeof wasm.insertMemo !== 'function') {
+    throw new Error('이 HWP 편집기 인스턴스는 검토 메모 삽입을 지원하지 않습니다.');
+  }
+  const target = requireParagraphCoord(wasm, params.paragraphIndex);
+  const paraLen = wasm.getParagraphLength(target.section, target.paragraph);
+  const paraText = paraLen > 0
+    ? cleanPlainText(wasm.getTextRange(target.section, target.paragraph, 0, Math.min(paraLen, COPILOT_MAX_PARAGRAPH_CHARS)))
+    : '';
+  const matchUtf16 = findUniqueSpanUtf16(paraText, params.targetSpan);
+  const charStart = codePointIndexOfUtf16(paraText, matchUtf16);
+  const charEnd = charStart + codePointLength(params.targetSpan);
+
+  const author = params.author ?? DEFAULT_COPILOT_AUTHOR;
+  const rawRes = wasm.insertMemo(
+    { section: target.section, para: target.paragraph, cellPath: [] },
+    charStart,
+    charEnd,
+    author,
+    params.text,
+  );
+  const parsed = parseWasmJson(rawRes, isRecord, 'insertMemo');
+  if (parsed.ok !== true || typeof parsed.id !== 'number' || !Number.isSafeInteger(parsed.id)) {
+    const msg = typeof parsed.message === 'string' ? parsed.message : '메모 추가에 실패했습니다.';
+    throw new Error(msg);
+  }
+  return {
+    ok: true,
+    documentGeneration: wasm.documentGeneration,
+    paragraphIndex: params.paragraphIndex,
+    commentId: parsed.id,
+  };
+}
+
+export function parseFillTemplateFieldsParams(raw: Record<string, unknown>): FillTemplateFieldsParams {
+  assertOnlyKeys(raw, ['fields', 'expectedDocumentGeneration'], 'fillTemplateFields params');
+  const fieldsObj = asRecord(raw.fields, 'fields');
+  const entries = Object.entries(fieldsObj);
+  if (entries.length === 0 || entries.length > COPILOT_MAX_TEMPLATE_FIELDS) {
+    throw new Error(`fields must contain 1..=${COPILOT_MAX_TEMPLATE_FIELDS} entries`);
+  }
+  const fields: Record<string, string> = {};
+  let totalBytes = 0;
+  for (const [rawKey, rawVal] of entries) {
+    const key = rawKey.trim();
+    if (key.length === 0 || utf8ByteLength(key) > COPILOT_MAX_TEMPLATE_KEY_BYTES || hasDisallowedXmlControlChars(key)) {
+      throw new Error(`template field key '${rawKey}' is invalid`);
+    }
+    if (Object.hasOwn(fields, key)) {
+      throw new Error(`duplicate template field key '${key}'`);
+    }
+    if (typeof rawVal !== 'string') {
+      throw new Error(`template field '${key}' value must be a string`);
+    }
+    if (utf8ByteLength(rawVal) > COPILOT_MAX_TEMPLATE_VALUE_BYTES || hasDisallowedXmlControlChars(rawVal)) {
+      throw new Error(`template field '${key}' value exceeds limit or has invalid control characters`);
+    }
+    totalBytes += utf8ByteLength(key) + utf8ByteLength(rawVal);
+    if (totalBytes > COPILOT_MAX_TEMPLATE_TOTAL_BYTES) {
+      throw new Error(`template fields exceed total limit (${COPILOT_MAX_TEMPLATE_TOTAL_BYTES} bytes)`);
+    }
+    fields[key] = rawVal;
+  }
+  const expectedDocumentGeneration = raw.expectedDocumentGeneration === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.expectedDocumentGeneration, 'expectedDocumentGeneration');
+  return {
+    fields,
+    ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+  };
+}
+
+function extractClickHereFieldKey(entry: Record<string, unknown>): string | null {
+  const fieldType = typeof entry.fieldType === 'string' ? entry.fieldType.trim() : '';
+  const command = typeof entry.command === 'string' ? entry.command.trim() : '';
+  const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+  const isClickHere = fieldType.toUpperCase() === 'CLICK_HERE'
+    || fieldType.toLowerCase() === 'click_here'
+    || command.startsWith('CLICK_HERE');
+  if (!isClickHere) return null;
+  if (name.length > 0) return name;
+  if (command.startsWith('CLICK_HERE')) {
+    const rest = command.slice('CLICK_HERE'.length).trim();
+    if (rest.length > 0) return rest;
+  }
+  return null;
+}
+
+function replaceMustacheSinglePass(
+  text: string,
+  fieldMap: ReadonlyMap<string, string>,
+  location: string,
+  diffs: TemplateFieldFillDiff[],
+): { text: string; changed: boolean } {
+  let out = '';
+  let pos = 0;
+  let changed = false;
+  while (pos < text.length) {
+    const open = text.indexOf('{{', pos);
+    if (open < 0) break;
+    const innerStart = open + 2;
+    const close = text.indexOf('}}', innerStart);
+    if (close < 0) break;
+    const inner = text.slice(innerStart, close);
+    const nested = inner.indexOf('{{');
+    if (nested >= 0) {
+      out += text.slice(pos, innerStart + nested);
+      pos = innerStart + nested;
+      continue;
+    }
+    const key = inner.trim();
+    if (key.length > 0 && !key.includes('\n') && !key.includes('\r') && fieldMap.has(key)) {
+      const replacement = fieldMap.get(key) ?? '';
+      out += text.slice(pos, open);
+      out += replacement;
+      diffs.push({
+        location,
+        fieldKey: key,
+        matchKind: 'placeholder',
+        before: text.slice(open, close + 2),
+        after: replacement,
+      });
+      pos = close + 2;
+      changed = true;
+    } else {
+      out += text.slice(pos, close + 2);
+      pos = close + 2;
+    }
+  }
+  if (!changed) return { text, changed: false };
+  out += text.slice(pos);
+  return { text: out, changed: true };
+}
+
+/**
+ * Deterministically fills HWPX `CLICK_HERE` fields and `{{key}}` placeholders across body
+ * paragraphs in a single forward pass (replaced text is never re-scanned) inside one undo snapshot.
+ */
+export function fillTemplateFields(
+  wasm: CopilotWasmSource,
+  input: CopilotInputBridge | null,
+  params: FillTemplateFieldsParams,
+): FillTemplateFieldsResult {
+  if (!input) {
+    throw new Error('편집기가 아직 준비되지 않았습니다.');
+  }
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('documentGeneration mismatch');
+  }
+  const fieldMap = new Map<string, string>(Object.entries(params.fields));
+  const diffs: TemplateFieldFillDiff[] = [];
+
+  input.executeOperation({
+    kind: 'snapshot',
+    operationType: 'copilot_fill_template_fields',
+    meta: { refresh: 'full' },
+    operation: (targetWasm) => {
+      const clickHereFilledParas = new Set<string>();
+      // Pass 1: CLICK_HERE fields from getFieldList().
+      if (typeof targetWasm.getFieldList === 'function') {
+        let rawList: unknown;
+        try {
+          rawList = targetWasm.getFieldList();
+        } catch {
+          rawList = null;
+        }
+        let parsedList: unknown = rawList;
+        if (typeof rawList === 'string') {
+          try {
+            parsedList = parseWasmJson(rawList, isUnknownArray, 'getFieldList');
+          } catch {
+            parsedList = null;
+          }
+        }
+        if (Array.isArray(parsedList)) {
+          for (const entry of parsedList) {
+            if (!isRecord(entry) || entry.cellField === true) continue;
+            const rawKey = extractClickHereFieldKey(entry);
+            if (!rawKey) continue;
+            const strippedKey = rawKey.replace(/^[\s{}]+|[\s{}]+$/g, '');
+            const matchedKey = fieldMap.has(rawKey)
+              ? rawKey
+              : (fieldMap.has(strippedKey) ? strippedKey : null);
+            if (!matchedKey) continue;
+            const loc = isRecord(entry.location) ? entry.location : entry;
+            const sec = typeof loc.sectionIndex === 'number' && Number.isSafeInteger(loc.sectionIndex) && loc.sectionIndex >= 0
+              ? loc.sectionIndex
+              : 0;
+            const paraVal = loc.paraIndex !== undefined ? loc.paraIndex : loc.paragraphIndex;
+            if (typeof paraVal !== 'number' || !Number.isSafeInteger(paraVal) || paraVal < 0) continue;
+            if (sec >= targetWasm.getSectionCount() || paraVal >= targetWasm.getParagraphCount(sec)) continue;
+            const paraLen = targetWasm.getParagraphLength(sec, paraVal);
+            const curText = paraLen > 0
+              ? cleanPlainText(targetWasm.getTextRange(sec, paraVal, 0, Math.min(paraLen, COPILOT_MAX_PARAGRAPH_CHARS)))
+              : '';
+            const startOffset = typeof entry.startOffset === 'number' && Number.isSafeInteger(entry.startOffset) && entry.startOffset >= 0
+              ? Math.min(entry.startOffset, paraLen)
+              : 0;
+            const spanLen = typeof entry.length === 'number' && Number.isSafeInteger(entry.length) && entry.length >= 0
+              ? Math.min(entry.length, Math.max(0, paraLen - startOffset))
+              : paraLen;
+            const replacement = fieldMap.get(matchedKey) ?? '';
+            const res = targetWasm.replaceText(sec, paraVal, startOffset, spanLen, replacement);
+            if (replaceOk(res)) {
+              clickHereFilledParas.add(`${sec}:${paraVal}`);
+              diffs.push({
+                location: `paragraph[${sec}:${paraVal}]`,
+                fieldKey: matchedKey,
+                matchKind: 'click_here',
+                before: curText.slice(startOffset, startOffset + spanLen),
+                after: replacement,
+              });
+            }
+          }
+        }
+      }
+
+      // Pass 2: Single forward pass for {{key}} placeholders across paragraphs not filled in Pass 1.
+      const table = buildFlatParagraphTable(targetWasm);
+      const scanLimit = Math.min(table.total, COPILOT_MAX_OUTLINE_SCAN_PARAGRAPHS);
+      for (let flatIdx = 0; flatIdx < scanLimit; flatIdx += 1) {
+        const c = coordAt(table, flatIdx);
+        if (!c) break;
+        if (clickHereFilledParas.has(`${c.section}:${c.paragraph}`)) continue;
+        if (paragraphHasInlineControls(targetWasm, c.section, c.paragraph)) continue;
+        const paraLen = targetWasm.getParagraphLength(c.section, c.paragraph);
+        if (paraLen <= 0 || paraLen > COPILOT_MAX_PARAGRAPH_CHARS) continue;
+        const curText = cleanPlainText(targetWasm.getTextRange(c.section, c.paragraph, 0, paraLen));
+        if (!curText.includes('{{')) continue;
+        const next = replaceMustacheSinglePass(curText, fieldMap, `paragraph[${flatIdx}]`, diffs);
+        if (!next.changed) continue;
+        if (codePointLength(next.text) > COPILOT_MAX_PARAGRAPH_CHARS) {
+          throw new Error(`템플릿 치환 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
+        }
+        const res = targetWasm.replaceText(c.section, c.paragraph, 0, paraLen, next.text);
+        if (!replaceOk(res)) {
+          throw new Error(`문단(${flatIdx + 1}) 템플릿 채우기에 실패했습니다.`);
+        }
+      }
+      return input.getCursorPosition();
+    },
+  });
+
+  return {
+    ok: true,
+    documentGeneration: wasm.documentGeneration,
+    filledCount: diffs.length,
+    diffs,
+  };
+}
+
+export function parseHighlightTargetParams(raw: Record<string, unknown>): HighlightTargetParams {
+  assertOnlyKeys(
+    raw,
+    ['paragraphIndex', 'index', 'startOffset', 'endOffset', 'label', 'kind'],
+    'highlightTarget params',
+  );
+  const rawIdx = raw.paragraphIndex !== undefined ? raw.paragraphIndex : raw.index;
+  const paragraphIndex = asNonNegativeSafeInt(rawIdx, 'paragraphIndex');
+  const startOffset = raw.startOffset === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.startOffset, 'startOffset');
+  const endOffset = raw.endOffset === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.endOffset, 'endOffset');
+  if (startOffset !== undefined && endOffset !== undefined && endOffset < startOffset) {
+    throw new Error('endOffset must be >= startOffset');
+  }
+  let label: string | undefined;
+  if (raw.label !== undefined && raw.label !== null) {
+    if (typeof raw.label !== 'string') throw new Error('label must be a string');
+    const trimmed = raw.label.trim();
+    if (trimmed.length > 0) {
+      if (utf8ByteLength(trimmed) > COPILOT_MAX_HIGHLIGHT_LABEL_BYTES || hasDisallowedXmlControlChars(trimmed)) {
+        throw new Error(`label exceeds ${COPILOT_MAX_HIGHLIGHT_LABEL_BYTES} bytes or has invalid control characters`);
+      }
+      label = trimmed;
+    }
+  }
+  let kind: HighlightKind | undefined;
+  if (raw.kind !== undefined && raw.kind !== null) {
+    if (raw.kind !== 'read' && raw.kind !== 'edit' && raw.kind !== 'verify') {
+      throw new Error("kind must be 'read', 'edit', or 'verify'");
+    }
+    kind = raw.kind;
+  }
+  return {
+    paragraphIndex,
+    ...(startOffset !== undefined ? { startOffset } : {}),
+    ...(endOffset !== undefined ? { endOffset } : {}),
+    ...(label !== undefined ? { label } : {}),
+    ...(kind !== undefined ? { kind } : {}),
+  };
+}
+
+/**
+ * Lightweight non-destructive in-iframe highlight overlay for live AI telemetry cursor/read radar.
+ * Never mutates the document model, undo history, or `documentGeneration`.
+ */
+export function createHighlightController(host: HighlightHost): HighlightController {
+  let activeOverlay: HighlightOverlayElement | null = null;
+
+  const clearHighlight = (): ClearHighlightResult => {
+    const hadOverlay = activeOverlay !== null;
+    if (activeOverlay) {
+      activeOverlay.remove();
+      activeOverlay = null;
+    }
+    const stale = host.container?.querySelector('[data-eo-copilot-highlight="1"]') ?? null;
+    if (stale) {
+      stale.remove();
+      return { ok: true, cleared: true };
+    }
+    return { ok: true, cleared: hadOverlay };
+  };
+
+  const highlightTarget = (
+    wasm: CopilotWasmSource,
+    params: HighlightTargetParams,
+  ): HighlightTargetResult => {
+    const coord = requireParagraphCoord(wasm, params.paragraphIndex);
+    clearHighlight();
+    const rect = host.getParagraphRect(coord.section, coord.paragraph, params.startOffset, params.endOffset);
+    if (!rect.visible || !host.container || ![rect.left, rect.top, rect.width, rect.height].every(Number.isFinite)) {
+      return {
+        ok: true,
+        visible: false,
+        paragraphIndex: params.paragraphIndex,
+        section: coord.section,
+        paragraph: coord.paragraph,
+      };
+    }
+    const el = host.createElement('div');
+    el.setAttribute('data-eo-copilot-highlight', '1');
+    el.setAttribute('data-eo-copilot-highlight-kind', params.kind ?? 'read');
+    el.setAttribute('aria-hidden', 'true');
+    el.style.position = 'absolute';
+    el.style.pointerEvents = 'none';
+    el.style.left = `${Math.max(0, Math.round(rect.left))}px`;
+    el.style.top = `${Math.max(0, Math.round(rect.top))}px`;
+    el.style.width = `${Math.max(24, Math.round(rect.width))}px`;
+    el.style.height = `${Math.max(16, Math.round(rect.height))}px`;
+    el.style.zIndex = '40';
+    el.style.borderRadius = '2px';
+    el.style.boxSizing = 'border-box';
+    el.style.border = '1px solid var(--accent-color, #1473e6)';
+    el.style.backgroundColor = 'var(--accent-subtle, rgba(20, 115, 230, 0.12))';
+    if (params.label) {
+      el.setAttribute('data-eo-copilot-highlight-label', params.label);
+      el.textContent = params.label;
+      el.style.fontSize = '11px';
+      el.style.lineHeight = '14px';
+      el.style.padding = '0 4px';
+    }
+    host.container.appendChild(el);
+    activeOverlay = el;
+    return {
+      ok: true,
+      visible: true,
+      paragraphIndex: params.paragraphIndex,
+      section: coord.section,
+      paragraph: coord.paragraph,
+    };
+  };
+
+  return { highlightTarget, clearHighlight };
 }

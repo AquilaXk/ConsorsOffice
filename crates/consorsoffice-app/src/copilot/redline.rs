@@ -20,6 +20,67 @@ use super::op_types::CopilotOperation;
 
 const DEFAULT_REDLINE_AUTHOR: &str = "ConsorsOffice Copilot";
 
+/// Fail-Closed bounds for deterministic `CLICK_HERE` and `{{key}}` template field filling.
+pub const MAX_TEMPLATE_FIELDS: usize = 128;
+pub const MAX_TEMPLATE_FIELD_KEY_BYTES: usize = 128;
+pub const MAX_TEMPLATE_FIELD_VALUE_BYTES: usize = 8_192;
+pub const MAX_TEMPLATE_FIELDS_TOTAL_BYTES: usize = 128 * 1024;
+
+/// Validates template field `(key, value)` pairs with strict Fail-Closed bounds and duplicate checks.
+pub fn validate_template_field_pairs(
+    fields: &[(String, String)],
+) -> Result<(), ConsorsOfficeError> {
+    if fields.is_empty() {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "채울 템플릿 필드(fields)가 비어 있습니다.".to_string(),
+        ));
+    }
+    if fields.len() > MAX_TEMPLATE_FIELDS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "템플릿 필드 개수({})가 허용 상한({MAX_TEMPLATE_FIELDS}개)을 초과했습니다.",
+            fields.len()
+        )));
+    }
+    let mut seen: HashSet<&str> = HashSet::with_capacity(fields.len());
+    let mut total_bytes = 0usize;
+    for (k, v) in fields {
+        let key = k.trim();
+        if key.is_empty()
+            || key.len() > MAX_TEMPLATE_FIELD_KEY_BYTES
+            || key.chars().any(char::is_control)
+            || has_disallowed_xml_control(key)
+        {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "템플릿 필드 이름이 비어 있거나 허용 형식을 벗어났습니다.".to_string(),
+            ));
+        }
+        if v.len() > MAX_TEMPLATE_FIELD_VALUE_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "템플릿 필드 '{key}'의 값 길이가 허용 상한({MAX_TEMPLATE_FIELD_VALUE_BYTES}B)을 초과했습니다."
+            )));
+        }
+        if has_disallowed_xml_control(v) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "템플릿 필드 '{key}'의 값에 허용되지 않은 XML 제어 문자가 포함되어 있습니다."
+            )));
+        }
+        total_bytes = total_bytes
+            .saturating_add(key.len())
+            .saturating_add(v.len());
+        if total_bytes > MAX_TEMPLATE_FIELDS_TOTAL_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "템플릿 필드 전체 크기({total_bytes}B)가 허용 상한({MAX_TEMPLATE_FIELDS_TOTAL_BYTES}B)을 초과했습니다."
+            )));
+        }
+        if !seen.insert(key) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "중복된 템플릿 필드 키('{key}')가 지정되었습니다."
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Structured summary of one applied redline or review comment operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RedlineApplySummary {
@@ -763,29 +824,10 @@ pub fn apply_template_fields_to_rich_document(
     doc: &mut RichDocument,
     fields: &[(String, String)],
 ) -> Result<Vec<TemplateFillDiff>, ConsorsOfficeError> {
-    if fields.is_empty() {
-        return Err(ConsorsOfficeError::InvalidArgument(
-            "채울 템플릿 필드(fields)가 비어 있습니다.".to_string(),
-        ));
-    }
+    validate_template_field_pairs(fields)?;
     let mut field_map: HashMap<&str, &str> = HashMap::with_capacity(fields.len());
     for (k, v) in fields {
-        let key = k.trim();
-        if key.is_empty() {
-            return Err(ConsorsOfficeError::InvalidArgument(
-                "템플릿 필드 이름은 비어 있을 수 없습니다.".to_string(),
-            ));
-        }
-        if has_disallowed_xml_control(v) {
-            return Err(ConsorsOfficeError::InvalidArgument(format!(
-                "템플릿 필드 '{key}'의 값에 허용되지 않은 XML 제어 문자가 포함되어 있습니다."
-            )));
-        }
-        if field_map.insert(key, v.as_str()).is_some() {
-            return Err(ConsorsOfficeError::InvalidArgument(format!(
-                "중복된 템플릿 필드 키('{key}')가 지정되었습니다."
-            )));
-        }
+        field_map.insert(k.trim(), v.as_str());
     }
 
     let mut diffs = Vec::new();

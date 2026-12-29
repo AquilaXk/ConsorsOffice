@@ -83,6 +83,7 @@ pub(crate) fn handle_copilot_ipc_entries(
         "copilot_compact_summary" => compact_summary::handle_compact_summary(entries, host),
         "copilot_suggest_next" => compact_summary::handle_suggest_next(entries, host),
         "copilot_cancel" => handle_cancel(entries),
+        "copilot_scan_pii" => handle_scan_pii(entries),
         "copilot_tool_registry" => Ok(schema::shared_read_tool_registry_json()),
         "copilot_mcp_info" => Ok(crate::mcp::mcp_registry_info_json()),
         other => Err(ConsorsOfficeError::InvalidArgument(format!(
@@ -402,4 +403,74 @@ fn handle_cancel(entries: &[(String, StrictJsonValue)]) -> Result<String, Consor
     })?;
     let found = cancel::cancel_request(id)?;
     Ok(format!("{{\"status\":\"ok\",\"cancelled\":{found}}}"))
+}
+
+fn handle_scan_pii(entries: &[(String, StrictJsonValue)]) -> Result<String, ConsorsOfficeError> {
+    const MAX_SCAN_TEXTS: usize = 64;
+    let mut total_bytes = 0usize;
+    let mut combined = pii::PiiSummary::default();
+    let mut had_input = false;
+
+    if let Some(val) =
+        StrictJsonValue::get_field(entries, "text").filter(|v| !matches!(v, StrictJsonValue::Null))
+    {
+        let s = val.as_str().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "copilot_scan_pii의 'text' 필드는 문자열이어야 합니다.".to_string(),
+            )
+        })?;
+        total_bytes = total_bytes.saturating_add(s.len());
+        if total_bytes > pii::MAX_PII_SUMMARY_INPUT_BYTES {
+            return Err(ConsorsOfficeError::PayloadTooLarge {
+                actual: total_bytes,
+                max: pii::MAX_PII_SUMMARY_INPUT_BYTES,
+            });
+        }
+        combined.merge(pii::scan_pii_summary(s));
+        had_input = true;
+    }
+
+    if let Some(val) =
+        StrictJsonValue::get_field(entries, "texts").filter(|v| !matches!(v, StrictJsonValue::Null))
+    {
+        let arr = val.as_array().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "copilot_scan_pii의 'texts' 필드는 문자열 배열이어야 합니다.".to_string(),
+            )
+        })?;
+        if arr.len() > MAX_SCAN_TEXTS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "copilot_scan_pii의 'texts' 항목 수({})가 상한({MAX_SCAN_TEXTS}개)을 초과했습니다.",
+                arr.len()
+            )));
+        }
+        for item in arr {
+            let s = item.as_str().ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "copilot_scan_pii의 'texts' 항목은 문자열이어야 합니다.".to_string(),
+                )
+            })?;
+            total_bytes = total_bytes.saturating_add(s.len());
+            if total_bytes > pii::MAX_PII_SUMMARY_INPUT_BYTES {
+                return Err(ConsorsOfficeError::PayloadTooLarge {
+                    actual: total_bytes,
+                    max: pii::MAX_PII_SUMMARY_INPUT_BYTES,
+                });
+            }
+            combined.merge(pii::scan_pii_summary(s));
+        }
+        had_input = true;
+    }
+
+    if !had_input {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "copilot_scan_pii에는 'text' 또는 'texts' 필드가 필요합니다.".to_string(),
+        ));
+    }
+
+    let mut out = String::with_capacity(144);
+    out.push_str("{\"status\":\"ok\",\"summary\":");
+    combined.write_json_object(&mut out);
+    out.push('}');
+    Ok(out)
 }

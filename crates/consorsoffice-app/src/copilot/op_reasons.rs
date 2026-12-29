@@ -220,6 +220,10 @@ pub fn diagnose_dropped_op(
             "doc.replace_paragraphs: replacements 또는 blocks/startIndex/endIndex 형식이 잘못되었습니다."
                 .to_string()
         }
+        "hwp.fill_template_fields" => {
+            "hwp.fill_template_fields: fields 객체(1..=128개, 키<=128B, 값<=8KiB, 제어문자 불가) 형식을 확인하세요."
+                .to_string()
+        }
         "sheet.write" => {
             if let Some(range) = StrictJsonValue::get_str(obj, "range") {
                 if !is_valid_range_ref(range) {

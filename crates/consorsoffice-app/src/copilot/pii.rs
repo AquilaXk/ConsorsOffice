@@ -5,11 +5,83 @@
 //! 응답·스트림·연산 문자열에서 원문으로 복원한다. 원문에 이미 `[PII_*_N]` 모양 문자열이 있으면 그 번호 뒤부터
 //! 발급해 자리표시자 충돌 주입을 차단한다.
 
-use consorsoffice_formats::StrictJsonValue;
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
-use crate::pii_identifiers::match_identifier_at;
+use crate::pii_identifiers::{match_identifier_kind_at, IdentifierKind};
 use crate::smart_tools::{DocumentSecurityAuditor, EmailScanOutcome, PII_START_LUT};
+
+/// Maximum UTF-8 byte length accepted by pre-send PII summary scanning (256 KiB, Fail-Closed).
+pub const MAX_PII_SUMMARY_INPUT_BYTES: usize = 256 * 1024;
+
+/// Category-level PII detection counts returned by [`scan_pii_summary`] and attached to Copilot
+/// response metadata (`piiCategories`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PiiSummary {
+    pub rrn: usize,
+    pub phone: usize,
+    pub email: usize,
+    pub card: usize,
+    pub account: usize,
+    pub passport: usize,
+    pub driver_license: usize,
+    pub biz_no: usize,
+    pub total: usize,
+}
+
+impl PiiSummary {
+    #[inline]
+    fn record_kind(&mut self, kind: PiiKind) {
+        match kind {
+            PiiKind::Email => self.email = self.email.saturating_add(1),
+            PiiKind::ResidentId => self.rrn = self.rrn.saturating_add(1),
+            PiiKind::Phone => self.phone = self.phone.saturating_add(1),
+            PiiKind::Identifier(IdentifierKind::Card) => self.card = self.card.saturating_add(1),
+            PiiKind::Identifier(IdentifierKind::Account) => {
+                self.account = self.account.saturating_add(1);
+            }
+            PiiKind::Identifier(IdentifierKind::Passport) => {
+                self.passport = self.passport.saturating_add(1);
+            }
+            PiiKind::Identifier(IdentifierKind::DriverLicense) => {
+                self.driver_license = self.driver_license.saturating_add(1);
+            }
+            PiiKind::Identifier(IdentifierKind::BizNo) => {
+                self.biz_no = self.biz_no.saturating_add(1);
+            }
+        }
+        self.total = self.total.saturating_add(1);
+    }
+
+    pub fn merge(&mut self, other: Self) {
+        self.rrn = self.rrn.saturating_add(other.rrn);
+        self.phone = self.phone.saturating_add(other.phone);
+        self.email = self.email.saturating_add(other.email);
+        self.card = self.card.saturating_add(other.card);
+        self.account = self.account.saturating_add(other.account);
+        self.passport = self.passport.saturating_add(other.passport);
+        self.driver_license = self.driver_license.saturating_add(other.driver_license);
+        self.biz_no = self.biz_no.saturating_add(other.biz_no);
+        self.total = self.total.saturating_add(other.total);
+    }
+
+    pub fn write_json_object(&self, out: &mut String) {
+        let _ = write!(
+            out,
+            "{{\"rrn\":{},\"phone\":{},\"email\":{},\"card\":{},\"account\":{},\"passport\":{},\"driverLicense\":{},\"bizNo\":{},\"total\":{}}}",
+            self.rrn,
+            self.phone,
+            self.email,
+            self.card,
+            self.account,
+            self.passport,
+            self.driver_license,
+            self.biz_no,
+            self.total
+        );
+    }
+}
 
 use super::op_types::{
     BoardGraphEdge, BoardGraphNode, CopilotLocation, CopilotOperation, CopilotRunResponse,
@@ -22,7 +94,7 @@ enum PiiKind {
     Email,
     ResidentId,
     Phone,
-    Identifier,
+    Identifier(IdentifierKind),
 }
 
 impl PiiKind {
@@ -31,7 +103,7 @@ impl PiiKind {
             Self::Email => "EMAIL",
             Self::ResidentId => "RRN",
             Self::Phone => "PHONE",
-            Self::Identifier => "ID",
+            Self::Identifier(_) => "ID",
         }
     }
 }
@@ -43,6 +115,7 @@ pub struct PiiVault {
     token_to_orig: HashMap<String, String>,
     next_id: usize,
     redacted_spans: usize,
+    summary: PiiSummary,
 }
 
 impl PiiVault {
@@ -52,6 +125,7 @@ impl PiiVault {
             token_to_orig: HashMap::new(),
             next_id: 1,
             redacted_spans: 0,
+            summary: PiiSummary::default(),
         }
     }
 
@@ -62,6 +136,11 @@ impl PiiVault {
     /// 이 요청 동안 자리표시자로 치환된 총 개인정보 건수를 돌려준다.
     pub fn redacted_count(&self) -> usize {
         self.redacted_spans
+    }
+
+    /// 이 요청 동안 자리표시자로 치환된 유형별 개인정보 건수 요약을 돌려준다.
+    pub fn redacted_summary(&self) -> PiiSummary {
+        self.summary
     }
 
     /// 입력에 이미 들어 있는 `[PII_<TAG>_<NUM>]` 리터럴과 절대 겹치지 않도록 시작 번호를 올린다.
@@ -110,6 +189,7 @@ impl PiiVault {
         let mut out = String::with_capacity(text.len() + spans.len() * 4);
         let mut cursor = 0usize;
         for (start, end, kind) in spans {
+            self.summary.record_kind(kind);
             if cursor < start {
                 out.push_str(&text[cursor..start]);
             }
@@ -255,6 +335,11 @@ impl PiiVault {
                 *search = self.redact_text_sequential(search);
                 *replace = self.redact_text_sequential(replace);
             }
+            CopilotOperation::HwpFillTemplateFields { fields } => {
+                for (_, val) in fields {
+                    *val = self.redact_text_sequential(val);
+                }
+            }
             _ => {}
         }
     }
@@ -382,6 +467,12 @@ impl PiiVault {
                     for cell in row {
                         *cell = self.restore_text(cell);
                     }
+                }
+            }
+            CopilotOperation::HwpFillTemplateFields { fields } => {
+                for (key, val) in fields {
+                    *key = self.restore_text(key);
+                    *val = self.restore_text(val);
                 }
             }
             CopilotOperation::SlideAdd {
@@ -643,9 +734,8 @@ fn parse_pii_token_number(bytes: &[u8], start: usize) -> Option<(usize, usize)> 
     Some((num, p + 1))
 }
 
-fn scan_pii_spans(text: &str) -> Vec<(usize, usize, PiiKind)> {
+fn scan_pii_with<F: FnMut(usize, usize, PiiKind)>(text: &str, mut on_match: F) {
     let bytes = text.as_bytes();
-    let mut spans = Vec::new();
     let mut idx = 0usize;
     let mut email_failed_until = if bytes.contains(&b'@') {
         0
@@ -670,7 +760,7 @@ fn scan_pii_spans(text: &str) -> Vec<(usize, usize, PiiKind)> {
         if (flags & 0x02) != 0 && idx >= email_failed_until {
             match DocumentSecurityAuditor::scan_email_at(text, idx) {
                 EmailScanOutcome::Matched(len) => {
-                    spans.push((idx, idx + len, PiiKind::Email));
+                    on_match(idx, idx + len, PiiKind::Email);
                     idx += len;
                     continue;
                 }
@@ -681,17 +771,17 @@ fn scan_pii_spans(text: &str) -> Vec<(usize, usize, PiiKind)> {
         }
         if (flags & 0x01) != 0 {
             if let Some((len, _)) = DocumentSecurityAuditor::match_resident_id_at(bytes, idx) {
-                spans.push((idx, idx + len, PiiKind::ResidentId));
+                on_match(idx, idx + len, PiiKind::ResidentId);
                 idx += len;
                 continue;
             }
             if let Some((len, _)) = DocumentSecurityAuditor::match_phone_at(bytes, idx) {
-                spans.push((idx, idx + len, PiiKind::Phone));
+                on_match(idx, idx + len, PiiKind::Phone);
                 idx += len;
                 continue;
             }
-            if let Some(len) = match_identifier_at(bytes, idx) {
-                spans.push((idx, idx + len, PiiKind::Identifier));
+            if let Some((len, id_kind)) = match_identifier_kind_at(bytes, idx) {
+                on_match(idx, idx + len, PiiKind::Identifier(id_kind));
                 idx += len;
                 continue;
             }
@@ -703,6 +793,34 @@ fn scan_pii_spans(text: &str) -> Vec<(usize, usize, PiiKind)> {
             idx += step;
         }
     }
+}
+
+/// Fast single-pass O(N) pre-send PII summary scanner reusing `PII_START_LUT` with zero regexes
+/// and zero span allocations.
+pub fn scan_pii_summary(text: &str) -> PiiSummary {
+    let mut summary = PiiSummary::default();
+    if text.is_empty() {
+        return summary;
+    }
+    scan_pii_with(text, |_, _, kind| summary.record_kind(kind));
+    summary
+}
+
+/// Bounded Fail-Closed wrapper around [`scan_pii_summary`] rejecting inputs exceeding
+/// [`MAX_PII_SUMMARY_INPUT_BYTES`].
+pub fn scan_pii_summary_bounded(text: &str) -> Result<PiiSummary, ConsorsOfficeError> {
+    if text.len() > MAX_PII_SUMMARY_INPUT_BYTES {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
+            actual: text.len(),
+            max: MAX_PII_SUMMARY_INPUT_BYTES,
+        });
+    }
+    Ok(scan_pii_summary(text))
+}
+
+fn scan_pii_spans(text: &str) -> Vec<(usize, usize, PiiKind)> {
+    let mut spans = Vec::new();
+    scan_pii_with(text, |start, end, kind| spans.push((start, end, kind)));
     spans
 }
 
@@ -741,6 +859,8 @@ mod tests {
             sheet: redacted_sheet.clone(),
             range: "B1:B10".to_string(),
             formula: redacted_formula,
+            visible_rows_only: None,
+            compare_column: None,
         };
         vault.restore_operation(&mut formula_op);
         match formula_op {
@@ -756,6 +876,8 @@ mod tests {
             range: "A2:A10".to_string(),
             normalizer: "trim_whitespace".to_string(),
             locale: None,
+            visible_rows_only: None,
+            compare_column: None,
         };
         vault.restore_operation(&mut norm_op);
         match norm_op {
@@ -784,5 +906,56 @@ mod tests {
             }
             _ => unreachable!(),
         }
+    }
+
+    #[test]
+    fn scan_pii_summary_classifies_all_categories_and_ipc_multiplexes_bounded() {
+        use super::{
+            scan_pii_summary, scan_pii_summary_bounded, PiiSummary, MAX_PII_SUMMARY_INPUT_BYTES,
+        };
+        let sample = "주민 880101-1234567 전화 010-9876-5432 메일 kim@example.com \
+                      카드 1234-5678-9012-3456 계좌 110-123-456789 여권 M12345678 \
+                      면허 11-12-345678-90 사업자 123-45-67890 일자 2026-12-29";
+        let summary = scan_pii_summary(sample);
+        assert_eq!(
+            summary,
+            PiiSummary {
+                rrn: 1,
+                phone: 1,
+                email: 1,
+                card: 1,
+                account: 1,
+                passport: 1,
+                driver_license: 1,
+                biz_no: 1,
+                total: 8,
+            }
+        );
+
+        let mut vault = PiiVault::new();
+        let _ = vault.redact_text(sample);
+        assert_eq!(vault.redacted_summary(), summary);
+
+        // Fail-Closed on over-budget input
+        let huge = "a".repeat(MAX_PII_SUMMARY_INPUT_BYTES + 1);
+        assert!(scan_pii_summary_bounded(&huge).is_err());
+
+        // Multiplexed via existing run_smart_assistant IPC (copilot_scan_pii)
+        let payload = format!(
+            r#"{{"action":"copilot_scan_pii","text":"{}"}}"#,
+            sample.replace('"', "\\\"")
+        );
+        let res = crate::ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &payload).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&res).unwrap();
+        assert_eq!(v["status"], "ok");
+        assert_eq!(v["summary"]["rrn"], 1);
+        assert_eq!(v["summary"]["phone"], 1);
+        assert_eq!(v["summary"]["email"], 1);
+        assert_eq!(v["summary"]["card"], 1);
+        assert_eq!(v["summary"]["account"], 1);
+        assert_eq!(v["summary"]["passport"], 1);
+        assert_eq!(v["summary"]["driverLicense"], 1);
+        assert_eq!(v["summary"]["bizNo"], 1);
+        assert_eq!(v["summary"]["total"], 8);
     }
 }

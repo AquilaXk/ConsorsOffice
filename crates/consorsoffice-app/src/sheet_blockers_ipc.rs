@@ -57,9 +57,14 @@ impl Registry {
             self.forget(id);
             return Ok(Applied::Expired);
         };
+        let mut recorded_hidden: Option<Vec<(u32, u32)>> = None;
         let set = match blockers {
             Blockers::Merges(boxes) => session.set_sheet_merges(sheet, boxes),
             Blockers::HiddenRows((hidden, filtered)) => {
+                let mut merged = Vec::with_capacity(hidden.len() + filtered.len());
+                merged.extend_from_slice(&hidden);
+                merged.extend_from_slice(&filtered);
+                recorded_hidden = Some(merged);
                 session.set_sheet_hidden_rows(sheet, hidden, filtered)
             }
             Blockers::Pivots(pivots) => session.set_sheet_pivot_tables(sheet, pivots),
@@ -79,6 +84,10 @@ impl Registry {
         }
         let outcome = session.recalculate();
         let json = recalc_answer(id, &mut session, &[], &outcome);
+        drop(session);
+        if let Some(runs) = recorded_hidden {
+            self.record_hidden_rows(id, sheet, runs);
+        }
         Ok(Applied::Done(json))
     }
 }

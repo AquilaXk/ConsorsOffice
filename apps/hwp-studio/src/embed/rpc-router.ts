@@ -2,14 +2,25 @@
 // createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange, applyCopilotEdits, previewCopilotText, getSelectionStart and getCaretRect are added for ConsorsOffice embed integration.
 import { parsePrintBatchRange, type PrintBatchResult } from './print-batch.ts';
 import {
+  parseAddCommentParams,
   parseApplyCopilotEditsParams,
+  parseFillTemplateFieldsParams,
+  parseHighlightTargetParams,
   parsePreviewCopilotTextParams,
   parseReadParagraphRangeParams,
   parseReadTableRowsParams,
+  parseSuggestRedlineParams,
+  type AddCommentParams,
+  type AddCommentResult,
   type ApplyCopilotEditsParams,
   type ApplyCopilotEditsResult,
   type CaretRect,
+  type ClearHighlightResult,
   type DocumentOutlineResult,
+  type FillTemplateFieldsParams,
+  type FillTemplateFieldsResult,
+  type HighlightTargetParams,
+  type HighlightTargetResult,
   type HwpSelectionStart,
   type PreviewCopilotTextParams,
   type PreviewCopilotTextResult,
@@ -17,6 +28,8 @@ import {
   type ReadParagraphRangeResult,
   type ReadTableRowsParams,
   type ReadTableRowsResult,
+  type SuggestRedlineParams,
+  type SuggestRedlineResult,
 } from './copilot-bridge.ts';
 import type { HmlSaveState } from '@/core/hml-save-capability.ts';
 import type { EmbedFontDecisionTraceV1 } from '@/core/font-decision-trace.ts';
@@ -99,6 +112,16 @@ export interface EmbedRpcHandlers {
   readTableRows(params: ReadTableRowsParams): Promise<ReadTableRowsResult>;
   /** ConsorsOffice extension (copilot-v1): single-snapshot batch paragraph replacement/append for Copilot. */
   applyCopilotEdits(params: ApplyCopilotEditsParams): Promise<ApplyCopilotEditsResult>;
+  /** ConsorsOffice extension (copilot-v1): non-destructive track-change redline proposal. */
+  suggestRedline(params: SuggestRedlineParams): Promise<SuggestRedlineResult>;
+  /** ConsorsOffice extension (copilot-v1): review memo anchored to a unique text span. */
+  addComment(params: AddCommentParams): Promise<AddCommentResult>;
+  /** ConsorsOffice extension (copilot-v1): deterministic CLICK_HERE and {{key}} template filler. */
+  fillTemplateFields(params: FillTemplateFieldsParams): Promise<FillTemplateFieldsResult>;
+  /** ConsorsOffice extension (copilot-v1): lightweight non-destructive live telemetry highlight overlay. */
+  highlightTarget(params: HighlightTargetParams): Promise<HighlightTargetResult>;
+  /** ConsorsOffice extension (copilot-v1): removes the active non-destructive highlight overlay. */
+  clearHighlight(): Promise<ClearHighlightResult>;
   /** ConsorsOffice extension (copilot-v1): ephemeral single-paragraph typing preview with caret rect (no undo snapshot). */
   previewCopilotText(params: PreviewCopilotTextParams): Promise<PreviewCopilotTextResult & { caret: CaretRect }>;
   /** ConsorsOffice extension (selection-start-v1): where a body selection starts, or the caret when there is none, read only. */
@@ -118,7 +141,7 @@ export interface EmbedRpcHandlers {
   notifySaved(fileName?: string, filePath?: string): Promise<EmbedNotifySavedResult>;
   /** ConsorsOffice extension (refresh-filename-fields-v1): update `%pat $F` file-name code fields to `fileName`. PD-1117: `filePath` updates `경로 포함` codes. */
   refreshFileNameFields(fileName: string, filePath?: string): Promise<{ changed: number }>;
-  getDocumentState(): Promise<RhwpDocumentStateV1>;
+  getDocumentState(): Promise<RhwpDocumentStateV1 & { totalParagraphs?: number }>;
   getSelectionContext(): Promise<RhwpSelectionContextV1>;
   applyTextCommand(command: RhwpApplyTextCommandV1): Promise<RhwpTextCommandReceiptV1>;
   revertTextCommand(command: RhwpRevertTextCommandV1): Promise<RhwpTextCommandReceiptV1>;
@@ -275,6 +298,17 @@ export async function routeEmbedRequest(
       return handlers.readTableRows(parseReadTableRowsParams(params));
     case 'applyCopilotEdits':
       return handlers.applyCopilotEdits(parseApplyCopilotEditsParams(params));
+    case 'suggestRedline':
+      return handlers.suggestRedline(parseSuggestRedlineParams(params));
+    case 'addComment':
+      return handlers.addComment(parseAddCommentParams(params));
+    case 'fillTemplateFields':
+      return handlers.fillTemplateFields(parseFillTemplateFieldsParams(params));
+    case 'highlightTarget':
+      return handlers.highlightTarget(parseHighlightTargetParams(params));
+    case 'clearHighlight':
+      assertEmptyParams(params, 'clearHighlight params');
+      return handlers.clearHighlight();
     case 'previewCopilotText':
       return handlers.previewCopilotText(parsePreviewCopilotTextParams(params));
     case 'getSelectionStart':

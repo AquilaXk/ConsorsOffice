@@ -133,11 +133,24 @@ fn match_passport(bytes: &[u8], idx: usize) -> Option<usize> {
     Some(9)
 }
 
-/// Returns the byte length of a card / account / passport / licence / business
+/// Classification of structured non-email/phone/RRN identifiers matched by [`match_identifier_kind_at`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IdentifierKind {
+    Card,
+    Account,
+    Passport,
+    DriverLicense,
+    BizNo,
+}
+
+/// Returns the byte length and category of a card / account / passport / licence / business
 /// registration number starting at `idx`, if any.
-pub(crate) fn match_identifier_at(bytes: &[u8], idx: usize) -> Option<usize> {
+pub(crate) fn match_identifier_kind_at(
+    bytes: &[u8],
+    idx: usize,
+) -> Option<(usize, IdentifierKind)> {
     if bytes[idx].is_ascii_uppercase() {
-        return match_passport(bytes, idx);
+        return match_passport(bytes, idx).map(|len| (len, IdentifierKind::Passport));
     }
     if !bytes[idx].is_ascii_digit() || (idx > 0 && bytes[idx - 1].is_ascii_digit()) {
         return None;
@@ -154,29 +167,41 @@ pub(crate) fn match_identifier_at(bytes: &[u8], idx: usize) -> Option<usize> {
         && ((VALID_FIRST_GROUP_MASK >> first_len) & 1) != 0
     {
         let grouped = match first_len {
-            2 => match_digit_groups(bytes, idx, &DRIVER_LICENSE_GROUPS, is_hyphen),
-            3 => match_digit_groups(bytes, idx, &BUSINESS_REGISTRATION_GROUPS, is_hyphen).or_else(
-                || {
+            2 => match_digit_groups(bytes, idx, &DRIVER_LICENSE_GROUPS, is_hyphen)
+                .map(|len| (len, IdentifierKind::DriverLicense)),
+            3 => match_digit_groups(bytes, idx, &BUSINESS_REGISTRATION_GROUPS, is_hyphen)
+                .map(|len| (len, IdentifierKind::BizNo))
+                .or_else(|| {
                     BANK_ACCOUNT_GROUPS
                         .iter()
                         .filter(|g| g[0] == 3)
                         .find_map(|groups| match_digit_groups(bytes, idx, groups, is_hyphen))
-                },
-            ),
-            4 => match_digit_groups(bytes, idx, &CARD_GROUPS, is_card_separator).or_else(|| {
-                BANK_ACCOUNT_GROUPS
-                    .iter()
-                    .filter(|g| g[0] == 4)
-                    .find_map(|groups| match_digit_groups(bytes, idx, groups, is_hyphen))
-            }),
-            6 => match_digit_groups(bytes, idx, &[6, 2, 6], is_hyphen),
+                        .map(|len| (len, IdentifierKind::Account))
+                }),
+            4 => match_digit_groups(bytes, idx, &CARD_GROUPS, is_card_separator)
+                .map(|len| (len, IdentifierKind::Card))
+                .or_else(|| {
+                    BANK_ACCOUNT_GROUPS
+                        .iter()
+                        .filter(|g| g[0] == 4)
+                        .find_map(|groups| match_digit_groups(bytes, idx, groups, is_hyphen))
+                        .map(|len| (len, IdentifierKind::Account))
+                }),
+            6 => match_digit_groups(bytes, idx, &[6, 2, 6], is_hyphen)
+                .map(|len| (len, IdentifierKind::Account)),
             _ => None,
         };
         if grouped.is_some() {
             return grouped;
         }
     }
-    match_contiguous_card(bytes, idx)
+    match_contiguous_card(bytes, idx).map(|len| (len, IdentifierKind::Card))
+}
+
+/// Returns the byte length of a card / account / passport / licence / business
+/// registration number starting at `idx`, if any.
+pub(crate) fn match_identifier_at(bytes: &[u8], idx: usize) -> Option<usize> {
+    match_identifier_kind_at(bytes, idx).map(|(len, _)| len)
 }
 
 /// Masks every ASCII letter and digit while keeping separators, so the mask has

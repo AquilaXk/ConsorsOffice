@@ -706,20 +706,36 @@ pub(crate) fn format_sse_stream_event_json(ev: &CopilotStreamEvent<'_>) -> Strin
             )
         }
         CopilotStreamKind::Telemetry(t) => {
-            let phase = ConsorsOfficeIpcRouter::escape_json_str(t.phase_label);
+            let phase_clean = crate::copilot::types::sanitize_telemetry_field(
+                t.phase_label,
+                crate::copilot::types::MAX_TELEMETRY_LABEL_BYTES,
+            );
+            let phase = ConsorsOfficeIpcRouter::escape_json_str(&phase_clean);
             let mut out = format!(
                 "{{\"requestId\":\"{req_id}\",\"seq\":{},\"text\":\"\",\"kind\":\"telemetry\",\"phaseLabel\":\"{phase}\"",
                 ev.seq
             );
             if let Some(cursor) = t.cursor_target {
-                out.push_str(",\"cursorTarget\":\"");
-                ConsorsOfficeIpcRouter::escape_json_into(&mut out, cursor);
-                out.push('"');
+                let cursor_clean = crate::copilot::types::sanitize_telemetry_field(
+                    cursor,
+                    crate::copilot::types::MAX_TELEMETRY_TARGET_BYTES,
+                );
+                if !cursor_clean.is_empty() {
+                    out.push_str(",\"cursorTarget\":\"");
+                    ConsorsOfficeIpcRouter::escape_json_into(&mut out, &cursor_clean);
+                    out.push('"');
+                }
             }
             if let Some(bounds) = t.affected_bounds {
-                out.push_str(",\"affectedBounds\":\"");
-                ConsorsOfficeIpcRouter::escape_json_into(&mut out, bounds);
-                out.push('"');
+                let bounds_clean = crate::copilot::types::sanitize_telemetry_field(
+                    bounds,
+                    crate::copilot::types::MAX_TELEMETRY_TARGET_BYTES,
+                );
+                if !bounds_clean.is_empty() {
+                    out.push_str(",\"affectedBounds\":\"");
+                    ConsorsOfficeIpcRouter::escape_json_into(&mut out, &bounds_clean);
+                    out.push('"');
+                }
             }
             if !t.warning_cells.is_empty() {
                 out.push_str(",\"warningCells\":[");

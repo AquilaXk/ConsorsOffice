@@ -57,9 +57,10 @@ pub fn serialize_run_response(resp: &CopilotRunResponse) -> String {
     }
     let _ = write!(
         out,
-        ",\"piiProtected\":{},\"piiRedactedCount\":{}",
+        ",\"piiProtected\":{},\"piiRedactedCount\":{},\"piiCategories\":",
         resp.pii_protected, resp.pii_redacted_count
     );
+    resp.pii_categories.write_json_object(&mut out);
     if resp.images_dropped {
         out.push_str(",\"imagesDropped\":true");
     }
@@ -310,6 +311,7 @@ pub fn write_operation_json(out: &mut String, op: &CopilotOperation) {
         | CopilotOperation::DocFormatParagraph { .. }
         | CopilotOperation::DocTable(_)
         | CopilotOperation::DocTablePatchRows { .. }
+        | CopilotOperation::HwpFillTemplateFields { .. }
         | CopilotOperation::DocScrubPii => write_doc_operation_json(out, op),
         CopilotOperation::SlideAdd { .. }
         | CopilotOperation::SlideUpdate { .. }
@@ -583,6 +585,8 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             sheet,
             range,
             formula,
+            visible_rows_only,
+            compare_column,
         } => {
             out.push_str("{\"kind\":\"sheet.apply_range_formula\",\"sheet\":");
             push_json_str(out, sheet);
@@ -590,6 +594,13 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             push_json_str(out, range);
             out.push_str(",\"formula\":");
             push_json_str(out, formula);
+            if let Some(vis) = visible_rows_only {
+                let _ = write!(out, ",\"visibleRowsOnly\":{vis}");
+            }
+            if let Some(col) = compare_column {
+                out.push_str(",\"compareColumn\":");
+                push_json_str(out, col);
+            }
             out.push('}');
         }
         CopilotOperation::SheetNormalizeColumn {
@@ -597,6 +608,8 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             range,
             normalizer,
             locale,
+            visible_rows_only,
+            compare_column,
         } => {
             out.push_str("{\"kind\":\"sheet.normalize_column\",\"sheet\":");
             push_json_str(out, sheet);
@@ -607,6 +620,13 @@ fn write_sheet_layout_operation_json(out: &mut String, op: &CopilotOperation) {
             if let Some(loc) = locale {
                 out.push_str(",\"locale\":");
                 push_json_str(out, loc);
+            }
+            if let Some(vis) = visible_rows_only {
+                let _ = write!(out, ",\"visibleRowsOnly\":{vis}");
+            }
+            if let Some(col) = compare_column {
+                out.push_str(",\"compareColumn\":");
+                push_json_str(out, col);
             }
             out.push('}');
         }
@@ -787,6 +807,11 @@ fn write_doc_operation_json(out: &mut String, op: &CopilotOperation) {
             let _ = write!(out, ",\"startRow\":{start_row},\"rows\":");
             super::op_types::write_str_matrix(out, rows);
             let _ = write!(out, ",\"preserveLayout\":{preserve_layout}}}");
+        }
+        CopilotOperation::HwpFillTemplateFields { fields } => {
+            out.push_str("{\"kind\":\"hwp.fill_template_fields\",\"fields\":");
+            write_kv_pairs(out, fields);
+            out.push('}');
         }
         CopilotOperation::DocScrubPii => {
             out.push_str("{\"kind\":\"doc.scrub_pii\"}");

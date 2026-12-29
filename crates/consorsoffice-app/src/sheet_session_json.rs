@@ -378,6 +378,10 @@ const MAX_SAMPLE_DIFF: usize = 32;
 const MAX_COERCION_WARNINGS: usize = 64;
 const MAX_DELTA_LIMIT: usize = 4_096;
 const DEFAULT_DELTA_LIMIT: usize = 1_024;
+const MAX_VIEWPORT_CELLS: usize = 4_096;
+const MAX_EXCLUDE_REFS: usize = 16_384;
+const MAX_SHEET_ROW_IDX: u32 = 1_048_575;
+const MAX_SHEET_COL_IDX: u32 = 16_383;
 const MIN_SHEET_SUMMARY_BYTES: usize = 256;
 const MAX_SHEET_SUMMARY_BYTES: usize = 1_536;
 const MAX_SUMMARY_UNIQUE_TRACK: usize = 64;
@@ -491,16 +495,25 @@ impl BoundsTracker {
     }
 }
 
+struct VectorOpGuards {
+    compare_column: Option<u32>,
+    visible_rows_only: bool,
+    explicit_hidden_rows: Vec<(u32, u32)>,
+    exclude_refs: HashSet<(Option<String>, PackedCellCoordinate)>,
+}
+
 enum VectorOpSpec {
     ApplyRangeFormula {
         sheet: String,
         range: CellRange,
         formula: String,
+        guards: VectorOpGuards,
     },
     NormalizeColumn {
         sheet: String,
         range: CellRange,
         normalizer: String,
+        guards: VectorOpGuards,
     },
     MergeBySchema {
         source_sheets: Vec<String>,
@@ -509,6 +522,210 @@ enum VectorOpSpec {
         deduplicate_by: Option<String>,
         include_source_col: bool,
     },
+}
+
+fn parse_compare_column_opt(
+    obj: &[(String, StrictJsonValue)],
+    outer: Option<&[(String, StrictJsonValue)]>,
+) -> Result<Option<u32>, ConsorsOfficeError> {
+    let raw_val = StrictJsonValue::get_field(obj, "compareColumn")
+        .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "compareColumn")));
+    let Some(val) = raw_val.filter(|v| !matches!(v, StrictJsonValue::Null)) else {
+        return Ok(None);
+    };
+    let s = val
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "'compareColumn'은 유효한 열 문자(예: 'D')여야 합니다.".to_string(),
+            )
+        })?;
+    if s.len() > 3 || !s.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "유효하지 않은 비교 열 이름입니다: '{s}'"
+        )));
+    }
+    let upper = s.to_ascii_uppercase();
+    let coord = PackedCellCoordinate::parse_a1(&format!("{upper}1"))?;
+    Ok(Some(coord.col()))
+}
+
+fn parse_vector_hidden_rows(
+    obj: &[(String, StrictJsonValue)],
+    outer: Option<&[(String, StrictJsonValue)]>,
+) -> Result<(bool, Vec<(u32, u32)>), ConsorsOfficeError> {
+    let raw_hidden = StrictJsonValue::get_field(obj, "hiddenRows")
+        .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "hiddenRows")));
+    let explicit = match raw_hidden.filter(|v| !matches!(v, StrictJsonValue::Null)) {
+        None => Vec::new(),
+        Some(StrictJsonValue::Object(_)) => {
+            let (h, f) = crate::sheet_layout_json::parse_engine_hidden_rows(
+                raw_hidden.unwrap_or(&StrictJsonValue::Null),
+            )?;
+            let mut merged = Vec::with_capacity(h.len() + f.len());
+            merged.extend(h);
+            merged.extend(f);
+            merged
+        }
+        Some(StrictJsonValue::Array(items)) => {
+            if items.len() > MAX_DRY_RUN_CHANGES {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "hiddenRows 항목 수({})가 상한({MAX_DRY_RUN_CHANGES}개)을 초과했습니다.",
+                    items.len()
+                )));
+            }
+            let mut runs = Vec::with_capacity(items.len());
+            for item in items {
+                if let Some(pair) = item.as_array() {
+                    if pair.len() != 2 {
+                        return Err(ConsorsOfficeError::InvalidArgument(
+                            "hiddenRows 범위 항목은 [시작행, 끝행] 배열이어야 합니다.".to_string(),
+                        ));
+                    }
+                    let a = pair[0]
+                        .as_u64()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .filter(|&n| (1..=MAX_SHEET_ROW_IDX + 1).contains(&n))
+                        .ok_or_else(|| {
+                            ConsorsOfficeError::InvalidArgument(
+                                "hiddenRows 행 번호는 1..=1048576 범위여야 합니다.".to_string(),
+                            )
+                        })?;
+                    let b = pair[1]
+                        .as_u64()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .filter(|&n| (1..=MAX_SHEET_ROW_IDX + 1).contains(&n))
+                        .ok_or_else(|| {
+                            ConsorsOfficeError::InvalidArgument(
+                                "hiddenRows 행 번호는 1..=1048576 범위여야 합니다.".to_string(),
+                            )
+                        })?;
+                    if a > b {
+                        return Err(ConsorsOfficeError::InvalidArgument(
+                            "hiddenRows 범위의 시작 행이 끝 행보다 클 수 없습니다.".to_string(),
+                        ));
+                    }
+                    runs.push((a - 1, b - 1));
+                } else if let Some(row1) = item.as_u64().and_then(|n| u32::try_from(n).ok()) {
+                    if row1 == 0 || row1 > MAX_SHEET_ROW_IDX + 1 {
+                        return Err(ConsorsOfficeError::InvalidArgument(
+                            "hiddenRows 행 번호는 1..=1048576 범위여야 합니다.".to_string(),
+                        ));
+                    }
+                    runs.push((row1 - 1, row1 - 1));
+                } else {
+                    return Err(ConsorsOfficeError::InvalidArgument(
+                        "hiddenRows 항목은 1-기반 행 번호 또는 [시작, 끝] 쌍이어야 합니다."
+                            .to_string(),
+                    ));
+                }
+            }
+            runs
+        }
+        Some(_) => {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "'hiddenRows'는 배열 또는 {hidden, filtered} 객체여야 합니다.".to_string(),
+            ))
+        }
+    };
+    let explicit_vis = StrictJsonValue::get_field(obj, "visibleRowsOnly")
+        .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "visibleRowsOnly")))
+        .filter(|v| !matches!(v, StrictJsonValue::Null));
+    let visible_rows_only = match explicit_vis {
+        Some(StrictJsonValue::Bool(b)) => *b,
+        Some(_) => {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "'visibleRowsOnly'는 불리언이어야 합니다.".to_string(),
+            ))
+        }
+        None => !explicit.is_empty(),
+    };
+    Ok((visible_rows_only, explicit))
+}
+
+fn parse_exclude_refs(
+    obj: &[(String, StrictJsonValue)],
+    outer: Option<&[(String, StrictJsonValue)]>,
+) -> Result<HashSet<(Option<String>, PackedCellCoordinate)>, ConsorsOfficeError> {
+    let raw = StrictJsonValue::get_field(obj, "excludeRefs")
+        .or_else(|| outer.and_then(|o| StrictJsonValue::get_field(o, "excludeRefs")));
+    let Some(val) = raw.filter(|v| !matches!(v, StrictJsonValue::Null)) else {
+        return Ok(HashSet::new());
+    };
+    let arr = val.as_array().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("'excludeRefs'는 문자열 배열이어야 합니다.".to_string())
+    })?;
+    if arr.len() > MAX_EXCLUDE_REFS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "excludeRefs 항목 수({})가 상한({MAX_EXCLUDE_REFS}개)을 초과했습니다.",
+            arr.len()
+        )));
+    }
+    let mut set = HashSet::with_capacity(arr.len());
+    for item in arr {
+        let s = item
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && s.len() <= 160)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "excludeRefs 항목은 비어 있지 않은 셀 참조 문자열이어야 합니다.".to_string(),
+                )
+            })?;
+        let (sheet_opt, cell_part) = match s.rsplit_once('!') {
+            Some((sh, cell)) => {
+                let unquoted = sh
+                    .trim()
+                    .strip_prefix('\'')
+                    .and_then(|t| t.strip_suffix('\''))
+                    .map(|t| t.replace("''", "'"))
+                    .unwrap_or_else(|| sh.trim().to_string());
+                if unquoted.is_empty() {
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
+                        "유효하지 않은 제외 참조입니다: '{s}'"
+                    )));
+                }
+                (Some(unquoted.to_ascii_lowercase()), cell.trim())
+            }
+            None => (None, s),
+        };
+        let coord = PackedCellCoordinate::parse_a1(cell_part)?;
+        set.insert((sheet_opt, coord));
+    }
+    Ok(set)
+}
+
+fn parse_vector_guards(
+    obj: &[(String, StrictJsonValue)],
+    outer: Option<&[(String, StrictJsonValue)]>,
+) -> Result<VectorOpGuards, ConsorsOfficeError> {
+    let compare_column = parse_compare_column_opt(obj, outer)?;
+    let (visible_rows_only, explicit_hidden_rows) = parse_vector_hidden_rows(obj, outer)?;
+    let exclude_refs = parse_exclude_refs(obj, outer)?;
+    Ok(VectorOpGuards {
+        compare_column,
+        visible_rows_only,
+        explicit_hidden_rows,
+        exclude_refs,
+    })
+}
+
+fn is_row_in_runs(row: u32, runs: &[(u32, u32)]) -> bool {
+    runs.iter().any(|&(r0, r1)| row >= r0 && row <= r1)
+}
+
+fn is_ref_excluded(
+    sheet_lower: &str,
+    coord: PackedCellCoordinate,
+    exclude_refs: &HashSet<(Option<String>, PackedCellCoordinate)>,
+) -> bool {
+    if exclude_refs.is_empty() {
+        return false;
+    }
+    exclude_refs.contains(&(None, coord))
+        || exclude_refs.contains(&(Some(sheet_lower.to_string()), coord))
 }
 
 fn parse_vector_range(raw: &str) -> Result<CellRange, ConsorsOfficeError> {
@@ -530,6 +747,7 @@ fn parse_vector_range(raw: &str) -> Result<CellRange, ConsorsOfficeError> {
 
 fn parse_vector_op_spec(
     obj: &[(String, StrictJsonValue)],
+    outer: Option<&[(String, StrictJsonValue)]>,
     default_sheet: &str,
 ) -> Result<VectorOpSpec, ConsorsOfficeError> {
     let op_raw = ConsorsOfficeIpcRouter::optional_json_str(obj, "op")?
@@ -572,10 +790,12 @@ fn parse_vector_op_spec(
             xlsx6::formula::parse_formula(formula).map_err(|err| {
                 ConsorsOfficeError::InvalidArgument(format!("수식 구문 오류입니다: {err:?}"))
             })?;
+            let guards = parse_vector_guards(obj, outer)?;
             Ok(VectorOpSpec::ApplyRangeFormula {
                 sheet,
                 range,
                 formula: formula.to_string(),
+                guards,
             })
         }
         "normalize_column" | "sheet.normalize_column" => {
@@ -607,10 +827,12 @@ fn parse_vector_op_spec(
                     "지원하지 않는 정규화 규칙입니다: '{normalizer}'"
                 )));
             }
+            let guards = parse_vector_guards(obj, outer)?;
             Ok(VectorOpSpec::NormalizeColumn {
                 sheet,
                 range,
                 normalizer: normalizer.to_string(),
+                guards,
             })
         }
         "merge_by_schema" | "sheet.merge_by_schema" => {
@@ -1033,6 +1255,7 @@ fn apply_normalizer(normalizer: &str, raw: &str) -> Result<String, &'static str>
 fn expand_vector_op(
     session: &RecalcSession,
     pending_new_sheets: &[String],
+    session_hidden_rows: &HashMap<String, Vec<(u32, u32)>>,
     spec: &VectorOpSpec,
     remaining_budget: usize,
     warnings: &mut Vec<CoercionWarning>,
@@ -1048,6 +1271,7 @@ fn expand_vector_op(
             sheet,
             range,
             formula,
+            guards,
         } => {
             if !sheet_exists(sheet) {
                 return Err(ConsorsOfficeError::InvalidArgument(format!(
@@ -1071,12 +1295,38 @@ fn expand_vector_op(
                 range.start.col().min(range.end.col()),
                 range.start.col().max(range.end.col()),
             );
+            let width = c1 - c0;
+            if let Some(cmp_col) = guards.compare_column {
+                if cmp_col.saturating_add(width) > MAX_SHEET_COL_IDX {
+                    return Err(ConsorsOfficeError::InvalidArgument(
+                        "비교 열(compareColumn) 범위가 시트 최대 열(XFD)을 초과했습니다."
+                            .to_string(),
+                    ));
+                }
+            }
+            let sheet_lower = sheet.to_ascii_lowercase();
+            let sess_hidden = session_hidden_rows
+                .get(&sheet_lower)
+                .map_or(&[][..], Vec::as_slice);
             let mut changes = Vec::with_capacity(count);
             for r in r0..=r1 {
+                if guards.visible_rows_only
+                    && (is_row_in_runs(r, sess_hidden)
+                        || is_row_in_runs(r, &guards.explicit_hidden_rows))
+                {
+                    continue;
+                }
                 let dr = i64::from(r) - i64::from(r0);
                 for c in c0..=c1 {
                     let dc = i64::from(c) - i64::from(c0);
-                    let coord = PackedCellCoordinate::new(r, c)?;
+                    let dest_c = match guards.compare_column {
+                        Some(cmp_col) => cmp_col + (c - c0),
+                        None => c,
+                    };
+                    let coord = PackedCellCoordinate::new(r, dest_c)?;
+                    if is_ref_excluded(&sheet_lower, coord, &guards.exclude_refs) {
+                        continue;
+                    }
                     let shifted = if dr == 0 && dc == 0 {
                         formula.clone()
                     } else {
@@ -1097,6 +1347,7 @@ fn expand_vector_op(
             sheet,
             range,
             normalizer,
+            guards,
         } => {
             let Some(s_idx) = session.workbook().sheet_index(sheet) else {
                 return Err(ConsorsOfficeError::InvalidArgument(format!(
@@ -1111,11 +1362,24 @@ fn expand_vector_op(
                 range.start.col().min(range.end.col()),
                 range.start.col().max(range.end.col()),
             );
+            let width = c1 - c0;
+            if let Some(cmp_col) = guards.compare_column {
+                if cmp_col.saturating_add(width) > MAX_SHEET_COL_IDX {
+                    return Err(ConsorsOfficeError::InvalidArgument(
+                        "비교 열(compareColumn) 범위가 시트 최대 열(XFD)을 초과했습니다."
+                            .to_string(),
+                    ));
+                }
+            }
             let Some(sh) = session.sheet_at(s_idx) else {
                 return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "시트를 찾을 수 없습니다: {sheet}"
                 )));
             };
+            let sheet_lower = sheet.to_ascii_lowercase();
+            let sess_hidden = session_hidden_rows
+                .get(&sheet_lower)
+                .map_or(&[][..], Vec::as_slice);
             // Collect only populated cells inside `range` in deterministic (row, col) order.
             let mut targets: Vec<(PackedCellCoordinate, String)> = sh
                 .raw_cells()
@@ -1131,9 +1395,24 @@ fn expand_vector_op(
             targets.sort_by_key(|(c, _)| (c.row(), c.col()));
             let mut changes = Vec::new();
             for (coord, raw) in targets {
+                if guards.visible_rows_only
+                    && (is_row_in_runs(coord.row(), sess_hidden)
+                        || is_row_in_runs(coord.row(), &guards.explicit_hidden_rows))
+                {
+                    continue;
+                }
+                let dest_coord = match guards.compare_column {
+                    Some(cmp_col) => {
+                        PackedCellCoordinate::new(coord.row(), cmp_col + (coord.col() - c0))?
+                    }
+                    None => coord,
+                };
+                if is_ref_excluded(&sheet_lower, dest_coord, &guards.exclude_refs) {
+                    continue;
+                }
                 match apply_normalizer(normalizer, &raw) {
                     Ok(next) => {
-                        if next != raw {
+                        if guards.compare_column.is_some() || next != raw {
                             if changes.len() >= remaining_budget {
                                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                     "정규화 변경 셀 수가 허용 상한({MAX_DRY_RUN_CHANGES}개)을 초과했습니다."
@@ -1141,7 +1420,7 @@ fn expand_vector_op(
                             }
                             changes.push(TypedCellChange {
                                 sheet: sheet.clone(),
-                                coord,
+                                coord: dest_coord,
                                 raw: next,
                                 kind: None,
                                 phonetic: None,
@@ -1423,15 +1702,50 @@ fn deduplicate_changes_last_write_wins(changes: Vec<TypedCellChange>) -> Vec<Typ
     deduped
 }
 
-fn execute_session_changes(
-    session: &mut RecalcSession,
-    direct_changes: Vec<TypedCellChange>,
-    structures: Vec<(String, AxisEdit)>,
-    vector_ops: Vec<VectorOpSpec>,
+fn select_sample_change_indices(len: usize) -> Vec<usize> {
+    if len <= MAX_SAMPLE_DIFF {
+        return (0..len).collect();
+    }
+    // Always capture top 5 rows + deterministic boundary rows (middle + tail including last row).
+    let mut picked = Vec::with_capacity(MAX_SAMPLE_DIFF);
+    for i in 0..5.min(len) {
+        picked.push(i);
+    }
+    let mid = len / 2;
+    if !picked.contains(&mid) {
+        picked.push(mid);
+    }
+    let tail_start = len.saturating_sub(3);
+    for i in tail_start..len {
+        if !picked.contains(&i) {
+            picked.push(i);
+        }
+    }
+    picked.sort_unstable();
+    picked.truncate(MAX_SAMPLE_DIFF);
+    picked
+}
+
+#[derive(Clone, Copy, Default)]
+struct SessionReportLimits {
     delta_limit: usize,
     delta_offset: usize,
     changed_limit: usize,
+}
+
+fn execute_session_changes(
+    session: &mut RecalcSession,
+    session_hidden_rows: &HashMap<String, Vec<(u32, u32)>>,
+    direct_changes: Vec<TypedCellChange>,
+    structures: Vec<(String, AxisEdit)>,
+    vector_ops: Vec<VectorOpSpec>,
+    limits: SessionReportLimits,
 ) -> Result<DryRunReport, ConsorsOfficeError> {
+    let SessionReportLimits {
+        delta_limit,
+        delta_offset,
+        changed_limit,
+    } = limits;
     let mut coercion_warnings = Vec::new();
     let mut bounds = BoundsTracker::new();
     let mut structure_touched = 0usize;
@@ -1461,6 +1775,7 @@ fn execute_session_changes(
         let (expanded, new_sheet) = expand_vector_op(
             session,
             &pending_new_sheets,
+            session_hidden_rows,
             spec,
             remaining,
             &mut coercion_warnings,
@@ -1496,7 +1811,7 @@ fn execute_session_changes(
     }
     session.check_typed_changes_budget(&all_changes)?;
 
-    // Record before-state for sample diffs & changed-count deduplication prior to mutation.
+    // Record before-state for top-5 + boundary sample diffs & changed-count deduplication prior to mutation.
     let mut added_indices: Vec<(usize, String)> = Vec::with_capacity(pending_new_sheets.len());
     for sheet_name in pending_new_sheets {
         match session.add_sheet(&sheet_name) {
@@ -1510,14 +1825,16 @@ fn execute_session_changes(
         }
     }
 
+    let sample_indices = select_sample_change_indices(all_changes.len());
+    let sample_index_set: HashSet<usize> = sample_indices.iter().copied().collect();
     let mut written_before: HashMap<(usize, PackedCellCoordinate), (String, String)> =
-        HashMap::new();
+        HashMap::with_capacity(sample_indices.len());
     let mut written_keys: HashSet<(usize, PackedCellCoordinate)> =
         HashSet::with_capacity(all_changes.len());
-    for ch in &all_changes {
+    for (idx, ch) in all_changes.iter().enumerate() {
         let Some(s_idx) = session.workbook().sheet_index(&ch.sheet) else {
-            for (idx, _) in added_indices.into_iter().rev() {
-                session.pop_added_sheet(idx);
+            for (added_idx, _) in added_indices.into_iter().rev() {
+                session.pop_added_sheet(added_idx);
             }
             return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "시트를 찾을 수 없습니다: {}",
@@ -1527,7 +1844,7 @@ fn execute_session_changes(
         let key = (s_idx, ch.coord);
         if written_keys.insert(key) {
             bounds.include(&ch.sheet, ch.coord);
-            if written_before.len() < MAX_SAMPLE_DIFF {
+            if sample_index_set.contains(&idx) {
                 let before = snapshot_before_display(session, s_idx, ch.coord);
                 written_before.insert(key, (before, ch.raw.clone()));
             }
@@ -1553,6 +1870,33 @@ fn execute_session_changes(
     let mut changed_keys: HashSet<(usize, PackedCellCoordinate)> = written_keys;
     let mut changed_cells: Vec<(String, PackedCellCoordinate, String)> = Vec::new();
     let changed_truncated = outcome.changed.len() > changed_limit;
+
+    // Seed sampleDiff with the selected top-5 + boundary written cells first so large ops
+    // always expose both leading rows and tail boundary rows.
+    for &idx in &sample_indices {
+        let ch = &all_changes[idx];
+        let Some(s_idx) = session.workbook().sheet_index(&ch.sheet) else {
+            continue;
+        };
+        let key = (s_idx, ch.coord);
+        if sample_diff.len() < MAX_SAMPLE_DIFF && seen_diff.insert(key) {
+            let before = written_before
+                .get(&key)
+                .map(|(b, _)| b.clone())
+                .unwrap_or_default();
+            let after = session
+                .prev_value(s_idx, ch.coord)
+                .map(EvaluatedCellValue::to_display_string)
+                .unwrap_or_else(|| ch.raw.clone());
+            sample_diff.push(SampleDiffEntry {
+                sheet: ch.sheet.clone(),
+                cell: ch.coord.to_a1(),
+                before,
+                after,
+                raw: ch.raw.clone(),
+            });
+        }
+    }
 
     // Inspect formula changes from recalculation.
     for c in &outcome.changed {
@@ -1598,7 +1942,7 @@ fn execute_session_changes(
         }
     }
 
-    // Also include written cells (and check if any written formula evaluates to Error even if unchanged).
+    // Check if any written formula evaluates to Error even if unchanged.
     for ch in &all_changes {
         let Some(s_idx) = session.workbook().sheet_index(&ch.sheet) else {
             continue;
@@ -1615,23 +1959,6 @@ fn execute_session_changes(
                     });
                 }
             }
-        }
-        if sample_diff.len() < MAX_SAMPLE_DIFF && seen_diff.insert(key) {
-            let before = written_before
-                .get(&key)
-                .map(|(b, _)| b.clone())
-                .unwrap_or_default();
-            let after = session
-                .prev_value(s_idx, ch.coord)
-                .map(EvaluatedCellValue::to_display_string)
-                .unwrap_or_else(|| ch.raw.clone());
-            sample_diff.push(SampleDiffEntry {
-                sheet: ch.sheet.clone(),
-                cell: ch.coord.to_a1(),
-                before,
-                after,
-                raw: ch.raw.clone(),
-            });
         }
     }
 
@@ -2263,6 +2590,7 @@ impl ConsorsOfficeIpcRouter {
             }
         }
 
+        let session_hidden = registry().hidden_rows_map(id, owner);
         let mut vector_ops = Vec::new();
         if let Some(v_val) = StrictJsonValue::get_field(entries, "vectorOp")
             .filter(|v| !matches!(v, StrictJsonValue::Null))
@@ -2270,7 +2598,7 @@ impl ConsorsOfficeIpcRouter {
             let obj = v_val.as_object().ok_or_else(|| {
                 ConsorsOfficeError::InvalidArgument("'vectorOp'는 객체여야 합니다.".to_string())
             })?;
-            vector_ops.push(parse_vector_op_spec(obj, &default_sheet)?);
+            vector_ops.push(parse_vector_op_spec(obj, Some(entries), &default_sheet)?);
         }
         if let Some(arr_val) = StrictJsonValue::get_field(entries, "vectorOps")
             .filter(|v| !matches!(v, StrictJsonValue::Null))
@@ -2289,12 +2617,18 @@ impl ConsorsOfficeIpcRouter {
                         "'vectorOps' 항목은 객체여야 합니다.".to_string(),
                     )
                 })?;
-                vector_ops.push(parse_vector_op_spec(obj, &default_sheet)?);
+                vector_ops.push(parse_vector_op_spec(obj, Some(entries), &default_sheet)?);
             }
         }
 
-        let report =
-            execute_session_changes(&mut fork, direct_changes, structures, vector_ops, 0, 0, 0)?;
+        let report = execute_session_changes(
+            &mut fork,
+            &session_hidden,
+            direct_changes,
+            structures,
+            vector_ops,
+            SessionReportLimits::default(),
+        )?;
         Ok(format_report_json(id, None, &report))
     }
 
@@ -2389,6 +2723,7 @@ impl ConsorsOfficeIpcRouter {
         let Some(handle) = registry().checkout(id, owner, Instant::now()) else {
             return Ok(EXPIRED.to_string());
         };
+        let session_hidden = registry().hidden_rows_map(id, owner);
 
         if dry_run {
             let max_time_ms = parse_max_time_ms(entries)?;
@@ -2401,15 +2736,18 @@ impl ConsorsOfficeIpcRouter {
                 let fork = session.fork_for_dry_run(Duration::from_millis(max_time_ms));
                 (fork, default_sheet)
             };
-            let spec = parse_vector_op_spec(op_entries, &default_sheet)?;
+            let spec = parse_vector_op_spec(op_entries, Some(entries), &default_sheet)?;
             let report = execute_session_changes(
                 &mut fork,
+                &session_hidden,
                 Vec::new(),
                 Vec::new(),
                 vec![spec],
-                delta_limit,
-                delta_offset,
-                0,
+                SessionReportLimits {
+                    delta_limit,
+                    delta_offset,
+                    changed_limit: 0,
+                },
             )?;
             return Ok(format_report_json(id, Some(true), &report));
         }
@@ -2420,15 +2758,18 @@ impl ConsorsOfficeIpcRouter {
             return Ok(EXPIRED.to_string());
         };
         let default_sheet = session.sheet_name(0).unwrap_or("Sheet1").to_string();
-        let spec = parse_vector_op_spec(op_entries, &default_sheet)?;
+        let spec = parse_vector_op_spec(op_entries, Some(entries), &default_sheet)?;
         let report = execute_session_changes(
             &mut session,
+            &session_hidden,
             Vec::new(),
             Vec::new(),
             vec![spec],
-            delta_limit,
-            delta_offset,
-            MAX_DELTA_LIMIT,
+            SessionReportLimits {
+                delta_limit,
+                delta_offset,
+                changed_limit: MAX_DELTA_LIMIT,
+            },
         )?;
         let after = session.footprint();
         drop(session);
@@ -2438,6 +2779,115 @@ impl ConsorsOfficeIpcRouter {
         }
         registry().record_footprint(id, after);
         Ok(format_report_json(id, Some(false), &report))
+    }
+
+    /// Bounded O(viewport) rectangular cell reader (`sessionAction: "readViewport"` / `"readWindow"`)
+    /// capped strictly at 4,096 cells so the WebUI can mirror visible rows without syncing 200k cells.
+    pub(crate) fn sheet_session_read_viewport(
+        entries: &[(String, StrictJsonValue)],
+        owner: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        let id = session_id(entries)?;
+        let requested_sheet = Self::optional_json_str(entries, "sheet")?;
+        let parse_coord = |key: &str, max: u32| -> Result<u32, ConsorsOfficeError> {
+            let n = StrictJsonValue::get_field(entries, key)
+                .and_then(StrictJsonValue::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "JSON '{key}'는 0..={max} 범위의 정수여야 합니다."
+                    ))
+                })?;
+            if n > max {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "JSON '{key}'({n})가 최대 허용 인덱스({max})를 초과했습니다."
+                )));
+            }
+            Ok(n)
+        };
+        let row_start = parse_coord("rowStart", MAX_SHEET_ROW_IDX)?;
+        let row_end = parse_coord("rowEnd", MAX_SHEET_ROW_IDX)?;
+        let col_start = parse_coord("colStart", MAX_SHEET_COL_IDX)?;
+        let col_end = parse_coord("colEnd", MAX_SHEET_COL_IDX)?;
+        if row_start > row_end || col_start > col_end {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "readViewport 범위의 시작 인덱스가 끝 인덱스보다 클 수 없습니다.".to_string(),
+            ));
+        }
+        let rows_span = usize::try_from(row_end - row_start + 1).unwrap_or(usize::MAX);
+        let cols_span = usize::try_from(col_end - col_start + 1).unwrap_or(usize::MAX);
+        let window_cells = rows_span.saturating_mul(cols_span);
+        if window_cells > MAX_VIEWPORT_CELLS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "readViewport 요청 셀 수({window_cells})가 허용 상한({MAX_VIEWPORT_CELLS}개)을 초과했습니다."
+            )));
+        }
+
+        let Some(handle) = registry().checkout(id, owner, Instant::now()) else {
+            return Ok(EXPIRED.to_string());
+        };
+        let Ok(session) = handle.lock() else {
+            registry().forget(id);
+            return Ok(EXPIRED.to_string());
+        };
+        let s_idx = match requested_sheet.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(name) => session.workbook().sheet_index(name).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
+            })?,
+            None => 0,
+        };
+        let Some(sh) = session.sheet_at(s_idx) else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "조회할 시트가 없습니다.".to_string(),
+            ));
+        };
+        let total_populated = sh.raw_cells().len();
+        let mut out = String::with_capacity(256 + window_cells.min(512) * 48);
+        out.push_str("{\"ok\":true,\"session\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, id);
+        out.push_str("\",\"sheet\":\"");
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &sh.name);
+        let _ = write!(
+            out,
+            "\",\"rowStart\":{row_start},\"rowEnd\":{row_end},\"colStart\":{col_start},\"colEnd\":{col_end},\"totalPopulatedCells\":{total_populated},\"cells\":["
+        );
+        let mut emitted = 0usize;
+        for r in row_start..=row_end {
+            for c in col_start..=col_end {
+                let Ok(coord) = PackedCellCoordinate::new(r, c) else {
+                    continue;
+                };
+                let raw_opt = sh.raw_cells().get(&coord);
+                let val_opt = session.prev_value(s_idx, coord);
+                if raw_opt.is_none() && val_opt.is_none() {
+                    continue;
+                }
+                let raw = raw_opt.map_or("", String::as_str);
+                let (value, is_error) = match val_opt {
+                    Some(v) => (
+                        v.to_display_string(),
+                        matches!(v, EvaluatedCellValue::Error(_)),
+                    ),
+                    None => (raw.to_string(), false),
+                };
+                if raw.is_empty() && value.is_empty() {
+                    continue;
+                }
+                if emitted > 0 {
+                    out.push(',');
+                }
+                let _ = write!(out, "{{\"row\":{r},\"col\":{c},\"cell\":\"");
+                coord.write_a1(&mut out);
+                out.push_str("\",\"raw\":\"");
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, raw);
+                out.push_str("\",\"value\":\"");
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, &value);
+                let _ = write!(out, "\",\"error\":{is_error}}}");
+                emitted += 1;
+            }
+        }
+        out.push_str("]}");
+        Ok(out)
     }
 }
 
@@ -2454,6 +2904,14 @@ pub(crate) fn execute_merge_by_schema_for_test(
         deduplicate_by: None,
         include_source_col: false,
     };
-    let _ = execute_session_changes(session, Vec::new(), Vec::new(), vec![spec], 0, 0, 0)?;
+    let empty_hidden = HashMap::new();
+    let _ = execute_session_changes(
+        session,
+        &empty_hidden,
+        Vec::new(),
+        Vec::new(),
+        vec![spec],
+        SessionReportLimits::default(),
+    )?;
     Ok(())
 }

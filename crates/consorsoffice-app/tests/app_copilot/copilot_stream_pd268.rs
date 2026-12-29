@@ -189,9 +189,16 @@ fn a_stream_error_event_fails_the_request_and_nothing_is_applied() {
         panic!("{res:?}");
     };
     assert_eq!(msg, "한도 초과");
+    let text_events: Vec<String> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, _, t)| !t.is_empty())
+        .map(|(_, _, t)| t.clone())
+        .collect();
     assert_eq!(
-        seen.lock().unwrap().len(),
-        1,
+        text_events,
+        vec!["앞".to_string()],
         "only the text before the error was shown"
     );
 }

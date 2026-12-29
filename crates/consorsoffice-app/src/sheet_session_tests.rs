@@ -1413,3 +1413,170 @@ fn vector_op_live_emits_changed_deduped_delta_and_atomic_merge_rollback() {
 
     registry().close(&id, owner);
 }
+
+#[test]
+fn vector_op_compare_column_filter_guard_exclude_refs_and_read_viewport() {
+    let owner = "w-live-ux-sheet";
+    let open = dispatch_sheet(r#"{"sessionAction":"open","sheets":["Data"]}"#, owner).unwrap();
+    let id = serde_json::from_str::<serde_json::Value>(&open).unwrap()["session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // Populate 1,500 rows (> 1,024 to prove zero 1,024-row truncation!) in column A (numbers with commas) and B (raw values)
+    let mut changes = Vec::with_capacity(3_002);
+    changes.push(r#"{"sheet":"Data","cell":"A1","value":"금액"}"#.to_string());
+    changes.push(r#"{"sheet":"Data","cell":"B1","value":"수량"}"#.to_string());
+    for row in 2..=1_501u32 {
+        changes.push(format!(
+            r#"{{"sheet":"Data","cell":"A{row}","value":"₩{row},000원"}}"#
+        ));
+        changes.push(format!(
+            r#"{{"sheet":"Data","cell":"B{row}","value":"{}"}}"#,
+            row % 10
+        ));
+    }
+    let apply_payload = format!(
+        r#"{{"sessionAction":"apply","session":"{id}","recalc":false,"changes":[{}]}}"#,
+        changes.join(",")
+    );
+    dispatch_sheet(&apply_payload, owner).unwrap();
+
+    // 1. compareColumn on normalize_column writes all 1,500 normalized rows to column D without touching column A!
+    let cmp_norm = dispatch_sheet(
+        &format!(
+            r#"{{
+                "sessionAction":"vectorOp","session":"{id}","dryRun":false,
+                "deltaLimit":10,"deltaOffset":1495,
+                "op":"sheet.normalize_column","sheet":"Data","range":"A2:A1501",
+                "normalizer":"number_clean","compareColumn":"D"
+            }}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let cn: serde_json::Value = serde_json::from_str(&cmp_norm).unwrap();
+    assert_eq!(cn["ok"], true, "{cmp_norm}");
+    assert_eq!(cn["deltaTotal"], 1500);
+    assert_eq!(cn["deltaCells"].as_array().unwrap().len(), 5);
+    assert_eq!(cn["deltaCells"][4]["cell"], "D1501");
+    assert_eq!(cn["deltaCells"][4]["raw"], "1501000");
+    // sampleDiff must include top rows AND boundary (last) row D1501
+    let sample_cells: Vec<&str> = cn["sampleDiff"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["cell"].as_str())
+        .collect();
+    assert!(sample_cells.contains(&"D2"), "{sample_cells:?}");
+    assert!(sample_cells.contains(&"D1501"), "{sample_cells:?}");
+
+    // 2. readViewport (and readWindow alias) reads bounded rectangle without scanning whole sheet
+    let vp_raw = dispatch_sheet(
+        &format!(
+            r#"{{
+                "sessionAction":"readViewport","session":"{id}","sheet":"Data",
+                "rowStart":1498,"rowEnd":1500,"colStart":0,"colEnd":3
+            }}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let vp: serde_json::Value = serde_json::from_str(&vp_raw).unwrap();
+    assert_eq!(vp["ok"], true, "{vp_raw}");
+    assert_eq!(vp["rowStart"], 1498);
+    assert_eq!(vp["rowEnd"], 1500);
+    let vp_cells = vp["cells"].as_array().unwrap();
+    // Original A1501 untouched, compare column D1501 written
+    let a1501 = vp_cells.iter().find(|c| c["cell"] == "A1501").unwrap();
+    assert_eq!(a1501["raw"], "₩1501,000원");
+    let d1501 = vp_cells.iter().find(|c| c["cell"] == "D1501").unwrap();
+    assert_eq!(d1501["raw"], "1501000");
+
+    // readWindow alias works identically
+    let rw_raw = dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"readWindow","session":"{id}","sheet":"Data","rowStart":0,"rowEnd":1,"colStart":0,"colEnd":1}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let rw: serde_json::Value = serde_json::from_str(&rw_raw).unwrap();
+    assert_eq!(rw["ok"], true, "{rw_raw}");
+
+    // Fail-Closed on readViewport exceeding 4,096 cells or inverted bounds
+    assert!(matches!(
+        dispatch_sheet(
+            &format!(
+                r#"{{"sessionAction":"readViewport","session":"{id}","sheet":"Data","rowStart":0,"rowEnd":1000,"colStart":0,"colEnd":10}}"#
+            ),
+            owner,
+        ),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+    assert!(matches!(
+        dispatch_sheet(
+            &format!(
+                r#"{{"sessionAction":"readViewport","session":"{id}","sheet":"Data","rowStart":10,"rowEnd":5,"colStart":0,"colEnd":1}}"#
+            ),
+            owner,
+        ),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+
+    // 3. Filter guard (visibleRowsOnly + session hiddenRows + explicit hiddenRows) & excludeRefs on apply_range_formula + compareColumn
+    dispatch_sheet(
+        &format!(
+            r#"{{"sessionAction":"hiddenRows","session":"{id}","sheet":"Data","hiddenRows":{{"hidden":[[3,3]],"filtered":[[4,4]]}}}}"#
+        ),
+        owner,
+    )
+    .unwrap();
+
+    let guarded = dispatch_sheet(
+        &format!(
+            r#"{{
+                "sessionAction":"vectorOp","session":"{id}","dryRun":false,
+                "op":"sheet.apply_range_formula","sheet":"Data","range":"B2:B7",
+                "formula":"=D2*B2","compareColumn":"E",
+                "visibleRowsOnly":true,"hiddenRows":[6],
+                "excludeRefs":["E5","Data!E7"]
+            }}"#
+        ),
+        owner,
+    )
+    .unwrap();
+    let gv: serde_json::Value = serde_json::from_str(&guarded).unwrap();
+    assert_eq!(gv["ok"], true, "{guarded}");
+    // Rows 2..=7: row 3 (session hidden), row 4 (session filtered), row 6 (explicit hidden), E5 & E7 (excludeRefs) -> ONLY E2 written!
+    let written_cells: Vec<&str> = gv["deltaCells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["cell"].as_str())
+        .collect();
+    assert_eq!(written_cells, vec!["E2"], "{guarded}");
+    assert_eq!(gv["deltaCells"][0]["value"], "4000");
+
+    // Fail-Closed on invalid compareColumn or invalid excludeRefs
+    assert!(matches!(
+        dispatch_sheet(
+            &format!(
+                r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":true,"op":"normalize_column","sheet":"Data","range":"A2:A5","normalizer":"uppercase","compareColumn":"123"}}"#
+            ),
+            owner,
+        ),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        dispatch_sheet(
+            &format!(
+                r#"{{"sessionAction":"vectorOp","session":"{id}","dryRun":true,"op":"apply_range_formula","sheet":"Data","range":"B2:B5","formula":"=1","excludeRefs":["NOT_A_CELL"]}}"#
+            ),
+            owner,
+        ),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+
+    registry().close(&id, owner);
+}

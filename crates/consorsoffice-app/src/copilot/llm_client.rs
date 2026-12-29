@@ -20,9 +20,10 @@ use super::providers::{
 use super::ssrf::{is_exact_loopback_ip, ValidatedEndpoint};
 use super::stream::{StreamAssembler, StreamFinishError, StreamOutcome};
 use super::types::{
-    push_json_str, CopilotEnterpriseGuard, CopilotEventSink, CopilotLlmClient, CopilotLlmRequest,
-    CopilotRunRequest, CopilotRunResponse, CopilotStreamClient, CopilotStreamEvent, HttpMethod,
-    PiiMode, ProviderConfig,
+    push_json_str, sanitize_telemetry_field, CopilotEnterpriseGuard, CopilotEventSink,
+    CopilotLlmClient, CopilotLlmRequest, CopilotRunRequest, CopilotRunResponse,
+    CopilotStreamClient, CopilotStreamEvent, CopilotStreamTelemetry, HttpMethod, PiiMode,
+    ProviderConfig, MAX_TELEMETRY_EVENTS_PER_STREAM, MAX_TELEMETRY_TARGET_BYTES,
 };
 use super::usage::TokenUsage;
 pub use super::wire::{
@@ -512,8 +513,26 @@ pub(super) fn run_remote_or_local_with_guard_tracked(
     vault.restore_response(&mut resp);
     resp.pii_protected = pii_protected;
     resp.pii_redacted_count = vault.redacted_count();
+    resp.pii_categories = vault.redacted_summary();
     resp.images_dropped = req.images_dropped();
     Ok(resp)
+}
+
+fn default_stream_telemetry_anchor(req: &CopilotRunRequest) -> (Option<String>, Option<String>) {
+    let bounds = req
+        .selection
+        .range
+        .as_deref()
+        .map(|r| sanitize_telemetry_field(r, MAX_TELEMETRY_TARGET_BYTES))
+        .filter(|s| !s.is_empty());
+    let cursor = if let Some(b) = bounds.clone() {
+        Some(b)
+    } else if let Some(idx) = req.selection.paragraph_index {
+        Some(format!("paragraph:{idx}"))
+    } else {
+        req.selection.slide_index.map(|idx| format!("slide:{idx}"))
+    };
+    (cursor, bounds)
 }
 
 fn read_streamed(
@@ -524,18 +543,47 @@ fn read_streamed(
 ) -> Result<StreamOutcome, ConsorsOfficeError> {
     precheck(http_req)?;
     let is_loopback = is_loopback_host(&http_req.host);
+    let (default_cursor, default_bounds) = default_stream_telemetry_anchor(req);
     run_with_retry(&http_req.cancel, MAX_REQUEST_RETRIES, RETRY_BASE_MS, || {
         let mut assembler = StreamAssembler::new(req.provider.kind);
         let mut restorer = StreamingPiiRestorer::default();
         let mut seq = 0u32;
+        let mut emitted_telemetry = 0u32;
         let sent = {
             let mut sink = |chunk: &[u8]| {
                 let (maybe_text, action) = assembler.feed_chunk(chunk);
+                for transition in assembler.take_phase_transitions() {
+                    if emitted_telemetry >= MAX_TELEMETRY_EVENTS_PER_STREAM {
+                        break;
+                    }
+                    let tool_target = transition.tool_name.as_deref().map(|name| {
+                        sanitize_telemetry_field(
+                            &format!("tool:{name}"),
+                            MAX_TELEMETRY_TARGET_BYTES,
+                        )
+                    });
+                    let cursor_target = tool_target
+                        .as_deref()
+                        .filter(|s| !s.is_empty())
+                        .or(default_cursor.as_deref());
+                    (plan.events)(&CopilotStreamEvent::telemetry(
+                        plan.request_id,
+                        seq,
+                        CopilotStreamTelemetry {
+                            cursor_target,
+                            phase_label: transition.phase.as_label(),
+                            affected_bounds: default_bounds.as_deref(),
+                            warning_cells: &[],
+                        },
+                    ));
+                    seq = seq.saturating_add(1);
+                    emitted_telemetry += 1;
+                }
                 if let Some(text) = maybe_text {
                     let restored = restorer.push(vault, &text);
                     if !restored.is_empty() {
                         (plan.events)(&CopilotStreamEvent::text(plan.request_id, seq, &restored));
-                        seq += 1;
+                        seq = seq.saturating_add(1);
                     }
                 }
                 action
@@ -637,6 +685,7 @@ fn parse_and_validate_assistant_output(
             truncated,
             pii_protected: false,
             pii_redacted_count: 0,
+            pii_categories: super::pii::PiiSummary::default(),
             images_dropped: false,
         };
     };
@@ -689,6 +738,7 @@ fn parse_and_validate_assistant_output(
         truncated,
         pii_protected: false,
         pii_redacted_count: 0,
+        pii_categories: super::pii::PiiSummary::default(),
         images_dropped: false,
     }
 }
@@ -762,5 +812,76 @@ mod retry_tests {
         t.join().unwrap();
         assert_eq!(cancelled_after.load(Ordering::SeqCst), 1);
         assert!(err.to_string().contains("취소"), "{err}");
+    }
+
+    #[test]
+    fn streaming_emits_monotonic_phase_transition_telemetry_events() {
+        use super::super::types::{ChunkSink, CopilotStreamKind};
+        use std::sync::Mutex;
+
+        let payload = r#"{"action":"copilot_run","requestId":"tel-phase-1","stream":true,"mode":"edit","module":"SHEET","prompt":"정리","selection":{"range":"B2:B20"},"provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"},"context":{"sheet":{"name":"S1","cells":[]}}}"#;
+        let chunks = [
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"먼저 분석\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\" 계속 분석\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"emit_copilot_turn\",\"arguments\":\"{\\\"reply\\\":\\\"초안\"}}]}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\" 작성\\\",\\\"operations\\\":[{\\\"kind\\\":\\\"sheet.write\\\",\\\"sheet\\\":\\\"S1\\\",\\\"cells\\\":[{\\\"coord\\\":\\\"B2\\\",\\\"raw\\\":\\\"1\\\"}]}]}\"}}],\"finish_reason\":\"tool_calls\"}}]}\n\n",
+            "data: [DONE]\n\n",
+        ];
+        let stream_cb = |_req: &CopilotLlmRequest,
+                         sink: &mut ChunkSink<'_>|
+         -> Result<String, WireTransportError> {
+            let mut full = String::new();
+            for chunk in chunks {
+                full.push_str(chunk);
+                let _ = sink(chunk.as_bytes());
+            }
+            Ok(full)
+        };
+        type RecordedStreamEvent = (u32, String, Option<String>, Option<String>);
+        let recorded: Mutex<Vec<RecordedStreamEvent>> = Mutex::new(Vec::new());
+        let events_cb = |ev: &CopilotStreamEvent<'_>| {
+            let mut lock = recorded.lock().unwrap();
+            match ev.kind {
+                CopilotStreamKind::Text => {
+                    lock.push((ev.seq, format!("text:{}", ev.text), None, None));
+                }
+                CopilotStreamKind::Telemetry(t) => {
+                    lock.push((
+                        ev.seq,
+                        format!("telemetry:{}", t.phase_label),
+                        t.cursor_target.map(ToString::to_string),
+                        t.affected_bounds.map(ToString::to_string),
+                    ));
+                }
+            }
+        };
+        let raw = crate::ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "run_smart_assistant",
+            payload,
+            "",
+            crate::ShellWriters {
+                llm_stream: Some(&stream_cb),
+                copilot_events: Some(&events_cb),
+                ..crate::ShellWriters::default()
+            },
+        )
+        .unwrap();
+        let resp: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(resp["reply"], "초안 작성");
+        assert!(resp["piiCategories"].is_object(), "{resp}");
+
+        let events = recorded.into_inner().unwrap();
+        for (idx, (seq, _, _, _)) in events.iter().enumerate() {
+            assert_eq!(*seq as usize, idx, "monotonic gap-free seq: {events:?}");
+        }
+        let phases: Vec<&str> = events
+            .iter()
+            .filter_map(|(_, label, _, _)| label.strip_prefix("telemetry:"))
+            .collect();
+        assert_eq!(
+            phases,
+            vec!["thinking", "drafting", "tool_planning"],
+            "expected deduplicated phase transitions: {events:?}"
+        );
     }
 }

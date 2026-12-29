@@ -259,12 +259,16 @@ pub enum CopilotOperation {
         sheet: String,
         range: String,
         formula: String,
+        visible_rows_only: Option<bool>,
+        compare_column: Option<String>,
     },
     SheetNormalizeColumn {
         sheet: String,
         range: String,
         normalizer: String,
         locale: Option<String>,
+        visible_rows_only: Option<bool>,
+        compare_column: Option<String>,
     },
     SheetMergeBySchema {
         source_sheets: Vec<String>,
@@ -321,6 +325,9 @@ pub enum CopilotOperation {
         start_row: usize,
         rows: Vec<Vec<String>>,
         preserve_layout: bool,
+    },
+    HwpFillTemplateFields {
+        fields: Vec<(String, String)>,
     },
     DocScrubPii,
     SlideAdd {
@@ -448,6 +455,8 @@ pub struct CopilotRunResponse {
     pub pii_protected: bool,
     /// 이 요청 동안 자리표시자로 치환된 총 개인정보 건수.
     pub pii_redacted_count: usize,
+    /// 이 요청 동안 유형별 치환된 개인정보 건수 요약.
+    pub pii_categories: super::pii::PiiSummary,
     /// 비전 미지원 모델이라 이미지 입력을 텍스트 경로로 폴백했는지 여부.
     pub images_dropped: bool,
 }

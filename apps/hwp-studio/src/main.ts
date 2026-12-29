@@ -72,15 +72,21 @@ import {
 } from './embed/shell-menu.ts';
 import { renderPrintBatch } from './embed/print-batch.ts';
 import {
+  addComment,
   applyCopilotEditsAsync,
+  countTotalParagraphs,
   createCopilotToggleRelay,
+  createHighlightController,
+  fillTemplateFields,
   previewCopilotText,
   readCaretRect,
   readDocumentOutlineAsync,
   readParagraphRangeAsync,
   readSelectionStart,
   readTableRowsAsync,
+  suggestRedlineAsync,
   type CopilotInputBridge,
+  type HighlightOverlayElement,
 } from './embed/copilot-bridge.ts';
 import { createShellFontBridge } from './embed/host-fonts.ts';
 import { createShellHwpRpcBridge } from './embed/native-hwp-rpc.ts';
@@ -808,6 +814,67 @@ const { loadFile, loadBytes, createNewDocument, canReplaceCurrentDocument } = cr
 
 const initPromise = initialize();
 
+const domHighlightNodes = new WeakMap<HighlightOverlayElement, HTMLElement>();
+
+function wrapDomHighlightElement(el: HTMLElement): HighlightOverlayElement {
+  const wrapper: HighlightOverlayElement = {
+    get style(): Record<string, string> {
+      return new Proxy<Record<string, string>>({}, {
+        set(_target, prop, value) {
+          if (typeof prop === 'string' && typeof value === 'string') {
+            el.style.setProperty(prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`), value);
+          }
+          return true;
+        },
+      });
+    },
+    get textContent(): string | null { return el.textContent; },
+    set textContent(v: string | null) { el.textContent = v; },
+    setAttribute(name: string, value: string): void { el.setAttribute(name, value); },
+    remove(): void { el.remove(); },
+  };
+  domHighlightNodes.set(wrapper, el);
+  return wrapper;
+}
+
+const copilotHighlighter = createHighlightController({
+  get container() {
+    const sc = document.getElementById('scroll-container');
+    if (!sc) return null;
+    return {
+      appendChild(node: HighlightOverlayElement) {
+        const realEl = domHighlightNodes.get(node);
+        if (realEl) sc.appendChild(realEl);
+        return node;
+      },
+      querySelector(selector: string) {
+        const found = sc.querySelector(selector);
+        return found instanceof HTMLElement ? wrapDomHighlightElement(found) : null;
+      },
+    };
+  },
+  createElement(tag: string): HighlightOverlayElement {
+    return wrapDomHighlightElement(document.createElement(tag));
+  },
+  getParagraphRect(section: number, paragraph: number, startOffset?: number, endOffset?: number) {
+    const start = startOffset ?? 0;
+    const len = wasm.getParagraphLength(section, paragraph);
+    const end = endOffset !== undefined ? Math.min(endOffset, len) : Math.max(start + 1, Math.min(len, start + 32));
+    const rects = typeof wasm.getSelectionRects === 'function'
+      ? wasm.getSelectionRects(section, paragraph, start, paragraph, end)
+      : [];
+    const first = rects[0];
+    if (first && Number.isFinite(first.left) && Number.isFinite(first.top) && first.height > 0) {
+      return { visible: true, left: first.left, top: first.top, width: Math.max(24, first.width), height: first.height };
+    }
+    const caret = readCaretRect(document);
+    if (caret.visible) {
+      return { visible: true, left: caret.left, top: caret.top, width: Math.max(24, caret.width), height: caret.height };
+    }
+    return { visible: false, left: 0, top: 0, width: 0, height: 0 };
+  },
+});
+
 installEmbedRuntime({
   hostWindow: window,
   parentWindow: window.parent,
@@ -925,6 +992,41 @@ installEmbedRuntime({
       }
       return result;
     },
+    async suggestRedline(params) {
+      await initPromise;
+      await wasm.flushPendingOps();
+      const result = await suggestRedlineAsync(wasm, toCopilotInputBridge(inputHandler), params);
+      await wasm.flushPendingOps();
+      result.documentGeneration = wasm.documentGeneration;
+      return result;
+    },
+    async addComment(params) {
+      await initPromise;
+      await wasm.flushPendingOps();
+      const result = addComment(wasm, params);
+      await wasm.flushPendingOps();
+      result.documentGeneration = wasm.documentGeneration;
+      return result;
+    },
+    async fillTemplateFields(params) {
+      await initPromise;
+      await wasm.flushPendingOps();
+      const result = fillTemplateFields(wasm, toCopilotInputBridge(inputHandler), params);
+      await wasm.flushPendingOps();
+      result.documentGeneration = wasm.documentGeneration;
+      if (canvasView) {
+        sbMessage().textContent = t('ui.sbMessage.filePages', { p1: wasm.fileName, p2: wasm.pageCount });
+      }
+      return result;
+    },
+    async highlightTarget(params) {
+      await initPromise;
+      return copilotHighlighter.highlightTarget(wasm, params);
+    },
+    async clearHighlight() {
+      await initPromise;
+      return copilotHighlighter.clearHighlight();
+    },
     async previewCopilotText(params) {
       await initPromise;
       await wasm.flushPendingOps();
@@ -1028,7 +1130,8 @@ installEmbedRuntime({
       await initPromise;
       await wasm.flushPendingOps();
       if (!documentAgent) throw new Error('Document agent is not initialized');
-      return documentAgent.getDocumentState();
+      const state = await documentAgent.getDocumentState();
+      return { ...state, totalParagraphs: countTotalParagraphs(wasm) };
     },
     async getSelectionContext() {
       await initPromise;

@@ -647,12 +647,12 @@ fn module_native_edit_constraints(req: &CopilotRunRequest) -> &'static str {
         }
         CopilotModule::Doc => "인라인 서식(strong/em/u/s/a) 유지 가능.",
         CopilotModule::Hwp if allow_doc_read => {
-            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup), 표 블록({table:{rows}}), doc.format_span(글자 서식), doc.format_paragraph(문단 서식), doc.table(표 만들기/셀 편집/셀 서식/줄·칸 추가·삭제/셀 병합·나누기) 지원. 미적재 문단은 read_doc_blocks 도구로 조회하세요."
+            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup), 표 블록({table:{rows}}), doc.format_span(글자 서식), doc.format_paragraph(문단 서식), doc.table(표 만들기/셀 편집/셀 서식/줄·칸 추가·삭제/셀 병합·나누기), 표 패치(doc.table_patch_rows), 변경 제안(doc.suggest_redline), 검토 메모(doc.add_comment), 누름틀 채우기(hwp.fill_template_fields) 지원. 미적재 문단은 read_doc_blocks 도구로 조회하세요."
         }
         CopilotModule::Hwp => {
-            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup), 표 블록, doc.format_span(글자 서식), doc.format_paragraph(문단 서식), doc.table(표 만들기/셀 편집/셀 서식/줄·칸 추가·삭제/셀 병합·나누기) 지원."
+            "리치 서식 인라인 태그(strong/b, em/i, u, s/del, mark, sub, sup), 표 블록, doc.format_span(글자 서식), doc.format_paragraph(문단 서식), doc.table(표 만들기/셀 편집/셀 서식/줄·칸 추가·삭제/셀 병합·나누기), 표 패치(doc.table_patch_rows), 변경 제안(doc.suggest_redline), 검토 메모(doc.add_comment), 누름틀 채우기(hwp.fill_template_fields) 지원."
         }
-        CopilotModule::Sheet => "미적재 셀·검색이 필요하면 read_sheet_range 또는 find_sheet_cells 도구를 사용하세요.",
+        CopilotModule::Sheet => "미적재 셀·검색이 필요하면 read_sheet_range 또는 find_sheet_cells 도구를 사용하세요. 활성 필터가 있으면 사용자가 전체·숨김 행 포함을 명시하지 않는 한 visibleRowsOnly: true를 기본 적용하세요.",
         CopilotModule::Slide if allow_doc_read => {
             "960x540 경계·겹침 금지. 활성 슬라이드 밖 내용은 read_slides 도구로 조회하세요."
         }
@@ -673,13 +673,13 @@ fn module_edit_guide(req: &CopilotRunRequest) -> &'static str {
             "계약: doc.append(blocks:[{heading?,text?,list?,items?,table?}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.scrub_pii. 인라인 서식(strong/em/u/s/a) 유지 가능."
         }
         CopilotModule::Hwp if allow_doc_read => {
-            "계약(리치 서식·표 지원): doc.append(blocks:[{text|heading|list|table}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.format_span(index,search|start,end,format) | doc.format_paragraph(index,format) | doc.table(action:create|replace_cell|format_cell|insert_row|delete_row|insert_column|delete_column|merge_cells|split_cell,index,controlIndex?,row?,col?,cellIndex?,rows?,cols?,cells?,text?,paragraphs?,format?,paragraphFormat?). text/replace에는 strong/b, em/i, u, s/del, mark, sub, sup 인라인 태그를 쓸 수 있다. 미적재 문단 조회: read_doc_blocks(startIndex,endIndex)."
+            "계약(리치 서식·표·검토·양식 지원): doc.append(blocks:[{text|heading|list|table}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.suggest_redline(paragraphIndex,targetSpan,replacement,rationaleComment?,author?) | doc.add_comment(paragraphIndex,targetSpan,text,author?) | doc.format_span(index,search|start,end,format) | doc.format_paragraph(index,format) | doc.table(action:create|replace_cell|format_cell|insert_row|delete_row|insert_column|delete_column|merge_cells|split_cell,index,controlIndex?,row?,col?,cellIndex?,rows?,cols?,cells?,text?,paragraphs?,format?,paragraphFormat?) | doc.table_patch_rows(index,controlIndex?,startRow,rows,preserveLayout?) | hwp.fill_template_fields(fields:{키:값}). text/replace에는 strong/b, em/i, u, s/del, mark, sub, sup 인라인 태그를 쓸 수 있다. 미적재 문단 조회: read_doc_blocks(startIndex,endIndex)."
         }
         CopilotModule::Hwp => {
-            "계약(리치 서식·표 지원): doc.append(blocks:[{text|heading|list|table}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.format_span(index,search|start,end,format) | doc.format_paragraph(index,format) | doc.table(action:create|replace_cell|format_cell|insert_row|delete_row|insert_column|delete_column|merge_cells|split_cell,index,controlIndex?,row?,col?,cellIndex?,rows?,cols?,cells?,text?,paragraphs?,format?,paragraphFormat?). text/replace에는 strong/b, em/i, u, s/del, mark, sub, sup 인라인 태그를 쓸 수 있다."
+            "계약(리치 서식·표·검토·양식 지원): doc.append(blocks:[{text|heading|list|table}]) | doc.replace_paragraphs(replacements:[{index,text}]|startIndex,endIndex,blocks) | doc.replace_span(index,search,replace) | doc.suggest_redline(paragraphIndex,targetSpan,replacement,rationaleComment?,author?) | doc.add_comment(paragraphIndex,targetSpan,text,author?) | doc.format_span(index,search|start,end,format) | doc.format_paragraph(index,format) | doc.table(action:create|replace_cell|format_cell|insert_row|delete_row|insert_column|delete_column|merge_cells|split_cell,index,controlIndex?,row?,col?,cellIndex?,rows?,cols?,cells?,text?,paragraphs?,format?,paragraphFormat?) | doc.table_patch_rows(index,controlIndex?,startRow,rows,preserveLayout?) | hwp.fill_template_fields(fields:{키:값}). text/replace에는 strong/b, em/i, u, s/del, mark, sub, sup 인라인 태그를 쓸 수 있다."
         }
         CopilotModule::Sheet => {
-            "계약: sheet.write(sheet?,range?,cells:[{coord,raw,numFmt?,bold?,fill?,color?}]) | sheet.format(range,fill?,color?,bold?,numFmt?) | sheet.chart(chartType,dataRange,title?,legend?) | sheet.table(action,range) | sheet.pivot(sourceRange,destCell,rowField,valueField,agg) | sheet.cond_format(range,preset,value1?) | sheet.sort_filter(action,range,colOffset?,ascending?) | sheet.structure(action,index,count) | sheet.note(coord,text). 조회: read_sheet_range, find_sheet_cells."
+            "계약: sheet.write(sheet?,range?,cells:[{coord,raw,numFmt?,bold?,fill?,color?}]) | sheet.format(range,fill?,color?,bold?,numFmt?) | sheet.chart(chartType,dataRange,title?,legend?) | sheet.table(action,range) | sheet.pivot(sourceRange,destCell,rowField,valueField,agg) | sheet.cond_format(range,preset,value1?) | sheet.sort_filter(action,range,colOffset?,ascending?) | sheet.structure(action,index,count) | sheet.note(coord,text) | sheet.apply_range_formula(sheet?,range,formula,visibleRowsOnly?,compareColumn?) | sheet.normalize_column(sheet?,range,normalizer,locale?,visibleRowsOnly?,compareColumn?) | sheet.merge_by_schema(sourceSheets,targetSheet,headerAliases?,deduplicateBy?,includeSourceCol?). 활성 필터가 있으면 사용자가 전체·숨김 행 포함을 명시하지 않는 한 visibleRowsOnly: true를 기본 적용하세요. 조회: read_sheet_range, find_sheet_cells."
         }
         CopilotModule::Slide if allow_doc_read => {
             "계약: slide.add(title,bullets?,notes?,layout?,transition?,elements?) | slide.update(index?,title?,bullets?,notes?,layout?,transition?,elements?) | slide.add_element(slideIndex?,element:{kind,x,y,w,h,text?}). 960x540 경계·겹침 금지. 활성 슬라이드 밖 조회: read_slides(start,count)."
@@ -1009,5 +1009,40 @@ mod tests {
         let over_summary = build_context_summary_for_llm(&over_req).unwrap();
         assert!(over_summary.contains("[이하 1문단 생략]"));
         assert!(doc_has_unread_blocks(&over_req));
+    }
+
+    #[test]
+    fn hwp_and_sheet_prompts_expose_synced_contracts_and_filter_guard_rule() {
+        let hwp_raw = r#"{"action":"copilot_run","mode":"edit","module":"HWP","prompt":"검토","provider":{"kind":"ollama","baseUrl":"http://127.0.0.1:11434/v1","model":"qwen3"},"context":{"doc":{"paragraphs":["첫째 문단"]}}}"#;
+        let hwp_obj = consorsoffice_formats::StrictJsonValue::parse(hwp_raw).unwrap();
+        let hwp_req = super::super::types::parse_run_request(hwp_obj.as_object().unwrap()).unwrap();
+        let hwp_guide = module_edit_guide(&hwp_req);
+        for token in [
+            "read_doc_blocks",
+            "doc.table_patch_rows",
+            "doc.suggest_redline",
+            "doc.add_comment",
+            "hwp.fill_template_fields",
+        ] {
+            assert!(
+                hwp_guide.contains(token),
+                "HWP edit guide missing {token}: {hwp_guide}"
+            );
+        }
+
+        let sheet_raw = r#"{"action":"copilot_run","mode":"edit","module":"SHEET","prompt":"정리","provider":{"kind":"ollama","baseUrl":"http://127.0.0.1:11434/v1","model":"qwen3"},"context":{"sheet":{"name":"S1","cells":[]}}}"#;
+        let sheet_obj = consorsoffice_formats::StrictJsonValue::parse(sheet_raw).unwrap();
+        let sheet_req =
+            super::super::types::parse_run_request(sheet_obj.as_object().unwrap()).unwrap();
+        let sheet_guide = module_edit_guide(&sheet_req);
+        assert!(
+            sheet_guide.contains("visibleRowsOnly"),
+            "SHEET edit guide missing visibleRowsOnly filter guard rule: {sheet_guide}"
+        );
+        let sheet_native = module_native_edit_constraints(&sheet_req);
+        assert!(
+            sheet_native.contains("visibleRowsOnly"),
+            "SHEET native edit constraints missing visibleRowsOnly filter guard rule: {sheet_native}"
+        );
     }
 }

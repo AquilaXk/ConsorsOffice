@@ -705,5 +705,8 @@
   "test-webui-modal-sheet-page-setup-pd1075.mjs": 2,
   "test-webui-modal-sheet-page-setup-pd1090.mjs": 2,
   "test-webui-slide-shape-format-pd1107.mjs": 3,
-  "test-webui-sheet-window-pd1106.mjs": 1
+  "test-webui-sheet-window-pd1106.mjs": 1,
+  "test-hwp-skin-settings.mjs": 1,
+  "test-hwp-context-toolbar.mjs": 1,
+  "test-hwp-security-settings.mjs": 1
 }

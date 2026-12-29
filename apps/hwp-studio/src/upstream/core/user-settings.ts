@@ -55,6 +55,26 @@ export interface ThemeSettings {
   skinChosen: boolean;
 }
 
+/** 사용자 정의 개요 번호 모양 (PD-1114) — 최대 10수준, 사용자 설정에 저장한다. */
+export interface OutlineCustomShapeSettings {
+  id: string;
+  name: string;
+  levelFormats: string[];
+  numberFormats: number[];
+}
+
+/** 개요 번호 모양 설정 */
+export interface OutlineSettings {
+  customShapes: OutlineCustomShapeSettings[];
+}
+
+/** 문서 보안 설정 (PD-1114) — 높음은 문서를 열 때 숨은 설명·스크립트 같은 악성 요소를 버린다. */
+export type SecurityLevel = 'high' | 'low';
+
+export interface SecuritySettings {
+  level: SecurityLevel;
+}
+
 /** 대화상자 UI 설정 */
 export interface DialogSettings {
   /** 개체 속성 기본 탭에서 너비/높이 입력 비율을 유지할지 여부 */
@@ -111,6 +131,8 @@ export interface AppSettings {
   version: number;
   font: FontSettings;
   theme: ThemeSettings;
+  outline: OutlineSettings;
+  security: SecuritySettings;
   dialog: DialogSettings;
   view: ViewSettings;
   autosave: AutosaveSettings;
@@ -175,6 +197,12 @@ function defaultSettings(): AppSettings {
       skin: 'default',
       skinChosen: false,
     },
+    outline: {
+      customShapes: [],
+    },
+    security: {
+      level: 'high',
+    },
     dialog: {
       picturePropsKeepRatio: true,
       showPdfPrintGuidance: true,
@@ -232,6 +260,37 @@ export function normalizeThemeSettings(parsed: Partial<ThemeSettings> | undefine
   };
 }
 
+const MAX_OUTLINE_CUSTOM_SHAPES = 30;
+const MAX_OUTLINE_LEVELS = 10;
+
+function normalizeOutlineCustomShape(value: unknown): OutlineCustomShapeSettings | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(raw.id)) return null;
+  const name = typeof raw.name === 'string' ? raw.name.trim().slice(0, 60) : '';
+  if (!name) return null;
+  const formats = Array.isArray(raw.levelFormats)
+    ? raw.levelFormats.filter((item): item is string => typeof item === 'string').slice(0, MAX_OUTLINE_LEVELS)
+    : [];
+  if (formats.length === 0 || formats.some((format) => format.length > 64 || /[\u0000-\u001f\u007f]/u.test(format))) return null;
+  const numbers = Array.isArray(raw.numberFormats)
+    ? raw.numberFormats.filter((item): item is number => Number.isInteger(item) && item >= 0 && item <= 18).slice(0, MAX_OUTLINE_LEVELS)
+    : [];
+  if (numbers.length !== formats.length) return null;
+  return { id: raw.id, name, levelFormats: [...formats], numberFormats: [...numbers] };
+}
+
+function normalizeOutlineSettings(parsed: Partial<OutlineSettings> | undefined): OutlineSettings {
+  const list = Array.isArray(parsed?.customShapes) ? parsed.customShapes : [];
+  const customShapes: OutlineCustomShapeSettings[] = [];
+  for (const item of list) {
+    const shape = normalizeOutlineCustomShape(item);
+    if (shape && !customShapes.some((existing) => existing.id === shape.id)) customShapes.push(shape);
+    if (customShapes.length >= MAX_OUTLINE_CUSTOM_SHAPES) break;
+  }
+  return { customShapes };
+}
+
 function normalizeBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
@@ -276,6 +335,10 @@ class UserSettingsService {
           ...(parsed.font ?? {}),
         },
         theme: normalizeThemeSettings(parsed.theme),
+        outline: normalizeOutlineSettings(parsed.outline),
+        security: {
+          level: parsed.security?.level === 'low' ? 'low' : 'high',
+        },
         dialog: {
           ...defaults.dialog,
           ...dialog,
@@ -394,6 +457,43 @@ class UserSettingsService {
     if (this.data.theme.skinChosen) return;
     this.data.theme.skinChosen = true;
     this.save();
+  }
+
+  /** 문서 보안 설정 반환 */
+  getSecuritySettings(): SecuritySettings {
+    return this.data.security;
+  }
+
+  /** 문서 보안 수준 설정 */
+  setSecurityLevel(level: SecurityLevel): void {
+    this.data.security.level = level === 'low' ? 'low' : 'high';
+    this.save();
+  }
+
+  /** 개요 번호 사용자 정의 모양 설정 반환 */
+  getOutlineSettings(): OutlineSettings {
+    return this.data.outline;
+  }
+
+  /** 사용자 정의 개요 번호 모양 추가 (같은 id는 덮어쓴다) */
+  saveOutlineCustomShape(shape: OutlineCustomShapeSettings): void {
+    const normalized = normalizeOutlineCustomShape(shape);
+    if (!normalized) return;
+    const list = this.data.outline.customShapes;
+    const index = list.findIndex((existing) => existing.id === normalized.id);
+    if (index >= 0) list[index] = normalized;
+    else if (list.length < MAX_OUTLINE_CUSTOM_SHAPES) list.push(normalized);
+    this.save();
+  }
+
+  /** 사용자 정의 개요 번호 모양 삭제 */
+  deleteOutlineCustomShape(id: string): void {
+    const list = this.data.outline.customShapes;
+    const index = list.findIndex((existing) => existing.id === id);
+    if (index >= 0) {
+      list.splice(index, 1);
+      this.save();
+    }
   }
 
   /** 대화상자 UI 설정 반환 */

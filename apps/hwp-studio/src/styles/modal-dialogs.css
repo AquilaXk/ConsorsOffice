@@ -857,3 +857,71 @@
   flex: 1 1 auto;
   width: var(--control-width-full);
 }
+
+/* PD-1114: 개요 번호 사용자 정의 모양 dialog (10 levels, 번호 서식, 번호 넣기, 번호 모양, 새 번호 모양 추가). */
+.hwp-oc-dialog {
+  width: 460px;
+}
+
+.hwp-oc-dialog .dialog-row {
+  gap: var(--label-control-gap);
+}
+
+.hwp-oc-dialog .dialog-row > .dialog-label {
+  flex: 0 0 72px;
+  min-width: 72px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hwp-oc-levels {
+  width: var(--control-width-sm);
+  height: auto;
+  min-height: calc(var(--control-height-sm) * 8);
+}
+
+.hwp-oc-dialog .dialog-input {
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  text-align: left;
+}
+
+.hwp-oc-format {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--control-height-sm);
+}
+
+.hwp-oc-insert,
+.hwp-oc-number {
+  width: var(--control-width-sm);
+  height: var(--control-height-sm);
+}
+
+.hwp-oc-name {
+  width: var(--control-width-sm);
+  height: var(--control-height-sm);
+}
+
+.hwp-outline-dialog .dialog-input {
+  width: var(--control-width-sm);
+  height: var(--control-height-sm);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  text-align: left;
+}
+
+.hwp-security-dialog .dialog-input {
+  width: var(--control-width-sm);
+  height: var(--control-height-sm);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  text-align: left;
+}
+
+.hwp-outline-actions {
+  gap: var(--space-2);
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+}
+
+.hwp-outline-actions .dialog-btn {
+  min-width: 72px;
+}

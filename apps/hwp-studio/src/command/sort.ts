@@ -4,6 +4,7 @@
 // only table block the official page allows: two or more rows, one column, no 위치). One undo step (a snapshot of the document).
 // The dialog is built from the editor's own dialog kit (`ModalDialog`, `.dialog-section`, `.dialog-row`, `.dialog-select`).
 import { ModalDialog } from '@/ui/dialog';
+import { orderFooterCancelFirst } from '../ui/dialog-footer';
 import { showToast } from '@/ui/toast';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { InputHandler } from '@/engine/input-handler';
@@ -156,7 +157,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 }
 
 const KEY_LABELS = ['첫 번째', '두 번째', '세 번째'] as const;
-const FORMAT_LABELS: readonly (readonly [SortFormat, string])[] = [['hangul', '글자(가나다)'], ['code', '코드']];
+const FORMAT_LABELS: readonly (readonly [SortFormat, string])[] = [['hangul', '글자(가나다)'], ['number', '숫자'], ['date', '날짜'], ['code', '코드']];
 const DELIMITER_LABELS: readonly (readonly [SortDelimiter, string])[] = [['space', '빈칸'], ['tab', '탭'], ['comma', '쉼표'], ['symbol', '기호']];
 const NO_KEY = -1;
 
@@ -243,6 +244,7 @@ export class SortDialog extends ModalDialog {
     // The official button of this dialog is 실행.
     const confirm = this.dialog.querySelector('.dialog-btn-primary');
     if (confirm) confirm.textContent = '실행';
+    orderFooterCancelFirst(this.dialog);
   }
 
   private option(value: string, label: string): HTMLOptionElement {

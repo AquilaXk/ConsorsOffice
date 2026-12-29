@@ -228,7 +228,9 @@ test("the sort model refuses what the dialog cannot produce and bounds the work"
   assert.throws(() => sortOrder(["a", "b"], { ...DEFAULT_SORT_OPTIONS, keys: Array(SORT_MAX_KEYS + 1).fill(key) }), /1개에서 3개/);
   assert.throws(() => sortOrder(["a", "b"], { ...DEFAULT_SORT_OPTIONS, keys: [{ position: SORT_MAX_FIELDS + 1, format: "code" }] }), /위치/);
   assert.throws(() => sortOrder(["a", "b"], { ...DEFAULT_SORT_OPTIONS, keys: [{ position: -1, format: "code" }] }), /위치/);
-  assert.throws(() => sortOrder(["a", "b"], { ...DEFAULT_SORT_OPTIONS, keys: [{ position: 0, format: "number" }] }), /형식/);
+  assert.throws(() => sortOrder(["a", "b"], { ...DEFAULT_SORT_OPTIONS, keys: [{ position: 0, format: "invalid" }] }), /형식/);
+  assert.deepEqual(sortOrder(["10", "2", "1", "20"], { ...DEFAULT_SORT_OPTIONS, keys: [{ position: 0, format: "number" }] }), [2, 1, 0, 3]);
+  assert.deepEqual(sortOrder(["1,000", "20", "3.5"], { ...DEFAULT_SORT_OPTIONS, keys: [{ position: 0, format: "number" }] }), [2, 1, 0]);
   assert.throws(() => sortOrder(["a", "b"], { ...DEFAULT_SORT_OPTIONS, delimiter: "symbol", symbols: "x".repeat(17) }), /기호/);
   assert.throws(() => sortOrder(Array(SORT_MAX_ITEMS + 1).fill("가"), DEFAULT_SORT_OPTIONS), /20000/);
   assert.equal(sortOrder(Array(SORT_MAX_ITEMS).fill("가"), DEFAULT_SORT_OPTIONS).length, SORT_MAX_ITEMS);
@@ -448,7 +450,7 @@ test("the editor menu, the registry and the native bar carry the new commands in
   // 도구 > 정렬 (the official 도구 menu has it above 환경 설정)
   assert.ok(at('data-cmd="tool:sort"') < at('data-cmd="tool:options"'));
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
-  assert.match(main, /registry\.registerAll\(\[dateStringCommand, dateCodeCommand, dateFormatCommand, outlineShapeCommand, sortCommand\]\)/);
+  assert.match(main, /registry\.registerAll\(\[dateStringCommand, dateCodeCommand, dateFormatCommand, outlineShapeCommand, sortCommand[^\]]*\]\)/);
   assert.match(main, /registry\.registerAll\(\[horizontalRulerCommand, verticalRulerCommand\]\);\n[\s\S]*?initRulers\(\);/);
   const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
   assert.ok(pipeline.indexOf("refreshCodeFields(codeEngine, new Date(), wasm.fileName)") < pipeline.indexOf("await getCanvasView()?.loadDocument()"), "the date codes are written again before the first page is drawn");

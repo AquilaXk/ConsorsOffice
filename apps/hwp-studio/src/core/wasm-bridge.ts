@@ -152,8 +152,10 @@ const PAGE_TREE_CACHE_LIMIT = 64;
 
 const OUTLINE_NUM_FMT_BY_CODE: Record<number, string> = {
   0: 'digit', 1: 'circled_digit', 2: 'upper_roman', 3: 'lower_roman',
-  4: 'upper_alpha', 5: 'lower_alpha', 6: 'circled_upper_alpha', 7: 'hanja',
+  4: 'upper_alpha', 5: 'lower_alpha', 6: 'circled_upper_alpha', 7: 'circled_lower_alpha',
   8: 'hangul_syllable', 9: 'circled_hangul_syllable', 10: 'hangul_jamo', 11: 'circled_hangul_jamo',
+  12: 'hangul_digit', 13: 'hanja_digit', 14: 'circled_hanja_digit', 15: 'hanja_gap_eul', 16: 'hanja_gap_eul_hanja',
+  17: 'four_symbol', 18: 'user_char',
 };
 
 const OUTLINE_NUM_FMT_TO_HWP2X: Record<string, string> = {
@@ -161,6 +163,8 @@ const OUTLINE_NUM_FMT_TO_HWP2X: Record<string, string> = {
   LatinCapital: 'upper_alpha', LatinSmall: 'lower_alpha', CircledLatinCapital: 'circled_upper_alpha',
   CircledLatinSmall: 'circled_lower_alpha', HangulSyllable: 'hangul_syllable',
   CircledHangulSyllable: 'circled_hangul_syllable', HangulJamo: 'hangul_jamo', CircledHangulJamo: 'circled_hangul_jamo',
+  HangulDigit: 'hangul_digit', HanjaDigit: 'hanja_digit', CircledHanjaDigit: 'circled_hanja_digit',
+  HanjaGapEul: 'hanja_gap_eul', HanjaGapEulHanja: 'hanja_gap_eul_hanja', FourSymbol: 'four_symbol', UserChar: 'user_char',
 };
 
 const ALIGN_TO_HWP2X: Record<string, string> = {
@@ -1248,6 +1252,44 @@ export class WasmBridge {
       pageCount: numOr(response.pageCount, 0),
       format: strOr(response.format ?? response.sourceFormat, 'hwp'),
     };
+  }
+
+  async scanThreats(): Promise<{
+    riskScore: number;
+    threatCount: number;
+    findings: unknown[];
+    piiMatches: unknown[];
+    summary: string;
+  }> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const { response } = await this.invokeRaw({ op: 'scanThreats', sessionId: sid });
+    const report = isRecord(response.report) ? response.report : {};
+    return {
+      riskScore: numOr(report.riskScore, 0),
+      threatCount: numOr(report.threatCount, 0),
+      findings: Array.isArray(report.findings) ? report.findings : [],
+      piiMatches: Array.isArray(report.piiMatches) ? report.piiMatches : [],
+      summary: strOr(report.summary, ''),
+    };
+  }
+
+  async runHwpctlAction(action: string, paramsJson?: string): Promise<boolean> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const payload: Record<string, unknown> = {
+      op: 'runHwpctlAction',
+      sessionId: sid,
+      action,
+      includeDirtyPagesMax: 4,
+      includeCacheSync: true,
+      caretPos: { ...this._caretPos },
+    };
+    if (paramsJson !== undefined) payload.params = paramsJson;
+    const { response } = await this.invokeRaw(payload);
+    this.applyEditTurnDelta(response);
+    this.onViewSyncNeeded?.();
+    return response.result === true;
   }
 
   async getSaveProtection(): Promise<{ passwordProtected: boolean; passwordSet: boolean; securityLevel: 'normal' | 'high' }> {

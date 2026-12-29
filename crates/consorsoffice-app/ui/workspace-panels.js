@@ -818,18 +818,7 @@
       if (el) el[prop] = val;
     }
 
-    function restoreDocTabState(mod) {
-      if (mod !== "DOC" && mod !== "HWP") return;
-      ensureDefaultDocTabStore();
-      const saved = docTabStore[mod];
-      if (!saved) return;
-      const editor = document.getElementById("doc-editor");
-      if (editor) {
-        if (editor.dataset?.eoHfEdit) host.__CONSORSOFFICE_DOC_PAGE_FRAME__?.endEdit?.();
-        restoreDomChildren(editor, saved.editorNodes || [], document);
-        releaseDocImageUrls(editor);
-        applyDocLayoutStyle(editor, saved.layoutStyle);
-      }
+    function syncDocChromeAfterRestore(mod, editor) {
       const flavor = mod === "DOC" && editor?.dataset?.eoDocFlavor === "pages" ? "pages" : "";
       deps.getDocRuns?.()?.syncStyleOptions?.(mod, flavor);
       const defaultRole = mod === "HWP" ? "바탕글" : flavor === "pages" ? "본문" : "표준";
@@ -860,6 +849,38 @@
       computeDocTableSummary();
       tools.computeSmartStats();
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
+    }
+
+    function restoreDocTabState(mod) {
+      if (mod !== "DOC" && mod !== "HWP") return;
+      ensureDefaultDocTabStore();
+      const saved = docTabStore[mod];
+      if (!saved) return;
+      const editor = document.getElementById("doc-editor");
+      if (editor) {
+        if (editor.dataset?.eoHfEdit) host.__CONSORSOFFICE_DOC_PAGE_FRAME__?.endEdit?.();
+        restoreDomChildren(editor, saved.editorNodes || [], document);
+        releaseDocImageUrls(editor);
+        applyDocLayoutStyle(editor, saved.layoutStyle);
+      }
+      syncDocChromeAfterRestore(mod, editor);
+    }
+
+    function applyRemoteDocTab(docTab, patchNodes) {
+      if (!docTab || typeof docTab !== "object") return false;
+      docTabStore.DOC = structuredClone(docTab);
+      const editor = document.getElementById("doc-editor");
+      if (editor) {
+        if (typeof patchNodes === "function") patchNodes(editor, docTab.editorNodes || []);
+        else restoreDomChildren(editor, docTab.editorNodes || [], document);
+        releaseDocImageUrls(editor);
+        applyDocLayoutStyle(editor, docTab.layoutStyle);
+      }
+      syncDocChromeAfterRestore("DOC", editor);
+      const stage = document.querySelector(".canvas-stage");
+      if (stage?.dataset?.splitView === "true") syncSplitComparePane(stage);
+      renderModuleOutline("DOC");
+      return true;
     }
 
     const STUDIO_CONTAINER_CLASSES = [
@@ -1005,6 +1026,7 @@
       markActiveDocTabStale,
       ensureDefaultDocTabStore,
       restoreDocTabState,
+      applyRemoteDocTab,
       findEditableDocBlock,
       getFocusedDocBlock,
       computeDocTableSummary,

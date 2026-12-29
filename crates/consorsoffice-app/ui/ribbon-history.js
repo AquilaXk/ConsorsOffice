@@ -796,6 +796,50 @@
       else bindDialog();
     }
 
+    function buildDocOnlySnapshot(docTab) {
+      const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
+      snap.activeModule = "DOC";
+      snap.docTabs = { ...(snap.docTabs || {}), DOC: structuredClone(docTab) };
+      return snap;
+    }
+
+    function pushRemoteDocUndo(docTab) {
+      if (!docTab) return false;
+      return workspaceHistory.pushRemoteRecord(buildDocOnlySnapshot(docTab));
+    }
+
+    function applyRemoteDocHistoryStep(direction, preDocTab) {
+      const inverse = preDocTab
+        ? buildDocOnlySnapshot(preDocTab)
+        : (() => {
+            const snap = captureWorkspaceSnapshot(false, true, { syncDom: true });
+            snap.activeModule = "DOC";
+            return snap;
+          })();
+      return workspaceHistory.shiftRemoteStep(direction, inverse);
+    }
+
+    function exportDocHistoryTabs(limit = 40) {
+      const { undo, redo } = workspaceHistory.snapshotStacks();
+      const cap = Math.max(1, Math.min(100, Number(limit) || 40));
+      const extract = (list) =>
+        list
+          .filter((rec) => rec && rec.kind === undefined && rec.docTabs?.DOC)
+          .slice(-cap)
+          .map((rec) => structuredClone(rec.docTabs.DOC));
+      return { undo: extract(undo), redo: extract(redo) };
+    }
+
+    function hydrateDocHistoryTabs(tabs) {
+      if (!tabs || typeof tabs !== "object") return false;
+      const sizes = workspaceHistory.sizes();
+      if (sizes.undo > 0 || sizes.redo > 0) return false;
+      for (const tab of Array.isArray(tabs.undo) ? tabs.undo : []) {
+        workspaceHistory.pushRemoteRecord(buildDocOnlySnapshot(tab));
+      }
+      return true;
+    }
+
     return {
       enqueueWorkspaceHistoryOp,
       getHistoryMutationEpoch,
@@ -810,6 +854,11 @@
       restoreWorkspaceSnapshot,
       performWorkspaceUndo: () => workspaceHistory.undo(),
       performWorkspaceRedo: () => workspaceHistory.redo(),
+      pushRemoteDocUndo,
+      applyRemoteDocHistoryStep,
+      isHistoryStepping: () => workspaceHistory?.isStepping?.() === true,
+      exportDocHistoryTabs,
+      hydrateDocHistoryTabs,
       applyModuleAccent,
       applyPdfRotationDom,
       activatePaneInternal,
@@ -819,6 +868,8 @@
       setMaxSteps: (limit) => workspaceHistory?.setMaxSteps?.(limit),
       enforceStepCaps: () => workspaceHistory?.enforceStepCaps?.(),
       setOnHistoryRecordCommitted: (fn, onRetract) => workspaceHistory?.setOnRecordCommitted?.(fn, onRetract),
+      addHistoryRecordCommittedListener: (fn) => workspaceHistory?.addRecordCommittedListener?.(fn),
+      setOnHistoryStepCompleted: (fn) => workspaceHistory?.setOnStepCompleted?.(fn),
     };
   }
 

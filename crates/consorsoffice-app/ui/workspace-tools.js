@@ -488,7 +488,8 @@
       host.__CONSORSOFFICE_DOC_STATUS_TEXT__.render({ document, module: getActiveModule(), current, total, caretLineCol: chrome?.getCaretLineCol?.(), insertMode: chrome?.getInsertModeLabel?.() || "삽입" });
       const fileEl = document.getElementById("status-doc-filename");
       if (fileEl) {
-        const activeTabTitle = getWindowBridge?.()?.getDocumentName(getActiveModule());
+        const wb = getWindowBridge?.();
+        const activeTabTitle = wb?.getDisplayDocumentName?.(getActiveModule()) || wb?.getDocumentName(getActiveModule());
         const unit = getActiveModule() === "HWP" ? "쪽" : "페이지";
         fileEl.textContent = (activeTabTitle || "제목 없음") + " — " + total + unit;
       }

@@ -785,6 +785,26 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       });
     }
 
+    function applyRemoteDirtyState({ dirty: nextDirty, baseline } = {}) {
+      if (typeof baseline === "string" && baseline) baselineHash = baseline;
+      dirty = Boolean(nextDirty);
+      pendingActivity = false;
+      pendingEdit = false;
+      syncUnloadGuard();
+    }
+
+    function applyRemoteSavedState({ baseline, savedAt } = {}) {
+      if (typeof baseline === "string" && baseline) baselineHash = baseline;
+      else baselineHash = contentFingerprint(captureWorkspaceSnapshot(false), workbookProtectOf());
+      dirty = false;
+      pendingActivity = false;
+      pendingEdit = false;
+      lastSavedAt = Number(savedAt) || Date.now();
+      void clearExistingRecovery();
+      syncUnloadGuard();
+      clearAutoRecoverTimer();
+    }
+
     // Drops a damaged or expired recovery record so it cannot stay as an orphan or fail on every start.
     function forgetRecoveryRecord(targetId, source) {
       if (source === "desktop" && targetId) {
@@ -1049,6 +1069,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
 
     return {
       noteActivity, flushAutosaveNow, duplicateRecord, establishBaseline, markSaved, setExternalDirty, restoreFromStorage,
+      getBaselineHash: () => baselineHash, applyRemoteDirtyState, applyRemoteSavedState,
       installActivityTracking, applyModuleContext, runClipboardCommand, insertTextAtSelection,
       handleShortcutKeydown, runForwardedShortcut, isMacClient, forwardedKeys, discardStoredState,
       applyPlatformChrome, showBootstrapError, hideBootstrapError, isDirty: hasUnsavedChanges, settle,

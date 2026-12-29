@@ -91,21 +91,26 @@ test("새 창 stores a copy of the document under a new window id and opens a do
   assert.equal(typeof payload.baseline, "string");
   assert.equal(typeof payload.titles, "object");
   assert.match(JSON.stringify(payload.snapshot), /복제할 본문/);
-  assert.deepEqual(opened, [{ kind: "DOC", recover: record.id }]);
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].kind, "DOC");
+  assert.equal(opened[0].recover, record.id);
+  assert.match(opened[0].sharedGroup, /^[A-Za-z0-9_-]{1,64}$/);
   assert.deepEqual(deleted, [], "the source window's own recovery record stays");
 
-  // The same action from the native macOS menu runs the page item.
+  // The same action from the native macOS menu runs the page item and reuses the shared group.
   menuItem(document, "view-new-window").click();
   await flushAsyncTurns(10);
   assert.equal(saved.length, 2);
   assert.equal(opened.length, 2);
   assert.notEqual(saved[1].id, saved[0].id, "each new window gets its own id");
+  assert.equal(opened[1].sharedGroup, opened[0].sharedGroup, "subsequent 새 창 calls share the same document group");
 
   host.__CONSORSOFFICE_NATIVE_MENU__("view:doc-new-window");
   await flushAsyncTurns(10);
   assert.equal(saved.length, 3);
   assert.equal(opened.length, 3);
   assert.equal(opened[2].kind, "DOC");
+  assert.equal(opened[2].sharedGroup, opened[0].sharedGroup);
   assert.equal(shell.named("delete_recovery_snapshot").length, 0);
 });
 
@@ -180,14 +185,14 @@ test("without the desktop shell the document window commands explain where they 
   menuItem(document, "view-new-window").click();
   await flushAsyncTurns(20);
   assert.equal(opened.length, 1, "the browser fallback opens a popup window");
-  assert.match(opened[0].url, /^\?module=DOC&win=[A-Za-z0-9_-]+&recover=[A-Za-z0-9_-]+$/);
+  assert.match(opened[0].url, /^\?module=DOC&win=[A-Za-z0-9_-]+&recover=[A-Za-z0-9_-]+&shared=[A-Za-z0-9_-]+$/);
   const recoverId = new URLSearchParams(opened[0].url.split("?")[1]).get("recover");
   const stored = JSON.parse(storage.getItem("consorsoffice.workspace.autosave.v1." + recoverId));
   assert.equal(stored.version, 1);
   assert.equal(stored.snapshot.activeModule, "DOC");
 });
 
-test("the second window restores the copied document and later edits stay independent", async () => {
+test("a recovery-only window (?recover without shared) restores the snapshot independently (PD-561 recovery contract)", async () => {
   const records = new Map();
   const deleted = [];
   const source = await openWindow(

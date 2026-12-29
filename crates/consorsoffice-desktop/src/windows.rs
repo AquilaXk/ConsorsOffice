@@ -139,6 +139,15 @@ pub fn is_window_label(label: &str) -> bool {
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
 }
 
+/// Validates an opaque shared-buffer group identifier (`PD-1130`, Fail-Closed).
+pub fn is_shared_group_id(raw: &str) -> bool {
+    !raw.is_empty()
+        && raw.len() <= 64
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
 /// Launch URL inside the embedded app origin. `win` doubles as the key of the page's own
 /// recovery records, so it is the window label and nothing derived from a path.
 pub fn window_url(kind: WindowKind, label: &str) -> String {
@@ -148,21 +157,38 @@ pub fn window_url(kind: WindowKind, label: &str) -> String {
     }
 }
 
-pub fn window_url_with_recovery(kind: WindowKind, label: &str, recover_id: Option<&str>) -> String {
-    let base = window_url(kind, label);
-    match recover_id {
-        Some(id) if !id.is_empty() => format!("{base}&recover={id}"),
-        _ => base,
+/// Launch URL carrying optional recovery handoff id and shared-buffer group id (`PD-1130`).
+pub fn window_url_with_options(
+    kind: WindowKind,
+    label: &str,
+    recover_id: Option<&str>,
+    shared_group: Option<&str>,
+) -> String {
+    let mut url = window_url(kind, label);
+    if let Some(id) = recover_id.filter(|s| !s.is_empty()) {
+        url.push_str("&recover=");
+        url.push_str(id);
     }
+    if let Some(group) = shared_group.filter(|s| !s.is_empty()) {
+        url.push_str("&shared=");
+        url.push_str(group);
+    }
+    url
 }
 
 /// "파일 이름 — ConsorsOffice", with a leading mark while the document has unsaved changes.
 pub fn window_title(name: &str, dirty: bool) -> String {
-    format!(
-        "{}{} — ConsorsOffice",
-        if dirty { "● " } else { "" },
-        shown_name(name)
-    )
+    window_title_with_index(name, dirty, None)
+}
+
+/// Formats a document window title, appending `:N` when multiple windows share the same buffer (`PD-1130`).
+pub fn window_title_with_index(name: &str, dirty: bool, view_index: Option<usize>) -> String {
+    let shown = shown_name(name);
+    let mark = if dirty { "● " } else { "" };
+    match view_index {
+        Some(n) if n > 0 => format!("{mark}{shown}:{n} — ConsorsOffice"),
+        _ => format!("{mark}{shown} — ConsorsOffice"),
+    }
 }
 
 /// The name a window shows for its document: the reported name, or "제목 없음" while it has none.
@@ -252,6 +278,8 @@ struct WindowEntry {
     dirty: bool,
     path_key: Option<String>,
     close_prompt: Option<ClosePrompt>,
+    shared_group: Option<String>,
+    view_index: usize,
 }
 
 /// How long a page may take to confirm (`ack_close_prompt`) that it is showing the save prompt. A
@@ -305,8 +333,127 @@ impl WindowRegistry {
                 dirty: false,
                 path_key: None,
                 close_prompt: None,
+                shared_group: None,
+                view_index: 0,
             },
         );
+    }
+
+    fn group_member_count(&self, group: &str) -> usize {
+        self.windows
+            .values()
+            .filter(|w| w.shared_group.as_deref() == Some(group))
+            .count()
+    }
+
+    fn display_index_for(&self, entry: &WindowEntry) -> Option<usize> {
+        let group = entry.shared_group.as_deref()?;
+        if entry.view_index > 0 && self.group_member_count(group) > 1 {
+            Some(entry.view_index)
+        } else {
+            None
+        }
+    }
+
+    fn formatted_title_for(&self, entry: &WindowEntry) -> String {
+        window_title_with_index(&entry.name, entry.dirty, self.display_index_for(entry))
+    }
+
+    fn next_view_index_for_group(&self, group: &str) -> usize {
+        let mut used: Vec<usize> = self
+            .windows
+            .values()
+            .filter(|w| w.shared_group.as_deref() == Some(group) && w.view_index > 0)
+            .map(|w| w.view_index)
+            .collect();
+        used.sort_unstable();
+        let mut candidate = 1usize;
+        for idx in used {
+            if idx == candidate {
+                candidate += 1;
+            } else if idx > candidate {
+                break;
+            }
+        }
+        candidate
+    }
+
+    fn titles_in_group(&self, group: &str) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| w.shared_group.as_deref() == Some(group))
+            .map(|(label, w)| (label.clone(), self.formatted_title_for(w)))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
+    /// Binds `source_label` and `new_label` to `group_id` so they share document state, file
+    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`).
+    pub fn join_shared_group(
+        &mut self,
+        source_label: &str,
+        new_label: &str,
+        group_id: &str,
+    ) -> Vec<(String, String)> {
+        if !is_shared_group_id(group_id)
+            || !self.windows.contains_key(source_label)
+            || !self.windows.contains_key(new_label)
+        {
+            return Vec::new();
+        }
+        let (src_name, src_dirty, src_path_key, src_needs_index) = {
+            let src = &self.windows[source_label];
+            (
+                src.name.clone(),
+                src.dirty,
+                src.path_key.clone(),
+                src.shared_group.as_deref() != Some(group_id) || src.view_index == 0,
+            )
+        };
+        if src_needs_index {
+            let idx = self.next_view_index_for_group(group_id);
+            if let Some(src) = self.windows.get_mut(source_label) {
+                src.shared_group = Some(group_id.to_string());
+                src.view_index = idx;
+            }
+        }
+        let new_idx = self.next_view_index_for_group(group_id);
+        if let Some(new_entry) = self.windows.get_mut(new_label) {
+            new_entry.shared_group = Some(group_id.to_string());
+            new_entry.view_index = new_idx;
+            new_entry.name = src_name;
+            new_entry.dirty = src_dirty;
+            new_entry.path_key = src_path_key;
+        }
+        self.titles_in_group(group_id)
+    }
+
+    /// Labels of all open windows in the same shared-buffer group as `label` (including `label`).
+    pub fn shared_group_members(&self, label: &str) -> Vec<String> {
+        let Some(entry) = self.windows.get(label) else {
+            return Vec::new();
+        };
+        let Some(group) = entry.shared_group.as_deref() else {
+            return vec![label.to_string()];
+        };
+        let mut members: Vec<String> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| w.shared_group.as_deref() == Some(group))
+            .map(|(l, _)| l.clone())
+            .collect();
+        members.sort();
+        members
+    }
+
+    /// Number of other open windows sharing the same live document buffer as `label`.
+    pub fn shared_peer_count(&self, label: &str) -> usize {
+        self.windows
+            .get(label)
+            .and_then(|w| w.shared_group.as_deref())
+            .map_or(0, |group| self.group_member_count(group).saturating_sub(1))
     }
 
     /// The window already showing the document at `key`, if any.
@@ -314,18 +461,37 @@ impl WindowRegistry {
         self.by_path.get(key).map(String::as_str)
     }
 
-    /// Records that `label` shows the document at `key`. Fails with the label that already does.
+    /// Records that `label` (and any shared-buffer peer) shows the document at `key`. Fails with
+    /// the label that already owns `key` when that owner belongs to another document.
     pub fn claim_path(&mut self, label: &str, key: String) -> Result<(), String> {
+        let label_group = self.windows.get(label).and_then(|w| w.shared_group.clone());
         if let Some(owner) = self.by_path.get(&key) {
             if owner != label {
-                return Err(owner.clone());
+                let same_group = label_group.as_deref().is_some_and(|g| {
+                    self.windows
+                        .get(owner)
+                        .and_then(|w| w.shared_group.as_deref())
+                        == Some(g)
+                });
+                if !same_group {
+                    return Err(owner.clone());
+                }
             }
         }
-        let Some(entry) = self.windows.get_mut(label) else {
+        if !self.windows.contains_key(label) {
             return Err(String::new());
-        };
-        if let Some(old) = entry.path_key.replace(key.clone()) {
-            self.by_path.remove(&old);
+        }
+        let members = self.shared_group_members(label);
+        for member in &members {
+            if let Some(old) = self
+                .windows
+                .get_mut(member)
+                .and_then(|entry| entry.path_key.replace(key.clone()))
+            {
+                if old != key {
+                    self.by_path.remove(&old);
+                }
+            }
         }
         self.by_path.insert(key, label.to_string());
         Ok(())
@@ -341,13 +507,16 @@ impl WindowRegistry {
         else {
             return false;
         };
-        self.by_path.remove(&key);
+        if self.by_path.get(&key).map(String::as_str) == Some(label) {
+            self.by_path.remove(&key);
+        }
         true
     }
 
     /// The page reports its document name and unsaved state. A saved document has nothing left to
     /// ask about, so a pending close prompt ends; a report that is still unsaved leaves the prompt
     /// alone (it may be on screen).
+    #[cfg(test)]
     pub fn set_state(&mut self, label: &str, name: &str, dirty: bool) -> Option<String> {
         let entry = self.windows.get_mut(label)?;
         entry.name = name.chars().take(200).collect();
@@ -355,7 +524,44 @@ impl WindowRegistry {
         if !dirty {
             entry.close_prompt = None;
         }
-        Some(window_title(&entry.name, dirty))
+        let view_idx = self
+            .windows
+            .get(label)
+            .and_then(|e| self.display_index_for(e));
+        let entry = self.windows.get(label)?;
+        Some(window_title_with_index(&entry.name, dirty, view_idx))
+    }
+
+    /// Reports document name and dirty state for `label` and propagates it across any shared-buffer
+    /// group peers, returning `(label, formatted_title)` pairs to update native window titles.
+    pub fn set_state_for_group(
+        &mut self,
+        label: &str,
+        name: &str,
+        dirty: bool,
+    ) -> Vec<(String, String)> {
+        if !self.windows.contains_key(label) {
+            return Vec::new();
+        }
+        let cleaned: String = name.chars().take(200).collect();
+        let members = self.shared_group_members(label);
+        for member in &members {
+            if let Some(entry) = self.windows.get_mut(member) {
+                entry.name.clone_from(&cleaned);
+                entry.dirty = dirty;
+                if !dirty {
+                    entry.close_prompt = None;
+                }
+            }
+        }
+        members
+            .into_iter()
+            .filter_map(|member| {
+                self.windows
+                    .get(&member)
+                    .map(|entry| (member, self.formatted_title_for(entry)))
+            })
+            .collect()
     }
 
     /// The document name of `label` as its title shows it (the native save prompt names it).
@@ -378,10 +584,16 @@ impl WindowRegistry {
         self.windows.get(label).map(|w| w.kind)
     }
 
-    /// A close request at `now`. A prompt the page confirmed is kept (a second request never
-    /// closes over it); one the page has not confirmed is asked again, and closes the window only
-    /// once [`CLOSE_ACK_TIMEOUT`] has passed, so a hung page can never make a window unclosable.
+    /// A close request at `now`. A window that shares its live buffer with at least one other open
+    /// window closes immediately without prompting (`PD-1130`); the last remaining window keeps the
+    /// standard save-prompt guard.
     pub fn begin_close(&mut self, label: &str, now: Instant) -> CloseAction {
+        if self.shared_peer_count(label) > 0 {
+            if let Some(entry) = self.windows.get_mut(label) {
+                entry.close_prompt = None;
+            }
+            return CloseAction::CloseNow;
+        }
         let Some(entry) = self.windows.get_mut(label) else {
             return CloseAction::CloseNow;
         };
@@ -439,13 +651,37 @@ impl WindowRegistry {
     }
 
     pub fn remove(&mut self, label: &str) -> bool {
+        self.remove_and_refresh_titles(label).0
+    }
+
+    /// Removes `label`, transfers any shared-group path ownership to a surviving peer, and returns
+    /// updated `(label, title)` pairs for remaining members in that group (`PD-1130`).
+    pub fn remove_and_refresh_titles(&mut self, label: &str) -> (bool, Vec<(String, String)>) {
         let Some(entry) = self.windows.remove(label) else {
-            return false;
+            return (false, Vec::new());
         };
+        let survivor = entry.shared_group.as_deref().and_then(|group| {
+            self.windows
+                .iter()
+                .filter(|(_, w)| w.shared_group.as_deref() == Some(group))
+                .map(|(l, _)| l.clone())
+                .min()
+        });
         if let Some(key) = entry.path_key {
-            self.by_path.remove(&key);
+            if self.by_path.get(&key).map(String::as_str) == Some(label) {
+                if let Some(next_owner) = survivor.clone() {
+                    self.by_path.insert(key, next_owner);
+                } else {
+                    self.by_path.remove(&key);
+                }
+            }
         }
-        true
+        let refreshed = entry
+            .shared_group
+            .as_deref()
+            .map(|group| self.titles_in_group(group))
+            .unwrap_or_default();
+        (true, refreshed)
     }
 
     pub fn len(&self) -> usize {
@@ -489,10 +725,10 @@ impl WindowRegistry {
             .iter()
             .filter(|(_, w)| w.kind != WindowKind::Start)
             .map(|(label, w)| {
-                let title = if w.name.trim().is_empty() {
-                    "제목 없음".to_string()
-                } else {
-                    w.name.trim().to_string()
+                let base = shown_name(&w.name);
+                let title = match self.display_index_for(w) {
+                    Some(n) => format!("{base}:{n}"),
+                    None => base.to_string(),
                 };
                 DocumentWindowInfo {
                     id: label.clone(),
@@ -1040,5 +1276,99 @@ mod tests {
         let mut keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
         keys.sort();
         assert_eq!(keys, ["base64", "name", "path"]);
+    }
+
+    #[test]
+    fn shared_group_id_validation_is_fail_closed() {
+        assert!(is_shared_group_id("s1a2b3c4d5e6f"));
+        assert!(is_shared_group_id("grp_01-AB"));
+        assert!(!is_shared_group_id(""));
+        assert!(!is_shared_group_id(&"a".repeat(65)));
+        assert!(!is_shared_group_id("../escape"));
+        assert!(!is_shared_group_id("group&extra=1"));
+        assert!(!is_shared_group_id("group with space"));
+        assert_eq!(
+            window_url_with_options(WindowKind::Doc, "doc-2-b", Some("rec1"), Some("grp1")),
+            "index.html?module=DOC&win=doc-2-b&recover=rec1&shared=grp1"
+        );
+    }
+
+    #[test]
+    fn shared_group_numbers_titles_skips_peer_close_prompt_and_transfers_path() {
+        let mut reg = WindowRegistry::default();
+        let now = Instant::now();
+        reg.register("doc-1-a", WindowKind::Doc);
+        reg.register("doc-2-b", WindowKind::Doc);
+        reg.claim_path("doc-1-a", "/docs/report.docx".into())
+            .unwrap();
+        reg.set_state("doc-1-a", "report.docx", true);
+
+        let titles = reg.join_shared_group("doc-1-a", "doc-2-b", "shared-doc-1");
+        assert_eq!(
+            titles,
+            vec![
+                (
+                    "doc-1-a".to_string(),
+                    "● report.docx:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "doc-2-b".to_string(),
+                    "● report.docx:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        assert_eq!(
+            reg.document_windows("doc-2-b"),
+            vec![
+                DocumentWindowInfo {
+                    id: "doc-1-a".to_string(),
+                    title: "report.docx:1".to_string(),
+                    active: false,
+                },
+                DocumentWindowInfo {
+                    id: "doc-2-b".to_string(),
+                    title: "report.docx:2".to_string(),
+                    active: true,
+                },
+            ]
+        );
+
+        // Closing either window while the peer is open closes immediately without save prompt.
+        assert_eq!(reg.begin_close("doc-2-b", now), CloseAction::CloseNow);
+        assert_eq!(reg.begin_close("doc-1-a", now), CloseAction::CloseNow);
+
+        // Save As from the second window moves path ownership cleanly across the whole group.
+        assert!(reg.claim_path("doc-2-b", "/docs/final.docx".into()).is_ok());
+        assert_eq!(reg.find_by_path("/docs/report.docx"), None);
+        assert_eq!(reg.find_by_path("/docs/final.docx"), Some("doc-2-b"));
+        let saved_titles = reg.set_state_for_group("doc-2-b", "final.docx", false);
+        assert_eq!(
+            saved_titles,
+            vec![
+                (
+                    "doc-1-a".to_string(),
+                    "final.docx:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "doc-2-b".to_string(),
+                    "final.docx:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+
+        // Closing doc-2-b transfers path ownership to doc-1-a and drops `:1` when alone.
+        reg.set_state_for_group("doc-1-a", "final.docx", true);
+        let (removed, remaining) = reg.remove_and_refresh_titles("doc-2-b");
+        assert!(removed);
+        assert_eq!(reg.find_by_path("/docs/final.docx"), Some("doc-1-a"));
+        assert_eq!(
+            remaining,
+            vec![(
+                "doc-1-a".to_string(),
+                "● final.docx — ConsorsOffice".to_string()
+            )]
+        );
+        // Now doc-1-a is the last window holding unsaved edits: close MUST prompt.
+        assert_eq!(reg.begin_close("doc-1-a", now), CloseAction::AskPage);
     }
 }

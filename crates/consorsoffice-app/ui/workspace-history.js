@@ -137,6 +137,9 @@
     let grouped = false;
     let onRecordCommitted = null;
     let onRecordRetracted = null;
+    let onStepCompleted = null;
+    let steppingDepth = 0;
+    const recordCommitListeners = new Set();
     const beginGroup = () => {
       grouped = true;
     };
@@ -150,7 +153,23 @@
       if (!grouped) {
         stacks.record(record);
         if (typeof onRecordCommitted === "function") onRecordCommitted(record, meta || null, getEpoch());
+        for (const fn of recordCommitListeners) fn(record, meta || null, getEpoch());
       }
+    }
+
+    function pushRemoteRecord(record) {
+      if (!record) return false;
+      bumpEpoch();
+      return stacks.record(record);
+    }
+
+    function shiftRemoteStep(direction, inverse) {
+      bumpEpoch();
+      return stacks.shiftRemote(direction === "undo", inverse);
+    }
+
+    function snapshotStacks() {
+      return stacks.snapshotEntries();
     }
 
     // A step that was recorded for a change that did not happen (a cell entry cancelled with Esc).
@@ -249,15 +268,29 @@
           return false;
         }
         sheetDataStore[getActiveSheetName()] = getSheetController().snapshotDomSheetCells();
+        const preDocTab = docTabStore?.DOC ? structuredClone(docTabStore.DOC) : null;
         const apply = (target, commit) => (target.kind === "delta" ? stepSheetRecord(target, isUndo, commit) : target.kind === "base-cells" ? stepBaseCells(target, commit) : stepSnapshot(target, isUndo, commit));
-        const done = await (isUndo ? stacks.undo(apply) : stacks.redo(apply));
-        if (done) say(isUndo ? "실행 취소" : "다시 실행");
-        return Boolean(done);
+        steppingDepth += 1;
+        let done = false;
+        try {
+          done = Boolean(await (isUndo ? stacks.undo(apply) : stacks.redo(apply)));
+          if (done) {
+            say(isUndo ? "실행 취소" : "다시 실행");
+            if (typeof onStepCompleted === "function") onStepCompleted(isUndo ? "undo" : "redo", preDocTab);
+          }
+        } finally {
+          steppingDepth = Math.max(0, steppingDepth - 1);
+        }
+        return done;
       });
     }
 
     return {
       pushRecord,
+      pushRemoteRecord,
+      shiftRemoteStep,
+      snapshotStacks,
+      isStepping: () => steppingDepth > 0,
       retractRecord,
       beginGroup,
       endGroup,
@@ -272,6 +305,12 @@
       setOnRecordCommitted: (fn, onRetract) => {
         onRecordCommitted = typeof fn === "function" ? fn : null;
         onRecordRetracted = typeof onRetract === "function" ? onRetract : null;
+      },
+      addRecordCommittedListener: (fn) => {
+        if (typeof fn === "function") recordCommitListeners.add(fn);
+      },
+      setOnStepCompleted: (fn) => {
+        onStepCompleted = typeof fn === "function" ? fn : null;
       },
     };
   }

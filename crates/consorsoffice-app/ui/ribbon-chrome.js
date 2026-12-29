@@ -1148,5 +1148,5 @@
     syncTitle();
   }
 
-  host.__CONSORSOFFICE_RIBBON_CHROME__ = { apply, selectTab, TABS };
+  host.__CONSORSOFFICE_RIBBON_CHROME__ = { apply, selectTab, syncTitle, TABS };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

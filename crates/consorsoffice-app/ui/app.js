@@ -28,7 +28,7 @@
   const sheetDataStore = Object.assign(Object.create(null), { Sheet1: null });
   const sheetRowCounts = Object.create(null);
   let workspaceSession = null, copilotUi = null;
-  let docIme = null, docPaste = null, docRunsUi = null, docLink = null, docToc = null, docTable = null, docPages = null, docPageFrame = null, docPageSetup = null, hwpHost = null, hwpSession = null, windowBridge = null;
+  let docIme = null, docPaste = null, docRunsUi = null, docLink = null, docToc = null, docTable = null, docPages = null, docPageFrame = null, docPageSetup = null, hwpHost = null, hwpSession = null, windowBridge = null, docSharedBuffer = null;
   let findReplace = null;
   const icons = host.__CONSORSOFFICE_ICONS__;
 
@@ -68,6 +68,19 @@
     settleDirty: () => workspaceSession.settle(),
     isDirty: () => workspaceSession.isDirty(),
     save: () => saveWorkspaceDocument({ closing: true }),
+    hasSharedPeers: () => docSharedBuffer?.hasOtherPeers?.() === true,
+    beforeClose: () => docSharedBuffer?.flushPendingSync?.(),
+    onBeforeCloseWindow: () => docSharedBuffer?.leave?.(),
+    listSharedWindows: () => docSharedBuffer?.listPeerWindows?.() || [],
+    onSharedViewChanged: () => {
+      if (activeModule !== "DOC") return;
+      const fileEl = document.getElementById("status-doc-filename");
+      if (!fileEl) return;
+      const shown = windowBridge.getDisplayDocumentName("DOC") || "제목 없음";
+      const cur = String(fileEl.textContent || "");
+      const sep = cur.indexOf(" — ");
+      fileEl.textContent = shown + (sep >= 0 ? cur.slice(sep) : " — 1페이지");
+    },
     discardStoredState: () => {
       const cleanup = workspaceSession.discardStoredState();
       const hwpCleanup = Promise.resolve(hwpSession.discardAutosave()).catch(() => {});
@@ -196,10 +209,29 @@
     setStatusFeedback: (text) => setStatusFeedback(text),
   });
 
+  docSharedBuffer = host.__CONSORSOFFICE_CREATE_DOC_SHARED_BUFFER__?.({
+    document,
+    env: host,
+    getActiveModule: () => activeModule,
+    getWindowId: () => windowBridge.launch.windowId,
+    getWindowBridge: () => windowBridge,
+    getWorkspaceSession: () => workspaceSession,
+    getWorkspacePanels: () => workspacePanels,
+    getRibbonHistory: () => ribbonHistory,
+    getDocRuns: () => docRunsUi,
+    isComposing: () => docIme?.isComposing?.() === true,
+    docTabStore,
+    setStatusFeedback: (text) => setStatusFeedback(text),
+  }) || null;
+  host.__CONSORSOFFICE_DOC_SHARED_BUFFER__ = docSharedBuffer;
+  ribbonHistory.addHistoryRecordCommittedListener?.((record) => docSharedBuffer?.onLocalUndoRecord?.(record));
+  ribbonHistory.setOnHistoryStepCompleted?.((direction, preDocTab) => docSharedBuffer?.notifyHistoryStep?.(direction, preDocTab));
+
   host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__ = host.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__?.({
     windowBridge,
     getActiveModule: () => activeModule,
     duplicateRecord: (id) => workspaceSession.duplicateRecord(id),
+    ensureSharedGroup: () => docSharedBuffer?.ensureGroup?.() || "",
     setStatusFeedback: (text) => setStatusFeedback(text),
   });
 
@@ -220,7 +252,7 @@
     onOpenRequest: () => windowBridge.requestOpenFile(),
     routeFile: (file) => windowBridge.routeFile(file),
     enqueueOp: enqueueWorkspaceHistoryOp, runExclusive: chainWorkspaceQueue,
-    onOpenedClean: () => { copilotUi?.onDocumentOpened?.(); workspacePanels?.resetOutlineState?.(); workspacePanels?.renderModuleOutline?.(activeModule); return windowBridge.isManaged() ? workspaceSession.markSaved() : undefined; },
+    onOpenedClean: () => { docSharedBuffer?.leave?.(); copilotUi?.onDocumentOpened?.(); workspacePanels?.resetOutlineState?.(); workspacePanels?.renderModuleOutline?.(activeModule); return windowBridge.isManaged() ? workspaceSession.markSaved() : undefined; },
     captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
     pushRawUndoSnapshot: ribbonHistory.pushRawUndoSnapshot,
     restoreWorkspaceSnapshot: ribbonHistory.restoreWorkspaceSnapshot,
@@ -307,6 +339,14 @@
       if (saved !== false) {
         await workspaceSession.markSaved();
         fileOpen.markModuleSaved();
+        if (activeModule === "DOC") {
+          docSharedBuffer?.notifySaved?.({
+            title: windowBridge.getDocumentName("DOC"),
+            baseline: workspaceSession.getBaselineHash?.(),
+            savedAt: Date.now(),
+            saveAs: Boolean(options?.saveAs),
+          });
+        }
       }
       return saved;
     });
@@ -997,6 +1037,9 @@
       const dirtyBefore = workspaceSession.isDirty();
       const adopted = dirtyBefore ? await workspaceSession.flushAutosaveNow({ replaceId: recoverId }) : false;
       if (adopted || !dirtyBefore) await windowBridge.discardRecoveryEntry?.(recoverId);
+    }
+    if (!windowBridge.isStart && activeModule === "DOC" && windowBridge.launch.shared) {
+      docSharedBuffer?.join?.(windowBridge.launch.shared);
     }
     if (!windowBridge.isStart) host.__CONSORSOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);
     workspaceSession.installActivityTracking();

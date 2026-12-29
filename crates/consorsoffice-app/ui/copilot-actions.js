@@ -312,6 +312,7 @@
       }
       return { ok: true, beforeBlocks };
     }
+    host.__CONSORSOFFICE_APPLY_DOC_BLOCK_DELTA__ = applyDocBlockDeltaNodes;
 
     function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null, docBlockDelta = null } = {}) {
       if (sheetDeltaRecord) {
@@ -321,7 +322,14 @@
         return;
       }
       if (docBlockDelta) {
-        if (beforeSnap) commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
+        if (beforeSnap) {
+          commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
+        } else {
+          commitDeferredUndoSnapshot(
+            { kind: "doc-delta", module: mod || "DOC", blocks: docBlockDelta.beforeBlocks },
+            { actor: "ai", turnId },
+          );
+        }
         const epochAfter = getHistoryMutationEpoch?.();
         lastUndoEntry = { turnId, snapshot: beforeSnap || null, docBlockDelta, epoch: epochAfter };
         onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], docBlockDelta, epochAfter });
@@ -373,6 +381,11 @@
             const fallbackSnap = beforeSnap || captureWorkspaceSnapshot(false);
             recordCommittedAiTurn(fallbackSnap, turnId, mod, locations);
           }
+        } else if (commitOpts?.docDeltaIndices && commitOpts?.beforeDocBlocks && !beforeSnap) {
+          const afterDocBlocks = captureDocBlocksAt(commitOpts.docDeltaIndices);
+          recordCommittedAiTurn(beforeSnap, turnId, mod, locations, {
+            docBlockDelta: { module: mod || "DOC", beforeBlocks: commitOpts.beforeDocBlocks, afterBlocks: afterDocBlocks },
+          });
         } else {
           recordCommittedAiTurn(beforeSnap, turnId, mod, locations);
         }
@@ -388,6 +401,14 @@
         if (committed && typeof performWorkspaceUndo === "function") {
           await performWorkspaceUndo();
         }
+      },
+      rollbackDocDelta: (beforeDocBlocks) => {
+        if (!Array.isArray(beforeDocBlocks)) return;
+        applyDocBlockDeltaNodes(beforeDocBlocks);
+        const panels = getWorkspacePanels();
+        panels?.saveActiveDocTabState?.();
+        panels?.computeSmartStats?.();
+        panels?.renderModuleOutline?.("DOC");
       },
       setActiveRun: (run) => { activeRun = run; },
       endRun,
@@ -1907,7 +1928,9 @@
       const useSheetDelta = mod === "SHEET" && Boolean(getSheetHistory());
       const docEditorPre = mod === "DOC" ? document.getElementById("doc-editor") : null;
       const docTracking = Boolean(docEditorPre && (docHtml?.isTrackChangesActive?.(docEditorPre) || docEditorPre.dataset?.eoTrackChanges === "true"));
-      const useDocDelta = Boolean(docEditorPre && collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking));
+      const docDeltaIndices = docEditorPre ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking) : null;
+      const useDocDelta = Boolean(docDeltaIndices);
+      const beforeDocBlocks = useDocDelta ? captureDocBlocksAt(docDeltaIndices) : null;
       const beforeSnap = (mod === "HWP" && extOps.getEmbedHwpHost()) || useSheetDelta || useDocDelta ? undefined : captureWorkspaceSnapshot(false);
       // instantApply 기본값(true) 또는 움직임 줄이기 상태에서는 가짜 포인터·타이핑 연출을 건너뛰고 즉시 반영한다.
       const instant = options.instantApply !== undefined
@@ -1925,6 +1948,7 @@
           instantApply: false,
           canAutoScroll: typeof options.canAutoScroll === "function" ? options.canAutoScroll : canAutoScroll,
           ...(pendingSheetStep ? { pendingSheetStep } : {}),
+          ...(docDeltaIndices && beforeDocBlocks ? { docDeltaIndices, beforeDocBlocks } : {}),
         });
       }
       const run = performer.perform(mod, operations, {
@@ -1998,16 +2022,16 @@
       const docBlockDelta = lastUndoEntry.docBlockDelta || null;
       const currentSnap = (sheetDeltaRecord || (docBlockDelta && !snap)) ? null : captureWorkspaceSnapshot(false);
       lastUndoEntry = null;
-      if (docBlockDelta && !snap) {
+      if (typeof performWorkspaceUndo === "function") {
+        // The accepted turn is one workspace step: step it through the history so the undo stack moves it to redo and a
+        // redo brings the same state back instead of leaving a stale step that repeats the already-restored state.
+        if (!(await performWorkspaceUndo())) return false;
+      } else if (docBlockDelta && !snap) {
         if (!applyDocBlockDeltaNodes(docBlockDelta.beforeBlocks).ok) return false;
         const panels = getWorkspacePanels();
         panels?.saveActiveDocTabState?.();
         panels?.computeSmartStats?.();
         panels?.renderModuleOutline?.(docBlockDelta.module || "DOC");
-      } else if (typeof performWorkspaceUndo === "function") {
-        // The accepted turn is one workspace step: step it through the history so the undo stack moves it to redo and a
-        // redo brings the same state back instead of leaving a stale step that repeats the already-restored state.
-        if (!(await performWorkspaceUndo())) return false;
       } else if (snap) {
         await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
       } else {

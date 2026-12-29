@@ -231,7 +231,16 @@
       panel.className = "md-sub-panel menu-dropdown md-submenu";
       panel.setAttribute("role", "menu");
       panel.setAttribute("aria-label", spec.label);
-      for (const child of spec.items) panel.appendChild(makeItem(child, editBlocked));
+      for (const child of spec.items) {
+        if (child.sep) {
+          const sep = document.createElement("div");
+          sep.className = "md-sep";
+          sep.setAttribute("role", "separator");
+          panel.appendChild(sep);
+        } else {
+          panel.appendChild(makeItem(child, editBlocked));
+        }
+      }
       sub.appendChild(label);
       sub.appendChild(arrow);
       sub.appendChild(panel);
@@ -313,21 +322,20 @@
         { label: "새 메모…", icon: "new-note", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__CONSORSOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
         { sep: true },
         {
-          label: "코파일럿 편집…",
-          icon: "message-square",
-          shortcut: isMac ? "⌥⌘K" : "Ctrl+Alt+K",
-          edits: true,
-          copilotAction: "inline",
-          run: () => {
-            if (refuseEditIfBlocked()) return;
-            dispatchCopilotContextAction({ action: "inline" });
-          },
-        },
-        {
-          label: "코파일럿",
-          icon: "message-square",
-          edits: true,
+          label: "자동 완성", icon: "autocomplete", edits: true,
           sub: [
+            { label: "텍스트 예측", edits: true, run: () => { if (refuseEditIfBlocked()) return; document.getElementById("btn-copilot-ghost")?.click(); } },
+            { sep: true },
+            {
+              label: "코파일럿 편집…",
+              shortcut: isMac ? "⌥⌘K" : "Ctrl+Alt+K",
+              edits: true,
+              copilotAction: "inline",
+              run: () => {
+                if (refuseEditIfBlocked()) return;
+                dispatchCopilotContextAction({ action: "inline" });
+              },
+            },
             {
               label: "다시 쓰기",
               edits: true,
@@ -369,12 +377,6 @@
                 dispatchCopilotContextAction({ action: "recipe", command: "summarize", label: "요약", prompt: "선택한 내용을 요약해 줘" });
               },
             },
-          ],
-        },
-        {
-          label: "자동 완성", icon: "autocomplete", edits: true,
-          sub: [
-            { label: "텍스트 예측", edits: true, run: () => { if (refuseEditIfBlocked()) return; document.getElementById("btn-copilot-ghost")?.click(); } },
           ],
         },
       ];

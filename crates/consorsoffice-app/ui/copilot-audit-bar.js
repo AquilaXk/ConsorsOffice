@@ -473,8 +473,15 @@
       }
       const availW = Math.max(VIEWPORT_PAD_PX * 2 + 120, vw - shellWidth);
       let minTop = VIEWPORT_PAD_PX;
-      const stage = document?.querySelector?.(".canvas-stage") || document?.getElementById?.("editor-area");
-      const stageTop = Number(stage?.getBoundingClientRect?.().top) || 0;
+      const screenRectOf = (el) => (typeof el?.getBoundingClientRect === "function"
+        ? (host.__CONSORSOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect())
+        : null);
+      const stage = document?.querySelector?.(".canvas-stage");
+      const editorArea = document?.getElementById?.("editor-area");
+      const stageTop = Math.max(
+        Number(screenRectOf(stage)?.top) || 0,
+        Number(editorArea?.getBoundingClientRect?.().top) || 0,
+      );
       if (stageTop > 0) {
         minTop = Math.max(minTop, Math.ceil(stageTop) + VIEWPORT_PAD_PX);
       } else {
@@ -601,6 +608,7 @@
       renderSampleDrawer(state.sampleDiff);
       renderErrorSamples(currentState);
       bar.hidden = false;
+      bar.classList?.toggle?.("eo-copilot-preview-busy", busy);
       visible = true;
       bindDocEscape();
       openLayerPopover();
@@ -615,6 +623,7 @@
 
     function setBusy(nextBusy) {
       busy = Boolean(nextBusy);
+      bar?.classList?.toggle?.("eo-copilot-preview-busy", busy);
       if (actionsEl && typeof actionsEl.querySelectorAll === "function") {
         for (const btn of actionsEl.querySelectorAll("button[data-audit-action]")) {
           btn.disabled = busy;
@@ -633,7 +642,10 @@
       visible = false;
       drawerOpen = false;
       currentState = null;
-      if (bar) bar.hidden = true;
+      if (bar) {
+        bar.hidden = true;
+        bar.classList?.remove?.("eo-copilot-preview-busy");
+      }
       if (drawerEl) drawerEl.hidden = true;
       closeLayerPopover();
       if (shouldRestore) restoreFocus();

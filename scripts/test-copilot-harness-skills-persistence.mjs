@@ -162,11 +162,12 @@ test("P2-3: copilot-threads.js persists bounded resumable pendingReview and supp
   const exported = store.exportJson();
   assert.equal(exported.includes("apiKey"), false);
 
-  // Import into a fresh store
+  // Import into a fresh store (defense-in-depth strips untrusted pendingReview from external JSON)
   storageMap.clear();
   const imported = store.importJson(exported);
   assert.equal(imported.importedCount, 1);
-  assert.equal(store.get("th-resume-1")?.messages[1].pendingReview?.aiBaseRev, 7);
+  assert.equal(store.get("th-resume-1")?.messages[1]?.reply, "수정안을 준비했습니다.");
+  assert.equal(store.get("th-resume-1")?.messages[1]?.pendingReview, undefined);
 
   // Secret-bearing thread rejected cleanly on import
   const tainted = JSON.stringify({ version: 1, threads: [{ id: "bad", apiKey: "sk-secret", messages: [{ role: "user", text: "hi" }] }] });

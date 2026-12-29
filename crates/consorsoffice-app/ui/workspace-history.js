@@ -90,6 +90,9 @@
     };
 
     function snapshotBytes(snap) {
+      if (snap?.kind === "doc-delta") {
+        return Math.max(256, jsonValueBytes(snap));
+      }
       if (snap?.kind === "base-cells") {
         let bytes = 256;
         for (const e of snap.edits || []) {
@@ -241,6 +244,29 @@
       return true;
     }
 
+    async function stepDocDelta(record, commit) {
+      const editor = document.getElementById("doc-editor");
+      if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editor)) {
+        say("편집 제한이 적용된 문서입니다");
+        return false;
+      }
+      const applyFn = host.__CONSORSOFFICE_APPLY_DOC_BLOCK_DELTA__;
+      if (typeof applyFn !== "function") return false;
+      const targetMod = record.module || "DOC";
+      if (typeof activatePane === "function") await activatePane(targetMod);
+      const res = applyFn(record.blocks);
+      if (!res?.ok) return false;
+      bumpEpoch();
+      commit({ kind: "doc-delta", module: targetMod, blocks: res.beforeBlocks });
+      const panels = typeof deps.getWorkspacePanels === "function" ? deps.getWorkspacePanels() : null;
+      panels?.saveActiveDocTabState?.();
+      panels?.computeSmartStats?.();
+      panels?.renderModuleOutline?.(targetMod);
+      host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
+      host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
+      return true;
+    }
+
     function performStep(isUndo) {
       return enqueueWorkspaceHistoryOp(async () => {
         await getSheetController().drainInFlightSheetWork();
@@ -249,7 +275,15 @@
           return false;
         }
         sheetDataStore[getActiveSheetName()] = getSheetController().snapshotDomSheetCells();
-        const apply = (target, commit) => (target.kind === "delta" ? stepSheetRecord(target, isUndo, commit) : target.kind === "base-cells" ? stepBaseCells(target, commit) : stepSnapshot(target, isUndo, commit));
+        const apply = (target, commit) => (
+          target.kind === "delta"
+            ? stepSheetRecord(target, isUndo, commit)
+            : target.kind === "base-cells"
+              ? stepBaseCells(target, commit)
+              : target.kind === "doc-delta"
+                ? stepDocDelta(target, commit)
+                : stepSnapshot(target, isUndo, commit)
+        );
         const done = await (isUndo ? stacks.undo(apply) : stacks.redo(apply));
         if (done) say(isUndo ? "실행 취소" : "다시 실행");
         return Boolean(done);

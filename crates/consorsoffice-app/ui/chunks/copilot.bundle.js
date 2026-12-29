@@ -10383,8 +10383,15 @@
       }
       const availW = Math.max(VIEWPORT_PAD_PX * 2 + 120, vw - shellWidth);
       let minTop = VIEWPORT_PAD_PX;
-      const stage = document?.querySelector?.(".canvas-stage") || document?.getElementById?.("editor-area");
-      const stageTop = Number(stage?.getBoundingClientRect?.().top) || 0;
+      const screenRectOf = (el) => (typeof el?.getBoundingClientRect === "function"
+        ? (host.__CONSORSOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect())
+        : null);
+      const stage = document?.querySelector?.(".canvas-stage");
+      const editorArea = document?.getElementById?.("editor-area");
+      const stageTop = Math.max(
+        Number(screenRectOf(stage)?.top) || 0,
+        Number(editorArea?.getBoundingClientRect?.().top) || 0,
+      );
       if (stageTop > 0) {
         minTop = Math.max(minTop, Math.ceil(stageTop) + VIEWPORT_PAD_PX);
       } else {
@@ -10511,6 +10518,7 @@
       renderSampleDrawer(state.sampleDiff);
       renderErrorSamples(currentState);
       bar.hidden = false;
+      bar.classList?.toggle?.("eo-copilot-preview-busy", busy);
       visible = true;
       bindDocEscape();
       openLayerPopover();
@@ -10525,6 +10533,7 @@
 
     function setBusy(nextBusy) {
       busy = Boolean(nextBusy);
+      bar?.classList?.toggle?.("eo-copilot-preview-busy", busy);
       if (actionsEl && typeof actionsEl.querySelectorAll === "function") {
         for (const btn of actionsEl.querySelectorAll("button[data-audit-action]")) {
           btn.disabled = busy;
@@ -10543,7 +10552,10 @@
       visible = false;
       drawerOpen = false;
       currentState = null;
-      if (bar) bar.hidden = true;
+      if (bar) {
+        bar.hidden = true;
+        bar.classList?.remove?.("eo-copilot-preview-busy");
+      }
       if (drawerEl) drawerEl.hidden = true;
       closeLayerPopover();
       if (shouldRestore) restoreFocus();
@@ -18613,7 +18625,23 @@
         return el;
       };
 
+      function ensureToolbarItemVisible(el) {
+        const vp = el?.closest?.(".tb-scroll-viewport");
+        if (!vp || typeof vp.getBoundingClientRect !== "function" || typeof el.getBoundingClientRect !== "function") return;
+        const maxScroll = Math.max(0, (vp.scrollWidth || 0) - (vp.clientWidth || 0));
+        if (maxScroll <= 1) return;
+        const vr = vp.getBoundingClientRect();
+        const er = el.getBoundingClientRect();
+        const pad = 8;
+        if (er.left < vr.left + pad) {
+          vp.scrollLeft = Math.max(0, (vp.scrollLeft || 0) - (vr.left + pad - er.left));
+        } else if (er.right > vr.right - pad) {
+          vp.scrollLeft = Math.min(maxScroll, (vp.scrollLeft || 0) + (er.right - (vr.right - pad)));
+        }
+      }
+
       async function pointAt(el, hint) {
+        ensureToolbarItemVisible(el);
         if (canAutoScroll()) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         const spot = actuator.pointIn(el, hint);
         if (!spot) throw new StepFailed("대상 요소가 가려졌거나 화면 밖입니다");
@@ -20447,10 +20475,12 @@
   "use strict";
 
   function createRealTurn(deps) {
-    const { real, performer, applyOperations, restoreSnapshot, rollbackSheetStep, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply, isEmbedHwp } = deps;
+    const { real, performer, applyOperations, restoreSnapshot, rollbackSheetStep, rollbackDocDelta, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply, isEmbedHwp } = deps;
 
     async function apply(mod, mode, operations, turnId, segments, beforeSnap, options = {}) {
       const pendingSheetStep = options?.pendingSheetStep || null;
+      const docDeltaIndices = options?.docDeltaIndices || null;
+      const beforeDocBlocks = options?.beforeDocBlocks || null;
       const isHwpEmbedTurn = () => mod === "HWP" && Boolean(isEmbedHwp?.());
       const instant = options?.instantApply !== undefined
         ? Boolean(options.instantApply)
@@ -20475,6 +20505,7 @@
           if (applied) {
             const commitMeta = {
               ...(pendingSheetStep ? { pendingSheetStep } : {}),
+              ...(docDeltaIndices && beforeDocBlocks ? { docDeltaIndices, beforeDocBlocks } : {}),
               hwpUndoSteps: isHwpEmbedTurn() ? instantHwpUndoSteps : 0,
             };
             commit(beforeSnap, turnId, mod, locations, commitMeta);
@@ -20607,6 +20638,8 @@
         if (state.discarded && applied) {
           if (pendingSheetStep && !beforeSnap && typeof rollbackSheetStep === "function") {
             await rollbackSheetStep(pendingSheetStep, turnId);
+          } else if (beforeDocBlocks && !beforeSnap && typeof rollbackDocDelta === "function") {
+            rollbackDocDelta(beforeDocBlocks);
           } else if (beforeSnap) {
             await restoreSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
           }
@@ -20616,6 +20649,7 @@
         if (applied) {
           const commitMeta = {
             ...(pendingSheetStep ? { pendingSheetStep } : {}),
+            ...(docDeltaIndices && beforeDocBlocks ? { docDeltaIndices, beforeDocBlocks } : {}),
             hwpUndoSteps: isHwpEmbedTurn() ? Math.max(1, hwpUndoSteps) : 0,
           };
           commit(beforeSnap, turnId, mod, locations, commitMeta);
@@ -20834,6 +20868,7 @@
       applyOperations: deps.applyOperations,
       restoreSnapshot: deps.restoreWorkspaceSnapshot,
       rollbackSheetStep: deps.rollbackSheetStep,
+      rollbackDocDelta: deps.rollbackDocDelta,
       beginGroup: () => deps.beginHistoryGroup?.(),
       endGroup: () => deps.endHistoryGroup?.(),
       commit: deps.commit,
@@ -21177,6 +21212,7 @@
       }
       return { ok: true, beforeBlocks };
     }
+    host.__CONSORSOFFICE_APPLY_DOC_BLOCK_DELTA__ = applyDocBlockDeltaNodes;
 
     function recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord = null, docBlockDelta = null } = {}) {
       if (sheetDeltaRecord) {
@@ -21186,7 +21222,14 @@
         return;
       }
       if (docBlockDelta) {
-        if (beforeSnap) commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
+        if (beforeSnap) {
+          commitDeferredUndoSnapshot(beforeSnap, { actor: "ai", turnId });
+        } else {
+          commitDeferredUndoSnapshot(
+            { kind: "doc-delta", module: mod || "DOC", blocks: docBlockDelta.beforeBlocks },
+            { actor: "ai", turnId },
+          );
+        }
         const epochAfter = getHistoryMutationEpoch?.();
         lastUndoEntry = { turnId, snapshot: beforeSnap || null, docBlockDelta, epoch: epochAfter };
         onAiEditCommitted?.({ module: mod, turnId, locations: locations || [], docBlockDelta, epochAfter });
@@ -21238,6 +21281,11 @@
             const fallbackSnap = beforeSnap || captureWorkspaceSnapshot(false);
             recordCommittedAiTurn(fallbackSnap, turnId, mod, locations);
           }
+        } else if (commitOpts?.docDeltaIndices && commitOpts?.beforeDocBlocks && !beforeSnap) {
+          const afterDocBlocks = captureDocBlocksAt(commitOpts.docDeltaIndices);
+          recordCommittedAiTurn(beforeSnap, turnId, mod, locations, {
+            docBlockDelta: { module: mod || "DOC", beforeBlocks: commitOpts.beforeDocBlocks, afterBlocks: afterDocBlocks },
+          });
         } else {
           recordCommittedAiTurn(beforeSnap, turnId, mod, locations);
         }
@@ -21253,6 +21301,14 @@
         if (committed && typeof performWorkspaceUndo === "function") {
           await performWorkspaceUndo();
         }
+      },
+      rollbackDocDelta: (beforeDocBlocks) => {
+        if (!Array.isArray(beforeDocBlocks)) return;
+        applyDocBlockDeltaNodes(beforeDocBlocks);
+        const panels = getWorkspacePanels();
+        panels?.saveActiveDocTabState?.();
+        panels?.computeSmartStats?.();
+        panels?.renderModuleOutline?.("DOC");
       },
       setActiveRun: (run) => { activeRun = run; },
       endRun,
@@ -22772,7 +22828,9 @@
       const useSheetDelta = mod === "SHEET" && Boolean(getSheetHistory());
       const docEditorPre = mod === "DOC" ? document.getElementById("doc-editor") : null;
       const docTracking = Boolean(docEditorPre && (docHtml?.isTrackChangesActive?.(docEditorPre) || docEditorPre.dataset?.eoTrackChanges === "true"));
-      const useDocDelta = Boolean(docEditorPre && collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking));
+      const docDeltaIndices = docEditorPre ? collectDocDeltaIndices(mod, operations, docBlocksOf(docEditorPre), docTracking) : null;
+      const useDocDelta = Boolean(docDeltaIndices);
+      const beforeDocBlocks = useDocDelta ? captureDocBlocksAt(docDeltaIndices) : null;
       const beforeSnap = (mod === "HWP" && extOps.getEmbedHwpHost()) || useSheetDelta || useDocDelta ? undefined : captureWorkspaceSnapshot(false);
       // instantApply 기본값(true) 또는 움직임 줄이기 상태에서는 가짜 포인터·타이핑 연출을 건너뛰고 즉시 반영한다.
       const instant = options.instantApply !== undefined
@@ -22790,6 +22848,7 @@
           instantApply: false,
           canAutoScroll: typeof options.canAutoScroll === "function" ? options.canAutoScroll : canAutoScroll,
           ...(pendingSheetStep ? { pendingSheetStep } : {}),
+          ...(docDeltaIndices && beforeDocBlocks ? { docDeltaIndices, beforeDocBlocks } : {}),
         });
       }
       const run = performer.perform(mod, operations, {
@@ -22863,16 +22922,16 @@
       const docBlockDelta = lastUndoEntry.docBlockDelta || null;
       const currentSnap = (sheetDeltaRecord || (docBlockDelta && !snap)) ? null : captureWorkspaceSnapshot(false);
       lastUndoEntry = null;
-      if (docBlockDelta && !snap) {
+      if (typeof performWorkspaceUndo === "function") {
+        // The accepted turn is one workspace step: step it through the history so the undo stack moves it to redo and a
+        // redo brings the same state back instead of leaving a stale step that repeats the already-restored state.
+        if (!(await performWorkspaceUndo())) return false;
+      } else if (docBlockDelta && !snap) {
         if (!applyDocBlockDeltaNodes(docBlockDelta.beforeBlocks).ok) return false;
         const panels = getWorkspacePanels();
         panels?.saveActiveDocTabState?.();
         panels?.computeSmartStats?.();
         panels?.renderModuleOutline?.(docBlockDelta.module || "DOC");
-      } else if (typeof performWorkspaceUndo === "function") {
-        // The accepted turn is one workspace step: step it through the history so the undo stack moves it to redo and a
-        // redo brings the same state back instead of leaving a stale step that repeats the already-restored state.
-        if (!(await performWorkspaceUndo())) return false;
       } else if (snap) {
         await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
       } else {
@@ -32630,6 +32689,11 @@
         if (clean) {
           // Defense-in-depth: never import staged/untrusted pendingReview operations from external JSON.
           delete clean.pendingReview;
+          if (Array.isArray(clean.messages)) {
+            for (const msg of clean.messages) {
+              if (msg && typeof msg === "object") delete msg.pendingReview;
+            }
+          }
           accepted.push(clean);
         }
       }
@@ -41275,7 +41339,7 @@
             if (!entry) continue;
             tabs.push({
               id: `tab-${modKey.toLowerCase()}`,
-              title: modKey === "HWP" ? "한글 문서" : "문서",
+              title: modKey === "HWP" ? "HWP 문서" : "문서",
               module: modKey,
               active: activeMod === modKey,
               summarize: () => {

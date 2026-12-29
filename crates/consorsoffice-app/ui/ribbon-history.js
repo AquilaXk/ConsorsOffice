@@ -404,6 +404,7 @@
       ribbonIpcPayload,
       sheetHistory,
       getSheetController,
+      getWorkspacePanels,
       getActiveSheetName,
       captureWorkspaceSnapshot,
       restoreWorkspaceSnapshot,

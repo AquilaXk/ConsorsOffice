@@ -43027,48 +43027,31 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 
     function ensureCopilotMenuItems(el) {
       if (!el || el.querySelector?.('[data-sheet-ctx="copilot-inline"]')) return;
-      const sep = document.createElement("div");
-      sep.className = "md-sep";
-      sep.setAttribute("role", "separator");
+      const autoPanel = el.querySelector?.('.md-sub-panel[aria-label="자동 완성"]');
+      const target = autoPanel || el;
+
+      if (autoPanel || el.children?.length > 0) {
+        const sep = document.createElement("div");
+        sep.className = "md-sep";
+        sep.setAttribute("role", "separator");
+        target.appendChild(sep);
+      }
 
       const inlineItem = document.createElement("div");
       inlineItem.className = "md-item";
       inlineItem.dataset.sheetCtx = "copilot-inline";
       inlineItem.setAttribute("role", "menuitem");
       inlineItem.tabIndex = -1;
-      const iconEl = document.createElement("span");
-      iconEl.className = "md-icon";
-      iconEl.dataset.icon = "message-square";
-      iconEl.setAttribute("aria-hidden", "true");
       const labelEl = document.createElement("span");
       labelEl.className = "md-label";
       labelEl.textContent = "코파일럿 편집…";
       const scEl = document.createElement("span");
       scEl.className = "md-shortcut";
       scEl.textContent = isMacPlatform() ? "⌥⌘K" : "Ctrl+Alt+K";
-      inlineItem.appendChild(iconEl);
       inlineItem.appendChild(labelEl);
       inlineItem.appendChild(scEl);
+      target.appendChild(inlineItem);
 
-      const sub = document.createElement("div");
-      sub.className = "md-sub";
-      sub.setAttribute("role", "menuitem");
-      sub.setAttribute("aria-haspopup", "menu");
-      sub.tabIndex = -1;
-      const subIcon = document.createElement("span");
-      subIcon.className = "md-icon";
-      subIcon.dataset.icon = "message-square";
-      subIcon.setAttribute("aria-hidden", "true");
-      const subLabel = document.createElement("span");
-      subLabel.className = "md-label";
-      subLabel.textContent = "코파일럿";
-      const arrow = document.createElement("span");
-      arrow.className = "md-arrow md-caret";
-      arrow.dataset.icon = "chevron-right";
-      const panel = document.createElement("div");
-      panel.className = "md-sub-panel menu-dropdown md-submenu";
-      panel.setAttribute("role", "menu");
-      panel.setAttribute("aria-label", "코파일럿");
       for (const rec of COPILOT_RECIPES) {
         const row = document.createElement("div");
         row.className = "md-item";
@@ -43079,20 +43062,8 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         lbl.className = "md-label";
         lbl.textContent = rec.label;
         row.appendChild(lbl);
-        panel.appendChild(row);
+        target.appendChild(row);
       }
-      sub.appendChild(subIcon);
-      sub.appendChild(subLabel);
-      sub.appendChild(arrow);
-      sub.appendChild(panel);
-      sub.addEventListener("click", (ev) => {
-        ev.stopPropagation?.();
-        sub.classList.toggle("open");
-      });
-
-      el.appendChild(sep);
-      el.appendChild(inlineItem);
-      el.appendChild(sub);
     }
 
     // The lines of the menu itself; the items of a submenu are reached through its line (ArrowRight).

@@ -428,6 +428,11 @@
         if (clean) {
           // Defense-in-depth: never import staged/untrusted pendingReview operations from external JSON.
           delete clean.pendingReview;
+          if (Array.isArray(clean.messages)) {
+            for (const msg of clean.messages) {
+              if (msg && typeof msg === "object") delete msg.pendingReview;
+            }
+          }
           accepted.push(clean);
         }
       }

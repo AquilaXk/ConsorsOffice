@@ -141,7 +141,23 @@
         return el;
       };
 
+      function ensureToolbarItemVisible(el) {
+        const vp = el?.closest?.(".tb-scroll-viewport");
+        if (!vp || typeof vp.getBoundingClientRect !== "function" || typeof el.getBoundingClientRect !== "function") return;
+        const maxScroll = Math.max(0, (vp.scrollWidth || 0) - (vp.clientWidth || 0));
+        if (maxScroll <= 1) return;
+        const vr = vp.getBoundingClientRect();
+        const er = el.getBoundingClientRect();
+        const pad = 8;
+        if (er.left < vr.left + pad) {
+          vp.scrollLeft = Math.max(0, (vp.scrollLeft || 0) - (vr.left + pad - er.left));
+        } else if (er.right > vr.right - pad) {
+          vp.scrollLeft = Math.min(maxScroll, (vp.scrollLeft || 0) + (er.right - (vr.right - pad)));
+        }
+      }
+
       async function pointAt(el, hint) {
+        ensureToolbarItemVisible(el);
         if (canAutoScroll()) el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         const spot = actuator.pointIn(el, hint);
         if (!spot) throw new StepFailed("대상 요소가 가려졌거나 화면 밖입니다");

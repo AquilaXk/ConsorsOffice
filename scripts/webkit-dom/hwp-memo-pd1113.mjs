@@ -30,10 +30,20 @@ async function selectBodyText(page, studio) {
   return { index: hit.index, text: hit.text };
 }
 
+async function waitForDialogFocus(locator, timeoutMs = 5000) {
+  // HwpMemoDialog defers initial focus by 30 ms; wait for it so filling the next field cannot be interrupted.
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await locator.evaluate((el) => el.ownerDocument.activeElement === el)) return;
+    await sleep(20);
+  }
+}
+
 async function insertMemo(page, studio, { author, text }) {
   assert.deepEqual(await editorCall(page, "automation.execute", { id: "insert:comment", allowDialog: true }).catch(() => null), { ok: true });
   const dialog = studio.locator(".hwp-memo-dialog");
   await dialog.waitFor({ state: "visible" });
+  await waitForDialogFocus(dialog.locator("#hwp-memo-author"));
   await dialog.locator("#hwp-memo-author").fill(author);
   await dialog.locator("#hwp-memo-text").fill(text);
   await dialog.locator(".dialog-btn-primary").click();
@@ -240,6 +250,7 @@ export const hwpMemoPd1113Steps = [
     await cards.first().locator("button", { hasText: "편집" }).click();
     const dialog = studio.locator(".hwp-memo-dialog");
     await dialog.waitFor({ state: "visible" });
+    await waitForDialogFocus(dialog.locator("#hwp-memo-text"));
     assert.equal(await dialog.locator('.hwp-memo-option[aria-selected="true"]').getAttribute("data-memo-choice"), "1");
     assert.equal(await dialog.locator("#hwp-memo-author").inputValue(), "박검토");
     assert.equal(await dialog.locator("#hwp-memo-author").isDisabled(), true, "an existing memo keeps its author");

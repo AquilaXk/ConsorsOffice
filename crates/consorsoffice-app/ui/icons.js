@@ -399,11 +399,13 @@
     "anim-fx-spin": {
       layers: [fxBase, fxLine("M7.8 14.6A5.2 5.2 0 1 0 9.8 8.1"), fxLine("M7.4 11.1L9.9 8.1L12.1 11.2", { width: 1.3 })],
     },
-    // PD-1132: align the five remaining entrance gallery tiles with the sibling two-tone green set (#D8F0E3 / #107C41 / #2B303A, 1.6px).
+    // PD-1132 / PD-1134: align the five entrance gallery tiles with reference-app entrance gallery captures
+    // inside the sibling two-tone green set (#D8F0E3 / #107C41 / #2B303A / #FFFFFF, 1.6px).
     "anim-fx-checkerboard": {
       layers: [
-        { d: "M5.5 4.5H18.5A1 1 0 0 1 19.5 5.5V18.5A1 1 0 0 1 18.5 19.5H5.5A1 1 0 0 1 4.5 18.5V5.5A1 1 0 0 1 5.5 4.5Z", fill: "#F1F5F9", stroke: "#2B303A", width: 1.6 },
-        { d: "M4.5 4.5H9.5V9.5H4.5ZM14.5 4.5H19.5V9.5H14.5ZM9.5 9.5H14.5V14.5H9.5ZM4.5 14.5H9.5V19.5H4.5ZM14.5 14.5H19.5V19.5H14.5Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.4 },
+        { d: "M12 3.8L14.2 9.3L20.2 9.7L15.6 13.6L17.1 19.4L12 16.2L6.9 19.4L8.4 13.6L3.8 9.7L9.8 9.3Z", fill: "#D8F0E3", stroke: "none" },
+        { d: "M6.9 10.7L5 10.7L3.8 9.7L6.9 9.5ZM10.3 10.7L10.3 8.1L10.6 7.3L13.4 7.3L13.7 8.1L13.7 10.7ZM17.1 10.7L17.1 9.5L20.2 9.7L19 10.7ZM10.3 10.7L10.3 14.1L8.3 14.1L8.4 13.6L6.9 12.3L6.9 10.7ZM13.7 14.1L13.7 10.7L17.1 10.7L17.1 12.3L15.6 13.6L15.7 14.1ZM10.3 14.1L13.7 14.1L13.7 17.3L12 16.2L10.3 17.3ZM9.9 17.5L6.9 19.4L7.4 17.5ZM16.6 17.5L17.1 19.4L14.1 17.5Z", fill: "#107C41", stroke: "none" },
+        { d: "M12 3.8L14.2 9.3L20.2 9.7L15.6 13.6L17.1 19.4L12 16.2L6.9 19.4L8.4 13.6L3.8 9.7L9.8 9.3Z", fill: "none", stroke: "#107C41", width: 1.6, cap: "round", join: "round" },
       ],
     },
     "anim-fx-random-bar": {
@@ -414,9 +416,10 @@
     },
     "anim-fx-wedge": {
       layers: [
-        { d: "M4 12A8 8 0 1 0 20 12A8 8 0 1 0 4 12Z", fill: "#F1F5F9", stroke: "#2B303A", width: 1.6 },
-        { d: "M12 12L6.3 6.3A8 8 0 0 1 17.7 6.3Z", fill: "#D8F0E3", stroke: "#107C41", width: 1.6 },
-        { d: "M12 12V4", fill: "none", stroke: "#107C41", width: 1.4 },
+        { d: "M12 3.8L14.2 9.3L12 12.4L9.8 9.3Z", fill: "#FFFFFF", stroke: "none" },
+        { d: "M12 12.4L14.2 9.3L20.2 9.7L15.6 13.6L17.1 19.4L12 16.2L6.9 19.4L8.4 13.6L3.8 9.7L9.8 9.3Z", fill: "#D8F0E3", stroke: "none" },
+        { d: "M9.8 9.3L12 12.4L14.2 9.3", fill: "none", stroke: "#2B303A", width: 1.6, cap: "round", join: "round" },
+        { d: "M12 3.8L14.2 9.3L20.2 9.7L15.6 13.6L17.1 19.4L12 16.2L6.9 19.4L8.4 13.6L3.8 9.7L9.8 9.3Z", fill: "none", stroke: "#107C41", width: 1.6, cap: "round", join: "round" },
       ],
     },
     "anim-fx-bounce": {

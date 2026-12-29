@@ -17,25 +17,37 @@
 
   // ---- names
 
-  const hangul = (person) => M().isHangul(person.last + person.first);
+  const hangul = (person) => M().isHangul(String(person.last ?? "") + String(person.first ?? "") + String(person.middle ?? ""));
+  const koreanName = (person) => String(person.last ?? "") + String(person.first ?? "") + String(person.middle ?? "");
+  const isKorean = (source) => M().isKoreanSource(source);
   const initials = (words) => words.split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0].toUpperCase() + ".").join(" ");
   const givenOf = (p) => [p.first, p.middle].filter(Boolean).join(" ");
 
-  // `Last, F. M.` (APA) or `Last, First Middle` (the others); a Korean name is its parts as written.
+  // `Last, F. M.` (APA) or `Last, First Middle` (the others); a Korean name is its parts joined as written.
   function inverted(person, full) {
     const given = givenOf(person);
-    if (hangul(person) || !given) return person.last + (hangul(person) ? person.first : "");
+    if (hangul(person)) return koreanName(person);
+    if (!given) return person.last;
     return person.last + ", " + (full ? given : initials(given));
+  }
+
+  // `LAST, First Middle` for ISO 690 Latin names; a Korean name stays as written.
+  function isoName(person) {
+    if (hangul(person)) return koreanName(person);
+    const given = givenOf(person);
+    const upper = String(person.last ?? "").toUpperCase();
+    return given ? upper + ", " + given : upper;
   }
 
   // `First Middle Last`, or `F. M. Last` for IEEE.
   function natural(person, short) {
     const given = givenOf(person);
-    if (hangul(person) || !given) return person.last + (hangul(person) ? person.first : "");
+    if (hangul(person)) return koreanName(person);
+    if (!given) return person.last;
     return (short ? initials(given) : given) + " " + person.last;
   }
 
-  const lastName = (person) => (hangul(person) ? person.last + person.first : person.last);
+  const lastName = (person) => (hangul(person) ? koreanName(person) : person.last);
   const bare = (source) => (source.corporate ? [source.corporate] : source.authors.map(lastName));
 
   // `A and B`, `A, B, and C` (a serial comma when `comma`); one name stays as it is.
@@ -60,14 +72,15 @@
     const [first, ...rest] = source.authors;
     if (!first) return "";
     if (rest.length === 0) return inverted(first, true);
-    if (rest.length >= 2) return inverted(first, true) + ", et al";
-    return inverted(first, true) + ", and " + natural(rest[0], false);
+    if (rest.length >= 2) return inverted(first, true) + (isKorean(source) ? " 외" : ", et al");
+    return inverted(first, true) + (isKorean(source) ? "·" + natural(rest[0], false) : ", and " + natural(rest[0], false));
   }
 
   function leadChicago(source) {
     if (source.corporate) return source.corporate;
     const names = source.authors.map((p, i) => (i === 0 ? inverted(p, true) : natural(p, false)));
-    if (names.length > 10) return names.slice(0, 7).join(", ") + ", et al";
+    if (names.length > 10) return names.slice(0, 7).join(", ") + (isKorean(source) ? " 외" : ", et al");
+    if (isKorean(source)) return names.join("·");
     // The first name is inverted, so the `and` of two names follows a comma too.
     return names.length === 2 ? names.join(", and ") : join(names, "and", true);
   }
@@ -75,7 +88,8 @@
   function leadIeee(source) {
     if (source.corporate) return source.corporate;
     const names = source.authors.map((p) => natural(p, true));
-    return names.length > 6 ? names[0] + " et al" : join(names, "and", true);
+    if (names.length > 6) return names[0] + (isKorean(source) ? " 외" : " et al");
+    return isKorean(source) ? names.join("·") : join(names, "and", true);
   }
 
   // ---- in the text
@@ -102,19 +116,22 @@
   };
 
   function citeApa(source, edit = {}) {
-    const who = authorName(source, edit, (names) => (names.length === 1 ? names[0] : names.length === 2 ? names.join(" & ") : names[0] + " et al."));
+    const ko = isKorean(source);
+    const who = authorName(source, edit, (names) => (names.length === 1 ? names[0] : names.length === 2 ? names.join(" & ") : names[0] + (ko ? " 외" : " et al.")));
     const year = edit.hideYear ? "" : source.fields.Year ?? NO_DATE;
     const page = edit.page ? pageMark(edit.page) : "";
     return "(" + [who, year, page].filter(Boolean).join(", ") + ")";
   }
 
   function citeMla(source, edit = {}) {
-    const who = authorName(source, edit, (names) => (names.length === 1 ? names[0] : names.length === 2 ? names.join(" and ") : names[0] + " et al."));
+    const ko = isKorean(source);
+    const who = authorName(source, edit, (names) => (names.length === 1 ? names[0] : names.length === 2 ? names.join(ko ? "·" : " and ") : names[0] + (ko ? " 외" : " et al.")));
     return "(" + [who, edit.page].filter(Boolean).join(" ") + ")";
   }
 
   function citeChicago(source, edit = {}) {
-    const who = authorName(source, edit, (names) => (names.length >= 4 ? names[0] + " et al." : join(names, "and", true)), false);
+    const ko = isKorean(source);
+    const who = authorName(source, edit, (names) => (names.length >= 4 ? names[0] + (ko ? " 외" : " et al.") : ko ? names.join("·") : join(names, "and", true)), false);
     const year = edit.hideYear ? "" : source.fields.Year ?? NO_DATE;
     const head = [who, year].filter(Boolean).join(" ");
     return "(" + [head, edit.page].filter(Boolean).join(", ") + ")";
@@ -256,71 +273,195 @@
     }
   }
 
-  // ---- the additional styles of the style list: GOST, ISO 690, GB/T 7714, Harvard, SIST 02 and Turabian (PD-553)
+  // ---- the additional styles of the style list: GOST, ISO 690, GB/T 7714, Harvard, SIST 02 and Turabian (PD-553, PD-1120)
 
-  function citeIso690(source, edit = {}) {
-    const who = authorName(source, edit, (names) => names[0] ?? "");
+  function citeAuthorYear(source, edit, { twoSep, etAl, pagePrefix }) {
+    const ko = isKorean(source);
+    const who = authorName(source, edit, (names) => (
+      names.length === 1 ? names[0]
+        : names.length === 2 ? names.join(ko ? "·" : twoSep)
+          : names[0] + (ko ? " 외" : etAl)
+    ));
     const year = edit.hideYear ? "" : source.fields.Year ?? NO_DATE;
-    const page = edit.page ? "p. " + edit.page : "";
+    const page = edit.page ? (pagePrefix ? pagePrefix + edit.page : pageMark(edit.page)) : "";
     return "(" + [who, year, page].filter(Boolean).join(", ") + ")";
   }
 
-  const citeHarvard = citeIso690;
-  const citeSist02 = citeIso690;
-
-  function entryGeneric(source, { quote = "", container = true } = {}) {
-    const lead = source.corporate || source.authors.map((p) => inverted(p, false)).join(", ");
-    const year = f(source, "Year") || NO_DATE;
-    const title = f(source, "Title");
-    const citedTitle = quote ? quote + title + quote : italic(title);
-    const containerTitle = f(source, "JournalName") || f(source, "BookTitle") || f(source, "PeriodicalTitle") || f(source, "ConferenceName") || f(source, "InternetSiteTitle");
-    const volume = [f(source, "Volume") ? "vol. " + f(source, "Volume") : "", f(source, "Issue") ? "no. " + f(source, "Issue") : "", f(source, "Pages") ? "pp. " + f(source, "Pages") : ""].filter(Boolean).join(", ");
-    const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(": ");
-    const parts = [];
-    if (lead) parts.push(lead + " (" + year + ").");
-    else parts.push("(" + year + ").");
-    parts.push(citedTitle + ".");
-    if (container && containerTitle) parts.push(italic(containerTitle) + (volume ? ", " + volume : "") + ".");
-    if (place) parts.push(place + ".");
-    if (f(source, "URL")) parts.push(f(source, "URL") + ".");
-    return parts.join(" ");
+  function citeIso690(source, edit = {}) {
+    return citeAuthorYear(source, edit, { twoSep: " & ", etAl: " et al.", pagePrefix: "p. " });
   }
 
-  const entryIso690 = (source) => entryGeneric(source, { quote: "" });
-  const entryHarvard = (source) => {
-    const lead = source.corporate || source.authors.map((p) => inverted(p, false)).join(", ");
+  function citeHarvard(source, edit = {}) {
+    return citeAuthorYear(source, edit, { twoSep: " and ", etAl: " et al.", pagePrefix: "" });
+  }
+
+  function citeSist02(source, edit = {}) {
+    return citeAuthorYear(source, edit, { twoSep: " and ", etAl: " et al.", pagePrefix: "" });
+  }
+
+  function leadIso690(source) {
+    if (source.corporate) return source.corporate;
+    const names = source.authors.map(isoName);
+    if (names.length <= 1) return names[0] ?? "";
+    if (names.length > 3) return names[0] + (isKorean(source) ? " 외" : " et al");
+    return isKorean(source) ? names.join("·") : join(names, "and", false);
+  }
+
+  function entryIso690(source) {
+    const lead = leadIso690(source);
     const year = f(source, "Year") || NO_DATE;
     const title = f(source, "Title");
-    const containerTitle = f(source, "JournalName") || f(source, "BookTitle") || f(source, "PeriodicalTitle") || f(source, "ConferenceName");
-    const volume = [f(source, "Volume") ? "vol. " + f(source, "Volume") : "", f(source, "Issue") ? "no. " + f(source, "Issue") : "", f(source, "Pages") ? "pp. " + f(source, "Pages") : ""].filter(Boolean).join(", ");
-    const place = [f(source, "City"), f(source, "Publisher")].filter(Boolean).join(": ");
-    const head = (lead ? lead + " " : "") + "(" + year + ")";
-    const body = containerTitle
-      ? "'" + title + "', " + italic(containerTitle) + (volume ? ", " + volume : "") + "."
-      : italic(title) + "." + (place ? " " + place + "." : "");
-    return (head + " " + body).trim();
-  };
-  const entrySist02 = (source) => entryGeneric(source, { quote: "" });
+    const pages = f(source, "Pages");
+    const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(": ");
+    const head = (lead ? lead + ". " : "") + year + ". ";
+    switch (source.type) {
+      case "Book":
+        return head + italic(title) + (f(source, "Edition") ? ". " + f(source, "Edition") + " ed" : "") + ". " + place + ".";
+      case "BookSection":
+        return head + title + ". In: " + italic(f(source, "BookTitle")) + ". " + place + (pages ? ", pp. " + pages : "") + ".";
+      case "JournalArticle":
+        return head + title + ". " + italic(f(source, "JournalName")) + ". " + [f(source, "Volume") ? "vol. " + f(source, "Volume") : "", f(source, "Issue") ? "no. " + f(source, "Issue") : "", pages ? "pp. " + pages : ""].filter(Boolean).join(", ") + ".";
+      case "ArticleInAPeriodical":
+        return head + title + ". " + italic(f(source, "PeriodicalTitle")) + (pages ? ", pp. " + pages : "") + ".";
+      case "ConferenceProceedings":
+        return head + title + ". In: " + italic(f(source, "ConferenceName")) + ". " + place + (pages ? ", pp. " + pages : "") + ".";
+      case "DocumentFromInternetSite":
+      case "InternetSite":
+        return head + italic(title) + " [online]. " + [f(source, "InternetSiteTitle"), f(source, "URL") ? "Available from: " + f(source, "URL") : "", accessed(source) ? "[viewed " + accessed(source) + "]" : ""].filter(Boolean).join(". ") + ".";
+      case "Report":
+        return head + italic(title) + (f(source, "ReportType") ? " [" + f(source, "ReportType") + "]" : "") + ". " + place + ".";
+      default:
+        return head + italic(title) + ". " + [place, f(source, "URL")].filter(Boolean).join(". ") + ".";
+    }
+  }
+
+  function leadHarvard(source) {
+    if (source.corporate) return source.corporate;
+    const names = source.authors.map((p) => inverted(p, false));
+    if (names.length <= 1) return names[0] ?? "";
+    if (names.length > 3) return names[0] + (isKorean(source) ? " 외" : " et al.");
+    return isKorean(source) ? names.join("·") : join(names, "and", false);
+  }
+
+  function entryHarvard(source) {
+    const lead = leadHarvard(source);
+    const year = f(source, "Year") || NO_DATE;
+    const title = f(source, "Title");
+    const pages = f(source, "Pages");
+    const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(": ");
+    const head = (lead ? lead + " " : "") + "(" + year + ") ";
+    switch (source.type) {
+      case "Book":
+        return head + italic(title) + (f(source, "Edition") ? ", " + f(source, "Edition") + " edn" : "") + ". " + place + ".";
+      case "BookSection":
+        return head + "'" + title + "', in " + italic(f(source, "BookTitle")) + ". " + place + (pages ? ", pp. " + pages : "") + ".";
+      case "JournalArticle":
+        return head + "'" + title + "', " + italic(f(source, "JournalName")) + ", " + [f(source, "Volume") + (f(source, "Issue") ? "(" + f(source, "Issue") + ")" : ""), pages ? "pp. " + pages : ""].filter(Boolean).join(", ") + ".";
+      case "ArticleInAPeriodical":
+        return head + "'" + title + "', " + italic(f(source, "PeriodicalTitle")) + (pages ? ", pp. " + pages : "") + ".";
+      case "ConferenceProceedings":
+        return head + "'" + title + "', " + italic(f(source, "ConferenceName")) + ". " + [place, pages ? "pp. " + pages : ""].filter(Boolean).join(", ") + ".";
+      case "DocumentFromInternetSite":
+      case "InternetSite":
+        return head + italic(title) + ". " + [f(source, "InternetSiteTitle"), f(source, "URL") ? "Available at: " + f(source, "URL") : "", accessed(source) ? "(Accessed: " + accessed(source) + ")" : ""].filter(Boolean).join(" ") + ".";
+      default:
+        return head + italic(title) + ". " + [place, f(source, "URL")].filter(Boolean).join(" ") + ".";
+    }
+  }
+
+  function leadSist02(source) {
+    if (source.corporate) return source.corporate;
+    const names = source.authors.map((p) => inverted(p, false));
+    if (names.length <= 1) return names[0] ?? "";
+    if (names.length > 3) return names[0] + (isKorean(source) ? " 외" : " et al");
+    return names.join("; ");
+  }
+
+  function entrySist02(source) {
+    const lead = leadSist02(source);
+    const year = f(source, "Year") || NO_DATE;
+    const title = f(source, "Title");
+    const pages = f(source, "Pages");
+    const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(", ");
+    const head = lead ? lead + ". " : "";
+    switch (source.type) {
+      case "Book":
+        return head + italic(title) + ". " + [f(source, "Edition") ? f(source, "Edition") + " ed." : "", place, year, pages ? "p. " + pages : ""].filter(Boolean).join(", ") + ".";
+      case "BookSection":
+        return head + quoted(title) + ". " + italic(f(source, "BookTitle")) + ". " + [place, year, pages ? "p. " + pages : ""].filter(Boolean).join(", ") + ".";
+      case "JournalArticle":
+        return head + title + ". " + italic(f(source, "JournalName")) + ". " + [year, f(source, "Volume") ? "vol. " + f(source, "Volume") : "", f(source, "Issue") ? "no. " + f(source, "Issue") : "", pages ? "p. " + pages : ""].filter(Boolean).join(", ") + ".";
+      case "ConferenceProceedings":
+        return head + title + ". " + italic(f(source, "ConferenceName")) + ". " + [f(source, "City"), year, pages ? "p. " + pages : ""].filter(Boolean).join(", ") + ".";
+      case "DocumentFromInternetSite":
+      case "InternetSite":
+        return head + quoted(title) + ". " + [f(source, "InternetSiteTitle"), year, f(source, "URL"), accessed(source) ? "(accessed " + accessed(source) + ")" : ""].filter(Boolean).join(". ") + ".";
+      default:
+        return head + italic(title) + ". " + [place, year, f(source, "URL")].filter(Boolean).join(", ") + ".";
+    }
+  }
+
   const entryTurabian = entryChicago;
 
+  function leadGost(source) {
+    if (source.corporate) return source.corporate;
+    const names = source.authors.map((p) => inverted(p, false));
+    if (names.length <= 1) return names[0] ?? "";
+    if (names.length > 3) return names[0] + (isKorean(source) ? " 외" : " et al.");
+    return names.join(", ");
+  }
+
   function entryGost(source) {
-    const lead = source.corporate || source.authors.map((p) => inverted(p, false)).join(", ");
+    const lead = leadGost(source);
     const year = f(source, "Year");
     const title = f(source, "Title");
     const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(" : ");
     const pages = f(source, "Pages");
-    return [lead, italic(title) + ".", [place, year].filter(Boolean).join(", ") + ".", pages ? pages + " p." : ""].filter(Boolean).join(" ");
+    switch (source.type) {
+      case "JournalArticle": {
+        const vol = [f(source, "Volume") ? "Vol. " + f(source, "Volume") : "", f(source, "Issue") ? "No. " + f(source, "Issue") : ""].filter(Boolean).join(", ");
+        return [lead, title, "//", italic(f(source, "JournalName")) + ".", year ? "— " + year + "." : "", vol ? "— " + vol + "." : "", pages ? "— P. " + pages + "." : ""].filter(Boolean).join(" ");
+      }
+      case "BookSection":
+        return [lead, title, "//", italic(f(source, "BookTitle")) + ".", place || year ? "— " + [place, year].filter(Boolean).join(", ") + "." : "", pages ? "— P. " + pages + "." : ""].filter(Boolean).join(" ");
+      case "ConferenceProceedings":
+        return [lead, title, "//", italic(f(source, "ConferenceName")) + ".", place || year ? "— " + [place, year].filter(Boolean).join(", ") + "." : "", pages ? "— P. " + pages + "." : ""].filter(Boolean).join(" ");
+      case "DocumentFromInternetSite":
+      case "InternetSite":
+        return [lead, title, "[Electronic resource]", f(source, "InternetSiteTitle") ? "// " + f(source, "InternetSiteTitle") + "." : "", year ? "— " + year + "." : "", f(source, "URL") ? "— URL: " + f(source, "URL") : ""].filter(Boolean).join(" ");
+      default:
+        return [lead, italic(title) + ".", place || year ? "— " + [place, year].filter(Boolean).join(", ") + "." : "", pages ? "— " + pages + " p." : ""].filter(Boolean).join(" ");
+    }
+  }
+
+  function leadGb7714(source) {
+    if (source.corporate) return source.corporate;
+    const names = source.authors.map((p) => natural(p, true));
+    if (names.length <= 3) return names.join(", ");
+    return names.slice(0, 3).join(", ") + (isKorean(source) ? ", 외" : ", et al");
   }
 
   function entryGb7714(source) {
-    const lead = source.corporate || source.authors.map((p) => natural(p, true)).join(", ");
+    const lead = leadGb7714(source);
     const year = f(source, "Year");
     const title = f(source, "Title");
-    const type = source.type === "JournalArticle" ? "J" : source.type === "BookSection" ? "M" : source.type === "ConferenceProceedings" ? "C" : source.type === "Report" ? "R" : source.type === "DocumentFromInternetSite" || source.type === "InternetSite" ? "EB/OL" : "M";
+    const type = source.type === "JournalArticle" ? "J"
+      : source.type === "BookSection" ? "M"
+        : source.type === "ConferenceProceedings" ? "C"
+          : source.type === "Report" ? "R"
+            : source.type === "Patent" ? "P"
+              : source.type === "DocumentFromInternetSite" || source.type === "InternetSite" ? "EB/OL"
+                : "M";
     const container = f(source, "JournalName") || f(source, "BookTitle") || f(source, "ConferenceName") || f(source, "InternetSiteTitle");
     const vol = f(source, "Volume") + (f(source, "Issue") ? "(" + f(source, "Issue") + ")" : "");
     const pages = f(source, "Pages") ? ": " + f(source, "Pages") : "";
-    const place = [f(source, "City"), f(source, "Publisher")].filter(Boolean).join(": ");
+    const place = [f(source, "City"), f(source, "Publisher") || f(source, "Institution")].filter(Boolean).join(": ");
+    if (source.type === "BookSection" && container) {
+      return [lead ? lead + "." : "", title + "[" + type + "]//" + container + ".", [place, year].filter(Boolean).join(", ") + pages + "."].filter(Boolean).join(" ");
+    }
+    if (source.type === "DocumentFromInternetSite" || source.type === "InternetSite") {
+      return [lead ? lead + "." : "", title + "[" + type + "].", [container, year].filter(Boolean).join(", ") + (accessed(source) ? "[" + accessed(source) + "]" : "") + ".", f(source, "URL")].filter(Boolean).join(" ");
+    }
     return [lead ? lead + "." : "", title + "[" + type + "].", [container, year, vol].filter(Boolean).join(", ") + pages + ".", place ? place + "." : "", f(source, "URL")].filter(Boolean).join(" ");
   }
 

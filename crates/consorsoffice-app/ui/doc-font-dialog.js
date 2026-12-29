@@ -735,8 +735,6 @@
       angleEl.disabled = spec.kind !== "linear";
       angleEl.value = String(spec.angleDeg);
     }
-    setColorInputAndChip(document, "doc-textfx-grad-from", spec.stops[0].color);
-    setColorInputAndChip(document, "doc-textfx-grad-to", spec.stops[spec.stops.length - 1].color);
     const preview = byId("doc-textfx-grad-preview");
     if (preview) preview.style.backgroundImage = FX.gradientCss(spec);
     const stopsHost = byId("doc-textfx-grad-stops");
@@ -871,8 +869,6 @@
     const shadowOn = Boolean(byId("doc-textfx-shadow")?.checked);
     const reflectOn = Boolean(byId("doc-textfx-reflect")?.checked);
     const fillHex = cleanHex("doc-textfx-fill");
-    const gradFromHex = cleanHex("doc-textfx-grad-from");
-    const gradToHex = cleanHex("doc-textfx-grad-to");
     const gradKindVal = byId("doc-textfx-grad-kind")?.value || spec.kind || "linear";
     const gradAngleStr = String(byId("doc-textfx-grad-angle")?.value ?? "");
     const gradAngle = Number(gradAngleStr);
@@ -882,11 +878,10 @@
     const rawPt = Number(outlineWStr);
 
     // Sync direct programmatic value edits (without input/change events) into spec before formatting.
-    if (/^[0-9A-F]{6}$/.test(gradFromHex) && spec.stops[0] && gradFromHex !== spec.stops[0].color) {
-      spec.stops[0].color = gradFromHex;
-    }
-    if (/^[0-9A-F]{6}$/.test(gradToHex) && spec.stops.length >= 2 && gradToHex !== spec.stops[spec.stops.length - 1].color) {
-      spec.stops[spec.stops.length - 1].color = gradToHex;
+    const stopColorHex = cleanHex("doc-textfx-grad-stop-color");
+    const selIdx = Math.max(0, Math.min(spec.stops.length - 1, spec.selectedStop || 0));
+    if (/^[0-9A-F]{6}$/.test(stopColorHex) && spec.stops[selIdx] && stopColorHex !== spec.stops[selIdx].color) {
+      spec.stops[selIdx].color = stopColorHex;
     }
     if (gradKindVal && gradKindVal !== spec.kind) spec.kind = gradKindVal;
     const dirVal = byId("doc-textfx-grad-dir")?.value;
@@ -1051,23 +1046,6 @@
         if (Number.isInteger(n) && n >= 0 && n <= 359) current.fxGrad.angleDeg = n;
       } else if (["center", "tl", "tr", "bl", "br"].includes(el.value)) {
         current.fxGrad.direction = el.value;
-      }
-      touchGrad();
-      syncGradUi(document);
-    });
-    bindTouch("doc-textfx-grad-from", (el) => {
-      if (current?.fxGrad?.stops?.[0]) {
-        const hex = String(el.value || "").replace(/^#/, "").toUpperCase();
-        if (/^[0-9A-F]{6}$/.test(hex)) current.fxGrad.stops[0].color = hex;
-      }
-      touchGrad();
-      syncGradUi(document);
-    });
-    bindTouch("doc-textfx-grad-to", (el) => {
-      const stops = current?.fxGrad?.stops;
-      if (stops && stops.length >= 2) {
-        const hex = String(el.value || "").replace(/^#/, "").toUpperCase();
-        if (/^[0-9A-F]{6}$/.test(hex)) stops[stops.length - 1].color = hex;
       }
       touchGrad();
       syncGradUi(document);

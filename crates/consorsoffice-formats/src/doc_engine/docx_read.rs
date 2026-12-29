@@ -954,12 +954,18 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                     self.blocks.push(RichBlock::Table(table));
                 }
                 Block::Sdt(sdt) => {
-                    let is_toc = sdt.sdt_pr.as_ref().is_some_and(|pr| {
-                        find_descendant(pr, "docPartGallery")
-                            .and_then(|g| g.attr("w:val"))
-                            .is_some_and(|v| v.eq_ignore_ascii_case("Table of Contents"))
+                    let gallery = sdt.sdt_pr.as_ref().and_then(|pr| {
+                        find_descendant(pr, "docPartGallery").and_then(|g| g.attr("w:val"))
                     });
-                    let src = is_toc.then_some(RichTocSource::Headings);
+                    let src = match gallery {
+                        Some(v) if v.eq_ignore_ascii_case("Table of Contents") => {
+                            Some(RichTocSource::Headings)
+                        }
+                        Some(v) if v.eq_ignore_ascii_case("Bibliographies") => {
+                            Some(RichTocSource::Bibliography { switches: None })
+                        }
+                        _ => None,
+                    };
                     self.convert_blocks(&sdt.blocks, src.as_ref().or(toc_source_override), false)?;
                 }
                 Block::Opaque(el)

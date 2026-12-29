@@ -441,9 +441,9 @@
       }
       if (e.key === "/" || (e.shiftKey && e.key === "F3")) return consume(e);
       const delta = Object.hasOwn(TURN_KEYS, e.key) ? TURN_KEYS[e.key] : undefined;
-      const inBar = e.target?.closest?.("#doc-reading-bar, .statusbar, #outline-dialog, #find-dialog, #doc-review-pane");
-      if (delta === undefined || state.layout !== "columns" || (inBar && (e.key === " " || e.key === "ArrowLeft" || e.key === "ArrowRight"))) return;
-      if (inBar) return;
+      const inPane = e.target?.closest?.("#outline-dialog, #find-dialog, #doc-review-pane");
+      const inBar = e.target?.closest?.("#doc-reading-bar, .statusbar");
+      if (delta === undefined || state.layout !== "columns" || inPane || (inBar && (e.key === " " || e.key === "ArrowLeft" || e.key === "ArrowRight"))) return;
       consume(e);
       turn(delta);
     }

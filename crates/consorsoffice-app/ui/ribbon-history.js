@@ -710,8 +710,8 @@
         return Promise.resolve(null);
       }
       if (cmdId === "doc-mod-mailmerge" && !options.mailMergeValues) {
-        getWorkspacePanels().openDocMailMergeDialog((values) =>
-          executeTrackedRibbonCommand("doc-mod-mailmerge", { ...options, mailMergeValues: values })
+        getWorkspacePanels().openDocMailMergeDialog((values, runOptions) =>
+          executeTrackedRibbonCommand("doc-mod-mailmerge", { ...options, mailMergeValues: values, mailMergeRunOptions: runOptions })
         );
         return Promise.resolve(null);
       }

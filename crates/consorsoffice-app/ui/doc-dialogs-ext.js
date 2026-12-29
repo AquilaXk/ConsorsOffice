@@ -19,6 +19,9 @@
       if (inner.startsWith("GREETING:")) key = String(inner.slice(9).split("|")[1] || "").trim();
       else if (inner.startsWith("IF:")) key = String(inner.slice(3).split("|")[0] || "").trim();
       else if (inner.startsWith("SKIPIF:")) key = String(inner.slice(7).split("|")[0] || "").trim();
+      else if (inner.startsWith("NEXTIF:")) key = String(inner.slice(7).split("|")[0] || "").trim();
+      else if (inner.startsWith("ASK:") || inner.startsWith("FILLIN:") || inner.startsWith("SETBOOKMARK:") || inner.startsWith("REF:")) continue;
+      else if (/^(?:MERGERC|MERGEREC|MERGESEQ)(?::|$)/.test(inner)) continue;
       else if (inner === "NEXT") continue;
       if (key && !seen.has(key)) {
         seen.add(key);
@@ -28,13 +31,14 @@
     return tokens;
   }
 
-  function replaceTokensInText(text, valueMap) {
+  function replaceTokensInText(text, valueMap, options) {
     const mmData = host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
     const map = valueMap || Object.create(null);
-    if (mmData?.renderMailMergeText) return mmData.renderMailMergeText(text, map);
-    const afterRules = mmData?.evalMailRules ? mmData.evalMailRules(text, map) : String(text || "");
+    if (mmData?.renderMailMergeText) return mmData.renderMailMergeText(text, map, options);
+    const afterRules = mmData?.evalMailRules ? mmData.evalMailRules(text, map, options) : String(text || "");
     return afterRules.replace(MAIL_MERGE_TOKEN_RE, (full, rawKey) => {
       const key = String(rawKey || "").trim();
+      if (options?.prompts && Object.hasOwn(options.prompts, key)) return String(options.prompts[key] ?? "");
       return Object.hasOwn(map, key) ? map[key] : full;
     });
   }
@@ -50,14 +54,68 @@
     return Boolean(ds && (ds.eoComments !== undefined || ds.eoHf !== undefined));
   }
 
-  function mergeTokensInDom(docEditor, valueMap) {
+  const SET_BOOKMARK_TOKEN_RE = /\{\{SETBOOKMARK:([^}|]*)\|((?:[^{}]|\{\{[^{}]*\}\})*)\}\}/g;
+
+  function appendMergedTextWithBookmarks(fragment, text, valueMap, options) {
+    const parts = [];
+    let last = 0;
     let replaced = 0;
+    for (const m of String(text || "").matchAll(SET_BOOKMARK_TOKEN_RE)) {
+      const before = text.slice(last, m.index);
+      if (before) parts.push({ kind: "text", text: before });
+      parts.push({ kind: "bookmark", name: String(m[1] || "").trim(), rawValue: String(m[2] || "") });
+      last = m.index + m[0].length;
+    }
+    const tail = text.slice(last);
+    if (tail) parts.push({ kind: "text", text: tail });
+    for (const part of parts) {
+      if (part.kind === "bookmark") {
+        const name = part.name;
+        if (!name) continue;
+        const value = replaceTokensInText(part.rawValue, valueMap, options);
+        if (options?.bookmarks) options.bookmarks[name] = value;
+        const start = fragment.ownerDocument.createElement("span");
+        start.className = "eo-bookmark-start";
+        start.setAttribute("contenteditable", "false");
+        start.dataset.eoBookmarkStart = name;
+        const mid = fragment.ownerDocument.createTextNode(value);
+        const end = fragment.ownerDocument.createElement("span");
+        end.className = "eo-bookmark-end";
+        end.setAttribute("contenteditable", "false");
+        end.dataset.eoBookmarkEnd = name;
+        fragment.appendChild(start);
+        if (value) fragment.appendChild(mid);
+        fragment.appendChild(end);
+        replaced += 1;
+      } else {
+        const next = replaceTokensInText(part.text, valueMap, options);
+        if (next !== part.text) replaced += 1;
+        if (next) fragment.appendChild(fragment.ownerDocument.createTextNode(next));
+      }
+    }
+    return replaced;
+  }
+
+  function mergeTokensInDom(docEditor, valueMap, options) {
+    let replaced = 0;
+    const opts = options && typeof options === "object" ? options : {};
     const walk = (node) => {
       if (!node || isExcludedMergeNode(node)) return;
       if (node.nodeType === 3) {
         const val = node.nodeValue || "";
         if (!val.includes("{{")) return;
-        const nextVal = replaceTokensInText(val, valueMap);
+        if (val.includes("{{SETBOOKMARK:")) {
+          const doc = node.ownerDocument;
+          const fragment = doc.createDocumentFragment();
+          replaced += appendMergedTextWithBookmarks(fragment, val, valueMap, opts);
+          const parent = node.parentNode;
+          if (parent) {
+            parent.insertBefore(fragment, node);
+            node.remove();
+          }
+          return;
+        }
+        const nextVal = replaceTokensInText(val, valueMap, opts);
         if (nextVal !== val) {
           node.nodeValue = nextVal;
           replaced += 1;
@@ -67,7 +125,14 @@
       if (node.nodeType === 1 && (!node.childNodes || node.childNodes.length === 0)) {
         const raw = node.textContent || "";
         if (MAIL_MERGE_TOKEN_TEST_RE.test(raw) && !node.closest?.(EXCLUDED_MERGE_CONTAINERS)) {
-          const next = replaceTokensInText(raw, valueMap);
+          if (raw.includes("{{SETBOOKMARK:")) {
+            const doc = node.ownerDocument;
+            const fragment = doc.createDocumentFragment();
+            replaced += appendMergedTextWithBookmarks(fragment, raw, valueMap, opts);
+            node.replaceChildren(fragment);
+            return;
+          }
+          const next = replaceTokensInText(raw, valueMap, opts);
           if (next !== raw) {
             node.textContent = next;
             replaced += 1;
@@ -100,8 +165,14 @@
     let pendingMailMergeRun = null;
     let mergeRecords = [];
     let mergeRecordIdx = 0;
+    let mergeSourceName = "";
     let mergePreviewOn = false;
     let mergeLoadSeq = 0;
+    let mergeExcluded = new Set();
+    let mergeWizardStep = 1;
+    let mergeFinishMode = "edit";
+    let mergeInputResolver = null;
+    let mergeBusy = false;
     let editingShapeFig = null;
     let editingChartFig = null;
     let editingChartOriginalType = "";
@@ -129,16 +200,108 @@
       return { row, keyInput, valInput };
     }
 
+    function mergeRecordEntries() {
+      return mergeRecords
+        .map((rec, index) => ({ rec, index }))
+        .filter(({ index }) => !mergeExcluded.has(index));
+    }
+
+    function currentMergeEntry() {
+      const entries = mergeRecordEntries();
+      if (entries.length === 0) return null;
+      mergeRecordIdx = Math.max(0, Math.min(entries.length - 1, mergeRecordIdx));
+      return entries[mergeRecordIdx];
+    }
+
+    function mergeRecordTitle(rec, index) {
+      const values = Object.values(rec || {}).map((v) => String(v ?? "").trim()).filter(Boolean);
+      const raw = values[0] || ("레코드 " + (index + 1));
+      return raw.length > 24 ? raw.slice(0, 23) + "…" : raw;
+    }
+
+    function syncMergeRecipientList(entries) {
+      const box = $("doc-mailmerge-recipients");
+      const list = $("doc-mailmerge-recipients-list");
+      const count = $("doc-mailmerge-recipients-count");
+      if (!box || !list) return;
+      if (mergeRecords.length === 0) {
+        box.hidden = true;
+        list.replaceChildren();
+        if (count) count.textContent = "";
+        return;
+      }
+      box.hidden = false;
+      list.replaceChildren();
+      const cols = Object.keys(mergeRecords[0] || {}).slice(0, 4);
+      const table = document.createElement("table");
+      table.className = "doc-mm-rec-table";
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      const thCheck = document.createElement("th");
+      thCheck.className = "doc-mm-rec-check";
+      const allCb = document.createElement("input");
+      allCb.type = "checkbox";
+      allCb.checked = entries.length === mergeRecords.length;
+      allCb.indeterminate = entries.length > 0 && entries.length < mergeRecords.length;
+      allCb.dataset.eoRecordAll = "1";
+      allCb.setAttribute("aria-label", "받는 사람 모두 선택");
+      thCheck.appendChild(allCb);
+      headRow.appendChild(thCheck);
+      const thSrc = document.createElement("th");
+      thSrc.textContent = "데이터 원본";
+      headRow.appendChild(thSrc);
+      for (const col of cols) {
+        const th = document.createElement("th");
+        th.textContent = col;
+        headRow.appendChild(th);
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+      const tbody = document.createElement("tbody");
+      const srcLabel = mergeSourceName || "데이터 원본";
+      for (let i = 0; i < mergeRecords.length; i += 1) {
+        const rec = mergeRecords[i] || {};
+        const tr = document.createElement("tr");
+        const tdCheck = document.createElement("td");
+        tdCheck.className = "doc-mm-rec-check";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = !mergeExcluded.has(i);
+        cb.dataset.eoRecordIndex = String(i);
+        cb.setAttribute("aria-label", mergeRecordTitle(rec, i));
+        tdCheck.appendChild(cb);
+        tr.appendChild(tdCheck);
+        const tdSrc = document.createElement("td");
+        tdSrc.textContent = srcLabel;
+        tr.appendChild(tdSrc);
+        for (const col of cols) {
+          const td = document.createElement("td");
+          const raw = String(rec[col] ?? "").trim();
+          td.textContent = raw.length > 24 ? raw.slice(0, 23) + "…" : raw;
+          td.title = raw;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      list.appendChild(table);
+      if (count) count.textContent = entries.length + " / " + mergeRecords.length + " 선택";
+    }
+
     function syncMergeRecordUi() {
       const nav = $("doc-mailmerge-nav");
       const indicator = $("doc-mailmerge-rec-label");
       const batchBtn = $("btn-doc-mailmerge-all");
-      const hasData = mergeRecords.length > 0;
+      const finishRow = $("doc-mm-finish-row");
+      const entries = mergeRecordEntries();
+      const hasData = entries.length > 0;
       if (nav) nav.hidden = !hasData;
-      if (batchBtn) batchBtn.hidden = mergeRecords.length < 2;
-      if (indicator && hasData) indicator.textContent = (mergeRecordIdx + 1) + " / " + mergeRecords.length;
+      if (batchBtn) batchBtn.hidden = entries.length < 2;
+      if (finishRow) finishRow.hidden = !hasData;
       if (hasData) {
-        const rec = mergeRecords[mergeRecordIdx] || {};
+        mergeRecordIdx = Math.max(0, Math.min(entries.length - 1, mergeRecordIdx));
+        if (indicator) indicator.textContent = (mergeRecordIdx + 1) + " / " + entries.length;
+        const rec = entries[mergeRecordIdx].rec || {};
         const list = $("doc-mailmerge-rows");
         if (list) {
           list.replaceChildren();
@@ -147,6 +310,7 @@
           for (const k of keys) addMergeFieldRow(k, rec[k] ?? "", Object.hasOwn(rec, k));
         }
       }
+      syncMergeRecipientList(entries);
       syncMergePreview();
     }
 
@@ -163,13 +327,23 @@
       const map = readMergeMapFromDialog();
       const mmData = host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
       const editorText = String($("doc-editor")?.textContent || "");
+      const entry = currentMergeEntry();
+      const options = {
+        prompts: mmData?.defaultPromptValues?.(editorText) || Object.create(null),
+        bookmarks: Object.create(null),
+        recordNumber: entry ? entry.index + 1 : 1,
+        mergeSeq: 1,
+      };
       box.hidden = false;
-      box.textContent = mmData?.formatRecordPreview ? mmData.formatRecordPreview(editorText, map, replaceTokensInText) : replaceTokensInText(editorText, map);
+      box.textContent = mmData?.formatRecordPreview
+        ? mmData.formatRecordPreview(editorText, map, replaceTokensInText, options)
+        : replaceTokensInText(editorText, map, options);
     }
 
     function clearMergeRecords() {
       mergeRecords = [];
       mergeRecordIdx = 0;
+      mergeExcluded = new Set();
       const list = $("doc-mailmerge-rows");
       if (list) {
         list.replaceChildren();
@@ -195,7 +369,9 @@
       mergeWorkbookSheets = null;
       syncMergeSheetUi([], "");
       mergeRecords = res.records;
+      mergeSourceName = String(fileName || "").trim() || "데이터 원본";
       mergeRecordIdx = 0;
+      mergeExcluded = new Set();
       syncMergeRecordUi();
       if (st) st.textContent = "레코드 " + mergeRecords.length + "건 불러옴";
       return true;
@@ -245,7 +421,9 @@
         return false;
       }
       mergeRecords = res.records;
+      mergeSourceName = res.activeSheet || "통합 문서";
       mergeRecordIdx = 0;
+      mergeExcluded = new Set();
       syncMergeRecordUi();
       if (st) st.textContent = "레코드 " + mergeRecords.length + "건 불러옴 (" + res.activeSheet + ")";
       return true;
@@ -273,11 +451,112 @@
       return loadMergeWorkbookSheets(decoded.sheets, "", seq);
     }
 
+    function syncMergeDocumentType() {
+      const sel = $("doc-mailmerge-type");
+      if (!sel) return;
+      const allowed = new Set(Array.from(sel.options || []).map((o) => o.value));
+      const saved = host.__CONSORSOFFICE_DOC_MAILINGS__?.readSettings?.()?.mailMerge?.documentType;
+      sel.value = allowed.has(saved) ? saved : "letter";
+    }
+
+    const MERGE_STEP_HEADINGS = Object.freeze({
+      1: "1/6단계: 문서 유형 선택",
+      2: "2/6단계: 시작 문서 선택",
+      3: "3/6단계: 받는 사람 선택",
+      4: "4/6단계: 편지 작성",
+      5: "5/6단계: 편지 미리 보기",
+      6: "6/6단계: 병합 완료",
+    });
+
+    function setMergeStep(step, options = {}) {
+      mergeWizardStep = Math.max(1, Math.min(6, Number(step) || 1));
+      const heading = $("doc-mm-step-heading");
+      if (heading) heading.textContent = MERGE_STEP_HEADINGS[mergeWizardStep] || MERGE_STEP_HEADINGS[1];
+      for (const btn of document.querySelectorAll("#doc-mailmerge-dialog [data-mm-step]")) {
+        const on = Number(btn.dataset.mmStep) === mergeWizardStep;
+        btn.classList.toggle("dialog-btn-primary", on);
+        btn.setAttribute("aria-current", on ? "step" : "false");
+      }
+      if (options.focus === false) return;
+      let target = null;
+      if (mergeWizardStep === 1) target = $("doc-mailmerge-type");
+      else if (mergeWizardStep === 2) target = $("btn-doc-mailmerge-source");
+      else if (mergeWizardStep === 3) {
+        target = $("doc-mailmerge-recipients")?.hidden
+          ? $("btn-doc-mailmerge-source")
+          : ($("doc-mailmerge-recipients-list")?.querySelector("input") || $("btn-doc-mailmerge-source"));
+      } else if (mergeWizardStep === 4) target = $("btn-doc-mm-open-addr") || $("doc-mailmerge-rows")?.querySelector("input") || $("btn-doc-mailmerge-add");
+      else if (mergeWizardStep === 5) target = $("btn-doc-mailmerge-preview");
+      else target = $("doc-mm-finish-row")?.hidden ? $("btn-doc-mailmerge-apply") : $("btn-doc-mailmerge-finish-edit");
+      target?.focus?.();
+      target?.scrollIntoView?.({ block: "nearest" });
+    }
+
+    function openMergeInputDialog(prompts) {
+      return new Promise((resolve) => {
+        const dlg = $("doc-mailmerge-input-dialog");
+        const rows = $("doc-mailmerge-input-rows");
+        if (!dlg || !rows) {
+          const out = Object.create(null);
+          for (const p of prompts) out[p.mapKey] = p.defaultValue ?? "";
+          resolve(out);
+          return;
+        }
+        bind();
+        rows.replaceChildren();
+        prompts.forEach((prompt, i) => {
+          const stack = document.createElement("div");
+          stack.className = "dialog-stack doc-mm-prompt-stack";
+          const label = document.createElement("label");
+          label.className = "dialog-label";
+          label.htmlFor = "doc-mm-prompt-" + i;
+          const full = String(prompt.label || prompt.key || "").trim() || "값";
+          label.textContent = full;
+          const input = document.createElement("input");
+          input.type = "text";
+          input.id = "doc-mm-prompt-" + i;
+          input.className = "dialog-text-input";
+          input.maxLength = 256;
+          input.autocomplete = "off";
+          input.value = prompt.defaultValue ?? "";
+          input.dataset.mmPromptKey = prompt.mapKey;
+          stack.appendChild(label);
+          stack.appendChild(input);
+          rows.appendChild(stack);
+        });
+        mergeInputResolver = (ok) => {
+          mergeInputResolver = null;
+          closeDialog?.("doc-mailmerge-input-dialog");
+          if (!ok) {
+            resolve(null);
+            return;
+          }
+          const out = Object.create(null);
+          for (const el of rows.querySelectorAll("[data-mm-prompt-key]")) {
+            out[el.dataset.mmPromptKey] = String(el.value ?? "");
+          }
+          resolve(out);
+        };
+        const st = $("doc-mailmerge-input-status");
+        if (st) st.textContent = "";
+        openToolDialog("doc-mailmerge-input-dialog");
+        rows.querySelector("input")?.focus?.();
+      });
+    }
+
+    async function resolveMergePrompts(text) {
+      const mmData = host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
+      const prompts = mmData?.collectMergePrompts?.(text) || [];
+      if (prompts.length === 0) return Object.create(null);
+      return await openMergeInputDialog(prompts);
+    }
+
     function openMailMergeDialog(onSubmit) {
       bind();
       mergeLoadSeq += 1;
       pendingMailMergeRun = onSubmit;
       mergePreviewOn = false;
+      mergeBusy = false;
       const editor = $("doc-editor");
       const list = $("doc-mailmerge-rows");
       if (!list) return;
@@ -290,6 +569,8 @@
         for (const key of keys) addMergeFieldRow(key, "");
         syncMergeRecordUi();
       }
+      syncMergeDocumentType();
+      setMergeStep(1, { focus: false });
       const st = $("doc-mailmerge-status");
       if (st) st.textContent = mergeRecords.length > 0 ? "레코드 " + mergeRecords.length + "건 연결됨" : tokens.length > 0 ? "문서 필드 " + tokens.length + "개" : "";
       openToolDialog("doc-mailmerge-dialog");
@@ -308,63 +589,154 @@
       return map;
     }
 
-    function applyMailMergeDialog() {
+    const RULE_ONLY_TOKEN_RE = /\{\{\s*(?:ASK:|FILLIN:|SETBOOKMARK:|REF:|MERGERC|MERGEREC|MERGESEQ)/;
+
+    async function applyMailMergeDialog() {
+      if (mergeBusy) return;
       const values = readMergeMapFromDialog();
+      const docText = String($("doc-editor")?.textContent || "");
       const st = $("doc-mailmerge-status");
-      if (Object.keys(values).length === 0) {
+      if (Object.keys(values).length === 0 && !RULE_ONLY_TOKEN_RE.test(docText)) {
         if (st) st.textContent = "치환할 필드 값이 없습니다.";
         return;
       }
+      mergeBusy = true;
+      let answers;
+      try {
+        answers = await resolveMergePrompts(docText);
+      } finally {
+        mergeBusy = false;
+      }
+      if (!answers) return;
       const run = pendingMailMergeRun;
+      const entry = currentMergeEntry();
       mergeLoadSeq += 1;
       pendingMailMergeRun = null;
       closeDialog?.("doc-mailmerge-dialog");
-      run?.(values);
+      const options = {
+        prompts: answers,
+        bookmarks: Object.create(null),
+        recordNumber: entry ? entry.index + 1 : 1,
+        mergeSeq: 1,
+      };
+      run?.(values, options);
     }
 
-    function applyMailMergeAllRecords() {
+    function openFinishMergeDialog(mode = "edit") {
+      const entries = mergeRecordEntries();
+      const st = $("doc-mailmerge-status");
+      if (mergeRecords.length === 0) {
+        if (st) st.textContent = "연결된 데이터 원본이 없습니다.";
+        return false;
+      }
+      if (entries.length === 0) {
+        if (st) st.textContent = "병합할 받는 사람이 없습니다.";
+        return false;
+      }
+      mergeFinishMode = mode === "print" ? "print" : "edit";
+      const title = $("doc-mm-finish-title");
+      const legend = $("doc-mm-finish-legend");
+      if (title) title.textContent = mergeFinishMode === "print" ? "프린터로 병합" : "새 문서로 병합";
+      if (legend) legend.textContent = mergeFinishMode === "print" ? "레코드 인쇄" : "레코드 병합";
+      const rAll = $("doc-mm-finish-all");
+      const rCur = $("doc-mm-finish-current");
+      const rRange = $("doc-mm-finish-range");
+      if (rAll) rAll.checked = true;
+      if (rCur) rCur.checked = false;
+      if (rRange) rRange.checked = false;
+      const fromEl = $("doc-mm-finish-from");
+      const toEl = $("doc-mm-finish-to");
+      if (fromEl) { fromEl.value = "1"; fromEl.max = String(entries.length); fromEl.disabled = true; }
+      if (toEl) { toEl.value = String(entries.length); toEl.max = String(entries.length); toEl.disabled = true; }
+      const fSt = $("doc-mm-finish-status");
+      if (fSt) fSt.textContent = "";
+      openToolDialog("doc-mailmerge-finish-dialog");
+      return true;
+    }
+
+    async function finishMergeRecords(mode = "edit", selectedEntries = null) {
       const editor = $("doc-editor");
       const st = $("doc-mailmerge-status");
       if (!editor || mergeRecords.length === 0) {
         if (st) st.textContent = "연결된 데이터 원본이 없습니다.";
-        return;
+        return false;
+      }
+      const entries = Array.isArray(selectedEntries) ? selectedEntries : mergeRecordEntries();
+      if (entries.length === 0) {
+        if (st) st.textContent = "병합할 받는 사람이 없습니다.";
+        return false;
       }
       const mmData = host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
       const cap = mmData?.MAX_BATCH_MERGE_RECORDS || 100;
       const docText = String(editor.textContent || "");
-      const slice = mergeRecords
-        .filter((rec) => !(mmData?.shouldSkipRecord?.(docText, rec)))
+      const slice = entries
+        .filter(({ rec }) => !(mmData?.shouldSkipRecord?.(docText, rec)))
         .slice(0, cap);
       if (slice.length === 0) {
         if (st) st.textContent = "조건에 맞는 병합 레코드가 없습니다.";
-        return;
+        return false;
       }
+      if (mergeBusy) return false;
+      mergeBusy = true;
+      let answers;
+      try {
+        answers = await resolveMergePrompts(docText);
+      } finally {
+        mergeBusy = false;
+      }
+      if (!answers) return false;
       const preserved = [];
       const templateNodes = [];
       for (const child of Array.from(editor.childNodes || [])) {
         if (isExcludedMergeNode(child)) preserved.push(child);
         else templateNodes.push(child);
       }
-      if (templateNodes.length === 0) return;
+      if (templateNodes.length === 0) return false;
       mergeLoadSeq += 1;
       pendingMailMergeRun = null;
       closeDialog?.("doc-mailmerge-dialog");
       withDocStyleUndo(() => {
         const out = [];
-        slice.forEach((rec, idx) => {
+        slice.forEach(({ rec, index }, idx) => {
           const clones = templateNodes.map((n) => n.cloneNode(true));
           if (idx > 0) {
             const firstEl = clones.find((c) => c.nodeType === 1);
             if (firstEl?.dataset) firstEl.dataset.eoBreak = "page";
           }
-          clones.forEach((c) => mergeTokensInDom(c, rec));
+          const options = {
+            prompts: answers,
+            bookmarks: Object.create(null),
+            recordNumber: index + 1,
+            mergeSeq: idx + 1,
+          };
+          clones.forEach((c) => mergeTokensInDom(c, rec, options));
           out.push(...clones);
         });
         editor.replaceChildren(...out, ...preserved);
+        host.__CONSORSOFFICE_DOC_WORD_FIELDS__?.updateFields?.(editor);
         computeSmartStats();
         renderModuleOutline(getActiveModule());
       });
       setFeedback?.("전체 레코드 병합 완료 (" + slice.length + "건)");
+      if (mode === "print") {
+        const printApi = host.__CONSORSOFFICE_OFFICE_PRINT__;
+        if (typeof printApi?.print === "function") {
+          try {
+            await printApi.print();
+          } catch {
+            setFeedback?.("인쇄를 시작하지 못했습니다");
+            return false;
+          }
+        } else {
+          setFeedback?.("인쇄를 지원하지 않습니다");
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function applyMailMergeAllRecords() {
+      return finishMergeRecords("edit");
     }
 
     function insertMergeTokenField() {
@@ -876,16 +1248,66 @@
           if (!mergeWorkbookSheets) return;
           loadMergeWorkbookSheets(mergeWorkbookSheets, ev.target?.value || "");
         });
+        $("btn-doc-mailmerge-first")?.addEventListener("click", () => {
+          const entries = mergeRecordEntries();
+          if (entries.length === 0) return;
+          mergeRecordIdx = 0;
+          syncMergeRecordUi();
+        });
         $("btn-doc-mailmerge-prev")?.addEventListener("click", () => {
-          if (mergeRecords.length === 0) return;
-          mergeRecordIdx = (mergeRecordIdx - 1 + mergeRecords.length) % mergeRecords.length;
+          const entries = mergeRecordEntries();
+          if (entries.length === 0) return;
+          mergeRecordIdx = (mergeRecordIdx - 1 + entries.length) % entries.length;
           syncMergeRecordUi();
         });
         $("btn-doc-mailmerge-next")?.addEventListener("click", () => {
-          if (mergeRecords.length === 0) return;
-          mergeRecordIdx = (mergeRecordIdx + 1) % mergeRecords.length;
+          const entries = mergeRecordEntries();
+          if (entries.length === 0) return;
+          mergeRecordIdx = (mergeRecordIdx + 1) % entries.length;
           syncMergeRecordUi();
         });
+        $("btn-doc-mailmerge-last")?.addEventListener("click", () => {
+          const entries = mergeRecordEntries();
+          if (entries.length === 0) return;
+          mergeRecordIdx = entries.length - 1;
+          syncMergeRecordUi();
+        });
+        $("btn-doc-mailmerge-recipients-all")?.addEventListener("click", () => {
+          mergeExcluded = new Set();
+          syncMergeRecordUi();
+        });
+        $("btn-doc-mailmerge-recipients-none")?.addEventListener("click", () => {
+          mergeExcluded = new Set(mergeRecords.map((_, i) => i));
+          syncMergeRecordUi();
+        });
+        $("doc-mailmerge-recipients-list")?.addEventListener("change", (ev) => {
+          const cb = ev.target;
+          if (!cb || cb.type !== "checkbox") return;
+          if (cb.dataset?.eoRecordAll === "1") {
+            mergeExcluded = cb.checked ? new Set() : new Set(mergeRecords.map((_, i) => i));
+            syncMergeRecordUi();
+            return;
+          }
+          const idx = Number(cb.dataset?.eoRecordIndex);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= mergeRecords.length) return;
+          if (cb.checked) mergeExcluded.delete(idx);
+          else mergeExcluded.add(idx);
+          syncMergeRecordUi();
+        });
+        $("btn-doc-mm-open-addr")?.addEventListener("click", () => document.querySelector('[data-studio-menu-cmd="doc-address-block"]')?.click());
+        $("btn-doc-mm-open-greet")?.addEventListener("click", () => document.querySelector('[data-studio-menu-cmd="doc-greeting-line"]')?.click());
+        $("btn-doc-mm-open-rules")?.addEventListener("click", () => document.querySelector('[data-studio-menu-cmd="doc-mail-rules"]')?.click());
+        $("doc-mailmerge-type")?.addEventListener("change", (ev) => {
+          const value = String(ev.target?.value || "letter");
+          const mailings = host.__CONSORSOFFICE_DOC_MAILINGS__;
+          const current = mailings?.readSettings?.() || {};
+          mailings?.writeSettings?.({ mailMerge: { ...(current.mailMerge || {}), documentType: value } });
+        });
+        for (const btn of document.querySelectorAll("#doc-mailmerge-dialog [data-mm-step]")) {
+          btn.addEventListener("click", () => setMergeStep(Number(btn.dataset.mmStep) || 1));
+        }
+        $("btn-doc-mailmerge-finish-edit")?.addEventListener("click", () => openFinishMergeDialog("edit"));
+        $("btn-doc-mailmerge-finish-print")?.addEventListener("click", () => openFinishMergeDialog("print"));
         $("btn-doc-mailmerge-preview")?.addEventListener("click", () => {
           mergePreviewOn = !mergePreviewOn;
           syncMergePreview();
@@ -903,6 +1325,52 @@
         $("doc-mailmerge-dialog")?.addEventListener("close", () => {
           mergeLoadSeq += 1;
           pendingMailMergeRun = null;
+        });
+      });
+      whenHydrated("doc-mailmerge-finish-dialog", () => {
+        const syncFinishRange = () => {
+          const isRange = Boolean($("doc-mm-finish-range")?.checked);
+          const fromEl = $("doc-mm-finish-from");
+          const toEl = $("doc-mm-finish-to");
+          if (fromEl) fromEl.disabled = !isRange;
+          if (toEl) toEl.disabled = !isRange;
+        };
+        for (const id of ["doc-mm-finish-all", "doc-mm-finish-current", "doc-mm-finish-range"]) {
+          $(id)?.addEventListener("change", syncFinishRange);
+        }
+        $("btn-doc-mm-finish-ok")?.addEventListener("click", () => {
+          const entries = mergeRecordEntries();
+          const fSt = $("doc-mm-finish-status");
+          let slice = entries;
+          if ($("doc-mm-finish-current")?.checked) {
+            const cur = currentMergeEntry();
+            slice = cur ? [cur] : [];
+          } else if ($("doc-mm-finish-range")?.checked) {
+            const from = Number($("doc-mm-finish-from")?.value || "");
+            const to = Number($("doc-mm-finish-to")?.value || "");
+            if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from || to > entries.length) {
+              if (fSt) fSt.textContent = "범위는 1~" + entries.length + " 사이여야 합니다.";
+              return;
+            }
+            slice = entries.slice(from - 1, to);
+          }
+          closeDialog?.("doc-mailmerge-finish-dialog");
+          void finishMergeRecords(mergeFinishMode, slice);
+        });
+        $("doc-mailmerge-finish-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) =>
+          b.addEventListener("click", () => closeDialog?.("doc-mailmerge-finish-dialog"))
+        );
+      });
+      whenHydrated("doc-mailmerge-input-dialog", () => {
+        $("btn-doc-mailmerge-input-ok")?.addEventListener("click", () => mergeInputResolver?.(true));
+        $("doc-mailmerge-input-rows")?.addEventListener("keydown", (ev) => {
+          if (ev.target?.tagName === "INPUT") submitOnEnter(ev, () => mergeInputResolver?.(true));
+        });
+        $("doc-mailmerge-input-dialog")?.querySelectorAll?.("[data-dialog-close]").forEach((b) =>
+          b.addEventListener("click", () => mergeInputResolver?.(false))
+        );
+        $("doc-mailmerge-input-dialog")?.addEventListener("close", () => {
+          if (mergeInputResolver) mergeInputResolver(false);
         });
       });
       whenHydrated("doc-shape-dialog", () => {
@@ -1029,6 +1497,16 @@
     }
 
     bind();
+
+    host.__CONSORSOFFICE_DOC_MAILMERGE_UI__ = {
+      getContext: () => ({
+        records: mergeRecordEntries().map((e) => e.rec),
+        allRecords: mergeRecords,
+        columns: Object.keys(mergeRecords[0] || {}),
+        recordIndex: mergeRecordIdx,
+        sourceName: mergeSourceName,
+      }),
+    };
 
     return {
       openMailMergeDialog,

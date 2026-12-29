@@ -116,6 +116,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `EO_SMOKE_LOG_DIR` | 테스트 | 시스템 임시 폴더 | 아니오 | Linux GUI 스모크의 stdout·stderr·요약 로그 폴더. | `scripts/linux-gui-smoke/run.mjs` |
 | `EO_WINDOWS_GUI_SMOKE_LOWERED` | 테스트 | 없음 | 조건부 | Windows GUI 스모크가 제한 토큰 실행기에서 떴음을 확인하는 표식. 실행기가 `1`로 둔다. | `scripts/windows-gui-smoke.mjs`, `scripts/run-windows-gui-smoke.ps1` |
 | `EO_WEBVIEW2_VERSION` | 테스트 | 없음 | 조건부 | Windows 드라이버 설치 스크립트가 워크플로 환경에 남기는 WebView2 버전. | `scripts/install-msedgedriver.ps1` |
+| `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` | 테스트 | 없음 | 아니오 | Windows GUI 스모크가 기존 값에 `--remote-debugging-port=<port>`를 덧붙여 WebView2 원격 디버깅 포트를 열 때 자식 프로세스에 넘긴다. | `scripts/windows-gui-smoke.mjs` |
 | `TAURI_WEBVIEW_AUTOMATION` | 테스트 | 없음 | 조건부 | Linux GUI 스모크가 드라이버 자식에 `true`로 넘기는 WebView 자동화 플래그. | `scripts/linux-gui-smoke/wdio.conf.mjs` |
 | `PLAYWRIGHT_BROWSERS_PATH` | 테스트 | 도구 기본값 | 아니오 | 실제 브라우저 시험이 쓸 브라우저 캐시 위치. | `.github/workflows/ci.yml` |
 | `JSC_useWasmIPInt` | 테스트 | `false` | 아니오 | WebKit DOM 실행에서 Wasm IPInt를 끈다. 호출자가 준 값이 우선한다. | `scripts/webkit-dom/support.mjs` |

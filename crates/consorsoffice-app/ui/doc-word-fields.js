@@ -351,6 +351,27 @@
     return changed;
   }
 
+  // Updates inline fields plus generated citation, bibliography, figure-list, and index blocks (F9 / field-update, PD-1120).
+  function updateAllFields(root, now = new Date()) {
+    let changed = updateFields(root, now);
+    const citeApi = host.__CONSORSOFFICE_DOC_CITE__;
+    if (citeApi?.refresh && (root.querySelector?.('[data-eo-field-code^="CITATION"]') || root.querySelector?.('nav.eo-doc-toc[data-eo-toc-source="bibliography"]'))) {
+      const res = citeApi.refresh(root);
+      changed += Number(res?.changed ?? 0);
+    }
+    const figApi = host.__CONSORSOFFICE_DOC_FIGURES__;
+    if (figApi?.updateLists && root.querySelector?.('nav.eo-doc-toc[data-eo-toc-source^="captions:"]')) {
+      const res = figApi.updateLists(root);
+      if (res && !res.error) changed += Number(res.count ?? 0);
+    }
+    const idxApi = host.__CONSORSOFFICE_DOC_INDEX__;
+    if (idxApi?.updateIndexes && root.querySelector?.('nav.eo-doc-toc[data-eo-toc-source^="index:"]')) {
+      const res = idxApi.updateIndexes(root);
+      if (res && !res.error) changed += Number(res.count ?? 0);
+    }
+    return changed;
+  }
+
   // ---- inserting at the caret
 
   const inBody = (node) => {
@@ -1003,7 +1024,7 @@
       kit.openDialog("doc-caption-dialog");
     });
     commands.register("field-update", (e) => {
-      const changed = e.runs.withUndo(() => ({ changed: updateFields(e.editor) > 0 })).changed;
+      const changed = e.runs.withUndo(() => ({ changed: updateAllFields(e.editor) > 0 })).changed;
       feedback(e, changed ? "필드 업데이트 완료" : "업데이트할 필드가 없습니다");
     });
   }

@@ -130,7 +130,7 @@ const CLI_CONTRACT = {
   "verify-quicklook-bundle.mjs": { options: ["--archs", "--plug-ins", "--require-developer-id", "--team-id"] },
   "verify-quicklook-runtime.mjs": { options: ["--allow-runtime-unavailable", "--plug-ins-dir"] },
   "windows-gui-smoke.mjs": {
-    options: ["--app", "--driver", "--webview2-version", "--fixture", "--capture-dir", "--require-lowered"],
+    options: ["--app", "--driver", "--webview2-version", "--debug-port", "--fixture", "--capture-dir", "--require-lowered"],
   },
   "linux-gui-smoke/run.mjs": {},
   "webkit-dom/run.mjs": {},

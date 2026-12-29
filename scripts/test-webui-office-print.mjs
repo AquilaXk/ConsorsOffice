@@ -331,6 +331,29 @@ test("print preview shows the refusal for an empty PDF and recovers once content
   assert.equal(document.getElementById("print-preview-pane").hidden, true);
 });
 
+test("printFlow prints a mailings node on its own paper size without touching the editor", async () => {
+  const t = await setup("DOC");
+  t.h.document.getElementById("doc-editor").innerHTML = '<p id="live">본문</p>';
+  const node = t.h.document.createElement("div");
+  node.className = "eo-envelope-block";
+  node.dataset.eoEnvelopeSize = "c5";
+  node.innerHTML = '<p id="inner" contenteditable="true">부산시 해운대구</p>';
+  await t.h.host.__CONSORSOFFICE_OFFICE_PRINT__.printFlow([node], { widthMm: 229, heightMm: 162, marginMm: 5 });
+  assert.equal(t.printed.length, 1);
+  const root = t.printed[0];
+  assert.equal(root.querySelectorAll(".eo-print-flow").length, 1);
+  assert.equal(root.querySelector(".eo-envelope-block").dataset.eoEnvelopeSize, "c5");
+  assert.equal(root.querySelectorAll("[id]").length, 0);
+  assert.equal(root.querySelectorAll("[contenteditable]").length, 0);
+  assert.equal(root.textContent, "부산시 해운대구");
+  assert.ok(t.pageRules().includes("@page { size: 229mm 162mm; margin: 5mm; }"));
+  assert.equal(t.h.document.getElementById("doc-editor").querySelector("#live").textContent, "본문", "the live editor is untouched");
+  t.h.sandbox.dispatchWindowEvent("afterprint");
+  assert.equal(t.root(), null);
+  assert.deepEqual(t.pageRules(), []);
+  await assert.rejects(() => t.h.host.__CONSORSOFFICE_OFFICE_PRINT__.printFlow([], {}), /인쇄할 내용이 없습니다/);
+});
+
 test("the print and print-preview menu items follow the module: on in document, sheet, slide, base, board and PDF", async () => {
   for (const [moduleCode, grayed] of [["DOC", false], ["SHEET", false], ["SLIDE", false], ["BASE", false], ["BOARD", false], ["PDF", false]]) {
     const reports = [];

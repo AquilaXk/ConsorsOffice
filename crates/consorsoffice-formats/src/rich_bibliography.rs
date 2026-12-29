@@ -350,6 +350,32 @@ pub(crate) fn read_docx_bibliography(
     (None, unreadable.then(|| MSG_UNREADABLE.to_string()))
 }
 
+/// Decodes a standalone `b:Sources` XML part (used by ODT `eo/bibliography.xml` and HWPX
+/// `Contents/eo-bibliography.xml`, PD-1120) with Fail-Closed size, UTF-8, DOCTYPE, and schema bounds.
+pub(crate) fn read_bibliography_bytes(bytes: &[u8]) -> (Option<RichBibliography>, Option<String>) {
+    if bytes.len() > MAX_SEARCH_BYTES {
+        return (None, Some(MSG_UNREADABLE.to_string()));
+    }
+    let Ok(xml) = std::str::from_utf8(bytes) else {
+        return (None, Some(MSG_UNREADABLE.to_string()));
+    };
+    if XmlSanitizer::validate_safe_xml(xml).is_err() {
+        return (None, Some(MSG_UNREADABLE.to_string()));
+    }
+    match RichBibliography::parse(xml) {
+        Ok(Some(parsed)) => {
+            let warning = (parsed.dropped_sources + parsed.dropped_fields > 0).then(|| {
+                format!(
+                    "인용 원본 {}개와 항목 {}개는 한도({MAX_SOURCES}개)를 넘거나 올바르지 않거나 목록이 다루지 않는 것이라 불러오지 않았고 저장하면 사라집니다.",
+                    parsed.dropped_sources, parsed.dropped_fields
+                )
+            });
+            (Some(parsed.bibliography), warning)
+        }
+        Ok(None) | Err(_) => (None, Some(MSG_UNREADABLE.to_string())),
+    }
+}
+
 /// What the DOCX writer adds to the package for the list.
 pub(crate) struct DocxBibliographyParts {
     pub(crate) entries: Vec<(String, Vec<u8>)>,

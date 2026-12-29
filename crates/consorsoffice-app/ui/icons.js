@@ -26,6 +26,44 @@
     "chevron-up": ["M5.5 15L12 8.5L18.5 15"],
     "chevron-right": ["M9 5.5L15.5 12L9 18.5"],
     "arrow-right": ["M4.5 12H19.5", "M13 6L19.5 12L13 18"],
+    "arrow-left": ["M19.5 12H4.5", "M11 6L4.5 12L11 18"],
+    // Citation & bibliography 1:1 icons measured from reference captures (PD-1120 real-capture rework).
+    "cite-check": ["M5 13L9.5 17.5L19 7"],
+    "cite-placeholder": [
+      "M9.2 8.2C9.4 6.6 10.6 5.6 12.2 5.6C13.9 5.6 15 6.6 15 8.1C15 9.5 13.8 10.3 12.7 11.3C12.1 11.9 11.9 12.6 11.9 13.8",
+      "M11.9 17.8H11.91",
+    ],
+    "cite-add-source": [
+      "M4 5.5H11.5V19H4Z",
+      "M11.5 5.5H19V19H11.5Z",
+      "M6.5 9.5H9",
+      "M6.5 13H9",
+      "M14 9.5H16.5",
+      "M14 13H16.5",
+      "M17.5 3.5V7.5",
+      "M15.5 5.5H19.5",
+    ],
+    "cite-add-placeholder": [
+      "M5 4H14L17.5 7.5V19.5H5Z",
+      "M14 4V7.5H17.5",
+      "M8.5 11C7.6 11.8 7.6 13.2 8.5 14",
+      "M10 12.5H12.5",
+      "M14 11C14.9 11.8 14.9 13.2 14 14",
+      "M19.2 13.8C19.2 12.8 20 12.2 21 12.2C22 12.2 22.6 12.8 22.6 13.7C22.6 14.6 21.8 15.1 21.1 15.8V16.5",
+      "M21.1 19H21.11",
+    ],
+    "bib-insert": [
+      "M3.5 5H10.5V18.5H3.5Z",
+      "M10.5 5H17.5V12",
+      "M12 15.5H20.5",
+      "M17.5 12.5L20.5 15.5L17.5 18.5",
+    ],
+    "bib-update": [
+      "M5 4H13.5L17 7.5V19.5H5Z",
+      "M13.5 4V7.5H17",
+      "M20 7.5V14.5",
+      "M20 17.5H20.01",
+    ],
     // Concept: format painter (PD-395) and copilot panel (PD-388, PD-475). The brush is a colour pictogram below.
     "thumbs-up": [
       "M3.5 10.5H7.5V20.5H3.5Z",
@@ -235,6 +273,11 @@
     "home-rail-board": ["M4.7 4.8h4.1v6.2H4.7z", "M9.95 4.8h4.1v8.8h-4.1z", "M15.2 4.8h4.1v4.8h-4.1z"],
     "home-rail-pdf": ["M3.8 17.2V6.8H6A2.1 2.1 0 0 1 6 11H3.8"],
     "home-rail-convert": ["M5.2 8.4H18.6", "M15.0 4.9L18.6 8.4L15.0 11.9", "M18.8 15.6H5.4", "M9.0 12.1L5.4 15.6L9.0 19.1"],
+    // Mail merge record navigator glyphs (1:1 from reference preview/greeting/address-block captures).
+    "record-first": ["M6.5 6.5V17.5", "M17.5 6.5L10 12L17.5 17.5Z"],
+    "record-prev": ["M15.5 6.5L8.5 12L15.5 17.5Z"],
+    "record-next": ["M8.5 6.5L15.5 12L8.5 17.5Z"],
+    "record-last": ["M17.5 6.5V17.5", "M6.5 6.5L14 12L6.5 17.5Z"],
   });
 
   // Colour pictograms: clipboard/format painter and effect-gallery tile drawings. Their colours live only in
@@ -633,6 +676,71 @@
         fill("M2.8 13.2L8.8 17.8L14.8 13.2H2.8Z", "#f6e27a"),
         { d: "M1.8 22.5V12.2H15.8 M2.4 12.8L8.8 17.8L15.2 12.8 M2.4 21.8L6.6 17.4 M15.2 21.8L11 17.4", fill: "none", stroke: "#908e8a", width: 1.15, join: "round" },
         { d: "M15.8 12.2V22.5H1.8", fill: "none", stroke: "#151513", width: 1.3, join: "round" },
+      ],
+    },
+    // DOC Mailings 1:1 reference-capture icons (PD-1118 rework: Create, Write & Insert Fields, Finish & Merge).
+    "mail-envelope": {
+      layers: [
+        shape("M2.5 5.5H21.5V18.5H2.5Z", PAL, INK, 1.4),
+        fill("M16.5 7.5H19.5V10.5H16.5Z", BLUE),
+        ink2("M5 9.5H10.5 M8.5 13.5H16.5 M8.5 16H14.5", MUTED, 1.2),
+      ],
+    },
+    "mail-label": {
+      layers: [
+        shape("M4.5 2.5H17.5V20.5H4.5Z", PAL, INK, 1.4),
+        ink2("M7 6H15 M7 8.5H12.5 M7 13.5H11 M7 16H10", MUTED, 1.1),
+        shape("M11 12.5H21.5V20.5H11Z", PAL, BLUE, 1.4),
+        ink2("M11.5 13L16.25 16.8L21 13", BLUE, 1.3),
+      ],
+    },
+    "mail-address-block": {
+      layers: [
+        shape("M5 2.5H15.5L19.5 6.5V21.5H5Z", PAL, INK, 1.4),
+        ink2("M15.5 2.5V6.5H19.5", INK, 1.3),
+        shape("M7.5 6.5H13.5V11H7.5Z", PAL, BLUE, 1.3),
+        ink2("M9 8.75H12 M7.5 14H16.5 M7.5 17H16.5 M7.5 19.5H13.5", MUTED, 1.2),
+      ],
+    },
+    "mail-greeting-line": {
+      layers: [
+        shape("M5 2.5H15.5L19.5 6.5V21.5H5Z", PAL, INK, 1.4),
+        ink2("M15.5 2.5V6.5H19.5", INK, 1.3),
+        ink2("M7.5 7H12.5", MUTED, 1.2),
+        shape("M7.5 9.5H14.5V12.5H7.5Z", PAL, BLUE, 1.3),
+        ink2("M7.5 15.5H16.5 M7.5 18.5H14", MUTED, 1.2),
+      ],
+    },
+    "mail-rules": {
+      layers: [
+        shape("M4.5 2.5H13.5L17.5 6.5V19.5H4.5Z", PAL, INK, 1.4),
+        ink2("M13.5 2.5V6.5H17.5", INK, 1.3),
+        ink2("M13.2 12.2C13.2 10.6 14.5 9.5 16.2 9.5C17.9 9.5 19 10.6 19 12C19 13.4 17.5 14 16.8 14.8C16.3 15.3 16.2 15.8 16.2 16.8", BLUE, 1.7),
+        fill(circle(16.2, 19.6, 1), BLUE),
+      ],
+    },
+    "mail-match-fields": {
+      layers: [
+        shape("M3.5 4H10.5V11H3.5Z", PAL, INK, 1.4),
+        shape("M13.5 13H20.5V20H13.5Z", PAL, INK, 1.4),
+        ink2("M13 6.5H17V10.5 M15 8.5L17 10.5L19 8.5", BLUE, 1.4),
+        ink2("M11 17.5H7V13.5 M5 15.5L7 13.5L9 15.5", BLUE, 1.4),
+      ],
+    },
+    "mail-edit-individual": {
+      layers: [
+        shape("M4 3H13.5L16.5 6V16.5H4Z", PAL, MUTED, 1.2),
+        shape("M9.5 7.5H18L21 10.5V21H9.5Z", PAL, INK, 1.4),
+        ink2("M18 7.5V10.5H21", INK, 1.2),
+        ink2("M6.5 14.5V20.5 M3.5 17.5H9.5", BLUE, 1.8),
+      ],
+    },
+    "mail-print-docs": {
+      layers: [
+        shape("M4 2.5H13.5L16.5 5.5V15H4Z", PAL, INK, 1.3),
+        shape("M11.5 10.5H19.5V13H11.5Z", PAL, BLUE, 1.2),
+        shape("M9.5 13H21.5V18.5H9.5Z", PAL, INK, 1.4),
+        shape("M12 16.5H19V21.5H12Z", PAL, BLUE, 1.3),
       ],
     },
     // Batch 23 reference icons (PD-1087): navigation disclosure triangles, search+options combo, jump-to-top bar+triangle,

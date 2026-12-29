@@ -4221,16 +4221,32 @@ export async function suggestRedlineAsync(
 
   let commentId: number | null = null;
   if (params.rationaleComment !== undefined && typeof wasm.insertMemo === 'function') {
-    const memoRaw = wasm.insertMemo(
-      { section: target.section, para: target.paragraph, cellPath: [] },
-      charStart,
-      charEnd,
-      author,
-      params.rationaleComment,
-    );
-    const memoParsed = parseWasmJson(memoRaw, isRecord, 'insertMemo');
-    if (memoParsed.ok === true && typeof memoParsed.id === 'number' && Number.isSafeInteger(memoParsed.id)) {
-      commentId = memoParsed.id;
+    try {
+      const memoRaw = wasm.insertMemo(
+        { section: target.section, para: target.paragraph, cellPath: [] },
+        charStart,
+        charEnd,
+        author,
+        params.rationaleComment,
+      );
+      const memoParsed = parseWasmJson(memoRaw, isRecord, 'insertMemo');
+      if (memoParsed.ok === true && typeof memoParsed.id === 'number' && Number.isSafeInteger(memoParsed.id)) {
+        commentId = memoParsed.id;
+      }
+    } catch (memoErr) {
+      // Atomic rollback of track changes if rationale memo insertion throws.
+      try {
+        if (typeof wasm.resolveTrackChangeAsync === 'function') {
+          if (insertRevisionId !== null) await wasm.resolveTrackChangeAsync(insertRevisionId, false);
+          await wasm.resolveTrackChangeAsync(deleteRevisionId, false);
+        } else if (typeof wasm.undo === 'function') {
+          if (insertRevisionId !== null) wasm.undo();
+          wasm.undo();
+        }
+      } catch {
+        // Preserve original memo error.
+      }
+      throw memoErr;
     }
   }
 

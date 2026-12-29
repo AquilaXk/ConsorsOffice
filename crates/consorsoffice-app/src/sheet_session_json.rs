@@ -1264,14 +1264,16 @@ fn normalize_number_clean(raw: &str, target_unit: Option<&str>) -> Result<String
         return Err("유한한 숫자가 아닙니다.");
     }
     val *= unit_scale;
-    if let Some(unit) = target_unit {
-        let divisor = match unit {
-            "thousand" => 1_000.0,
-            "million" => 1_000_000.0,
-            "hundred_million" => 100_000_000.0,
-            _ => 1.0,
-        };
-        val /= divisor;
+    if !is_pct {
+        if let Some(unit) = target_unit {
+            let divisor = match unit {
+                "thousand" => 1_000.0,
+                "million" => 1_000_000.0,
+                "hundred_million" => 100_000_000.0,
+                _ => 1.0,
+            };
+            val /= divisor;
+        }
     }
     if neg {
         val = -val.abs();
@@ -3776,25 +3778,30 @@ impl ConsorsOfficeIpcRouter {
                 let lo_fence = q1 - 1.5 * iqr;
                 let hi_fence = q3 + 1.5 * iqr;
 
-                let mean = sorted.iter().sum::<f64>() / (n as f64);
-                let variance = sorted
-                    .iter()
-                    .map(|v| {
-                        let d = v - mean;
-                        d * d
-                    })
-                    .sum::<f64>()
-                    / (n as f64);
-                let stddev = variance.sqrt();
+                // Overflow-safe scaled mean & stddev so extreme finite f64 inputs (e.g. 1e308)
+                // never produce inf/NaN during sum or squared-difference accumulation.
+                let max_abs = sorted.iter().fold(0.0_f64, |acc, &v| acc.max(v.abs()));
+                let scale = if max_abs > 1.0 { max_abs } else { 1.0 };
+                let mut mean_s = 0.0_f64;
+                let mut m2_s = 0.0_f64;
+                for (idx, &v) in sorted.iter().enumerate() {
+                    let x = v / scale;
+                    let delta = x - mean_s;
+                    mean_s += delta / ((idx + 1) as f64);
+                    let delta2 = x - mean_s;
+                    m2_s += delta * delta2;
+                }
+                let stddev_s = (m2_s / (n as f64)).sqrt();
 
                 for &(r, v) in vals {
-                    let iqr_out = iqr > 0.0 && (v < lo_fence || v > hi_fence);
-                    let z = if stddev > 0.0 {
-                        (v - mean) / stddev
+                    let iqr_out = iqr.is_finite() && iqr > 0.0 && (v < lo_fence || v > hi_fence);
+                    let raw_z = if stddev_s.is_finite() && stddev_s > 0.0 {
+                        ((v / scale) - mean_s) / stddev_s
                     } else {
                         0.0
                     };
-                    let z_out = stddev > 0.0 && z.abs() > 3.0;
+                    let z = if raw_z.is_finite() { raw_z } else { 0.0 };
+                    let z_out = stddev_s.is_finite() && stddev_s > 0.0 && z.abs() > 3.0;
                     if iqr_out || z_out {
                         if outliers.len() < MAX_ANOMALIES_PER_KIND {
                             let fence_desc = format!(
@@ -3871,9 +3878,10 @@ impl ConsorsOfficeIpcRouter {
                 .map(|coord| coord.to_a1())
                 .unwrap_or_default();
             let val_s = consorsoffice_formats::sheet_engine::format_general_number(*v);
+            let z_safe = if z.is_finite() { *z } else { 0.0 };
             let _ = write!(
                 out,
-                "{{\"cell\":\"{cell_a1}\",\"row\":{},\"col\":\"{}\",\"value\":\"{val_s}\",\"zScore\":{z:.2},\"iqrFence\":\"",
+                "{{\"cell\":\"{cell_a1}\",\"row\":{},\"col\":\"{}\",\"value\":\"{val_s}\",\"zScore\":{z_safe:.2},\"iqrFence\":\"",
                 r + 1,
                 col_letters(*c)
             );

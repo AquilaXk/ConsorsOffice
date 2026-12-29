@@ -879,7 +879,7 @@ const copilotHighlighter = createHighlightController({
     const sc = document.getElementById('scroll-container');
     if (!sc) return;
     const len = wasm.getParagraphLength(section, paragraph);
-    const rects = typeof wasm.getSelectionRects === 'function'
+    const rects = len > 0 && typeof wasm.getSelectionRects === 'function'
       ? wasm.getSelectionRects(section, paragraph, 0, paragraph, Math.max(1, Math.min(len, 16)))
       : [];
     const first = rects[0];

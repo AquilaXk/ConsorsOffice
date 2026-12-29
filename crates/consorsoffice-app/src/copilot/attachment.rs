@@ -48,6 +48,9 @@ impl AttachmentExt {
             || trimmed.contains("..")
             || trimmed.contains('/')
             || trimmed.contains('\\')
+            || trimmed
+                .chars()
+                .any(|c| matches!(c, '\u{FFFE}' | '\u{FFFF}'))
         {
             return Err(ConsorsOfficeError::InvalidArgument(
                 "유효하지 않은 첨부 파일 이름입니다.".to_string(),
@@ -268,7 +271,11 @@ fn summarize_xlsx(bytes: &[u8], budget: usize) -> Result<ExtractedSummary, Conso
             rows_map.entry(*r).or_default().insert(*c, val.as_str());
         }
         let row_count = rows_map.len();
-        let col_count = if cells.is_empty() { 0 } else { max_col + 1 };
+        let col_count = if cells.is_empty() {
+            0
+        } else {
+            max_col.saturating_add(1)
+        };
         let clean_name = clean_inline(name, 64);
         if !append_bounded_line(
             &mut out,
@@ -308,7 +315,7 @@ fn summarize_xlsx(bytes: &[u8], budget: usize) -> Result<ExtractedSummary, Conso
             if !vals.is_empty()
                 && !append_bounded_line(
                     &mut out,
-                    &format!("  행 {}: {}", r_idx + 1, vals.join(" | ")),
+                    &format!("  행 {}: {}", r_idx.saturating_add(1), vals.join(" | ")),
                     budget,
                     &mut truncated,
                 )

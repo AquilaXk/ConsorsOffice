@@ -63,12 +63,14 @@
     let observer = null;
     let editing = null;
     let scheduled = false;
+    let batchDirty = false;
     let paintedKey = "";
     let hfDirty = true;
     let sectionContentKey = "";
     let lastZoneIdx = 0;
     let savedRange = null;
     const bound = [];
+    const batchApi = () => env.__CONSORSOFFICE_DOC_BATCH__ || host.__CONSORSOFFICE_DOC_BATCH__ || null;
 
     const layerOf = () => editor?.querySelector(LAYER_SELECTOR) ?? null;
     const sectionOf = (kind) => (editor ? Array.from(editor.children).find((el) => isFrame(el) && el.dataset.eoHf === kind) ?? null : null);
@@ -389,6 +391,10 @@
     function onMutations(records) {
       if (records.every((r) => layerOf()?.contains(r.target))) return;
       if (mutationsTouchFrames(records)) hfDirty = true;
+      if (batchApi()?.isBatchActive?.(editor)) {
+        batchDirty = true;
+        return;
+      }
       schedule();
     }
 
@@ -816,6 +822,18 @@
           attributeFilter: ["contenteditable", "data-eo-first-page", "data-eo-even-odd", "data-eo-hf-zones", "data-eo-word-meta"],
         });
       }
+      const offBatch = batchApi()?.onBatchEnd?.(editor, () => {
+        const pending = observer?.takeRecords?.() || [];
+        if (pending.length > 0 && !pending.every((r) => layerOf()?.contains(r.target))) {
+          if (mutationsTouchFrames(pending)) hfDirty = true;
+          batchDirty = true;
+        }
+        if (batchDirty) {
+          batchDirty = false;
+          schedule();
+        }
+      });
+      if (typeof offBatch === "function") bound.push(offBatch);
       listen(editor, "keydown", onKeydown);
       listen(editor, "keyup", rememberSelection);
       listen(editor, "mouseup", rememberSelection);

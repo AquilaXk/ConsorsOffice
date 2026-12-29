@@ -160,18 +160,21 @@
     let scheduled = false;
     let allDirty = true;
     let active = false;
+    let batchDirty = false;
     let units = [];
     let unitIndex = new Map();
     let result = null;
     let lastCurrent = 1;
     let lastCount = 1;
     let selectionQueued = false;
+    let lastPlanStats = { totalUnits: 0, plannedUnits: 0, startIndex: 0, incremental: false };
     const recs = new WeakMap();
     const dirty = new Set();
     const styleCache = new Map();
     const listeners = new Set(deps.onChange ? [deps.onChange] : []);
     const sheetListeners = new Set();
     const bound = [];
+    const batchApi = () => env.__CONSORSOFFICE_DOC_BATCH__ || host.__CONSORSOFFICE_DOC_BATCH__ || null;
 
     // ---- units ------------------------------------------------------------------------------
 
@@ -428,8 +431,8 @@
       return core.round2(rec.gap - (i === 0 ? geo.cssPadTop : 0) + plan.push[i]);
     }
 
-    function applyPlan(list, plan) {
-      for (let i = 0; i < list.length; i += 1) {
+    function applyPlan(list, plan, fromIndex = 0) {
+      for (let i = fromIndex; i < list.length; i += 1) {
         const rec = recs.get(list[i]);
         const mt = marginFor(rec, plan, i);
         const sig = plan.sig[i];
@@ -465,9 +468,9 @@
 
     // Heights of the split paragraphs as the browser laid them out; a block whose height differs from the plan
     // keeps the measured value for the same bands, and the plan is made again.
-    function verify(list, plan, scale) {
+    function verify(list, plan, scale, fromIndex = 0) {
       let again = false;
-      for (let i = 0; i < list.length; i += 1) {
+      for (let i = fromIndex; i < list.length; i += 1) {
         if (!plan.bands[i]) continue;
         const actual = list[i].getBoundingClientRect().height / scale;
         if (Math.abs(actual - plan.height[i]) <= VERIFY_TOLERANCE_PX) continue;
@@ -509,20 +512,39 @@
       setActive(!editor.classList.contains("manuscript-grid"));
       if (!active) return;
       const g = readGeometry();
-      if (g.changed || !geo) {
+      const geoChanged = g.changed || !geo;
+      if (geoChanged) {
         geo = g.next;
         geoKey = g.key;
         applyGeometry(geo);
         allDirty = true;
       }
       applyGridMetrics(geo);
+      const wasAllDirty = allDirty;
       if (allDirty) styleCache.clear();
+      const prevUnits = units;
       const list = collectUnits();
       const need = list.filter((el) => allDirty || dirty.has(el) || !recs.has(el));
-      const structure = list.length !== units.length || list.some((el, i) => el !== units[i]);
+      let firstDiffIdx = -1;
+      const minLen = Math.min(list.length, prevUnits.length);
+      for (let i = 0; i < minLen; i += 1) {
+        if (list[i] !== prevUnits[i]) {
+          firstDiffIdx = i;
+          break;
+        }
+      }
+      if (firstDiffIdx < 0 && list.length !== prevUnits.length) firstDiffIdx = minLen;
+      const structure = firstDiffIdx >= 0;
       if (structure) {
         units = list;
         unitIndex = new Map(list.map((el, i) => [el, i]));
+      }
+      let firstDirtyIdx = wasAllDirty ? 0 : (firstDiffIdx >= 0 ? firstDiffIdx : list.length);
+      if (!wasAllDirty) {
+        for (let i = 0; i < need.length; i += 1) {
+          const idx = unitIndex.get(need[i]);
+          if (idx !== undefined && idx < firstDirtyIdx) firstDirtyIdx = idx;
+        }
       }
       let changed = structure;
       if (need.length === list.length && need.length > 64) {
@@ -534,7 +556,7 @@
       allDirty = false;
       dirty.clear();
       if (!changed && result && !needsWrites(list, result)) return finish();
-      plan(list);
+      plan(list, { forceFull: wasAllDirty || geoChanged, dirtyIdx: firstDirtyIdx, prevCount: prevUnits.length });
     }
 
     // Whether the measure cleared page styling that the current plan still wants on a block.
@@ -546,27 +568,129 @@
       return false;
     }
 
-    function plan(list) {
-      const recList = list.map((el) => recs.get(el));
-      for (let i = recList.length - 1; i >= 0; i -= 1) {
-        const next = recList[i + 1];
-        if (!next || next.brk) {
-          recList[i].keepMin = 0;
-        } else if (next.keep) {
-          recList[i].keepMin = Math.max(0, next.gap) + next.h + (next.keepMin || 0);
+    function computePrefixMaxEndPage(endPage, startFrom = 0, prevMaxArr = null) {
+      const n = endPage.length;
+      const out = new Int32Array(n);
+      if (startFrom > 0 && prevMaxArr) out.set(prevMaxArr.subarray(0, startFrom), 0);
+      let running = startFrom > 0 ? out[startFrom - 1] : 0;
+      for (let i = startFrom; i < n; i += 1) {
+        if (endPage[i] > running) running = endPage[i];
+        out[i] = running;
+      }
+      return out;
+    }
+
+    function resolveIncrementalStart(list, prevResult, meta) {
+      if (!meta || meta.forceFull || !prevResult || geo.verticalAlign !== "top") return 0;
+      const n = list.length;
+      const prevN = prevResult.page?.length || 0;
+      if (n === 0 || prevN === 0) return 0;
+      const dirtyIdx = meta.dirtyIdx;
+      if (!(dirtyIdx > 0)) return 0;
+      let start = Math.min(dirtyIdx, n - 1, prevN - 1);
+      if (dirtyIdx > 0 && start === dirtyIdx && recs.get(list[start - 1])?.keep) start -= 1;
+      while (start > 0) {
+        const page = prevResult.page[start];
+        if (prevResult.page[start - 1] === page || prevResult.endPage[start - 1] >= page || recs.get(list[start - 1])?.keep) {
+          start -= 1;
         } else {
-          recList[i].keepMin = Math.max(0, next.gap) + (next.lines ? Math.min(next.h, next.lh || next.h) : next.h);
+          break;
         }
-        recList[i].index = i;
+      }
+      return start > 0 ? start : 0;
+    }
+
+    function mergePlanPrefix(prevResult, tailOut, start, totalLen) {
+      const out = {
+        top: new Float64Array(totalLen),
+        bottom: new Float64Array(totalLen),
+        push: new Float64Array(totalLen),
+        height: new Float64Array(totalLen),
+        page: new Int32Array(totalLen),
+        endPage: new Int32Array(totalLen),
+        bands: new Array(totalLen),
+        sig: new Array(totalLen),
+        table: new Array(totalLen),
+        pageCount: 1,
+        prefixMaxEndPage: null,
+      };
+      out.top.set(prevResult.top.subarray(0, start), 0);
+      out.bottom.set(prevResult.bottom.subarray(0, start), 0);
+      out.push.set(prevResult.push.subarray(0, start), 0);
+      out.height.set(prevResult.height.subarray(0, start), 0);
+      out.page.set(prevResult.page.subarray(0, start), 0);
+      out.endPage.set(prevResult.endPage.subarray(0, start), 0);
+      for (let i = 0; i < start; i += 1) {
+        out.bands[i] = prevResult.bands[i];
+        out.sig[i] = prevResult.sig[i];
+        out.table[i] = prevResult.table[i];
+      }
+      out.top.set(tailOut.top, start);
+      out.bottom.set(tailOut.bottom, start);
+      out.push.set(tailOut.push, start);
+      out.height.set(tailOut.height, start);
+      out.page.set(tailOut.page, start);
+      out.endPage.set(tailOut.endPage, start);
+      for (let i = 0; i < tailOut.sig.length; i += 1) {
+        out.bands[start + i] = tailOut.bands[i];
+        out.sig[start + i] = tailOut.sig[i];
+        out.table[start + i] = tailOut.table[i];
+      }
+      out.prefixMaxEndPage = computePrefixMaxEndPage(out.endPage, start, prevResult.prefixMaxEndPage);
+      const prefixPages = start > 0 ? out.prefixMaxEndPage[start - 1] + 1 : 1;
+      out.pageCount = Math.max(1, prefixPages, tailOut.pageCount);
+      return out;
+    }
+
+    function plan(list, meta) {
+      const prevResult = result;
+      const start = resolveIncrementalStart(list, prevResult, meta);
+      const n = list.length;
+      const tailLen = n - start;
+      const tailRecs = new Array(tailLen);
+      for (let i = 0; i < tailLen; i += 1) {
+        tailRecs[i] = recs.get(list[start + i]);
+      }
+      for (let i = tailLen - 1; i >= 0; i -= 1) {
+        const next = tailRecs[i + 1];
+        if (!next || next.brk) {
+          tailRecs[i].keepMin = 0;
+        } else if (next.keep) {
+          tailRecs[i].keepMin = Math.max(0, next.gap) + next.h + (next.keepMin || 0);
+        } else {
+          tailRecs[i].keepMin = Math.max(0, next.gap) + (next.lines ? Math.min(next.h, next.lh || next.h) : next.h);
+        }
+        tailRecs[i].index = start + i;
       }
       const ed = editor.getBoundingClientRect();
       const scale = editor.offsetWidth > 0 ? ed.width / editor.offsetWidth : 1;
       let out = null;
-      for (let round = 0; round < MAX_VERIFY_ROUNDS; round += 1) {
-        out = core.paginate(recList, geo);
-        applyPlan(list, out);
-        if (!verify(list, out, scale)) break;
+      if (start > 0 && tailLen > 0) {
+        const prevBottom = prevResult.bottom[start - 1];
+        const pagedInput = tailRecs.slice();
+        pagedInput[0] = { ...tailRecs[0], gap: prevBottom + tailRecs[0].gap };
+        for (let round = 0; round < MAX_VERIFY_ROUNDS; round += 1) {
+          pagedInput[0].hAct = tailRecs[0].hAct;
+          pagedInput[0].actSig = tailRecs[0].actSig;
+          const tailOut = core.paginate(pagedInput, geo);
+          out = mergePlanPrefix(prevResult, tailOut, start, n);
+          applyPlan(list, out, start);
+          if (!verify(list, out, scale, start)) break;
+        }
+      } else {
+        for (let round = 0; round < MAX_VERIFY_ROUNDS; round += 1) {
+          out = core.paginate(tailRecs, geo);
+          out.prefixMaxEndPage = computePrefixMaxEndPage(out.endPage, 0, null);
+          applyPlan(list, out, 0);
+          if (!verify(list, out, scale, 0)) break;
+        }
       }
+      lastPlanStats = {
+        totalUnits: n,
+        plannedUnits: tailLen,
+        startIndex: start,
+        incremental: start > 0,
+      };
       result = out;
       finish();
     }
@@ -601,18 +725,36 @@
 
     // ---- change tracking --------------------------------------------------------------------
 
-    function onMutations(records) {
+    function recordMutations(records) {
+      let touched = false;
       for (const record of records) {
         const target = record.target;
         if (target === editor) {
+          touched = true;
           if (record.type === "attributes") allDirty = true;
           else markNext(record);
           continue;
         }
         if (layer && layer.contains(target)) continue;
+        touched = true;
         const el = unitOf(target);
-        if (el) dirty.add(el);
-        else markNext(record);
+        if (el) {
+          dirty.add(el);
+          if (record.type === "attributes" && record.attributeName === "data-eo-section-break" && el.nextElementSibling) {
+            dirty.add(el.nextElementSibling);
+          }
+        } else {
+          markNext(record);
+        }
+      }
+      return touched;
+    }
+
+    function onMutations(records) {
+      if (!recordMutations(records)) return;
+      if (batchApi()?.isBatchActive?.(editor)) {
+        batchDirty = true;
+        return;
       }
       schedule();
     }
@@ -786,6 +928,15 @@
         observer = new Observer(onMutations);
         observer.observe(editor, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: WATCHED_ATTRS });
       }
+      const offBatch = batchApi()?.onBatchEnd?.(editor, () => {
+        const pending = observer?.takeRecords?.() || [];
+        if (pending.length > 0 && recordMutations(pending)) batchDirty = true;
+        if (batchDirty) {
+          batchDirty = false;
+          schedule();
+        }
+      });
+      if (typeof offBatch === "function") bound.push(offBatch);
       if (typeof env.ResizeObserver === "function") {
         sizeObserver = new env.ResizeObserver(() => {
           if (!active || !result) schedule();
@@ -831,6 +982,7 @@
       pageOf, headingPages, blockPages, printPlan, insertPageBreak, insertSectionBreak,
       geometry: () => geo,
       isActive: () => active,
+      lastPlanStats: () => ({ ...lastPlanStats }),
       onChange(fn) {
         listeners.add(fn);
         return () => listeners.delete(fn);

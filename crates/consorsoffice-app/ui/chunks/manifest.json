@@ -3,9 +3,9 @@
   "generator": "scripts/build-ui-chunks.mjs",
   "totals": {
     "chunkCount": 5,
-    "bundledFileCount": 310,
-    "totalSourceBytes": 5716443,
-    "totalBundleBytes": 5736200,
+    "bundledFileCount": 311,
+    "totalSourceBytes": 5742125,
+    "totalBundleBytes": 5761935,
     "lazySourceBytes": 435667
   },
   "chunks": [
@@ -41,11 +41,12 @@
       "domain": "doc",
       "lazy": false,
       "output": "chunks/doc-core.bundle.js",
-      "fileCount": 38,
-      "sourceBytes": 934116,
-      "bundleBytes": 937448,
-      "sha256": "be2b6ec5843ffe6f1f04769aae6e5050b3ed6abfac9157b7f368087811669ea5",
+      "fileCount": 39,
+      "sourceBytes": 943256,
+      "bundleBytes": 946641,
+      "sha256": "3d710200ed9f1946035ea5bcda6ad01a4bc2d8cb4d5eaed35ad21d2de36c8921",
       "files": [
+        "doc-batch.js",
         "doc-open-type.js",
         "doc-text-fx.js",
         "doc-runs.js",
@@ -162,9 +163,9 @@
       "lazy": false,
       "output": "chunks/sheet-workbench.bundle.js",
       "fileCount": 143,
-      "sourceBytes": 2380302,
-      "bundleBytes": 2390453,
-      "sha256": "2efa03e0995c5d385864bdf54f4595491dfc1fb5b8a536eb6c1ba640edfa9def",
+      "sourceBytes": 2396844,
+      "bundleBytes": 2406995,
+      "sha256": "2490426f6bd3318e610f0a2e2cd39f173028d70f407b55afefcfc177d0bd85a8",
       "files": [
         "sheet-pivot-model.js",
         "sheet-row-height.js",

@@ -47,6 +47,7 @@ export const UI_CHUNKS = Object.freeze([
     lazy: false,
     output: "chunks/doc-core.bundle.js",
     files: Object.freeze([
+      "doc-batch.js",
       "doc-open-type.js",
       "doc-text-fx.js",
       "doc-runs.js",

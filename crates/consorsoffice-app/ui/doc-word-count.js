@@ -100,12 +100,40 @@
     }
   }
 
+  const MAX_DEFERRED_RECORDS = 512;
+
+  function flushDeferred(state, root) {
+    if (state.fullReset) {
+      state.entries = new WeakMap();
+      state.dirty.clear();
+      state.pendingRecords.length = 0;
+      state.fullReset = false;
+      return;
+    }
+    if (state.pendingRecords.length > 0) {
+      const queued = state.pendingRecords.splice(0);
+      for (const record of queued) invalidateRecord(state, record, root);
+    }
+  }
+
   function cacheFor(root) {
     const existing = ROOT_CACHE.get(root);
     if (existing) return existing;
     if (typeof host.MutationObserver !== "function") return null;
-    const state = { entries: new WeakMap(), dirty: new Set(), observer: null };
+    const state = { entries: new WeakMap(), dirty: new Set(), observer: null, pendingRecords: [], fullReset: false };
     state.observer = new host.MutationObserver((records) => {
+      const batch = host.__CONSORSOFFICE_DOC_BATCH__;
+      if (batch?.isBatchActive?.(root)) {
+        if (!state.fullReset) {
+          if (state.pendingRecords.length + records.length > MAX_DEFERRED_RECORDS) {
+            state.pendingRecords.length = 0;
+            state.fullReset = true;
+          } else {
+            for (const record of records) state.pendingRecords.push(record);
+          }
+        }
+        return;
+      }
       for (const record of records) invalidateRecord(state, record, root);
     });
     // Only attributes that change the counted text or the in-scope check invalidate the cache.
@@ -115,6 +143,18 @@
       characterData: true,
       attributes: true,
       attributeFilter: ["class", "id", "data-eo-hf", "data-eo-comments", "data-eo-notes"],
+    });
+    host.__CONSORSOFFICE_DOC_BATCH__?.onBatchEnd?.(root, () => {
+      const pending = state.observer.takeRecords?.() || [];
+      if (!state.fullReset && pending.length > 0) {
+        if (state.pendingRecords.length + pending.length > MAX_DEFERRED_RECORDS) {
+          state.pendingRecords.length = 0;
+          state.fullReset = true;
+        } else {
+          for (const record of pending) state.pendingRecords.push(record);
+        }
+      }
+      flushDeferred(state, root);
     });
     ROOT_CACHE.set(root, state);
     return state;
@@ -129,7 +169,10 @@
       cache = cacheFor(root);
       if (cache) {
         const pending = cache.observer.takeRecords?.() || [];
-        for (const record of pending) invalidateRecord(cache, record, root);
+        if (pending.length > 0) {
+          for (const record of pending) cache.pendingRecords.push(record);
+        }
+        flushDeferred(cache, root);
         if (cache.dirty.size > 0) {
           for (const block of cache.dirty) cache.entries.delete(block);
           cache.dirty.clear();

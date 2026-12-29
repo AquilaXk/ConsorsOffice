@@ -1064,11 +1064,30 @@
       if (!menu || menu.hidden) return;
       if (!menu.contains(ev.target) && !ev.target?.closest?.('[data-eo-command="doc.position"]')) closePositionMenu(false);
     });
+    let batchResyncDirty = false;
+    let docObserver = null;
+    const requestBatchResync = () => {
+      invalidateNeedsState();
+      if (editor && host.__CONSORSOFFICE_DOC_BATCH__?.isBatchActive?.(editor)) {
+        batchResyncDirty = true;
+        return;
+      }
+      scheduleResync();
+    };
     if (typeof host.MutationObserver === "function" && editor) {
-      const observer = new host.MutationObserver(() => scheduleResync());
-      observer.observe(editor, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "dir"] });
+      docObserver = new host.MutationObserver(() => requestBatchResync());
+      docObserver.observe(editor, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "dir"] });
     }
-    document.addEventListener("eo-doc-mutated", () => scheduleResync());
+    if (editor) {
+      host.__CONSORSOFFICE_DOC_BATCH__?.onBatchEnd?.(editor, () => {
+        const pending = docObserver?.takeRecords?.() || [];
+        if (batchResyncDirty || pending.length > 0) {
+          batchResyncDirty = false;
+          scheduleResync();
+        }
+      });
+    }
+    document.addEventListener("eo-doc-mutated", () => requestBatchResync());
     host.__CONSORSOFFICE_DOC_IDENTICAL__ = Object.freeze({ decorateTab, sync, applyPositionPreset, openLayoutSettings, applyLayoutSettings });
   }
 

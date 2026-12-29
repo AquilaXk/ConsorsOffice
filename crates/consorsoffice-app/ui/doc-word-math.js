@@ -182,7 +182,8 @@
     if (!editor || typeof host.MutationObserver !== "function" || editor.dataset.eoMathWatch === "1") return;
     editor.dataset.eoMathWatch = "1";
     let queued = false;
-    const observer = new host.MutationObserver(() => {
+    let batchDirty = false;
+    const schedule = () => {
       if (queued) return;
       queued = true;
       (host.requestAnimationFrame ?? ((fn) => host.setTimeout(fn, 16)))(() => {
@@ -191,8 +192,22 @@
         hydrate(editor);
         observer.observe(editor, { childList: true, subtree: true });
       });
+    };
+    const observer = new host.MutationObserver(() => {
+      if (host.__CONSORSOFFICE_DOC_BATCH__?.isBatchActive?.(editor)) {
+        batchDirty = true;
+        return;
+      }
+      schedule();
     });
     observer.observe(editor, { childList: true, subtree: true });
+    host.__CONSORSOFFICE_DOC_BATCH__?.onBatchEnd?.(editor, () => {
+      const pending = observer.takeRecords?.() || [];
+      if (batchDirty || pending.length > 0) {
+        batchDirty = false;
+        schedule();
+      }
+    });
     hydrate(editor);
   }
 

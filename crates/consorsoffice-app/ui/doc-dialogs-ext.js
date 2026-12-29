@@ -976,7 +976,8 @@
       if (editorEl && typeof host.MutationObserver === "function" && editorEl.dataset.eoChartWatch !== "1") {
         editorEl.dataset.eoChartWatch = "1";
         let queued = false;
-        const obs = new host.MutationObserver(() => {
+        let batchDirty = false;
+        const schedule = () => {
           if (queued) return;
           queued = true;
           (host.requestAnimationFrame ?? ((fn) => host.setTimeout(fn, 16)))(() => {
@@ -985,8 +986,22 @@
             hydrateDocCharts(editorEl);
             obs.observe(editorEl, { childList: true, subtree: true });
           });
+        };
+        const obs = new host.MutationObserver(() => {
+          if (host.__CONSORSOFFICE_DOC_BATCH__?.isBatchActive?.(editorEl)) {
+            batchDirty = true;
+            return;
+          }
+          schedule();
         });
         obs.observe(editorEl, { childList: true, subtree: true });
+        host.__CONSORSOFFICE_DOC_BATCH__?.onBatchEnd?.(editorEl, () => {
+          const pending = obs.takeRecords?.() || [];
+          if (batchDirty || pending.length > 0) {
+            batchDirty = false;
+            schedule();
+          }
+        });
         hydrateDocCharts(editorEl);
       }
     }

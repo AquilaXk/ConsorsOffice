@@ -9710,12 +9710,14 @@
     // The rows' own height may already fill the scrolled box (a tall default row height): the taller rows still get this much.
     const extraBudgetOf = (base) => Math.max(MAX_TOTAL_PX - maxRows * base, MIN_EXTRA_BUDGET);
     const look = host.__CONSORSOFFICE_SHEET_LOOK__;
+    const cacheLimit = Number.isInteger(deps.cacheLimit) && deps.cacheLimit > 0 ? deps.cacheLimit : CACHE_LIMIT;
     const lineCache = new Map();
     const bySheet = Object.create(null);
     let fontPxOf = new WeakMap();
     let measures = 0;
     let started = 0;
     let overBudget = false;
+    let lastScanned = 0;
     let lastFontSig = fontVersion() + "\u0000" + baseFontPx() + "\u0000" + baseFontFamily();
     let fontDirty = false;
 
@@ -9729,29 +9731,54 @@
       for (const name of Object.keys(bySheet)) delete bySheet[name];
     }
 
-    const emptyState = () => ({ rows: [], extra: [], total: 0, heights: new Map(), clipped: new Set(), capRows: new Set(), min: rowH(), base: rowH() });
-    const stateOf = () => {
+    const emptyState = () => ({
+      rows: [],
+      extra: [],
+      total: 0,
+      heights: new Map(),
+      clipped: new Set(),
+      capRows: new Set(),
+      min: rowH(),
+      base: rowH(),
+      autoHeights: new Map(),
+      wrapRows: new Set(),
+      multiWrap: new Set(),
+      rowRefs: new Map(),
+      mapRef: null,
+      allDirty: true,
+      dirtyRows: new Set(),
+      hasDirtyTracking: false,
+    });
+    const stateOf = (name = getSheetName()) => {
       syncFontCache();
-      return bySheet[getSheetName()] || (bySheet[getSheetName()] = emptyState());
+      return bySheet[name] || (bySheet[name] = emptyState());
     };
 
     // Lines `text` takes in `width` px of `font` (an explicit line break starts a new line); `measure` answers null while the page cannot measure.
+    // Bounded LRU via Map insertion order: promotes hits and evicts the single oldest entry at capacity without cliff-clearing.
     function linesOf(text, width, font, family = "") {
       syncFontCache();
       const key = (family || baseFontFamily()) + "|" + font + "|" + width + "|" + text;
       let n = lineCache.get(key);
-      if (n === undefined) {
-        measures += 1;
-        if (measures > MAX_MEASURES || (measures % CLOCK_EVERY === 0 && now() - started > BUDGET_MS)) {
-          overBudget = true;
-          return 1;
-        }
-        n = measure(text, width, font, family);
-        // An unmeasurable cell (no canvas yet) is one line and is asked again at the next sync.
-        if (n === null) return 1;
-        if (lineCache.size >= CACHE_LIMIT) lineCache.clear();
+      if (n !== undefined) {
+        lineCache.delete(key);
         lineCache.set(key, n);
+        return n;
       }
+      measures += 1;
+      if (measures > MAX_MEASURES || (measures % CLOCK_EVERY === 0 && now() - started > BUDGET_MS)) {
+        overBudget = true;
+        return 1;
+      }
+      n = measure(text, width, font, family);
+      // An unmeasurable cell (no canvas yet) is one line and is asked again at the next sync.
+      if (n === null) return 1;
+      while (lineCache.size >= cacheLimit) {
+        const oldest = lineCache.keys().next().value;
+        if (oldest === undefined) break;
+        lineCache.delete(oldest);
+      }
+      lineCache.set(key, n);
       return n;
     }
 
@@ -9782,34 +9809,115 @@
       return Math.min(MAX_ROW_PX, lines * lineH + 2 * look.WRAP_PAD_V + 1);
     }
 
-    // The rows whose cells ask for more than the grid's row height, by the tallest need.
-    function autoHeights(base, wrapRows, multiWrap) {
-      const auto = new Map();
-      const map = getMap();
-      if (!map || !measure) return auto;
-      const defaultPx = baseFontPx();
-      const defaultTall = isDefaultFontTall(base);
-      for (const ref in map) {
-        if (overBudget) break;
-        const entry = map[ref];
-        const st = entry.style;
-        if (!st && (!defaultTall || entry.value === undefined || entry.value === null || entry.value === "")) continue;
-        const px = st ? fontPx(st) : defaultPx;
-        const metric = lineMetricOf(st?.fontFamily || baseFontFamily());
-        if (!st?.wrap && !(st?.fontFamily || st?.fontSize ? Math.ceil(px * metric) > base : defaultTall)) continue;
+    function trackRowRef(rowRefs, row, ref) {
+      let set = rowRefs.get(row);
+      if (!set) rowRefs.set(row, (set = new Set()));
+      set.add(ref);
+    }
+
+    function markRowDirty(row, sheetName) {
+      if (!Number.isInteger(row) || row < 1 || row > maxRows) return;
+      const state = stateOf(sheetName);
+      state.hasDirtyTracking = true;
+      if (!state.allDirty) state.dirtyRows.add(row);
+    }
+
+    function markRowsDirty(refs, sheetName) {
+      if (!refs || typeof refs[Symbol.iterator] !== "function") return;
+      const state = stateOf(sheetName);
+      state.hasDirtyTracking = true;
+      for (const ref of refs) {
+        if (typeof ref !== "string" || !ref) continue;
         const packed = packRef(ref);
         if (packed <= 0) continue;
         const col = packed & 32767;
         const row = (packed - col) / 32768;
-        if (isRowHidden(row) || isMerged(row, col)) continue;
-        const h = Math.min(MAX_ROW_PX, cellHeight(st, String(entry.value ?? ""), columnWidth(col) - CELL_INSET_PX, px));
-        if (h > base && h > (auto.get(row) || 0)) auto.set(row, h);
-        if (st?.wrap) {
-          if (wrapRows) wrapRows.add(row);
-          if (multiWrap && h > Math.max(base, Math.ceil(px * metric))) multiWrap.add(row);
+        if (row < 1 || row > maxRows) continue;
+        trackRowRef(state.rowRefs, row, ref);
+        if (!state.allDirty) state.dirtyRows.add(row);
+      }
+    }
+
+    function markAllDirty(sheetName) {
+      const state = stateOf(sheetName);
+      state.allDirty = true;
+      state.dirtyRows.clear();
+    }
+
+    function evaluateEntry(ref, entry, base, defaultPx, defaultTall, auto, wrapRows, multiWrap, rowRefs) {
+      const st = entry.style;
+      if (!st && (!defaultTall || entry.value === undefined || entry.value === null || entry.value === "")) return;
+      const px = st ? fontPx(st) : defaultPx;
+      const metric = lineMetricOf(st?.fontFamily || baseFontFamily());
+      if (!st?.wrap && !(st?.fontFamily || st?.fontSize ? Math.ceil(px * metric) > base : defaultTall)) return;
+      const packed = packRef(ref);
+      if (packed <= 0) return;
+      const col = packed & 32767;
+      const row = (packed - col) / 32768;
+      if (rowRefs) trackRowRef(rowRefs, row, ref);
+      if (isRowHidden(row) || isMerged(row, col)) return;
+      const h = Math.min(MAX_ROW_PX, cellHeight(st, String(entry.value ?? ""), columnWidth(col) - CELL_INSET_PX, px));
+      if (h > base && h > (auto.get(row) || 0)) auto.set(row, h);
+      if (st?.wrap) {
+        wrapRows.add(row);
+        if (h > Math.max(base, Math.ceil(px * metric))) multiWrap.add(row);
+      }
+    }
+
+    // Full sparse scan of the active sheet; populates per-row ref index so subsequent dirty edits stay O(dirty rows).
+    function scanAllAutoHeights(state, map, base) {
+      const auto = new Map();
+      const wrapRows = new Set();
+      const multiWrap = new Set();
+      const rowRefs = new Map();
+      if (map && measure) {
+        const defaultPx = baseFontPx();
+        const defaultTall = isDefaultFontTall(base);
+        for (const ref in map) {
+          if (overBudget) break;
+          lastScanned += 1;
+          evaluateEntry(ref, map[ref], base, defaultPx, defaultTall, auto, wrapRows, multiWrap, rowRefs);
         }
       }
-      return auto;
+      state.autoHeights = auto;
+      state.wrapRows = wrapRows;
+      state.multiWrap = multiWrap;
+      state.rowRefs = rowRefs;
+      state.mapRef = map || null;
+      state.allDirty = overBudget;
+      state.dirtyRows.clear();
+    }
+
+    // Incremental rescan of only the rows marked dirty since the last sync.
+    function scanDirtyRows(state, map, base) {
+      if (!map || !measure) {
+        state.dirtyRows.clear();
+        return;
+      }
+      const defaultPx = baseFontPx();
+      const defaultTall = isDefaultFontTall(base);
+      for (const row of state.dirtyRows) {
+        if (overBudget) break;
+        state.autoHeights.delete(row);
+        state.wrapRows.delete(row);
+        state.multiWrap.delete(row);
+        if (isRowHidden(row)) continue;
+        const refsSet = state.rowRefs.get(row);
+        if (!refsSet || refsSet.size === 0) continue;
+        for (const ref of Array.from(refsSet)) {
+          if (overBudget) break;
+          lastScanned += 1;
+          const entry = map[ref];
+          if (!entry) {
+            refsSet.delete(ref);
+            continue;
+          }
+          evaluateEntry(ref, entry, base, defaultPx, defaultTall, state.autoHeights, state.wrapRows, state.multiWrap, null);
+        }
+        if (refsSet.size === 0) state.rowRefs.delete(row);
+      }
+      if (overBudget) state.allDirty = true;
+      state.dirtyRows.clear();
     }
 
     // Recomputes the heights of the active sheet; true when any row got another height.
@@ -9819,14 +9927,22 @@
       const wasFontDirty = fontDirty;
       fontDirty = false;
       measures = 0;
+      lastScanned = 0;
       started = now();
       overBudget = false;
       const base = rowH();
       const fontNeed = Math.ceil(baseFontPx() * baseMetric());
       const extraBudget = extraBudgetOf(base);
-      const wrapRows = new Set();
-      const multiWrap = new Set();
-      const heights = autoHeights(base, wrapRows, multiWrap);
+      const map = getMap();
+      const needFull = !state.hasDirtyTracking || state.allDirty || state.mapRef !== (map || null) || wasFontDirty || base !== state.base;
+      if (needFull) {
+        scanAllAutoHeights(state, map, base);
+      } else if (state.dirtyRows.size > 0) {
+        scanDirtyRows(state, map, base);
+      }
+      const heights = new Map(state.autoHeights);
+      const wrapRows = state.wrapRows;
+      const multiWrap = new Set(state.multiWrap);
       const clipped = new Set();
       for (const [row, px] of customHeights ? customHeights() : []) {
         if (isRowHidden(row)) continue;
@@ -9884,6 +10000,11 @@
 
     return {
       sync,
+      markRowDirty,
+      markRowsDirty,
+      markAllDirty,
+      lastScannedCount: () => lastScanned,
+      cacheSize: () => lineCache.size,
       extraBefore,
       extraTotal: () => stateOf().total,
       heightOf: (row) => stateOf().heights.get(row) || rowH(),
@@ -10510,6 +10631,7 @@
   const MIN_COL_W = 36, MAX_COL_W = 720;
   host.__CONSORSOFFICE_SHEET_GRID_METRICS__ = GRID_METRICS;
   const OVERSCAN_ROWS = 8, OVERSCAN_COLS = 2, FALLBACK_ROWS = 60, FALLBACK_COLS = 40, DEFAULT_COLS = 8, MIN_ROWS = 12;
+  const MAX_TD_POOL = 2048, MAX_TR_POOL = 128;
 
   const { PACK_STRIDE, colName, colIndex, packCoord, packRef, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
   // The cell text helpers (`sheet-grid-text.js`), the selection classes (`sheet-grid-selection.js`) and the layout classes
@@ -10534,8 +10656,16 @@
     const widthsBySheet = Object.create(null);
     const fallback = { firstRow: 1, cols: DEFAULT_COLS };
     const tdByPacked = new Map(), colHeadByCol = new Map(), rowHeadByRow = new Map();
+    // Bounded DOM node pools for detached virtualized rows and cells to avoid GC spikes during scroll.
+    const tdPool = [], trPool = [];
+    let trCreated = 0, trReused = 0, tdCreated = 0, tdReused = 0;
     let widthCacheSheet = null, view = null, spacerTop = null, spacerBottom = null;
     let widthCacheCols = [], widthCachePrefix = [];
+    // Hybrid Canvas 2D overlay state (mounted inside `#sheet-viewport` on demand, zero DOM `<td>` mutations).
+    let overlayCanvas = null, overlayCtx = null, overlayRafId = null, overlayRafIsTimeout = false;
+    let overlayPendingDraw = null;
+    let overlayW = -1, overlayH = -1, overlayDpr = -1, overlayScrollL = -1, overlayScrollT = -1;
+    let overlayApi = null;
     // Hidden rows and columns and merged ranges of the active sheet (PD-194).
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
     let widthCacheVersion = -1;
@@ -10762,6 +10892,7 @@
         widthsBySheet[name] = next;
       });
       widthCacheSheet = null;
+      rowFit?.markAllDirty?.();
     }
 
     const frozenHeight = (n) => (n > 0 ? freeze.height(n) : 0);
@@ -10846,9 +10977,80 @@
       host.__CONSORSOFFICE_SHEET_SPARK__?.paintTd(td, getSheetName());
     }
 
-    function createTd(ref, r, c) {
-      const td = document.createElement("td");
+    function resetPooledTd(td) {
+      hooks.onRecycleTd?.(td);
+      td.textContent = "";
+      td.className = "";
+      td.removeAttribute("style");
+      td.removeAttribute("tabindex");
+      td.removeAttribute("title");
+      td.removeAttribute("aria-label");
       td.setAttribute("contenteditable", "true");
+      if (td.dataset) {
+        for (const key of Object.keys(td.dataset)) delete td.dataset[key];
+      }
+      td._row = 0;
+      td._col = 0;
+      td._nf = "";
+      td._ct = "";
+      td._st = undefined;
+      td._lk = undefined;
+      td._nfColor = "";
+      td._sparkKey = undefined;
+      td._pinned = false;
+      td._tsKey = undefined;
+      td._cfKey = undefined;
+    }
+
+    function releaseTd(td) {
+      if (!td || td === document.activeElement) return;
+      if (td.classList?.contains?.("sheet-spacer-x")) return;
+      if (tdPool.length >= MAX_TD_POOL) {
+        hooks.onRecycleTd?.(td);
+        return;
+      }
+      resetPooledTd(td);
+      tdPool.push(td);
+    }
+
+    function releaseRow(tr) {
+      if (!tr || (tr.className && String(tr.className).includes("sheet-spacer"))) return;
+      const kids = Array.from(tr.children || []);
+      let th = null;
+      for (let i = 0; i < kids.length; i += 1) {
+        const el = kids[i];
+        if (i === 0 && el.tagName === "TH") {
+          th = el;
+          continue;
+        }
+        el.remove();
+        if (el.tagName === "TD" && el.dataset?.cell) releaseTd(el);
+      }
+      if (!th || trPool.length >= MAX_TR_POOL) return;
+      tr.className = "";
+      tr.removeAttribute("style");
+      if (tr.dataset) delete tr.dataset.row;
+      tr._freezeKey = undefined;
+      th.className = "";
+      th.removeAttribute("style");
+      if (th.dataset) {
+        delete th.dataset.row;
+        delete th.dataset.hiddenRun;
+      }
+      th._pinned = false;
+      trPool.push(tr);
+    }
+
+    function createTd(ref, r, c) {
+      let td;
+      if (tdPool.length > 0) {
+        td = tdPool.pop();
+        tdReused += 1;
+      } else {
+        td = document.createElement("td");
+        td.setAttribute("contenteditable", "true");
+        tdCreated += 1;
+      }
       td.dataset.cell = ref;
       td._row = r;
       td._col = c;
@@ -10911,17 +11113,24 @@
 
     function buildCells(tr, r, v) {
       const old = new Map();
-      const children = tr.children;
+      const children = Array.from(tr.children);
       const rowBase = r * PACK_STRIDE;
+      const fc = v.layout ? v.fc : 0;
+      const colInWindow = (c) => (c >= 1 && c <= fc) || (c >= v.c0 && c <= v.c1);
       for (let i = 0; i < children.length; i += 1) {
         const el = children[i];
         if (el.tagName === "TD" && el.dataset.cell) {
-          old.set(el.dataset.cell, el);
-          if (el._col > 0) tdByPacked.delete(rowBase + el._col);
+          const c = el._col > 0 ? el._col : (packRef(el.dataset.cell) & 0x7fff);
+          if (c > 0) tdByPacked.delete(rowBase + c);
+          if (c > 0 && colInWindow(c)) {
+            old.set(el.dataset.cell, el);
+          } else {
+            el.remove();
+            releaseTd(el);
+          }
         }
       }
       const list = [children[0]];
-      const fc = v.layout ? v.fc : 0;
       const place = (c) => {
         const ref = refOf(r, c);
         const td = old.get(ref) || createTd(ref, r, c);
@@ -10948,13 +11157,30 @@
     }
 
     function buildRow(r, v) {
-      const tr = document.createElement("tr");
-      tr.dataset.row = String(r);
-      const th = document.createElement("th");
-      th.dataset.row = String(r);
-      th.textContent = String(r);
+      let tr;
+      let th;
+      if (trPool.length > 0) {
+        tr = trPool.pop();
+        trReused += 1;
+        tr.dataset.row = String(r);
+        th = tr.children[0];
+        th.dataset.row = String(r);
+        if (th.firstChild && th.firstChild.nodeType === 3) {
+          th.firstChild.nodeValue = String(r);
+        } else {
+          th.textContent = String(r);
+          if (th._rz && th._rz.parentNode !== th) th.appendChild(th._rz);
+        }
+      } else {
+        trCreated += 1;
+        tr = document.createElement("tr");
+        tr.dataset.row = String(r);
+        th = document.createElement("th");
+        th.dataset.row = String(r);
+        th.textContent = String(r);
+        tr.appendChild(th);
+      }
       rowHeadByRow.set(r, th);
-      tr.appendChild(th);
       buildCells(tr, r, v);
       return tr;
     }
@@ -11033,7 +11259,7 @@
     // Drops rows outside the window and refreshes the survivors; returns them keyed by row number.
     function reconcileExistingRows(tbody, next, sameCols) {
       const existing = new Map();
-      const children = tbody.children;
+      const children = Array.from(tbody.children);
       for (let idx = 0; idx < children.length; idx += 1) {
         const tr = children[idx];
         if (tr.className && String(tr.className).includes("sheet-spacer")) continue;
@@ -11050,6 +11276,7 @@
             }
           }
           tr.remove();
+          releaseRow(tr);
           continue;
         }
         existing.set(r, tr);
@@ -11122,6 +11349,7 @@
       syncTableWidth(table, next);
       applyLayoutClasses();
       freeze?.paint(headRow, tbody, next);
+      syncOverlay();
       if (hooks.afterRender) hooks.afterRender();
       prefetchNumFmt(next);
       return true;
@@ -11143,6 +11371,7 @@
     // The layout changed (hide, unhide, merge, edit): redraw with the new row and column geometry.
     function layoutChanged() {
       widthCacheSheet = null;
+      rowFit?.markAllDirty?.();
       if (wrapRowsPossible()) syncRows();
       const rendered = renderWindow(true);
       hooks.afterLayout?.();
@@ -11283,9 +11512,11 @@
         if (th) th.style.width = w + "px";
         return w;
       });
+      rowFit?.markAllDirty?.();
       if (wrapRowsPossible() && syncRows()) renderWindow(true);
       const table = tableEl();
       if (table && view) syncTableWidth(table, view);
+      syncOverlay();
       return set;
     }
 
@@ -11311,14 +11542,204 @@
       });
     }
 
+    // ---- Hybrid Canvas 2D Overlay (zero DOM <td> mutations for sweeps & shadow diff) ----------
+
+    function syncOverlay() {
+      if (!overlayCanvas) return null;
+      const vp = viewportEl();
+      if (!vp) return null;
+      if (overlayCanvas.parentElement !== vp) vp.appendChild(overlayCanvas);
+      const w = Math.max(0, Math.round(vp.clientWidth || 0));
+      const h = Math.max(0, Math.round(vp.clientHeight || 0));
+      const dpr = Math.max(1, Number(host.devicePixelRatio) || 1);
+      const sl = Math.max(0, vp.scrollLeft || 0);
+      const st = Math.max(0, vp.scrollTop || 0);
+      if (w !== overlayW || h !== overlayH || dpr !== overlayDpr) {
+        overlayW = w;
+        overlayH = h;
+        overlayDpr = dpr;
+        overlayCanvas.width = Math.round(w * dpr);
+        overlayCanvas.height = Math.round(h * dpr);
+        overlayCanvas.style.width = w + "px";
+        overlayCanvas.style.height = h + "px";
+      }
+      if (sl !== overlayScrollL || st !== overlayScrollT) {
+        overlayScrollL = sl;
+        overlayScrollT = st;
+        overlayCanvas.style.left = sl + "px";
+        overlayCanvas.style.top = st + "px";
+      }
+      return overlayCanvas;
+    }
+
+    function ensureOverlayCanvas() {
+      const vp = viewportEl();
+      if (!vp) return null;
+      if (!overlayCanvas || overlayCanvas.parentElement !== vp) {
+        overlayCanvas = vp.querySelector?.(":scope > canvas.eo-sheet-canvas-overlay") || null;
+        if (!overlayCanvas) {
+          overlayCanvas = document.createElement("canvas");
+          overlayCanvas.className = "eo-sheet-canvas-overlay";
+          overlayCanvas.setAttribute("aria-hidden", "true");
+          vp.appendChild(overlayCanvas);
+        }
+        overlayCtx = typeof overlayCanvas.getContext === "function" ? overlayCanvas.getContext("2d") : null;
+        overlayW = -1;
+        overlayH = -1;
+        overlayDpr = -1;
+        overlayScrollL = -1;
+        overlayScrollT = -1;
+      }
+      return syncOverlay();
+    }
+
+    function getOverlayViewportMetrics() {
+      const vp = viewportEl();
+      const { rows: fr, cols: fc } = frozenCounts();
+      const fh = frozenHeight(fr);
+      const fw = frozenWidth(fc);
+      const hh = headH();
+      const rhw = rowHeadW();
+      return {
+        width: Math.max(0, Math.round(vp?.clientWidth || 0)),
+        height: Math.max(0, Math.round(vp?.clientHeight || 0)),
+        dpr: Math.max(1, Number(host.devicePixelRatio) || 1),
+        scrollLeft: Math.max(0, vp?.scrollLeft || 0),
+        scrollTop: Math.max(0, vp?.scrollTop || 0),
+        headH: hh,
+        rowHeadW: rhw,
+        frozenRows: fr,
+        frozenCols: fc,
+        frozenHeight: fh,
+        frozenWidth: fw,
+        contentLeft: rhw + fw,
+        contentTop: hh + fh,
+        hasLayout: hasLayout(vp),
+      };
+    }
+
+    function getOverlayCellRect(row, col) {
+      if (!Number.isInteger(row) || !Number.isInteger(col) || row < 1 || row > MAX_ROWS || col < 1 || col > MAX_COLS) return null;
+      if (rowIsHidden(row) || layoutApi?.colHidden(getSheetName(), col)) return null;
+      const w = colWidth(col);
+      const h = rowFit ? rowFit.heightOf(row) : rowBase();
+      if (w <= 0 || h <= 0) return null;
+      const vp = viewportEl();
+      const { rows: fr, cols: fc } = frozenCounts();
+      const sl = Math.max(0, vp?.scrollLeft || 0);
+      const st = Math.max(0, vp?.scrollTop || 0);
+      const frozenRow = row <= fr;
+      const frozenCol = col <= fc;
+      const rhw = rowHeadW();
+      const hh = headH();
+      const x = rhw + colLeft(col) - (frozenCol ? 0 : sl);
+      const y = hh + rowTop(row) - (frozenRow ? 0 : st);
+      const clipL = frozenCol ? rhw : rhw + frozenWidth(fc);
+      const clipT = frozenRow ? hh : hh + frozenHeight(fr);
+      const vpW = vp?.clientWidth || 0;
+      const vpH = vp?.clientHeight || 0;
+      const visible = hasLayout(vp) ? (x + w > clipL && x < vpW && y + h > clipT && y < vpH) : true;
+      return { x, y, width: w, height: h, right: x + w, bottom: y + h, row, col, frozenRow, frozenCol, visible };
+    }
+
+    function getOverlayVisibleRowRange() {
+      const vp = viewportEl();
+      if (hasLayout(vp)) {
+        const { rows: fr, cols: fc } = frozenCounts();
+        const r0 = Math.max(fr + 1, rowAtY((vp.scrollTop || 0) + frozenHeight(fr)));
+        const r1 = Math.min(MAX_ROWS, Math.max(r0, rowAtY((vp.scrollTop || 0) + vp.clientHeight)));
+        const c0 = Math.max(fc + 1, colAtX((vp.scrollLeft || 0) + frozenWidth(fc)));
+        const c1 = Math.min(MAX_COLS, Math.max(c0, colAtX((vp.scrollLeft || 0) + vp.clientWidth)));
+        return { r0, r1, c0, c1, frozenRows: fr, frozenCols: fc };
+      }
+      return {
+        r0: view?.r0 ?? fallback.firstRow,
+        r1: view?.r1 ?? (fallback.firstRow + FALLBACK_ROWS - 1),
+        c0: view?.c0 ?? 1,
+        c1: view?.c1 ?? fallback.cols,
+        frozenRows: 0,
+        frozenCols: 0,
+      };
+    }
+
+    function cancelOverlayFrame() {
+      if (overlayRafId === null) return;
+      const id = overlayRafId;
+      overlayRafId = null;
+      if (overlayRafIsTimeout) host.clearTimeout?.(id);
+      else host.cancelAnimationFrame?.(id);
+    }
+
+    function clearOverlay() {
+      cancelOverlayFrame();
+      overlayPendingDraw = null;
+      if (overlayCtx && overlayCanvas) {
+        overlayCtx.setTransform?.(1, 0, 0, 1, 0, 0);
+        overlayCtx.clearRect?.(0, 0, overlayCanvas.width || 0, overlayCanvas.height || 0);
+      }
+    }
+
+    function requestOverlayDraw(drawFn) {
+      if (typeof drawFn !== "function") return;
+      ensureOverlayCanvas();
+      overlayPendingDraw = drawFn;
+      if (overlayRafId !== null) return;
+      const runFrame = () => {
+        overlayRafId = null;
+        const fn = overlayPendingDraw;
+        overlayPendingDraw = null;
+        if (!fn) return;
+        ensureOverlayCanvas();
+        const metrics = getOverlayViewportMetrics();
+        if (!overlayCtx) return;
+        overlayCtx.setTransform?.(metrics.dpr, 0, 0, metrics.dpr, 0, 0);
+        overlayCtx.clearRect?.(0, 0, metrics.width, metrics.height);
+        fn(overlayCtx, metrics, overlayApi);
+      };
+      if (typeof host.requestAnimationFrame === "function") {
+        overlayRafIsTimeout = false;
+        overlayRafId = host.requestAnimationFrame(runFrame);
+      } else {
+        overlayRafIsTimeout = true;
+        overlayRafId = host.setTimeout(runFrame, 16);
+      }
+    }
+
+    function getCanvasOverlay() {
+      ensureOverlayCanvas();
+      if (!overlayApi) {
+        overlayApi = {
+          get canvas() {
+            return ensureOverlayCanvas();
+          },
+          get ctx() {
+            ensureOverlayCanvas();
+            return overlayCtx;
+          },
+          getViewportMetrics: getOverlayViewportMetrics,
+          getCellRect: getOverlayCellRect,
+          getVisibleRowRange: getOverlayVisibleRowRange,
+          requestDraw: requestOverlayDraw,
+          clear: clearOverlay,
+        };
+      }
+      return overlayApi;
+    }
+
     function install() {
       const vp = viewportEl();
       if (vp && typeof vp.addEventListener === "function") {
-        vp.addEventListener("scroll", () => renderWindow(false));
+        vp.addEventListener("scroll", () => {
+          renderWindow(false);
+          syncOverlay();
+        });
       }
       const RO = host.ResizeObserver;
       if (vp && typeof RO === "function") {
-        new RO(() => renderWindow(false)).observe(vp);
+        new RO(() => {
+          renderWindow(false);
+          syncOverlay();
+        }).observe(vp);
       }
     }
 
@@ -11377,6 +11798,17 @@
       rowHidden: (r) => Boolean(layoutApi?.rowHidden(getSheetName(), r)),
       colHidden: (c) => Boolean(layoutApi?.colHidden(getSheetName(), c)),
       getAllWidths, replaceAllWidths, repaintFx, repaintNumFmt, repaintFormulas, renderWindow, refreshCells, syncRowFit,
+      markRowFitDirty: (refs) => rowFit?.markRowsDirty?.(refs),
+      markRowFitAllDirty: () => rowFit?.markAllDirty?.(),
+      getCanvasOverlay,
+      getPoolStats: () => ({
+        trPoolSize: trPool.length,
+        tdPoolSize: tdPool.length,
+        trCreated,
+        trReused,
+        tdCreated,
+        tdReused,
+      }),
       ensureVisible, visibleRowSpan, frozenCounts, getTdAt, getTdByRef, forEachMaterializedTd,
       paintSelectionRange, paintTd, setDisplayValue, readTdValue, install, getView: () => view,
     };
@@ -53918,6 +54350,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         // The rows changed their height or went away: the pictures and charts stand on the rows as they are now (PD-299).
         afterLayout: () => syncObjectLayers?.(),
         bindTd: (td) => input.bindTd(td),
+        onRecycleTd: (td) => sheetCellFocusState.delete(td),
         beforeStructuralChange: () => {
           refocusAfterRender = isGridFocused();
           input.commitIfEditing();
@@ -53989,17 +54422,20 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     function snapshotDomSheetCells(options) {
       const curSheet = getActiveSheetName();
       const map = sheetDataStore[curSheet] || {};
-      if (Array.isArray(options?.refs)) {
-        const refs = [...new Set(options.refs)].filter((ref) => typeof ref === "string" && ref);
+      const rawRefs = options?.refs;
+      if (rawRefs && (Array.isArray(rawRefs) || rawRefs instanceof Set)) {
+        const refs = [...new Set(rawRefs)].filter((ref) => typeof ref === "string" && ref);
         for (const ref of refs) {
           const td = grid.getTdByRef?.(ref) || document.querySelector('#pane-sheet td[data-cell="' + ref + '"]');
           if (td) syncTdIntoMap(map, td);
         }
         sheetStoreHelpers.markCellsDirty?.(curSheet, refs);
+        grid.markRowFitDirty?.(refs);
         return map;
       }
       document.querySelectorAll("#pane-sheet td[data-cell]").forEach((td) => syncTdIntoMap(map, td));
       sheetStoreHelpers.markCellsUntracked?.();
+      grid.markRowFitAllDirty?.();
       return map;
     }
 
@@ -54091,23 +54527,37 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     // be read again when asked for.
     // `moved`: the cells of the sheet were shifted by a row or column edit, so the extent is read again.
     function noteCellsRestored(sheetName, { written, removed, moved }) {
-      const e = extentCache[sheetName];
-      if (!e) return;
       if (moved) {
         delete extentCache[sheetName];
+        sheetStoreHelpers.markCellsUntracked?.();
+        if (sheetName === getActiveSheetName()) grid.markRowFitAllDirty?.();
         return;
       }
-      for (const packed of written) bumpExtent(sheetName, Math.floor(packed / 32768), packed % 32768);
+      const restoredRefs = [];
+      for (const packed of written) {
+        const r = Math.floor(packed / 32768);
+        const c = packed % 32768;
+        if (extentCache[sheetName]) bumpExtent(sheetName, r, c);
+        if (r >= 1 && c >= 1) restoredRefs.push(gridUtils.refOf(r, c));
+      }
+      let dropExtent = false;
+      const e = extentCache[sheetName];
       for (const packed of removed) {
-        if (Math.floor(packed / 32768) >= e.dataRows || packed % 32768 >= e.dataCols) {
-          delete extentCache[sheetName];
-          return;
-        }
+        const r = Math.floor(packed / 32768);
+        const c = packed % 32768;
+        if (r >= 1 && c >= 1) restoredRefs.push(gridUtils.refOf(r, c));
+        if (e && (r >= e.dataRows || c >= e.dataCols)) dropExtent = true;
+      }
+      if (dropExtent) delete extentCache[sheetName];
+      if (restoredRefs.length > 0) {
+        sheetStoreHelpers.markCellsDirty?.(sheetName, restoredRefs);
+        if (sheetName === getActiveSheetName()) grid.markRowFitDirty?.(restoredRefs);
       }
     }
 
     function replaceLiveSheetDataStore(nextSheets, nextRowCounts) {
       extentCache = Object.create(null);
+      grid.markRowFitAllDirty?.();
       Object.keys(sheetDataStore).forEach((k) => delete sheetDataStore[k]);
       Object.assign(sheetDataStore, nextSheets);
       if (nextRowCounts && typeof nextRowCounts === "object") {
@@ -54172,8 +54622,9 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
           await new Promise((resolve) => host.setTimeout(resolve, 0));
           if (epoch !== sheetSnapshotEpoch || seq !== latestSheetRecalcSeq) return;
         }
-        const targeted = Array.isArray(options.snapshotRefs) && (!options.snapshotSheet || options.snapshotSheet === curSheet);
-        sheetDataStore[curSheet] = targeted ? snapshotDomSheetCells({ refs: options.snapshotRefs }) : snapshotDomSheetCells();
+        const explicitRefs = options.snapshotRefs ?? options.dirtyRefs;
+        const targeted = (Array.isArray(explicitRefs) || explicitRefs instanceof Set) && (!options.snapshotSheet || options.snapshotSheet === curSheet);
+        sheetDataStore[curSheet] = targeted ? snapshotDomSheetCells({ refs: explicitRefs }) : snapshotDomSheetCells();
         if (manualUnforced) {
           if (!(options.rulesChanged && edited.size === 0) && sheetStoreHelpers.sheetMapHasAnyFormula(sheetDataStore)) calcApi.markPending(document);
           if (edited.size === 0 && !options.rulesChanged) {
@@ -54189,7 +54640,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         const liveEval = await evaluateLiveFormulaTargets(
           sheetDataStore,
           curSheet,
-          targeted ? { trackedDirty: true } : undefined
+          targeted ? { trackedDirty: true, dirtyRefs: explicitRefs } : undefined
         );
         if (epoch !== sheetSnapshotEpoch || seq !== latestSheetRecalcSeq) return;
         if (!liveEval) {
@@ -54207,8 +54658,10 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         }
         const { rpcRes, formulaTargets, targetValues, batchValues } = liveEval;
         let updatedActiveSheet = false;
+        const updatedActiveRefs = [];
         // The cells an array fills changed: the window shows them again (PD-217).
         if (liveEval.spillsChanged && getActiveModule() === "SHEET") {
+          grid.markRowFitAllDirty?.();
           refreshWindowFromModel(true);
           updatedActiveSheet = true;
         }
@@ -54230,6 +54683,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
           }
           if (getActiveSheetName() === target.sheet) {
             updatedActiveSheet = true;
+            updatedActiveRefs.push(target.cell);
             const td = grid.getTdByRef(target.cell);
             const focusSt = td ? sheetCellFocusState.get(td) : null;
             if (!td || !isFormulaStr(td.dataset.formula || "")) return;
@@ -54256,6 +54710,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
           void recalculateActiveSheetFormulas();
         });
         if (updatedActiveSheet && getActiveModule() === "SHEET") {
+          if (updatedActiveRefs.length > 0) grid.markRowFitDirty?.(updatedActiveRefs);
           grid.syncRowFit?.();
           updateSheetSelectionAndAggregates(getActiveSheetCellRef() || "A1");
         }
@@ -54721,6 +55176,13 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         grid.layoutChanged?.();
         structure.refreshSheetChrome();
         updateSheetSelectionAndAggregates(input.activeCellRef?.() || getActiveSheetCellRef?.() || "A1");
+      },
+      getCanvasOverlay: () => grid.getCanvasOverlay(),
+      getGrid: () => grid,
+      markCellsDirty: (sheet, refs) => {
+        const target = sheet || getActiveSheetName();
+        sheetStoreHelpers.markCellsDirty?.(target, refs);
+        if (target === getActiveSheetName()) grid.markRowFitDirty?.(refs);
       },
       captureSymbolTarget: () => input.captureSymbolTarget(),
       setSymbolDialogHold: (on) => input.setUiHold(on),

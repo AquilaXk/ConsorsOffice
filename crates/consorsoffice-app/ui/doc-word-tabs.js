@@ -387,6 +387,7 @@
     editor.dataset.eoTabsWatch = "1";
     let queued = false;
     let allDirty = true;
+    let batchDirty = false;
     const dirty = new Set();
     const tabParagraphOf = (node) => {
       let el = node?.nodeType === 1 ? node : node?.parentElement;
@@ -411,21 +412,7 @@
       }
       return found;
     };
-    const run = () => {
-      queued = false;
-      observer.disconnect();
-      if (allDirty) refresh(editor);
-      else if (dirty.size > 0) refresh(editor, Array.from(dirty));
-      allDirty = false;
-      dirty.clear();
-      observer.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-eo-tabs"] });
-    };
-    const schedule = () => {
-      if (queued) return;
-      queued = true;
-      (host.requestAnimationFrame ?? ((fn) => host.setTimeout(fn, 16)))(run);
-    };
-    const observer = new host.MutationObserver((records) => {
+    const processRecords = (records) => {
       let need = false;
       for (const record of records) {
         if (record.target.nodeType === 1 && record.target.classList?.contains(TAB_CLASS)) continue;
@@ -442,9 +429,39 @@
         if (record.type === "childList" && collectAdded(record)) continue;
         allDirty = true;
       }
-      if (need) schedule();
+      return need;
+    };
+    const run = () => {
+      queued = false;
+      observer.disconnect();
+      if (allDirty) refresh(editor);
+      else if (dirty.size > 0) refresh(editor, Array.from(dirty));
+      allDirty = false;
+      dirty.clear();
+      observer.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-eo-tabs"] });
+    };
+    const schedule = () => {
+      if (queued) return;
+      queued = true;
+      (host.requestAnimationFrame ?? ((fn) => host.setTimeout(fn, 16)))(run);
+    };
+    const observer = new host.MutationObserver((records) => {
+      if (!processRecords(records)) return;
+      if (host.__CONSORSOFFICE_DOC_BATCH__?.isBatchActive?.(editor)) {
+        batchDirty = true;
+        return;
+      }
+      schedule();
     });
     observer.observe(editor, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-eo-tabs"] });
+    host.__CONSORSOFFICE_DOC_BATCH__?.onBatchEnd?.(editor, () => {
+      const pending = observer.takeRecords?.() || [];
+      if (pending.length > 0 && processRecords(pending)) batchDirty = true;
+      if (batchDirty) {
+        batchDirty = false;
+        schedule();
+      }
+    });
     editor.addEventListener("input", (e) => {
       const p = (e.target.nodeType === 1 ? e.target : e.target.parentNode)?.closest?.("[data-eo-tabs]");
       if (p) {

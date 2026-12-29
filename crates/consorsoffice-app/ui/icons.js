@@ -87,6 +87,9 @@
     "sheet-refedit": ["M12 3L5.5 9.5", "M12 3L18.5 9.5", "M12 3V17", "M5.5 20H18.5"],
     "sheet-refedit-expand": ["M5.5 4H18.5", "M12 21L5.5 14.5", "M12 21L18.5 14.5", "M12 21V7"],
     stop: ["M7 7h10v10H7z"],
+    // PD-1108: 소리 녹음 대화상자의 재생·중지 단추. 참조 캡처의 얇은 외곽선 삼각형·정사각형을 24×24 선으로 옮겼다.
+    "audio-play": ["M6 2.8L20.5 12L6 21.2Z"],
+    "audio-stop": ["M4 4h16v16H4z"],
     bold: ["M7 4h6a4 4 0 0 1 0 8H7z", "M7 12h7a4 4 0 0 1 0 8H7z"],
     italic: ["M10 4h8", "M6 20h8", "M15 4L9 20"],
     underline: ["M7 4v7a5 5 0 0 0 10 0V4", "M5 20h14"],
@@ -662,6 +665,13 @@
         { d: "M12 12L6.59 19.44A9.2 9.2 0 0 1 3.25 9.16Z", fill: "#ca3e37", stroke: "#ffffff", width: 0.9, join: "round" },
         { d: "M12 12L3.25 9.16A9.2 9.2 0 0 1 12 2.8Z", fill: "#e86d2c", stroke: "#ffffff", width: 0.9, join: "round" },
         { d: circle(12, 12, 9.2), fill: "none", stroke: MUTED, width: 0.5, strokeOpacity: 0.35 },
+      ],
+    },
+    // PD-1108: 소리 녹음 단추. 참조 캡처의 어두운 원 테두리와 빨간 속 점(#ed3d3b)을 옮겼다.
+    "audio-record": {
+      layers: [
+        { d: circle(12, 12, 10), fill: "none", stroke: "var(--ui-text)", width: 2 },
+        { d: circle(12, 12, 5), fill: "#ed3d3b" },
       ],
     },
   });

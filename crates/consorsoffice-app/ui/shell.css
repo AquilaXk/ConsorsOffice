@@ -335,6 +335,19 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .tool-dialog .dialog-input, .tool-dialog .dialog-text-input, .sheet-filter-panel .dialog-text-input, .sheet-tab-edit { height: var(--control-height-sm); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); caret-color: var(--caret-color); color-scheme: inherit; padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); font-size: var(--control-font-size); line-height: normal; outline: none; box-sizing: border-box; }
 .tool-dialog .dialog-input { width: var(--control-width-sm); flex-shrink: 0; text-align: left; font-variant-numeric: tabular-nums; }
 .tool-dialog .dialog-text-input { width: var(--control-width-full); }
+#slide-audio-record-dialog { width: min(var(--slide-audio-record-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#slide-audio-record-dialog .dialog-row { margin-bottom: var(--slide-audio-record-row-gap); }
+#slide-audio-record-dialog .dialog-row > .dialog-label:first-child { flex: 0 0 auto; width: auto; min-width: var(--dialog-label-min-width); }
+#slide-audio-record-dialog .dialog-text-input { flex: 1 1 auto; min-width: 0; width: var(--control-width-full); }
+.slide-audio-record-length { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--slide-audio-record-controls-top); font-size: var(--font-size-sm); color: var(--color-text); line-height: normal; }
+.slide-audio-record-length-value { font-variant-numeric: tabular-nums; }
+.slide-audio-record-controls { display: flex; align-items: center; gap: var(--slide-audio-record-action-gap); }
+.slide-audio-record-action { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--slide-audio-record-action-size); height: var(--slide-audio-record-action-size); padding: 0; border: var(--control-border-width) solid var(--color-border-dark); border-radius: var(--button-radius); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+.slide-audio-record-action:hover:not(:disabled) { background: var(--color-accent-bg); border-color: var(--color-primary-subtle); }
+.slide-audio-record-action:disabled { background: var(--color-surface); border-color: var(--color-border-lighter); color: var(--color-text-disabled); cursor: default; }
+.slide-audio-record-action .eo-icon { width: var(--slide-audio-record-action-icon-size); height: var(--slide-audio-record-action-icon-size); stroke-width: 1.5; }
+#slide-audio-record-dialog .dialog-status-row { display: block; min-height: 0; padding-top: var(--slide-audio-record-status-top); line-height: normal; text-align: left; }
+#slide-audio-record-dialog .dialog-status-row:has(> :empty) { display: none; }
 .tool-dialog .dialog-input:focus, .tool-dialog .dialog-text-input:focus, .sheet-filter-panel .dialog-text-input:focus, .sheet-tab-edit:focus { border-color: var(--color-focus-border); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 /* Combo boxes in dialogs size to their content, like the reference's `.dialog-select` (no width, `custom-select.css`: inline-flex, the trigger fills the root). */
 .tool-dialog .custom-select.dialog-select { width: var(--control-width-md); height: var(--control-height-sm); padding: 0; font-size: var(--control-font-size); border: 0; background: transparent; outline: none; }

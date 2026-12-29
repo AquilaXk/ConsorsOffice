@@ -195,6 +195,14 @@
   --slide-footer-dialog-height: 400px;
   --slide-footer-preview-width: 160px;
   --slide-footer-preview-height: 127px;
+  /* PD-1108: 소리 녹음 대화상자(참조 캡처 실측 비율). 24px 정사각 아이콘 단추 3개(재생·중지·녹음)와 길이 줄. */
+  --slide-audio-record-dialog-width: 320px;
+  --slide-audio-record-row-gap: var(--space-4);
+  --slide-audio-record-controls-top: var(--space-5);
+  --slide-audio-record-action-size: var(--control-height-sm);
+  --slide-audio-record-action-gap: var(--space-6);
+  --slide-audio-record-action-icon-size: 20px;
+  --slide-audio-record-status-top: var(--space-4);
   --sheet-dv-dialog-width: 420px;
   --sheet-dv-dialog-height: 453px;
   --sheet-dv-message-height: 128px;

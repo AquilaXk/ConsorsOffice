@@ -624,6 +624,7 @@ export const SLIDE_DIALOGS = [
   ["표", "slide-table-dialog", [slideDialog("openTableDialog")]],
   ["차트", "slide-chart-dialog", [slideDialog("openChartDialog")]],
   ["그림", "slide-image-dialog", [slideDialog("openImageDialog", { kind: "image", x: 100, y: 100, w: 240, h: 160, data: PNG_1X1, mime: "image/png" })]],
+  ["소리 녹음", "slide-audio-record-dialog", [slideAct("record-audio")]],
   ["미디어 재생 옵션", "slide-media-opts-dialog", [(page) => page.evaluate((png) => {
     const wav = new Uint8Array(44);
     wav.set([82, 73, 70, 70, 36, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 68, 172, 0, 0, 136, 88, 1, 0, 2, 0, 16, 0, 100, 97, 116, 97, 0, 0, 0, 0]);

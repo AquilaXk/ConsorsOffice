@@ -10,6 +10,7 @@
    here, the `--color-*` aliases included: an alias resolves where it is declared (`:root`), so
    redeclaring only `--ui-*` would leave the dark value in `var(--color-*)`. scripts/test-webui-theme.mjs
    checks each value against the light tokens and that every light colour token is covered. */
+#doc-editor-split,
 #doc-editor,
 .slide-stage,
 .slide-thumb-preview,
@@ -113,10 +114,13 @@
    `color-scheme` (set on the root by `theme.js`) that is a dark navy. */
 #doc-editor::selection,
 #doc-editor ::selection,
+#doc-editor-split::selection,
+#doc-editor-split ::selection,
 .slide-stage::selection,
 .slide-stage ::selection,
 .pdf-page-card::selection,
 .pdf-page-card ::selection { background: rgba(51, 144, 255, 0.35); }
+#doc-editor-split,
 #doc-editor {
   --pg-def-t: 113.4px;
   --pg-def-x: 96px;
@@ -135,6 +139,7 @@
   border-style: none;
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.16));
 }
+#doc-editor-split > p:not(.manuscript-notice),
 #doc-editor > p:not(.manuscript-notice) {
   margin: 0 0 8pt;
 }
@@ -195,6 +200,8 @@
 /* WordprocessingML TableNormal defaults (ECMA-376-1 §17.4.42 tblCellMar 0/108 dxa, §17.4.84 vAlign top) and Pages 4pt cell inset (PD-528). */
 #doc-editor .doc-inline-table th,
 #doc-editor .doc-inline-table td,
+#doc-editor-split .doc-inline-table th,
+#doc-editor-split .doc-inline-table td,
 .eo-print-doc-page .doc-inline-table th,
 .eo-print-doc-page .doc-inline-table td {
   font-family: inherit;
@@ -209,25 +216,34 @@
   padding: 5.33px;
 }
 #doc-editor :is(p:not([data-eo-toc]), li, h1, h2, h3, h4, h5, h6),
+#doc-editor-split :is(p:not([data-eo-toc]), li, h1, h2, h3, h4, h5, h6),
 #eo-print-root .eo-print-doc-page :is(p:not([data-eo-toc]), li) {
   white-space: pre-wrap;
   tab-size: 53.33px;
 }
-#doc-editor[data-show-para-marks="true"] p::after { content: " ↵"; color: var(--accent-light); font-size: 0.82em; }
+#doc-editor[data-show-para-marks="true"] p::after,
+#doc-editor-split[data-show-para-marks="true"] p::after { content: " ↵"; color: var(--accent-light); font-size: 0.82em; }
 /* Word-style features (PD-395): the caption style, the bookmark brackets and the section break line show with the format marks. */
-#doc-editor .eo-caption { font-size: 0.9em; font-style: italic; }
-#doc-editor .eo-bookmark-start, #doc-editor .eo-bookmark-end { display: none; }
+#doc-editor .eo-caption,
+#doc-editor-split .eo-caption { font-size: 0.9em; font-style: italic; }
+#doc-editor .eo-bookmark-start, #doc-editor .eo-bookmark-end,
+#doc-editor-split .eo-bookmark-start, #doc-editor-split .eo-bookmark-end { display: none; }
 #doc-editor[data-show-ctrl-marks="true"] .eo-bookmark-start, #doc-editor[data-show-ctrl-marks="true"] .eo-bookmark-end,
-:root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-start, :root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-end { display: inline; color: var(--accent-light); }
-#doc-editor[data-show-ctrl-marks="true"] .eo-bookmark-start::before, :root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-start::before { content: "["; }
-#doc-editor[data-show-ctrl-marks="true"] .eo-bookmark-end::before, :root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-end::before { content: "]"; }
-:root[data-eo-show-text-bounds="true"] #doc-editor > p,
-:root[data-eo-show-text-bounds="true"] #doc-editor > h1,
-:root[data-eo-show-text-bounds="true"] #doc-editor > h2,
-:root[data-eo-show-text-bounds="true"] #doc-editor > h3,
-:root[data-eo-show-text-bounds="true"] #doc-editor > ul,
-:root[data-eo-show-text-bounds="true"] #doc-editor > ol { outline: 1px dotted var(--ui-border-strong); }
-:root[data-theme-effective="dark"][data-eo-keep-page-color="true"] #doc-editor { background: var(--doc-paper); color: var(--ui-text); }
+#doc-editor-split[data-show-ctrl-marks="true"] .eo-bookmark-start, #doc-editor-split[data-show-ctrl-marks="true"] .eo-bookmark-end,
+:root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-start, :root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-end,
+:root[data-eo-show-bookmarks="true"] #doc-editor-split .eo-bookmark-start, :root[data-eo-show-bookmarks="true"] #doc-editor-split .eo-bookmark-end { display: inline; color: var(--accent-light); }
+#doc-editor[data-show-ctrl-marks="true"] .eo-bookmark-start::before, :root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-start::before,
+#doc-editor-split[data-show-ctrl-marks="true"] .eo-bookmark-start::before, :root[data-eo-show-bookmarks="true"] #doc-editor-split .eo-bookmark-start::before { content: "["; }
+#doc-editor[data-show-ctrl-marks="true"] .eo-bookmark-end::before, :root[data-eo-show-bookmarks="true"] #doc-editor .eo-bookmark-end::before,
+#doc-editor-split[data-show-ctrl-marks="true"] .eo-bookmark-end::before, :root[data-eo-show-bookmarks="true"] #doc-editor-split .eo-bookmark-end::before { content: "]"; }
+:root[data-eo-show-text-bounds="true"] :is(#doc-editor, #doc-editor-split) > p,
+:root[data-eo-show-text-bounds="true"] :is(#doc-editor, #doc-editor-split) > h1,
+:root[data-eo-show-text-bounds="true"] :is(#doc-editor, #doc-editor-split) > h2,
+:root[data-eo-show-text-bounds="true"] :is(#doc-editor, #doc-editor-split) > h3,
+:root[data-eo-show-text-bounds="true"] :is(#doc-editor, #doc-editor-split) > ul,
+:root[data-eo-show-text-bounds="true"] :is(#doc-editor, #doc-editor-split) > ol { outline: 1px dotted var(--ui-border-strong); }
+:root[data-theme-effective="dark"][data-eo-keep-page-color="true"] #doc-editor,
+:root[data-theme-effective="dark"][data-eo-keep-page-color="true"] #doc-editor-split { background: var(--doc-paper); color: var(--ui-text); }
 #doc-editor[data-show-ctrl-marks="true"] [data-eo-section-break]::after { display: block; color: var(--accent-light); font-size: 0.75em; border-top: 1px dashed var(--accent-light); }
 #doc-editor[data-show-ctrl-marks="true"] [data-eo-section-break="nextPage"]::after { content: "구역 나누기(다음 페이지)"; }
 #doc-editor[data-show-ctrl-marks="true"] [data-eo-section-break="continuous"]::after { content: "구역 나누기(연속)"; }
@@ -382,6 +398,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor[data-show-ctrl-marks="true"] h1::after,
 #doc-editor[data-show-ctrl-marks="true"] h2::after { content: " ¶"; color: var(--accent-light); font-size: 0.75em; }
 #doc-editor:not(.manuscript-grid),
+#doc-editor-split:not(.manuscript-grid),
 .doc-page-sheet {
   background-image:
     linear-gradient(#d0d0d0, #d0d0d0),
@@ -809,6 +826,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 /* Pages of the document editor (doc-pages.js): the editor is one editable flow; the sheets of paper sit behind it
    in the page layer (gap, shadow and paper follow the reference studio: rhwp-studio page-gap.ts, editor.css), a
    block that moves to the next page gets a margin, and a paragraph that splits gets a float shape. */
+#doc-editor-split.eo-paged,
 #doc-editor.eo-paged {
   position: relative;
   isolation: isolate;
@@ -818,6 +836,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   background-color: transparent;
   filter: none;
 }
+#doc-editor-split.eo-paged:not(.manuscript-grid),
 #doc-editor.eo-paged:not(.manuscript-grid) { background-image: none; }
 .doc-page-layer { position: absolute; inset: 0; z-index: -1; margin: 0; padding: 0; border: 0; pointer-events: none; user-select: none; counter-reset: eo-page; }
 .doc-page-sheet {

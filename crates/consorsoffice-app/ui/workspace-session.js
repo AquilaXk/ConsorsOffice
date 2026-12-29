@@ -45,7 +45,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "smart-diagnose": [...RIBBON_MODULES, "CONV"], "scrub-pii": [...RIBBON_MODULES, "CONV"],
     "security-audit": [...RIBBON_MODULES, "CONV"], "bench-run": [...RIBBON_MODULES, "CONV"],
     "view-outline": [...RIBBON_MODULES, "CONV"],
-    "view-new-window": ["DOC"], "view-arrange-all": ["DOC"], "view-side-by-side": ["DOC"], "view-sync-scroll": ["DOC"], "view-reset-window-pos": ["DOC"], "view-switch-windows": ["DOC"],
+    "view-new-window": ["DOC"], "view-arrange-all": ["DOC"], "view-doc-split": ["DOC"], "view-side-by-side": ["DOC"], "view-sync-scroll": ["DOC"], "view-reset-window-pos": ["DOC"], "view-switch-windows": ["DOC"],
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     "copilot-inline": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],

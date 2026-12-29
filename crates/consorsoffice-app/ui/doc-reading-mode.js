@@ -178,6 +178,7 @@
 
     // The datasets of the app shell are what `shell.css` styles by; the paper layout shows the paper as it is, so the color is none there.
     function apply() {
+      host.__CONSORSOFFICE_DOC_SPLIT__?.close?.({ silent: true });
       const shell = app();
       shell.dataset.docReading = state.layout;
       shell.dataset.docReadingWidth = state.width;

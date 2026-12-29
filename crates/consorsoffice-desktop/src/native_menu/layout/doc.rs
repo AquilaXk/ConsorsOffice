@@ -307,6 +307,7 @@ const VIEW_DOC: MenuSpec = menu(
         "view:outline",
         "view:doc-new-window",
         "view:doc-arrange-all",
+        "view:doc-split",
         "view:doc-side-by-side",
         "view:doc-sync-scroll",
         "view:doc-reset-window-pos",

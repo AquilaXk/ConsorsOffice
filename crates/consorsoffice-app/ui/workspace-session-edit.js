@@ -40,6 +40,19 @@
     function resolveActiveRange(mod, allowReadOnly = false) {
       const live = captureSelectionRange();
       if (live && rangeBelongsToModule(live, mod, allowReadOnly)) return live;
+      if (live && mod === "DOC" && typeof document.createRange === "function") {
+        const mapped = host.__CONSORSOFFICE_DOC_SPLIT__?.mapLiveRange?.(live);
+        if (mapped) {
+          try {
+            const domRange = document.createRange();
+            domRange.setStart(mapped.startContainer, mapped.startOffset);
+            domRange.setEnd(mapped.endContainer, mapped.endOffset);
+            if (rangeBelongsToModule(domRange, mod, allowReadOnly)) return domRange;
+          } catch {
+            // Fall through to last editable range.
+          }
+        }
+      }
       const last = getLastEditableRange();
       return last && rangeBelongsToModule(last, mod) ? last : null;
     }
@@ -85,9 +98,21 @@
       range.insertNode(node);
       range.setStartAfter(node);
       range.collapse(true);
+      const split = host.__CONSORSOFFICE_DOC_SPLIT__;
+      if (split?.isActive?.() && split.activePane?.() === "bottom") {
+        split.afterCanonicalMutate?.({
+          startContainer: range.startContainer,
+          startOffset: range.startOffset,
+          endContainer: range.endContainer,
+          endOffset: range.endOffset,
+          collapsed: true,
+        });
+        return true;
+      }
       const sel = typeof host.getSelection === "function" ? host.getSelection() : null;
       sel?.removeAllRanges();
       sel?.addRange(range);
+      split?.afterCanonicalMutate?.();
       return true;
     }
 
@@ -139,6 +164,13 @@
       const toSystem = await writeSystemClipboard(text);
       if (cmd === "clip-cut") {
         withDocStyleUndo(() => range.deleteContents());
+        host.__CONSORSOFFICE_DOC_SPLIT__?.afterCanonicalMutate?.({
+          startContainer: range.startContainer,
+          startOffset: range.startOffset,
+          endContainer: range.endContainer,
+          endOffset: range.endOffset,
+          collapsed: true,
+        });
         panels.computeSmartStats();
         noteActivity();
       }

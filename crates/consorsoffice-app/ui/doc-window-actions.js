@@ -7,6 +7,7 @@
   const COMMANDS = Object.freeze({
     "view-new-window": "new-window",
     "view-arrange-all": "arrange-all",
+    "view-doc-split": "doc-split",
     "view-side-by-side": "side-by-side",
     "view-sync-scroll": "sync-scroll",
     "view-reset-window-pos": "reset-window-pos",
@@ -254,6 +255,7 @@
       if (!action) return false;
       if (action === "new-window") void openNewWindow();
       else if (action === "arrange-all") void arrange("tile", "모두 정렬했습니다");
+      else if (action === "doc-split") return Boolean(host.__CONSORSOFFICE_DOC_SPLIT__?.toggle?.() !== undefined);
       else if (action === "side-by-side") void arrange("side-by-side", "나란히 배치했습니다");
       else if (action === "reset-window-pos") void arrange("side-by-side", "창 위치를 다시 정렬했습니다");
       else if (action === "switch-windows") void openSwitchWindowsMenu(null);

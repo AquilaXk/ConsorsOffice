@@ -196,7 +196,7 @@
         group("창", [
           cmd("새 창", "doc-window-new", MENU("view-new-window")),
           cmd("모두\n정렬", "doc-window-arrange", MENU("view-arrange-all")),
-          cmd("나누기", "doc-window-split", MENU("view-split")),
+          cmd("나누기", "doc-window-split", MENU("view-doc-split")),
           stack([
             cmd("나란히 보기", "doc-window-side-by-side", MENU("view-side-by-side")),
             cmd("동시 스크롤", "doc-window-sync-scroll", MENU("view-sync-scroll")),
@@ -963,6 +963,7 @@
     host.__CONSORSOFFICE_SHEET_IDENTICAL__?.sync?.(currentModule, activeTab);
     host.__CONSORSOFFICE_SLIDE_IDENTICAL__?.sync?.(currentModule, activeTab);
     host.__CONSORSOFFICE_RIBBON_TABS__?.sync?.();
+    host.__CONSORSOFFICE_DOC_SPLIT__?.syncControls?.();
   }
 
   function setGroupLabel(container, label) {

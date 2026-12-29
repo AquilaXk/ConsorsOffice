@@ -390,6 +390,8 @@
     { keys: "Ctrl+Shift+V", action: "format-paste", module: "DOC", external: true },
     // 선택하여 붙여넣기 of the document window is opened by doc-paste-special.js (a keydown on the editor, PD-446).
     { keys: "Ctrl+Alt+V", action: "doc-paste-special", module: "DOC", external: true },
+    // Same-document vertical window split is toggled by doc-window-split.js (PD-1128).
+    { keys: "Ctrl+Alt+S", action: "doc-window-split", module: "DOC", external: true },
     // The 골라 붙이기 dialog is opened by the grid's own key handler (sheet-input.js); the menu item and the palette run the same command.
     { keys: "Ctrl+Alt+V", action: "sheet-paste-special", module: "SHEET", external: true },
     // Pivot refresh is handled by the pivot bar's key listener when the active cell is inside a pivot table (PD-255).

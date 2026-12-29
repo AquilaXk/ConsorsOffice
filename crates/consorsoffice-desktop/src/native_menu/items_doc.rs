@@ -50,6 +50,7 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("view:doc-fullscreen", "전체 화면", "view-fullscreen"),
     sc!("view:doc-new-window", "새 창", "view-new-window"),
     sc!("view:doc-arrange-all", "모두 정렬", "view-arrange-all"),
+    sc!("view:doc-split", "나누기", "view-doc-split"),
     sc!("view:doc-side-by-side", "나란히 보기", "view-side-by-side"),
     sc!("view:doc-sync-scroll", "동시 스크롤", "view-sync-scroll"),
     sc!(

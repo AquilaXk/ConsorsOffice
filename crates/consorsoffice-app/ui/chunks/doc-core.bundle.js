@@ -7973,6 +7973,11 @@
       if (sel?.rangeCount > 0) {
         const live = plainRange(sel.getRangeAt(0));
         if (insideEditor(live)) return live;
+        const mapped = host.__CONSORSOFFICE_DOC_SPLIT__?.mapLiveRange?.(live);
+        if (mapped && insideEditor(mapped)) {
+          lastRange = mapped;
+          return mapped;
+        }
       }
       return insideEditor(lastRange) ? lastRange : null;
     }
@@ -7985,6 +7990,11 @@
           lastRange = live;
           return live;
         }
+        const mapped = host.__CONSORSOFFICE_DOC_SPLIT__?.mapLiveRange?.(live);
+        if (mapped && insideEditor(mapped)) {
+          lastRange = mapped;
+          return mapped;
+        }
       }
       return insideEditor(lastRange) ? lastRange : null;
     }
@@ -7992,6 +8002,12 @@
     function setSelection(range) {
       const sel = typeof host.getSelection === "function" ? host.getSelection() : null;
       if (!sel || typeof document.createRange !== "function" || !range) return;
+      const split = host.__CONSORSOFFICE_DOC_SPLIT__;
+      if (split?.isActive?.() && split.activePane?.() === "bottom") {
+        lastRange = plainRange(range);
+        split.afterCanonicalMutate?.(lastRange);
+        return;
+      }
       try {
         const r = document.createRange();
         r.setStart(range.startContainer, range.startOffset);
@@ -8047,6 +8063,7 @@
       saveDocState?.();
       const root = editor();
       if (root && typeof host.Event === "function") root.dispatchEvent(new host.Event("eo-doc-mutated", { bubbles: true }));
+      host.__CONSORSOFFICE_DOC_SPLIT__?.afterCanonicalMutate?.();
     }
 
     function dropPending() {
@@ -8065,6 +8082,11 @@
     }
 
     function refocusEditor(root) {
+      const split = host.__CONSORSOFFICE_DOC_SPLIT__;
+      if (split?.isActive?.() && split.activePane?.() === "bottom") {
+        split.focusPane?.("bottom");
+        return;
+      }
       if (document.activeElement && document.activeElement !== root && typeof root.focus === "function") {
         root.focus({ preventScroll: true });
       }

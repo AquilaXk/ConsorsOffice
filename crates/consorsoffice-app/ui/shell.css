@@ -6019,3 +6019,105 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 :is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.disabled { background: var(--ui-surface-muted); border-color: var(--color-border-lighter); color: var(--color-text-disabled); }
 :is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.disabled > .eo-stepper-input.eo-stepper-input,
 :is(#sheet-page-dialog, #sheet-hf-picture-dialog) .eo-stepper.disabled > .dialog-unit { background: transparent; border-color: transparent; color: var(--color-text-disabled); }
+
+/* DOC 창 나누기 동일 문서 상하 분할 (PD-1128): 독립 스크롤 상하 2영역 + 드래그/더블클릭 구분선. */
+.doc-split-divider[hidden],
+.doc-split-pane[hidden] {
+  display: none;
+}
+.doc-studio-grid[data-doc-split="true"] {
+  grid-template-rows:
+    var(--ruler-size)
+    minmax(80px, var(--doc-split-top, 50fr))
+    var(--split-divider-size, 6px)
+    minmax(80px, var(--doc-split-bottom, 50fr));
+}
+.doc-studio-grid[data-doc-split="true"] > #v-ruler {
+  grid-row: 2 / -1;
+}
+.doc-studio-grid[data-doc-split="true"] > .doc-scroll-container {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+}
+.doc-studio-grid[data-doc-split="true"] > #doc-split-divider {
+  grid-column: 2;
+  grid-row: 3;
+}
+.doc-studio-grid[data-doc-split="true"] > #doc-split-pane-bottom {
+  grid-column: 2;
+  grid-row: 4;
+  min-height: 0;
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid[data-doc-split="true"] {
+  grid-template-rows:
+    minmax(80px, var(--doc-split-top, 50fr))
+    var(--split-divider-size, 6px)
+    minmax(80px, var(--doc-split-bottom, 50fr));
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid[data-doc-split="true"] > .doc-scroll-container {
+  grid-column: 1;
+  grid-row: 1;
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid[data-doc-split="true"] > #doc-split-divider {
+  grid-column: 1;
+  grid-row: 2;
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid[data-doc-split="true"] > #doc-split-pane-bottom {
+  grid-column: 1;
+  grid-row: 3;
+}
+.doc-studio-grid[data-doc-split="true"]:has(> #pages-thumbs:not([hidden])) > #doc-split-divider,
+.doc-studio-grid[data-doc-split="true"]:has(> #pages-thumbs:not([hidden])) > #doc-split-pane-bottom {
+  grid-column: 3;
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid[data-doc-split="true"]:has(> #pages-thumbs:not([hidden])) > #doc-split-divider,
+#app[data-doc-ruler="hidden"] .doc-studio-grid[data-doc-split="true"]:has(> #pages-thumbs:not([hidden])) > #doc-split-pane-bottom {
+  grid-column: 2;
+}
+.doc-split-divider {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--split-divider-size, 6px);
+  background: var(--ui-surface-muted);
+  border-top: 1px solid var(--ui-border-strong);
+  border-bottom: 1px solid var(--ui-border-strong);
+  box-sizing: border-box;
+  cursor: row-resize;
+  user-select: none;
+  touch-action: none;
+}
+.doc-split-divider:hover,
+.doc-split-divider[data-dragging="true"] {
+  background: var(--ui-accent-bg);
+  border-top-color: var(--focus-ring);
+  border-bottom-color: var(--focus-ring);
+}
+.doc-split-divider:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.doc-split-divider-grip {
+  width: 36px;
+  height: 2px;
+  border-radius: var(--radius-xs, 1px);
+  background: var(--ui-border-strong);
+  pointer-events: none;
+}
+.doc-split-divider:hover .doc-split-divider-grip,
+.doc-split-divider[data-dragging="true"] .doc-split-divider-grip {
+  background: var(--accent-primary);
+}
+.doc-split-pane {
+  position: relative;
+  padding: 24px 0;
+  background: var(--doc-workspace);
+  overflow-y: auto;
+  min-height: 0;
+}
+.doc-split-editor:focus {
+  outline: none;
+}

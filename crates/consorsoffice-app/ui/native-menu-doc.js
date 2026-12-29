@@ -34,6 +34,7 @@
     "view:doc-fullscreen": "studio-cmd:view-fullscreen",
     "view:doc-new-window": "studio-cmd:view-new-window",
     "view:doc-arrange-all": "studio-cmd:view-arrange-all",
+    "view:doc-split": "studio-cmd:view-doc-split",
     "view:doc-side-by-side": "studio-cmd:view-side-by-side",
     "view:doc-sync-scroll": "studio-cmd:view-sync-scroll",
     "view:doc-reset-window-pos": "studio-cmd:view-reset-window-pos",

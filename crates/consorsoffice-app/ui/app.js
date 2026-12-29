@@ -93,7 +93,7 @@
     setPdfRotationDeg: (next) => { pdfRotationDeg = next; },
     getPdfEdit: () => pdfEdit,
     enqueueWorkspaceHistoryOp,
-    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); findReplace?.onModuleChanged?.(); },
+    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); if (mod !== "DOC" || document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages") host.__CONSORSOFFICE_DOC_SPLIT__?.close?.({ silent: true }); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); findReplace?.onModuleChanged?.(); },
   });
 
   docIme = host.__CONSORSOFFICE_CREATE_DOC_IME__({
@@ -182,6 +182,18 @@
     isCapturePaused: () => copilotUi?.isPerforming() === true, whenCaptureAllowed: () => copilotUi?.whenIdle() ?? Promise.resolve(),
     isDesktopShell: () => desktopBridge.isAvailable(),
     onMenuContext: (commandModule) => shellChrome.pushMenuState(commandModule), onMenuItemsApplied: () => { docTable.syncMenu(); sheetController?.syncCfClearMenu?.(); },
+  });
+
+  host.__CONSORSOFFICE_DOC_SPLIT__ = host.__CONSORSOFFICE_CREATE_DOC_WINDOW_SPLIT__?.({
+    document,
+    getActiveModule: () => activeModule,
+    getDocRuns: () => docRunsUi,
+    captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
+    commitDeferredUndoSnapshot: ribbonHistory.commitDeferredUndoSnapshot,
+    saveDocState: () => workspacePanels.saveActiveDocTabState(),
+    runUndo: () => void ribbonHistory.performWorkspaceUndo().catch(() => {}),
+    runRedo: () => void ribbonHistory.performWorkspaceRedo().catch(() => {}),
+    setStatusFeedback: (text) => setStatusFeedback(text),
   });
 
   host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__ = host.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__?.({

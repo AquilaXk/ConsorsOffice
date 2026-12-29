@@ -188,4 +188,88 @@ export const docPagesPd471Steps = [
     assert.equal(maskKind, "diamond");
     assert.equal(await page.evaluate(() => document.querySelector("#doc-editor figure.eo-doc-shape")), null);
   }],
+  ["PD-1128 DOC 창 나누기: 상하 독립 스크롤·구분선 드래그·하단 편집/서식 동기화·더블클릭 해제", async (page) => {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.waitForSelector("#doc-editor");
+    await page.evaluate(() => {
+      const ed = document.getElementById("doc-editor");
+      ed.replaceChildren();
+      for (let i = 1; i <= 40; i += 1) {
+        const p = document.createElement("p");
+        p.textContent = `분할 테스트 문단 ${i} — 동일 문서 상하 독립 스크롤 확인용 본문입니다.`;
+        ed.appendChild(p);
+      }
+      ed.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="view"]');
+    await page.waitForSelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="나누기"]');
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="나누기"]');
+    await page.waitForSelector('.doc-studio-grid[data-doc-split="true"] #doc-split-divider:not([hidden])');
+    await page.waitForSelector('#doc-split-pane-bottom:not([hidden]) #doc-editor-split p');
+
+    // Independent scrolling of top and bottom panes.
+    const scrollCheck = await page.evaluate(() => {
+      const top = document.querySelector(".doc-scroll-container");
+      const bot = document.getElementById("doc-split-pane-bottom");
+      top.scrollTop = 0;
+      bot.scrollTop = 520;
+      return {
+        topScroll: top.scrollTop,
+        botScroll: bot.scrollTop,
+        topCount: document.querySelectorAll("#doc-editor p").length,
+        botCount: document.querySelectorAll("#doc-editor-split p").length,
+        btnLabel: document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="view-doc-split"]')?.getAttribute("aria-label"),
+      };
+    });
+    assert.equal(scrollCheck.topScroll, 0);
+    assert.ok(scrollCheck.botScroll >= 400, `하단 분할이 독립 스크롤된다 (${scrollCheck.botScroll})`);
+    assert.equal(scrollCheck.botCount, scrollCheck.topCount);
+    assert.equal(scrollCheck.btnLabel, "나누기 제거");
+
+    // Drag horizontal divider bar up and verify top pane shrinks while bottom grows.
+    const beforeH = await page.evaluate(() => ({
+      top: document.querySelector(".doc-scroll-container").getBoundingClientRect().height,
+      div: document.getElementById("doc-split-divider").getBoundingClientRect(),
+    }));
+    await page.mouse.move(beforeH.div.left + beforeH.div.width / 2, beforeH.div.top + beforeH.div.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(beforeH.div.left + beforeH.div.width / 2, beforeH.div.top - 90, { steps: 6 });
+    await page.mouse.up();
+    const afterH = await page.evaluate(() => ({
+      top: document.querySelector(".doc-scroll-container").getBoundingClientRect().height,
+      val: Number(document.getElementById("doc-split-divider").getAttribute("aria-valuenow")),
+    }));
+    assert.ok(afterH.top < beforeH.top - 40, `구분선 드래그로 상단 비율이 줄어든다 (${beforeH.top} -> ${afterH.top})`);
+    assert.ok(afterH.val < 45, `aria-valuenow가 갱신된다 (${afterH.val})`);
+
+    // Edit in bottom pane and verify live reflection in top canonical editor.
+    await page.evaluate(() => {
+      const botP = document.querySelectorAll("#doc-editor-split p")[0];
+      botP.focus();
+      const text = botP.firstChild;
+      const r = document.createRange();
+      r.setStart(text, 0);
+      r.setEnd(text, 5);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      document.dispatchEvent(new Event("selectionchange"));
+      window.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__.toggle("bold");
+    });
+    const boldSynced = await page.evaluate(() => ({
+      topBold: document.querySelector('#doc-editor p span.eo-run[data-eo-bold="true"]')?.textContent || "",
+      botBold: document.querySelector('#doc-editor-split p span.eo-run[data-eo-bold="true"]')?.textContent || "",
+    }));
+    assert.equal(boldSynced.topBold, "분할 테스");
+    assert.equal(boldSynced.botBold, "분할 테스");
+
+    // Double-click divider removes split cleanly.
+    const divNow = await page.evaluate(() => document.getElementById("doc-split-divider").getBoundingClientRect());
+    await page.mouse.dblclick(divNow.left + divNow.width / 2, divNow.top + divNow.height / 2);
+    await page.waitForFunction(() => !document.querySelector('.doc-studio-grid[data-doc-split="true"]'));
+    const resetLabel = await page.evaluate(() =>
+      document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="view-doc-split"]')?.getAttribute("aria-label")
+    );
+    assert.equal(resetLabel, "나누기");
+  }],
 ];

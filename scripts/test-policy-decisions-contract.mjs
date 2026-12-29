@@ -62,7 +62,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
   assert.equal(stats.max, 1122);
-  assert.ok(stats.sections >= 943);
+  assert.ok(stats.sections >= 944);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -89,6 +89,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);
   assert.match(byNumber.get(1108).title, /^SLIDE 오디오 녹음 완전 번들/);
+  assert.match(byNumber.get(1109).title, /^슬라이드 ODP 잔여 완전 번들/);
   assert.match(byNumber.get(1121).title, /^DOC 읽기 모드 탐색 창·메모 표시·도구\(찾기\) 연결 및 표시 상태 영속화/);
   assert.match(byNumber.get(1122).title, /^DOC 단 대화상자 3단 이상 개별 너비·간격·`이 지점부터` 저장\/재열기 왕복 완성/);
   assert.match(byNumber.get(591).title, /^테두리 및 음영 대화상자/);

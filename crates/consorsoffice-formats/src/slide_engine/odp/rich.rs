@@ -13,6 +13,7 @@ use super::rich_extras::{
     shape_warp_attrs, text_body_attrs, text_cols_child, textbox_warp_xml, write_action_listeners,
     write_annotations,
 };
+use super::text_fx::{math_attrs, wordart_graphic_attrs, wordart_text_props_xml};
 use super::text_style::char_attrs_raw;
 use super::transition::{sound_xml, transition_attrs};
 use crate::odf_package::{build_odp_chart_xml, finish_odp_package};
@@ -43,7 +44,9 @@ const ODP_CONTENT_NS: &str = concat!(
     "xmlns:script=\"urn:oasis:names:tc:opendocument:xmlns:script:1.0\" ",
     "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\" ",
     "xmlns:smil=\"urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0\" ",
-    "xmlns:anim=\"urn:oasis:names:tc:opendocument:xmlns:animation:1.0\""
+    "xmlns:anim=\"urn:oasis:names:tc:opendocument:xmlns:animation:1.0\" ",
+    "xmlns:drawooo=\"http://openoffice.org/2010/draw\" ",
+    "xmlns:eo=\"urn:consorsoffice:odf-extension:1\""
 );
 
 struct StyleGen {
@@ -138,6 +141,7 @@ impl StyleGen {
             .push_str(&shadow_attrs(fx.and_then(|f| f.shadow.as_ref())));
         self.auto_xml
             .push_str(&shape_fx_attrs(fx.and_then(|f| f.shape_fx.as_ref())));
+        self.auto_xml.push_str(&wordart_graphic_attrs(fx));
         if let Some(f) = fx.filter(|f| mirror && (f.flip_h || f.flip_v)) {
             let value = match (f.flip_h, f.flip_v) {
                 (true, true) => "horizontal vertical",
@@ -153,13 +157,12 @@ impl StyleGen {
         self.auto_xml.push_str(&text_body_attrs(fx));
         let cols_xml = text_cols_child(fx);
         if cols_xml.is_empty() {
-            self.auto_xml.push_str("/></style:style>");
+            self.auto_xml.push_str("/>");
         } else {
-            let _ = write!(
-                self.auto_xml,
-                ">{cols_xml}</style:graphic-properties></style:style>"
-            );
+            let _ = write!(self.auto_xml, ">{cols_xml}</style:graphic-properties>");
         }
+        self.auto_xml.push_str(&wordart_text_props_xml(fx));
+        self.auto_xml.push_str("</style:style>");
         id
     }
 
@@ -415,9 +418,10 @@ impl PageEmit<'_> {
                 let role_attr = role
                     .map(|r| format!(" presentation:class=\"{}\"", r.as_str()))
                     .unwrap_or_default();
+                let math_attr = math_attrs(fx, self.media);
                 let _ = write!(
                     self.body,
-                    "<draw:frame draw:name=\"{}\"{idx} draw:style-name=\"{gid}\" presentation:user-transformed=\"true\"{role_attr} {}><draw:text-box>",
+                    "<draw:frame draw:name=\"{}\"{idx} draw:style-name=\"{gid}\" presentation:user-transformed=\"true\"{role_attr}{math_attr} {}><draw:text-box>",
                     self.name_of(id), place_attrs(*rect, fx)
                 );
                 self.texts(
@@ -476,10 +480,11 @@ impl PageEmit<'_> {
                     fx.and_then(|f| f.text_fx.as_ref())
                         .and_then(|t| t.warp.as_ref()),
                 );
+                let math_attr = math_attrs(fx, self.media);
                 let _ = write!(
                     self.body,
-                    "<draw:custom-shape draw:name=\"{}\"{idx} draw:style-name=\"{gid}\" {}><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"{}\"{mirror}{warp}/>",
-                    self.name_of(id), place_attrs(*rect, fx), shape_type.odf_type()
+                    "<draw:custom-shape draw:name=\"{}\"{idx} draw:style-name=\"{gid}\"{} {}><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"{}\"{mirror}{warp}/>",
+                    self.name_of(id), math_attr, place_attrs(*rect, fx), shape_type.odf_type()
                 );
                 self.texts(
                     text,
@@ -725,10 +730,12 @@ impl PageEmit<'_> {
 fn animation_ids(ext: &SlideExt, used: &mut usize) -> HashMap<String, String> {
     let mut ids = HashMap::new();
     for a in &ext.anims {
-        ids.entry(a.target.clone()).or_insert_with(|| {
-            *used += 1;
-            format!("id{used}")
-        });
+        for id in std::iter::once(&a.target).chain(a.trigger.as_ref()) {
+            ids.entry(id.clone()).or_insert_with(|| {
+                *used += 1;
+                format!("id{used}")
+            });
+        }
     }
     ids
 }

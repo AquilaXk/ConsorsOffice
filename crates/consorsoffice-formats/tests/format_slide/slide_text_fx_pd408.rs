@@ -489,7 +489,7 @@ fn a_later_run_does_not_change_the_wordart_of_the_first() {
 }
 
 #[test]
-fn an_odp_save_says_what_it_leaves_out() {
+fn an_odp_save_keeps_extras_and_reports_only_remaining_losses() {
     let mut path = anim("t1", AnimClass::Path, AnimEffect::MotionPath);
     path.path = Some("M 0 0 L 0.25 0.1 E".into());
     let mut triggered = anim("t2", AnimClass::Entrance, AnimEffect::Fade);
@@ -506,18 +506,40 @@ fn an_odp_save_says_what_it_leaves_out() {
     });
     ext.anims = vec![path, triggered];
     let deck = deck_of(vec![text_box("t1", "ab"), text_box("t2", "나")], ext);
-    let (_, warnings) =
+    let (bytes, warnings) =
         consorsoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
             &deck,
             consorsoffice_formats::DocumentFormat::Odp,
         )
         .unwrap();
-    for needle in ["이동 경로 1개", "트리거 1개", "워드아트", "수식 1개"] {
-        assert!(
-            warnings.iter().any(|w| w.contains(needle)),
-            "{needle}: {warnings:?}"
-        );
-    }
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let read = OdfCodec::unpack_odp_rich(&bytes).unwrap();
+    assert_eq!(
+        read.slides[0]
+            .ext
+            .anims
+            .iter()
+            .find(|a| a.effect == AnimEffect::MotionPath)
+            .and_then(|a| a.path.as_deref()),
+        Some("M 0 0 L 0.25 0.1 E")
+    );
+    assert!(read.slides[0]
+        .ext
+        .anims
+        .iter()
+        .any(|a| a.trigger.as_deref() == Some("t1")));
+    assert!(read.slides[0]
+        .ext
+        .fx_of("t1")
+        .and_then(|f| f.math.as_ref())
+        .is_some());
+    assert!(read.slides[0]
+        .ext
+        .fx_of("t1")
+        .and_then(|f| f.text_fx.as_ref())
+        .and_then(|t| t.outline.as_ref())
+        .is_some());
+
     let plain = deck_of(vec![text_box("t1", "가")], SlideExt::default());
     let (_, none) =
         consorsoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
@@ -533,23 +555,55 @@ fn an_odp_save_says_what_it_leaves_out() {
         )
         .unwrap();
     assert!(pptx.is_empty(), "PPTX keeps all of it");
+
+    // WordArt text fill/3D extrusion still have no ODP text-property carrier and warn.
+    let lossy = deck_of(
+        vec![text_box("w1", "입체")],
+        fx_of("w1", |f| {
+            f.text_fx = Some(TextEffects {
+                extrusion_pt: Some(4.0),
+                ..TextEffects::default()
+            });
+        }),
+    );
+    let (_, warn) =
+        consorsoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
+            &lossy,
+            consorsoffice_formats::DocumentFormat::Odp,
+        )
+        .unwrap();
+    assert!(warn.iter().any(|w| w.contains("워드아트")), "{warn:?}");
 }
 
 #[test]
-fn odp_save_leaves_motion_paths_out_without_failing() {
+fn odp_motion_paths_round_trip_without_failing() {
     let mut path = anim("t1", AnimClass::Path, AnimEffect::MotionPath);
     path.path = Some("M 0 0 L 0.25 0.1 E".into());
     let mut fade = anim("t1", AnimClass::Entrance, AnimEffect::Fade);
     fade.start = AnimStart::AfterPrevious;
     let ext = SlideExt {
-        anims: vec![path, fade],
+        anims: vec![path.clone(), fade.clone()],
         ..SlideExt::default()
     };
     let deck = deck_of(vec![text_box("t1", "가")], ext);
     let read = OdfCodec::unpack_odp_rich(&OdfCodec::pack_odp_rich(&deck).unwrap()).unwrap();
-    assert!(read.slides[0]
-        .ext
-        .anims
-        .iter()
-        .all(|a| a.effect != AnimEffect::MotionPath));
+    assert_eq!(read.slides[0].ext.anims.len(), 2);
+    assert_eq!(
+        read.slides[0]
+            .ext
+            .anims
+            .iter()
+            .find(|a| a.effect == AnimEffect::MotionPath)
+            .and_then(|a| a.path.clone()),
+        path.path
+    );
+    assert_eq!(
+        read.slides[0]
+            .ext
+            .anims
+            .iter()
+            .find(|a| a.effect == AnimEffect::Fade)
+            .map(|a| a.start),
+        Some(fade.start)
+    );
 }

@@ -10,11 +10,12 @@ use super::rich_extras::{read_text_anchor, read_text_cols, read_text_dir};
 use crate::rich_document::normalize_hex_color;
 use crate::rich_slide::{parse_length_pt, SlideBox};
 use crate::rich_slide_ext::{
-    AnimClass, AnimDir, AnimEffect, AnimStart, ShapeEffects, SlideBullet, SlideDash, SlideDate,
-    SlideNumberStyle, SlideParaFmt, SlideShadow, SlideTextAnchor, SlideTextDir, TextColumns,
-    TextGlow, TextReflection, BEVEL_PRESETS, DEFAULT_ANIM_MS, MAX_ANIM_MS, MAX_BEVEL_PT,
-    MAX_GLOW_PT, MAX_LINE_SPACING_PCT, MAX_PARA_SPACE_PT, MAX_REFLECTION_DIST_PT, MAX_SHADOW_PT,
-    MAX_SLIDE_ANIMS, MAX_SOFT_EDGE_PT, MIN_LINE_SPACING_PCT,
+    canonical_motion_path, AnimClass, AnimDir, AnimEffect, AnimStart, ShapeEffects, SlideBullet,
+    SlideDash, SlideDate, SlideNumberStyle, SlideParaFmt, SlideShadow, SlideTextAnchor,
+    SlideTextDir, TextColumns, TextEffects, TextGlow, TextReflection, BEVEL_PRESETS,
+    DEFAULT_ANIM_MS, MAX_ANIM_MS, MAX_BEVEL_PT, MAX_GLOW_PT, MAX_LINE_SPACING_PCT,
+    MAX_PARA_SPACE_PT, MAX_REFLECTION_DIST_PT, MAX_SHADOW_PT, MAX_SLIDE_ANIMS, MAX_SOFT_EDGE_PT,
+    MIN_LINE_SPACING_PCT,
 };
 use crate::slide_engine::pptx::ext_read::{ExtAccum, RawAnim};
 use crate::xml_stream::{attr, Attrs, XmlEvent};
@@ -70,6 +71,7 @@ pub(crate) struct GraphicFx {
     pub text_dir: Option<SlideTextDir>,
     pub text_anchor: Option<SlideTextAnchor>,
     pub text_cols: Option<TextColumns>,
+    pub text_effects: Option<TextEffects>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -253,7 +255,20 @@ impl OdpExtStyles {
                     self.pages.insert(name.clone(), page);
                 }
                 "graphic-properties" if family == "graphic" => {
-                    self.graphics.insert(name.clone(), graphic_fx(attrs));
+                    let existing = self
+                        .graphics
+                        .get(&name)
+                        .and_then(|g| g.text_effects.clone());
+                    let mut g = graphic_fx(attrs);
+                    if g.text_effects.is_none() {
+                        g.text_effects = existing;
+                    }
+                    self.graphics.insert(name.clone(), g);
+                }
+                "text-properties" if family == "graphic" => {
+                    let g = self.graphics.entry(name.clone()).or_default();
+                    g.text_effects =
+                        super::text_fx::merge_text_props_effects(g.text_effects.take(), attrs);
                 }
                 "columns" if family == "graphic" => {
                     if let (Some(cols), Some(g)) =
@@ -406,6 +421,7 @@ fn graphic_fx(attrs: &Attrs<'_>) -> GraphicFx {
         text_dir: read_text_dir(attrs),
         text_anchor: read_text_anchor(attrs),
         text_cols: None,
+        text_effects: super::text_fx::read_graphic_effects(attrs),
     }
 }
 
@@ -604,6 +620,7 @@ pub(crate) fn parse_timeline(
 ) -> Result<(), ConsorsOfficeError> {
     let mut depth = 0usize;
     let mut cur: Option<(usize, RawAnim)> = None;
+    let mut interactive: Option<(usize, String)> = None;
     for ev in events {
         match ev {
             XmlEvent::Start { name, attrs } => {
@@ -616,6 +633,14 @@ pub(crate) fn parse_timeline(
                     }
                     if loc(name) == "animateColor" && a.color.is_none() {
                         a.color = color_attr(attrs, "smil:to");
+                    }
+                    if loc(name) == "animateMotion"
+                        && a.effect == AnimEffect::MotionPath
+                        && a.path.is_none()
+                    {
+                        a.path = attr_of(attrs, "svg:path")
+                            .or_else(|| attr_of(attrs, "smil:path"))
+                            .and_then(|p| canonical_motion_path(&p));
                     }
                     if loc(name) == "transitionFilter" {
                         if let Some(sub) = attr_of(attrs, "smil:subtype") {
@@ -651,15 +676,35 @@ pub(crate) fn parse_timeline(
                     {
                         a.duration_ms = a.duration_ms.max(d);
                     }
+                } else if loc(name) == "seq"
+                    && matches!(
+                        attr_of(attrs, "presentation:node-type").as_deref(),
+                        Some("interactive-sequence" | "interactiveSeq")
+                    )
+                {
+                    interactive = Some((depth, String::new()));
                 } else if loc(name) == "par" {
+                    if let Some((_, trigger)) = interactive.as_mut().filter(|(_, t)| t.is_empty()) {
+                        if let Some(begin) = attr_of(attrs, "smil:begin") {
+                            if let Some((id, _)) = begin.split_once(".click") {
+                                if !id.is_empty() {
+                                    *trigger = id.to_string();
+                                }
+                            }
+                        }
+                    }
                     let start = match attr_of(attrs, "presentation:node-type").as_deref() {
                         Some("on-click") => Some(AnimStart::OnClick),
                         Some("with-previous") => Some(AnimStart::WithPrevious),
                         Some("after-previous") => Some(AnimStart::AfterPrevious),
                         _ => None,
                     };
-                    let class_effect =
-                        attr_of(attrs, "presentation:preset-id").and_then(|p| effect_of(&p));
+                    let preset_class = attr_of(attrs, "presentation:preset-class");
+                    let class_effect = if preset_class.as_deref() == Some("motion-path") {
+                        Some((AnimClass::Path, AnimEffect::MotionPath, None))
+                    } else {
+                        attr_of(attrs, "presentation:preset-id").and_then(|p| effect_of(&p))
+                    };
                     if let (Some(start), Some((class, effect, fixed_opt))) = (start, class_effect) {
                         let sub = attr_of(attrs, "presentation:preset-sub-type");
                         let direction = match sub.as_deref() {
@@ -691,7 +736,7 @@ pub(crate) fn parse_timeline(
                             delay_ms: delay,
                             path: None,
                             color: None,
-                            trigger_spid: None,
+                            trigger_spid: interactive.as_ref().map(|(_, t)| t.clone()),
                             sound: None,
                         };
                         cur = Some((depth, raw));
@@ -704,7 +749,8 @@ pub(crate) fn parse_timeline(
                         if !a.duration_set && a.duration_ms == 0 {
                             a.duration_ms = DEFAULT_ANIM_MS;
                         }
-                        if !a.spid.is_empty() {
+                        let path_ok = (a.effect == AnimEffect::MotionPath) == a.path.is_some();
+                        if !a.spid.is_empty() && path_ok {
                             if out.len() >= MAX_SLIDE_ANIMS {
                                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                     "ODP 슬라이드 애니메이션 수가 상한({MAX_SLIDE_ANIMS})을 초과했습니다."
@@ -713,6 +759,9 @@ pub(crate) fn parse_timeline(
                             out.push(a);
                         }
                     }
+                }
+                if interactive.as_ref().is_some_and(|(d, _)| *d == depth) {
+                    interactive = None;
                 }
                 depth = depth.saturating_sub(1);
             }

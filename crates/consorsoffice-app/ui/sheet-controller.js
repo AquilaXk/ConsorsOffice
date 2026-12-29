@@ -154,6 +154,7 @@
         // The rows changed their height or went away: the pictures and charts stand on the rows as they are now (PD-299).
         afterLayout: () => syncObjectLayers?.(),
         bindTd: (td) => input.bindTd(td),
+        onRecycleTd: (td) => sheetCellFocusState.delete(td),
         beforeStructuralChange: () => {
           refocusAfterRender = isGridFocused();
           input.commitIfEditing();
@@ -225,17 +226,20 @@
     function snapshotDomSheetCells(options) {
       const curSheet = getActiveSheetName();
       const map = sheetDataStore[curSheet] || {};
-      if (Array.isArray(options?.refs)) {
-        const refs = [...new Set(options.refs)].filter((ref) => typeof ref === "string" && ref);
+      const rawRefs = options?.refs;
+      if (rawRefs && (Array.isArray(rawRefs) || rawRefs instanceof Set)) {
+        const refs = [...new Set(rawRefs)].filter((ref) => typeof ref === "string" && ref);
         for (const ref of refs) {
           const td = grid.getTdByRef?.(ref) || document.querySelector('#pane-sheet td[data-cell="' + ref + '"]');
           if (td) syncTdIntoMap(map, td);
         }
         sheetStoreHelpers.markCellsDirty?.(curSheet, refs);
+        grid.markRowFitDirty?.(refs);
         return map;
       }
       document.querySelectorAll("#pane-sheet td[data-cell]").forEach((td) => syncTdIntoMap(map, td));
       sheetStoreHelpers.markCellsUntracked?.();
+      grid.markRowFitAllDirty?.();
       return map;
     }
 
@@ -327,23 +331,37 @@
     // be read again when asked for.
     // `moved`: the cells of the sheet were shifted by a row or column edit, so the extent is read again.
     function noteCellsRestored(sheetName, { written, removed, moved }) {
-      const e = extentCache[sheetName];
-      if (!e) return;
       if (moved) {
         delete extentCache[sheetName];
+        sheetStoreHelpers.markCellsUntracked?.();
+        if (sheetName === getActiveSheetName()) grid.markRowFitAllDirty?.();
         return;
       }
-      for (const packed of written) bumpExtent(sheetName, Math.floor(packed / 32768), packed % 32768);
+      const restoredRefs = [];
+      for (const packed of written) {
+        const r = Math.floor(packed / 32768);
+        const c = packed % 32768;
+        if (extentCache[sheetName]) bumpExtent(sheetName, r, c);
+        if (r >= 1 && c >= 1) restoredRefs.push(gridUtils.refOf(r, c));
+      }
+      let dropExtent = false;
+      const e = extentCache[sheetName];
       for (const packed of removed) {
-        if (Math.floor(packed / 32768) >= e.dataRows || packed % 32768 >= e.dataCols) {
-          delete extentCache[sheetName];
-          return;
-        }
+        const r = Math.floor(packed / 32768);
+        const c = packed % 32768;
+        if (r >= 1 && c >= 1) restoredRefs.push(gridUtils.refOf(r, c));
+        if (e && (r >= e.dataRows || c >= e.dataCols)) dropExtent = true;
+      }
+      if (dropExtent) delete extentCache[sheetName];
+      if (restoredRefs.length > 0) {
+        sheetStoreHelpers.markCellsDirty?.(sheetName, restoredRefs);
+        if (sheetName === getActiveSheetName()) grid.markRowFitDirty?.(restoredRefs);
       }
     }
 
     function replaceLiveSheetDataStore(nextSheets, nextRowCounts) {
       extentCache = Object.create(null);
+      grid.markRowFitAllDirty?.();
       Object.keys(sheetDataStore).forEach((k) => delete sheetDataStore[k]);
       Object.assign(sheetDataStore, nextSheets);
       if (nextRowCounts && typeof nextRowCounts === "object") {
@@ -408,8 +426,9 @@
           await new Promise((resolve) => host.setTimeout(resolve, 0));
           if (epoch !== sheetSnapshotEpoch || seq !== latestSheetRecalcSeq) return;
         }
-        const targeted = Array.isArray(options.snapshotRefs) && (!options.snapshotSheet || options.snapshotSheet === curSheet);
-        sheetDataStore[curSheet] = targeted ? snapshotDomSheetCells({ refs: options.snapshotRefs }) : snapshotDomSheetCells();
+        const explicitRefs = options.snapshotRefs ?? options.dirtyRefs;
+        const targeted = (Array.isArray(explicitRefs) || explicitRefs instanceof Set) && (!options.snapshotSheet || options.snapshotSheet === curSheet);
+        sheetDataStore[curSheet] = targeted ? snapshotDomSheetCells({ refs: explicitRefs }) : snapshotDomSheetCells();
         if (manualUnforced) {
           if (!(options.rulesChanged && edited.size === 0) && sheetStoreHelpers.sheetMapHasAnyFormula(sheetDataStore)) calcApi.markPending(document);
           if (edited.size === 0 && !options.rulesChanged) {
@@ -425,7 +444,7 @@
         const liveEval = await evaluateLiveFormulaTargets(
           sheetDataStore,
           curSheet,
-          targeted ? { trackedDirty: true } : undefined
+          targeted ? { trackedDirty: true, dirtyRefs: explicitRefs } : undefined
         );
         if (epoch !== sheetSnapshotEpoch || seq !== latestSheetRecalcSeq) return;
         if (!liveEval) {
@@ -443,8 +462,10 @@
         }
         const { rpcRes, formulaTargets, targetValues, batchValues } = liveEval;
         let updatedActiveSheet = false;
+        const updatedActiveRefs = [];
         // The cells an array fills changed: the window shows them again (PD-217).
         if (liveEval.spillsChanged && getActiveModule() === "SHEET") {
+          grid.markRowFitAllDirty?.();
           refreshWindowFromModel(true);
           updatedActiveSheet = true;
         }
@@ -466,6 +487,7 @@
           }
           if (getActiveSheetName() === target.sheet) {
             updatedActiveSheet = true;
+            updatedActiveRefs.push(target.cell);
             const td = grid.getTdByRef(target.cell);
             const focusSt = td ? sheetCellFocusState.get(td) : null;
             if (!td || !isFormulaStr(td.dataset.formula || "")) return;
@@ -492,6 +514,7 @@
           void recalculateActiveSheetFormulas();
         });
         if (updatedActiveSheet && getActiveModule() === "SHEET") {
+          if (updatedActiveRefs.length > 0) grid.markRowFitDirty?.(updatedActiveRefs);
           grid.syncRowFit?.();
           updateSheetSelectionAndAggregates(getActiveSheetCellRef() || "A1");
         }
@@ -957,6 +980,13 @@
         grid.layoutChanged?.();
         structure.refreshSheetChrome();
         updateSheetSelectionAndAggregates(input.activeCellRef?.() || getActiveSheetCellRef?.() || "A1");
+      },
+      getCanvasOverlay: () => grid.getCanvasOverlay(),
+      getGrid: () => grid,
+      markCellsDirty: (sheet, refs) => {
+        const target = sheet || getActiveSheetName();
+        sheetStoreHelpers.markCellsDirty?.(target, refs);
+        if (target === getActiveSheetName()) grid.markRowFitDirty?.(refs);
       },
       captureSymbolTarget: () => input.captureSymbolTarget(),
       setSymbolDialogHold: (on) => input.setUiHold(on),

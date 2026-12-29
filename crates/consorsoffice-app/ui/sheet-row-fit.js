@@ -34,12 +34,14 @@
     // The rows' own height may already fill the scrolled box (a tall default row height): the taller rows still get this much.
     const extraBudgetOf = (base) => Math.max(MAX_TOTAL_PX - maxRows * base, MIN_EXTRA_BUDGET);
     const look = host.__CONSORSOFFICE_SHEET_LOOK__;
+    const cacheLimit = Number.isInteger(deps.cacheLimit) && deps.cacheLimit > 0 ? deps.cacheLimit : CACHE_LIMIT;
     const lineCache = new Map();
     const bySheet = Object.create(null);
     let fontPxOf = new WeakMap();
     let measures = 0;
     let started = 0;
     let overBudget = false;
+    let lastScanned = 0;
     let lastFontSig = fontVersion() + "\u0000" + baseFontPx() + "\u0000" + baseFontFamily();
     let fontDirty = false;
 
@@ -53,29 +55,54 @@
       for (const name of Object.keys(bySheet)) delete bySheet[name];
     }
 
-    const emptyState = () => ({ rows: [], extra: [], total: 0, heights: new Map(), clipped: new Set(), capRows: new Set(), min: rowH(), base: rowH() });
-    const stateOf = () => {
+    const emptyState = () => ({
+      rows: [],
+      extra: [],
+      total: 0,
+      heights: new Map(),
+      clipped: new Set(),
+      capRows: new Set(),
+      min: rowH(),
+      base: rowH(),
+      autoHeights: new Map(),
+      wrapRows: new Set(),
+      multiWrap: new Set(),
+      rowRefs: new Map(),
+      mapRef: null,
+      allDirty: true,
+      dirtyRows: new Set(),
+      hasDirtyTracking: false,
+    });
+    const stateOf = (name = getSheetName()) => {
       syncFontCache();
-      return bySheet[getSheetName()] || (bySheet[getSheetName()] = emptyState());
+      return bySheet[name] || (bySheet[name] = emptyState());
     };
 
     // Lines `text` takes in `width` px of `font` (an explicit line break starts a new line); `measure` answers null while the page cannot measure.
+    // Bounded LRU via Map insertion order: promotes hits and evicts the single oldest entry at capacity without cliff-clearing.
     function linesOf(text, width, font, family = "") {
       syncFontCache();
       const key = (family || baseFontFamily()) + "|" + font + "|" + width + "|" + text;
       let n = lineCache.get(key);
-      if (n === undefined) {
-        measures += 1;
-        if (measures > MAX_MEASURES || (measures % CLOCK_EVERY === 0 && now() - started > BUDGET_MS)) {
-          overBudget = true;
-          return 1;
-        }
-        n = measure(text, width, font, family);
-        // An unmeasurable cell (no canvas yet) is one line and is asked again at the next sync.
-        if (n === null) return 1;
-        if (lineCache.size >= CACHE_LIMIT) lineCache.clear();
+      if (n !== undefined) {
+        lineCache.delete(key);
         lineCache.set(key, n);
+        return n;
       }
+      measures += 1;
+      if (measures > MAX_MEASURES || (measures % CLOCK_EVERY === 0 && now() - started > BUDGET_MS)) {
+        overBudget = true;
+        return 1;
+      }
+      n = measure(text, width, font, family);
+      // An unmeasurable cell (no canvas yet) is one line and is asked again at the next sync.
+      if (n === null) return 1;
+      while (lineCache.size >= cacheLimit) {
+        const oldest = lineCache.keys().next().value;
+        if (oldest === undefined) break;
+        lineCache.delete(oldest);
+      }
+      lineCache.set(key, n);
       return n;
     }
 
@@ -106,34 +133,115 @@
       return Math.min(MAX_ROW_PX, lines * lineH + 2 * look.WRAP_PAD_V + 1);
     }
 
-    // The rows whose cells ask for more than the grid's row height, by the tallest need.
-    function autoHeights(base, wrapRows, multiWrap) {
-      const auto = new Map();
-      const map = getMap();
-      if (!map || !measure) return auto;
-      const defaultPx = baseFontPx();
-      const defaultTall = isDefaultFontTall(base);
-      for (const ref in map) {
-        if (overBudget) break;
-        const entry = map[ref];
-        const st = entry.style;
-        if (!st && (!defaultTall || entry.value === undefined || entry.value === null || entry.value === "")) continue;
-        const px = st ? fontPx(st) : defaultPx;
-        const metric = lineMetricOf(st?.fontFamily || baseFontFamily());
-        if (!st?.wrap && !(st?.fontFamily || st?.fontSize ? Math.ceil(px * metric) > base : defaultTall)) continue;
+    function trackRowRef(rowRefs, row, ref) {
+      let set = rowRefs.get(row);
+      if (!set) rowRefs.set(row, (set = new Set()));
+      set.add(ref);
+    }
+
+    function markRowDirty(row, sheetName) {
+      if (!Number.isInteger(row) || row < 1 || row > maxRows) return;
+      const state = stateOf(sheetName);
+      state.hasDirtyTracking = true;
+      if (!state.allDirty) state.dirtyRows.add(row);
+    }
+
+    function markRowsDirty(refs, sheetName) {
+      if (!refs || typeof refs[Symbol.iterator] !== "function") return;
+      const state = stateOf(sheetName);
+      state.hasDirtyTracking = true;
+      for (const ref of refs) {
+        if (typeof ref !== "string" || !ref) continue;
         const packed = packRef(ref);
         if (packed <= 0) continue;
         const col = packed & 32767;
         const row = (packed - col) / 32768;
-        if (isRowHidden(row) || isMerged(row, col)) continue;
-        const h = Math.min(MAX_ROW_PX, cellHeight(st, String(entry.value ?? ""), columnWidth(col) - CELL_INSET_PX, px));
-        if (h > base && h > (auto.get(row) || 0)) auto.set(row, h);
-        if (st?.wrap) {
-          if (wrapRows) wrapRows.add(row);
-          if (multiWrap && h > Math.max(base, Math.ceil(px * metric))) multiWrap.add(row);
+        if (row < 1 || row > maxRows) continue;
+        trackRowRef(state.rowRefs, row, ref);
+        if (!state.allDirty) state.dirtyRows.add(row);
+      }
+    }
+
+    function markAllDirty(sheetName) {
+      const state = stateOf(sheetName);
+      state.allDirty = true;
+      state.dirtyRows.clear();
+    }
+
+    function evaluateEntry(ref, entry, base, defaultPx, defaultTall, auto, wrapRows, multiWrap, rowRefs) {
+      const st = entry.style;
+      if (!st && (!defaultTall || entry.value === undefined || entry.value === null || entry.value === "")) return;
+      const px = st ? fontPx(st) : defaultPx;
+      const metric = lineMetricOf(st?.fontFamily || baseFontFamily());
+      if (!st?.wrap && !(st?.fontFamily || st?.fontSize ? Math.ceil(px * metric) > base : defaultTall)) return;
+      const packed = packRef(ref);
+      if (packed <= 0) return;
+      const col = packed & 32767;
+      const row = (packed - col) / 32768;
+      if (rowRefs) trackRowRef(rowRefs, row, ref);
+      if (isRowHidden(row) || isMerged(row, col)) return;
+      const h = Math.min(MAX_ROW_PX, cellHeight(st, String(entry.value ?? ""), columnWidth(col) - CELL_INSET_PX, px));
+      if (h > base && h > (auto.get(row) || 0)) auto.set(row, h);
+      if (st?.wrap) {
+        wrapRows.add(row);
+        if (h > Math.max(base, Math.ceil(px * metric))) multiWrap.add(row);
+      }
+    }
+
+    // Full sparse scan of the active sheet; populates per-row ref index so subsequent dirty edits stay O(dirty rows).
+    function scanAllAutoHeights(state, map, base) {
+      const auto = new Map();
+      const wrapRows = new Set();
+      const multiWrap = new Set();
+      const rowRefs = new Map();
+      if (map && measure) {
+        const defaultPx = baseFontPx();
+        const defaultTall = isDefaultFontTall(base);
+        for (const ref in map) {
+          if (overBudget) break;
+          lastScanned += 1;
+          evaluateEntry(ref, map[ref], base, defaultPx, defaultTall, auto, wrapRows, multiWrap, rowRefs);
         }
       }
-      return auto;
+      state.autoHeights = auto;
+      state.wrapRows = wrapRows;
+      state.multiWrap = multiWrap;
+      state.rowRefs = rowRefs;
+      state.mapRef = map || null;
+      state.allDirty = overBudget;
+      state.dirtyRows.clear();
+    }
+
+    // Incremental rescan of only the rows marked dirty since the last sync.
+    function scanDirtyRows(state, map, base) {
+      if (!map || !measure) {
+        state.dirtyRows.clear();
+        return;
+      }
+      const defaultPx = baseFontPx();
+      const defaultTall = isDefaultFontTall(base);
+      for (const row of state.dirtyRows) {
+        if (overBudget) break;
+        state.autoHeights.delete(row);
+        state.wrapRows.delete(row);
+        state.multiWrap.delete(row);
+        if (isRowHidden(row)) continue;
+        const refsSet = state.rowRefs.get(row);
+        if (!refsSet || refsSet.size === 0) continue;
+        for (const ref of Array.from(refsSet)) {
+          if (overBudget) break;
+          lastScanned += 1;
+          const entry = map[ref];
+          if (!entry) {
+            refsSet.delete(ref);
+            continue;
+          }
+          evaluateEntry(ref, entry, base, defaultPx, defaultTall, state.autoHeights, state.wrapRows, state.multiWrap, null);
+        }
+        if (refsSet.size === 0) state.rowRefs.delete(row);
+      }
+      if (overBudget) state.allDirty = true;
+      state.dirtyRows.clear();
     }
 
     // Recomputes the heights of the active sheet; true when any row got another height.
@@ -143,14 +251,22 @@
       const wasFontDirty = fontDirty;
       fontDirty = false;
       measures = 0;
+      lastScanned = 0;
       started = now();
       overBudget = false;
       const base = rowH();
       const fontNeed = Math.ceil(baseFontPx() * baseMetric());
       const extraBudget = extraBudgetOf(base);
-      const wrapRows = new Set();
-      const multiWrap = new Set();
-      const heights = autoHeights(base, wrapRows, multiWrap);
+      const map = getMap();
+      const needFull = !state.hasDirtyTracking || state.allDirty || state.mapRef !== (map || null) || wasFontDirty || base !== state.base;
+      if (needFull) {
+        scanAllAutoHeights(state, map, base);
+      } else if (state.dirtyRows.size > 0) {
+        scanDirtyRows(state, map, base);
+      }
+      const heights = new Map(state.autoHeights);
+      const wrapRows = state.wrapRows;
+      const multiWrap = new Set(state.multiWrap);
       const clipped = new Set();
       for (const [row, px] of customHeights ? customHeights() : []) {
         if (isRowHidden(row)) continue;
@@ -208,6 +324,11 @@
 
     return {
       sync,
+      markRowDirty,
+      markRowsDirty,
+      markAllDirty,
+      lastScannedCount: () => lastScanned,
+      cacheSize: () => lineCache.size,
       extraBefore,
       extraTotal: () => stateOf().total,
       heightOf: (row) => stateOf().heights.get(row) || rowH(),

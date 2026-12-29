@@ -147,11 +147,13 @@
       formulaCount: 0,
       tracked: false,
       trackedSheetKey: "",
+      lastDiffMode: "none",
+      lastDiffScanned: 0,
     };
     let sessionChain = Promise.resolve();
     const hiddenRows = host.__CONSORSOFFICE_CREATE_SHEET_HIDDEN_ROWS_SYNC__({ session, sessionCall: (body) => sessionCall(body), isFormulaStr, takeSpills: (m, r) => takeSpills(m, r), getColumnWidths: deps.getColumnWidths, getFileName: deps.getFileName });
 
-    // Session actions travel in the `evaluate_sheet` command (the 15-command IPC contract).
+    // Session actions travel in the `evaluate_sheet` command (the 16-command IPC contract).
     // Every request names the workbook's date system when it is 1904, so the engine calculates, formats and filters in it (PD-264).
     const date1904Field = () => ({ ...(host.__CONSORSOFFICE_SHEET_UTILS__?.getDate1904?.() ? { date1904: true } : {}), ...host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.evalField?.() });
 
@@ -187,12 +189,43 @@
       resetTracking();
     }
 
-    // Records the refs of a single-cell edit (or a known small batch) for the next diff.
+    // Records the refs of a single-cell edit (or a known batch/AI/undo write) for the next O(changed) diff.
     function markCellsDirty(sheet, refs) {
-      if (!session.tracked || !sheet || !Array.isArray(refs) || refs.length === 0) return;
+      if (!session.tracked || !sheet || !refs || typeof refs[Symbol.iterator] !== "function") return;
       let dirty = session.dirty.get(sheet);
-      if (!dirty) session.dirty.set(sheet, (dirty = new Set()));
-      for (const ref of refs) if (typeof ref === "string" && ref) dirty.add(ref);
+      for (const ref of refs) {
+        if (typeof ref !== "string" || !ref) continue;
+        if (!dirty) session.dirty.set(sheet, (dirty = new Set()));
+        dirty.add(ref);
+      }
+    }
+
+    function applyExplicitDirtyRefs(dirtyRefs, defaultSheet) {
+      if (!dirtyRefs) return false;
+      if (typeof dirtyRefs[Symbol.iterator] === "function" && typeof dirtyRefs !== "string") {
+        if (dirtyRefs instanceof Map) {
+          let any = false;
+          for (const [sh, refs] of dirtyRefs) {
+            markCellsDirty(sh, refs);
+            any = true;
+          }
+          return any;
+        }
+        if (defaultSheet) {
+          markCellsDirty(defaultSheet, dirtyRefs);
+          return true;
+        }
+        return false;
+      }
+      if (typeof dirtyRefs === "object") {
+        let any = false;
+        for (const sh of Object.keys(dirtyRefs)) {
+          markCellsDirty(sh, dirtyRefs[sh]);
+          any = true;
+        }
+        return any;
+      }
+      return false;
     }
 
     // The caller changed cells without naming them: the next diff scans every sheet against the mirror again.
@@ -283,14 +316,16 @@
     // Brings the mirror up to `sheetsMap`; returns the cells to send and the formula targets.
     function diffAgainstMirror(sheetsMap, names, options) {
       const sheetKey = sheetSetKey(names);
+      const hasExplicitDirty = applyExplicitDirtyRefs(options?.dirtyRefs, options?.defaultSheet);
       const fast =
-        options?.trackedDirty === true &&
+        (options?.trackedDirty === true || hasExplicitDirty) &&
         session.tracked &&
         session.trackedSheetKey === sheetKey &&
         names.every((shName) => session.sheetRefs.get(shName) === sheetsMap[shName]);
       session.gen += 1;
       const gen = session.gen;
       const changes = [];
+      let scanned = 0;
       if (fast) {
         for (const [shName, refs] of session.dirty) {
           if (!names.includes(shName)) continue;
@@ -303,10 +338,15 @@
           let formulaRefs = session.formulaRefs.get(shName);
           if (!formulaRefs) session.formulaRefs.set(shName, (formulaRefs = new Set()));
           const beforeCount = formulaRefs.size;
-          for (const ref of refs) visitMirrorCell(shName, snap, ref, mirror, gen, changes, formulaRefs);
+          for (const ref of refs) {
+            scanned += 1;
+            visitMirrorCell(shName, snap, ref, mirror, gen, changes, formulaRefs);
+          }
           session.formulaCount += formulaRefs.size - beforeCount;
         }
         session.dirty.clear();
+        session.lastDiffMode = "dirty";
+        session.lastDiffScanned = scanned;
         return { changes, formulaTargets: buildFormulaTargets(names) };
       }
       const sheetRefs = new Map();
@@ -320,7 +360,10 @@
           session.raw.set(shName, mirror);
         }
         const refs = new Set();
-        for (const ref of Object.keys(snap)) visitMirrorCell(shName, snap, ref, mirror, gen, changes, refs);
+        for (const ref of Object.keys(snap)) {
+          scanned += 1;
+          visitMirrorCell(shName, snap, ref, mirror, gen, changes, refs);
+        }
         for (const [ref, known] of mirror) {
           if (known.gen !== gen) {
             mirror.delete(ref);
@@ -337,6 +380,8 @@
       session.trackedSheetKey = sheetKey;
       session.tracked = true;
       session.dirty = new Map();
+      session.lastDiffMode = "full";
+      session.lastDiffScanned = scanned;
       return { changes, formulaTargets: buildFormulaTargets(names) };
     }
 
@@ -728,6 +773,56 @@
     // The value text of every defined name, as the engine shows it in the 이름 관리 list (PD-214).
     const nameValues = (sheetsMap) => runOnSession(sheetsMap, {}, "nameValues", () => {});
 
+    function callOpenSession(action, req, onDone) {
+      return runSessionExclusive(async () => {
+        if (!session.enabled || session.id === null) return { ok: false, reason: "error" };
+        try {
+          const answer = await sessionCall({ ...req, sessionAction: action, session: session.id });
+          if (answer?.refused) return { ok: false, reason: "limit" };
+          if (!answer || answer.expired === true) return { ok: false, reason: "error", message: "시트 세션이 만료되었습니다." };
+          onDone?.(req, answer);
+          return { ok: true, answer };
+        } catch (err) {
+          return { ok: false, reason: "error", message: String(err?.message || err) };
+        }
+      });
+    }
+
+    // Non-mutating forked DAG evaluation for large-sheet dry-run previews (sessionAction: "dryRun").
+    function runDryRun(sheetsMap, payload) {
+      const req = payload && typeof payload === "object" ? payload : {};
+      return runOnSession(sheetsMap, req, "dryRun", () => {});
+    }
+
+    // Compact <=1.5 KiB schema, column stats, and outlier summary of a sheet (sessionAction: "summarize").
+    function summarizeSheet(sheetName, sheetsMapOrOpts) {
+      const isOpts = Boolean(sheetsMapOrOpts && typeof sheetsMapOrOpts === "object" && ("sheetsMap" in sheetsMapOrOpts || "maxBytes" in sheetsMapOrOpts));
+      const sheetsMap = isOpts ? sheetsMapOrOpts.sheetsMap || null : (sheetsMapOrOpts && typeof sheetsMapOrOpts === "object" ? sheetsMapOrOpts : null);
+      const req = { sheet: String(sheetName || "") };
+      if (isOpts && Number.isInteger(sheetsMapOrOpts.maxBytes) && sheetsMapOrOpts.maxBytes > 0) {
+        req.maxBytes = sheetsMapOrOpts.maxBytes;
+      }
+      if (sheetsMap) return runOnSession(sheetsMap, req, "summarize", () => {});
+      return callOpenSession("summarize", req);
+    }
+
+    // Deterministic vector operation execution (sessionAction: "vectorOp", dryRun: true | false).
+    function runVectorOp(payload, sheetsMap) {
+      const req = payload && typeof payload === "object" ? { ...payload } : {};
+      const targetSheets = sheetsMap || req.sheetsMap || null;
+      delete req.sheetsMap;
+      const onDone = (_r, answer) => {
+        if (req.dryRun !== true && answer) {
+          for (const c of Array.isArray(answer.changed) ? answer.changed : []) {
+            session.values.set(c.sheet + "!" + c.cell, c.value);
+          }
+          resetTracking();
+        }
+      };
+      if (targetSheets) return runOnSession(targetSheets, req, "vectorOp", onDone);
+      return callOpenSession("vectorOp", req, onDone);
+    }
+
     // One retry after a reset covers an expired or evicted session. `null` sends the caller to the
     // stateless command: after two failures, and at once for a sheet set the engine refused for
     // size (the engine already dropped that session, so reopening it would only repeat the load).
@@ -890,10 +985,12 @@
 
     async function evaluateLiveFormulaTargets(sheetsMap, defaultSheet, options) {
       if (session.enabled) {
-        const fast = options?.trackedDirty === true && session.tracked;
+        const hasExplicitDirty = applyExplicitDirtyRefs(options?.dirtyRefs, defaultSheet);
+        const fast = (options?.trackedDirty === true || hasExplicitDirty) && session.tracked;
         const hasFormula = fast ? session.formulaCount > 0 || dirtyRefsHaveFormula(sheetsMap) : sheetMapHasAnyFormula(sheetsMap);
         if (!hasFormula && !rulesInPlay()) return null;
-        const viaSession = await syncSession(sheetsMap, options);
+        const syncOpts = hasExplicitDirty ? { ...options, trackedDirty: true, defaultSheet } : options;
+        const viaSession = await syncSession(sheetsMap, syncOpts);
         if (viaSession) {
           return {
             rpcRes: { circular: viaSession.circular, timedOut: viaSession.timedOut, pending: viaSession.pending },
@@ -989,6 +1086,14 @@
       nameValues,
       linkTarget,
       callSheetAction: sessionCall, runWhatIf: (sheetsMap, request) => runOnSession(sheetsMap, request, "whatIf", () => {}),
+      runDryRun,
+      summarizeSheet,
+      runVectorOp,
+      getMirrorStats: () => ({
+        tracked: session.tracked,
+        lastDiffMode: session.lastDiffMode,
+        lastDiffScanned: session.lastDiffScanned,
+      }),
       renameTableColumns,
       followTableHeaders,
       hiddenRowsStale: (name) => hiddenRows.stale(name),

@@ -502,7 +502,39 @@
     function walkTable(node) {
       flush();
       const tbl = buildTableBlock(node);
-      if (tbl.rows.length > 0) blocks.push(tbl);
+      if (tbl.rows.length > 0) {
+        if (node.classList?.contains("eo-label-sheet")) {
+          const labelSheet = { preset: String(node.dataset?.eoLabelPreset || "2x5") };
+          if (labelSheet.preset === "custom") {
+            for (const [key, attr] of [
+              ["rows", "eoLabelRows"], ["cols", "eoLabelCols"], ["widthMm", "eoLabelWidthMm"],
+              ["heightMm", "eoLabelHeightMm"], ["marginMm", "eoLabelMarginMm"],
+            ]) {
+              const n = Number(node.dataset?.[attr]);
+              if (Number.isFinite(n)) labelSheet[key] = n;
+            }
+          }
+          tbl.labelSheet = labelSheet;
+        }
+        blocks.push(tbl);
+      }
+    }
+
+    // An envelope is a block of its own (the address lines and the paper size) so it opens as an envelope again.
+    function walkEnvelope(node) {
+      flush();
+      const from = node.querySelector(".eo-envelope-from");
+      const to = node.querySelector(".eo-envelope-to");
+      const envelope = {
+        size: String(node.dataset?.eoEnvelopeSize || "dl"),
+        from: String(from?.textContent || ""),
+        to: String(to?.textContent || ""),
+        omitFrom: !from,
+      };
+      const lines = [];
+      if (!envelope.omitFrom && envelope.from) lines.push(envelope.from);
+      lines.push(envelope.to || "{{성명}}");
+      blocks.push({ type: "paragraph", runs: [{ text: lines.join("\n") }], envelope });
     }
 
     // The table-of-contents role of a block (`doc-toc.js`, `doc-index.js`): 0 is the title, 1-9 an entry level, 10 an
@@ -626,6 +658,7 @@
       const tag = (node.tagName || "").toUpperCase();
       if (tag === "BR") return walkLineBreak(node, ctx, fmt);
       if (tag === "TABLE") return walkTable(node);
+      if (node.classList?.contains("eo-envelope-block")) return walkEnvelope(node);
       if (tag === "IMG" && node.dataset?.eoImageId) return pushImage(node);
       if (FIELD_KEYS[node.dataset?.eoField]) return walkField(node, ctx, fmt);
       if (tag === "SPAN" && (node.dataset?.eoBookmarkStart !== undefined || node.dataset?.eoBookmarkEnd !== undefined)) return walkBookmarkMarker(node, ctx);

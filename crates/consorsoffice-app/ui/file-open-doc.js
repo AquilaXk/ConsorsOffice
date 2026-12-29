@@ -437,6 +437,19 @@
   }
 
   // The blocks a field generates (the table of contents, a table of figures, an index) are `doc-gen-list.js`' container and
+  // An envelope block (`doc-mailings-ui.js`): the sender and recipient address lines and the envelope size.
+  function envelopeSpec(envelope) {
+    const children = [];
+    const from = String(envelope.from || "");
+    if (!envelope.omitFrom && from) {
+      children.push({ ...elSpec("p", [textSpec(from)], {}, { class: "eo-envelope-from" }) });
+    }
+    children.push({ ...elSpec("p", [textSpec(String(envelope.to || "{{성명}}"))], {}, { class: "eo-envelope-to" }) });
+    const spec = elSpec("div", children, {}, { class: "eo-envelope-block" });
+    spec.data.eoEnvelopeSize = String(envelope.size || "dl");
+    return spec;
+  }
+
   // paragraph specs; two blocks of different sources next to each other stay two containers.
   function buildEditorNodes(blocks) {
     const nodes = [];
@@ -459,6 +472,11 @@
         return;
       }
       openToc = null;
+      if (block.type === "paragraph" && block.envelope && typeof block.envelope === "object") {
+        openList = null;
+        nodes.push(envelopeSpec(block.envelope));
+        return;
+      }
       if (block.type === "table") {
         openList = null;
         nodes.push(host.__CONSORSOFFICE_DOC_WORD_MODEL__.table(tableSpec(block), block));

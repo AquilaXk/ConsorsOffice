@@ -172,9 +172,35 @@
     return false;
   }
 
-  function renderTokens(text, record, substituteFields) {
+  function normalizeOptions(options) {
+    const opts = options && typeof options === "object" ? options : {};
+    return {
+      prompts: opts.prompts && typeof opts.prompts === "object" ? opts.prompts : null,
+      bookmarks: opts.bookmarks && typeof opts.bookmarks === "object" ? opts.bookmarks : null,
+      recordNumber: Number.isFinite(Number(opts.recordNumber)) ? Number(opts.recordNumber) : undefined,
+      mergeSeq: Number.isFinite(Number(opts.mergeSeq)) ? Number(opts.mergeSeq) : undefined,
+    };
+  }
+
+  function formatMergeNumber(value, pattern) {
+    const n = Math.max(0, Math.trunc(Number(value) || 0));
+    const raw = String(pattern ?? "");
+    return /^0+$/.test(raw) ? String(n).padStart(raw.length, "0") : String(n);
+  }
+
+  function fieldValue(map, key, opts) {
+    const name = String(key || "").trim();
+    if (!name) return undefined;
+    if (Object.hasOwn(map, name)) return map[name];
+    if (opts.prompts && Object.hasOwn(opts.prompts, name)) return opts.prompts[name];
+    return undefined;
+  }
+
+  function renderTokens(text, record, substituteFields, options) {
     const map = record || {};
-    return String(text || "").replace(/\{\{([^}]+)\}\}/g, (full, inner) => {
+    const opts = normalizeOptions(options);
+    return String(text || "").replace(/\{\{((?:[^{}]|\{\{[^{}]*\}\})*)\}\}/g, (full, rawInner) => {
+      const inner = String(rawInner || "").trim();
       if (inner.startsWith("GREETING:")) {
         const parts = inner.slice("GREETING:".length).split("|");
         if (parts.length < 4) return full;
@@ -182,7 +208,7 @@
         const fld = parts[1];
         const suf = parts[2];
         const fallback = parts.slice(3).join("|");
-        const val = String(map[String(fld || "").trim()] ?? "").trim();
+        const val = String(fieldValue(map, fld, opts) ?? "").trim();
         if (!val) return String(fallback || "");
         return [pre, val + suf].filter((s) => String(s || "").trim() !== "").join(" ");
       }
@@ -194,13 +220,53 @@
         const exp = parts[2];
         const tTxt = parts[3];
         const fTxt = parts.slice(4).join("|");
-        const actual = map[String(fld || "").trim()] ?? "";
-        return evalRuleCond(actual, String(op || "").trim(), exp) ? String(tTxt || "") : String(fTxt || "");
+        const actual = fieldValue(map, fld, opts) ?? "";
+        const chosen = evalRuleCond(actual, String(op || "").trim(), exp) ? tTxt : fTxt;
+        return String(chosen || "").includes("{{") ? renderTokens(chosen, map, substituteFields, opts) : String(chosen || "");
       }
       if (inner.startsWith("SKIPIF:") || inner === "NEXT") return "";
+      if (inner.startsWith("ASK:")) {
+        const parts = inner.slice("ASK:".length).split("|");
+        const key = String(parts[0] || "").trim();
+        if (!key) return "";
+        const fallback = parts.slice(2).join("|");
+        if (opts.prompts && !Object.hasOwn(opts.prompts, key) && fallback !== "") opts.prompts[key] = fallback;
+        return "";
+      }
+      if (inner.startsWith("FILLIN:")) {
+        const parts = inner.slice("FILLIN:".length).split("|");
+        const prompt = String(parts[0] || "").trim();
+        const fallback = parts.slice(1).join("|");
+        const key = "FILLIN:" + prompt;
+        if (opts.prompts && Object.hasOwn(opts.prompts, key)) return String(opts.prompts[key] ?? "");
+        return fallback;
+      }
+      if (inner.startsWith("SETBOOKMARK:")) {
+        const parts = inner.slice("SETBOOKMARK:".length).split("|");
+        const name = String(parts[0] || "").trim();
+        const rawValue = parts.slice(1).join("|");
+        const value = rawValue.includes("{{") ? renderTokens(rawValue, map, substituteFields, opts) : rawValue;
+        if (name && opts.bookmarks) opts.bookmarks[name] = value;
+        return value;
+      }
+      if (inner.startsWith("REF:")) {
+        const parts = inner.slice("REF:".length).split("|");
+        const name = String(parts[0] || "").trim();
+        const fallback = parts.slice(1).join("|");
+        if (opts.bookmarks && Object.hasOwn(opts.bookmarks, name)) return String(opts.bookmarks[name] ?? "");
+        if (opts.prompts && Object.hasOwn(opts.prompts, name)) return String(opts.prompts[name] ?? "");
+        return fallback;
+      }
+      const numberMatch = /^(MERGERC|MERGEREC|MERGESEQ)(?::(.*))?$/.exec(inner);
+      if (numberMatch) {
+        const value = numberMatch[1] === "MERGESEQ" ? opts.mergeSeq : opts.recordNumber;
+        if (value === undefined) return full;
+        return formatMergeNumber(value, numberMatch[2]);
+      }
       if (substituteFields) {
-        const key = inner.trim();
-        if (key && Object.hasOwn(map, key)) return String(map[key] ?? "");
+        const key = inner;
+        const value = fieldValue(map, key, opts);
+        if (value !== undefined) return String(value ?? "");
       }
       return full;
     });
@@ -208,12 +274,58 @@
 
   // Rules and field tokens are evaluated in one left-to-right pass: record values that contain
   // `{{...}}` are emitted literally instead of being expanded again by a later pass.
-  function renderMailMergeText(text, record) {
-    return renderTokens(text, record, true);
+  function renderMailMergeText(text, record, options) {
+    return renderTokens(text, record, true, options);
   }
 
-  function evalMailRules(text, record) {
-    return renderTokens(text, record, false);
+  function evalMailRules(text, record, options) {
+    return renderTokens(text, record, false, options);
+  }
+
+  function collectMergePrompts(text) {
+    const prompts = [];
+    const seen = new Set();
+    for (const m of String(text || "").matchAll(/\{\{([^}]+)\}\}/g)) {
+      const inner = String(m[1] || "").trim();
+      if (inner.startsWith("ASK:")) {
+        const parts = inner.slice("ASK:".length).split("|");
+        const key = String(parts[0] || "").trim();
+        if (!key) continue;
+        const id = "ask:" + key;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        prompts.push({
+          id,
+          kind: "ask",
+          key,
+          mapKey: key,
+          label: String(parts[1] || "").trim() || key,
+          defaultValue: parts.slice(2).join("|"),
+        });
+      } else if (inner.startsWith("FILLIN:")) {
+        const parts = inner.slice("FILLIN:".length).split("|");
+        const label = String(parts[0] || "").trim();
+        if (!label) continue;
+        const id = "fillin:" + label;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        prompts.push({
+          id,
+          kind: "fillin",
+          key: label,
+          mapKey: "FILLIN:" + label,
+          label,
+          defaultValue: parts.slice(1).join("|"),
+        });
+      }
+    }
+    return prompts;
+  }
+
+  function defaultPromptValues(text) {
+    const out = Object.create(null);
+    for (const prompt of collectMergePrompts(text)) out[prompt.mapKey] = prompt.defaultValue;
+    return out;
   }
 
   function shouldSkipRecord(docText, record) {
@@ -226,10 +338,10 @@
     return false;
   }
 
-  function formatRecordPreview(docText, record, replaceFn) {
+  function formatRecordPreview(docText, record, replaceFn, options) {
     const sample = String(docText || "").trim().slice(0, 600);
     const map = record || {};
-    return typeof replaceFn === "function" ? replaceFn(sample, map) : renderMailMergeText(sample, map);
+    return typeof replaceFn === "function" ? replaceFn(sample, map, options) : renderMailMergeText(sample, map, options);
   }
 
   function parseA1Ref(ref) {
@@ -365,5 +477,8 @@
     evalMailRules,
     shouldSkipRecord,
     formatRecordPreview,
+    collectMergePrompts,
+    defaultPromptValues,
+    formatMergeNumber,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

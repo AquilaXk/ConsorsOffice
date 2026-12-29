@@ -5165,7 +5165,8 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-translate-dialog .dialog-status-row:has(> :empty) { display: none; }
 /* 편지 병합: 데이터 원본→받는 사람→필드 작성 및 삽입→결과 미리 보기 구획, 취소→병합. */
 #doc-mailmerge-dialog { width: min(var(--modal-mm-dialog-width), calc(100vw - 32px)); }
-#doc-mailmerge-dialog .doc-mm-body { padding: var(--space-6) var(--dialog-padding) var(--space-3); }
+#doc-mailmerge-dialog .dialog-wrap { max-height: calc(100vh - var(--dialog-viewport-inset)); display: flex; flex-direction: column; }
+#doc-mailmerge-dialog .doc-mm-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-6) var(--dialog-padding) var(--space-3); }
 #doc-mailmerge-dialog .doc-mm-body .dialog-section-title { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-5) 0 var(--space-3); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
 #doc-mailmerge-dialog .doc-mm-body > .dialog-section-title:first-child { margin-top: 0; }
 #doc-mailmerge-dialog .doc-mm-body .dialog-section-title::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
@@ -5179,6 +5180,32 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-mailmerge-dialog .doc-mm-body > .dialog-pdf-note { min-height: var(--dialog-status-height); }
 #doc-mailmerge-dialog .dialog-footer { padding-top: var(--space-2); }
 #doc-mailmerge-dialog #btn-doc-mailmerge-all { margin-right: auto; }
+#doc-mailmerge-dialog .doc-mm-steps { margin-bottom: var(--space-4); }
+#doc-mailmerge-dialog .doc-mm-steps .doc-mm-step { flex: 1 1 0; }
+#doc-mailmerge-dialog .doc-mm-steps .doc-mm-step.dialog-btn-primary,
+#doc-mailmerge-dialog .doc-mm-steps .doc-mm-step[aria-current="step"] { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--ui-text-on-accent); }
+:root[data-theme-effective="dark"] #doc-mailmerge-dialog .doc-mm-steps .doc-mm-step.dialog-btn-primary,
+:root[data-theme-effective="dark"] #doc-mailmerge-dialog .doc-mm-steps .doc-mm-step[aria-current="step"] { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--ui-bg); }
+#doc-mailmerge-dialog .doc-mm-steps .doc-mm-step.dialog-btn-primary:hover,
+#doc-mailmerge-dialog .doc-mm-steps .doc-mm-step[aria-current="step"]:hover { background: var(--ui-primary-hover); border-color: var(--ui-primary-hover); }
+#doc-mailmerge-dialog .doc-mm-type-row { margin-bottom: var(--space-2); }
+#doc-mailmerge-dialog .doc-mm-type-row .dialog-label { width: auto; min-width: 0; text-align: left; }
+#doc-mailmerge-dialog .doc-mm-recipients { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
+#doc-mailmerge-dialog .doc-mm-recipients[hidden], #doc-mailmerge-dialog .doc-mm-finish[hidden] { display: none; }
+#doc-mailmerge-dialog .doc-mm-recipients-box { display: flex; flex-direction: column; gap: var(--space-2); max-height: var(--modal-mm-rows-height); overflow-y: auto; padding: var(--space-3) var(--space-4); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--radius-sm); background: var(--ui-surface); }
+#doc-mailmerge-dialog .doc-mm-rec { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text); }
+#doc-mailmerge-dialog .doc-mm-finish { gap: var(--space-2); }
+#doc-mailmerge-input-dialog { width: min(var(--modal-mm-dialog-width), calc(100vw - 32px)); }
+#doc-mailmerge-input-dialog #doc-mailmerge-input-rows { gap: var(--space-3); max-height: var(--modal-mm-rows-height); overflow-y: auto; margin-bottom: var(--space-3); }
+#doc-mailmerge-input-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-envelope-label-dialog { width: min(420px, calc(100vw - 32px)); }
+#doc-envelope-label-dialog .dialog-body[hidden], #doc-envelope-label-dialog .dialog-group[hidden] { display: none; }
+#doc-envelope-label-dialog #doc-lbl-custom-fields { display: flex; flex-direction: column; gap: var(--dialog-row-gap); margin: var(--space-2) 0 0; padding: 0; border: none; }
+#doc-envelope-label-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-envelope-label-dialog .dialog-footer #btn-doc-env-lbl-print { margin-right: auto; }
+#doc-mail-rules-dialog .dialog-row[hidden] { display: none; }
+#doc-mail-rules-dialog .dialog-status-row:has(> :empty) { display: none; }
+#doc-address-block-dialog .dialog-status-row:has(> :empty) { display: none; }
 /* 모달 전수 매칭 배치 23 참조 앱 기준 재작업(PD-611, PD-950, PD-1094, PD-1005, PD-1038): WordArt 갤러리·페이지 색·문서 개요(탐색).
    박스 컨트롤(색 선택 상자·문서 검색 입력)은 크기 토큰별 단일 인셋 --control-inset-sm 10px과
    내용 종류별 너비 토큰(sm 88px·md 136px·lg 200px·full 100%)만 쓴다. 화면별 패딩 리터럴은 두지 않는다.
@@ -5283,6 +5310,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="doc-design-fonts"],
 .custom-select[data-select-id="doc-restrict-edit"],
 .custom-select[data-select-id="doc-env-size"],
+.custom-select[data-select-id="doc-lbl-preset"],
 .custom-select[data-select-id="doc-rule-kind"],
 .custom-select[data-select-id="doc-shape-type"],
 .custom-select[data-select-id="copilot-provider-kind"],

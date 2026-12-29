@@ -90,8 +90,9 @@ test("PD-567: the split rows keep implemented parts and move missing details to 
   const find = (file, command) => rowsOf(read(`docs/parity/${file}.md`)).find((r) => r.command === command);
   const cases = [
     ["doc", "봉투·레이블", "같음", "≠ 봉투 및 레이블…"],
-    ["doc", "봉투·레이블 ▸ 직접 인쇄·우편 바코드", "없음", "—"],
-    ["doc", "봉투·레이블 ▸ 사용자 지정 레이블 규격", "없음", "—"],
+    ["doc", "봉투·레이블 ▸ 직접 인쇄", "같음", "—"],
+    ["doc", "봉투·레이블 ▸ 우편 바코드", "없음", "—"],
+    ["doc", "봉투·레이블 ▸ 사용자 지정 레이블 규격", "같음", "—"],
     ["doc", "편집 제한", "같음", "편집 제한…"],
     ["doc", "편집 제한 ▸ 구역별 예외 범위", "없음", "—"],
     ["doc", "작성자 차단", "범위 밖", "—"],

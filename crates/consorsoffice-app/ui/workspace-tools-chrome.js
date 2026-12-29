@@ -550,7 +550,7 @@
       runStudioCommand: (cmd) => dispatchStudioIconCmd(cmd, document.getElementById("doc-editor"), null),
       openStatsDialog: (smartRes) => symbolDialog?.openStatsDialog?.(smartRes),
       openDocMailMergeDialog: (onSubmit) => docDialogsExt?.openMailMergeDialog?.(onSubmit),
-      mergeTokensInDom: (docEditor, values) => docDialogsExt?.mergeTokensInDom?.(docEditor, values) ?? 0,
+      mergeTokensInDom: (docEditor, values, options) => docDialogsExt?.mergeTokensInDom?.(docEditor, values, options) ?? 0,
       openDocShapeDialog: () => docDialogsExt?.openShapeDialog?.(),
       openDocChartDialog: () => docDialogsExt?.openChartDialog?.(),
       openDocFnDialog: () => docDialogsExt?.openFnWizardDialog?.(),

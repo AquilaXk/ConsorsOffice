@@ -669,6 +669,49 @@
       return true;
     }
 
+    // Prints a small flow (an envelope or a label sheet) with its own paper size, without touching the editor.
+    async function printFlow(nodes, paper = {}) {
+      if (!Array.isArray(nodes) || nodes.length === 0) throw new Error(MSG_EMPTY);
+      const widthMm = Number(paper.widthMm);
+      const heightMm = Number(paper.heightMm);
+      const size = {
+        width: Number.isFinite(widthMm) && widthMm > 0 ? widthMm : PORTRAIT_MM.width,
+        height: Number.isFinite(heightMm) && heightMm > 0 ? heightMm : PORTRAIT_MM.height,
+      };
+      const marginMm = Number(paper.marginMm);
+      const margin = Number.isFinite(marginMm) && marginMm >= 0 ? marginMm + "mm" : DOC_MARGIN_MM + "mm";
+      remove();
+      const rules = createPageRules(env);
+      addPageRule(rules, size, margin);
+      const flow = document.createElement("div");
+      flow.className = FLOW_CLASS;
+      for (const node of nodes) flow.appendChild(node.cloneNode(true));
+      for (const el of flow.querySelectorAll("[id], [contenteditable]")) {
+        el.removeAttribute("id");
+        el.removeAttribute("contenteditable");
+      }
+      for (const el of flow.querySelectorAll("script, .doc-table-toolbar")) el.remove();
+      const editor = document.getElementById("doc-editor");
+      if (editor) addTypeface(rules, editor);
+      const root = document.createElement("div");
+      root.id = ROOT_ID;
+      root.setAttribute("aria-hidden", "true");
+      root.appendChild(flow);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, rules.sheet];
+      document.body.appendChild(root);
+      printed = { root, sheet: rules.sheet };
+      notify(MSG_OPENING);
+      await nextFrame();
+      const cleanup = scheduleCleanup();
+      try {
+        await printSelected(null);
+      } catch (err) {
+        cleanup();
+        throw err;
+      }
+      return true;
+    }
+
     function createPreviewRuleEnv(baseEnv) {
       if (typeof baseEnv.CSSStyleSheet === "function") return baseEnv;
       return {
@@ -743,6 +786,7 @@
     const api = {
       prepare,
       print,
+      printFlow,
       remove,
       buildPreview,
       isSupported: (moduleCode) => Object.hasOwn(BUILDERS, moduleCode),

@@ -658,8 +658,7 @@
         insertBelow: editMode.canInsertBelow(mod, pendingOps),
       };
       presence?.setState("reviewing");
-      cameraFsm?.completeStaging?.({ mod, sheet: activeSheet });
-      reviewCtrl.showPendingPreview(entry);
+      cameraFsm?.completeStaging?.({ hasConflict: false });
 
       // Non-destructive Shadow Diff + 60fps Viewport Sweep + Formula Audit Bar for SHEET / HWP / DOC staged review.
       const totalChanged = Number(dryRunReport?.changedCount)
@@ -667,6 +666,20 @@
           ? pendingOps.reduce((sum, op) => sum + (Array.isArray(op?.cells) ? op.cells.length : 1), 0)
           : ((changes.entries?.length || 0) + (changes.omitted || 0)));
       const warningCells = Array.isArray(dryRunReport?.coercionWarnings) ? dryRunReport.coercionWarnings : [];
+      const hasSheetCanvasOverlay = mod === "SHEET" && Boolean(deps.getSheetController?.()?.getCanvasOverlay?.());
+      const hasVectorSheetOp = mod === "SHEET" && pendingOps.some((op) => {
+        const k = String(op?.op || op?.type || op?.kind || "");
+        return k === "sheet.apply_range_formula" || k === "sheet.normalize_column" || k === "sheet.merge_by_schema";
+      });
+      // Avoid double-rendering DOM `.eo-copilot-cell-diff` boxes on top of Canvas 2D shadow diff:
+      // bulk/vector SHEET ops render exclusively via Canvas 2D overlay; small interactive SHEET ops use DOM overlays.
+      const useCanvasShadowOnly = hasSheetCanvasOverlay && (hasVectorSheetOp || totalChanged > 40);
+      if (!useCanvasShadowOnly) {
+        reviewCtrl.showPendingPreview(entry);
+      } else {
+        copilotActions.clearPreview();
+      }
+
       if (mod === "SHEET" && typeof copilotActions.stageShadowPatch === "function") {
         const patch = copilotActions.stageShadowPatch({
           runId: entry.id,
@@ -678,7 +691,9 @@
           affectedBounds: dryRunReport?.affectedBounds || null,
           operations: pendingOps,
         });
-        void copilotActions.showSheetShadowOverlay?.(patch, { reducedMotion: isReducedMotion() });
+        if (useCanvasShadowOnly) {
+          void copilotActions.showSheetShadowOverlay?.(patch, { reducedMotion: isReducedMotion() });
+        }
         const canCompare = pendingOps.some((op) => {
           const k = String(op?.op || op?.type || op?.kind || "");
           return k === "sheet.write" || k === "sheet.apply_range_formula" || k === "sheet.normalize_column";
@@ -779,7 +794,9 @@
           selection = fresh.selection;
           context = fresh.context;
         }
-        cameraFsm?.startRun?.({ mod, runId: turn.turnId });
+        const aiBaseRev = deps.getHistoryMutationEpoch?.() ?? 0;
+        const targetLabel = copilotActions.getSelectionLabel?.(mod) || "";
+        cameraFsm?.startRun?.({ aiBaseRev, targetLabel, targetDirection: null });
         const resolved = sessionAnchor
           ? sessionAnchor.resolveTurnPayload({ mod, command: turn.request.command, liveContext: context, liveSelection: selection })
           : { promptCacheKey: undefined, context, contextDelta: null };
@@ -934,7 +951,11 @@
         if (token === activeRunToken) {
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
-          if (assistantEntry.change?.state !== "pending" && !pdfPointing) void presence?.exit();
+          const hasStagedReview = assistantEntry.change?.state === "pending" || assistantEntry.change?.state === "conflict";
+          if (!hasStagedReview) {
+            cameraFsm?.cancel?.();
+            if (!pdfPointing) void presence?.exit();
+          }
           settleTurnClock(assistantEntry);
           threadCtrl?.persistCurrent();
           renderThread({ keepScroll: !stickToBottom });
@@ -1070,12 +1091,14 @@
       // 연출 중이면 쓰던 부분까지 남기고 멈춘다(요청은 이미 끝났다).
       if (copilotActions.isPerforming()) {
         copilotActions.stopPerformance();
+        cameraFsm?.cancel?.();
         return;
       }
       activeSmoother?.cancel();
       activeSmoother = null;
       activeRunToken += 1;
       running = false;
+      cameraFsm?.cancel?.();
       void presence?.exit({ immediate: true });
       // The engine closes the model connection; the answer that may still arrive is dropped by the token.
       void Promise.resolve(invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_cancel", requestId: activeRequestId }))).catch(() => {});
@@ -1164,6 +1187,17 @@
       for (const type of ["focusin", "keyup", "input", "click"]) {
         document.addEventListener(type, onDocSelectionActivity);
       }
+      const isEditorFocusTarget = (el) => {
+        if (!el || typeof el.closest !== "function") return false;
+        if (el.closest("#eo-copilot-shell, #eo-copilot-review-bar-layer")) return false;
+        return Boolean(el.closest("#doc-editor, #pane-sheet, #sheet-grid, #slide-canvas, #slide-stage-box, #pane-hwp, #hwp-frame, #pane-base, #pane-board"));
+      };
+      document.addEventListener("focusin", (ev) => {
+        cameraFsm?.setUserFocused?.(isEditorFocusTarget(ev?.target));
+      });
+      document.addEventListener("focusout", (ev) => {
+        cameraFsm?.setUserFocused?.(isEditorFocusTarget(ev?.relatedTarget || null));
+      });
       host.addEventListener?.("resize", () => {
         resizerControl.apply();
         modelUi.repositionMenu();

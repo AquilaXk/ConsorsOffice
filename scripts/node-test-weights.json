@@ -709,5 +709,13 @@
   "test-webui-sheet-window-pd1106.mjs": 1,
   "test-hwp-skin-settings.mjs": 1,
   "test-hwp-context-toolbar.mjs": 1,
-  "test-hwp-security-settings.mjs": 1
+  "test-hwp-security-settings.mjs": 1,
+  "test-copilot-bridge-hwp-large.mjs": 1,
+  "test-copilot-camera-fsm.mjs": 1,
+  "test-copilot-revisions-delta.mjs": 1,
+  "test-copilot-sweep-audit-bar.mjs": 1,
+  "test-copilot-ux-e2e-integration.mjs": 2,
+  "test-copilot-vector-dryrun-wiring.mjs": 1,
+  "test-webui-doc-batch-and-inc-pages.mjs": 1,
+  "test-webui-sheet-grid-perf-wave1.mjs": 1
 }

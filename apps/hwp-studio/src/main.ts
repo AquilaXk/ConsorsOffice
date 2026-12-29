@@ -918,6 +918,8 @@ installEmbedRuntime({
       await wasm.flushPendingOps();
       const result = await applyCopilotEditsAsync(wasm, toCopilotInputBridge(inputHandler), params);
       await wasm.flushPendingOps();
+      result.documentGeneration = wasm.documentGeneration;
+      result.pageCountAfter = wasm.pageCount;
       if (canvasView) {
         sbMessage().textContent = t('ui.sbMessage.filePages', { p1: wasm.fileName, p2: wasm.pageCount });
       }
@@ -926,8 +928,11 @@ installEmbedRuntime({
     async previewCopilotText(params) {
       await initPromise;
       await wasm.flushPendingOps();
-      const result = previewCopilotText(wasm, toCopilotInputBridge(inputHandler), params);
-      await wasm.flushPendingOps();
+      const result = await wasm.runWithoutDocumentGenerationBump(async () => {
+        const previewRes = previewCopilotText(wasm, toCopilotInputBridge(inputHandler), params);
+        await wasm.flushPendingOps();
+        return previewRes;
+      });
       if (params.render !== false) {
         eventBus.emit('document-changed', 'copilot-preview');
         await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));

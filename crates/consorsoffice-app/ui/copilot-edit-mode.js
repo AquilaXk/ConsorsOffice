@@ -535,9 +535,12 @@
       try {
         const curOps = pendingOperations(change);
         if (curOps.length === 0) {
+          copilotActions.discardShadow?.();
           copilotActions.clearPreview();
           change.state = (change.changes?.entries || []).some((e) => e.status === "accepted") ? "accepted" : "rejected";
           msg.updatedInPlace = change.state === "accepted" && Boolean(msg.applied);
+          cameraFsm?.cancel?.();
+          onReviewSettled?.(msg, "empty");
           onPresenceExit?.();
           shouldDrain = true;
           return;
@@ -554,8 +557,12 @@
             change.phase = "CONFLICT_REVIEW";
             change.conflictCells = collision.conflictCells || [];
             change.conflictBlocks = collision.conflictBlocks || [];
-            cameraFsm?.detectCollision?.(change.conflictCells);
+            const liveRev = Number.isFinite(change.aiBaseRev) ? change.aiBaseRev + 1 : undefined;
+            cameraFsm?.detectCollision?.(liveRev !== undefined ? { liveRev } : {});
             onConflictDetected?.(msg, collision);
+          } else {
+            cameraFsm?.cancel?.();
+            onReviewSettled?.(msg, "stale");
           }
           copilotActions.clearPreview();
           change.state = "stale";
@@ -587,8 +594,11 @@
         shouldDrain = Boolean(await applyWork(change, opsToApply, token));
       } catch (err) {
         if (token !== getActiveRunToken()) return;
+        copilotActions.discardShadow?.();
         copilotActions.clearPreview();
         if (change.state === "pending") change.state = "none";
+        cameraFsm?.cancel?.();
+        onReviewSettled?.(msg, "error");
         onPresenceExit?.({ immediate: true });
         msg.error = true;
         msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
@@ -641,7 +651,10 @@
       change.state = "conflict";
       change.conflictCells = collision.conflictCells || [];
       change.conflictBlocks = collision.conflictBlocks || [];
-      cameraFsm?.detectCollision?.(change.conflictCells);
+      const liveRev = Number.isFinite(liveCtx?.liveEpoch)
+        ? liveCtx.liveEpoch
+        : (Number.isFinite(change.aiBaseRev) ? change.aiBaseRev + 1 : undefined);
+      cameraFsm?.detectCollision?.(liveRev !== undefined ? { liveRev } : {});
       onConflictDetected?.(msg, collision);
       renderThread({ keepScroll: true });
       syncComposerControls();
@@ -723,6 +736,8 @@
         if (restOps.length === 0) {
           change.state = "accepted";
           msg.updatedInPlace = msg.applied;
+          cameraFsm?.accept?.();
+          onReviewSettled?.(msg, "accepted");
           onPresenceExit?.({ immediate: Boolean(appliedRes.interrupted) });
           return !appliedRes.interrupted;
         }
@@ -741,10 +756,13 @@
       entry.status = "rejected";
       const restOps = pendingOperations(change);
       if (restOps.length === 0) {
+        copilotActions.discardShadow?.();
         copilotActions.clearPreview();
         const anyAccepted = (change.changes?.entries || []).some((e) => e.status === "accepted");
         change.state = anyAccepted ? "accepted" : "rejected";
         msg.updatedInPlace = anyAccepted && Boolean(msg.applied);
+        cameraFsm?.cancel?.();
+        onReviewSettled?.(msg, "rejected");
         onPresenceExit?.();
         renderThread({ keepScroll: true });
         syncComposerControls();

@@ -23,6 +23,36 @@
       : colName(rg.c1) + rg.r1 + (rg.r1 === rg.r2 && rg.c1 === rg.c2 ? "" : ":" + colName(rg.c2) + rg.r2)
   );
 
+  function normalizeBoundsBox1(bounds) {
+    if (!bounds || typeof bounds !== "object") return null;
+    if (Number.isInteger(bounds.r1) && Number.isInteger(bounds.c1)) {
+      const r2 = Number.isInteger(bounds.r2) ? bounds.r2 : bounds.r1;
+      const c2 = Number.isInteger(bounds.c2) ? bounds.c2 : bounds.c1;
+      return {
+        r1: Math.min(bounds.r1, r2),
+        c1: Math.min(bounds.c1, c2),
+        r2: Math.max(bounds.r1, r2),
+        c2: Math.max(bounds.c1, c2),
+      };
+    }
+    if (Number.isInteger(bounds.row0) && Number.isInteger(bounds.col0)) {
+      const r1 = bounds.row0 + 1;
+      const c1 = bounds.col0 + 1;
+      const r2 = (Number.isInteger(bounds.row1) ? bounds.row1 : bounds.row0) + 1;
+      const c2 = (Number.isInteger(bounds.col1) ? bounds.col1 : bounds.col0) + 1;
+      return {
+        r1: Math.min(r1, r2),
+        c1: Math.min(c1, c2),
+        r2: Math.max(r1, r2),
+        c2: Math.max(c1, c2),
+      };
+    }
+    if (typeof bounds.range === "string" && bounds.range.trim()) {
+      return parseRangeBox1(bounds.range);
+    }
+    return null;
+  }
+
   function parseRangeBox1(rawRange) {
     const names = host.__CONSORSOFFICE_SHEET_NAMES__;
     const { parseRef } = host.__CONSORSOFFICE_SHEET_REFS__;
@@ -1014,6 +1044,155 @@
       store?.markCellsDirty?.(sh, refs);
     };
 
+    const applyDeterministicJsVectorOp = (maxCells = MAX_VECTOR_JS_CELLS) => {
+      const dirtyRefs = [];
+      const coercionWarnings = [];
+      const sampleDiff = [];
+      if (kind === "sheet.apply_range_formula") {
+        const box = parseRangeBox1(op.range);
+        if (!box) throw new Error("유효하지 않은 수식 적용 범위입니다: " + String(op.range || ""));
+        const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+        if (area <= 0 || area > maxCells) throw new Error("범위 수식 셀 수가 허용 상한을 초과했습니다.");
+        const formula = String(op.formula || "").trim();
+        if (!formula.startsWith("=")) throw new Error("수식은 '='로 시작해야 합니다.");
+        const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+        for (let r = box.r1; r <= box.r2; r += 1) {
+          const shifted = shiftFormulaRelativeRows(formula, r - box.r1);
+          for (let c = box.c1; c <= box.c2; c += 1) {
+            const ref = refOf(r, c);
+            const prev = map[ref];
+            const before = prev ? String(prev.formula || prev.value || "") : "";
+            if (!options.dryRun) {
+              map[ref] = { ...(prev?.style ? { style: prev.style } : {}), value: "", formula: shifted };
+            }
+            dirtyRefs.push(ref);
+            if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: shifted, raw: shifted });
+          }
+        }
+        if (!options.dryRun && box.r2 > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = box.r2;
+        return { changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+      }
+
+      if (kind === "sheet.normalize_column") {
+        const box = parseRangeBox1(op.range);
+        if (!box) throw new Error("유효하지 않은 정규화 범위입니다: " + String(op.range || ""));
+        const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
+        if (area <= 0 || area > maxCells) throw new Error("정규화 셀 수가 허용 상한을 초과했습니다.");
+        const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
+        let changedCount = 0;
+        for (let r = box.r1; r <= box.r2; r += 1) {
+          for (let c = box.c1; c <= box.c2; c += 1) {
+            const ref = refOf(r, c);
+            const prev = map[ref];
+            if (!prev || prev.formula) continue;
+            const before = String(prev.value ?? "");
+            if (before === "") continue;
+            const res = applyJsNormalizer(before, String(op.normalizer || ""));
+            if (res.warned) {
+              coercionWarnings.push({ sheet: targetSheet, cell: ref, original: before, reason: res.reason || "정규화 주의" });
+              continue;
+            }
+            if (res.value !== before) {
+              if (!options.dryRun) map[ref] = { ...prev, value: res.value, formula: "" };
+              dirtyRefs.push(ref);
+              changedCount += 1;
+              if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: res.value, raw: res.value });
+            }
+          }
+        }
+        return { changedCount, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+      }
+
+      if (kind === "sheet.merge_by_schema") {
+        const sourceSheets = Array.isArray(op.sourceSheets) ? op.sourceSheets.map((s) => String(s || "").trim()).filter(Boolean) : [];
+        if (sourceSheets.length === 0 || sourceSheets.length > 32) throw new Error("병합할 원본 시트가 1~32개여야 합니다.");
+        const aliasMap = new Map();
+        const rawAliases = op.headerAliases && typeof op.headerAliases === "object" ? op.headerAliases : {};
+        for (const [canonical, list] of Object.entries(rawAliases)) {
+          aliasMap.set(canonical.toLowerCase(), canonical);
+          for (const a of Array.isArray(list) ? list : []) aliasMap.set(String(a).trim().toLowerCase(), canonical);
+        }
+        const canonicalOf = (h) => aliasMap.get(String(h || "").trim().toLowerCase()) || String(h || "").trim();
+        const headers = [];
+        const headerIdx = new Map();
+        const addHeader = (name) => {
+          if (!name || headerIdx.has(name)) return;
+          headerIdx.set(name, headers.length);
+          headers.push(name);
+        };
+        if (op.includeSourceCol === true) addHeader("원본 시트");
+        const parsedSheets = [];
+        for (const sh of sourceSheets) {
+          const srcMap = sheetDataStore[sh];
+          if (!srcMap) throw new Error("없는 시트입니다: " + sh);
+          let maxR = 0, maxC = 0;
+          for (const k of Object.keys(srcMap)) {
+            const p = parseRef(k);
+            if (!p) continue;
+            if (p.row > maxR) maxR = p.row;
+            if (p.col > maxC) maxC = p.col;
+          }
+          const colToHeader = new Map();
+          for (let c = 1; c <= maxC; c += 1) {
+            const h = canonicalOf(srcMap[refOf(1, c)]?.value ?? "");
+            if (h) {
+              addHeader(h);
+              colToHeader.set(c, h);
+            }
+          }
+          parsedSheets.push({ sh, srcMap, maxR, maxC, colToHeader });
+        }
+        const dedupeKey = op.deduplicateBy ? canonicalOf(op.deduplicateBy) : "";
+        const seenKeys = new Set();
+        const mergedRows = [];
+        for (const item of parsedSheets) {
+          for (let r = 2; r <= item.maxR; r += 1) {
+            const rowObj = Object.create(null);
+            let hasAny = false;
+            for (const [c, h] of item.colToHeader.entries()) {
+              const val = String(item.srcMap[refOf(r, c)]?.value ?? "");
+              if (val !== "") hasAny = true;
+              rowObj[h] = val;
+            }
+            if (!hasAny) continue;
+            if (dedupeKey) {
+              const kv = String(rowObj[dedupeKey] ?? "").trim();
+              if (kv && seenKeys.has(kv)) continue;
+              if (kv) seenKeys.add(kv);
+            }
+            if (op.includeSourceCol === true) rowObj["원본 시트"] = item.sh;
+            mergedRows.push(rowObj);
+            if (mergedRows.length * Math.max(1, headers.length) > maxCells) {
+              throw new Error("시트 병합 결과 셀 수가 허용 상한을 초과했습니다.");
+            }
+          }
+        }
+        const dstMap = options.dryRun ? Object.create(null) : (sheetDataStore[targetSheet] = Object.create(null));
+        headers.forEach((h, idx) => {
+          const ref = refOf(1, idx + 1);
+          dstMap[ref] = { value: h, formula: "" };
+          dirtyRefs.push(ref);
+        });
+        mergedRows.forEach((rowObj, rIdx) => {
+          headers.forEach((h, cIdx) => {
+            const ref = refOf(rIdx + 2, cIdx + 1);
+            const val = String(rowObj[h] ?? "");
+            if (val !== "") {
+              dstMap[ref] = { value: val, formula: "" };
+              dirtyRefs.push(ref);
+            }
+          });
+        });
+        const endRow = Math.max(1, mergedRows.length + 1);
+        const endCol = Math.max(1, headers.length);
+        if (!options.dryRun && endRow > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = endRow;
+        const box = { r1: 1, c1: 1, r2: endRow, c2: endCol };
+        return { changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
+      }
+
+      throw new Error("지원하지 않는 벡터 시트 작업입니다: " + kind);
+    };
+
     // 1. Prefer Wave 1 Rust session `runVectorOp` when active.
     if (typeof store?.runVectorOp === "function") {
       const reqPayload = {
@@ -1039,7 +1218,21 @@
           if (typeof ans.addedSheet === "string" && !Object.hasOwn(sheetDataStore, ans.addedSheet)) {
             sheetDataStore[ans.addedSheet] = Object.create(null);
           }
-          for (const d of Array.isArray(ans.deltaCells) ? ans.deltaCells : []) {
+          const deltaList = Array.isArray(ans.deltaCells) ? ans.deltaCells : [];
+          const rustChangedCount = Number(ans.changedCount) || 0;
+          const needsFullHydration =
+            ans.deltaTruncated === true ||
+            ans.mirrorInvalidated === true ||
+            (rustChangedCount > deltaList.length && rustChangedCount > 0);
+          if (needsFullHydration) {
+            // Hydrate 100% of cells into `sheetDataStore` via deterministic JS vector expansion
+            // before Rust's local mirror invalidation triggers a reopen on `flushSheetEvaluationAndFormats`,
+            // so cells beyond the 1,024-cell delta cap are never lost.
+            const hydrationCap = Math.min(200000, Math.max(MAX_VECTOR_JS_CELLS, rustChangedCount));
+            const jsHydrated = applyDeterministicJsVectorOp(hydrationCap);
+            for (const ref of jsHydrated.dirtyRefs) addDirty(targetSheet, ref);
+          }
+          for (const d of deltaList) {
             if (!d || typeof d.sheet !== "string" || typeof d.cell !== "string") continue;
             if (!Object.hasOwn(sheetDataStore, d.sheet)) sheetDataStore[d.sheet] = Object.create(null);
             const raw = String(d.raw ?? "");
@@ -1067,7 +1260,13 @@
           }
           for (const [sh, refs] of dirtyBySheet.entries()) markDirty(sh, [...refs]);
         }
-        const rangeLabel = String(op.range || (ans.affectedBounds ? formatSelectionA1(ans.affectedBounds, colName) : "A1"));
+        const boundsRange = typeof ans.affectedBounds?.range === "string" && ans.affectedBounds.range.trim()
+          ? ans.affectedBounds.range.trim()
+          : (() => {
+            const box = normalizeBoundsBox1(ans.affectedBounds);
+            return box ? formatSelectionA1(box, colName) : "";
+          })();
+        const rangeLabel = String(op.range || boundsRange || "A1");
         locations?.push({ module: "SHEET", label: rangeLabel, sheet: targetSheet, range: rangeLabel });
         return {
           viaSession: true,
@@ -1081,161 +1280,18 @@
     }
 
     // 2. Deterministic stateless JS fallback (bounded fail-closed).
-    const dirtyRefs = [];
-    const coercionWarnings = [];
-    const sampleDiff = [];
-    if (kind === "sheet.apply_range_formula") {
-      const box = parseRangeBox1(op.range);
-      if (!box) throw new Error("유효하지 않은 수식 적용 범위입니다: " + String(op.range || ""));
-      const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
-      if (area <= 0 || area > MAX_VECTOR_JS_CELLS) throw new Error("범위 수식 셀 수가 허용 상한을 초과했습니다.");
-      const formula = String(op.formula || "").trim();
-      if (!formula.startsWith("=")) throw new Error("수식은 '='로 시작해야 합니다.");
-      const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
-      for (let r = box.r1; r <= box.r2; r += 1) {
-        const shifted = shiftFormulaRelativeRows(formula, r - box.r1);
-        for (let c = box.c1; c <= box.c2; c += 1) {
-          const ref = refOf(r, c);
-          const prev = map[ref];
-          const before = prev ? String(prev.formula || prev.value || "") : "";
-          if (!options.dryRun) {
-            map[ref] = { ...(prev?.style ? { style: prev.style } : {}), value: "", formula: shifted };
-          }
-          dirtyRefs.push(ref);
-          if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: shifted, raw: shifted });
-        }
-      }
-      if (!options.dryRun && box.r2 > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = box.r2;
-      markDirty(targetSheet, dirtyRefs);
-      const rangeStr = formatSelectionA1(box, colName);
-      locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
-      return { viaSession: false, changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
-    }
-
-    if (kind === "sheet.normalize_column") {
-      const box = parseRangeBox1(op.range);
-      if (!box) throw new Error("유효하지 않은 정규화 범위입니다: " + String(op.range || ""));
-      const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
-      if (area <= 0 || area > MAX_VECTOR_JS_CELLS) throw new Error("정규화 셀 수가 허용 상한을 초과했습니다.");
-      const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
-      let changedCount = 0;
-      for (let r = box.r1; r <= box.r2; r += 1) {
-        for (let c = box.c1; c <= box.c2; c += 1) {
-          const ref = refOf(r, c);
-          const prev = map[ref];
-          if (!prev || prev.formula) continue;
-          const before = String(prev.value ?? "");
-          if (before === "") continue;
-          const res = applyJsNormalizer(before, String(op.normalizer || ""));
-          if (res.warned) {
-            coercionWarnings.push({ sheet: targetSheet, cell: ref, original: before, reason: res.reason || "정규화 주의" });
-            continue;
-          }
-          if (res.value !== before) {
-            if (!options.dryRun) map[ref] = { ...prev, value: res.value, formula: "" };
-            dirtyRefs.push(ref);
-            changedCount += 1;
-            if (sampleDiff.length < 32) sampleDiff.push({ sheet: targetSheet, cell: ref, before, after: res.value, raw: res.value });
-          }
-        }
-      }
-      markDirty(targetSheet, dirtyRefs);
-      const rangeStr = formatSelectionA1(box, colName);
-      locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
-      return { viaSession: false, changedCount, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
-    }
-
-    if (kind === "sheet.merge_by_schema") {
-      const sourceSheets = Array.isArray(op.sourceSheets) ? op.sourceSheets.map((s) => String(s || "").trim()).filter(Boolean) : [];
-      if (sourceSheets.length === 0 || sourceSheets.length > 32) throw new Error("병합할 원본 시트가 1~32개여야 합니다.");
-      const aliasMap = new Map();
-      const rawAliases = op.headerAliases && typeof op.headerAliases === "object" ? op.headerAliases : {};
-      for (const [canonical, list] of Object.entries(rawAliases)) {
-        aliasMap.set(canonical.toLowerCase(), canonical);
-        for (const a of Array.isArray(list) ? list : []) aliasMap.set(String(a).trim().toLowerCase(), canonical);
-      }
-      const canonicalOf = (h) => aliasMap.get(String(h || "").trim().toLowerCase()) || String(h || "").trim();
-      const headers = [];
-      const headerIdx = new Map();
-      const addHeader = (name) => {
-        if (!name || headerIdx.has(name)) return;
-        headerIdx.set(name, headers.length);
-        headers.push(name);
-      };
-      if (op.includeSourceCol === true) addHeader("원본 시트");
-      const parsedSheets = [];
-      for (const sh of sourceSheets) {
-        const srcMap = sheetDataStore[sh];
-        if (!srcMap) throw new Error("없는 시트입니다: " + sh);
-        let maxR = 0, maxC = 0;
-        for (const k of Object.keys(srcMap)) {
-          const p = parseRef(k);
-          if (!p) continue;
-          if (p.row > maxR) maxR = p.row;
-          if (p.col > maxC) maxC = p.col;
-        }
-        const colToHeader = new Map();
-        for (let c = 1; c <= maxC; c += 1) {
-          const h = canonicalOf(srcMap[refOf(1, c)]?.value ?? "");
-          if (h) {
-            addHeader(h);
-            colToHeader.set(c, h);
-          }
-        }
-        parsedSheets.push({ sh, srcMap, maxR, maxC, colToHeader });
-      }
-      const dedupeKey = op.deduplicateBy ? canonicalOf(op.deduplicateBy) : "";
-      const seenKeys = new Set();
-      const mergedRows = [];
-      for (const item of parsedSheets) {
-        for (let r = 2; r <= item.maxR; r += 1) {
-          const rowObj = Object.create(null);
-          let hasAny = false;
-          for (const [c, h] of item.colToHeader.entries()) {
-            const val = String(item.srcMap[refOf(r, c)]?.value ?? "");
-            if (val !== "") hasAny = true;
-            rowObj[h] = val;
-          }
-          if (!hasAny) continue;
-          if (dedupeKey) {
-            const kv = String(rowObj[dedupeKey] ?? "").trim();
-            if (kv && seenKeys.has(kv)) continue;
-            if (kv) seenKeys.add(kv);
-          }
-          if (op.includeSourceCol === true) rowObj["원본 시트"] = item.sh;
-          mergedRows.push(rowObj);
-          if (mergedRows.length * Math.max(1, headers.length) > MAX_VECTOR_JS_CELLS) {
-            throw new Error("시트 병합 결과 셀 수가 허용 상한을 초과했습니다.");
-          }
-        }
-      }
-      const dstMap = options.dryRun ? Object.create(null) : (sheetDataStore[targetSheet] = Object.create(null));
-      headers.forEach((h, idx) => {
-        const ref = refOf(1, idx + 1);
-        dstMap[ref] = { value: h, formula: "" };
-        dirtyRefs.push(ref);
-      });
-      mergedRows.forEach((rowObj, rIdx) => {
-        headers.forEach((h, cIdx) => {
-          const ref = refOf(rIdx + 2, cIdx + 1);
-          const val = String(rowObj[h] ?? "");
-          if (val !== "") {
-            dstMap[ref] = { value: val, formula: "" };
-            dirtyRefs.push(ref);
-          }
-        });
-      });
-      const endRow = Math.max(1, mergedRows.length + 1);
-      const endCol = Math.max(1, headers.length);
-      if (!options.dryRun && endRow > (sheetRowCounts[targetSheet] || 12)) sheetRowCounts[targetSheet] = endRow;
-      markDirty(targetSheet, dirtyRefs);
-      const box = { r1: 1, c1: 1, r2: endRow, c2: endCol };
-      const rangeStr = formatSelectionA1(box, colName);
-      locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
-      return { viaSession: false, changedCount: dirtyRefs.length, coercionWarnings, sampleDiff, affectedBounds: box, dirtyRefs };
-    }
-
-    throw new Error("지원하지 않는 벡터 시트 작업입니다: " + kind);
+    const jsRes = applyDeterministicJsVectorOp(MAX_VECTOR_JS_CELLS);
+    markDirty(targetSheet, jsRes.dirtyRefs);
+    const rangeStr = formatSelectionA1(jsRes.affectedBounds, colName);
+    locations?.push({ module: "SHEET", label: rangeStr, sheet: targetSheet, range: rangeStr });
+    return {
+      viaSession: false,
+      changedCount: jsRes.changedCount,
+      coercionWarnings: jsRes.coercionWarnings,
+      sampleDiff: jsRes.sampleDiff,
+      affectedBounds: jsRes.affectedBounds,
+      dirtyRefs: jsRes.dirtyRefs,
+    };
   }
 
   /**
@@ -1390,6 +1446,7 @@
     FORMULA_ERROR_CODES,
     freezeSelection,
     parseRangeBox1,
+    normalizeBoundsBox1,
     remapFormulaForStructureEdit,
     executeExtendedSheetOp,
     executeVectorSheetOp,

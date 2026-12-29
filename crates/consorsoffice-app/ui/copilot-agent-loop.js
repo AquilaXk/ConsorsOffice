@@ -677,7 +677,7 @@
             for (const c of Array.isArray(op.cells) ? op.cells : []) {
               const coord = String(c?.coord || "").trim().toUpperCase();
               if (!coord) continue;
-              directChanges.push({ sheet: sh, cell: coord, raw: String(c?.raw ?? c?.formula ?? c?.value ?? "") });
+              directChanges.push({ sheet: sh, cell: coord, value: String(c?.raw ?? c?.formula ?? c?.value ?? "") });
             }
           } else if (kind === "sheet.structure" && op?.action !== "freeze" && op?.action !== "unfreeze") {
             const act = String(op.action || "");

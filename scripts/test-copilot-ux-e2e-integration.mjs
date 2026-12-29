@@ -131,12 +131,18 @@ test("rebuilt copilot bundle integrates Camera FSM, Presence, Audit Bar, and Can
   assert.equal(fsm.canAutoScroll(), false);
 
   // Ticker rate-limited at 4Hz and writes aria-live only on completion.
+  const pillEl = document.getElementById("eo-copilot-presence-pill");
+  assert.equal(pillEl.getAttribute("aria-live"), null, "presence pill itself must not be aria-live");
+  assert.equal(pillEl.getAttribute("role"), null, "presence pill itself must not carry role=status");
   presence.pushTicker("수식 검증 중", { completed: false });
-  const tickerEl = document.querySelector(".eo-copilot-ticker");
-  if (tickerEl) {
-    assert.notEqual(tickerEl.getAttribute("aria-live"), "polite");
-  }
+  const tickerEl = document.getElementById("eo-copilot-presence-ticker");
+  const liveEl = document.getElementById("eo-copilot-presence-live");
+  assert.ok(tickerEl, "ticker element mounted");
+  assert.equal(tickerEl.getAttribute("aria-live"), null);
+  assert.equal(liveEl?.getAttribute("aria-live"), "polite");
+  assert.equal(liveEl?.textContent, "", "mid-stream ticker must stay silent in aria-live");
   presence.pushTicker("100셀 스테이징 완료", { completed: true });
+  assert.equal(liveEl?.textContent, "100셀 스테이징 완료", "completion announces once via aria-live");
 
   // Viewport sweep draws only onto canvas overlay without mutating sheet <td> DOM.
   let drawCallbacks = 0;

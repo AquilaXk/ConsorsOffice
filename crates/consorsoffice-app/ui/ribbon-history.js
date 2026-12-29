@@ -85,7 +85,7 @@
       getActiveSheetName,
       getActiveSheetCellRef,
       getController: getSheetController,
-      push: (record) => workspaceHistory.pushRecord(record),
+      push: (record, meta) => workspaceHistory.pushRecord(record, meta),
       retract: (record) => workspaceHistory.retractRecord(record),
     });
     sheetHistory.runtime = { getController: getSheetController, getActiveModule, getActiveSheetCellRef };

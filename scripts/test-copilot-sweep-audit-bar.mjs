@@ -98,6 +98,14 @@ function makeStubElement(tag, id = "") {
           if (found) return found;
         }
       }
+      if (sel.startsWith(".")) {
+        const wantCls = sel.slice(1);
+        for (const c of children) {
+          if (c.classList?.contains?.(wantCls)) return c;
+          const found = c.querySelector?.(sel);
+          if (found) return found;
+        }
+      }
       return null;
     },
     querySelectorAll: (sel) => {
@@ -123,6 +131,7 @@ function makeStubDoc() {
   const docEl = makeStubElement("html");
   docEl.appendChild(body);
   const byId = new Map();
+  const docListeners = new Map();
   const doc = {
     body,
     documentElement: docEl,
@@ -131,6 +140,19 @@ function makeStubDoc() {
     getElementById: (id) => {
       if (byId.has(id)) return byId.get(id);
       return body.querySelector("#" + id);
+    },
+    querySelector: () => null,
+    addEventListener: (type, fn) => {
+      const list = docListeners.get(type) || [];
+      list.push(fn);
+      docListeners.set(type, list);
+    },
+    removeEventListener: (type, fn) => {
+      const list = docListeners.get(type) || [];
+      docListeners.set(type, list.filter((x) => x !== fn));
+    },
+    dispatchEvent: (ev) => {
+      for (const fn of [...(docListeners.get(ev.type) || [])]) fn(ev);
     },
     contains: (el) => Boolean(el?.isConnected),
     _registerId: (id, el) => byId.set(id, el),
@@ -277,6 +299,21 @@ test("60fps Viewport Sweep: 50,000-row patch draws ONLY visible viewport rows wi
   preview.discardShadow();
   assert.equal(preview.getShadowPatch(), null);
   assert.equal(liveStore.Sheet1.A1.value, "원본");
+
+  // Rust 0-based affectedBounds ({ row0, col0, row1, col1 }) converts to 1-based virtual range cleanly.
+  const rustBoundsPatch = preview.stageShadowPatch({
+    runId: "r-rust-bounds",
+    aiBaseRev: 4,
+    module: "SHEET",
+    sheet: "Sheet1",
+    totalChanged: 6,
+    affectedBounds: { sheet: "Sheet1", row0: 1, col0: 1, row1: 3, col1: 2 },
+  });
+  const rustVis = rustBoundsPatch.getVisibleCells(1, 10, 1, 5, 0, 0);
+  assert.equal(rustVis.length, 6, "0-based row0=1..row1=3, col0=1..col1=2 maps to B2:C4 (6 cells)");
+  assert.equal(rustVis[0].coord, "B2");
+  assert.equal(rustVis.at(-1).coord, "C4");
+  preview.discardShadow();
 });
 
 test("DOC Viewport Sweep uses compositor-only transform+opacity band and skips under reduced motion", async () => {
@@ -361,6 +398,7 @@ test("Formula Audit Bar mounts in sibling non-aria-hidden top-layer, obeys WAI-A
 
   const buttons = bar.querySelectorAll("button[data-audit-action]");
   assert.deepEqual(buttons.map((b) => b.dataset.auditAction), ["accept", "compare", "reject"]);
+  assert.equal(buttons[0].querySelector(".eo-copilot-audit-kbd")?.textContent, "Alt+Enter", "accept hint matches Alt+Enter shortcut");
 
   // Tab on a child button MUST NOT be prevented (preserves normal Tab / Shift+Tab traversal).
   let tabPrevented = false;
@@ -379,6 +417,18 @@ test("Formula Audit Bar mounts in sibling non-aria-hidden top-layer, obeys WAI-A
   assert.equal(auditBar.isVisible(), false);
   assert.equal(priorInput._focused, true, "Esc must restore focus to prior element");
   assert.deepEqual(events, ["accept", "reject"]);
+
+  // Document-level Escape dismisses the Audit Bar even after focus leaves the bar via Tab.
+  auditBar.show({
+    phase: "STAGED_REVIEW",
+    formula: "=SUM(B2:B10)",
+    changedCount: 9,
+  });
+  assert.equal(auditBar.isVisible(), true);
+  doc.dispatchEvent?.({ type: "keydown", key: "Escape", target: doc.body, preventDefault: () => {}, stopPropagation: () => {} });
+  if (typeof doc.dispatchEvent === "function") {
+    assert.equal(auditBar.isVisible(), false, "document-level Escape dismisses visible Audit Bar");
+  }
 
   // Conflict Review mode shows [내 수정 유지], [AI 병합 커밋], [거절].
   auditBar.show({

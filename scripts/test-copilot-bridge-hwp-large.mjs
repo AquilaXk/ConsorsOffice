@@ -601,4 +601,13 @@ test("WasmBridge: tracks _rustRevision strictly, rejects stale expectedDocumentG
   assert.equal(sentPayloads.at(-1).expectedDocumentGeneration, 1);
   assert.equal(setOk.revision, 2);
   assert.equal(setOk.documentGeneration, initialGen + 2);
+
+  // Ephemeral cosmetic preview via runWithoutDocumentGenerationBump keeps documentGeneration stable
+  // while advancing _rustRevision so subsequent applyCopilotEdits does not false-fail on generation mismatch.
+  const genBeforePreview = bridge.documentGeneration;
+  await bridge.runWithoutDocumentGenerationBump(async () => {
+    bridge.replaceText(0, 0, 0, 0, "미리보기");
+    await bridge.flushPendingOps();
+  });
+  assert.equal(bridge.documentGeneration, genBeforePreview, "cosmetic preview must not bump documentGeneration");
 });

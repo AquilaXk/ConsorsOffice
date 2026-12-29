@@ -530,6 +530,7 @@ export class WasmBridge {
   private _documentDigest: string | null = null;
   private _sessionGeneration = 0;
   private _documentGeneration = 0;
+  private _suppressGenerationBumpDepth = 0;
   private _rustRevision = 0;
   private _revision = 0;
   private _pageCount = 0;
@@ -1098,11 +1099,23 @@ export class WasmBridge {
     if (typeof nextRev === 'number' && Number.isFinite(nextRev)) {
       if (nextRev !== this._rustRevision) {
         this._rustRevision = nextRev;
-        this._documentGeneration += 1;
+        if (this._suppressGenerationBumpDepth === 0) {
+          this._documentGeneration += 1;
+        }
       }
       this._revision = Math.max(this._revision, nextRev);
     }
     return this._rustRevision;
+  }
+
+  /** Runs an ephemeral cosmetic preview without advancing `documentGeneration` (real edits still advance it). */
+  async runWithoutDocumentGenerationBump<T>(fn: () => Promise<T>): Promise<T> {
+    this._suppressGenerationBumpDepth += 1;
+    try {
+      return await fn();
+    } finally {
+      this._suppressGenerationBumpDepth = Math.max(0, this._suppressGenerationBumpDepth - 1);
+    }
   }
 
   private resolveExpectedRustRevision(expectedDocumentGeneration?: number): number | undefined {

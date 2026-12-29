@@ -48,6 +48,29 @@
     let currentState = null;
     let previousFocusEl = null;
     let busy = false;
+    let docEscapeBound = false;
+
+    function onDocEscapeKeydown(ev) {
+      if (!visible || !ev || ev.key !== "Escape") return;
+      if (bar && ev.target && bar.contains?.(ev.target)) return;
+      if (typeof document?.querySelector === "function" && document.querySelector("dialog[open]")) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      const isConflict = currentState?.phase === "CONFLICT_REVIEW";
+      dispatchAction(isConflict ? "discard" : "reject");
+    }
+
+    function bindDocEscape() {
+      if (docEscapeBound || typeof document?.addEventListener !== "function") return;
+      document.addEventListener("keydown", onDocEscapeKeydown, true);
+      docEscapeBound = true;
+    }
+
+    function unbindDocEscape() {
+      if (!docEscapeBound || typeof document?.removeEventListener !== "function") return;
+      document.removeEventListener("keydown", onDocEscapeKeydown, true);
+      docEscapeBound = false;
+    }
 
     function resolveLayer() {
       if (typeof ensureReviewLayer === "function") {
@@ -264,7 +287,7 @@
         buttons.push(makeButton("merge_ai", "AI 병합 커밋"));
         buttons.push(makeButton("discard", "거절", { kbdHint: "Esc" }));
       } else {
-        buttons.push(makeButton("accept", "수락", { primary: true, kbdHint: "Tab" }));
+        buttons.push(makeButton("accept", "수락", { primary: true, kbdHint: "Alt+Enter" }));
         if (state.canCompare === true) {
           buttons.push(makeButton("compare", "새 열에 나란히 비교"));
         }
@@ -303,6 +326,7 @@
       renderButtons(currentState);
       bar.hidden = false;
       visible = true;
+      bindDocEscape();
       openLayerPopover();
       position(state.anchorRect || null);
       return bar;
@@ -322,6 +346,7 @@
     }
 
     function hide({ restoreFocus: shouldRestore = false } = {}) {
+      unbindDocEscape();
       if (!visible && !bar) return;
       visible = false;
       currentState = null;

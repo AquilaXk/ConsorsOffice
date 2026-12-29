@@ -9,9 +9,10 @@
   "use strict";
 
   function createRealTurn(deps) {
-    const { real, performer, applyOperations, restoreSnapshot, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply } = deps;
+    const { real, performer, applyOperations, restoreSnapshot, rollbackSheetStep, beginGroup, endGroup, commit, afterReal, setActiveRun, endRun, createCursor, onPresenceCursor, win, isInstantApply } = deps;
 
     async function apply(mod, mode, operations, turnId, segments, beforeSnap, options = {}) {
+      const pendingSheetStep = options?.pendingSheetStep || null;
       const instant = options?.instantApply !== undefined
         ? Boolean(options.instantApply)
         : Boolean(isInstantApply?.());
@@ -30,7 +31,7 @@
         }
         endGroup();
         try {
-          if (applied) commit(beforeSnap, turnId, mod, locations);
+          if (applied) commit(beforeSnap, turnId, mod, locations, pendingSheetStep ? { pendingSheetStep } : undefined);
           return { applied, locations, interrupted: false, instant: true };
         } finally {
           endRun();
@@ -135,11 +136,15 @@
       }
       try {
         if (state.discarded && applied) {
-          await restoreSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
+          if (pendingSheetStep && !beforeSnap && typeof rollbackSheetStep === "function") {
+            await rollbackSheetStep(pendingSheetStep, turnId);
+          } else if (beforeSnap) {
+            await restoreSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
+          }
           return { applied: false, locations: [], interrupted: true, discarded: true };
         }
         if (state.discarded) return { applied: false, locations: [], interrupted: true, discarded: true };
-        if (applied) commit(beforeSnap, turnId, mod, locations);
+        if (applied) commit(beforeSnap, turnId, mod, locations, pendingSheetStep ? { pendingSheetStep } : undefined);
         return { applied, locations, interrupted };
       } finally {
         endRun();
@@ -344,6 +349,7 @@
       performer,
       applyOperations: deps.applyOperations,
       restoreSnapshot: deps.restoreWorkspaceSnapshot,
+      rollbackSheetStep: deps.rollbackSheetStep,
       beginGroup: () => deps.beginHistoryGroup?.(),
       endGroup: () => deps.endHistoryGroup?.(),
       commit: deps.commit,

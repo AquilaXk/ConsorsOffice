@@ -145,7 +145,7 @@
     // Ends the change and pushes its record. `compact: false` keeps every cell named (the caller knows they changed).
     // `renames`: { from: to } for sheets the change renamed. `ribbonModule`: the step belongs to a ribbon command of that
     // module (the engine keeps a step for it too). Returns the record.
-    function commit(pending, { compact = true, renames = {}, ribbonModule } = {}) {
+    function commit(pending, { compact = true, renames = {}, ribbonModule, meta } = {}) {
       if (pending.done) return null;
       pending.done = true;
       const sheets = [];
@@ -178,7 +178,7 @@
         bytes: 256 + bytesOfParts(parts),
       };
       for (const entry of record.sheets) record.bytes += entry.delta.bytes;
-      push(record);
+      push(record, meta);
       return record;
     }
 

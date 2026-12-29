@@ -784,14 +784,34 @@
         }
       }
 
-      if (spec.affectedBounds && Number.isInteger(spec.affectedBounds.r1) && Number.isInteger(spec.affectedBounds.c1) && virtualRanges.length === 0 && rowIndex.size === 0) {
-        virtualRanges.push({
-          r1: spec.affectedBounds.r1,
-          c1: spec.affectedBounds.c1,
-          r2: Math.max(spec.affectedBounds.r1, spec.affectedBounds.r2 || spec.affectedBounds.r1),
-          c2: Math.max(spec.affectedBounds.c1, spec.affectedBounds.c2 || spec.affectedBounds.c1),
-          tone: "planned",
-        });
+      if (spec.affectedBounds && virtualRanges.length === 0 && rowIndex.size === 0) {
+        const b = spec.affectedBounds;
+        let box = null;
+        if (typeof b.range === "string" && b.range.trim() && parseBox) {
+          box = parseBox(b.range);
+        }
+        if (!box && Number.isInteger(b.r1) && Number.isInteger(b.c1)) {
+          box = {
+            r1: b.r1,
+            c1: b.c1,
+            r2: Math.max(b.r1, Number.isInteger(b.r2) ? b.r2 : b.r1),
+            c2: Math.max(b.c1, Number.isInteger(b.c2) ? b.c2 : b.c1),
+          };
+        } else if (!box && Number.isInteger(b.row0) && Number.isInteger(b.col0)) {
+          const r1 = b.row0 + 1;
+          const c1 = b.col0 + 1;
+          const r2 = (Number.isInteger(b.row1) ? b.row1 : b.row0) + 1;
+          const c2 = (Number.isInteger(b.col1) ? b.col1 : b.col0) + 1;
+          box = {
+            r1: Math.min(r1, r2),
+            c1: Math.min(c1, c2),
+            r2: Math.max(r1, r2),
+            c2: Math.max(c1, c2),
+          };
+        }
+        if (box) {
+          virtualRanges.push({ ...box, tone: "planned" });
+        }
       }
 
       const totalChanged = Number.isFinite(Number(spec.totalChanged)) && Number(spec.totalChanged) >= 0

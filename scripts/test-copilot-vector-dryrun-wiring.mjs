@@ -310,9 +310,15 @@ test("copilot-actions uses sheetHistory delta records (no full captureWorkspaceS
   const committedInfos = [];
   let epoch = 10;
 
+  const committedMetas = [];
   const mockSheetHistory = {
     begin: (scope) => { deltaBeginCalls += 1; return { scope, done: false }; },
-    commit: (step) => { deltaCommitCalls += 1; epoch += 1; return { kind: "delta", scope: step.scope, sheets: [{ name: "Sheet1", delta: { n: 1 } }] }; },
+    commit: (step, opts) => {
+      deltaCommitCalls += 1;
+      committedMetas.push(opts?.meta || null);
+      epoch += 1;
+      return { kind: "delta", scope: step.scope, sheets: [{ name: "Sheet1", delta: { n: 1 } }] };
+    },
   };
   const mockStore = {
     summarizeSheet: async () => ({
@@ -370,6 +376,136 @@ test("copilot-actions uses sheetHistory delta records (no full captureWorkspaceS
   assert.equal(deltaCommitCalls, 1);
   assert.equal(committedInfos.length, 1);
   assert.equal(committedInfos[0].sheetDeltaRecord?.kind, "delta");
+  assert.deepEqual(committedMetas[0], { actor: "ai", turnId: "turn-delta-1" }, "sheetHistory.commit forwards AI actor metadata");
+});
+
+test("dryRun sends { sheet, cell, value } for sheet.write so Rust parse_changes catches =1/0", async () => {
+  const env = {};
+  loadUiModule(UI("sheet-refs.js"), env);
+  loadUiModule(UI("sheet-names.js"), env);
+  loadUiModule(UI("copilot-text.js"), env);
+  loadUiModule(UI("copilot-step-labels.js"), env);
+  loadUiModule(UI("copilot-context-compact.js"), env);
+  loadUiModule(UI("copilot-sheet-ops.js"), env);
+  loadUiModule(UI("copilot-agent-loop.js"), env);
+
+  const receivedPayloads = [];
+  const store = {
+    runDryRun: async (_map, payload) => {
+      receivedPayloads.push(payload);
+      // Mirror Rust `sheet_session.rs` `parse_changes()` which reads `"value"` and defaults missing to `""`.
+      const errorSamples = [];
+      for (const ch of payload.changes || []) {
+        const val = typeof ch.value === "string" ? ch.value : "";
+        if (val.includes("1/0")) {
+          errorSamples.push({ sheet: ch.sheet, cell: ch.cell, error: "#DIV/0!" });
+        }
+      }
+      return {
+        ok: true,
+        answer: { changedCount: (payload.changes || []).length, formulaErrors: errorSamples.length, errorSamples, timedOut: false },
+      };
+    },
+  };
+
+  const verdict = await env.__CONSORSOFFICE_COPILOT_VERIFY_OPS__(
+    "SHEET",
+    [{ op: "sheet.write", sheet: "Sheet1", cells: [{ coord: "B2", raw: "=1/0" }] }],
+    {
+      sheetDataStore: { Sheet1: {} },
+      sheetRowCounts: { Sheet1: 12 },
+      sheetOps: env.__CONSORSOFFICE_COPILOT_SHEET_OPS__,
+      getActiveSheetName: () => "Sheet1",
+      getSheetController: () => ({ store, snapshotDomSheetCells: () => ({}) }),
+      invokeIpc: async () => { throw new Error("stateless evaluate_sheet should not be called"); },
+    },
+  );
+
+  assert.equal(receivedPayloads.length, 1);
+  assert.deepEqual(receivedPayloads[0].changes, [{ sheet: "Sheet1", cell: "B2", value: "=1/0" }]);
+  assert.equal("raw" in receivedPayloads[0].changes[0], false, "must send value, not raw");
+  assert.equal(verdict.ok, false);
+  assert.match(verdict.issues[0], /Sheet1!B2.*#DIV\/0!/);
+});
+
+test("executeVectorSheetOp hydrates 100% of >1,024 cells on deltaTruncated and supports 0-based Rust affectedBounds", async () => {
+  const env = {};
+  loadUiModule(UI("sheet-refs.js"), env);
+  loadUiModule(UI("sheet-names.js"), env);
+  loadUiModule(UI("copilot-sheet-ops.js"), env);
+  const sheetOps = env.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
+
+  const storeData = { Sheet1: Object.create(null) };
+  for (let r = 1; r <= 1500; r += 1) {
+    storeData.Sheet1[`A${r}`] = { value: String(r), formula: "" };
+  }
+  const sheetRowCounts = { Sheet1: 1500 };
+  const dirtyCalls = [];
+  const mockStore = {
+    runVectorOp: async () => {
+      // Simulate Rust returning only first 1,024 deltaCells with deltaTruncated: true and 0-based affectedBounds.
+      const deltaCells = [];
+      for (let r = 1; r <= 1024; r += 1) {
+        deltaCells.push({ sheet: "Sheet1", cell: `B${r}`, raw: `=A${r}*2`, value: String(r * 2) });
+      }
+      return {
+        ok: true,
+        answer: {
+          changedCount: 1500,
+          deltaTruncated: true,
+          deltaCells,
+          affectedBounds: { sheet: "Sheet1", range: "B1:B1500", row0: 0, col0: 1, row1: 1499, col1: 1 },
+        },
+      };
+    },
+    markCellsDirty: (sh, refs) => dirtyCalls.push({ sh, count: refs.length }),
+  };
+
+  const locs = [];
+  const res = await sheetOps.executeVectorSheetOp(
+    "sheet.apply_range_formula",
+    { kind: "sheet.apply_range_formula", sheet: "Sheet1", range: "B1:B1500", formula: "=A1*2" },
+    { sheetName: "Sheet1", sheetDataStore: storeData, sheetRowCounts, locations: locs, sheetStoreHelpers: mockStore },
+  );
+  assert.equal(res.viaSession, true);
+  assert.equal(storeData.Sheet1.B1.formula, "=A1*2");
+  assert.equal(storeData.Sheet1.B1.value, "2");
+  assert.equal(storeData.Sheet1.B1024.formula, "=A1024*2");
+  assert.equal(storeData.Sheet1.B1025.formula, "=A1025*2", "cell 1025 hydrated with zero data loss");
+  assert.equal(storeData.Sheet1.B1500.formula, "=A1500*2", "cell 1500 hydrated with zero data loss");
+  assert.equal(res.dirtyRefs.length, 1500);
+  assert.equal(dirtyCalls[0].count, 1500);
+
+  // 0-based Rust affectedBounds without op.range (sheet.merge_by_schema) formats range label accurately, not "A1".
+  const mergeStore = {
+    Q1: { A1: { value: "이름", formula: "" }, A2: { value: "가", formula: "" } },
+  };
+  const mergeLocs = [];
+  await sheetOps.executeVectorSheetOp(
+    "sheet.merge_by_schema",
+    { kind: "sheet.merge_by_schema", sourceSheets: ["Q1"], targetSheet: "Merged" },
+    {
+      sheetName: "Q1",
+      sheetDataStore: mergeStore,
+      sheetRowCounts: { Q1: 12 },
+      locations: mergeLocs,
+      sheetStoreHelpers: {
+        runVectorOp: async () => ({
+          ok: true,
+          answer: {
+            addedSheet: "Merged",
+            changedCount: 2,
+            deltaCells: [
+              { sheet: "Merged", cell: "A1", raw: "이름", value: "이름" },
+              { sheet: "Merged", cell: "A2", raw: "가", value: "가" },
+            ],
+            affectedBounds: { sheet: "Merged", row0: 0, col0: 0, row1: 1, col1: 2 },
+          },
+        }),
+      },
+    },
+  );
+  assert.equal(mergeLocs[0].range, "A1:C2", "0-based Rust affectedBounds converts cleanly to 1-based A1:C2");
 });
 
 test("copilot-inline MutationObserver sets attributeFilter excluding data-eo-pg/style and defers during withDocBatch", () => {

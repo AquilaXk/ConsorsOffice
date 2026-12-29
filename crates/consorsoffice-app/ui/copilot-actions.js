@@ -113,10 +113,37 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       createCursor: () => cursorApi.createCopilotCursor({ document, win: host }),
       applyOperations: (...args) => applyOperations(...args),
-      commit: (beforeSnap, turnId, mod, locations) => {
-        if (mod === "HWP" && extOps.getEmbedHwpHost()) lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
-        else recordCommittedAiTurn(beforeSnap, turnId, mod, locations);
+      commit: (beforeSnap, turnId, mod, locations, commitOpts) => {
+        if (mod === "HWP" && extOps.getEmbedHwpHost()) {
+          lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
+        } else if (commitOpts?.pendingSheetStep && getSheetHistory()) {
+          const sc = getSheetController();
+          const activeSh = getActiveSheetName();
+          if (sc && activeSh) sheetDataStore[activeSh] = sc.snapshotDomSheetCells();
+          const sheetDeltaRecord = getSheetHistory().commit(commitOpts.pendingSheetStep, {
+            meta: { actor: "ai", turnId },
+          });
+          if (sheetDeltaRecord) {
+            recordCommittedAiTurn(beforeSnap, turnId, mod, locations, { sheetDeltaRecord });
+          } else {
+            const fallbackSnap = beforeSnap || captureWorkspaceSnapshot(false);
+            recordCommittedAiTurn(fallbackSnap, turnId, mod, locations);
+          }
+        } else {
+          recordCommittedAiTurn(beforeSnap, turnId, mod, locations);
+        }
         noteActivity?.();
+      },
+      rollbackSheetStep: async (pendingStep, turnId) => {
+        const sh = getSheetHistory();
+        if (!pendingStep || !sh) return;
+        const sc = getSheetController();
+        const activeSh = getActiveSheetName();
+        if (sc && activeSh) sheetDataStore[activeSh] = sc.snapshotDomSheetCells();
+        const committed = sh.commit(pendingStep, { compact: false, meta: { actor: "revert", turnId } });
+        if (committed && typeof performWorkspaceUndo === "function") {
+          await performWorkspaceUndo();
+        }
       },
       setActiveRun: (run) => { activeRun = run; },
       endRun,
@@ -890,6 +917,47 @@
     const canApply = (mod, mode, operations) =>
       mode === "edit" && Array.isArray(operations) && operations.length > 0;
 
+    function computeSheetScope(operations) {
+      const bySheet = Object.create(null);
+      let needsAll = false;
+      let addsSheets = false;
+      const parts = new Set(["sheetRowCounts"]);
+      const addRef = (sh, ref) => {
+        if (!bySheet[sh]) bySheet[sh] = [];
+        bySheet[sh].push(ref);
+      };
+      for (const op of Array.isArray(operations) ? operations : []) {
+        const kind = String(op?.op || op?.type || op?.kind || "").trim();
+        const sh = String(op?.sheet || getActiveSheetName());
+        if (kind === "sheet.write" && Array.isArray(op.cells)) {
+          for (const c of op.cells) {
+            const coord = String(c?.coord || "").trim().toUpperCase();
+            if (coord) addRef(sh, coord);
+          }
+        } else if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.format") && op.range) {
+          if (op.merge !== undefined) parts.add("sheetLayout");
+          const box = sheetOps?.parseRangeBox1?.(op.range);
+          if (box && (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) <= 50000) {
+            for (let r = box.r1; r <= box.r2; r += 1) {
+              for (let c = box.c1; c <= box.c2; c += 1) addRef(sh, refOf(r, c));
+            }
+          } else {
+            needsAll = true;
+          }
+        } else if (kind === "sheet.merge_by_schema") {
+          addsSheets = true;
+          needsAll = true;
+          parts.add("sheetOrder");
+        } else {
+          needsAll = true;
+          parts.add("sheetLayout");
+          parts.add("sheetRules");
+        }
+      }
+      if (needsAll) return { sheets: "all", addsSheets, parts: [...parts] };
+      return { bySheet, addsSheets, parts: [...parts] };
+    }
+
     // `options.beforeSnap`: 연출이 시작되기 전에 뜬 스냅숏. 연출이 임시로 쓴 것은 이미 되돌린 뒤라 그 스냅숏이 되돌리기 한 단계의 앞 상태다.
     async function applyOperations(mod, mode, operations, turnId, options = {}) {
       if (!canApply(mod, mode, operations)) {
@@ -908,46 +976,7 @@
 
       if (mod === "SLIDE") getWorkspacePanels()?.syncActiveSlideDomStylesToDeck?.();
       const sheetHistory = mod === "SHEET" && !options.beforeSnap && !options.dryRun ? getSheetHistory() : null;
-      const computeSheetScope = () => {
-        const bySheet = Object.create(null);
-        let needsAll = false;
-        let addsSheets = false;
-        const parts = new Set(["sheetRowCounts"]);
-        const addRef = (sh, ref) => {
-          if (!bySheet[sh]) bySheet[sh] = [];
-          bySheet[sh].push(ref);
-        };
-        for (const op of operations) {
-          const kind = String(op?.op || op?.type || op?.kind || "").trim();
-          const sh = String(op?.sheet || getActiveSheetName());
-          if (kind === "sheet.write" && Array.isArray(op.cells)) {
-            for (const c of op.cells) {
-              const coord = String(c?.coord || "").trim().toUpperCase();
-              if (coord) addRef(sh, coord);
-            }
-          } else if ((kind === "sheet.apply_range_formula" || kind === "sheet.normalize_column" || kind === "sheet.format") && op.range) {
-            const box = sheetOps?.parseRangeBox1?.(op.range);
-            if (box && (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1) <= 50000) {
-              for (let r = box.r1; r <= box.r2; r += 1) {
-                for (let c = box.c1; c <= box.c2; c += 1) addRef(sh, refOf(r, c));
-              }
-            } else {
-              needsAll = true;
-            }
-          } else if (kind === "sheet.merge_by_schema") {
-            addsSheets = true;
-            needsAll = true;
-            parts.add("sheetOrder");
-          } else {
-            needsAll = true;
-            parts.add("sheetLayout");
-            parts.add("sheetRules");
-          }
-        }
-        if (needsAll) return { sheets: "all", addsSheets, parts: [...parts] };
-        return { bySheet, addsSheets, parts: [...parts] };
-      };
-      const pendingSheetStep = sheetHistory ? sheetHistory.begin(computeSheetScope()) : null;
+      const pendingSheetStep = sheetHistory ? sheetHistory.begin(computeSheetScope(operations)) : null;
       const beforeSnap = pendingSheetStep ? null : (options.beforeSnap || captureWorkspaceSnapshot(false));
       const startEpoch = getHistoryMutationEpoch?.();
       const derivedLocations = [];
@@ -1065,7 +1094,7 @@
         }
         try {
           if (pendingSheetStep && sheetHistory) {
-            const committed = sheetHistory.commit(pendingSheetStep, { compact: false });
+            const committed = sheetHistory.commit(pendingSheetStep, { compact: false, meta: { actor: "revert", turnId } });
             if (committed && typeof performWorkspaceUndo === "function") {
               await performWorkspaceUndo();
             }
@@ -1080,8 +1109,16 @@
 
       // `noCommit`: 한 턴의 되돌리기 한 단계는 부르는 쪽이 마지막에 한 번 남긴다(실제 조작과 섞어 적용할 때).
       if (!options.dryRun && !options.noCommit) {
-        const sheetDeltaRecord = pendingSheetStep && sheetHistory ? sheetHistory.commit(pendingSheetStep) : null;
-        recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations, { sheetDeltaRecord });
+        const aiMeta = { actor: "ai", turnId };
+        const sheetDeltaRecord = pendingSheetStep && sheetHistory
+          ? sheetHistory.commit(pendingSheetStep, { meta: aiMeta })
+          : null;
+        if (pendingSheetStep && !sheetDeltaRecord) {
+          const fallbackSnap = beforeSnap || captureWorkspaceSnapshot(false);
+          recordCommittedAiTurn(fallbackSnap, turnId, mod, derivedLocations);
+        } else {
+          recordCommittedAiTurn(beforeSnap, turnId, mod, derivedLocations, { sheetDeltaRecord });
+        }
         noteActivity?.();
       }
       return { applied: true, locations: derivedLocations };
@@ -1199,7 +1236,13 @@
       }
       // 포인터가 실제 화면 요소를 조작하는 구간이 있으면 그 흐름이 맡는다. 움직임 줄이기가 켜져 있으면 조작도 연출도 없이 바로 적용한다.
       const segments = isReducedMotion() ? [] : realTurn.segment(mod, operations);
-      if (segments.some((segment) => segment.real)) return realTurn.apply(mod, mode, operations, turnId, segments, beforeSnap);
+      if (segments.some((segment) => segment.real)) {
+        const pendingSheetStep = useSheetDelta ? getSheetHistory().begin(computeSheetScope(operations)) : null;
+        return realTurn.apply(mod, mode, operations, turnId, segments, beforeSnap, {
+          instantApply: false,
+          ...(pendingSheetStep ? { pendingSheetStep } : {}),
+        });
+      }
       const run = performer.perform(mod, operations, {
         canAutoScroll: typeof options.canAutoScroll === "function" ? options.canAutoScroll : canAutoScroll,
       });
@@ -1266,16 +1309,23 @@
       if (getHistoryMutationEpoch?.() !== lastUndoEntry.epoch) return false;
       const entryTurnId = lastUndoEntry.turnId;
       const snap = lastUndoEntry.snapshot;
-      const currentSnap = captureWorkspaceSnapshot(false);
+      const sheetDeltaRecord = lastUndoEntry.sheetDeltaRecord || null;
+      const currentSnap = sheetDeltaRecord ? null : captureWorkspaceSnapshot(false);
       lastUndoEntry = null;
       if (typeof performWorkspaceUndo === "function") {
         // The accepted turn is one workspace step: step it through the history so the undo stack moves it to redo and a
         // redo brings the same state back instead of leaving a stale step that repeats the already-restored state.
         if (!(await performWorkspaceUndo())) return false;
-      } else {
+      } else if (snap) {
         await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
+      } else {
+        return false;
       }
-      onAiTurnUndone?.({ turnId: entryTurnId, beforeSnapshot: currentSnap, afterSnapshot: snap, epochAfter: getHistoryMutationEpoch?.() });
+      onAiTurnUndone?.({
+        turnId: entryTurnId,
+        ...(sheetDeltaRecord ? { sheetDeltaRecord } : { beforeSnapshot: currentSnap, afterSnapshot: snap }),
+        epochAfter: getHistoryMutationEpoch?.(),
+      });
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
       host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
       noteActivity?.();

@@ -148,6 +148,14 @@
       if (existing) return existing;
       const pill = pillEl();
       if (!pill || !document?.createElement) return null;
+      // Keep the pill non-live so 4Hz mid-stream ticker ticks are never announced;
+      // completion announces once through the sibling `#eo-copilot-presence-live` region.
+      if (pill.getAttribute?.("aria-live") === "polite") {
+        pill.removeAttribute?.("aria-live");
+      }
+      if (pill.getAttribute?.("role") === "status") {
+        pill.removeAttribute?.("role");
+      }
       const node = document.createElement("span");
       node.id = "eo-copilot-presence-ticker";
       node.className = "eo-copilot-presence-ticker";

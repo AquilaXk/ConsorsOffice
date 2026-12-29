@@ -188,7 +188,7 @@ export const slideRibbonHomePhase2Steps = [
     assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0].shapeType), "ellipse");
     await page.click('.eo-ribbon-tab[data-ribbon-tab="transition"]');
     await page.waitForSelector(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile");
-    assert.equal(await page.evaluate(() => document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile").length), 15);
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile").length), 52, "전환 갤러리 52종 (PD-1104)");
     await page.evaluate(() => {
       const tile = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")].find((t) => t.dataset.transition === "fade");
       tile.click();

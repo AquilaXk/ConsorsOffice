@@ -28,8 +28,7 @@ use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     register_session_host_font, verify_hwp_bytes, HwpCaretQuery, HwpEditorSession, HwpMemoShape,
     HwpSecurityLevel, ZeroizingSecret, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
-    MAX_HWP_SESSION_FONT_BASE64_LEN,
-    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
+    MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
 };
 use consorsoffice_formats::ConsorsOfficeError;
 use serde_json::{json, Map, Value};

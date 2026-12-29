@@ -401,15 +401,18 @@ fn a_render_past_its_deadline_gives_no_picture_and_keeps_its_slot_until_it_ends(
     let dir = tempfile::tempdir().unwrap();
     let path = hwp_file(&dir, "slow.hwp", b"data");
     let other = hwp_file(&dir, "other.hwp", b"data");
-    let preview = state(1, 50, 30);
-    let started = Instant::now();
-    let slow = |bytes: Vec<u8>| {
-        thread::sleep(Duration::from_millis(500));
-        fake_png(bytes)
+    let preview = state(1, 500, 100);
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    let slow = move |bytes: Vec<u8>| {
+        let _ = release_rx.recv_timeout(Duration::from_secs(5));
+        let rendered = fake_png(bytes);
+        let _ = done_tx.send(());
+        rendered
     };
     assert!(load_preview_with(&preview, "00000000000000d1", &path, slow).is_none());
     assert!(
-        started.elapsed() < Duration::from_millis(400),
+        done_rx.try_recv().is_err(),
         "the caller did not wait for the worker"
     );
     // The shell could not try in time, so the file is not remembered as having no picture.
@@ -426,7 +429,14 @@ fn a_render_past_its_deadline_gives_no_picture_and_keeps_its_slot_until_it_ends(
         "a busy answer is not cached"
     );
     // When the worker ends, the slot is free again.
-    thread::sleep(Duration::from_millis(600));
+    release_tx.send(()).unwrap();
+    done_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    drop(
+        preview
+            .gate
+            .acquire(Duration::from_secs(2))
+            .expect("slot is returned once the worker exits"),
+    );
     assert!(load_preview_with(&preview, "00000000000000d2", &other, fake_png).is_some());
     // The file that timed out is drawn on the next request.
     assert!(load_preview_with(&preview, "00000000000000d1", &path, fake_png).is_some());
@@ -436,8 +446,8 @@ fn a_render_past_its_deadline_gives_no_picture_and_keeps_its_slot_until_it_ends(
 fn what_a_render_waits_for_first_is_not_counted_against_its_deadline() {
     let dir = tempfile::tempdir().unwrap();
     let path = hwp_file(&dir, "late.hwp", b"data");
-    let preview = state(1, 100, 100);
-    let ready = || thread::sleep(Duration::from_millis(400));
+    let preview = state(1, 500, 500);
+    let ready = || thread::sleep(Duration::from_millis(750));
     let found = load_preview_after(&preview, "00000000000000d3", &path, ready, fake_png);
     assert!(
         found.is_some(),

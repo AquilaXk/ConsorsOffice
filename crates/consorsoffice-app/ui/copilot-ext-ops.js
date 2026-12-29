@@ -845,6 +845,17 @@
         entries.push(change("format", `문단 ${idx + 1} 메모`, targetSpan, commentText, { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
         return;
       }
+      if (kind === "doc.update_header_footer") {
+        const slot = String(op?.target || "header").trim().toLowerCase() === "footer" ? "바닥글" : "머리글";
+        entries.push(change("replace", `HWP ${slot}`, "", String(op?.text ?? ""), { module: "HWP", paragraphIndex: 0 }, { op, hwpIndex: 0 }));
+        return;
+      }
+      if (kind === "doc.add_footnote") {
+        const idx = Number(op?.paragraphIndex ?? op?.index ?? 0);
+        if (!Number.isInteger(idx) || idx < 0) return;
+        entries.push(change("insert", `문단 ${idx + 1} 각주`, "", String(op?.text ?? ""), { module: "HWP", paragraphIndex: idx }, { op, hwpIndex: idx }));
+        return;
+      }
       if (kind === "hwp.fill_template_fields") {
         const rawFields = Array.isArray(op?.fields)
           ? op.fields
@@ -1055,6 +1066,18 @@
             params: { fields },
           });
           locations.push({ module: "HWP", label: `양식 필드 채우기 (${fieldCount}건)`, paragraphIndex: 0 });
+        } else if (kind === "doc.update_header_footer") {
+          const target = String(op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
+          const text = clipUtf8(String(op?.text ?? ""), MAX_HWP_COMMENT_BYTES);
+          directCalls.push({ method: "updateHeaderFooter", params: { target, text } });
+          locations.push({ module: "HWP", label: target === "footer" ? "바닥글" : "머리글", paragraphIndex: 0 });
+        } else if (kind === "doc.add_footnote") {
+          const idx = Number(op?.paragraphIndex ?? op?.index ?? 0);
+          if (!Number.isInteger(idx) || idx < 0 || idx > maxIdx) throw new Error("HWP 각주 대상 문단 번호가 올바르지 않습니다.");
+          const text = clipUtf8(String(op?.text ?? "").trim(), MAX_HWP_COMMENT_BYTES);
+          if (!text) throw new Error("HWP 각주 본문(text)은 비어 있을 수 없습니다.");
+          directCalls.push({ method: "addFootnote", params: { paragraphIndex: idx, text } });
+          locations.push({ module: "HWP", label: `문단 ${idx + 1} 각주`, paragraphIndex: idx });
         } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
           if (op.replacements.length > MAX_HWP_ITEMS) {
             throw new Error("코파일럿 문단 개수가 허용 상한(" + MAX_HWP_ITEMS + "개)을 초과했습니다.");

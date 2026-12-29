@@ -34,6 +34,65 @@
     return low.startsWith("https://") || low.startsWith("http://") || low.startsWith("mailto:");
   }
 
+  function normalizeUrlForAllowlist(raw) {
+    if (typeof raw !== "string") return "";
+    const trimmed = raw.trim().replace(/[),.;:!?]+$/g, "");
+    if (!isSafeHref(trimmed)) return "";
+    const low = trimmed.toLowerCase();
+    if (low.startsWith("mailto:")) return low;
+    const schemeEnd = trimmed.indexOf("://");
+    if (schemeEnd < 0) return low;
+    const scheme = trimmed.slice(0, schemeEnd).toLowerCase();
+    const rest = trimmed.slice(schemeEnd + 3);
+    const slashAt = rest.indexOf("/");
+    const hostPart = (slashAt >= 0 ? rest.slice(0, slashAt) : rest).toLowerCase();
+    const pathPart = slashAt >= 0 ? rest.slice(slashAt) : "";
+    return `${scheme}://${hostPart}${pathPart}`;
+  }
+
+  const MAX_EXTRACTED_URLS = 256;
+  const URL_EXTRACT_RE = /\b(?:https?:\/\/[^\s<>"'`\u0000-\u001F]{1,2048}|mailto:[^\s<>"'`\u0000-\u001F]{1,512})/gi;
+
+  function extractUrlsFromText(text) {
+    const out = new Set();
+    const src = String(text ?? "");
+    if (!src) return out;
+    URL_EXTRACT_RE.lastIndex = 0;
+    let m;
+    while ((m = URL_EXTRACT_RE.exec(src)) !== null && out.size < MAX_EXTRACTED_URLS) {
+      const norm = normalizeUrlForAllowlist(m[0]);
+      if (norm) out.add(norm);
+    }
+    return out;
+  }
+
+  function isUrlAllowedInContext(href, allowedUrls) {
+    const norm = normalizeUrlForAllowlist(href);
+    if (!norm) return false;
+    if (!allowedUrls) return false;
+    const set = allowedUrls instanceof Set
+      ? allowedUrls
+      : Array.isArray(allowedUrls)
+        ? new Set(allowedUrls.map(normalizeUrlForAllowlist).filter(Boolean))
+        : null;
+    if (!set || set.size === 0) return false;
+    if (set.has(norm)) return true;
+    const withoutSlash = norm.endsWith("/") ? norm.slice(0, -1) : `${norm}/`;
+    return set.has(withoutSlash);
+  }
+
+  let activeAllowedUrls = null;
+
+  function setActiveAllowedUrls(urlsOrNull) {
+    if (!urlsOrNull) {
+      activeAllowedUrls = null;
+      return;
+    }
+    activeAllowedUrls = urlsOrNull instanceof Set
+      ? urlsOrNull
+      : new Set(Array.from(urlsOrNull || []).map(normalizeUrlForAllowlist).filter(Boolean));
+  }
+
   function escapeHtmlText(text) {
     return String(text ?? "")
       .replaceAll("&", "&amp;")
@@ -276,9 +335,11 @@
     }
   }
 
-  function populateSanitizedInline(document, parent, rawInput) {
+  function populateSanitizedInline(document, parent, rawInput, options = null) {
     const str = String(rawInput ?? "");
     if (!str) return;
+    const effectiveAllowedUrls = options?.allowedUrls !== undefined ? options.allowedUrls : activeAllowedUrls;
+    const enforceAttribution = Boolean(options?.blockUnattributedLinks || effectiveAllowedUrls !== null);
     if (!str.includes("<") && !str.includes("&")) {
       const parts = str.split("\n");
       parts.forEach((part, idx) => {
@@ -347,7 +408,9 @@
           const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
           const candidate = decodeHtmlEntities(hrefMatch?.[1] ?? hrefMatch?.[2] ?? hrefMatch?.[3] ?? "");
           const prevHref = activeHref;
-          if (isSafeHref(candidate)) {
+          const linkAllowed = isSafeHref(candidate)
+            && (!enforceAttribution || isUrlAllowedInContext(candidate, effectiveAllowedUrls));
+          if (linkAllowed) {
             activeHref = candidate.trim();
           }
           stack.push({ kind: "link", prevHref });
@@ -1069,11 +1132,63 @@
     return changedCount > 0 || blocks.length > 0;
   }
 
+  function updateHeaderFooter(document, editor, { target = "header", text = "" } = {}) {
+    if (!editor) throw new Error("문서 편집 영역을 찾을 수 없습니다.");
+    const slot = String(target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
+    const cleanText = String(text ?? "").trim();
+    const existing = Array.from(editor.querySelectorAll?.(`[data-eo-hf="${slot}"]`) || [])[0] || null;
+    if (existing) {
+      existing.textContent = cleanText;
+      return existing;
+    }
+    const el = document.createElement("div");
+    el.className = slot === "header" ? "eo-doc-header" : "eo-doc-footer";
+    el.dataset.eoHf = slot;
+    el.textContent = cleanText;
+    if (slot === "header" && editor.firstChild) editor.insertBefore(el, editor.firstChild);
+    else editor.appendChild(el);
+    return el;
+  }
+
+  function addFootnoteToParagraph(document, editor, blockEl, noteText) {
+    if (!editor || !blockEl) throw new Error("각주를 추가할 문단을 찾을 수 없습니다.");
+    const clean = String(noteText ?? "").trim();
+    if (!clean) throw new Error("각주 내용은 비어 있을 수 없습니다.");
+    const existingNotes = Array.from(editor.querySelectorAll?.('[data-eo-note-kind="footnote"]') || []);
+    const noteId = existingNotes.length + 1;
+    const sup = document.createElement("sup");
+    sup.className = "eo-footnote-ref";
+    sup.dataset.eoNoteKind = "footnote";
+    sup.dataset.eoNoteId = String(noteId);
+    sup.textContent = String(noteId);
+    blockEl.appendChild(sup);
+
+    let notesBox = Array.from(editor.querySelectorAll?.('[data-eo-notes="footnote"]') || [])[0] || null;
+    if (!notesBox) {
+      notesBox = document.createElement("div");
+      notesBox.className = "eo-doc-footnotes";
+      notesBox.dataset.eoNotes = "footnote";
+      editor.appendChild(notesBox);
+    }
+    const item = document.createElement("div");
+    item.className = "eo-footnote-item";
+    item.dataset.eoNoteId = String(noteId);
+    item.textContent = `${noteId}. ${clean}`;
+    notesBox.appendChild(item);
+    return { noteId, sup, item };
+  }
+
   const docHtmlApi = Object.freeze({
     docBlocksOf,
     blockHasControls,
     serializeBlockForContext,
     populateSanitizedInline,
+    isSafeHref,
+    extractUrlsFromText,
+    isUrlAllowedInContext,
+    setActiveAllowedUrls,
+    updateHeaderFooter,
+    addFootnoteToParagraph,
     appendPlainText,
     listItemLines,
     buildDocBlockElement,

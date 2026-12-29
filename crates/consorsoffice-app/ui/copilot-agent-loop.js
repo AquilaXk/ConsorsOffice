@@ -25,6 +25,70 @@
   const DEFAULT_A4_CONTENT_W_PT = 481.89;
   const PT_PER_TWIP = 0.05;
   const SEVERE_SLIDE_OVERLAP_RATIO = 0.25;
+  const DEFAULT_USAGE_LIMITS = Object.freeze({
+    maxRequests: MAX_TOTAL_LLM_CALLS,
+    maxToolCalls: 24,
+    maxTotalTokens: 250000,
+    maxCostNanoUsd: 500000000,
+  });
+  const FORMULA_TO_LITERAL_INTENT_RE = /(?:값으로\s*(?:변환|고정|치환|바꿔|복사)|수식\s*(?:제거|풀|삭제|없애)|상수로\s*변환|고정값|값만\s*남|paste\s+values|convert\s+(?:all\s+)?formulas?\s+to\s+values?|replace\s+formulas?\s+with\s+values?|hardcode\s+values?)/i;
+
+  function isFormulaToLiteralIntent(promptText) {
+    return FORMULA_TO_LITERAL_INTENT_RE.test(String(promptText || ""));
+  }
+
+  function normalizeUsageLimits(raw) {
+    if (!raw || typeof raw !== "object") return { ...DEFAULT_USAGE_LIMITS };
+    const pos = (v, fb) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : fb;
+    };
+    return {
+      maxRequests: pos(raw.maxRequests ?? raw.requestLimit, DEFAULT_USAGE_LIMITS.maxRequests),
+      maxToolCalls: pos(raw.maxToolCalls ?? raw.toolCallsLimit, DEFAULT_USAGE_LIMITS.maxToolCalls),
+      maxTotalTokens: pos(raw.maxTotalTokens ?? raw.totalTokensLimit, DEFAULT_USAGE_LIMITS.maxTotalTokens),
+      maxCostNanoUsd: pos(raw.maxCostNanoUsd ?? raw.costLimitNanoUsd, DEFAULT_USAGE_LIMITS.maxCostNanoUsd),
+    };
+  }
+
+  function checkUsageLimitsExceeded(counts, usage, limits) {
+    if (!limits) return null;
+    if (counts.requests >= limits.maxRequests) {
+      return {
+        kind: "maxRequests",
+        current: counts.requests,
+        limit: limits.maxRequests,
+        message: `요청 횟수 상한(${limits.maxRequests}회)에 도달해 작업을 중단했습니다.`,
+      };
+    }
+    if (counts.toolCalls > limits.maxToolCalls) {
+      return {
+        kind: "maxToolCalls",
+        current: counts.toolCalls,
+        limit: limits.maxToolCalls,
+        message: `도구 호출 상한(${limits.maxToolCalls}회)에 도달해 작업을 중단했습니다.`,
+      };
+    }
+    const totalTokens = (Number(usage?.inputTokens) || 0) + (Number(usage?.outputTokens) || 0);
+    if (totalTokens >= limits.maxTotalTokens) {
+      return {
+        kind: "maxTotalTokens",
+        current: totalTokens,
+        limit: limits.maxTotalTokens,
+        message: `토큰 예산 상한(${limits.maxTotalTokens.toLocaleString("ko-KR")})에 도달해 작업을 중단했습니다.`,
+      };
+    }
+    const costNano = Number(usage?.costNanoUsd) || 0;
+    if (costNano >= limits.maxCostNanoUsd) {
+      return {
+        kind: "maxCostNanoUsd",
+        current: costNano,
+        limit: limits.maxCostNanoUsd,
+        message: "비용 예산 상한에 도달해 작업을 중단했습니다.",
+      };
+    }
+    return null;
+  }
   const SMUGGLING_CHARS_RE = /(?:\uDB40[\uDC00-\uDC7F]|[\u202A-\u202E\u2066-\u2069])/g;
   const PAGES_LOSS_LABEL_MAP = Object.freeze({
     "doc.add_comment": "메모",
@@ -640,6 +704,10 @@
             if (op.h !== undefined && Number.isFinite(Number(op.h)) && Number(op.h) > 0) found.h = Number(op.h);
             continue;
           }
+          if (kind === "slide.delete_element" || kind === "slide.update_table_cell" || kind === "slide.set_theme_background") {
+            ctx.executeSlideOperation?.(kind, op, []);
+            continue;
+          }
           if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element") {
             const targetIdx = Number.isInteger(op.index) ? op.index : (Number.isInteger(op.slideIndex) ? op.slideIndex : 0);
             const beforeLen = Array.isArray(ctx.slideDeckState[targetIdx]?.elements) ? ctx.slideDeckState[targetIdx].elements.length : 0;
@@ -673,6 +741,24 @@
         slideWarnings = afterOverlapRes.warnings;
         for (const msg of afterOverlapRes.blocking) {
           if (!baseOverlaps.includes(msg)) newIssues.push(msg);
+        }
+        const criticApi = host.__CONSORSOFFICE_COPILOT_SLIDE_CRITIC__;
+        if (criticApi?.critiqueSlideDeck) {
+          const touchedSlideIndices = [...new Set(operations
+            .map((op) => (Number.isInteger(op?.index) ? op.index : Number.isInteger(op?.slideIndex) ? op.slideIndex : null))
+            .filter((idx) => idx !== null && idx >= 0 && idx < ctx.slideDeckState.length))];
+          if (touchedSlideIndices.length > 0) {
+            const stageSizeOf = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__?.stageSizeOf;
+            const beforeCritic = criticApi.critiqueSlideDeck(savedDeck, { stageSizeOf, targetSlideIndices: touchedSlideIndices });
+            const afterCritic = criticApi.critiqueSlideDeck(ctx.slideDeckState, { stageSizeOf, targetSlideIndices: touchedSlideIndices });
+            const baseKeys = new Set(beforeCritic.issues.map((i) => `${i.slideIndex}:${i.elementId}:${i.code}`));
+            for (const item of afterCritic.issues) {
+              const key = `${item.slideIndex}:${item.elementId}:${item.code}`;
+              if (!baseKeys.has(key) && (item.code === "min_font_size" || item.code === "low_contrast" || item.code === "text_overflow")) {
+                newIssues.push(`${item.message} (${item.fixHint})`);
+              }
+            }
+          }
         }
       } catch (err) {
         newIssues.push(String(err?.message || err));
@@ -1805,6 +1891,10 @@
         onToolStep,
         onPresenceState,
         onTickerUpdate,
+        onUsageUpdate,
+        prepareStep,
+        taintTracker: injectedTaintTracker,
+        planModeCtrl,
         consumeSteeringMessage,
         crossTurnToolCounts,
       } = params;
@@ -1812,6 +1902,12 @@
       const streaming = Boolean(canStreamIpc?.());
       const compactApi = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
       const stuckApi = host.__CONSORSOFFICE_COPILOT_STUCK_DETECTOR__;
+      const taintApi = host.__CONSORSOFFICE_COPILOT_TAINT_GUARD__;
+      const taintTracker = injectedTaintTracker || taintApi?.createTaintTracker?.(baseReq.sessionTaint || {}) || null;
+      if (taintTracker && Array.isArray(baseReq.mentions) && baseReq.mentions.length > 0) {
+        taintTracker.observeMentions(baseReq.mentions);
+      }
+      const usageLimits = normalizeUsageLimits(params.usageLimits || baseReq.usageLimits);
       const detector = stuckApi?.createStuckDetector?.({ crossTurnToolCounts: crossTurnToolCounts || null }) || null;
       const toolRegistry = copilotActions.getToolRegistry?.()
         || host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__?.createDefaultToolRegistry?.()
@@ -1819,6 +1915,8 @@
       let lastReview = null;
       let reviewBlocked = false;
       let stuckVerdict = null;
+      let usageLimitExceeded = null;
+      let totalToolCallsExecuted = 0;
       onPresenceState?.("reading");
       let priorHistory = compactApi
         ? compactApi.compactHistory(baseReq.history, MAX_HISTORY_SEND, undefined, undefined, { pinInitialGoal: true })
@@ -1884,6 +1982,33 @@
       while (stepTurns < MAX_TURNS && totalCalls < MAX_TOTAL_LLM_CALLS) {
         if (isCancelled()) return null;
 
+        // Hard UsageLimits pre-request circuit breaker (R2-P1-7).
+        const limitHit = checkUsageLimitsExceeded(
+          { requests: totalCalls, toolCalls: totalToolCallsExecuted },
+          totalUsage,
+          usageLimits,
+        );
+        if (limitHit) {
+          usageLimitExceeded = limitHit;
+          if (!finalRes) {
+            finalRes = {
+              status: "ok",
+              mode: baseReq.mode,
+              reply: buildPartialProgressReply(limitHit.message),
+              operations: [],
+              toolCalls: [],
+            };
+          } else {
+            finalRes = {
+              ...finalRes,
+              operations: [],
+              toolCalls: [],
+              reply: finalRes.reply || buildPartialProgressReply(limitHit.message),
+            };
+          }
+          break;
+        }
+
         // Mid-run steering hook: inject queued user guidance cleanly between loop turns.
         if (totalCalls > 0 && typeof consumeSteeringMessage === "function") {
           const steer = String(consumeSteeringMessage() || "").trim();
@@ -1905,11 +2030,32 @@
           : newSubRequestId(totalCalls + (didOverflowCompact ? 50 : 0));
         onActiveRequestId?.(reqId);
 
+        const defaultSchemaMode = baseReq.schemaMode || (baseReq.mode === "ask" || stepTurns > 0 ? "compact" : "full");
+        const stepPatch = typeof prepareStep === "function"
+          ? (prepareStep({
+            stepIndex: stepTurns,
+            callIndex: totalCalls,
+            module: baseReq.module,
+            mode: baseReq.mode,
+            usage: { ...totalUsage },
+            taint: taintTracker?.toWirePayload?.() || { integrity: "trusted", confidentiality: "O" },
+          }) || {})
+          : {};
+        const planOverlay = planModeCtrl?.requestOverlay?.() || {};
+
         const payloadObj = {
           ...baseReq,
+          ...planOverlay,
           requestId: reqId,
           history: priorHistory,
+          schemaMode: stepPatch.schemaMode === "full" ? "full" : (stepPatch.schemaMode === "compact" ? "compact" : defaultSchemaMode),
+          usageLimits,
+          sessionTaint: taintTracker?.toWirePayload?.() || baseReq.sessionTaint || { integrity: "trusted", confidentiality: "O" },
         };
+        if (Array.isArray(stepPatch.activeOps)) payloadObj.activeOps = stepPatch.activeOps;
+        else if (Array.isArray(planOverlay.activeOps)) payloadObj.activeOps = planOverlay.activeOps;
+        else if (Array.isArray(baseReq.activeOps)) payloadObj.activeOps = baseReq.activeOps;
+        if (stepPatch.provider && typeof stepPatch.provider === "object") payloadObj.provider = stepPatch.provider;
         if (loopSteps.length > 0) payloadObj.loopSteps = loopSteps;
         if (streaming) payloadObj.stream = true;
         const payloadJson = JSON.stringify(payloadObj);
@@ -1972,6 +2118,16 @@
 
         totalDropped += Number(res?.droppedOperations) || 0;
         recordUsage(res?.usage);
+        if (hasUsage && typeof onUsageUpdate === "function") {
+          onUsageUpdate({
+            ...totalUsage,
+            hasCost,
+            lastContextTokens: (Number(res?.usage?.inputTokens) || 0) + (Number(res?.usage?.outputTokens) || 0),
+          });
+        }
+        if (planModeCtrl?.isReadOnly?.()) {
+          res = planModeCtrl.enforceModeOnResponse(res);
+        }
         finalRes = res;
 
         const toolCalls = Array.isArray(res?.toolCalls) ? res.toolCalls : [];
@@ -2042,10 +2198,31 @@
           }
 
           if (stepTurns < MAX_TURNS) {
+            if (totalToolCallsExecuted + toolCalls.length > usageLimits.maxToolCalls) {
+              usageLimitExceeded = {
+                kind: "maxToolCalls",
+                current: totalToolCallsExecuted + toolCalls.length,
+                limit: usageLimits.maxToolCalls,
+                message: `도구 호출 상한(${usageLimits.maxToolCalls}회)에 도달해 작업을 중단했습니다.`,
+              };
+              finalRes = {
+                ...res,
+                operations: [],
+                toolCalls: [],
+                reply: res?.reply || buildPartialProgressReply(usageLimitExceeded.message, toolCalls),
+              };
+              break;
+            }
+            totalToolCallsExecuted += toolCalls.length;
             detector?.recordProgress?.();
             onPresenceState?.("reading");
             const execRes = await executeToolCalls(baseReq.module, toolCalls, compactor, stepTurns, onTelemetry);
             if (isCancelled()) return null;
+            if (taintTracker && Array.isArray(execRes.toolResults)) {
+              for (const tr of execRes.toolResults) {
+                taintTracker.observeToolResult({ name: tr.name, source: tr.source, text: tr.output });
+              }
+            }
             const describeToolCall = host.__CONSORSOFFICE_COPILOT_STEP_LABELS__?.describeToolCall || (() => "문서 내용 확인");
             for (const tc of toolCalls) {
               const stepLabel = describeToolCall(tc);
@@ -2146,7 +2323,7 @@
           onPresenceState?.("reviewing");
           const normalizedOps = copilotActions.normalizeOperations(baseReq.module, ops, params.frozenSelection);
           const reviewEditMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
-          const allowFormulaToLiteral = /값으로\s*변환|수식\s*제거|상수로\s*변환/.test(String(baseReq.prompt || ""));
+          const allowFormulaToLiteral = isFormulaToLiteralIntent(baseReq.prompt);
           const verifyDomain = (m, list) => copilotActions.dryRunVerifyOperations(m, list, invokeIpc, {
             forInsertBelow: (m === "DOC" || m === "HWP") && reviewEditMode?.canInsertBelow?.(m, list) === true,
             allowFormulaToLiteral,
@@ -2219,6 +2396,8 @@
         ...(resolvedReply ? { reply: resolvedReply } : {}),
         ...(reviewBlocked ? { operations: [], reviewBlocked: true } : {}),
         ...(stuckVerdict ? { stuckDetected: stuckVerdict } : {}),
+        ...(usageLimitExceeded ? { usageLimitExceeded } : {}),
+        ...(taintTracker ? { sessionTaint: taintTracker.toWirePayload() } : {}),
         droppedOperations: totalDropped,
         ...(lastReview ? { review: lastReview } : {}),
         ...(hasUsage ? { usage: finalUsage, lastContextTokens } : {}),
@@ -2240,6 +2419,8 @@
   verifyProposedOperations.wrapToolResultXml = wrapToolResultXml;
   verifyProposedOperations.escapeToolResultBody = escapeToolResultBody;
   verifyProposedOperations.stripSmugglingChars = stripSmugglingChars;
+  verifyProposedOperations.isFormulaToLiteralIntent = isFormulaToLiteralIntent;
+  verifyProposedOperations.DEFAULT_USAGE_LIMITS = DEFAULT_USAGE_LIMITS;
 
   host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__ = verifyProposedOperations;
   host.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__ = createCopilotAgentLoop;

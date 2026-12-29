@@ -106,7 +106,12 @@
         }
         return next;
       }
-      if (kind === "slide.update_element") {
+      if (
+        kind === "slide.update_element"
+        || kind === "slide.delete_element"
+        || kind === "slide.update_table_cell"
+        || kind === "slide.set_theme_background"
+      ) {
         const named = Number.isInteger(op.index) || Number.isInteger(op.slideIndex);
         const idx = named ? (Number.isInteger(op.index) ? op.index : op.slideIndex) : targetIdx;
         return named ? op : { ...op, index: idx };

@@ -624,6 +624,19 @@
     return sections.join("\n");
   }
 
+  function stepByteSize(step) {
+    if (!step || typeof step !== "object") return 0;
+    let total = utf8Len(step.text || "");
+    if (Array.isArray(step.toolResults)) {
+      for (const tr of step.toolResults) {
+        if (!tr || typeof tr !== "object") continue;
+        if (typeof tr.output === "string") total += utf8Len(tr.output);
+        else if (typeof tr.content === "string") total += utf8Len(tr.content);
+      }
+    }
+    return total;
+  }
+
   /**
    * 선제적 2단계 프루닝(PRUNE_PROTECT / PRUNE_MINIMUM 임계치 기반).
    * 최근 보호 구간(protectBytes) 바깥의 구형 도구 출력만 `[이전 도구 출력 생략]`으로 마스킹하되,
@@ -642,7 +655,7 @@
     }
     let totalBytes = 0;
     const sizes = loopSteps.map((step) => {
-      const sz = utf8Len(step?.text || "");
+      const sz = stepByteSize(step);
       totalBytes += sz;
       return sz;
     });
@@ -666,11 +679,18 @@
       const step = loopSteps[i];
       if (!step || step.role !== "user") continue;
       const text = String(step.text || "");
-      if (text.startsWith(PRUNE_MASK_PREFIX) || text.startsWith("[단계 영수증]")) continue;
+      const hasUnprunedToolResults = Array.isArray(step.toolResults) && step.toolResults.some((tr) => {
+        const out = String(tr?.output ?? tr?.content ?? "");
+        return out.length > 0 && !out.startsWith(PRUNE_MASK_PREFIX);
+      });
+      if ((text.startsWith(PRUNE_MASK_PREFIX) || text.startsWith("[단계 영수증]")) && !hasUnprunedToolResults) continue;
       if (sizes[i] <= 256) continue;
-      const hash = sha256Hex(text).slice(0, 12);
+      const digestSource = text || (Array.isArray(step.toolResults) ? step.toolResults.map((tr) => String(tr?.output ?? tr?.content ?? "")).join("\n") : "");
+      const hash = sha256Hex(digestSource).slice(0, 12);
       const masked = `${PRUNE_MASK_PREFIX}: sha256=${hash} (${sizes[i]}B)]`;
-      const saving = sizes[i] - utf8Len(masked);
+      const resultSlots = Array.isArray(step.toolResults) ? step.toolResults.length : 0;
+      const afterStepBytes = utf8Len(masked) * (1 + resultSlots);
+      const saving = sizes[i] - afterStepBytes;
       if (saving > 0) {
         candidates.push({ index: i, masked, saving });
         potentialReclaim += saving;

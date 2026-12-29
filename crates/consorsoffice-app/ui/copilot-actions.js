@@ -1180,6 +1180,23 @@
         locations.push({ module: "DOC", label: "문단 " + (idx + 1), paragraphIndex: idx });
         return true;
       }
+      if (kind === "doc.update_header_footer") {
+        const targetSlot = String(op?.target || "header").trim().toLowerCase() === "footer" ? "footer" : "header";
+        if (!docHtml?.updateHeaderFooter) throw new Error("머리글·바닥글 편집기를 사용할 수 없습니다.");
+        docHtml.updateHeaderFooter(document, editor, { target: targetSlot, text: String(op?.text ?? "") });
+        locations.push({ module: "DOC", label: targetSlot === "footer" ? "바닥글" : "머리글" });
+        return true;
+      }
+      if (kind === "doc.add_footnote") {
+        const idx = Number(op?.paragraphIndex ?? op?.index ?? 0);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= existing.length) {
+          throw new Error("각주 대상 문단 번호가 범위를 벗어났습니다.");
+        }
+        if (!docHtml?.addFootnoteToParagraph) throw new Error("각주 편집기를 사용할 수 없습니다.");
+        docHtml.addFootnoteToParagraph(document, editor, existing[idx], String(op?.text ?? ""));
+        locations.push({ module: "DOC", label: "문단 " + (idx + 1) + " 각주", paragraphIndex: idx });
+        return true;
+      }
       if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
         if (op.replacements.length === 0 || op.replacements.length > MAX_CONTEXT_PARAGRAPHS) {
           throw new Error("문서 편집 문단 개수가 허용 범위를 벗어났습니다.");
@@ -1356,6 +1373,35 @@
         locations.push({ module: "SLIDE", label: `슬라이드 ${rawIdx + 1} 개체 수정`, slideIndex: rawIdx });
         return rawIdx;
       }
+      if (kind === "slide.delete_element") {
+        const elId = String(op.elementId || "").trim();
+        const at = target.elements.findIndex((e) => e && String(e.id || "") === elId);
+        if (at < 0) throw new Error("삭제할 슬라이드 개체를 찾을 수 없습니다: " + elId);
+        target.elements.splice(at, 1);
+        locations.push({ module: "SLIDE", label: `슬라이드 ${rawIdx + 1} 개체 삭제`, slideIndex: rawIdx });
+        return rawIdx;
+      }
+      if (kind === "slide.update_table_cell") {
+        const elId = String(op.elementId || "").trim();
+        const found = target.elements.find((e) => e && String(e.id || "") === elId);
+        if (!found || !Array.isArray(found.rows)) throw new Error("수정할 슬라이드 표 개체를 찾을 수 없습니다: " + elId);
+        const r = Number(op.row);
+        const c = Number(op.col);
+        if (!Number.isInteger(r) || r < 0 || r >= found.rows.length || !Array.isArray(found.rows[r]) || !Number.isInteger(c) || c < 0 || c >= found.rows[r].length) {
+          throw new Error("슬라이드 표 셀 좌표가 범위를 벗어났습니다.");
+        }
+        found.rows[r][c] = String(op.text ?? "");
+        locations.push({ module: "SLIDE", label: `슬라이드 ${rawIdx + 1} 표 셀 수정`, slideIndex: rawIdx });
+        return rawIdx;
+      }
+      if (kind === "slide.set_theme_background") {
+        if (typeof op.theme === "string" && op.theme.trim()) target.theme = op.theme.trim();
+        if (typeof op.backgroundColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(op.backgroundColor.trim())) {
+          target.backgroundColor = op.backgroundColor.trim();
+        }
+        locations.push({ module: "SLIDE", label: `슬라이드 ${rawIdx + 1} 배경 설정`, slideIndex: rawIdx });
+        return rawIdx;
+      }
       if (kind === "slide.add_element") {
         const elSpec = op.element && typeof op.element === "object" ? op.element : op;
         const created = codec?.normalizeSlideElement?.(placeChart(elSpec, String(target.lower || "").trim() !== ""), aspect, "el-" + (target.elements.length + 1));
@@ -1509,6 +1555,25 @@
           for (const op of operations) {
             if (!op || typeof op !== "object") throw new Error("유효하지 않은 코파일럿 작업 항목입니다.");
             const kind = String(op.op || op.type || op.kind || "").trim();
+            if (kind === "pdf.redact_region") {
+              const page = Math.max(1, Number(op.page) || 1);
+              const pdfEdit = typeof getPdfEdit === "function" ? getPdfEdit() : null;
+              if (typeof pdfEdit?.addRedactionRegion === "function") {
+                pdfEdit.addRedactionRegion({ page, x: Number(op.x) || 0, y: Number(op.y) || 0, w: Number(op.w) || 0, h: Number(op.h) || 0, text: String(op.text || "") });
+              }
+              derivedLocations.push({ module: "PDF", page, label: `${page}쪽 영구 가리기` });
+              continue;
+            }
+            if (kind === "pdf.fill_form_field") {
+              const fieldName = String(op.fieldName || "").trim();
+              if (!fieldName) throw new Error("PDF 양식 필드 이름이 비어 있습니다.");
+              const pdfEdit = typeof getPdfEdit === "function" ? getPdfEdit() : null;
+              if (typeof pdfEdit?.setFormFieldValue === "function") {
+                pdfEdit.setFormFieldValue(fieldName, String(op.value ?? ""));
+              }
+              derivedLocations.push({ module: "PDF", label: `양식 필드: ${fieldName}` });
+              continue;
+            }
             if (!pdfOps?.applyOperation?.(kind, op, derivedLocations)) {
               throw new Error("지원하지 않는 코파일럿 작업입니다: " + kind);
             }
@@ -1558,9 +1623,9 @@
                 } else {
                   sheetOps.executeExtendedSheetOp(kind, op, { sheetName, sheetDataStore, sheetRowCounts, locations: derivedLocations });
                 }
-              } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.table_patch_rows" || kind === "doc.scrub_pii" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === editMode.INSERT_BELOW_KIND) {
+              } else if (kind === "doc.append" || kind === "doc.replace_paragraphs" || kind === "doc.replace_span" || kind === "doc.suggest_redline" || kind === "doc.add_comment" || kind === "doc.table_patch_rows" || kind === "doc.scrub_pii" || kind === "doc.format_span" || kind === "doc.format_paragraph" || kind === "doc.update_header_footer" || kind === "doc.add_footnote" || kind === editMode.INSERT_BELOW_KIND) {
                 touchedDoc = (await executeDocOperation(kind, op, derivedLocations)) || touchedDoc;
-              } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element" || kind === "slide.delete" || kind === "slide.reorder" || kind === "slide.update_element") {
+              } else if (kind === "slide.add" || kind === "slide.update" || kind === "slide.add_element" || kind === "slide.delete" || kind === "slide.reorder" || kind === "slide.update_element" || kind === "slide.delete_element" || kind === "slide.update_table_cell" || kind === "slide.set_theme_background") {
                 focusSlideIdx = executeSlideOperation(kind, op, derivedLocations);
               } else {
                 throw new Error("지원하지 않는 코파일럿 작업입니다: " + kind);
@@ -1699,6 +1764,7 @@
       read_slides: (args) => slideRead.readSlidesTool(args),
       read_sheet_range: (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
       find_sheet_cells: (args) => sheetOps.findSheetCellsTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
+      trace_sheet_dependencies: (args) => sheetOps.traceSheetDependenciesTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
       search_pdf_pages: (args) => extOps.searchPdfPagesTool(args),
     };
     const toolRegistryApi = host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__;

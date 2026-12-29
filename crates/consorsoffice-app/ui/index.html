@@ -6733,6 +6733,30 @@
             <label class="dialog-label" for="copilot-custom-instruction">사용자 지정 지시문</label>
             <textarea id="copilot-custom-instruction" class="dialog-text-input" rows="3" maxlength="500" spellcheck="false"></textarea>
           </div>
+          <div id="copilot-plan-mode-row" class="dialog-row">
+            <label class="dialog-label" for="copilot-plan-mode-select">실행 모드</label>
+            <select id="copilot-plan-mode-select" class="sb-combo dialog-select">
+              <option value="act" selected>실행 (Act)</option>
+              <option value="plan">계획 전용 (Plan)</option>
+            </select>
+          </div>
+          <div id="copilot-threads-row" class="dialog-row">
+            <span class="dialog-label">대화 데이터</span>
+            <button id="btn-copilot-threads-export" type="button" class="dialog-btn">내보내기</button>
+            <button id="btn-copilot-threads-import" type="button" class="dialog-btn">가져오기</button>
+            <output id="copilot-threads-status" class="dialog-preview-code"></output>
+          </div>
+          <div id="copilot-skill-row" class="dialog-row">
+            <label class="dialog-label" for="copilot-skill-name">사용자 스킬</label>
+            <input id="copilot-skill-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="이름" />
+            <input id="copilot-skill-triggers" class="dialog-text-input" type="text" maxlength="128" autocomplete="off" spellcheck="false" placeholder="키워드" />
+          </div>
+          <div id="copilot-skill-prompt-row" class="dialog-row">
+            <label class="dialog-label" for="copilot-skill-prompt">스킬 규칙</label>
+            <input id="copilot-skill-prompt" class="dialog-text-input" type="text" maxlength="500" autocomplete="off" spellcheck="false" placeholder="지침" />
+            <button id="btn-copilot-skill-save" type="button" class="dialog-btn">저장</button>
+            <output id="copilot-skill-status" class="dialog-preview-code"></output>
+          </div>
           <div class="dialog-status-row"><span id="copilot-model-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">

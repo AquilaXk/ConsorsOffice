@@ -274,7 +274,9 @@
 
   function formatUsageMeterText(usageSnap, contextWindow) {
     if (!usageSnap || typeof usageSnap !== "object") return "";
-    const total = (Number(usageSnap.inputTokens) || 0) + (Number(usageSnap.outputTokens) || 0);
+    const inp = Number(usageSnap.inputTokens) || 0;
+    const out = Number(usageSnap.outputTokens) || 0;
+    const total = inp + out;
     if (total <= 0) return "";
     let tokenText = total + " 토큰";
     if (total >= 1000000) {
@@ -283,6 +285,11 @@
       tokenText = (total / 1000).toFixed(1).replace(/\.0$/, "") + "K 토큰";
     }
     const parts = [tokenText];
+    const cached = Number(usageSnap.cachedTokens) || 0;
+    if (cached > 0 && inp > 0) {
+      const cachePct = Math.min(100, Math.max(1, Math.round((cached / inp) * 100)));
+      parts.push(`캐시 ${cachePct}%`);
+    }
     const win = Number(contextWindow) || 0;
     const ctx = Number(usageSnap.lastContextTokens) || 0;
     if (win > 0 && ctx > 0) {
@@ -620,16 +627,28 @@
     }
 
     function editAndBranch(msg, nextPrompt) {
-      if (ctx.isBusy() || !ctx.isModuleSupported()) return;
+      if (ctx.isBusy() || !ctx.isModuleSupported()) return undefined;
       const idx = ctx.messages.indexOf(msg);
-      if (idx < 0 || msg.role !== "user") return;
+      if (idx < 0 || msg.role !== "user") return undefined;
       const clipped = clipUtf8(String(nextPrompt || "").trim(), 16384);
-      if (!clipped || !ctx.ensureModelConfigured()) return;
-      store.saveBranchCopy({ module: ctx.getActiveModule(), messages: ctx.messages, usage: ctx.getUsageSnapshot?.() });
-      ctx.dismissPreview();
-      ctx.messages.splice(idx);
-      recomputeUsageAndAnchor();
-      ctx.runPrompt(clipped);
+      if (!clipped || !ctx.ensureModelConfigured()) return undefined;
+      const nextAssistant = ctx.messages[idx + 1]?.role === "assistant" ? ctx.messages[idx + 1] : null;
+      const req = nextAssistant?.request || { mod: ctx.getActiveModule() };
+      return runWithTurnLock(async () => {
+        if (ctx.messages.indexOf(msg) !== idx) {
+          ctx.notifyAndRender?.("");
+          return null;
+        }
+        store.saveBranchCopy({ module: ctx.getActiveModule(), messages: ctx.messages, usage: ctx.getUsageSnapshot?.() });
+        if (!(await rollbackBranchTail(idx, req, "수정해 분기할"))) return null;
+        if (ctx.messages.indexOf(msg) !== idx) {
+          ctx.notifyAndRender?.("");
+          return null;
+        }
+        ctx.messages.splice(idx);
+        recomputeUsageAndAnchor();
+        return { prompt: clipped };
+      });
     }
 
     function regenerateLast(last, asked, feedbackNote) {
@@ -714,6 +733,8 @@
       regenerateLast,
       resendRawPii,
       renderMenu,
+      exportJson: () => store.exportJson(),
+      importJson: (raw) => store.importJson(raw),
     };
   }
 

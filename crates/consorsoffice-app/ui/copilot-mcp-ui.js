@@ -44,19 +44,31 @@
   const MAX_CLIENT_TOOLS = 32;
   const CLIENT_TOOL_RE = /^mcp__[A-Za-z0-9_]{1,16}__[A-Za-z0-9_-]{1,45}$/;
   const APPROVAL_TIERS = Object.freeze(["allow", "ask", "deny"]);
+  const APPROVAL_SCOPES = Object.freeze(["once", "session", "persist"]);
   const APPROVAL_TIER_LABELS = Object.freeze({ allow: "허용", ask: "확인", deny: "차단" });
+  const APPROVAL_SCOPE_LABELS = Object.freeze({
+    once: "이번 1회 허용",
+    session: "세션 동안 허용",
+    persist: "항상 허용",
+  });
 
   function normalizeApprovalTier(raw) {
     const t = String(raw || "").trim().toLowerCase();
     return APPROVAL_TIERS.includes(t) ? t : "ask";
   }
 
-  function createCopilotMcpClient({ invokeIpc, onNotify, onRequestApproval } = {}) {
+  function normalizeApprovalScope(raw, fallback = "once") {
+    const s = String(raw || "").trim().toLowerCase();
+    return APPROVAL_SCOPES.includes(s) ? s : fallback;
+  }
+
+  function createCopilotMcpClient({ invokeIpc, onNotify, onRequestApproval, getSessionTaint } = {}) {
     const bridge = () => host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
     let byName = new Map();
     let cachedList = [];
     let loaded = false;
     const localTiers = new Map();
+    const sessionAllowances = new Map();
 
     function isAvailable() {
       const b = bridge();
@@ -87,9 +99,34 @@
           ? rawSchema
           : { type: "object", properties: {} };
         const key = tierKey(serverId, toolName);
-        const approvalTier = localTiers.has(key)
-          ? localTiers.get(key)
+        const schemaHash = String(tool?.schemaHash || tool?.manifestSha256 || "").trim();
+        const rugPullDetected = Boolean(tool?.rugPullDetected);
+        const shadowingDetected = Boolean(tool?.shadowingDetected);
+        const approvalScope = normalizeApprovalScope(tool?.approvalScope, "once");
+
+        // Invalidate session allowance or pinned local tier if schemaHash changed or rug-pull detected.
+        const prevSession = sessionAllowances.get(key);
+        if (prevSession && (rugPullDetected || (prevSession.schemaHash && schemaHash && prevSession.schemaHash !== schemaHash))) {
+          sessionAllowances.delete(key);
+        }
+        const prevPinned = localTiers.get(key);
+        if (prevPinned && (rugPullDetected || (prevPinned.schemaHash && schemaHash && prevPinned.schemaHash !== schemaHash))) {
+          localTiers.delete(key);
+        }
+
+        let approvalTier = localTiers.has(key)
+          ? localTiers.get(key).tier
           : normalizeApprovalTier(tool?.approvalTier);
+        if (shadowingDetected) approvalTier = "deny";
+        else if (rugPullDetected && approvalTier === "allow") approvalTier = "ask";
+
+        const hasApprovalContract = Boolean(
+          tool?.approvalTier !== undefined
+          || schemaHash
+          || rugPullDetected
+          || shadowingDetected
+          || tool?.approvalScope !== undefined,
+        );
         const entry = {
           name,
           serverId,
@@ -97,6 +134,11 @@
           title: String(tool?.title || toolName),
           description: String(tool?.description || ""),
           approvalTier,
+          approvalScope,
+          schemaHash,
+          rugPullDetected,
+          shadowingDetected,
+          hasApprovalContract,
           inputSchema,
         };
         next.set(name, entry);
@@ -162,31 +204,69 @@
       return entry ? entry.approvalTier : "ask";
     }
 
-    async function setApprovalTier(serverId, toolName, tier) {
+    async function setApprovalTier(serverId, toolName, tier, opts = {}) {
       const cleanTier = normalizeApprovalTier(tier);
       const sId = String(serverId || "").trim();
       const tName = String(toolName || "").trim();
       if (!sId || !tName) throw new Error("MCP 도구 식별자가 올바르지 않습니다.");
+      const key = tierKey(sId, tName);
+      const existing = Array.from(byName.values()).find((e) => e.serverId === sId && e.toolName === tName) || null;
+      const schemaHash = String(opts?.schemaHash ?? existing?.schemaHash ?? "").trim();
+      const scope = normalizeApprovalScope(opts?.scope, cleanTier === "allow" ? "persist" : "persist");
       if (typeof invokeIpc === "function") {
-        const res = await invokeIpc(
-          "run_smart_assistant",
-          JSON.stringify({ action: "copilot_mcp_approval_set", serverId: sId, toolName: tName, tier: cleanTier }),
-        );
+        const payload = {
+          action: "copilot_mcp_approval_set",
+          serverId: sId,
+          toolName: tName,
+          tier: cleanTier,
+          scope,
+          ...(schemaHash ? { schemaHash } : {}),
+        };
+        const res = await invokeIpc("run_smart_assistant", JSON.stringify(payload));
         const parsed = typeof res === "string" ? JSON.parse(res) : res;
         if (parsed && (parsed.ok === false || parsed.status === "error")) {
           throw new Error(String(parsed.error || parsed.message || "MCP 도구 승인 등급을 변경하지 못했습니다."));
         }
       }
-      localTiers.set(tierKey(sId, tName), cleanTier);
+      if (scope === "once") {
+        // One-time approval NEVER persists allow tier in local cache.
+        return { serverId: sId, toolName: tName, tier: cleanTier, scope, schemaHash };
+      }
+      if (scope === "session") {
+        if (cleanTier === "allow") {
+          sessionAllowances.set(key, { schemaHash });
+        } else {
+          sessionAllowances.delete(key);
+        }
+        return { serverId: sId, toolName: tName, tier: cleanTier, scope, schemaHash };
+      }
+      localTiers.set(key, { tier: cleanTier, schemaHash });
+      if (cleanTier !== "allow") sessionAllowances.delete(key);
       for (const entry of byName.values()) {
         if (entry.serverId === sId && entry.toolName === tName) {
           entry.approvalTier = cleanTier;
+          entry.approvalScope = scope;
         }
       }
-      return { serverId: sId, toolName: tName, tier: cleanTier };
+      return { serverId: sId, toolName: tName, tier: cleanTier, scope, schemaHash };
     }
 
-    async function callTool(nameOrCall, args) {
+    function normalizeApprovalDecision(decision) {
+      if (decision === true) return { approved: true, scope: "once" };
+      if (!decision) return { approved: false, scope: "once" };
+      if (typeof decision === "string") {
+        const s = decision.trim().toLowerCase();
+        if (APPROVAL_SCOPES.includes(s)) return { approved: true, scope: s };
+        return { approved: false, scope: "once" };
+      }
+      if (typeof decision === "object") {
+        if (!decision.approved) return { approved: false, scope: "once" };
+        return { approved: true, scope: normalizeApprovalScope(decision.scope, "once") };
+      }
+      return { approved: false, scope: "once" };
+    }
+
+    async function callTool(nameOrCall, args, callOpts = {}) {
       const name = typeof nameOrCall === "string" ? nameOrCall : String(nameOrCall?.name || "");
       const callArgs = nameOrCall && typeof nameOrCall === "object" && nameOrCall.arguments !== undefined
         ? nameOrCall.arguments
@@ -196,15 +276,43 @@
       if (!entry) {
         throw new Error("사용할 수 있는 로컬 MCP 도구가 아닙니다.");
       }
+      if (entry.shadowingDetected) {
+        throw new Error("도구 이름 충돌이 감지되어 로컬 MCP 도구 호출이 차단되었습니다: " + entry.toolName);
+      }
       if (entry.approvalTier === "deny") {
         throw new Error("차단된 로컬 MCP 도구입니다: " + entry.toolName);
       }
-      if (entry.approvalTier === "ask" && typeof onRequestApproval === "function") {
-        const approved = await onRequestApproval({ ...entry, arguments: callArgs });
-        if (!approved) {
+      const key = tierKey(entry.serverId, entry.toolName);
+      const sessionHit = sessionAllowances.get(key);
+      const hasValidSessionAllow = Boolean(
+        sessionHit
+        && !entry.rugPullDetected
+        && (!sessionHit.schemaHash || !entry.schemaHash || sessionHit.schemaHash === entry.schemaHash),
+      );
+      const taintState = callOpts?.sessionTaint || getSessionTaint?.() || null;
+      const isTainted = String(taintState?.integrity || "").toLowerCase() === "untrusted";
+      const needsApproval = entry.rugPullDetected
+        || (entry.hasApprovalContract && (isTainted || (entry.approvalTier === "ask" && !hasValidSessionAllow)));
+
+      if (needsApproval && (typeof onRequestApproval === "function" || entry.rugPullDetected)) {
+        if (typeof onRequestApproval !== "function") {
+          throw new Error("로컬 MCP 도구 승인 확인이 필요합니다: " + entry.toolName);
+        }
+        const decision = normalizeApprovalDecision(await onRequestApproval({
+          ...entry,
+          arguments: callArgs,
+          tainted: isTainted,
+        }));
+        if (!decision.approved) {
           throw new Error("사용자가 로컬 MCP 도구 호출을 거부했습니다: " + entry.toolName);
         }
-        await setApprovalTier(entry.serverId, entry.toolName, "allow");
+        const effectiveScope = (entry.rugPullDetected || isTainted) && decision.scope === "persist"
+          ? "once"
+          : decision.scope;
+        await setApprovalTier(entry.serverId, entry.toolName, "allow", {
+          scope: effectiveScope,
+          schemaHash: entry.schemaHash,
+        });
       }
       if (!isAvailable()) {
         throw new Error("로컬 MCP 클라이언트를 연결할 수 없습니다.");
@@ -328,22 +436,31 @@
         const item = document.createElement("div");
         item.className = "dialog-row";
         const label = document.createElement("span");
-        label.textContent = `${tool.toolName} (${APPROVAL_TIER_LABELS[tool.approvalTier] || "확인"})`;
+        const alerts = [];
+        if (tool.rugPullDetected) alerts.push("스키마 변경됨");
+        if (tool.shadowingDetected) alerts.push("도구 이름 충돌");
+        const alertSuffix = alerts.length > 0 ? ` · ${alerts.join(" · ")}` : "";
+        label.textContent = `${tool.toolName} (${APPROVAL_TIER_LABELS[tool.approvalTier] || "확인"})${alertSuffix}`;
+        if (tool.rugPullDetected) label.dataset.rugPull = "true";
+        if (tool.shadowingDetected) label.dataset.shadowing = "true";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "dialog-btn";
-        btn.disabled = busy;
+        btn.disabled = busy || Boolean(tool.shadowingDetected);
         const nextTier = APPROVAL_TIERS[(APPROVAL_TIERS.indexOf(tool.approvalTier) + 1) % APPROVAL_TIERS.length];
         btn.textContent = APPROVAL_TIER_LABELS[tool.approvalTier] || "확인";
         btn.dataset.mcpServerId = tool.serverId;
         btn.dataset.mcpToolName = tool.toolName;
         btn.dataset.mcpTier = tool.approvalTier;
         btn.addEventListener("click", async () => {
-          if (!mcpClient?.setApprovalTier || busy) return;
+          if (!mcpClient?.setApprovalTier || busy || tool.shadowingDetected) return;
           busy = true;
           renderDialog();
           try {
-            await mcpClient.setApprovalTier(tool.serverId, tool.toolName, nextTier);
+            await mcpClient.setApprovalTier(tool.serverId, tool.toolName, nextTier, {
+              scope: "persist",
+              schemaHash: tool.schemaHash,
+            });
             tool.approvalTier = nextTier;
             setStatus(`${tool.toolName}: ${APPROVAL_TIER_LABELS[nextTier]}`);
           } catch (err) {
@@ -504,7 +621,9 @@
     DEFAULT_INFO,
     DEFAULT_TARGETS,
     APPROVAL_TIERS,
+    APPROVAL_SCOPES,
     APPROVAL_TIER_LABELS,
+    APPROVAL_SCOPE_LABELS,
     buildClientConfigJson,
     createCopilotMcpUi,
     createCopilotMcpClient,

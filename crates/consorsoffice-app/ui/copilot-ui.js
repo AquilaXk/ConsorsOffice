@@ -180,7 +180,151 @@
     };
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone, isInstantApply, canAutoScroll });
     copilotActionsRef = copilotActions;
-    const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({ invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
+    const taintTracker = host.__CONSORSOFFICE_COPILOT_TAINT_GUARD__?.createTaintTracker?.() || null;
+    const planModeCtrl = host.__CONSORSOFFICE_COPILOT_PLAN_MODE__?.createPlanModeController?.({ invokeIpc }) || null;
+    const ensureMcpApprovalDialog = () => {
+      let dlg = document.getElementById("copilot-mcp-approval-dialog");
+      if (dlg) return dlg;
+      dlg = document.createElement("dialog");
+      dlg.id = "copilot-mcp-approval-dialog";
+      dlg.className = "tool-dialog";
+      dlg.setAttribute("aria-labelledby", "copilot-mcp-approval-title");
+
+      const wrap = document.createElement("div");
+      wrap.className = "dialog-wrap";
+
+      const titleBar = document.createElement("div");
+      titleBar.className = "dialog-title";
+      const titleSpan = document.createElement("span");
+      titleSpan.id = "copilot-mcp-approval-title";
+      titleSpan.textContent = "외부 MCP 도구 승인";
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "dialog-close";
+      closeBtn.setAttribute("aria-label", "닫기");
+      closeBtn.textContent = "×";
+      titleBar.appendChild(titleSpan);
+      titleBar.appendChild(closeBtn);
+
+      const body = document.createElement("div");
+      body.className = "dialog-body";
+      const mkOutputRow = (labelText, outputId) => {
+        const row = document.createElement("div");
+        row.className = "dialog-row";
+        const lbl = document.createElement("span");
+        lbl.className = "dialog-label";
+        lbl.textContent = labelText;
+        const out = document.createElement("output");
+        out.id = outputId;
+        out.className = "dialog-preview-code";
+        row.appendChild(lbl);
+        row.appendChild(out);
+        return row;
+      };
+      body.appendChild(mkOutputRow("도구", "copilot-mcp-approval-tool"));
+      body.appendChild(mkOutputRow("보안 상태", "copilot-mcp-approval-alert"));
+      body.appendChild(mkOutputRow("인자", "copilot-mcp-approval-args"));
+
+      const footer = document.createElement("div");
+      footer.className = "dialog-footer";
+      const mkBtn = (id, label, primary = false) => {
+        const b = document.createElement("button");
+        b.id = id;
+        b.type = "button";
+        b.className = primary ? "dialog-btn dialog-btn-primary" : "dialog-btn";
+        b.textContent = label;
+        return b;
+      };
+      footer.appendChild(mkBtn("btn-copilot-mcp-approve-deny", "거부"));
+      footer.appendChild(mkBtn("btn-copilot-mcp-approve-persist", "항상 허용"));
+      footer.appendChild(mkBtn("btn-copilot-mcp-approve-session", "세션 동안 허용"));
+      footer.appendChild(mkBtn("btn-copilot-mcp-approve-once", "이번 1회 허용", true));
+
+      wrap.appendChild(titleBar);
+      wrap.appendChild(body);
+      wrap.appendChild(footer);
+      dlg.appendChild(wrap);
+      (document.body || document.documentElement)?.appendChild?.(dlg);
+      return dlg;
+    };
+
+    const requestMcpApprovalModal = (toolReq) => new Promise((resolve) => {
+      const dlg = ensureMcpApprovalDialog();
+      if (!dlg) {
+        resolve({ approved: false, scope: "once" });
+        return;
+      }
+      const nameEl = document.getElementById("copilot-mcp-approval-tool");
+      const alertEl = document.getElementById("copilot-mcp-approval-alert");
+      const argsEl = document.getElementById("copilot-mcp-approval-args");
+      const onceBtn = document.getElementById("btn-copilot-mcp-approve-once");
+      const sessionBtn = document.getElementById("btn-copilot-mcp-approve-session");
+      const persistBtn = document.getElementById("btn-copilot-mcp-approve-persist");
+      const denyBtn = document.getElementById("btn-copilot-mcp-approve-deny");
+      const closeBtn = dlg.querySelector(".dialog-close");
+
+      if (nameEl) nameEl.textContent = `${String(toolReq?.serverId || "")} · ${String(toolReq?.toolName || toolReq?.name || "")}`;
+      if (alertEl) {
+        const flags = [];
+        if (toolReq?.rugPullDetected) flags.push("스키마 변경됨");
+        if (toolReq?.shadowingDetected) flags.push("도구 이름 충돌");
+        if (toolReq?.tainted) flags.push("비신뢰 입력 세션");
+        alertEl.textContent = flags.join(" · ");
+        alertEl.hidden = flags.length === 0;
+      }
+      if (argsEl) {
+        try {
+          argsEl.textContent = JSON.stringify(toolReq?.arguments ?? {}).slice(0, 512);
+        } catch {
+          argsEl.textContent = "{}";
+        }
+      }
+      const forbidPersist = Boolean(
+        modelUi?.getEnterprisePolicy?.()?.mcpForbidAllow
+        || toolReq?.rugPullDetected
+        || toolReq?.tainted,
+      );
+      if (persistBtn) persistBtn.disabled = forbidPersist;
+
+      let settled = false;
+      const finish = (decision) => {
+        if (settled) return;
+        settled = true;
+        onceBtn?.removeEventListener?.("click", onOnce);
+        sessionBtn?.removeEventListener?.("click", onSession);
+        persistBtn?.removeEventListener?.("click", onPersist);
+        denyBtn?.removeEventListener?.("click", onDeny);
+        closeBtn?.removeEventListener?.("click", onDeny);
+        dlg.removeEventListener?.("cancel", onDeny);
+        if (typeof dlg.close === "function") dlg.close();
+        else dlg.open = false;
+        resolve(decision);
+      };
+      const onOnce = () => finish({ approved: true, scope: "once" });
+      const onSession = () => finish({ approved: true, scope: "session" });
+      const onPersist = () => finish({ approved: true, scope: "persist" });
+      const onDeny = () => finish({ approved: false, scope: "once" });
+
+      onceBtn?.addEventListener?.("click", onOnce);
+      sessionBtn?.addEventListener?.("click", onSession);
+      persistBtn?.addEventListener?.("click", onPersist);
+      denyBtn?.addEventListener?.("click", onDeny);
+      closeBtn?.addEventListener?.("click", onDeny);
+      dlg.addEventListener?.("cancel", onDeny);
+
+      if (typeof dlg.showModal === "function") {
+        if (!dlg.open) dlg.showModal();
+      } else {
+        dlg.open = true;
+      }
+      onceBtn?.focus?.();
+    });
+    const mcpClient = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpClient?.({
+      invokeIpc,
+      onNotify: (msg) => setStatusFeedback?.(msg),
+      onRequestApproval: requestMcpApprovalModal,
+      getSessionTaint: () => taintTracker?.toWirePayload?.() || { integrity: "trusted", confidentiality: "O" },
+    }) || null;
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, mcpClient, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const skillsStore = host.__CONSORSOFFICE_COPILOT_SKILLS__?.createCopilotSkillsStore?.() || null;
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__, icons = host.__CONSORSOFFICE_ICONS__;
@@ -1196,13 +1340,34 @@
       }
     }
 
-    function presentEdit(entry, mod, rawOperations, frozenSelection, token, dryRunReport = null) {
+    function collectTurnAllowedUrls(mod, promptText) {
+      const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+      if (typeof docHtml?.extractUrlsFromText !== "function") return null;
+      const urls = docHtml.extractUrlsFromText(String(promptText || ""));
+      if (mod === "DOC") {
+        const editor = byId("doc-editor");
+        if (editor) {
+          for (const a of Array.from(editor.querySelectorAll?.("a[href]") || [])) {
+            const href = a.getAttribute?.("href") || "";
+            for (const u of docHtml.extractUrlsFromText(href)) urls.add(u);
+          }
+          for (const u of docHtml.extractUrlsFromText(String(editor.textContent || "").slice(0, 65536))) urls.add(u);
+        }
+      }
+      return urls;
+    }
+
+    function presentEdit(entry, mod, rawOperations, frozenSelection, token, dryRunReport = null, promptText = "") {
       const operations = copilotActions.normalizeOperations(mod, rawOperations, frozenSelection);
+      const allowedUrls = collectTurnAllowedUrls(mod, promptText);
       const liveCtx = {
         mod,
         activeSheet: mod === "SHEET" ? deps.getActiveSheetName?.() : "",
         sheetDataStore: deps.sheetDataStore,
         toolRegistry: copilotActions.getToolRegistry?.() || null,
+        instantApply: isInstantApply(),
+        allowedUrls,
+        sessionTaint: taintTracker?.toWirePayload?.() || { integrity: "trusted", confidentiality: "O" },
       };
       const destructiveApproval = typeof editMode.requiresDestructiveApproval === "function"
         ? editMode.requiresDestructiveApproval(operations, liveCtx)
@@ -1293,14 +1458,21 @@
           context: resolved.context,
           provider: fastProvider,
         };
-        const customInstructions = modelUi.currentInstructions?.() || "";
+        const clipUtf8 = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes || ((s) => String(s || ""));
+        const customInstructions = clipUtf8(String(modelUi.currentInstructions?.() || "").trim(), 2048);
         const matchedSkills = skillsStore?.resolveForTurn?.({
           module: mod,
           prompt: turn.request.prompt,
           title: document?.title || "",
         }) || { matched: [], prompt: "" };
-        const mergedInstructions = [customInstructions, matchedSkills.prompt].filter(Boolean).join("\n");
-        if (mergedInstructions) baseReq.instructions = mergedInstructions;
+        const clippedSkills = clipUtf8(String(matchedSkills.prompt || "").trim(), 3072);
+        if (customInstructions) baseReq.instructions = customInstructions;
+        if (clippedSkills) baseReq.activeSkillsPrompt = clippedSkills;
+        if (taintTracker) {
+          if (draftPiiSummary) taintTracker.observePiiSummary(draftPiiSummary);
+          if (Array.isArray(turn.mentions) && turn.mentions.length > 0) taintTracker.observeMentions(turn.mentions);
+          baseReq.sessionTaint = taintTracker.toWirePayload();
+        }
         const allowPiiOnce = Boolean(turn.allowPiiOnce);
         turn.allowPiiOnce = false;
         if (allowPiiOnce) baseReq.allowPiiOnce = true;
@@ -1316,9 +1488,21 @@
           baseReq,
           frozenSelection: turn.frozenSelection,
           crossTurnToolCounts,
+          taintTracker,
+          planModeCtrl,
           consumeSteeringMessage,
           newSubRequestId: (stepIdx) => turn.requestId + "-s" + stepIdx,
           isCancelled: () => token !== activeRunToken,
+          onUsageUpdate: (liveUsage) => {
+            if (token !== activeRunToken) return;
+            const meterEl = byId("copilot-usage-meter");
+            if (!meterEl || !threadsApi?.formatUsageMeterText) return;
+            const liveText = threadsApi.formatUsageMeterText(liveUsage, modelUi.getContextWindow?.()) || "";
+            if (liveText) {
+              meterEl.textContent = liveText;
+              meterEl.hidden = false;
+            }
+          },
           onStreamText: (text) => {
             if (token !== activeRunToken) return;
             assistantEntry.streaming = Boolean(text);
@@ -1406,7 +1590,7 @@
             if (token === activeRunToken && !running) void presence?.exit();
           });
         }
-        if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection, token, res?.review?.dryRunReport || null);
+        if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection, token, res?.review?.dryRunReport || null, turn.request.prompt);
         const dropped = Number(res?.droppedOperations) || 0;
         if (dropped > 0) setStatusFeedback?.("형식이 맞지 않는 작업 " + dropped + "개를 건너뛰었습니다");
         else if (res?.truncated) setStatusFeedback?.("출력 토큰 상한으로 응답이 일부 잘렸습니다");
@@ -1880,9 +2064,94 @@
           }
         });
       };
+      const bindR2DialogControls = () => {
+        const planSelect = byId("copilot-plan-mode-select");
+        if (planSelect && planModeCtrl) {
+          planSelect.value = planModeCtrl.getMode();
+          planSelect.addEventListener("change", () => {
+            planModeCtrl.setMode(planSelect.value);
+          });
+        }
+        const setThreadsStatus = (text) => {
+          const el = byId("copilot-threads-status");
+          if (!el) return;
+          el.textContent = String(text || "").trim();
+          el.hidden = !el.textContent;
+        };
+        setThreadsStatus("");
+        byId("btn-copilot-threads-export")?.addEventListener("click", async () => {
+          const json = threadCtrl?.exportJson?.();
+          if (!json) {
+            setThreadsStatus("내보낼 대화 없음");
+            return;
+          }
+          const clipboard = document.defaultView?.navigator?.clipboard;
+          try {
+            if (clipboard?.writeText) await clipboard.writeText(json);
+            setThreadsStatus("대화 JSON 복사 완료");
+            setStatusFeedback?.("대화 JSON을 복사했습니다");
+          } catch {
+            setThreadsStatus("복사 실패");
+          }
+        });
+        byId("btn-copilot-threads-import")?.addEventListener("click", async () => {
+          const clipboard = document.defaultView?.navigator?.clipboard;
+          let raw = "";
+          try {
+            if (clipboard?.readText) raw = await clipboard.readText();
+          } catch {
+            raw = "";
+          }
+          if (!raw) {
+            setThreadsStatus("클립보드 비어 있음");
+            return;
+          }
+          const res = threadCtrl?.importJson?.(raw);
+          if (res?.ok) {
+            setThreadsStatus(`가져오기 완료 (${res.importedCount}건)`);
+            setStatusFeedback?.(`대화 ${res.importedCount}건을 가져왔습니다`);
+          } else {
+            setThreadsStatus(String(res?.error || "가져오기 실패"));
+          }
+        });
+        const setSkillStatus = (text) => {
+          const el = byId("copilot-skill-status");
+          if (!el) return;
+          el.textContent = String(text || "").trim();
+          el.hidden = !el.textContent;
+        };
+        const count = skillsStore?.listCustom?.().length || 0;
+        setSkillStatus(count > 0 ? `사용자 스킬 ${count}개` : "");
+        byId("btn-copilot-skill-save")?.addEventListener("click", () => {
+          if (!skillsStore) return;
+          const name = String(byId("copilot-skill-name")?.value || "").trim();
+          const triggersRaw = String(byId("copilot-skill-triggers")?.value || "").trim();
+          const prompt = String(byId("copilot-skill-prompt")?.value || "").trim();
+          const triggers = triggersRaw.split(",").map((s) => s.trim()).filter(Boolean);
+          if (!name || triggers.length === 0 || !prompt) {
+            setSkillStatus("이름·키워드·규칙 필요");
+            return;
+          }
+          const id = "custom-" + name.toLowerCase().replace(/[^a-z0-9\uAC00-\uD7A3]+/g, "-").slice(0, 40);
+          const existing = skillsStore.listCustom().filter((s) => s.id !== id);
+          const saved = skillsStore.saveCustomSkills([
+            ...existing,
+            { id, name, modules: ["*"], triggers, prompt },
+          ]);
+          setSkillStatus(`저장 완료 (${saved.length}개)`);
+          setStatusFeedback?.(`사용자 스킬 저장 (${saved.length}개)`);
+        });
+      };
       const lazyDialogs = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (lazyDialogs?.onHydrate) lazyDialogs.onHydrate("copilot-model-dialog", bindAuditControls, document);
-      else bindAuditControls();
+      if (lazyDialogs?.onHydrate) {
+        lazyDialogs.onHydrate("copilot-model-dialog", () => {
+          bindAuditControls();
+          bindR2DialogControls();
+        }, document);
+      } else {
+        bindAuditControls();
+        bindR2DialogControls();
+      }
       copilotGhost?.bind?.();
       const ghostBtn = byId("btn-copilot-ghost");
       if (ghostBtn && copilotGhost) {
@@ -1925,6 +2194,8 @@
         lastModuleForChange = getActiveModule();
         dismissTransientUi();
         sessionAnchor?.resetSession(true);
+        taintTracker?.reset?.();
+        planModeCtrl?.clearPlan?.();
         resetSessionExtras();
         crossTurnToolCounts.clear();
         steeringQueue.length = 0;
@@ -1960,6 +2231,8 @@
       steerRun: pushSteeringMessage,
       skills: skillsStore,
       mcpClient,
+      taintTracker,
+      planMode: planModeCtrl,
       scanDraftPii,
       revisions: revisionStore, mcp: mcpUi, ghost: copilotGhost,
     };

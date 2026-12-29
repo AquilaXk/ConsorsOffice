@@ -3,9 +3,9 @@
   "generator": "scripts/build-ui-chunks.mjs",
   "totals": {
     "chunkCount": 5,
-    "bundledFileCount": 316,
-    "totalSourceBytes": 6202905,
-    "totalBundleBytes": 6222118,
+    "bundledFileCount": 319,
+    "totalSourceBytes": 6297943,
+    "totalBundleBytes": 6316188,
     "lazySourceBytes": 435667
   },
   "chunks": [
@@ -317,10 +317,10 @@
       "domain": "copilot",
       "lazy": false,
       "output": "chunks/copilot.bundle.js",
-      "fileCount": 61,
-      "sourceBytes": 1635969,
-      "bundleBytes": 1636289,
-      "sha256": "81dc0c4fda9341c1bcc1bf1d0d46ddfa027d852bef50d0df60c207532b1a1ad2",
+      "fileCount": 64,
+      "sourceBytes": 1731007,
+      "bundleBytes": 1730359,
+      "sha256": "8b7e903fef2b94b9285eec13d1a995139c80003f709e7725f79b1f1685c4fb76",
       "files": [
         "copilot-catalog.js",
         "copilot-text.js",
@@ -360,6 +360,9 @@
         "copilot-context-compact.js",
         "copilot-session-anchor.js",
         "copilot-stuck-detector.js",
+        "copilot-taint-guard.js",
+        "copilot-plan-mode.js",
+        "copilot-slide-critic.js",
         "copilot-agent-loop.js",
         "copilot-ghost.js",
         "copilot-prefs.js",

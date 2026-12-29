@@ -233,9 +233,9 @@
     }
 
     // Strict WAI-ARIA keyboard rules:
-    // - Tab / Shift+Tab between child buttons MUST NEVER be hijacked (preserves natural focus traversal).
+    // - Tab / Shift+Tab MUST NEVER be hijacked (preserves natural focus traversal).
     // - Tab outside the Audit Bar (e.g. sheet cell editing) is NEVER touched (listener is scoped to `bar`).
-    // - Alt+Enter inside the Audit Bar accepts immediately (or Enter/Tab only when focus is on the bar container itself).
+    // - Alt+Enter inside the Audit Bar accepts immediately.
     // - Escape rejects/discards in O(1) and returns focus to the prior element.
     function onBarKeydown(ev) {
       if (!visible || !ev) return;
@@ -255,14 +255,6 @@
       }
       if (ev.key === "Enter" && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
         if (ev.target === bar && currentState?.phase !== "CONFLICT_REVIEW" && isDocEditState(currentState)) {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          dispatchAction("accept");
-          return;
-        }
-      }
-      if (ev.key === "Tab" && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
-        if (ev.target === bar && currentState?.phase !== "CONFLICT_REVIEW") {
           ev.preventDefault?.();
           ev.stopPropagation?.();
           dispatchAction("accept");

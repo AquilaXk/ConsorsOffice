@@ -11,7 +11,10 @@
   const MAX_MENTION_CONTENT_BYTES = 4096;
   const MAX_MENTION_LABEL_BYTES = 128;
   const ALLOWED_FILE_EXTS = new Set([".txt", ".md", ".csv", ".json", ".xml", ".html", ".htm", ".log", ".tsv"]);
+  const ALLOWED_OFFICE_EXTS = new Set([".pdf", ".hwp", ".hwpx", ".docx", ".xlsx", ".pptx"]);
   const ALLOWED_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
+  const MAX_WORKSPACE_INDEX_FILES = 256;
+  const MAX_WORKSPACE_SEARCH_HITS = 20;
 
   function clipUtf8(str, maxBytes) {
     const fn = host.__CONSORSOFFICE_COPILOT_TEXT__?.clipUtf8Bytes;
@@ -338,7 +341,134 @@
     if (raw.includes("\u0000")) {
       return { ok: false, error: "텍스트 파일만 첨부할 수 있습니다." };
     }
-    return { ok: true, mention: { id: "file:" + name, kind: "file", label: name, content: clipUtf8(raw, MAX_MENTION_CONTENT_BYTES) } };
+    return { ok: true, mention: { id: "file:" + name, kind: "file", label: name, untrusted: true, content: clipUtf8(raw, MAX_MENTION_CONTENT_BYTES) } };
+  }
+
+  function isSupportedWorkspaceFile(name) {
+    const ext = fileExtensionOf(name);
+    return ALLOWED_FILE_EXTS.has(ext) || ALLOWED_OFFICE_EXTS.has(ext);
+  }
+
+  function formatWorkspaceCitation(hit) {
+    if (hit?.citation && typeof hit.citation === "string") return hit.citation.trim();
+    const file = sanitizeLabel(hit?.file || hit?.sourceId || hit?.name || "문서");
+    if (hit?.coord) return `${file}!${String(hit.coord).trim().toUpperCase()}`;
+    if (Number.isInteger(Number(hit?.page)) && Number(hit.page) > 0) return `${file}#p${Number(hit.page)}`;
+    return file;
+  }
+
+  async function indexWorkspaceFiles(invokeIpc, files) {
+    const rawList = Array.isArray(files) ? files : [];
+    const accepted = [];
+    for (const f of rawList) {
+      if (accepted.length >= MAX_WORKSPACE_INDEX_FILES) break;
+      if (!f || typeof f !== "object") continue;
+      const name = clipUtf8(sanitizeLabel(f.name || f.file || ""), MAX_MENTION_LABEL_BYTES);
+      if (!name || !isSupportedWorkspaceFile(name)) continue;
+      const item = {
+        name,
+        ...(f.path ? { path: String(f.path).slice(0, 512) } : {}),
+        ...(typeof f.content === "string" ? { content: clipUtf8(f.content, MAX_ATTACH_FILE_BYTES) } : {}),
+        ...(f.page !== undefined ? { page: Number(f.page) || 1 } : {}),
+        ...(f.coord ? { coord: String(f.coord).trim().toUpperCase() } : {}),
+      };
+      accepted.push(item);
+    }
+    if (accepted.length === 0) {
+      return { ok: false, indexedCount: 0, error: "색인할 지원 문서가 없습니다." };
+    }
+    if (typeof invokeIpc === "function") {
+      try {
+        const raw = await invokeIpc("run_smart_assistant", JSON.stringify({
+          action: "copilot_workspace_index",
+          files: accepted,
+        }));
+        const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (parsed && parsed.status !== "error" && parsed.ok !== false) {
+          return {
+            ok: true,
+            indexedCount: Number.isInteger(parsed.indexedCount) ? parsed.indexedCount : accepted.length,
+            offline: false,
+          };
+        }
+      } catch {
+        // Offline fallback below
+      }
+    }
+    return { ok: true, indexedCount: accepted.length, offline: true, docs: accepted };
+  }
+
+  function tokenizeQuery(text) {
+    return String(text || "")
+      .toLowerCase()
+      .split(/[\s,.;:!?()[\]{}<>"'/\\|+-]+/)
+      .filter((t) => t.length >= 2)
+      .slice(0, 16);
+  }
+
+  function searchLocalDocsFallback(localDocs, query, limit) {
+    const terms = tokenizeQuery(query);
+    if (terms.length === 0) return [];
+    const scored = [];
+    for (const doc of (Array.isArray(localDocs) ? localDocs : []).slice(0, MAX_WORKSPACE_INDEX_FILES)) {
+      if (!doc || typeof doc !== "object") continue;
+      const text = String(doc.text ?? doc.content ?? doc.snippet ?? "");
+      if (!text) continue;
+      const low = text.toLowerCase();
+      let hits = 0;
+      for (const term of terms) {
+        if (low.includes(term)) hits += 1;
+      }
+      if (hits === 0) continue;
+      const score = hits / terms.length;
+      const file = clipUtf8(sanitizeLabel(doc.file || doc.name || "문서"), MAX_MENTION_LABEL_BYTES);
+      scored.push({
+        file,
+        ...(doc.page !== undefined ? { page: Number(doc.page) } : {}),
+        ...(doc.coord ? { coord: String(doc.coord).trim().toUpperCase() } : {}),
+        snippet: clipUtf8(text.replace(/\s+/g, " ").trim(), 512),
+        citation: formatWorkspaceCitation({ ...doc, file }),
+        score,
+        untrusted: true,
+      });
+    }
+    scored.sort((a, b) => (b.score - a.score) || compareCodeUnits(a.citation, b.citation));
+    return scored.slice(0, Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(limit) || 5)));
+  }
+
+  async function searchWorkspace(invokeIpc, query, { limit = 5, localDocs = [] } = {}) {
+    const cleanQuery = String(query || "").trim();
+    if (!cleanQuery) return { ok: true, hits: [], offline: typeof invokeIpc !== "function" };
+    const cappedLimit = Math.min(MAX_WORKSPACE_SEARCH_HITS, Math.max(1, Number(limit) || 5));
+    if (typeof invokeIpc === "function") {
+      try {
+        const raw = await invokeIpc("run_smart_assistant", JSON.stringify({
+          action: "copilot_workspace_search",
+          query: cleanQuery,
+          limit: cappedLimit,
+        }));
+        const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (parsed && Array.isArray(parsed.hits)) {
+          const hits = parsed.hits.slice(0, cappedLimit).map((h) => ({
+            file: clipUtf8(sanitizeLabel(h?.file || h?.name || "문서"), MAX_MENTION_LABEL_BYTES),
+            ...(h?.page !== undefined ? { page: Number(h.page) } : {}),
+            ...(h?.coord ? { coord: String(h.coord).trim().toUpperCase() } : {}),
+            snippet: clipUtf8(String(h?.snippet ?? h?.text ?? ""), 512),
+            citation: formatWorkspaceCitation(h),
+            score: Number(h?.score) || 0,
+            untrusted: true,
+          }));
+          return { ok: true, hits, offline: false };
+        }
+      } catch {
+        // Offline fallback below
+      }
+    }
+    return {
+      ok: true,
+      hits: searchLocalDocsFallback(localDocs, cleanQuery, cappedLimit),
+      offline: true,
+    };
   }
 
   function createMentionController(deps) {
@@ -690,7 +820,7 @@
       bind,
       getMentions: () => attached
         .filter((m) => m.kind !== "image")
-        .map(({ kind, label, content }) => ({ kind, label, content })),
+        .map(({ kind, label, content, untrusted }) => ({ kind, label, content, ...(untrusted ? { untrusted: true } : {}) })),
       getImages: () => attached
         .filter((m) => m.kind === "image")
         .map(({ label, mediaType, data }) => ({ label, mediaType, data })),
@@ -711,8 +841,13 @@
     MAX_ATTACH_FILE_BYTES,
     MAX_ATTACH_IMAGE_FILE_BYTES,
     MAX_MENTION_CONTENT_BYTES,
+    ALLOWED_FILE_EXTS,
+    ALLOWED_OFFICE_EXTS,
     findTriggerMatch,
     readTextFileBounded,
+    isSupportedWorkspaceFile,
+    indexWorkspaceFiles,
+    searchWorkspace,
     createMentionController,
     topCoords,
     parseCellRef,

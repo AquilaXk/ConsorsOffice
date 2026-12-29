@@ -13,12 +13,104 @@
   const ALWAYS_DESTRUCTIVE_KINDS = new Set([
     "sheet.delete_sheet",
     "slide.delete",
+    "slide.delete_element",
     "base.delete_records",
     "board.delete_node",
     "doc.scrub_pii",
+    "pdf.redact_region",
   ]);
   const DESTRUCTIVE_STRUCTURE_ACTIONS = new Set(["delete_rows", "delete_cols"]);
   const DESTRUCTIVE_TABLE_ACTIONS = new Set(["delete_row", "delete_column"]);
+
+  // R2-P0-2: Network / exfiltration spreadsheet formulas and external URL link detectors.
+  const EXFIL_FORMULA_FN_RE = /(?:^|[^A-Z0-9_])(?:WEBSERVICE|IMPORTDATA|IMPORTXML|IMPORTHTML|IMPORTFEED|IMPORTRANGE|FILTERXML|RTD|CALL|REGISTER\.ID|DDE)\s*\(/i;
+  const HYPERLINK_FN_RE = /(?:^|[^A-Z0-9_])HYPERLINK\s*\(([\s\S]{0,2048})/i;
+  const EXTERNAL_URL_RE = /\b(?:https?:\/\/|mailto:)/i;
+  const HTML_LINK_HREF_RE = /<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi;
+  const MD_LINK_RE = /\[[^\]\r\n]{0,200}\]\(\s*(https?:\/\/[^)\s]+|mailto:[^)\s]+)\s*\)/gi;
+
+  function isExfiltrationFormula(rawValue, allowedUrls = null) {
+    const text = String(rawValue ?? "").trim();
+    if (!text || text.length > 8192) return text.length > 8192 && /^[=+\-@]/.test(text);
+    if (!/^[=+\-@]/.test(text)) return false;
+    if (EXFIL_FORMULA_FN_RE.test(text)) return true;
+    const hlMatch = HYPERLINK_FN_RE.exec(text);
+    if (hlMatch) {
+      const argsPart = hlMatch[1] || "";
+      // Dynamic formula concatenation or external http(s)/mailto target always triggers review
+      if (EXTERNAL_URL_RE.test(argsPart) || /[&]|CONCAT|TEXTJOIN/i.test(argsPart)) {
+        if (allowedUrls && !/[&]|CONCAT|TEXTJOIN/i.test(argsPart)) {
+          const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+          const urls = docHtml?.extractUrlsFromText?.(argsPart);
+          if (urls && urls.size > 0 && Array.from(urls).every((u) => docHtml.isUrlAllowedInContext(u, allowedUrls))) {
+            return false;
+          }
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function collectOpTextStrings(op) {
+    const out = [];
+    if (!op || typeof op !== "object") return out;
+    const pushStr = (v) => { if (typeof v === "string" && v) out.push(v); };
+    pushStr(op.text);
+    pushStr(op.replace);
+    pushStr(op.replacement);
+    pushStr(op.body);
+    pushStr(op.lower);
+    pushStr(op.title);
+    pushStr(op.notes);
+    for (const key of ["blocks", "paragraphs", "bullets", "replacements", "inserts", "elements"]) {
+      const arr = op[key];
+      if (!Array.isArray(arr)) continue;
+      for (const item of arr) {
+        if (typeof item === "string") pushStr(item);
+        else if (item && typeof item === "object") {
+          pushStr(item.text);
+          pushStr(item.content);
+          if (Array.isArray(item.items)) {
+            for (const sub of item.items) pushStr(typeof sub === "string" ? sub : sub?.text);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function findUnattributedExternalLinks(op, allowedUrls, isTainted) {
+    const hits = [];
+    const docHtml = host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+    for (const text of collectOpTextStrings(op)) {
+      if (!EXTERNAL_URL_RE.test(text)) continue;
+      const candidates = [];
+      HTML_LINK_HREF_RE.lastIndex = 0;
+      let m;
+      while ((m = HTML_LINK_HREF_RE.exec(text)) !== null) {
+        const url = String(m[1] ?? m[2] ?? m[3] ?? "").trim();
+        if (EXTERNAL_URL_RE.test(url)) candidates.push(url);
+      }
+      MD_LINK_RE.lastIndex = 0;
+      while ((m = MD_LINK_RE.exec(text)) !== null) {
+        const url = String(m[1] || "").trim();
+        if (EXTERNAL_URL_RE.test(url)) candidates.push(url);
+      }
+      for (const url of candidates) {
+        if (isTainted) {
+          hits.push(url);
+        } else if (allowedUrls !== undefined && allowedUrls !== null) {
+          const allowed = docHtml?.isUrlAllowedInContext ? docHtml.isUrlAllowedInContext(url, allowedUrls) : false;
+          if (!allowed) hits.push(url);
+        } else if (/<a\b/i.test(text)) {
+          // Unattributed external HTML <a> injected without allowlist still requires review.
+          hits.push(url);
+        }
+      }
+    }
+    return hits;
+  }
 
   function estimateOpCellCount(op) {
     const kind = opKind(op);
@@ -42,9 +134,12 @@
     const registry = liveCtx?.toolRegistry || host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__?.getActiveRegistry?.() || null;
     const activeSheet = String(liveCtx?.activeSheet || "");
     const sheetDataStore = liveCtx?.sheetDataStore || null;
+    const allowedUrls = liveCtx?.allowedUrls !== undefined ? liveCtx.allowedUrls : null;
+    const isTainted = String(liveCtx?.sessionTaint?.integrity || "").toLowerCase() === "untrusted";
     const reasons = [];
     const destructiveOps = [];
     const externalMcpWrites = [];
+    const exfilWrites = [];
     let formulaOverwrites = 0;
     let bulkOverwriteCells = 0;
 
@@ -54,9 +149,9 @@
       if (!kind) continue;
 
       if (kind.startsWith("mcp__")) {
-        if (op.approvalTier !== "allow" || op.readOnlyHint !== true) {
+        if (isTainted || op.approvalTier !== "allow" || op.readOnlyHint !== true) {
           externalMcpWrites.push(kind);
-          reasons.push(`외부 MCP 쓰기 호출(${kind})`);
+          reasons.push(isTainted ? `비신뢰 세션 외부 MCP 호출(${kind})` : `외부 MCP 쓰기 호출(${kind})`);
         }
         continue;
       }
@@ -79,17 +174,32 @@
       if (kind === "sheet.write" && Array.isArray(op.cells)) {
         const sh = String(op.sheet || activeSheet || "");
         const store = sheetDataStore?.[sh] || null;
-        if (store) {
-          for (const cell of op.cells) {
-            const coord = String(cell?.coord || "").trim().toUpperCase();
-            if (!coord) continue;
+        for (const cell of op.cells) {
+          const coord = String(cell?.coord || "").trim().toUpperCase();
+          if (!coord) continue;
+          const nextRaw = String(cell?.raw ?? cell?.formula ?? cell?.value ?? "");
+          if (isExfiltrationFormula(nextRaw, isTainted ? null : allowedUrls)) {
+            exfilWrites.push(`${sh || "Sheet"}!${coord}`);
+            reasons.push(`외부 네트워크 수식/하이퍼링크(${coord})`);
+          }
+          if (store) {
             const prev = store[coord];
-            const nextRaw = String(cell?.raw ?? cell?.formula ?? cell?.value ?? "");
             if (prev && typeof prev.formula === "string" && prev.formula.startsWith("=") && !nextRaw.startsWith("=")) {
               formulaOverwrites += 1;
             }
           }
         }
+      }
+
+      if (kind === "sheet.apply_range_formula" && isExfiltrationFormula(op.formula, isTainted ? null : allowedUrls)) {
+        exfilWrites.push(String(op.range || "range"));
+        reasons.push(`외부 네트워크 수식(${String(op.range || "범위")})`);
+      }
+
+      const unattributedLinks = findUnattributedExternalLinks(op, allowedUrls, isTainted);
+      if (unattributedLinks.length > 0) {
+        for (const u of unattributedLinks) exfilWrites.push(u);
+        reasons.push(`외부 링크 삽입(${unattributedLinks.length}건)`);
       }
 
       bulkOverwriteCells += estimateOpCellCount(op);
@@ -100,9 +210,9 @@
       if (!tc || typeof tc !== "object") continue;
       const name = String(tc.name || "");
       if (!name.startsWith("mcp__")) continue;
-      if (tc.approvalTier !== "allow" || tc.readOnlyHint !== true) {
+      if (isTainted || tc.approvalTier !== "allow" || tc.readOnlyHint !== true) {
         externalMcpWrites.push(name);
-        reasons.push(`외부 MCP 쓰기 호출(${name})`);
+        reasons.push(isTainted ? `비신뢰 세션 외부 MCP 호출(${name})` : `외부 MCP 쓰기 호출(${name})`);
       }
     }
 
@@ -116,7 +226,8 @@
     const required = destructiveOps.length > 0
       || formulaOverwrites > 0
       || bulkOverwriteCells > BULK_OVERWRITE_THRESHOLD
-      || externalMcpWrites.length > 0;
+      || externalMcpWrites.length > 0
+      || exfilWrites.length > 0;
     return {
       required,
       tier: required ? "destructive" : "standard",
@@ -126,6 +237,7 @@
         formulaOverwrites,
         bulkOverwriteCells,
         externalMcpWrites,
+        exfilWrites,
       },
     };
   }

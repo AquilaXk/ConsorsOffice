@@ -1052,6 +1052,7 @@
     "sheet.table", "sheet.pivot", "sheet.cond_format", "sheet.sort_filter", "sheet.structure", "sheet.note",
     "sheet.apply_range_formula", "sheet.normalize_column", "sheet.merge_by_schema",
     "sheet.add_sheet", "sheet.delete_sheet", "sheet.rename_sheet",
+    "sheet.define_named_range", "sheet.set_validation",
   ]);
 
   function shiftFormulaRelativeRows(formula, rowDelta) {
@@ -1819,6 +1820,147 @@
     return out;
   }
 
+  function executeSheetDefineNamedRange(op, sheetName, locations, options = {}) {
+    const name = String(op?.name || "").trim();
+    const range = String(op?.range || "").trim().toUpperCase();
+    if (!name || !/^[A-Za-z_\uAC00-\uD7A3][A-Za-z0-9_.\uAC00-\uD7A3]{0,63}$/.test(name)) {
+      throw new Error("유효하지 않은 이름 정의 식별자입니다: " + name);
+    }
+    const box = parseRangeBox1(range);
+    if (!box) throw new Error("유효하지 않은 이름 정의 범위입니다: " + range);
+    const namesApi = host.__CONSORSOFFICE_SHEET_NAMES__;
+    if (!options.dryRun && typeof namesApi?.define === "function") {
+      namesApi.define(name, { sheet: sheetName, range });
+    }
+    locations?.push({ module: "SHEET", label: `${name} (${sheetName}!${range})`, sheet: sheetName, range });
+  }
+
+  function executeSheetSetValidation(op, sheetName, locations, options = {}) {
+    const range = String(op?.range || "").trim().toUpperCase();
+    const box = parseRangeBox1(range);
+    if (!box) throw new Error("유효하지 않은 유효성 검사 범위입니다: " + range);
+    const ruleType = String(op?.ruleType || op?.type || "list").trim().toLowerCase();
+    const allowedTypes = new Set(["list", "whole", "decimal", "date", "text_length", "custom"]);
+    if (!allowedTypes.has(ruleType)) {
+      throw new Error("지원하지 않는 유효성 검사 유형입니다: " + ruleType);
+    }
+    const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    if (!options.dryRun && typeof layout?.setValidation === "function") {
+      layout.setValidation(sheetName, range, {
+        type: ruleType,
+        values: Array.isArray(op?.values) ? op.values.map((v) => String(v)) : undefined,
+        min: op?.min,
+        max: op?.max,
+      });
+    }
+    locations?.push({ module: "SHEET", label: `${sheetName}!${range} 유효성 검사`, sheet: sheetName, range });
+  }
+
+  function extractFormulaDirectRefs(formula, defaultSheet) {
+    const refs = [];
+    if (typeof formula !== "string" || !formula.startsWith("=")) return refs;
+    const { parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
+    const re = /(?:(?:'([^']{1,31})'|([A-Za-z0-9_\uAC00-\uD7A3]{1,31}))!)?(\$?[A-Za-z]{1,3}\$?\d{1,7})(?::(\$?[A-Za-z]{1,3}\$?\d{1,7}))?/g;
+    let m;
+    while ((m = re.exec(formula)) !== null && refs.length < 128) {
+      const sh = m[1] || m[2] || defaultSheet;
+      const start = parseRef(m[3].replace(/\$/g, "").toUpperCase());
+      if (!start) continue;
+      if (!m[4]) {
+        refs.push({ sheet: sh, coord: refOf(start.row, start.col) });
+        continue;
+      }
+      const end = parseRef(m[4].replace(/\$/g, "").toUpperCase());
+      if (!end) continue;
+      const r1 = Math.min(start.row, end.row);
+      const r2 = Math.max(start.row, end.row);
+      const c1 = Math.min(start.col, end.col);
+      const c2 = Math.max(start.col, end.col);
+      for (let r = r1; r <= r2 && refs.length < 128; r += 1) {
+        for (let c = c1; c <= c2 && refs.length < 128; c += 1) {
+          refs.push({ sheet: sh, coord: refOf(r, c) });
+        }
+      }
+    }
+    return refs;
+  }
+
+  function traceSheetDependenciesTool(args, deps) {
+    const sheetName = String(args?.sheet || deps?.getActiveSheetName?.() || "Sheet1").trim();
+    const coord = String(args?.coord || "").trim().toUpperCase().replace(/\$/g, "");
+    if (!coord) throw new Error("trace_sheet_dependencies: coord가 필요합니다.");
+    const maxDepth = Math.min(16, Math.max(1, Number(args?.maxDepth) || 8));
+    const store = deps?.sheetDataStore || {};
+    const targetKey = `${sheetName}!${coord}`;
+
+    const precedents = [];
+    const seenPrec = new Set();
+    let cycleDetected = false;
+
+    const walkPrecedents = (sh, ref, depth, stack) => {
+      if (depth > maxDepth || precedents.length >= 128) return;
+      const key = `${sh}!${ref}`;
+      if (stack.has(key)) {
+        cycleDetected = true;
+        return;
+      }
+      const entry = store[sh]?.[ref];
+      const formula = String(entry?.formula || "");
+      if (!formula.startsWith("=")) return;
+      stack.add(key);
+      for (const next of extractFormulaDirectRefs(formula, sh)) {
+        const nextKey = `${next.sheet}!${next.coord}`;
+        if (stack.has(nextKey)) {
+          cycleDetected = true;
+          continue;
+        }
+        if (!seenPrec.has(nextKey)) {
+          seenPrec.add(nextKey);
+          const cell = store[next.sheet]?.[next.coord];
+          precedents.push({
+            sheet: next.sheet,
+            coord: next.coord,
+            depth,
+            formula: String(cell?.formula || ""),
+            value: String(cell?.value ?? ""),
+          });
+        }
+        walkPrecedents(next.sheet, next.coord, depth + 1, stack);
+      }
+      stack.delete(key);
+    };
+
+    walkPrecedents(sheetName, coord, 1, new Set());
+
+    // Scan direct dependents across workbook sheets (bounded)
+    const dependents = [];
+    for (const sh of Object.keys(store)) {
+      const cells = store[sh] || {};
+      for (const cellCoord of Object.keys(cells)) {
+        if (dependents.length >= 128) break;
+        const f = String(cells[cellCoord]?.formula || "");
+        if (!f.startsWith("=")) continue;
+        const refs = extractFormulaDirectRefs(f, sh);
+        if (refs.some((r) => `${r.sheet}!${r.coord}` === targetKey)) {
+          dependents.push({
+            sheet: sh,
+            coord: cellCoord,
+            formula: f,
+            value: String(cells[cellCoord]?.value ?? ""),
+          });
+        }
+      }
+    }
+
+    return {
+      target: targetKey,
+      formula: String(store[sheetName]?.[coord]?.formula || ""),
+      precedents,
+      dependents,
+      cycleDetected,
+    };
+  }
+
   function executeExtendedSheetOp(kind, op, deps, options = {}) {
     const { sheetName, sheetDataStore, sheetRowCounts, locations } = deps;
     if (kind === "sheet.table") return executeSheetTable(op, sheetName, sheetDataStore, sheetRowCounts, locations, options);
@@ -1830,6 +1972,8 @@
     if (kind === "sheet.add_sheet") return executeSheetAddSheet(op, sheetDataStore, sheetRowCounts, locations, options);
     if (kind === "sheet.delete_sheet") return executeSheetDeleteSheet(op, sheetDataStore, sheetRowCounts, locations, options);
     if (kind === "sheet.rename_sheet") return executeSheetRenameSheet(op, sheetDataStore, sheetRowCounts, locations, options);
+    if (kind === "sheet.define_named_range") return executeSheetDefineNamedRange(op, sheetName, locations, options);
+    if (kind === "sheet.set_validation") return executeSheetSetValidation(op, sheetName, locations, options);
     if (VECTOR_SHEET_KINDS.has(kind)) return executeVectorSheetOp(kind, op, deps, options);
     throw new Error("지원하지 않는 시트 작업입니다: " + kind);
   }
@@ -1854,5 +1998,6 @@
     collectSheetFormulaErrors,
     readSheetRangeTool,
     findSheetCellsTool,
+    traceSheetDependenciesTool,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -130,6 +130,7 @@
         if (!inDeckRender) {
           extraTools.forEach((m) => m?.onRender?.());
           scheduleThumbRefresh();
+          host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
         }
       },
       onSelectionChange: () => {
@@ -530,6 +531,7 @@
           ensureSnapshot(el);
           if (current()) apply(el);
           scheduleThumbRefresh();
+          host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
         });
       }
     }

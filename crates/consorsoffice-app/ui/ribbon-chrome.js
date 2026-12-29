@@ -350,6 +350,19 @@
         group("틀 고정", [
           cmd("틀 고정", "freeze-panes", SHEET("freeze-first-row")),
         ]),
+        group("창", [
+          cmd("새 창", "doc-window-new", MENU("view-new-window")),
+          stack([
+            cmd("모두 정렬", "doc-window-arrange", MENU("view-arrange-all")),
+            cmd("나누기", "doc-window-split", MENU("view-split")),
+            cmd("나란히 보기", "doc-window-side-by-side", MENU("view-side-by-side")),
+          ]),
+          stack([
+            cmd("동시 스크롤", "doc-window-sync-scroll", MENU("view-sync-scroll")),
+            cmd("창 위치 다시 정렬", "doc-window-reset-pos", MENU("view-reset-window-pos")),
+          ]),
+          cmd("창\n전환", "doc-window-switch", COMMAND("doc.switch-windows"), { dropdown: true, dropdownCommand: "doc.switch-windows" }),
+        ]),
       ],
       pen: [
         group("펜 도구", [
@@ -455,6 +468,14 @@
           cmd("유인물\n마스터", "file-doc", SLIDE("handout-master")),
           cmd("슬라이드\n노트 마스터", "file-doc", SLIDE("notes-master")),
           cmd("슬라이드\n노트", "sidebar", "eo-action:slide-notes"),
+        ]),
+        group("창", [
+          cmd("새 창", "doc-window-new", MENU("view-new-window")),
+          stack([
+            cmd("모두 정렬", "doc-window-arrange", MENU("view-arrange-all")),
+            cmd("계단식 배열", "doc-window-cascade", MENU("view-cascade")),
+          ]),
+          cmd("창\n전환", "doc-window-switch", COMMAND("doc.switch-windows"), { dropdown: true, dropdownCommand: "doc.switch-windows" }),
         ]),
       ],
       pen: [

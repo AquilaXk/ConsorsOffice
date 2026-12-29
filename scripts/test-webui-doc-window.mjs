@@ -44,7 +44,7 @@ async function openWindow(search, shellOverrides = {}, options = {}) {
 const menuItem = (document, cmd) => document.querySelector(`.md-item[data-studio-menu-cmd="${cmd}"]`);
 const shown = (el) => Boolean(el) && !el.closest("[hidden]");
 
-test("the document view menu has 새 창, 모두 정렬 and 나란히 보기 and other windows do not show them", async () => {
+test("the document, sheet and slide view menus show their window commands and other windows hide them", async () => {
   const doc = await openWindow("?module=DOC&win=w-doc-window-menu");
   const items = [["view-new-window", "새 창"], ["view-arrange-all", "모두 정렬"], ["view-side-by-side", "나란히 보기"]];
   for (const [cmd, label] of items) {
@@ -54,7 +54,19 @@ test("the document view menu has 새 창, 모두 정렬 and 나란히 보기 and
     assert.equal(item.querySelector(".md-label").textContent, label);
     assert.equal(item.getAttribute("aria-disabled"), "false");
   }
-  for (const mod of ["HWP", "SHEET", "SLIDE", "PDF", "BASE", "BOARD"]) {
+  const sheet = await openWindow("?module=SHEET&win=w-doc-window-SHEET");
+  for (const [cmd, label] of items) {
+    const item = menuItem(sheet.document, cmd);
+    assert.equal(shown(item), true, `SHEET shows ${cmd}`);
+    assert.equal(item.querySelector(".md-label").textContent, label);
+  }
+  const slide = await openWindow("?module=SLIDE&win=w-doc-window-SLIDE");
+  assert.equal(shown(menuItem(slide.document, "view-new-window")), true, "SLIDE shows view-new-window");
+  assert.equal(shown(menuItem(slide.document, "view-arrange-all")), true, "SLIDE shows view-arrange-all");
+  assert.equal(shown(menuItem(slide.document, "view-cascade")), true, "SLIDE shows view-cascade");
+  assert.equal(shown(menuItem(slide.document, "view-switch-windows")), true, "SLIDE shows view-switch-windows");
+  assert.equal(shown(menuItem(slide.document, "view-side-by-side")), false, "SLIDE hides view-side-by-side");
+  for (const mod of ["HWP", "PDF", "BASE", "BOARD"]) {
     const other = await openWindow(`?module=${mod}&win=w-doc-window-${mod}`);
     for (const [cmd] of items) {
       assert.equal(shown(menuItem(other.document, cmd)), false, `${mod} hides ${cmd}`);

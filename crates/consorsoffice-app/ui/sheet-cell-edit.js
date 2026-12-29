@@ -211,6 +211,7 @@
       sheetDataStore[editSheet] = snapshotDomSheetCells({ refs: [td.dataset.cell] });
       if (edited) autoLink(editSheet, td.dataset.cell, true);
       grid.syncRowFit?.();
+      host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
       return trackSheetAsyncWork(recalcAfterCellEdit(td, editSheet, keepFocus, updateFocusedDisplay));
     }
 

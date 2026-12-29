@@ -1,13 +1,15 @@
 (function (host) {
   "use strict";
 
-  // DOC 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130).
-  // Coordinates live bidirectional editing, formatting, undo/redo, dirty/save/save-as state,
-  // `:1`/`:2` title numbering, and peer-aware close handling across multiple DOC windows
-  // sharing the same document, over BroadcastChannel + localStorage fallback.
+  // DOC·SHEET·SLIDE 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130, PD-1135).
+  // Coordinates live bidirectional editing, formatting, sheet/slide structural updates, undo/redo,
+  // dirty/save/save-as state, `:1`/`:2` title numbering, and peer-aware close handling across
+  // multiple windows sharing the same document, workbook, or presentation over BroadcastChannel
+  // with a localStorage fallback.
   // Standalone `?recover=<id>` windows (without `shared`) stay independent (PD-561 recovery).
 
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+  const SHARED_MODULES = new Set(["DOC", "SHEET", "SLIDE"]);
   const CHANNEL_PREFIX = "consorsoffice-doc-shared-v1-";
   const STORAGE_MSG_PREFIX = "consorsoffice.doc-shared.msg.v1.";
   const STORAGE_PEERS_PREFIX = "consorsoffice.doc-shared.peers.v1.";
@@ -15,7 +17,14 @@
   const MAX_PEERS = 32;
   const MAX_HISTORY_SYNC = 40;
   const MAX_SEEN_IDS = 256;
+  const MAX_SHEETS = 256;
+  const MAX_SHEET_NAME_LEN = 128;
+  const MAX_SHEET_CELLS = 250000;
+  const MAX_SLIDES = 2000;
+  const MAX_SLIDE_ELEMENTS = 500;
   const PEER_STALE_MS = 30 * 60 * 1000;
+  const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+  const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$/i;
 
   function randomToken(env, prefix) {
     const c = env?.crypto || host.crypto;
@@ -41,6 +50,45 @@
       .slice(0, 200);
   }
 
+  function isPlainObject(val) {
+    return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+  }
+
+  function hasForbiddenOwnKey(obj) {
+    if (!isPlainObject(obj)) return false;
+    for (const key of Object.keys(obj)) {
+      if (FORBIDDEN_KEYS.has(key)) return true;
+    }
+    return false;
+  }
+
+  function isSafeSharedUrl(raw, { allowDataImage = false, allowSlide = false } = {}) {
+    if (typeof raw !== "string") return false;
+    const str = raw.trim();
+    if (!str) return true;
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(str)) return false;
+    if (str.startsWith("//") || str.startsWith("\\\\")) return false;
+    if (allowDataImage && SAFE_DATA_IMAGE_RE.test(str)) return true;
+    const colonIdx = str.indexOf(":");
+    const slashIdx = str.indexOf("/");
+    const questionIdx = str.indexOf("?");
+    const hashIdx = str.indexOf("#");
+    if (colonIdx >= 0) {
+      const firstDelim = Math.min(
+        slashIdx >= 0 ? slashIdx : Infinity,
+        questionIdx >= 0 ? questionIdx : Infinity,
+        hashIdx >= 0 ? hashIdx : Infinity,
+      );
+      if (colonIdx < firstDelim) {
+        const scheme = str.slice(0, colonIdx).toLowerCase();
+        if (scheme === "http" || scheme === "https" || scheme === "mailto" || scheme === "file") return true;
+        if (allowSlide && scheme === "slide") return true;
+        return false;
+      }
+    }
+    return true;
+  }
+
   function isSafeDocTab(docTab) {
     if (!docTab || typeof docTab !== "object") return false;
     const utils = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
@@ -52,6 +100,129 @@
       });
     }
     return Array.isArray(docTab.editorNodes);
+  }
+
+  function isSafeSheetState(sheetState) {
+    if (!isPlainObject(sheetState) || hasForbiddenOwnKey(sheetState)) return false;
+    const sheets = sheetState.sheets;
+    if (!isPlainObject(sheets) || hasForbiddenOwnKey(sheets)) return false;
+    const sheetNames = Object.keys(sheets);
+    if (sheetNames.length === 0 || sheetNames.length > MAX_SHEETS) return false;
+    let cellCount = 0;
+    for (const name of sheetNames) {
+      if (typeof name !== "string" || name.length === 0 || name.length > MAX_SHEET_NAME_LEN || FORBIDDEN_KEYS.has(name)) {
+        return false;
+      }
+      const map = sheets[name];
+      if (!isPlainObject(map) || hasForbiddenOwnKey(map)) return false;
+      for (const ref of Object.keys(map)) {
+        if (FORBIDDEN_KEYS.has(ref)) return false;
+        cellCount += 1;
+        if (cellCount > MAX_SHEET_CELLS) return false;
+        const entry = map[ref];
+        if (entry === null || entry === undefined) continue;
+        if (!isPlainObject(entry) || hasForbiddenOwnKey(entry)) return false;
+        if (entry.link !== undefined && entry.link !== null) {
+          const url = typeof entry.link === "string" ? entry.link : entry.link?.url || entry.link?.target || "";
+          if (url && !isSafeSharedUrl(String(url))) return false;
+        }
+      }
+    }
+    if (sheetState.sheetOrder !== undefined) {
+      if (!Array.isArray(sheetState.sheetOrder) || sheetState.sheetOrder.length > MAX_SHEETS) return false;
+      for (const s of sheetState.sheetOrder) {
+        if (typeof s !== "string" || s.length === 0 || s.length > MAX_SHEET_NAME_LEN || FORBIDDEN_KEYS.has(s)) return false;
+      }
+    }
+    for (const key of ["sheetRowCounts", "sheetColumnWidths", "sheetRules", "sheetLayout", "customTableStyles"]) {
+      const val = sheetState[key];
+      if (val !== undefined && val !== null && (!isPlainObject(val) || hasForbiddenOwnKey(val))) return false;
+    }
+    if (sheetState.definedNames !== undefined && sheetState.definedNames !== null) {
+      if (Array.isArray(sheetState.definedNames)) {
+        if (sheetState.definedNames.length > 4096) return false;
+        for (const item of sheetState.definedNames) {
+          if (item !== null && (!isPlainObject(item) || hasForbiddenOwnKey(item))) return false;
+        }
+      } else if (!isPlainObject(sheetState.definedNames) || hasForbiddenOwnKey(sheetState.definedNames)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function isSafeSlideState(slideState) {
+    if (!isPlainObject(slideState) || hasForbiddenOwnKey(slideState)) return false;
+    const slides = slideState.slides;
+    if (!Array.isArray(slides) || slides.length === 0 || slides.length > MAX_SLIDES) return false;
+    const utils = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
+    if (typeof utils?.isRestorableSnapshot === "function") {
+      if (!utils.isRestorableSnapshot({ docTabs: {}, sheets: {}, slides })) return false;
+    }
+    for (const slide of slides) {
+      if (!isPlainObject(slide) || hasForbiddenOwnKey(slide)) return false;
+      if (slide.elements !== undefined) {
+        if (!Array.isArray(slide.elements) || slide.elements.length > MAX_SLIDE_ELEMENTS) return false;
+        for (const el of slide.elements) {
+          if (!isPlainObject(el) || hasForbiddenOwnKey(el)) return false;
+          for (const urlField of ["src", "href", "url", "link", "actionTarget"]) {
+            if (typeof el[urlField] === "string" && el[urlField]) {
+              if (!isSafeSharedUrl(el[urlField], { allowDataImage: true, allowSlide: true })) return false;
+            }
+          }
+          if (el.action && typeof el.action === "object" && typeof el.action.target === "string" && el.action.target) {
+            if (!isSafeSharedUrl(el.action.target, { allowSlide: true })) return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  function extractSheetStateFromRecord(record) {
+    if (!record || record.kind !== undefined || !record.sheets) return null;
+    return {
+      sheets: structuredClone(record.sheets),
+      sheetRowCounts: structuredClone(record.sheetRowCounts || {}),
+      sheetColumnWidths: structuredClone(record.sheetColumnWidths || {}),
+      sheetRules: structuredClone(record.sheetRules || {}),
+      sheetLayout: structuredClone(record.sheetLayout || {}),
+      workbookTheme: record.workbookTheme ?? null,
+      date1904: record.date1904 === true,
+      defaultFont: structuredClone(record.defaultFont ?? null),
+      calcOptions: structuredClone(record.calcOptions ?? null),
+      workbookProps: structuredClone(record.workbookProps ?? null),
+      customTableStyles: structuredClone(record.customTableStyles || {}),
+      cellStyles: structuredClone(record.cellStyles || []),
+      definedNames: structuredClone(record.definedNames || {}),
+      sheetOrder: Array.isArray(record.sheetOrder) ? record.sheetOrder.slice() : Object.keys(record.sheets),
+    };
+  }
+
+  function reconstructPreSheetStateFromDelta(record, baseState) {
+    const D = host.__CONSORSOFFICE_SHEET_DELTA__;
+    if (!D || !record || record.kind !== "delta" || !baseState?.sheets) return null;
+    const pre = structuredClone(baseState);
+    for (const entry of record.sheets || []) {
+      const now = entry.alias ?? entry.name;
+      if (entry.absent) {
+        delete pre.sheets[now];
+        continue;
+      }
+      let map = pre.sheets[now] ? pre.sheets[now] : {};
+      if (record.shift && record.shift.sheet === entry.name) {
+        map = D.shiftMap(map, record.shift).map;
+      }
+      if (entry.alias) delete pre.sheets[entry.alias];
+      D.apply(map, entry.delta);
+      pre.sheets[entry.name] = map;
+    }
+    if (record.parts && typeof record.parts === "object") {
+      for (const [k, v] of Object.entries(record.parts)) {
+        pre[k] = structuredClone(v);
+      }
+    }
+    return pre;
   }
 
   function createDocSharedBuffer(deps) {
@@ -68,12 +239,14 @@
 
     const instanceId = validId(deps.getWindowId?.()) ? deps.getWindowId() : randomToken(env, "v");
     let groupId = "";
+    let groupModule = "";
     let viewIndex = 0;
     let rev = 0;
     let applyingRemote = false;
     let publishScheduled = false;
-    let pendingUndoPreDocTab = null;
+    let pendingUndoPreState = null;
     let lastPublishedFingerprint = "";
+    let lastPublishedState = null;
     let channel = null;
     let editorObserver = null;
     let joined = false;
@@ -95,6 +268,13 @@
     const bottomPaneEl = () => doc?.getElementById?.("doc-split-pane-bottom") || null;
     const bottomEditorEl = () => doc?.getElementById?.("doc-editor-split") || null;
     const domDiff = () => host.__CONSORSOFFICE_DOC_DOM_DIFF__ || null;
+
+    const activeSharedModule = () => {
+      const mod = getActiveModule();
+      if (!SHARED_MODULES.has(mod)) return "";
+      if (joined && groupModule && groupModule !== mod) return "";
+      return mod;
+    };
 
     function rememberMsgId(id) {
       if (!id || seenMsgSet.has(id)) return false;
@@ -178,22 +358,43 @@
       });
     }
 
-    function docFingerprint(docTab) {
+    function stateFingerprint(mod, state) {
       const fn = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__?.moduleFingerprint;
-      if (typeof fn === "function") return fn({ docTabs: { DOC: docTab } }, "DOC");
-      return JSON.stringify(docTab || null);
+      if (typeof fn === "function") {
+        if (mod === "DOC") return fn({ docTabs: { DOC: state } }, "DOC");
+        if (mod === "SHEET") return fn(state || {}, "SHEET");
+        if (mod === "SLIDE") return fn({ slides: state?.slides || [] }, "SLIDE");
+      }
+      return JSON.stringify(state || null);
     }
 
-    function currentDocTab() {
-      if (getActiveModule() !== "DOC") return null;
-      getWorkspacePanels()?.saveActiveDocTabState?.();
-      return docTabStore?.DOC ? structuredClone(docTabStore.DOC) : null;
+    function currentModuleState(mod, { syncDom = true } = {}) {
+      if (mod === "DOC") {
+        if (syncDom) getWorkspacePanels()?.saveActiveDocTabState?.();
+        return docTabStore?.DOC ? structuredClone(docTabStore.DOC) : null;
+      }
+      if (mod === "SHEET") {
+        return getRibbonHistory()?.captureSheetSharedState?.({ syncDom }) || null;
+      }
+      if (mod === "SLIDE") {
+        return getRibbonHistory()?.captureSlideSharedState?.({ syncDom }) || null;
+      }
+      return null;
+    }
+
+    function isSafeModuleState(mod, state) {
+      if (mod === "DOC") return isSafeDocTab(state);
+      if (mod === "SHEET") return isSafeSheetState(state);
+      if (mod === "SLIDE") return isSafeSlideState(state);
+      return false;
     }
 
     function sendPacket(payload) {
       if (!groupId) return false;
+      const mod = payload.module || groupModule || getActiveModule();
       const msg = {
         v: 1,
+        module: mod,
         groupId,
         msgId: randomToken(env, "m"),
         sender: instanceId,
@@ -312,7 +513,8 @@
           if (docTabStore) docTabStore.DOC = structuredClone(docTab);
           patchEditorNodes(editor, docTab.editorNodes || []);
         }
-        lastPublishedFingerprint = docFingerprint(docTab);
+        lastPublishedFingerprint = stateFingerprint("DOC", docTab);
+        lastPublishedState = structuredClone(docTab);
         host.__CONSORSOFFICE_DOC_SPLIT__?.syncFromTop?.();
       } finally {
         applyingRemote = false;
@@ -330,13 +532,32 @@
       return true;
     }
 
-    function applyRemoteDirtyAndTitle(msg) {
+    function applyRemoteModuleState(mod, state) {
+      if (!isSafeModuleState(mod, state)) return false;
+      if (getActiveModule() !== mod) return false;
+      if (mod === "DOC") return applyRemoteDocTab(state);
+      applyingRemote = true;
+      try {
+        const ok = mod === "SHEET"
+          ? Boolean(getRibbonHistory()?.applyRemoteSheetState?.(state))
+          : Boolean(getRibbonHistory()?.applyRemoteSlideState?.(state));
+        if (ok) {
+          lastPublishedFingerprint = stateFingerprint(mod, state);
+          lastPublishedState = structuredClone(state);
+        }
+        return ok;
+      } finally {
+        applyingRemote = false;
+      }
+    }
+
+    function applyRemoteDirtyAndTitle(msg, mod) {
       const bridge = getWindowBridge();
       const session = getWorkspaceSession();
       if (typeof msg.title === "string") {
         const clean = sanitizeTitle(msg.title);
-        if (clean && clean !== "제목 없음" && clean !== bridge?.getDocumentName?.("DOC")) {
-          bridge?.setDocumentName?.(clean, "DOC");
+        if (clean && clean !== "제목 없음" && clean !== bridge?.getDocumentName?.(mod)) {
+          bridge?.setDocumentName?.(clean, mod);
         }
       }
       if (typeof msg.dirty === "boolean") {
@@ -347,9 +568,93 @@
       }
     }
 
+    function readMessageState(mod, msg) {
+      if (mod === "DOC") return msg.docTab ?? null;
+      if (mod === "SHEET") return msg.sheetState ?? null;
+      if (mod === "SLIDE") return msg.slideState ?? null;
+      return null;
+    }
+
+    function readMessageUndoPre(mod, msg) {
+      if (mod === "DOC") return msg.undoPreDocTab ?? null;
+      if (mod === "SHEET") return msg.undoPreSheetState ?? null;
+      if (mod === "SLIDE") return msg.undoPreSlideState ?? null;
+      return null;
+    }
+
+    function readMessageHistoryPre(mod, msg) {
+      if (mod === "DOC") return msg.preDocTab ?? null;
+      if (mod === "SHEET") return msg.preSheetState ?? null;
+      if (mod === "SLIDE") return msg.preSlideState ?? null;
+      return null;
+    }
+
+    function packStateFields(mod, state, { undoPre = null, preStep = null } = {}) {
+      if (mod === "DOC") {
+        const out = { docTab: state };
+        if (undoPre !== undefined) out.undoPreDocTab = undoPre;
+        if (preStep !== undefined) out.preDocTab = preStep;
+        return out;
+      }
+      if (mod === "SHEET") {
+        const out = { sheetState: state };
+        if (undoPre !== undefined) out.undoPreSheetState = undoPre;
+        if (preStep !== undefined) out.preSheetState = preStep;
+        return out;
+      }
+      const out = { slideState: state };
+      if (undoPre !== undefined) out.undoPreSlideState = undoPre;
+      if (preStep !== undefined) out.preSlideState = preStep;
+      return out;
+    }
+
+    function exportModuleHistory(mod) {
+      const rh = getRibbonHistory();
+      if (mod === "DOC") return { historyTabs: rh?.exportDocHistoryTabs?.(MAX_HISTORY_SYNC) || null };
+      if (mod === "SHEET") return { sheetHistory: rh?.exportSheetHistory?.(MAX_HISTORY_SYNC) || null };
+      if (mod === "SLIDE") return { slideHistory: rh?.exportSlideHistory?.(MAX_HISTORY_SYNC) || null };
+      return {};
+    }
+
+    function hydrateModuleHistory(mod, msg) {
+      const rh = getRibbonHistory();
+      if (mod === "DOC" && msg.historyTabs && typeof msg.historyTabs === "object") {
+        const safeUndo = Array.isArray(msg.historyTabs.undo) ? msg.historyTabs.undo.filter(isSafeDocTab).slice(-MAX_HISTORY_SYNC) : [];
+        const safeRedo = Array.isArray(msg.historyTabs.redo) ? msg.historyTabs.redo.filter(isSafeDocTab).slice(-MAX_HISTORY_SYNC) : [];
+        rh?.hydrateDocHistoryTabs?.({ undo: safeUndo, redo: safeRedo });
+      } else if (mod === "SHEET" && msg.sheetHistory && typeof msg.sheetHistory === "object") {
+        const safeUndo = Array.isArray(msg.sheetHistory.undo) ? msg.sheetHistory.undo.filter(isSafeSheetState).slice(-MAX_HISTORY_SYNC) : [];
+        const safeRedo = Array.isArray(msg.sheetHistory.redo) ? msg.sheetHistory.redo.filter(isSafeSheetState).slice(-MAX_HISTORY_SYNC) : [];
+        rh?.hydrateSheetHistory?.({ undo: safeUndo, redo: safeRedo });
+      } else if (mod === "SLIDE" && msg.slideHistory && typeof msg.slideHistory === "object") {
+        const safeUndo = Array.isArray(msg.slideHistory.undo) ? msg.slideHistory.undo.filter(isSafeSlideState).slice(-MAX_HISTORY_SYNC) : [];
+        const safeRedo = Array.isArray(msg.slideHistory.redo) ? msg.slideHistory.redo.filter(isSafeSlideState).slice(-MAX_HISTORY_SYNC) : [];
+        rh?.hydrateSlideHistory?.({ undo: safeUndo, redo: safeRedo });
+      }
+    }
+
+    function pushRemoteUndo(mod, preState) {
+      const rh = getRibbonHistory();
+      if (!isSafeModuleState(mod, preState)) return;
+      if (mod === "DOC") rh?.pushRemoteDocUndo?.(preState);
+      else if (mod === "SHEET") rh?.pushRemoteSheetUndo?.(preState);
+      else if (mod === "SLIDE") rh?.pushRemoteSlideUndo?.(preState);
+    }
+
+    function applyRemoteHistoryStep(mod, direction, preState) {
+      const rh = getRibbonHistory();
+      const safePre = isSafeModuleState(mod, preState) ? preState : null;
+      if (mod === "DOC") rh?.applyRemoteDocHistoryStep?.(direction, safePre);
+      else if (mod === "SHEET") rh?.applyRemoteSheetHistoryStep?.(direction, safePre);
+      else if (mod === "SLIDE") rh?.applyRemoteSlideHistoryStep?.(direction, safePre);
+    }
+
     function handleMessage(msg) {
       if (!msg || typeof msg !== "object" || msg.v !== 1) return;
-      if (!groupId || msg.groupId !== groupId) return;
+      const mod = activeSharedModule();
+      if (!mod || !groupId || msg.groupId !== groupId) return;
+      const msgMod = typeof msg.module === "string" ? msg.module : "DOC";
+      if (msgMod !== mod) return;
       if (msg.sender === instanceId || !validId(msg.sender)) return;
       if (!validId(msg.msgId) || !rememberMsgId(msg.msgId)) return;
       if (msg.target && msg.target !== instanceId) return;
@@ -361,22 +666,22 @@
           writeStoredPeers(groupId);
           syncPeerTitleState();
         }
-        // Reply with authoritative latest state + bounded undo/redo tabs so late-booting peers catch up.
-        const docTab = currentDocTab();
-        if (docTab) {
+        // Reply with authoritative latest state + bounded undo/redo stack so late-booting peers catch up.
+        const state = currentModuleState(mod);
+        if (state) {
           const session = getWorkspaceSession();
-          const historyTabs = getRibbonHistory()?.exportDocHistoryTabs?.(MAX_HISTORY_SYNC) || null;
           sendPacket({
             type: "welcome",
+            module: mod,
             target: msg.sender,
             rev,
             viewIndex,
             peers: Array.from(peers.entries()).map(([id, entry]) => ({ id, viewIndex: entry.viewIndex })),
-            docTab,
-            historyTabs,
+            ...packStateFields(mod, state),
+            ...exportModuleHistory(mod),
             dirty: Boolean(session?.isDirty?.()),
             baseline: session?.getBaselineHash?.() ?? null,
-            title: getWindowBridge()?.getDocumentName?.("DOC") || "",
+            title: getWindowBridge()?.getDocumentName?.(mod) || "",
           });
         }
         return;
@@ -396,16 +701,13 @@
         }
         const incomingRev = Number(msg.rev) || 0;
         if (incomingRev >= rev) rev = incomingRev;
-        if (msg.docTab && isSafeDocTab(msg.docTab)) {
-          const incomingFp = docFingerprint(msg.docTab);
-          if (incomingFp !== lastPublishedFingerprint) applyRemoteDocTab(msg.docTab);
+        const incomingState = readMessageState(mod, msg);
+        if (incomingState && isSafeModuleState(mod, incomingState)) {
+          const incomingFp = stateFingerprint(mod, incomingState);
+          if (incomingFp !== lastPublishedFingerprint) applyRemoteModuleState(mod, incomingState);
         }
-        if (msg.historyTabs && typeof msg.historyTabs === "object") {
-          const safeUndo = Array.isArray(msg.historyTabs.undo) ? msg.historyTabs.undo.filter(isSafeDocTab).slice(-MAX_HISTORY_SYNC) : [];
-          const safeRedo = Array.isArray(msg.historyTabs.redo) ? msg.historyTabs.redo.filter(isSafeDocTab).slice(-MAX_HISTORY_SYNC) : [];
-          getRibbonHistory()?.hydrateDocHistoryTabs?.({ undo: safeUndo, redo: safeRedo });
-        }
-        applyRemoteDirtyAndTitle(msg);
+        hydrateModuleHistory(mod, msg);
+        applyRemoteDirtyAndTitle(msg, mod);
         return;
       }
 
@@ -425,24 +727,24 @@
         }
         const incomingRev = Number(msg.rev) || 0;
         if (incomingRev > rev) rev = incomingRev;
-        if (!isSafeDocTab(msg.docTab)) return;
-        if (msg.undoPreDocTab && isSafeDocTab(msg.undoPreDocTab)) {
-          getRibbonHistory()?.pushRemoteDocUndo?.(msg.undoPreDocTab);
-        }
-        applyRemoteDocTab(msg.docTab);
-        applyRemoteDirtyAndTitle(msg);
+        const incomingState = readMessageState(mod, msg);
+        if (!isSafeModuleState(mod, incomingState)) return;
+        const undoPre = readMessageUndoPre(mod, msg);
+        if (undoPre) pushRemoteUndo(mod, undoPre);
+        applyRemoteModuleState(mod, incomingState);
+        applyRemoteDirtyAndTitle(msg, mod);
         return;
       }
 
       if (msg.type === "history-step") {
         const direction = msg.direction === "redo" ? "redo" : msg.direction === "undo" ? "undo" : "";
-        if (!direction || !isSafeDocTab(msg.docTab)) return;
+        const incomingState = readMessageState(mod, msg);
+        if (!direction || !isSafeModuleState(mod, incomingState)) return;
         const incomingRev = Number(msg.rev) || 0;
         if (incomingRev > rev) rev = incomingRev;
-        const safePre = msg.preDocTab && isSafeDocTab(msg.preDocTab) ? msg.preDocTab : null;
-        getRibbonHistory()?.applyRemoteDocHistoryStep?.(direction, safePre);
-        applyRemoteDocTab(msg.docTab);
-        applyRemoteDirtyAndTitle(msg);
+        applyRemoteHistoryStep(mod, direction, readMessageHistoryPre(mod, msg));
+        applyRemoteModuleState(mod, incomingState);
+        applyRemoteDirtyAndTitle(msg, mod);
         return;
       }
 
@@ -450,7 +752,7 @@
         const incomingRev = Number(msg.rev) || 0;
         if (incomingRev > rev) rev = incomingRev;
         const title = sanitizeTitle(msg.title);
-        if (title) getWindowBridge()?.setDocumentName?.(title, "DOC");
+        if (title) getWindowBridge()?.setDocumentName?.(title, mod);
         getWorkspaceSession()?.applyRemoteSavedState?.({
           baseline: typeof msg.baseline === "string" ? msg.baseline : undefined,
           savedAt: Number(msg.savedAt) || Date.now(),
@@ -479,6 +781,7 @@
 
     function startObserver() {
       stopObserver();
+      if (getActiveModule() !== "DOC") return;
       const editor = editorEl();
       if (!editor || typeof env.MutationObserver !== "function") return;
       editorObserver = new env.MutationObserver((records) => {
@@ -500,30 +803,33 @@
 
     function publishMutationNow(explicitUndoPre) {
       publishScheduled = false;
-      if (!groupId || applyingRemote || isHistoryStepping() || getActiveModule() !== "DOC" || isComposing()) return false;
-      const docTab = currentDocTab();
-      if (!docTab) return false;
-      const fp = docFingerprint(docTab);
-      const undoPre = explicitUndoPre || pendingUndoPreDocTab;
-      pendingUndoPreDocTab = null;
+      const mod = activeSharedModule();
+      if (!mod || !groupId || applyingRemote || isHistoryStepping() || isComposing()) return false;
+      const state = currentModuleState(mod);
+      if (!state) return false;
+      const fp = stateFingerprint(mod, state);
+      const undoPre = explicitUndoPre || pendingUndoPreState;
+      pendingUndoPreState = null;
       if (fp === lastPublishedFingerprint && !undoPre) return false;
       lastPublishedFingerprint = fp;
+      lastPublishedState = structuredClone(state);
       rev += 1;
       const session = getWorkspaceSession();
       return sendPacket({
         type: "mutation",
+        module: mod,
         rev,
         viewIndex,
-        docTab,
-        undoPreDocTab: undoPre || null,
+        ...packStateFields(mod, state, { undoPre: undoPre || null }),
         dirty: Boolean(session?.isDirty?.()),
         baseline: session?.getBaselineHash?.() ?? null,
-        title: getWindowBridge()?.getDocumentName?.("DOC") || "",
+        title: getWindowBridge()?.getDocumentName?.(mod) || "",
       });
     }
 
     function schedulePublish() {
-      if (!groupId || applyingRemote || isHistoryStepping() || publishScheduled || getActiveModule() !== "DOC" || isComposing()) return;
+      const mod = activeSharedModule();
+      if (!mod || !groupId || applyingRemote || isHistoryStepping() || publishScheduled || isComposing()) return;
       publishScheduled = true;
       const run = () => {
         if (!publishScheduled) return;
@@ -532,44 +838,76 @@
       Promise.resolve().then(run);
     }
 
-    function onLocalUndoRecord(record) {
-      if (!groupId || applyingRemote || isHistoryStepping() || getActiveModule() !== "DOC") return;
-      const preTab = record?.docTabs?.DOC;
-      if (!preTab) return;
-      pendingUndoPreDocTab = structuredClone(preTab);
+    function notifyLocalMutation() {
+      if (!groupId || applyingRemote || isHistoryStepping() || isComposing()) return;
+      if (!activeSharedModule()) return;
       schedulePublish();
     }
 
-    function notifyHistoryStep(direction, preDocTab) {
-      if (!groupId || applyingRemote || getActiveModule() !== "DOC") return false;
+    function onLocalUndoRecord(record) {
+      const mod = activeSharedModule();
+      if (!mod || !groupId || applyingRemote || isHistoryStepping()) return;
+      let preState = null;
+      if (mod === "DOC") {
+        preState = record?.docTabs?.DOC ? structuredClone(record.docTabs.DOC) : null;
+      } else if (mod === "SHEET") {
+        if (record?.kind === "delta") {
+          // `sheetHistory.commit` runs before `refreshWindowFromModel()`, so read the in-memory model without overwriting it from stale DOM.
+          const cur = currentModuleState("SHEET", { syncDom: false }) || lastPublishedState;
+          preState = reconstructPreSheetStateFromDelta(record, cur) || (lastPublishedState ? structuredClone(lastPublishedState) : null);
+        } else {
+          preState = extractSheetStateFromRecord(record) || (lastPublishedState ? structuredClone(lastPublishedState) : null);
+        }
+      } else if (mod === "SLIDE") {
+        preState = Array.isArray(record?.slides) && record.slides.length > 0
+          ? { slides: structuredClone(record.slides) }
+          : (lastPublishedState ? structuredClone(lastPublishedState) : null);
+      }
+      if (preState && !pendingUndoPreState) pendingUndoPreState = preState;
+      schedulePublish();
+    }
+
+    function capturePreStepState() {
+      const mod = activeSharedModule();
+      if (!mod || !joined || !groupId || applyingRemote) return null;
+      return currentModuleState(mod);
+    }
+
+    function notifyHistoryStep(direction, preState) {
+      const mod = activeSharedModule();
+      if (!mod || !groupId || applyingRemote) return false;
       publishScheduled = false;
-      pendingUndoPreDocTab = null;
-      const docTab = currentDocTab();
-      if (!docTab) return false;
-      lastPublishedFingerprint = docFingerprint(docTab);
+      pendingUndoPreState = null;
+      const state = currentModuleState(mod);
+      if (!state) return false;
+      lastPublishedFingerprint = stateFingerprint(mod, state);
+      lastPublishedState = structuredClone(state);
       rev += 1;
       const session = getWorkspaceSession();
+      const safePre = isSafeModuleState(mod, preState) ? preState : null;
       return sendPacket({
         type: "history-step",
+        module: mod,
         direction: direction === "redo" ? "redo" : "undo",
         rev,
         viewIndex,
-        preDocTab: preDocTab && isSafeDocTab(preDocTab) ? preDocTab : null,
-        docTab,
+        ...packStateFields(mod, state, { preStep: safePre }),
         dirty: Boolean(session?.isDirty?.()),
         baseline: session?.getBaselineHash?.() ?? null,
-        title: getWindowBridge()?.getDocumentName?.("DOC") || "",
+        title: getWindowBridge()?.getDocumentName?.(mod) || "",
       });
     }
 
     function notifySaved(info = {}) {
-      if (!groupId || applyingRemote || getActiveModule() !== "DOC") return false;
+      const mod = activeSharedModule();
+      if (!mod || !groupId || applyingRemote) return false;
       publishMutationNow(null);
       rev += 1;
       const session = getWorkspaceSession();
-      const title = sanitizeTitle(info.title || getWindowBridge()?.getDocumentName?.("DOC") || "");
+      const title = sanitizeTitle(info.title || getWindowBridge()?.getDocumentName?.(mod) || "");
       return sendPacket({
         type: "saved",
+        module: mod,
         rev,
         viewIndex,
         title,
@@ -607,10 +945,12 @@
     }
 
     function join(targetGroupId, options = {}) {
-      if (!validId(targetGroupId)) return false;
-      if (joined && groupId === targetGroupId) return true;
+      const mod = getActiveModule();
+      if (!SHARED_MODULES.has(mod) || !validId(targetGroupId)) return false;
+      if (joined && groupId === targetGroupId && groupModule === mod) return true;
       if (joined) leave();
       groupId = targetGroupId;
+      groupModule = mod;
       joined = true;
       peers.clear();
       const stored = readStoredPeers(groupId);
@@ -624,19 +964,23 @@
       }
       writeStoredPeers(groupId);
       openTransport(groupId);
-      const initialTab = currentDocTab();
-      if (initialTab) lastPublishedFingerprint = docFingerprint(initialTab);
+      const initialState = currentModuleState(mod);
+      if (initialState) {
+        lastPublishedFingerprint = stateFingerprint(mod, initialState);
+        lastPublishedState = structuredClone(initialState);
+      }
       startObserver();
       syncPeerTitleState();
       if (options.announce !== false) {
-        sendPacket({ type: "join", viewIndex });
+        sendPacket({ type: "join", module: mod, viewIndex });
       }
       return true;
     }
 
     function ensureGroup() {
-      if (getActiveModule() !== "DOC") return "";
-      if (joined && groupId) {
+      const mod = getActiveModule();
+      if (!SHARED_MODULES.has(mod)) return "";
+      if (joined && groupId && groupModule === mod) {
         publishMutationNow(null);
         return groupId;
       }
@@ -649,24 +993,29 @@
       if (!joined || !groupId) return false;
       publishMutationNow(null);
       const gid = groupId;
+      const mod = groupModule || getActiveModule();
       peers.delete(instanceId);
       writeStoredPeers(gid);
-      sendPacket({ type: "leave", viewIndex });
+      sendPacket({ type: "leave", module: mod, viewIndex });
       closeTransport();
       stopObserver();
       joined = false;
       groupId = "";
+      groupModule = "";
       viewIndex = 0;
       peers.clear();
-      pendingUndoPreDocTab = null;
+      pendingUndoPreState = null;
+      lastPublishedState = null;
+      lastPublishedFingerprint = "";
       publishScheduled = false;
       syncPeerTitleState();
       return true;
     }
 
     function listPeerWindows() {
-      if (!joined || !groupId || peers.size <= 1) return [];
-      const baseName = getWindowBridge()?.getDocumentName?.("DOC") || "제목 없음";
+      const mod = activeSharedModule();
+      if (!mod || !joined || !groupId || peers.size <= 1) return [];
+      const baseName = getWindowBridge()?.getDocumentName?.(mod) || "제목 없음";
       return Array.from(peers.entries())
         .sort((a, b) => a[1].viewIndex - b[1].viewIndex)
         .map(([id, entry]) => ({
@@ -678,13 +1027,34 @@
 
     function installEditorListeners() {
       const editor = editorEl();
-      if (!editor) return;
-      for (const type of ["input", "eo-doc-mutated", "compositionend"]) {
-        editor.addEventListener?.(type, () => {
-          if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "DOC") {
-            schedulePublish();
-          }
-        });
+      if (editor) {
+        for (const type of ["input", "eo-doc-mutated", "compositionend"]) {
+          editor.addEventListener?.(type, () => {
+            if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "DOC") {
+              schedulePublish();
+            }
+          });
+        }
+      }
+      const sheetPane = doc?.getElementById?.("pane-sheet");
+      if (sheetPane) {
+        for (const type of ["focusout", "change", "compositionend"]) {
+          sheetPane.addEventListener?.(type, () => {
+            if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "SHEET") {
+              schedulePublish();
+            }
+          });
+        }
+      }
+      const slidePane = doc?.getElementById?.("pane-slide");
+      if (slidePane) {
+        for (const type of ["input", "change", "compositionend"]) {
+          slidePane.addEventListener?.(type, () => {
+            if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "SLIDE") {
+              schedulePublish();
+            }
+          });
+        }
       }
       env.addEventListener?.("pagehide", () => leave());
     }
@@ -694,6 +1064,7 @@
     return {
       instanceId: () => instanceId,
       groupId: () => groupId,
+      module: () => groupModule || "",
       viewIndex: () => (peers.size > 1 ? viewIndex : 0),
       peerCount: () => Math.max(0, peers.size - 1),
       hasOtherPeers: () => Boolean(joined && groupId && peers.size > 1),
@@ -702,6 +1073,8 @@
       join,
       leave,
       flushPendingSync: () => publishMutationNow(null),
+      notifyLocalMutation,
+      capturePreStepState,
       onLocalUndoRecord,
       notifyHistoryStep,
       notifySaved,

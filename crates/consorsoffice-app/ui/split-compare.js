@@ -40,8 +40,12 @@
       const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
       let maxR = 1, maxC = 1;
       for (const ref of Object.keys(map)) {
-        const at = ctx.parseCellRefParts?.(ref) || host.__CONSORSOFFICE_SHEET_GRID_UTILS__?.parseRef?.(ref);
-        if (at) { maxR = Math.min(25, Math.max(maxR, at.row)); maxC = Math.min(8, Math.max(maxC, at.col)); }
+        const parsed = host.__CONSORSOFFICE_SHEET_GRID_UTILS__?.parseRef?.(ref);
+        const parts = !parsed ? ctx.parseCellRefParts?.(ref) : null;
+        const rowNum = parsed ? parsed.row : parts?.row;
+        const colNum = parsed ? parsed.col : (Number.isInteger(parts?.col) ? parts.col + 1 : 0);
+        if (Number.isInteger(rowNum) && rowNum > 0) maxR = Math.min(25, Math.max(maxR, rowNum));
+        if (Number.isInteger(colNum) && colNum > 0) maxC = Math.min(8, Math.max(maxC, colNum));
       }
       for (let r = 1; r <= maxR; r += 1) {
         const tr = document.createElement("tr");

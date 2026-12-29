@@ -290,6 +290,8 @@ pub enum ArrangeMode {
     Tile,
     /// Every document window gets a column of the work area (나란히 보기, at least two windows).
     SideBySide,
+    /// Overlapping stepped windows across the work area (계단식 배열, `PD-1135`).
+    Cascade,
 }
 
 /// Work-area rectangles `((x, y), (width, height))` for `count` document windows in logical pixels.
@@ -329,6 +331,27 @@ pub fn arrange_rects(
             let width = (work_w / count as f64).floor().max(1.0);
             (0..count)
                 .map(|i| ((origin_x + width * i as f64, origin_y), (width, work_h)))
+                .collect()
+        }
+        ArrangeMode::Cascade => {
+            let step = 28.0_f64;
+            let max_span_x = (work_w * 0.25).floor();
+            let max_span_y = (work_h * 0.25).floor();
+            let effective_step = if count > 1 {
+                step.min((max_span_x / (count - 1) as f64).floor())
+                    .min((max_span_y / (count - 1) as f64).floor())
+                    .max(0.0)
+            } else {
+                0.0
+            };
+            let span = effective_step * count.saturating_sub(1) as f64;
+            let width = (work_w - span).floor().max(1.0);
+            let height = (work_h - span).floor().max(1.0);
+            (0..count)
+                .map(|i| {
+                    let offset = effective_step * i as f64;
+                    ((origin_x + offset, origin_y + offset), (width, height))
+                })
                 .collect()
         }
     }
@@ -521,14 +544,22 @@ fn create_new_window_with_options(
         check_window_limit(&registry)?;
         registry.register(&label, kind);
         match (shared_group, source_label) {
-            (Some(group), Some(src)) if kind == WindowKind::Doc => {
+            (Some(group), Some(src))
+                if matches!(
+                    kind,
+                    WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide
+                ) =>
+            {
                 registry.join_shared_group(src, &label, group)
             }
             _ => Vec::new(),
         }
     };
     if let (Some(_), Some(src)) = (shared_group, source_label) {
-        if kind == WindowKind::Doc {
+        if matches!(
+            kind,
+            WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide
+        ) {
             locked(&state.files).clone_to(src, &label);
         }
     }
@@ -1043,6 +1074,7 @@ pub async fn arrange_document_windows(
     let mode = match mode.trim() {
         "tile" => ArrangeMode::Tile,
         "side-by-side" => ArrangeMode::SideBySide,
+        "cascade" => ArrangeMode::Cascade,
         _ => return Err(WindowError::new("알 수 없는 창 정렬 방식입니다.")),
     };
     let work = window_logical_work_area(&window)

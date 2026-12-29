@@ -38,6 +38,7 @@
     "view:doc-side-by-side": "studio-cmd:view-side-by-side",
     "view:doc-sync-scroll": "studio-cmd:view-sync-scroll",
     "view:doc-reset-window-pos": "studio-cmd:view-reset-window-pos",
+    "view:slide-cascade": "studio-cmd:view-cascade",
     "view:doc-switch-windows": "studio-cmd:view-switch-windows",
     "insert:doc-textbox": "studio-cmd:insert-textbox",
     "insert:doc-form-control": "studio-cmd:insert-form-control",

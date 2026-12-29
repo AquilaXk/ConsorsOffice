@@ -140,6 +140,7 @@
     let grouped = false;
     let onRecordCommitted = null;
     let onRecordRetracted = null;
+    let onBeforeStep = null;
     let onStepCompleted = null;
     let steppingDepth = 0;
     const recordCommitListeners = new Set();
@@ -283,6 +284,7 @@
         }
         sheetDataStore[getActiveSheetName()] = getSheetController().snapshotDomSheetCells();
         const preDocTab = docTabStore?.DOC ? structuredClone(docTabStore.DOC) : null;
+        const preStepState = typeof onBeforeStep === "function" ? onBeforeStep() : preDocTab;
         const apply = (target, commit) => (target.kind === "delta" ? stepSheetRecord(target, isUndo, commit) : target.kind === "base-cells" ? stepBaseCells(target, commit) : target.kind === "doc-blocks" ? stepDocBlocks(target, commit) : stepSnapshot(target, isUndo, commit));
         steppingDepth += 1;
         let done = false;
@@ -290,7 +292,7 @@
           done = Boolean(await (isUndo ? stacks.undo(apply) : stacks.redo(apply)));
           if (done) {
             say(isUndo ? "실행 취소" : "다시 실행");
-            if (typeof onStepCompleted === "function") onStepCompleted(isUndo ? "undo" : "redo", preDocTab);
+            if (typeof onStepCompleted === "function") onStepCompleted(isUndo ? "undo" : "redo", preStepState);
           }
         } finally {
           steppingDepth = Math.max(0, steppingDepth - 1);
@@ -322,6 +324,9 @@
       },
       addRecordCommittedListener: (fn) => {
         if (typeof fn === "function") recordCommitListeners.add(fn);
+      },
+      setOnBeforeStep: (fn) => {
+        onBeforeStep = typeof fn === "function" ? fn : null;
       },
       setOnStepCompleted: (fn) => {
         onStepCompleted = typeof fn === "function" ? fn : null;

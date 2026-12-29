@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// PD-1106: the SHEET 보기 ▸ 창 rows (새 창, 모두 정렬, 나란히 보기, 창 숨기기) stay out of scope after
-// re-auditing the one-document-per-window model, the DOC-only window commands and the sheet menus.
+// PD-1106 (updated for PD-1135): SHEET 보기 ▸ 창 숨기기·숨기기 취소(창) stays out of scope,
+// while 새 창·모두 정렬·나란히 보기·동시 스크롤·창 전환 moved to 같음 in PD-1135 across DOC/SHEET/SLIDE.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(ROOT, rel));
@@ -24,16 +24,12 @@ function rowsOf(markdown) {
   return rows;
 }
 
-test("the sheet window rows stay 범위 밖 and record the PD-1106 re-audit", () => {
+test("the sheet window-hide row stays 범위 밖 (PD-1106) while shared window commands reflect PD-1135", () => {
   const sheet = rowsOf(read("docs/parity/sheet.md"));
   const windowRow = sheet.find((row) => row.group === "보기 ▸ 창" && row.official.includes("새 창"));
   assert.ok(windowRow, "the sheet new-window row exists");
-  assert.equal(windowRow.status, "범위 밖");
-  for (const pd of ["PD-454", "PD-562", "PD-1106"]) assert.match(windowRow.evidence, new RegExp(pd));
-  assert.match(windowRow.memo, /문서 하나·세션 하나/);
-  assert.match(windowRow.memo, /DOC 전용/);
-  assert.match(windowRow.memo, /운영체제/);
-  assert.match(windowRow.memo, /PD-1106에서 현재 소스로 재확인/);
+  assert.equal(windowRow.status, "같음");
+  for (const pd of ["PD-454", "PD-562", "PD-1106", "PD-1135"]) assert.match(windowRow.evidence, new RegExp(pd));
 
   const hideRow = sheet.find((row) => row.group === "보기 ▸ 창" && row.official === "숨기기·숨기기 취소(창)");
   assert.ok(hideRow, "the sheet window hide row exists");
@@ -46,29 +42,35 @@ test("the sheet window rows stay 범위 밖 and record the PD-1106 re-audit", ()
   const summaryLine = read("docs/office-parity.md").split("\n").find((line) => line.startsWith("| 창 관리·화면 설정 |"));
   assert.ok(summaryLine, "the scope-out summary row exists");
   assert.match(summaryLine, /PD-1106/);
+  assert.match(summaryLine, /PD-1135/);
   assert.match(read("docs/policy-decisions.md"), /^## PD-1106: SHEET 보기 ▸ 창 범위 밖 확정/m);
 });
 
-test("only the document views expose new-window, arrange, side-by-side and window-hide commands", () => {
+test("only DOC/SHEET/SLIDE expose shared window commands and window-hide remains absent", () => {
   const html = read("crates/consorsoffice-app/ui/index.html");
-  for (const cmd of ["view-new-window", "view-arrange-all", "view-side-by-side"]) {
+  const expectedKinds = {
+    "view-new-window": ["DOC", "SHEET", "SLIDE"],
+    "view-arrange-all": ["DOC", "SHEET", "SLIDE"],
+    "view-side-by-side": ["DOC", "SHEET"],
+  };
+  for (const [cmd, expected] of Object.entries(expectedKinds)) {
     const tag = html.match(new RegExp(`<div class="md-item"[^>]*data-studio-menu-cmd="${cmd}"[^>]*>`));
     assert.ok(tag, `${cmd} menu item exists`);
     const kinds = /data-kinds="([^"]*)"/.exec(tag[0])?.[1]?.split(/\s+/).filter(Boolean) ?? [];
-    assert.deepEqual(kinds, ["DOC"], `${cmd} is a DOC-only menu item`);
+    assert.deepEqual(kinds, expected, `${cmd} stays scoped to ${expected.join("/")}`);
   }
   assert.equal(html.includes("window-hide"), false);
   assert.equal(html.includes("window-unhide"), false);
 
   const session = read("crates/consorsoffice-app/ui/workspace-session.js");
-  assert.match(session, /"view-new-window": \["DOC"\]/);
-  assert.match(session, /"view-arrange-all": \["DOC"\]/);
-  assert.match(session, /"view-side-by-side": \["DOC"\]/);
+  assert.match(session, /"view-new-window": \["DOC", "SHEET", "SLIDE"\]/);
+  assert.match(session, /"view-arrange-all": \["DOC", "SHEET", "SLIDE"\]/);
+  assert.match(session, /"view-side-by-side": \["DOC", "SHEET"\]/);
 
   const sheetItems = read("crates/consorsoffice-desktop/src/native_menu/items_sheet.rs");
   const sheetBars = read("crates/consorsoffice-desktop/src/native_menu/layout/bars.rs");
   const sheetMapping = read("crates/consorsoffice-app/ui/native-menu-sheet.js");
-  for (const label of ["새 창", "모두 정렬", "나란히 보기", "창 숨기기", "숨기기 취소(창)"]) {
+  for (const label of ["창 숨기기", "숨기기 취소(창)"]) {
     assert.equal(sheetItems.includes(`"${label}"`), false, `items_sheet.rs has no ${label}`);
   }
   const viewSheet = sheetBars.slice(
@@ -76,19 +78,20 @@ test("only the document views expose new-window, arrange, side-by-side and windo
     sheetBars.indexOf("const VIEW_WORKSPACE", sheetBars.indexOf("const VIEW_SHEET")),
   );
   assert.match(viewSheet, /"view:split"/);
-  for (const needle of ["view:doc-new-window", "view:doc-arrange-all", "view:doc-side-by-side", "window-hide", "새 창", "모두 정렬", "나란히 보기", "창 숨기기"]) {
+  assert.match(viewSheet, /"view:doc-new-window"/);
+  for (const needle of ["window-hide", "창 숨기기"]) {
     assert.equal(viewSheet.includes(needle), false, `VIEW_SHEET has no ${needle}`);
     assert.equal(sheetItems.includes(needle), false, `items_sheet.rs has no ${needle}`);
     assert.equal(sheetMapping.includes(needle), false, `native-menu-sheet.js has no ${needle}`);
   }
 });
 
-test("the window actions refuse non-document modules such as SHEET", async () => {
+test("the window actions refuse non-shared modules (HWP, PDF, BASE, BOARD)", async () => {
   const env = {};
   loadUiModule(ui("doc-window-actions.js"), env);
   const factory = env.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__;
   assert.equal(typeof factory, "function");
-  for (const mod of ["SHEET", "SLIDE", "HWP", "PDF", "BASE", "BOARD"]) {
+  for (const mod of ["HWP", "PDF", "BASE", "BOARD"]) {
     const calls = [];
     const actions = factory({
       windowBridge: {
@@ -136,8 +139,8 @@ test("the shell keeps one document per window and has no window-hide command", (
   assert.match(openFn, /create_new_window\(&app, kind\)/);
   assert.equal(/attach|session/i.test(openFn), false, "there is no attach-to-running-window path");
   const optionsFn = commands.slice(commands.indexOf("fn create_new_window_with_options"), commands.indexOf("fn remembered_geometry"));
-  assert.match(optionsFn, /\(Some\(group\), Some\(src\)\) if kind == WindowKind::Doc =>/);
-  assert.match(optionsFn, /if kind == WindowKind::Doc \{\s*locked\(&state\.files\)\.clone_to\(src, &label\);/);
+  assert.match(optionsFn, /WindowKind::Doc \| WindowKind::Sheet \| WindowKind::Slide/);
+  assert.match(optionsFn, /locked\(&state\.files\)\.clone_to\(src, &label\);/);
 
   const appCommands = read("crates/consorsoffice-desktop/src/app_commands.rs");
   assert.match(appCommands, /"open_document_window"/);

@@ -63,12 +63,14 @@ test("the parity tables and the office summary count the chosen rows as 범위 �
   const monitor = slide.find((row) => row.official === "해상도·모니터 선택");
   assert.equal(monitor?.status, "범위 밖");
   assert.match(monitor.evidence, /PD-080/);
-  assert.equal(slide.find((row) => row.group === "보기 ▸ 창")?.status, "범위 밖");
+  const slideWindow = slide.find((row) => row.group === "보기 ▸ 창");
+  assert.equal(slideWindow?.status, "같음");
+  assert.match(slideWindow.evidence, /PD-1135/);
 
   const sheetWindow = sheet.find((row) => row.group === "보기 ▸ 창" && row.official.includes("새 창"));
-  assert.equal(sheetWindow?.status, "범위 밖");
+  assert.equal(sheetWindow?.status, "같음");
   assert.match(sheetWindow.evidence, /PD-454/);
-  assert.match(sheetWindow.evidence, /PD-562/);
+  assert.match(sheetWindow.evidence, /PD-1135/);
   const sheetHide = sheet.find((row) => row.group === "보기 ▸ 창" && row.official.includes("숨기기·숨기기 취소"));
   assert.equal(sheetHide?.status, "범위 밖");
   assert.match(sheetHide.evidence, /PD-454/);
@@ -131,13 +133,20 @@ test("the slide action dialog supports only 없음 and 하이퍼링크 jumps, an
 
 test("the scope-out window, monitor and Pages toolbar commands are not in the menus", () => {
   const html = read("crates/consorsoffice-app/ui/index.html");
-  for (const label of ["계단식 배열", "해상도", "모니터 선택", "도구 막대 사용자화"]) {
+  for (const label of ["해상도", "모니터 선택", "도구 막대 사용자화"]) {
     assert.equal(html.includes(`>${label}<`), false, label);
   }
-  // 창 전환 is DOC-only (PD-1119); SHEET/SLIDE/Pages menus must never expose it.
+  // 창 전환 is DOC/SHEET/SLIDE-only (PD-1119, PD-1135); Pages/PDF menus must never expose it.
   const switchLines = html.split(/\r?\n/).filter((line) => line.includes(">창 전환<"));
+  assert.ok(switchLines.length > 0, "창 전환 menu item exists");
   for (const line of switchLines) {
-    assert.match(line, /data-kinds="DOC"/, "창 전환 stays DOC-only");
+    assert.match(line, /data-kinds="DOC SHEET SLIDE"/, "창 전환 stays DOC/SHEET/SLIDE-only");
+  }
+  // 계단식 배열 is SLIDE-only (PD-1135).
+  const cascadeLines = html.split(/\r?\n/).filter((line) => line.includes(">계단식 배열<"));
+  assert.ok(cascadeLines.length > 0, "계단식 배열 menu item exists");
+  for (const line of cascadeLines) {
+    assert.match(line, /data-kinds="SLIDE"/, "계단식 배열 stays SLIDE-only");
   }
   assert.equal(html.includes("window-hide"), false);
   assert.equal(html.includes("window-unhide"), false);

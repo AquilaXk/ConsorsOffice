@@ -58,6 +58,7 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "창 위치 다시 정렬",
         "view-reset-window-pos"
     ),
+    sc!("view:slide-cascade", "계단식 배열", "view-cascade"),
     sc!("view:doc-switch-windows", "창 전환", "view-switch-windows"),
     // 삽입
     sc!("insert:doc-textbox", "텍스트 상자", "insert-textbox"),

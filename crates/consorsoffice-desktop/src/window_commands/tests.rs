@@ -234,6 +234,24 @@ fn side_by_side_gives_each_document_window_a_column_and_needs_two_windows() {
 }
 
 #[test]
+fn cascade_steps_document_windows_diagonally_inside_the_work_area() {
+    let work = ((10.0, 20.0), (1000.0, 800.0));
+    assert_eq!(arrange_rects(work, 0, ArrangeMode::Cascade), Vec::new());
+    assert_eq!(
+        arrange_rects(work, 1, ArrangeMode::Cascade),
+        vec![((10.0, 20.0), (1000.0, 800.0))]
+    );
+    assert_eq!(
+        arrange_rects(work, 3, ArrangeMode::Cascade),
+        vec![
+            ((10.0, 20.0), (944.0, 744.0)),
+            ((38.0, 48.0), (944.0, 744.0)),
+            ((66.0, 76.0), (944.0, 744.0)),
+        ]
+    );
+}
+
+#[test]
 fn open_outcomes_and_errors_serialize_without_paths() {
     assert_eq!(
         serde_json::to_string(&OpenOutcome::OPENED).unwrap(),

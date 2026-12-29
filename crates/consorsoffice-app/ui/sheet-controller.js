@@ -547,6 +547,7 @@
         if (rpcRes?.timedOut !== true && !options.skipDataTableRecalc) {
           await structure?.onCellsEvaluated?.(options);
         }
+        host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
       };
       return trackSheetAsyncWork(run());
     }

@@ -390,7 +390,8 @@ impl WindowRegistry {
     }
 
     /// Binds `source_label` and `new_label` to `group_id` so they share document state, file
-    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`).
+    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`, `PD-1135`).
+    /// Only matching editable document kinds (`DOC`, `SHEET`, `SLIDE`) may share a live buffer.
     pub fn join_shared_group(
         &mut self,
         source_label: &str,
@@ -400,6 +401,16 @@ impl WindowRegistry {
         if !is_shared_group_id(group_id)
             || !self.windows.contains_key(source_label)
             || !self.windows.contains_key(new_label)
+        {
+            return Vec::new();
+        }
+        let src_kind = self.windows[source_label].kind;
+        let new_kind = self.windows[new_label].kind;
+        if src_kind != new_kind
+            || !matches!(
+                src_kind,
+                WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide
+            )
         {
             return Vec::new();
         }
@@ -1370,5 +1381,83 @@ mod tests {
         );
         // Now doc-1-a is the last window holding unsaved edits: close MUST prompt.
         assert_eq!(reg.begin_close("doc-1-a", now), CloseAction::AskPage);
+    }
+
+    #[test]
+    fn shared_group_supports_sheet_and_slide_and_rejects_mismatched_kinds() {
+        let mut reg = WindowRegistry::default();
+        let now = Instant::now();
+        reg.register("sheet-1", WindowKind::Sheet);
+        reg.register("sheet-2", WindowKind::Sheet);
+        reg.claim_path("sheet-1", "/sheets/budget.xlsx".into())
+            .unwrap();
+        reg.set_state("sheet-1", "budget.xlsx", true);
+        let sheet_titles = reg.join_shared_group("sheet-1", "sheet-2", "shared-sheet-1");
+        assert_eq!(
+            sheet_titles,
+            vec![
+                (
+                    "sheet-1".to_string(),
+                    "● budget.xlsx:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "sheet-2".to_string(),
+                    "● budget.xlsx:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        assert_eq!(reg.begin_close("sheet-2", now), CloseAction::CloseNow);
+        assert!(reg
+            .claim_path("sheet-2", "/sheets/budget-v2.xlsx".into())
+            .is_ok());
+        assert_eq!(reg.find_by_path("/sheets/budget-v2.xlsx"), Some("sheet-2"));
+        let (_, remaining_sheet) = reg.remove_and_refresh_titles("sheet-2");
+        assert_eq!(reg.find_by_path("/sheets/budget-v2.xlsx"), Some("sheet-1"));
+        assert_eq!(
+            remaining_sheet,
+            vec![(
+                "sheet-1".to_string(),
+                "● budget.xlsx — ConsorsOffice".to_string()
+            )]
+        );
+        assert_eq!(reg.begin_close("sheet-1", now), CloseAction::AskPage);
+
+        reg.register("slide-1", WindowKind::Slide);
+        reg.register("slide-2", WindowKind::Slide);
+        reg.claim_path("slide-1", "/slides/deck.pptx".into())
+            .unwrap();
+        reg.set_state("slide-1", "deck.pptx", false);
+        let slide_titles = reg.join_shared_group("slide-1", "slide-2", "shared-slide-1");
+        assert_eq!(
+            slide_titles,
+            vec![
+                (
+                    "slide-1".to_string(),
+                    "deck.pptx:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "slide-2".to_string(),
+                    "deck.pptx:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        assert_eq!(
+            window_url_with_options(WindowKind::Sheet, "sheet-2", Some("r1"), Some("g1")),
+            "index.html?module=SHEET&win=sheet-2&recover=r1&shared=g1"
+        );
+        assert_eq!(
+            window_url_with_options(WindowKind::Slide, "slide-2", Some("r2"), Some("g2")),
+            "index.html?module=SLIDE&win=slide-2&recover=r2&shared=g2"
+        );
+
+        // Mismatched kinds or unsupported kinds (e.g., PDF) are rejected Fail-Closed.
+        reg.register("pdf-1", WindowKind::Pdf);
+        reg.register("pdf-2", WindowKind::Pdf);
+        assert!(reg
+            .join_shared_group("sheet-1", "slide-1", "cross")
+            .is_empty());
+        assert!(reg
+            .join_shared_group("pdf-1", "pdf-2", "pdf-grp")
+            .is_empty());
     }
 }

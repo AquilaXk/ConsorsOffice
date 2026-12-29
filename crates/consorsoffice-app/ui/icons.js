@@ -927,6 +927,14 @@
         fill("M4 13.5H20V16H4Z", BLUE),
       ],
     },
+    "doc-window-cascade": {
+      layers: [
+        shape("M4 4H14.5V12.5H4Z", PAL, INK, 1.3),
+        fill("M4 4H14.5V6.5H4Z", MUTED),
+        shape("M9.5 11H20V19.5H9.5Z", PAL, INK, 1.4),
+        fill("M9.5 11H20V13.5H9.5Z", BLUE),
+      ],
+    },
     "doc-window-split": {
       layers: [
         shape("M4 4.5H20V19.5H4Z", PAL, INK, 1.4),

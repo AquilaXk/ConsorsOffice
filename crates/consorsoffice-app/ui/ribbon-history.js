@@ -796,6 +796,272 @@
       else bindDialog();
     }
 
+    function captureSheetSharedState({ syncDom = true } = {}) {
+      const sheetController = getSheetController();
+      const curSheet = getActiveSheetName();
+      if (syncDom && getActiveModule() === "SHEET") {
+        sheetDataStore[curSheet] = sheetController.snapshotDomSheetCells();
+      }
+      if (!sheetRowCounts[curSheet]) {
+        sheetRowCounts[curSheet] = sheetController.getSheetRowCount(curSheet);
+      }
+      return {
+        sheets: cloneSheets(sheetDataStore),
+        sheetRowCounts: structuredClone(sheetRowCounts),
+        sheetColumnWidths:
+          typeof sheetController.getColumnWidths === "function" ? sheetController.getColumnWidths() : {},
+        sheetRules: typeof sheetController.getSheetRules === "function" ? sheetController.getSheetRules() : {},
+        sheetLayout: host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll(),
+        workbookTheme: host.__CONSORSOFFICE_SHEET_TABLE_STYLE__?.getTheme() ?? null,
+        date1904: host.__CONSORSOFFICE_SHEET_UTILS__?.getDate1904?.() === true,
+        defaultFont: host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.get() ?? null,
+        calcOptions: host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.get() ?? null,
+        workbookProps: host.__CONSORSOFFICE_OFFICE_PROPS__?.getSheet() ?? null,
+        customTableStyles: host.__CONSORSOFFICE_SHEET_TABLE_STYLE__?.getCustomStyles() ?? {},
+        cellStyles: host.__CONSORSOFFICE_SHEET_CELL_STYLE_LIST__?.payloadField()?.cellStyles ?? [],
+        definedNames: host.__CONSORSOFFICE_SHEET_NAMES__.getAll(),
+        sheetOrder: host.__CONSORSOFFICE_SHEET_TAB_STRIP__.reconcile(Object.keys(sheetDataStore)),
+      };
+    }
+
+    function applyRemoteSheetState(sheetState) {
+      if (!sheetState || typeof sheetState !== "object" || !sheetState.sheets) return false;
+      const sheetController = getSheetController();
+      const workspacePanels = getWorkspacePanels();
+      const vp = document.getElementById("sheet-viewport");
+      const prevScrollTop = vp ? Number(vp.scrollTop || 0) : 0;
+      const prevScrollLeft = vp ? Number(vp.scrollLeft || 0) : 0;
+      const prevSheet = getActiveSheetName();
+      const prevRef = getActiveSheetCellRef() || "A1";
+      const prevOrder = host.__CONSORSOFFICE_SHEET_TAB_STRIP__.reconcile(Object.keys(sheetDataStore));
+      const nextOrder = Array.isArray(sheetState.sheetOrder) && sheetState.sheetOrder.length > 0
+        ? sheetState.sheetOrder.filter((name) => Object.hasOwn(sheetState.sheets, name))
+        : Object.keys(sheetState.sheets);
+      let targetSheet = prevSheet;
+      if (!Object.hasOwn(sheetState.sheets, targetSheet)) {
+        const oldIdx = prevOrder.indexOf(prevSheet);
+        if (oldIdx >= 0 && prevOrder.length === nextOrder.length && nextOrder[oldIdx] && !prevOrder.includes(nextOrder[oldIdx])) {
+          targetSheet = nextOrder[oldIdx];
+        } else {
+          targetSheet = nextOrder[0] || Object.keys(sheetState.sheets)[0] || "Sheet1";
+        }
+      }
+      sheetController.bumpSnapshotEpoch();
+      restoreSnapshotStores({ ...sheetState, scope: "sheet" }, sheetController, false, false);
+      setActiveSheetName(targetSheet);
+      syncSheetTabBar(targetSheet);
+      sheetController.restoreDomSheetCells(targetSheet);
+      sheetController.updateSheetSelectionAndAggregates(prevRef);
+      if (sheetState.sheetRules) host.__CONSORSOFFICE_SHEET_RULES__.notify();
+      sheetController.syncSheetFormatToolbar?.();
+      sheetController.syncChartLayer?.();
+      host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.();
+      sheetController.refreshFocusedSheetCellPendingSnapshot?.();
+      const stage = document.querySelector(".canvas-stage");
+      if (stage?.dataset?.splitView === "true") workspacePanels.syncSplitComparePane(stage);
+      workspacePanels.renderModuleOutline("SHEET");
+      if (vp) {
+        vp.scrollTop = prevScrollTop;
+        vp.scrollLeft = prevScrollLeft;
+      }
+      return true;
+    }
+
+    function buildSheetOnlySnapshot(sheetState) {
+      const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
+      snap.activeModule = "SHEET";
+      snap.layoutOnly = false;
+      snap.activeSheetName = getActiveSheetName();
+      snap.activeSheetCellRef = getActiveSheetCellRef();
+      Object.assign(snap, {
+        sheets: cloneSheets(sheetState.sheets),
+        sheetRowCounts: structuredClone(sheetState.sheetRowCounts || {}),
+        sheetColumnWidths: structuredClone(sheetState.sheetColumnWidths || {}),
+        sheetRules: structuredClone(sheetState.sheetRules || {}),
+        sheetLayout: structuredClone(sheetState.sheetLayout || {}),
+        workbookTheme: sheetState.workbookTheme ?? null,
+        date1904: sheetState.date1904 === true,
+        defaultFont: structuredClone(sheetState.defaultFont ?? null),
+        calcOptions: structuredClone(sheetState.calcOptions ?? null),
+        workbookProps: structuredClone(sheetState.workbookProps ?? null),
+        customTableStyles: structuredClone(sheetState.customTableStyles || {}),
+        cellStyles: structuredClone(sheetState.cellStyles || []),
+        definedNames: structuredClone(sheetState.definedNames || {}),
+        sheetOrder: Array.isArray(sheetState.sheetOrder) ? sheetState.sheetOrder.slice() : Object.keys(sheetState.sheets),
+      });
+      return snap;
+    }
+
+    function pushRemoteSheetUndo(sheetState) {
+      if (!sheetState?.sheets) return false;
+      return workspaceHistory.pushRemoteRecord(buildSheetOnlySnapshot(sheetState));
+    }
+
+    function applyRemoteSheetHistoryStep(direction, preSheetState) {
+      const inverse = buildSheetOnlySnapshot(preSheetState?.sheets ? preSheetState : captureSheetSharedState({ syncDom: true }));
+      return workspaceHistory.shiftRemoteStep(direction, inverse);
+    }
+
+    function exportSheetHistory(limit = 40) {
+      const { undo, redo } = workspaceHistory.snapshotStacks();
+      const cap = Math.max(1, Math.min(100, Number(limit) || 40));
+      const extract = (list) =>
+        list
+          .filter((rec) => rec && rec.kind === undefined && rec.sheets)
+          .slice(-cap)
+          .map((rec) => ({
+            sheets: cloneSheets(rec.sheets),
+            sheetRowCounts: structuredClone(rec.sheetRowCounts || {}),
+            sheetColumnWidths: structuredClone(rec.sheetColumnWidths || {}),
+            sheetRules: structuredClone(rec.sheetRules || {}),
+            sheetLayout: structuredClone(rec.sheetLayout || {}),
+            workbookTheme: rec.workbookTheme ?? null,
+            date1904: rec.date1904 === true,
+            defaultFont: structuredClone(rec.defaultFont ?? null),
+            calcOptions: structuredClone(rec.calcOptions ?? null),
+            workbookProps: structuredClone(rec.workbookProps ?? null),
+            customTableStyles: structuredClone(rec.customTableStyles || {}),
+            cellStyles: structuredClone(rec.cellStyles || []),
+            definedNames: structuredClone(rec.definedNames || {}),
+            sheetOrder: Array.isArray(rec.sheetOrder) ? rec.sheetOrder.slice() : Object.keys(rec.sheets),
+          }));
+      return { undo: extract(undo), redo: extract(redo) };
+    }
+
+    function hydrateSheetHistory(hist) {
+      if (!hist || typeof hist !== "object") return false;
+      const sizes = workspaceHistory.sizes();
+      if (sizes.undo > 0 || sizes.redo > 0) return false;
+      for (const state of Array.isArray(hist.undo) ? hist.undo : []) {
+        workspaceHistory.pushRemoteRecord(buildSheetOnlySnapshot(state));
+      }
+      return true;
+    }
+
+    function captureSlideSharedState({ syncDom = true } = {}) {
+      if (syncDom && getActiveModule() === "SLIDE") {
+        const idx = getActiveSlideIndex();
+        const cur = slideDeckState[idx];
+        if (cur) {
+          const titleZone = document.getElementById("slide-title-zone");
+          const notesInput = document.getElementById("slide-presenter-notes");
+          if (titleZone) cur.title = titleZone.textContent || "";
+          if (notesInput) cur.notes = notesInput.value || "";
+        }
+        getWorkspacePanels().syncActiveSlideDomStylesToDeck();
+      }
+      host.__CONSORSOFFICE_SLIDE_LISTS__?.ensureUids?.(slideDeckState);
+      return { slides: structuredClone(slideDeckState) };
+    }
+
+    function applyRemoteSlideState(slideState) {
+      if (!slideState || !Array.isArray(slideState.slides) || slideState.slides.length === 0) return false;
+      const workspacePanels = getWorkspacePanels();
+      const thumbList = document.getElementById("slide-thumb-list");
+      const stageFrame = document.querySelector(".slide-stage-frame");
+      const mainCol = document.querySelector(".slide-main-col");
+      const prevThumbY = thumbList ? Number(thumbList.scrollTop || 0) : 0;
+      const prevFrameY = stageFrame ? Number(stageFrame.scrollTop || 0) : 0;
+      const prevFrameX = stageFrame ? Number(stageFrame.scrollLeft || 0) : 0;
+      const prevMainY = mainCol ? Number(mainCol.scrollTop || 0) : 0;
+      const prevMainX = mainCol ? Number(mainCol.scrollLeft || 0) : 0;
+      const prevIdx = getActiveSlideIndex();
+      const prevSlide = slideDeckState[prevIdx] || null;
+      const prevUid = prevSlide?.uid || "";
+      const prevSlideJson = JSON.stringify(prevSlide);
+      const slideCanvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
+      const savedSelectedIds = slideCanvas?.getSelectedIds?.() || [];
+
+      slideDeckState.splice(0, slideDeckState.length, ...structuredClone(slideState.slides));
+      host.__CONSORSOFFICE_SLIDE_LISTS__?.ensureUids?.(slideDeckState);
+
+      let targetIdx = prevIdx;
+      if (prevUid) {
+        const found = slideDeckState.findIndex((s) => s?.uid === prevUid);
+        if (found >= 0) targetIdx = found;
+      }
+      targetIdx = Math.max(0, Math.min(targetIdx, slideDeckState.length - 1));
+      const nextSlideJson = JSON.stringify(slideDeckState[targetIdx] || null);
+
+      if (prevUid && nextSlideJson === prevSlideJson && slideDeckState[targetIdx]?.uid === prevUid) {
+        // Active slide itself did not change (e.g. peer edited another slide or reordered deck):
+        // update index/thumbnails/status/outline without clobbering active DOM focus/caret.
+        if (targetIdx !== prevIdx) {
+          workspacePanels.renderSlideDeck(targetIdx);
+        } else {
+          const metaStatus = document.getElementById("slide-meta-status");
+          const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+          const tr = codec?.normalizeTransition?.(slideDeckState[targetIdx]?.transition) || "none";
+          if (metaStatus) {
+            const label = codec?.TRANSITION_LABELS?.[tr] || tr;
+            metaStatus.textContent = "슬라이드 " + (targetIdx + 1) + " / " + slideDeckState.length + " · 전환: " + label;
+          }
+          const statusSlidePos = document.getElementById("status-slide-pos");
+          if (statusSlidePos) statusSlidePos.textContent = "슬라이드 " + (targetIdx + 1) + "/" + slideDeckState.length;
+          getSlideStudio?.()?.afterRender?.(targetIdx);
+          workspacePanels.renderModuleOutline("SLIDE");
+          const stage = document.querySelector(".canvas-stage");
+          if (stage?.dataset?.splitView === "true") workspacePanels.syncSplitComparePane(stage);
+        }
+      } else {
+        workspacePanels.renderSlideDeck(targetIdx);
+        if (savedSelectedIds.length > 0) slideCanvas?.setSelectedIds?.(savedSelectedIds);
+      }
+      if (thumbList) thumbList.scrollTop = prevThumbY;
+      if (stageFrame) {
+        stageFrame.scrollTop = prevFrameY;
+        stageFrame.scrollLeft = prevFrameX;
+      }
+      if (mainCol) {
+        mainCol.scrollTop = prevMainY;
+        mainCol.scrollLeft = prevMainX;
+      }
+      return true;
+    }
+
+    function buildSlideOnlySnapshot(slideState) {
+      const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
+      snap.activeModule = "SLIDE";
+      snap.activeSlideIndex = getActiveSlideIndex();
+      snap.slides = structuredClone(slideState.slides);
+      return snap;
+    }
+
+    function pushRemoteSlideUndo(slideState) {
+      if (!Array.isArray(slideState?.slides) || slideState.slides.length === 0) return false;
+      return workspaceHistory.pushRemoteRecord(buildSlideOnlySnapshot(slideState));
+    }
+
+    function applyRemoteSlideHistoryStep(direction, preSlideState) {
+      const inverse = buildSlideOnlySnapshot(
+        Array.isArray(preSlideState?.slides) && preSlideState.slides.length > 0
+          ? preSlideState
+          : captureSlideSharedState({ syncDom: true })
+      );
+      return workspaceHistory.shiftRemoteStep(direction, inverse);
+    }
+
+    function exportSlideHistory(limit = 40) {
+      const { undo, redo } = workspaceHistory.snapshotStacks();
+      const cap = Math.max(1, Math.min(100, Number(limit) || 40));
+      const extract = (list) =>
+        list
+          .filter((rec) => rec && rec.kind === undefined && Array.isArray(rec.slides) && rec.slides.length > 0)
+          .slice(-cap)
+          .map((rec) => ({ slides: structuredClone(rec.slides) }));
+      return { undo: extract(undo), redo: extract(redo) };
+    }
+
+    function hydrateSlideHistory(hist) {
+      if (!hist || typeof hist !== "object") return false;
+      const sizes = workspaceHistory.sizes();
+      if (sizes.undo > 0 || sizes.redo > 0) return false;
+      for (const state of Array.isArray(hist.undo) ? hist.undo : []) {
+        workspaceHistory.pushRemoteRecord(buildSlideOnlySnapshot(state));
+      }
+      return true;
+    }
+
     function buildDocOnlySnapshot(docTab) {
       const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
       snap.activeModule = "DOC";
@@ -859,6 +1125,18 @@
       isHistoryStepping: () => workspaceHistory?.isStepping?.() === true,
       exportDocHistoryTabs,
       hydrateDocHistoryTabs,
+      captureSheetSharedState,
+      applyRemoteSheetState,
+      pushRemoteSheetUndo,
+      applyRemoteSheetHistoryStep,
+      exportSheetHistory,
+      hydrateSheetHistory,
+      captureSlideSharedState,
+      applyRemoteSlideState,
+      pushRemoteSlideUndo,
+      applyRemoteSlideHistoryStep,
+      exportSlideHistory,
+      hydrateSlideHistory,
       applyModuleAccent,
       applyPdfRotationDom,
       activatePaneInternal,
@@ -869,6 +1147,7 @@
       enforceStepCaps: () => workspaceHistory?.enforceStepCaps?.(),
       setOnHistoryRecordCommitted: (fn, onRetract) => workspaceHistory?.setOnRecordCommitted?.(fn, onRetract),
       addHistoryRecordCommittedListener: (fn) => workspaceHistory?.addRecordCommittedListener?.(fn),
+      setOnBeforeHistoryStep: (fn) => workspaceHistory?.setOnBeforeStep?.(fn),
       setOnHistoryStepCompleted: (fn) => workspaceHistory?.setOnStepCompleted?.(fn),
     };
   }

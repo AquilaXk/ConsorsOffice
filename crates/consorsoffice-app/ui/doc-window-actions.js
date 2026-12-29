@@ -1,9 +1,9 @@
 (function (host) {
   "use strict";
 
-  // Document window commands in 보기 (PD-561): 새 창 opens a second window on the same document,
-  // 모두 정렬 tiles the open document windows and 나란히 보기 gives each one a column. The shell
-  // owns the window layout; the page only asks for it and reports the result in the status line.
+  // Document/Sheet/Slide window commands in 보기 (`PD-561`, `PD-1119`, `PD-1130`, `PD-1135`):
+  // 새 창 opens a second live-shared window on the same document/workbook/presentation,
+  // 모두 정렬 tiles, 계단식 배열 cascades, 나란히 보기 gives each window a column, and 창 전환 lists open windows.
   const COMMANDS = Object.freeze({
     "view-new-window": "new-window",
     "view-arrange-all": "arrange-all",
@@ -11,8 +11,11 @@
     "view-side-by-side": "side-by-side",
     "view-sync-scroll": "sync-scroll",
     "view-reset-window-pos": "reset-window-pos",
+    "view-cascade": "cascade",
     "view-switch-windows": "switch-windows",
   });
+  const SHARED_WINDOW_MODULES = new Set(["DOC", "SHEET", "SLIDE"]);
+  const SIDE_BY_SIDE_MODULES = new Set(["DOC", "SHEET"]);
   const SYNC_SCROLL_KEY = "consorsoffice.doc-sync-scroll";
   const SYNC_POS_KEY = "consorsoffice.doc-sync-scroll-pos";
   const SYNC_CHANNEL = "consorsoffice-doc-sync-scroll";
@@ -45,12 +48,17 @@
       if (typeof deps.setStatusFeedback === "function") deps.setStatusFeedback(text);
     };
 
-    // 동기 스크롤 (PD-1119): the ratio of the document scroll container is shared between DOC windows through
-    // localStorage + BroadcastChannel; a window that receives it moves without echoing it back.
+    // 동기 스크롤 (`PD-1119`, `PD-1135`): scroll ratio of the active document/sheet viewport is shared
+    // between same-module windows through localStorage + BroadcastChannel without echoing back.
     let syncScroll = loadSyncScroll();
     let suppressUntil = 0;
     const instanceId = Math.random().toString(36).slice(2);
-    const viewport = () => doc?.querySelector?.(".doc-scroll-container") || null;
+    const viewportFor = (mod) => {
+      if (mod === "SHEET") return doc?.getElementById?.("sheet-viewport") || null;
+      if (mod === "DOC") return doc?.querySelector?.(".doc-scroll-container") || null;
+      return null;
+    };
+    const viewport = () => viewportFor(getActiveModule());
     let channel = null;
     try {
       if (typeof host.BroadcastChannel === "function") channel = new host.BroadcastChannel(SYNC_CHANNEL);
@@ -72,7 +80,10 @@
       const ratio = Number(payload?.ratio);
       if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) return false;
       if (payload?.source && payload.source === instanceId) return false;
-      const vp = viewport();
+      const mod = getActiveModule();
+      if (payload?.module && payload.module !== mod) return false;
+      if (!SIDE_BY_SIDE_MODULES.has(mod)) return false;
+      const vp = viewportFor(mod);
       if (!vp) return false;
       const max = Math.max(0, Number(vp.scrollHeight || 0) - Number(vp.clientHeight || 0));
       suppressUntil = Date.now() + 120;
@@ -81,12 +92,13 @@
     }
 
     function broadcastScroll() {
-      if (!syncScroll || getActiveModule() !== "DOC") return false;
-      const vp = viewport();
+      const mod = getActiveModule();
+      if (!syncScroll || !SIDE_BY_SIDE_MODULES.has(mod)) return false;
+      const vp = viewportFor(mod);
       if (!vp) return false;
       const max = Math.max(0, Number(vp.scrollHeight || 0) - Number(vp.clientHeight || 0));
       const ratio = max > 0 ? Math.max(0, Math.min(1, Number(vp.scrollTop || 0) / max)) : 0;
-      const payload = { ratio, at: Date.now(), source: instanceId };
+      const payload = { module: mod, ratio, at: Date.now(), source: instanceId };
       try {
         storage()?.setItem(SYNC_POS_KEY, JSON.stringify(payload));
       } catch {
@@ -100,10 +112,12 @@
       return true;
     }
 
-    viewport()?.addEventListener?.("scroll", () => {
-      if (Date.now() < suppressUntil) return;
-      broadcastScroll();
-    });
+    for (const el of [viewportFor("DOC"), viewportFor("SHEET")]) {
+      el?.addEventListener?.("scroll", () => {
+        if (Date.now() < suppressUntil) return;
+        broadcastScroll();
+      });
+    }
     const onStorage = (ev) => {
       if (!syncScroll || ev?.key !== SYNC_POS_KEY || typeof ev.newValue !== "string") return;
       try {
@@ -130,7 +144,7 @@
     syncMenuChecked();
 
     async function openNewWindow() {
-      if (getActiveModule() !== "DOC") return;
+      if (!SHARED_WINDOW_MODULES.has(getActiveModule())) return;
       if (!windowBridge?.canSpawnWindows?.()) {
         feedback("새 창은 데스크톱 앱에서 열 수 있습니다");
         return;
@@ -146,7 +160,9 @@
     }
 
     async function arrange(mode, label) {
-      if (getActiveModule() !== "DOC") return;
+      const mod = getActiveModule();
+      const allowed = mode === "side-by-side" ? SIDE_BY_SIDE_MODULES.has(mod) : SHARED_WINDOW_MODULES.has(mod);
+      if (!allowed) return;
       if (!windowBridge?.desktopAvailable?.()) {
         feedback("창 정렬은 데스크톱 앱에서 사용할 수 있습니다");
         return;
@@ -174,7 +190,7 @@
     }
 
     async function openSwitchWindowsMenu(anchorBtn) {
-      if (getActiveModule() !== "DOC" || !doc) return;
+      if (!SHARED_WINDOW_MODULES.has(getActiveModule()) || !doc) return;
       const trigger = anchorBtn || doc.querySelector?.('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-menu="doc.switch-windows"]') || null;
       if (switchMenu && switchMenu.trigger === trigger) {
         closeSwitchMenu();
@@ -265,11 +281,12 @@
       if (!action) return false;
       if (action === "new-window") void openNewWindow();
       else if (action === "arrange-all") void arrange("tile", "모두 정렬했습니다");
+      else if (action === "cascade") void arrange("cascade", "계단식으로 배열했습니다");
       else if (action === "doc-split") return Boolean(host.__CONSORSOFFICE_DOC_SPLIT__?.toggle?.() !== undefined);
       else if (action === "side-by-side") void arrange("side-by-side", "나란히 배치했습니다");
       else if (action === "reset-window-pos") void arrange("side-by-side", "창 위치를 다시 정렬했습니다");
       else if (action === "switch-windows") void openSwitchWindowsMenu(null);
-      else if (getActiveModule() !== "DOC") return false;
+      else if (!SIDE_BY_SIDE_MODULES.has(getActiveModule())) return false;
       else feedback(setSyncScroll(!syncScroll) ? "동시 스크롤 켜짐" : "동시 스크롤 꺼짐");
       return true;
     }

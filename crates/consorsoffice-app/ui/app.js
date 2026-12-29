@@ -225,7 +225,8 @@
   }) || null;
   host.__CONSORSOFFICE_DOC_SHARED_BUFFER__ = docSharedBuffer;
   ribbonHistory.addHistoryRecordCommittedListener?.((record) => docSharedBuffer?.onLocalUndoRecord?.(record));
-  ribbonHistory.setOnHistoryStepCompleted?.((direction, preDocTab) => docSharedBuffer?.notifyHistoryStep?.(direction, preDocTab));
+  ribbonHistory.setOnBeforeHistoryStep?.(() => docSharedBuffer?.capturePreStepState?.() ?? null);
+  ribbonHistory.setOnHistoryStepCompleted?.((direction, preState) => docSharedBuffer?.notifyHistoryStep?.(direction, preState));
 
   host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__ = host.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__?.({
     windowBridge,
@@ -339,9 +340,9 @@
       if (saved !== false) {
         await workspaceSession.markSaved();
         fileOpen.markModuleSaved();
-        if (activeModule === "DOC") {
+        if (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE") {
           docSharedBuffer?.notifySaved?.({
-            title: windowBridge.getDocumentName("DOC"),
+            title: windowBridge.getDocumentName(activeModule),
             baseline: workspaceSession.getBaselineHash?.(),
             savedAt: Date.now(),
             saveAs: Boolean(options?.saveAs),
@@ -1038,7 +1039,7 @@
       const adopted = dirtyBefore ? await workspaceSession.flushAutosaveNow({ replaceId: recoverId }) : false;
       if (adopted || !dirtyBefore) await windowBridge.discardRecoveryEntry?.(recoverId);
     }
-    if (!windowBridge.isStart && activeModule === "DOC" && windowBridge.launch.shared) {
+    if (!windowBridge.isStart && (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE") && windowBridge.launch.shared) {
       docSharedBuffer?.join?.(windowBridge.launch.shared);
     }
     if (!windowBridge.isStart) host.__CONSORSOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);

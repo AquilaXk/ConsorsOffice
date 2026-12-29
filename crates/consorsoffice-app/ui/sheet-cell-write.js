@@ -117,6 +117,7 @@
           editedRefs: edits.filter((e) => host.__CONSORSOFFICE_SHEET_UTILS__.isFormulaStringJs(e.formula || "")).map((e) => e.ref),
         });
         refreshChrome();
+        host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
         const fb = document.getElementById("status-command-feedback");
         if (fb) fb.textContent = (label || "셀 편집") + ": " + (edits.length > 0 ? edits.length + "칸" : widthCols.length > 0 ? widthCols.length + "열" : "병합");
         return true;

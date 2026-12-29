@@ -53783,6 +53783,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
           editedRefs: edits.filter((e) => host.__CONSORSOFFICE_SHEET_UTILS__.isFormulaStringJs(e.formula || "")).map((e) => e.ref),
         });
         refreshChrome();
+        host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
         const fb = document.getElementById("status-command-feedback");
         if (fb) fb.textContent = (label || "셀 편집") + ": " + (edits.length > 0 ? edits.length + "칸" : widthCols.length > 0 ? widthCols.length + "열" : "병합");
         return true;
@@ -54117,6 +54118,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       sheetDataStore[editSheet] = snapshotDomSheetCells({ refs: [td.dataset.cell] });
       if (edited) autoLink(editSheet, td.dataset.cell, true);
       grid.syncRowFit?.();
+      host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
       return trackSheetAsyncWork(recalcAfterCellEdit(td, editSheet, keepFocus, updateFocusedDisplay));
     }
 
@@ -54895,6 +54897,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         if (rpcRes?.timedOut !== true && !options.skipDataTableRecalc) {
           await structure?.onCellsEvaluated?.(options);
         }
+        host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
       };
       return trackSheetAsyncWork(run());
     }

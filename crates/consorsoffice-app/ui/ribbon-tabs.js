@@ -223,7 +223,9 @@
       }),
     ];
     const g = makeGroup("보기 표시", checkGrid(checks, true));
-    body.appendChild(g);
+    const winGroup = body.querySelector('.eo-ribbon-tab-group[aria-label="창"]');
+    if (winGroup?.parentNode) winGroup.parentNode.insertBefore(g, winGroup);
+    else body.appendChild(g);
   }
 
   // ---- SLIDE 애니메이션 탭(참조 화면 구조): 단독 미리보기·효과 갤러리·동작 막대·타이밍 --------------------

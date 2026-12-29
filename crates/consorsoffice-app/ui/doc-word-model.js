@@ -98,6 +98,36 @@
 
   const table = (spec, block) => {
     if (Number.isInteger(block.headerRows) && block.headerRows > 0) spec.data.eoHeaderRows = String(block.headerRows);
+    const label = block.labelSheet && typeof block.labelSheet === "object" ? block.labelSheet : null;
+    if (label) {
+      spec.attrs.class = [spec.attrs.class, "eo-label-sheet"].filter(Boolean).join(" ");
+      spec.data.eoLabelPreset = String(label.preset || "2x5");
+      if (label.preset === "custom") {
+        const rows = Math.max(1, Math.trunc(Number(label.rows) || 5));
+        const cols = Math.max(1, Math.trunc(Number(label.cols) || 2));
+        const widthMm = Number(label.widthMm) || 90;
+        const heightMm = Number(label.heightMm) || 40;
+        const marginMm = Number.isFinite(Number(label.marginMm)) ? Number(label.marginMm) : 10;
+        spec.data.eoLabelRows = String(rows);
+        spec.data.eoLabelCols = String(cols);
+        spec.data.eoLabelWidthMm = String(widthMm);
+        spec.data.eoLabelHeightMm = String(heightMm);
+        spec.data.eoLabelMarginMm = String(marginMm);
+        spec.style = { ...(spec.style || {}), width: cols * widthMm + "mm" };
+        const colgroup = { t: "el", tag: "colgroup", attrs: {}, data: {}, style: {}, children: [] };
+        for (let c = 0; c < cols; c += 1) {
+          colgroup.children.push({ t: "el", tag: "col", attrs: {}, data: {}, style: { width: widthMm + "mm" }, children: [] });
+        }
+        spec.children = [colgroup, ...(spec.children || [])];
+        const body = (spec.children || []).find((c) => c.tag === "tbody");
+        for (const tr of body?.children || []) {
+          if (tr.tag !== "tr") continue;
+          for (const td of tr.children || []) {
+            if (td.tag === "td") td.style = { ...(td.style || {}), height: heightMm + "mm" };
+          }
+        }
+      }
+    }
     return spec;
   };
 

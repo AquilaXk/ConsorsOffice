@@ -268,6 +268,8 @@ test("the unit stepper layout is shared, and screen rules set width only", () =>
 
 const SELECT_EXCEPTIONS = [
   { id: "doc-pc-mode", className: "", reason: "hidden state holder for the page color tabs" },
+  { id: "doc-env-size", className: "", reason: "hidden compatibility state holder backed by the Envelope Options sub-dialog" },
+  { id: "doc-lbl-preset", className: "", reason: "hidden compatibility state holder backed by the Label Options sub-dialog" },
   { id: "sheet-link-sheet", className: "", reason: "hidden state holder for the current-document sheet list" },
   { id: "sheet-paste-kind-select", className: "", reason: "hidden state holder for the paste-kind radios" },
   { id: "sheet-numfmt-kind-select", className: "", reason: "hidden state holder for the number-format category list" },

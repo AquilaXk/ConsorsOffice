@@ -954,7 +954,7 @@
 
     function docEffectMailMerge(docEditor, _summary, options) {
       const values = options?.mailMergeValues;
-      if (values && typeof values === "object") tools.mergeTokensInDom(docEditor, values);
+      if (values && typeof values === "object") tools.mergeTokensInDom(docEditor, values, options?.mailMergeRunOptions);
     }
 
     function docEffectHwpHeader(docEditor, summary) {

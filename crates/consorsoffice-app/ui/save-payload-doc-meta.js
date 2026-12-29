@@ -277,9 +277,21 @@
   function cleanDocProtection(raw) {
     if (!raw || typeof raw !== "object" || !EDIT_RESTRICTIONS.includes(raw.edit)) return null;
     const out = { edit: raw.edit, enforcement: raw.enforcement === true };
+    if (raw.formatting === true) out.formatting = true;
     if (typeof raw.passwordHash === "string" && raw.passwordHash.length > 0 && raw.passwordHash.length <= 128 && SAFE_TOKEN_RE.test(raw.passwordHash)) {
       out.passwordHash = raw.passwordHash;
       if (typeof raw.salt === "string" && raw.salt.length > 0 && raw.salt.length <= 64 && SAFE_TOKEN_RE.test(raw.salt)) out.salt = raw.salt;
+    }
+    if (Array.isArray(raw.exceptions)) {
+      const exceptions = raw.exceptions
+        .filter((ex) => ex && Number.isInteger(ex.from) && Number.isInteger(ex.to) && ex.from >= 0 && ex.to > ex.from && ex.to <= 10_000_000)
+        .slice(0, 50)
+        .map((ex) => ({
+          from: ex.from,
+          to: ex.to,
+          principal: typeof ex.principal === "string" ? ex.principal.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 64) : "",
+        }));
+      if (exceptions.length > 0) out.exceptions = exceptions;
     }
     return out;
   }
@@ -584,6 +596,8 @@
     const defaults = unpackDocDefaults(root.dataset?.eoDefaults);
     if (defaults) out.docDefaults = defaults;
     Object.assign(out, wordMetaPayload(root.dataset?.eoWordMeta));
+    // 보안 센터 ▸ 저장할 때 문서 속성의 개인 정보 제거 (PD-1119): the saved copy drops the document properties.
+    if (host.__CONSORSOFFICE_DOC_OPTIONS__?.privacyRemoveOnSave?.()) delete out.properties;
     const refKeys = new Set();
     const commentIds = new Set();
     const scanBody = (node) => {

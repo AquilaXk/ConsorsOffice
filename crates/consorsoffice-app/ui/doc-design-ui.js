@@ -414,6 +414,64 @@
     }, "문서 서식 적용: " + preset.name);
   }
 
+  function currentThemeOf(editor) {
+    const stored = metaApi()?.readWordMeta?.(editor?.dataset?.eoWordMeta)?.docTheme || loadDefaultTheme();
+    if (stored) return { ...stored, colors: stored.colors.slice() };
+    const first = THEMES[0];
+    return {
+      name: first.name,
+      colors: byIdIn(COLOR_SCHEMES, first.colorId).colors.slice(),
+      majorFont: byIdIn(FONT_SCHEMES, first.fontId).majorFont,
+      minorFont: byIdIn(FONT_SCHEMES, first.fontId).minorFont,
+      styleSet: first.styleSet,
+      paraSpacing: first.paraSpacing,
+      effect: first.effect,
+    };
+  }
+
+  function applyPartial(kind, id, env0) {
+    const doc = host.document;
+    const editor = env0?.editor || latestEnv?.editor || doc?.getElementById?.("doc-editor");
+    const env = env0 || latestEnv || { document: doc, editor, runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ };
+    if (!env?.editor) return false;
+    const next = currentThemeOf(env.editor);
+    let label = "";
+    if (kind === "colors") {
+      const c = COLOR_SCHEMES.find((item) => item.id === id);
+      if (!c) return false;
+      next.colors = c.colors.slice();
+      label = "색 적용: " + c.name;
+    } else if (kind === "fonts") {
+      const f = FONT_SCHEMES.find((item) => item.id === id);
+      if (!f) return false;
+      next.majorFont = f.majorFont;
+      next.minorFont = f.minorFont;
+      label = "글꼴 적용: " + f.name;
+    } else if (kind === "spacing") {
+      const sp = PARA_SPACINGS.find((item) => item.id === id);
+      if (!sp) return false;
+      next.paraSpacing = sp.id;
+      label = "단락 간격 적용: " + sp.name;
+    } else if (kind === "effect") {
+      const ef = EFFECTS.find((item) => item.id === id);
+      if (!ef) return false;
+      next.effect = ef.id;
+      label = "효과 적용: " + ef.name;
+    } else {
+      return false;
+    }
+    return applyTheme(env, next, label);
+  }
+
+  function saveCurrentAsDefault(env0) {
+    const doc = host.document;
+    const editor = env0?.editor || latestEnv?.editor || doc?.getElementById?.("doc-editor");
+    const theme = currentThemeOf(editor);
+    if (!saveDefaultTheme(theme)) return false;
+    feedback(doc, "기본값으로 설정 완료: " + theme.name);
+    return true;
+  }
+
   function openDesignDialogFor(env0) {
     const doc = host.document;
     const env = env0 || latestEnv || { document: doc, editor: doc?.getElementById?.("doc-editor"), runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ };
@@ -431,6 +489,8 @@
     EFFECTS,
     applyThemeVisualToEditor,
     applyPreset,
+    applyPartial,
+    saveCurrentAsDefault,
     loadDefaultTheme,
     importThmxBytes,
     openDesignDialog: openDesignDialogFor,

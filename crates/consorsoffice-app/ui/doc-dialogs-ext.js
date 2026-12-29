@@ -173,6 +173,7 @@
     let mergeFinishMode = "edit";
     let mergeInputResolver = null;
     let mergeBusy = false;
+    let lastMergeMap = null;
     let editingShapeFig = null;
     let editingChartFig = null;
     let editingChartOriginalType = "";
@@ -610,6 +611,7 @@
       if (!answers) return;
       const run = pendingMailMergeRun;
       const entry = currentMergeEntry();
+      lastMergeMap = { ...values };
       mergeLoadSeq += 1;
       pendingMailMergeRun = null;
       closeDialog?.("doc-mailmerge-dialog");
@@ -620,6 +622,12 @@
         mergeSeq: 1,
       };
       run?.(values, options);
+    }
+
+    // 인쇄하기 전에 연결된 데이터 업데이트 (PD-1119): re-applies the last mail-merge values to the tokens left in the editor.
+    function refreshLinkedData(editor) {
+      if (!editor || !lastMergeMap) return 0;
+      return mergeTokensInDom(editor, lastMergeMap);
     }
 
     function openFinishMergeDialog(mode = "edit") {
@@ -1515,6 +1523,7 @@
       loadMergeXlsxBytes,
       hydrateDocCharts,
       mergeTokensInDom,
+      refreshLinkedData,
       openShapeDialog,
       openChartDialog,
       openFnWizardDialog,

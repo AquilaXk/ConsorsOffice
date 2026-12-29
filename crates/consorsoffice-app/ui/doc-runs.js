@@ -287,11 +287,16 @@
     };
   }
 
+  // The hidden bit of the packed `textfx` value (PD-376): the 옵션 ▸ 표시 ▸ 숨겨진 텍스트 switch hides these runs (PD-1119).
+  const TEXTFX_HIDDEN = 8;
+  const isHiddenRun = (fmt) => Number.isInteger(fmt.textfx) && (fmt.textfx & TEXTFX_HIDDEN) !== 0;
+
   function dataFor(fmt) {
     const out = {};
     PROPS.forEach((p) => {
       if (fmt[p] !== undefined && fmt[p] !== null && fmt[p] !== false) out[DATA_KEY[p]] = String(fmt[p]);
     });
+    if (isHiddenRun(fmt)) out.eoHidden = "true";
     return out;
   }
 
@@ -305,6 +310,8 @@
       if (val !== undefined && val !== null && val !== false) ds[key] = String(val);
       else delete ds[key];
     }
+    if (isHiddenRun(fmt)) ds.eoHidden = "true";
+    else delete ds.eoHidden;
     const st = span.style;
     st.fontSize = fmt.size ? halfPtToCss(fmt.size) : "";
     st.fontFamily = familyToCss(fmt);

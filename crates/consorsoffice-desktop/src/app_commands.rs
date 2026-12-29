@@ -28,6 +28,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "install_update",
     "open_document_window",
     "arrange_document_windows",
+    "list_document_windows",
+    "focus_document_window",
     "open_file_in_new_window",
     "take_pending_open",
     "abandon_tracked_open",

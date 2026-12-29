@@ -43,7 +43,12 @@
       if (id === "status-word-count") el.hidden = !wordLike;
     }
     const lang = document.getElementById("status-doc-language");
-    if (lang) lang.textContent = "한국어";
+    if (lang) {
+      const metaApi = host.__CONSORSOFFICE_SAVE_DOC_META__;
+      const meta = (metaApi?.peekWordMeta || metaApi?.readWordMeta)?.(editor?.dataset?.eoWordMeta);
+      const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
+      lang.textContent = opts?.languageLabel?.(meta?.language || opts.defaultLanguage?.() || "ko-KR") || "한국어";
+    }
     syncTrackState(document);
   }
 

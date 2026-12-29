@@ -725,5 +725,6 @@
   "test-copilot-ux-e2e-integration.mjs": 2,
   "test-copilot-vector-dryrun-wiring.mjs": 1,
   "test-webui-doc-batch-and-inc-pages.mjs": 1,
-  "test-webui-sheet-grid-perf-wave1.mjs": 1
+  "test-webui-sheet-grid-perf-wave1.mjs": 1,
+  "test-webui-doc-window-options-pd1119.mjs": 1
 }

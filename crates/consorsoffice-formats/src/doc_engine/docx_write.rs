@@ -40,8 +40,8 @@ use super::consorsoffice_xml_limits;
 use super::docx_write_helpers::{
     build_docx_note_parts, docx_default_fonts, docx_default_paragraph, docx_field_edges_cached,
     docx_paragraph_layout, docx_toc_page, docx_toc_style_id, docx_toc_styles_xml, docx_toc_tabs,
-    heading_half_points, is_toc_block, push_docx_paragraph_runs, push_docx_table, DocxTableContext,
-    DocxTocScope,
+    heading_half_points, is_toc_block, paragraph_utf16_len, push_docx_paragraph_runs_with_perm,
+    push_docx_table, table_utf16_len, DocxPermTracker, DocxTableContext, DocxTocScope,
 };
 
 const DOCX_NUMBERING_REL_ID: &str = "rIdNumbering";
@@ -221,7 +221,13 @@ fn push_docx_paragraph(
     styles: &[RichStyleDef],
     seen_para_ids: &mut HashSet<String>,
     mut surgical: Option<&mut SurgicalParagraphContext<'_>>,
+    mut perm: Option<&mut DocxPermTracker<'_>>,
 ) {
+    let para_u16 = perm
+        .as_deref()
+        .filter(|t| t.is_active())
+        .map_or(0, |_| paragraph_utf16_len(p));
+    let perm_touches = perm.as_deref().is_some_and(|t| t.touches_span(para_u16));
     let (allow_run, allow_style_name, allow_bookmark) = match surgical.as_deref() {
         Some(sc) => (
             sc.preservation_ctx.has_numbering,
@@ -230,7 +236,8 @@ fn push_docx_paragraph(
         ),
         None => (false, false, false),
     };
-    if (run.is_none() || allow_run)
+    if !perm_touches
+        && (run.is_none() || allow_run)
         && field.0.is_empty()
         && field.1.is_empty()
         && sect_pr.is_none()
@@ -257,6 +264,9 @@ fn push_docx_paragraph(
                 if id_unique {
                     if let Some(id) = para_id {
                         seen_para_ids.insert(id);
+                    }
+                    if let Some(tracker) = perm.as_deref_mut().filter(|t| t.is_active()) {
+                        tracker.advance(para_u16);
                     }
                     out.push_str(&preserved.raw_xml);
                     return;
@@ -400,7 +410,7 @@ fn push_docx_paragraph(
             glyph = glyph,
         );
     }
-    push_docx_paragraph_runs(out, p, links);
+    push_docx_paragraph_runs_with_perm(out, p, links, perm);
     for text_box in &p.word.text_boxes {
         let index = links.next_text_box();
         let mut body = String::new();
@@ -414,6 +424,7 @@ fn push_docx_paragraph(
                 None,
                 styles,
                 seen_para_ids,
+                None,
                 None,
             );
         }
@@ -774,6 +785,12 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
     };
     let emitted_frame_refs = needs_fresh_frame_parts && !frame.section.is_empty();
 
+    let perm_exceptions = doc
+        .protection
+        .as_deref()
+        .map_or(&[][..], |prot| prot.exceptions.as_slice());
+    let mut perm_tracker = DocxPermTracker::new(perm_exceptions);
+
     for (index, block) in doc.blocks.iter().enumerate() {
         toc_scope.enter(&mut body, &doc.blocks, index);
         match block {
@@ -830,6 +847,7 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
                     &doc.styles,
                     &mut seen_para_ids,
                     surgical_ctx.as_mut(),
+                    perm_tracker.is_active().then_some(&mut perm_tracker),
                 );
             }
             RichBlock::Image(img) => {
@@ -850,6 +868,9 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
                 body.push_str(&docx_external_image_paragraph(ext, drawing_id, &rel_id));
             }
             RichBlock::Table(table) => {
+                if perm_tracker.is_active() {
+                    perm_tracker.emit_starts_at_cursor(&mut body);
+                }
                 let mut ctx = DocxTableContext {
                     links: &mut links,
                     media: &mut media,
@@ -861,6 +882,10 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
                     seen_para_ids: &mut seen_para_ids,
                 };
                 push_docx_table(&mut body, table, &mut ctx);
+                if perm_tracker.is_active() {
+                    perm_tracker.advance(table_utf16_len(table));
+                    perm_tracker.emit_ends_at_cursor(&mut body);
+                }
                 let needs_trailing_p = preserved_pkg.is_none()
                     || index + 1 == doc.blocks.len()
                     || matches!(doc.blocks.get(index + 1), Some(RichBlock::Table(_)));
@@ -873,6 +898,7 @@ pub fn docx_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, C
             }
         }
     }
+    perm_tracker.close_all(&mut body);
     toc_scope.enter(&mut body, &doc.blocks, doc.blocks.len());
     if let (Some(pkg), Some(sc)) = (preserved_pkg, surgical_ctx) {
         if let Some(raw_sect_pr) = pkg

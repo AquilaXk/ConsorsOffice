@@ -4,8 +4,9 @@
 use std::fmt::Write;
 
 use consorsoffice_formats::{
-    ConsorsOfficeError, RichDocTheme, RichDocument, RichDocumentProtection, RichEditRestriction,
-    RichImageArrange, RichImageMask, MAX_DOC_IMAGE_Z_INDEX, MAX_DOC_OBJECT_GROUP_ID,
+    ConsorsOfficeError, RichDocTheme, RichDocument, RichDocumentProtection, RichEditException,
+    RichEditRestriction, RichImageArrange, RichImageMask, MAX_DOC_IMAGE_Z_INDEX,
+    MAX_DOC_OBJECT_GROUP_ID, MAX_PROTECTION_EXCEPTIONS, MAX_PROTECTION_OFFSET,
 };
 
 use super::{as_array, as_object, field, invalid, opt_bool, opt_bounded, opt_str, JsonObject};
@@ -140,6 +141,7 @@ pub(crate) fn parse_doc_protection(
             "구조화 저장: 알 수 없는 편집 제한 유형 '{edit_raw}'"
         ))
     })?;
+    let formatting = opt_bool(obj, "formatting")?;
     let enforcement = opt_bool(obj, "enforcement")?;
     let password_hash = opt_str(obj, "passwordHash")?
         .filter(|s| !s.is_empty())
@@ -147,11 +149,46 @@ pub(crate) fn parse_doc_protection(
     let salt = opt_str(obj, "salt")?
         .filter(|s| !s.is_empty())
         .map(str::to_string);
+    let mut exceptions = Vec::new();
+    if let Some(raw_list) = field(obj, "exceptions") {
+        let items = as_array(raw_list, "docProtection.exceptions")?;
+        if items.len() > MAX_PROTECTION_EXCEPTIONS {
+            return Err(invalid(
+                "구조화 저장: 'docProtection.exceptions' 항목이 허용 한도를 넘습니다.",
+            ));
+        }
+        for item in items {
+            let ex_obj = as_object(item, "docProtection.exceptions[]")?;
+            let from = opt_bounded(ex_obj, "from", 0, i64::from(MAX_PROTECTION_OFFSET))?
+                .ok_or_else(|| {
+                    invalid("구조화 저장: 'docProtection.exceptions[].from'이 필요합니다.")
+                })? as u32;
+            let to = opt_bounded(ex_obj, "to", 1, i64::from(MAX_PROTECTION_OFFSET))?.ok_or_else(
+                || invalid("구조화 저장: 'docProtection.exceptions[].to'가 필요합니다."),
+            )? as u32;
+            let principal = opt_str(ex_obj, "principal")?
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let valid = (RichEditException {
+                from,
+                to,
+                principal,
+            })
+            .checked()
+            .ok_or_else(|| {
+                invalid("구조화 저장: 'docProtection.exceptions' 항목이 허용 범위를 벗어났습니다.")
+            })?;
+            exceptions.push(valid);
+        }
+    }
     RichDocumentProtection {
         edit,
+        formatting,
         enforcement,
         password_hash,
         salt,
+        exceptions,
     }
     .checked()
     .map(Some)
@@ -195,6 +232,9 @@ pub(crate) fn write_doc_design(out: &mut String, doc: &RichDocument) {
             prot.edit.wire_name(),
             prot.enforcement
         );
+        if prot.formatting {
+            out.push_str(",\"formatting\":true");
+        }
         if let Some(ref h) = prot.password_hash {
             out.push_str(",\"passwordHash\":");
             push_json_str(out, h);
@@ -202,6 +242,22 @@ pub(crate) fn write_doc_design(out: &mut String, doc: &RichDocument) {
         if let Some(ref s) = prot.salt {
             out.push_str(",\"salt\":");
             push_json_str(out, s);
+        }
+        if !prot.exceptions.is_empty() {
+            out.push_str(",\"exceptions\":[");
+            for (idx, ex) in prot.exceptions.iter().enumerate() {
+                if idx > 0 {
+                    out.push(',');
+                }
+                let _ = write!(
+                    out,
+                    "{{\"from\":{},\"to\":{},\"principal\":",
+                    ex.from, ex.to
+                );
+                push_json_str(out, &ex.principal);
+                out.push('}');
+            }
+            out.push(']');
         }
         out.push('}');
     }

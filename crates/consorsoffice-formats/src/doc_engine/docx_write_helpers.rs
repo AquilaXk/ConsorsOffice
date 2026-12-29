@@ -426,7 +426,167 @@ fn close_comment(out: &mut String, open_comment: &mut Option<u32>) {
     }
 }
 
-pub(super) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, links: &mut DocxLinks) {
+pub(super) struct DocxPermTracker<'a> {
+    exceptions: &'a [crate::RichEditException],
+    cursor: u32,
+    open: Vec<usize>,
+}
+
+impl<'a> DocxPermTracker<'a> {
+    pub(super) fn new(exceptions: &'a [crate::RichEditException]) -> Self {
+        Self {
+            exceptions,
+            cursor: 0,
+            open: Vec::new(),
+        }
+    }
+
+    pub(super) fn is_active(&self) -> bool {
+        !self.exceptions.is_empty()
+    }
+
+    pub(super) fn touches_span(&self, span_len: u32) -> bool {
+        if self.exceptions.is_empty() {
+            return false;
+        }
+        let end = self.cursor.saturating_add(span_len);
+        !self.open.is_empty()
+            || self
+                .exceptions
+                .iter()
+                .any(|ex| ex.from < end && ex.to > self.cursor)
+    }
+
+    pub(super) fn advance(&mut self, span_len: u32) {
+        self.cursor = self.cursor.saturating_add(span_len);
+    }
+
+    pub(super) fn emit_starts_at_cursor(&mut self, out: &mut String) {
+        for (idx, ex) in self.exceptions.iter().enumerate() {
+            if ex.from == self.cursor && !self.open.contains(&idx) {
+                out.push_str(&ex.perm_start_xml(idx));
+                self.open.push(idx);
+            }
+        }
+    }
+
+    pub(super) fn emit_ends_at_cursor(&mut self, out: &mut String) {
+        let mut i = self.open.len();
+        while i > 0 {
+            i -= 1;
+            let idx = self.open[i];
+            if self.exceptions[idx].to <= self.cursor {
+                out.push_str(&crate::RichEditException::perm_end_xml(idx));
+                self.open.remove(i);
+            }
+        }
+    }
+
+    pub(super) fn close_all(&mut self, out: &mut String) {
+        while let Some(idx) = self.open.pop() {
+            out.push_str(&crate::RichEditException::perm_end_xml(idx));
+        }
+    }
+
+    fn split_points_for(&self, utf16_len: u32) -> Vec<u32> {
+        let start = self.cursor;
+        let end = start.saturating_add(utf16_len);
+        let mut pts = Vec::new();
+        for ex in self.exceptions {
+            if ex.from > start && ex.from < end {
+                pts.push(ex.from - start);
+            }
+            if ex.to > start && ex.to < end {
+                pts.push(ex.to - start);
+            }
+        }
+        pts.sort_unstable();
+        pts.dedup();
+        pts
+    }
+}
+
+pub(super) fn utf16_len(text: &str) -> u32 {
+    u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX)
+}
+
+pub(super) fn paragraph_utf16_len(p: &RichParagraph) -> u32 {
+    p.runs.iter().fold(0u32, |acc, r| {
+        if r.note_ref.is_some() || r.field.is_some() || r.math.is_some() || r.form_control.is_some()
+        {
+            acc
+        } else {
+            acc.saturating_add(utf16_len(&r.text))
+        }
+    })
+}
+
+pub(super) fn table_utf16_len(table: &RichTable) -> u32 {
+    let cell_paras = table.validated_cell_paragraphs();
+    let mut para_cursor = 0usize;
+    let mut total = 0u32;
+    for (r, row) in table.rows.iter().enumerate() {
+        for (c, cell) in row.iter().enumerate() {
+            let target = (r as u32, c as u32);
+            while para_cursor < cell_paras.len()
+                && (cell_paras[para_cursor].row, cell_paras[para_cursor].col) < target
+            {
+                para_cursor += 1;
+            }
+            if para_cursor < cell_paras.len()
+                && (cell_paras[para_cursor].row, cell_paras[para_cursor].col) == target
+            {
+                for p in &cell_paras[para_cursor].paragraphs {
+                    for run in &p.runs {
+                        total = total.saturating_add(utf16_len(&run.text));
+                    }
+                }
+                para_cursor += 1;
+            } else {
+                total = total.saturating_add(utf16_len(cell));
+            }
+        }
+    }
+    total
+}
+
+fn slice_utf16_segments<'a>(text: &'a str, utf16_cuts: &[u32]) -> Vec<&'a str> {
+    if utf16_cuts.is_empty() {
+        return vec![text];
+    }
+    let mut byte_cuts = Vec::with_capacity(utf16_cuts.len());
+    let mut cut_idx = 0usize;
+    let mut u16_pos = 0u32;
+    for (byte_idx, ch) in text.char_indices() {
+        while cut_idx < utf16_cuts.len() && u16_pos >= utf16_cuts[cut_idx] {
+            byte_cuts.push(byte_idx);
+            cut_idx += 1;
+        }
+        if cut_idx >= utf16_cuts.len() {
+            break;
+        }
+        u16_pos = u16_pos.saturating_add(ch.len_utf16() as u32);
+    }
+    let mut out = Vec::with_capacity(byte_cuts.len() + 1);
+    let mut prev = 0usize;
+    for cut in byte_cuts {
+        if cut > prev && cut < text.len() {
+            out.push(&text[prev..cut]);
+            prev = cut;
+        }
+    }
+    if prev < text.len() {
+        out.push(&text[prev..]);
+    }
+    out
+}
+
+pub(super) fn push_docx_paragraph_runs_with_perm(
+    out: &mut String,
+    p: &RichParagraph,
+    links: &mut DocxLinks,
+    mut perm: Option<&mut DocxPermTracker<'_>>,
+) {
     let mut cur_comment: Option<u32> = None;
     let mut cur_rev: Option<&RichRevision> = None;
     let mut cur_link: Option<&str> = None;
@@ -571,19 +731,34 @@ pub(super) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
             out.push_str("</w:r>");
         } else if !run.text.is_empty() {
             let properties = docx_run_properties(run);
-            out.push_str("<w:r>");
-            out.push_str(&if cur_link.is_some() {
+            let run_props = if cur_link.is_some() {
                 docx_linked_run_properties(&properties)
             } else {
                 properties
-            });
+            };
             let text_tag = if is_deleted_run(run) {
                 "w:delText"
             } else {
                 "w:t"
             };
-            push_docx_text_tagged(out, &run.text, text_tag);
-            out.push_str("</w:r>");
+            if let Some(tracker) = perm.as_deref_mut().filter(|t| t.is_active()) {
+                let len = utf16_len(&run.text);
+                let cuts = tracker.split_points_for(len);
+                for segment in slice_utf16_segments(&run.text, &cuts) {
+                    tracker.emit_starts_at_cursor(out);
+                    out.push_str("<w:r>");
+                    out.push_str(&run_props);
+                    push_docx_text_tagged(out, segment, text_tag);
+                    out.push_str("</w:r>");
+                    tracker.advance(utf16_len(segment));
+                    tracker.emit_ends_at_cursor(out);
+                }
+            } else {
+                out.push_str("<w:r>");
+                out.push_str(&run_props);
+                push_docx_text_tagged(out, &run.text, text_tag);
+                out.push_str("</w:r>");
+            }
         }
         if let Some(id) = bookmark_end {
             let _ = write!(out, "<w:bookmarkEnd w:id=\"{id}\"/>");

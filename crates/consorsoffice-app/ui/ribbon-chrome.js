@@ -47,6 +47,7 @@
     dropdownCommand: (options && options.dropdownCommand) || "",
   });
   const group = (label, items) => ({ label, items });
+  const stack = (items) => ({ stack: items });
 
   // 기존 명령을 변형하지 않고 호출한다. 대상은 기존 도구줄 버튼이거나 메뉴 항목, 또는 명령 레지스트리의 ID다.
   const TOOLBAR = (attr, value) => `#icon-toolbar [${attr}="${value}"]`;
@@ -160,12 +161,16 @@
           cmd("메모\n표시", "note-show", MENU("comment-show")),
           cmd("변경 내용\n추적", "revision-track", MENU("review-track")),
           cmd("변경 내용\n표시", "revision-show", COMMAND("doc.markup-display"), { dropdown: true }),
+          cmd("검토 창", "doc-review-pane", MENU("doc-review-pane-toggle"), { dropdown: true, dropdownCommand: "doc.review-pane-menu" }),
         ]),
         group("적용", [
           cmd("적용", "accept", MENU("review-accept"), { dropdown: true }),
           cmd("취소", "reject", MENU("review-reject"), { dropdown: true }),
           cmd("이전", "revision-prev", MENU("review-prev"), { needs: "doc-revision" }),
           cmd("다음", "revision-next", MENU("review-next"), { needs: "doc-revision" }),
+        ]),
+        group("보호", [
+          cmd("편집 제한", "doc-restrict-edit", MENU("doc-restrict-editing")),
         ]),
       ],
       view: [
@@ -187,6 +192,17 @@
           cmd("눈금자", "doc-ruler", "eo-action:doc-ruler"),
           cmd("눈금선", "doc-grid", "#btn-toggle-doc-grid"),
           cmd("편안하게\n화면보기", "doc-comfort", MENU("view-reading"), { dropdown: true }),
+        ]),
+        group("창", [
+          cmd("새 창", "doc-window-new", MENU("view-new-window")),
+          cmd("모두\n정렬", "doc-window-arrange", MENU("view-arrange-all")),
+          cmd("나누기", "doc-window-split", MENU("view-split")),
+          stack([
+            cmd("나란히 보기", "doc-window-side-by-side", MENU("view-side-by-side")),
+            cmd("동시 스크롤", "doc-window-sync-scroll", MENU("view-sync-scroll")),
+            cmd("창 위치 다시 정렬", "doc-window-reset-pos", MENU("view-reset-window-pos")),
+          ]),
+          cmd("창\n전환", "doc-window-switch", COMMAND("doc.switch-windows"), { dropdown: true, dropdownCommand: "doc.switch-windows" }),
         ]),
       ],
       pen: [
@@ -582,6 +598,26 @@
     return menuKind !== "HWP";
   }
 
+  function fallbackVisibleDocTab() {
+    const hidden = hiddenDocTabs();
+    return (TABS.DOC || []).find(([k]) => k !== "file" && !hidden.has(k))?.[0] || "file";
+  }
+
+  let optionChangesBound = false;
+  function bindOptionChanges() {
+    if (optionChangesBound) return;
+    optionChangesBound = true;
+    document.addEventListener("eo-doc-options-change", () => {
+      syncQuickVisibility();
+      if (currentModule !== "DOC") return;
+      const list = document.getElementById("eo-ribbon-tabs");
+      if (!list) return;
+      buildTabs("DOC");
+      const next = activeTab !== "file" && hiddenDocTabs().has(activeTab) ? fallbackVisibleDocTab() : activeTab;
+      selectTab("DOC", next);
+    });
+  }
+
   function syncQuickTitles() {
     for (const [quick, baseLabel] of [
       ["redo", "다시 실행"],
@@ -616,6 +652,21 @@
     if (icons?.setIcon) icons.setIcon(document, hostEl, icon);
   }
 
+  const QUICK_EXTRA_META = Object.freeze({
+    new: { label: "새로 만들기", icon: "file-plus" },
+    open: { label: "열기", icon: "folder-open" },
+    save: { label: "저장", icon: "save" },
+    undo: { label: "실행 취소", icon: "undo" },
+    redo: { label: "다시 실행", icon: "redo" },
+    print: { label: "인쇄", icon: "printer" },
+    cut: { label: "잘라내기", icon: "cut" },
+    copy: { label: "복사", icon: "copy" },
+    paste: { label: "붙여넣기", icon: "paste" },
+    find: { label: "찾기", icon: "search" },
+    table: { label: "표", icon: "table" },
+    comment: { label: "새 메모", icon: "new-note" },
+  });
+
   function invokeQuick(kind) {
     const app = document.getElementById("app");
     const module = ribbonKeyOf(app?.dataset?.module || "DOC");
@@ -625,6 +676,12 @@
       undo: '.md-item[data-studio-menu-cmd="studio-undo"]',
       redo: '.md-item[data-studio-menu-cmd="studio-redo"]',
       print: '.md-item[data-studio-menu-cmd="print"]',
+      cut: '.md-item[data-studio-menu-cmd="clip-cut"]',
+      copy: '.md-item[data-studio-menu-cmd="clip-copy"]',
+      paste: '.md-item[data-studio-menu-cmd="clip-paste"]',
+      find: '.md-item[data-studio-menu-cmd="find"]',
+      table: '#icon-toolbar [data-studio-cmd="insert-table"]',
+      comment: '.md-item[data-studio-menu-cmd="review-comment"]',
     };
     let selector = selectors[kind];
     if (kind === "new") selector = `.md-item[data-window-new="${MODULE_NEW_KIND[module] || "DOC"}"]`;
@@ -640,11 +697,91 @@
     }
   }
 
+  // 옵션 ▸ 리본 사용자 지정·빠른 실행 도구 모음 (PD-1119): hidden tabs stay out of the DOC ribbon, tab order
+  // follows the user's arrangement (`파일` always first), and the title bar QAT shows the chosen commands in order.
+  function hiddenDocTabs() {
+    return new Set(host.__CONSORSOFFICE_DOC_OPTIONS__?.hiddenRibbonTabs?.() || []);
+  }
+
+  function orderedDocTabs() {
+    const base = TABS.DOC || [];
+    const byKey = new Map(base.map((entry) => [entry[0], entry]));
+    const customOrder = host.__CONSORSOFFICE_DOC_OPTIONS__?.ribbonTabOrder?.();
+    const out = [];
+    if (byKey.has("file")) out.push(byKey.get("file"));
+    const seen = new Set(["file"]);
+    if (Array.isArray(customOrder)) {
+      for (const k of customOrder) {
+        if (!seen.has(k) && byKey.has(k)) {
+          out.push(byKey.get(k));
+          seen.add(k);
+        }
+      }
+    }
+    for (const entry of base) {
+      if (!seen.has(entry[0])) out.push(entry);
+    }
+    return out;
+  }
+
+  function syncQuickVisibility() {
+    const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
+    const group = document.querySelector("#eo-titlebar .eo-titlebar-quick");
+    if (!group) return;
+    const shown = opts?.showQuickToolbar ? opts.showQuickToolbar() !== false : true;
+    group.hidden = !shown;
+    const activeOrder = opts?.quickCommands ? opts.quickCommands() : null;
+    if (!Array.isArray(activeOrder)) {
+      const hidden = new Set(opts?.hiddenQuickCommands?.() || []);
+      for (const btn of group.querySelectorAll("[data-eo-quick]")) {
+        btn.hidden = hidden.has(btn.dataset.eoQuick);
+      }
+      return;
+    }
+    const activeSet = new Set(activeOrder);
+    const existing = new Map();
+    for (const btn of Array.from(group.querySelectorAll("[data-eo-quick]"))) {
+      existing.set(btn.dataset.eoQuick, btn);
+    }
+    for (const key of activeOrder) {
+      let btn = existing.get(key);
+      if (!btn && QUICK_EXTRA_META[key]) {
+        const meta = QUICK_EXTRA_META[key];
+        btn = el("button", "eo-quick-btn");
+        btn.type = "button";
+        btn.id = `eo-quick-${key}`;
+        btn.dataset.eoQuick = key;
+        btn.dataset.eoQuickDynamic = "1";
+        btn.title = meta.label;
+        btn.setAttribute("aria-label", meta.label);
+        const icon = el("span", "eo-quick-icon");
+        icon.dataset.icon = meta.icon;
+        icon.setAttribute("aria-hidden", "true");
+        btn.appendChild(icon);
+        existing.set(key, btn);
+      }
+      if (btn) {
+        btn.hidden = false;
+        group.appendChild(btn);
+      }
+    }
+    for (const [key, btn] of existing.entries()) {
+      if (!activeSet.has(key)) {
+        if (btn.dataset.eoQuickDynamic === "1") btn.remove();
+        else btn.hidden = true;
+      }
+    }
+    bindQuickButtons();
+    host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, group);
+  }
+
   function buildTabs(module) {
     const list = document.getElementById("eo-ribbon-tabs");
     if (!list) return;
     while (list.firstChild) list.firstChild.remove();
-    const tabs = TABS[module] || [];
+    const hidden = module === "DOC" ? hiddenDocTabs() : new Set();
+    const source = module === "DOC" ? orderedDocTabs() : (TABS[module] || []);
+    const tabs = source.filter(([key]) => key === "file" || !hidden.has(key));
     const ariaName = module === "PAGES" ? "Pages 문서" : module === "DOC" ? "문서" : module === "SHEET" ? "스프레드시트" : "프레젠테이션";
     list.setAttribute("aria-label", `${ariaName} 리본 탭`);
     for (const [key, label] of tabs) {
@@ -723,9 +860,11 @@
         groupEl.setAttribute("role", "group");
         groupEl.setAttribute("aria-label", groupDef.label);
         groupEl.title = groupDef.label;
-        const row = el("div", "eo-ribbon-tab-group-row");
-        for (const item of groupDef.items) {
-          const btn = el("button", "eo-ribbon-btn" + (String(item.label).includes("\n") ? " eo-ribbon-btn-multiline" : ""));
+        const buildRibbonButton = (item, compact) => {
+          const classes = ["eo-ribbon-btn"];
+          if (compact) classes.push("eo-ribbon-btn-compact");
+          else if (String(item.label).includes("\n")) classes.push("eo-ribbon-btn-multiline");
+          const btn = el("button", classes.join(" "));
           btn.type = "button";
           const ariaLabel = item.label.replace(/\s+/g, " ").trim();
           btn.setAttribute("aria-label", ariaLabel);
@@ -770,7 +909,17 @@
             const target = findTarget(targetSelector);
             if (!targetUnavailable(target, pagesAllowsHiddenProxy(targetSelector))) target.click();
           });
-          row.appendChild(btn);
+          return btn;
+        };
+        const row = el("div", "eo-ribbon-tab-group-row");
+        for (const item of groupDef.items) {
+          if (Array.isArray(item.stack)) {
+            const col = el("div", "eo-ribbon-btn-stack");
+            for (const sub of item.stack) col.appendChild(buildRibbonButton(sub, true));
+            row.appendChild(col);
+          } else {
+            row.appendChild(buildRibbonButton(item, false));
+          }
         }
         groupEl.appendChild(row);
         body.appendChild(groupEl);
@@ -983,10 +1132,13 @@
     const changed = currentModule !== key;
     currentModule = key;
     if (changed) activeTab = "home";
+    if (key === "DOC" && activeTab !== "file" && hiddenDocTabs().has(activeTab)) activeTab = fallbackVisibleDocTab();
+    bindOptionChanges();
     app.dataset.eoRibbonChrome = "true";
     app.dataset.eoRibbonTab = activeTab;
     if (tabs) tabs.hidden = false;
     if (changed || !tabs?.querySelector(".eo-ribbon-tab")) buildTabs(key);
+    syncQuickVisibility();
     syncModuleIcon(key);
     syncQuickTitles(key);
     annotateGroups();

@@ -1,8 +1,9 @@
 use consorsoffice_formats::{
     doc_save_loss, DecodedContent, DocumentFormat, RichBlock, RichDocTheme, RichDocument,
-    RichDocumentProtection, RichEditRestriction, RichImage, RichImageArrange, RichImageLayout,
-    RichImageMask, RichImageWrap, RichParagraph, RichRun, UniversalFormatConverter,
-    MAX_DOC_IMAGE_Z_INDEX, MAX_DOC_OBJECT_GROUP_ID,
+    RichDocumentProtection, RichEditException, RichEditRestriction, RichImage, RichImageArrange,
+    RichImageLayout, RichImageMask, RichImageWrap, RichParagraph, RichRun,
+    UniversalFormatConverter, MAX_DOC_IMAGE_Z_INDEX, MAX_DOC_OBJECT_GROUP_ID,
+    MAX_PROTECTION_EXCEPTIONS, MAX_PROTECTION_OFFSET,
 };
 
 fn tiny_png() -> Vec<u8> {
@@ -82,9 +83,15 @@ fn docx_roundtrips_theme_protection_and_image_arrange_metadata() {
         theme: Some(Box::new(sample_theme())),
         protection: Some(Box::new(RichDocumentProtection {
             edit: RichEditRestriction::ReadOnly,
+            formatting: true,
             enforcement: true,
             password_hash: Some("a".repeat(64)),
             salt: Some("b".repeat(32)),
+            exceptions: vec![RichEditException {
+                from: 0,
+                to: 2,
+                principal: String::new(),
+            }],
         })),
         ..RichDocument::default()
     };
@@ -104,6 +111,7 @@ fn docx_roundtrips_theme_protection_and_image_arrange_metadata() {
 
     let prot = reopened.protection.expect("protection round-tripped");
     assert_eq!(prot.edit, RichEditRestriction::ReadOnly);
+    assert!(prot.formatting);
     assert!(prot.enforcement);
     assert_eq!(
         prot.password_hash.as_deref(),
@@ -112,6 +120,14 @@ fn docx_roundtrips_theme_protection_and_image_arrange_metadata() {
     assert_eq!(
         prot.salt.as_deref(),
         Some("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+    );
+    assert_eq!(
+        prot.exceptions,
+        vec![RichEditException {
+            from: 0,
+            to: 2,
+            principal: String::new(),
+        }]
     );
 
     let pic = reopened
@@ -142,9 +158,11 @@ fn non_docx_save_loss_reports_theme_protection_and_image_arrange() {
         theme: Some(Box::new(sample_theme())),
         protection: Some(Box::new(RichDocumentProtection {
             edit: RichEditRestriction::Comments,
+            formatting: false,
             enforcement: true,
             password_hash: None,
             salt: None,
+            exceptions: Vec::new(),
         })),
         ..RichDocument::default()
     };
@@ -190,9 +208,11 @@ fn non_docx_save_loss_reports_theme_protection_and_image_arrange() {
         theme: Some(Box::new(sample_theme())),
         protection: Some(Box::new(RichDocumentProtection {
             edit: RichEditRestriction::ReadOnly,
+            formatting: false,
             enforcement: true,
             password_hash: None,
             salt: None,
+            exceptions: Vec::new(),
         })),
         ..RichDocument::default()
     };
@@ -252,11 +272,47 @@ fn hostile_theme_protection_and_arrange_bounds_fail_closed() {
 
     let bad_prot = RichDocumentProtection {
         edit: RichEditRestriction::ReadOnly,
+        formatting: false,
         enforcement: true,
         password_hash: Some("bad<xml>".to_string()),
         salt: None,
+        exceptions: Vec::new(),
     };
     assert!(bad_prot.checked().is_none());
+
+    let bad_ex_range = RichEditException {
+        from: 5,
+        to: 5,
+        principal: String::new(),
+    };
+    assert!(bad_ex_range.checked().is_none());
+    let bad_ex_offset = RichEditException {
+        from: 0,
+        to: MAX_PROTECTION_OFFSET + 1,
+        principal: String::new(),
+    };
+    assert!(bad_ex_offset.checked().is_none());
+    let bad_ex_ctrl = RichEditException {
+        from: 0,
+        to: 3,
+        principal: "bad\nuser".to_string(),
+    };
+    assert!(bad_ex_ctrl.checked().is_none());
+    let too_many_ex = RichDocumentProtection {
+        edit: RichEditRestriction::ReadOnly,
+        formatting: false,
+        enforcement: true,
+        password_hash: None,
+        salt: None,
+        exceptions: (0..=MAX_PROTECTION_EXCEPTIONS)
+            .map(|i| RichEditException {
+                from: i as u32,
+                to: i as u32 + 1,
+                principal: String::new(),
+            })
+            .collect(),
+    };
+    assert!(too_many_ex.checked().is_none());
 }
 
 #[test]
@@ -338,9 +394,11 @@ fn hostile_docx_relative_height_min_extra_clr_scheme_and_malformed_protection_fa
         theme: Some(Box::new(sample_theme())),
         protection: Some(Box::new(RichDocumentProtection {
             edit: RichEditRestriction::ReadOnly,
+            formatting: false,
             enforcement: true,
             password_hash: Some("a".repeat(64)),
             salt: Some("b".repeat(32)),
+            exceptions: Vec::new(),
         })),
         ..RichDocument::default()
     };
@@ -393,4 +451,63 @@ fn hostile_docx_relative_height_min_extra_clr_scheme_and_malformed_protection_fa
 
     // Malformed w:hash must fail closed (None), never downgrade to passwordless protection.
     assert!(reopened.protection.is_none());
+}
+
+#[test]
+fn docx_roundtrips_multiple_and_named_editing_exceptions_pd1119() {
+    let doc = RichDocument {
+        title: "예외 범위 테스트".to_string(),
+        blocks: vec![
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain("첫째 문단 본문")],
+                ..RichParagraph::default()
+            })),
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun::plain("둘째 문단 검토")],
+                ..RichParagraph::default()
+            })),
+        ],
+        protection: Some(Box::new(RichDocumentProtection {
+            edit: RichEditRestriction::ReadOnly,
+            formatting: true,
+            enforcement: true,
+            password_hash: None,
+            salt: None,
+            exceptions: vec![
+                RichEditException {
+                    from: 0,
+                    to: 2,
+                    principal: String::new(),
+                },
+                RichEditException {
+                    from: 8,
+                    to: 14,
+                    principal: "홍길동".to_string(),
+                },
+            ],
+        })),
+        ..RichDocument::default()
+    };
+    let bytes = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode docx");
+    let reopened = decode_docx(&bytes);
+    let prot = reopened.protection.expect("protection present");
+    assert!(prot.formatting);
+    assert_eq!(prot.exceptions.len(), 2);
+    assert_eq!(
+        prot.exceptions[0],
+        RichEditException {
+            from: 0,
+            to: 2,
+            principal: String::new(),
+        }
+    );
+    assert_eq!(
+        prot.exceptions[1],
+        RichEditException {
+            from: 8,
+            to: 14,
+            principal: "홍길동".to_string(),
+        }
+    );
 }

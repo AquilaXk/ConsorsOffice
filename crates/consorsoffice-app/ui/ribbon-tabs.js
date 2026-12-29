@@ -166,7 +166,7 @@
         scheduleSync();
       }),
       makeCheck("공백", "doc-space-marks", (on) => {
-        toggleButton("#btn-toggle-ctrl-marks", on);
+        host.__CONSORSOFFICE_DOC_OPTIONS__?.setShowSpaces?.(on);
         scheduleSync();
       }),
       makeCheck("단락 기호", "doc-para-marks", (on) => {
@@ -174,6 +174,7 @@
         scheduleSync();
       }),
       makeCheck("개체의 기준 위치", "doc-anchor-marks", (on) => {
+        host.__CONSORSOFFICE_DOC_OPTIONS__?.setShowAnchors?.(on);
         const editor = document.getElementById("doc-editor");
         if (editor) editor.dataset.showAnchorMarks = on ? "true" : "false";
         scheduleSync();
@@ -294,8 +295,9 @@
       let on = false;
       if (key === "doc-ruler") on = rulerShown();
       else if (key === "doc-tab-marks") on = host.__CONSORSOFFICE_DOC_OPTIONS__?.tabMarks?.() ?? document.documentElement.dataset.eoShowTabMarks === "true";
+      else if (key === "doc-space-marks") on = host.__CONSORSOFFICE_DOC_OPTIONS__?.showSpaces?.() ?? document.documentElement.dataset.eoShowSpaces === "true";
       else if (key === "doc-para-marks") on = editor?.dataset.showParaMarks === "true";
-      else if (key === "doc-anchor-marks") on = editor?.dataset.showAnchorMarks !== "false";
+      else if (key === "doc-anchor-marks") on = host.__CONSORSOFFICE_DOC_OPTIONS__?.showAnchors?.() ?? document.documentElement.dataset.eoShowAnchors === "true";
       else on = editor?.dataset.showCtrlMarks === "true";
       if (input.checked !== on) input.checked = on;
     }

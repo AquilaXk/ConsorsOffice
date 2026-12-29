@@ -330,6 +330,11 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
     }
     let comments = collect_comments(&docx);
 
+    let mut protection = settings_extras.protection;
+    if let Some(ref mut prot) = protection {
+        prot.exceptions = crate::rich_doc_design::parse_docx_perm_exceptions(main_xml_str);
+    }
+
     let mut doc = RichDocument {
         title,
         blocks,
@@ -343,7 +348,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         styles: style_meta.custom_styles,
         bibliography,
         theme: theme.map(Box::new),
-        protection: settings_extras.protection.map(Box::new),
+        protection: protection.map(Box::new),
         language,
         source_hwpx_package: None,
         source_docx_package: None,

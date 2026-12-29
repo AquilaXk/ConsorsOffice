@@ -62,7 +62,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
   assert.equal(stats.max, 1126);
-  assert.ok(stats.sections >= 956);
+  assert.ok(stats.sections >= 957);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -97,6 +97,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1116).title, /^HWP 편집기 빠진 항목 완전 번들/);
   assert.match(byNumber.get(1117).title, /^HWP 문서 정보 요약 편집/);
   assert.match(byNumber.get(1118).title, /^DOC 편지 병합 잔여 완전 번들/);
+  assert.match(byNumber.get(1119).title, /^DOC 새 창·동기 스크롤·편집 제한 예외·옵션 10탭·표시 옵션 잔여 완전 번들/);
   assert.match(byNumber.get(1120).title, /^DOC 인용·참고 문헌·WordArt·ODT\/HWPX 저장 손실 잔여 완전 번들/);
   assert.match(byNumber.get(1121).title, /^DOC 읽기 모드 탐색 창·메모 표시·도구\(찾기\) 연결 및 표시 상태 영속화/);
   assert.match(byNumber.get(1122).title, /^DOC 단 대화상자 3단 이상 개별 너비·간격·`이 지점부터` 저장\/재열기 왕복 완성/);

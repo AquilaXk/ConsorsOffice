@@ -51,6 +51,13 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("view:doc-new-window", "새 창", "view-new-window"),
     sc!("view:doc-arrange-all", "모두 정렬", "view-arrange-all"),
     sc!("view:doc-side-by-side", "나란히 보기", "view-side-by-side"),
+    sc!("view:doc-sync-scroll", "동시 스크롤", "view-sync-scroll"),
+    sc!(
+        "view:doc-reset-window-pos",
+        "창 위치 다시 정렬",
+        "view-reset-window-pos"
+    ),
+    sc!("view:doc-switch-windows", "창 전환", "view-switch-windows"),
     // 삽입
     sc!("insert:doc-textbox", "텍스트 상자", "insert-textbox"),
     sc!("insert:doc-wordart", "WordArt…", "insert-wordart"),

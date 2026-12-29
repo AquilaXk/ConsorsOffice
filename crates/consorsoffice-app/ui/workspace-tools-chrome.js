@@ -211,6 +211,10 @@
       },
     });
 
+    host.__CONSORSOFFICE_DOC_LINKED_DATA__ = {
+      refresh: (editor) => docDialogsExt?.refreshLinkedData?.(editor) ?? 0,
+    };
+
     function dispatchStudioIconCmd(cmd, editor, onStudioCmd) {
       if (!cmd) return;
       if (host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run(cmd)) return;

@@ -35,7 +35,27 @@ test("옵션 opens the 일반 tab first and switching to 표시 shows its offici
   h.userClick(dialog.querySelector('[data-opt-tab="display"]'));
   assert.deepEqual(
     Array.from(dialog.querySelectorAll("legend")).map((l) => l.textContent),
-    ["페이지 표시 옵션", "항상 화면에 이러한 서식 표시", "인쇄 옵션"],
+    [
+      "페이지 표시 옵션",
+      "화면에 항상 표시할 서식 기호",
+      "인쇄 옵션",
+      "사용자 인터페이스 옵션",
+      "개인 설정",
+      "자동 고침 옵션",
+      "문서에서 맞춤법 검사 및 문법 검사",
+      "문서 저장",
+      "작성 언어 및 교정",
+      "문서 접근성 검사",
+      "피드백 옵션",
+      "응용 프로그램 표시 옵션",
+      "편집 옵션",
+      "잘라내기/복사/붙여넣기",
+      "표시",
+      "문서 내용 표시",
+      "리본 메뉴 사용자 지정",
+      "빠른 실행 도구 모음 사용자 지정",
+      "문서 관련 설정",
+    ],
   );
   assert.equal(byId(h, "doc-opt-show-highlight").checked, true);
   assert.equal(byId(h, "doc-opt-tab-marks").checked, false);

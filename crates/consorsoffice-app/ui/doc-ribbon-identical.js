@@ -446,7 +446,7 @@
 
   // ---- 검토 탭: 변경 내용 표시 콤보
   const MARKUP_OPTIONS = Object.freeze([
-    ["all", "모든 변경 내용"], ["simple", "메모 및 변경 내용 간단히"],
+    ["all", "모든 변경 내용"], ["simple", "단순 변경 내용"],
     ["none", "변경 내용 없음"], ["original", "원본"],
   ]);
   const BALLOON_OPTIONS = Object.freeze([
@@ -1044,12 +1044,74 @@
     }
   }
 
+  function closeReviewPaneMenu(refocus) {
+    const menu = byId("doc-review-pane-menu");
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    document.removeEventListener("mousedown", menu._eoOutside, true);
+    const trigger = ribbonBody()?.querySelector('.eo-ribbon-btn[data-eo-ribbon-menu="doc.review-pane-menu"]');
+    trigger?.setAttribute("aria-expanded", "false");
+    if (refocus) trigger?.focus?.();
+  }
+
+  function openReviewPaneMenu(button) {
+    let menu = byId("doc-review-pane-menu");
+    if (!menu) {
+      menu = document.createElement("div");
+      menu.id = "doc-review-pane-menu";
+      menu.className = "menu-dropdown doc-position-menu";
+      menu.hidden = true;
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "검토 창");
+      for (const [cmd, label] of [["doc-review-pane-toggle", "검토 창(세로)"], ["doc-review-pane-horizontal", "검토 창(가로)"]]) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "md-item";
+        item.setAttribute("role", "menuitem");
+        item.dataset.reviewOrientCmd = cmd;
+        item.tabIndex = -1;
+        const text = document.createElement("span");
+        text.className = "md-label";
+        text.textContent = label;
+        item.appendChild(text);
+        item.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          closeReviewPaneMenu(false);
+          document.querySelector(`.md-item[data-studio-menu-cmd="${cmd}"]`)?.click?.();
+        });
+        menu.appendChild(item);
+      }
+      document.body.appendChild(menu);
+      menu._eoOutside = (ev) => {
+        if (menu.contains(ev.target) || ev.target?.closest?.('[data-eo-ribbon-menu="doc.review-pane-menu"]')) return;
+        closeReviewPaneMenu(false);
+      };
+    }
+    const trigger = button || ribbonBody()?.querySelector('.eo-ribbon-btn[data-eo-ribbon-menu="doc.review-pane-menu"]');
+    if (!menu.hidden) {
+      closeReviewPaneMenu(false);
+      return true;
+    }
+    menu.hidden = false;
+    trigger?.setAttribute("aria-expanded", "true");
+    const screenRect = (node) => host.__CONSORSOFFICE_ZOOM__?.screenRect?.(node) ?? node.getBoundingClientRect?.();
+    const rect = screenRect(trigger);
+    menu.style.position = "fixed";
+    menu.style.left = Math.max(0, Math.round(rect?.left || 0)) + "px";
+    menu.style.top = Math.round((rect?.bottom || 0) + 2) + "px";
+    document.addEventListener("mousedown", menu._eoOutside, true);
+    menu.querySelector(".md-item")?.focus?.();
+    return true;
+  }
+
   function bindGlobal() {
     const registry = host.__CONSORSOFFICE_COMMAND_REGISTRY__;
     registry?.register?.("doc.position", (arg) => openPositionMenu(arg?.button || ribbonBody()?.querySelector('.eo-ribbon-btn[data-eo-command="doc.position"]')), { label: "위치" });
     registry?.register?.("doc.layout-settings", () => openLayoutSettings(), { label: "레이아웃 설정" });
     registry?.register?.("doc.markup-display", (arg) => openMarkupMenu(arg?.button), { label: "변경 내용 표시" });
+    registry?.register?.("doc.review-pane-menu", (arg) => openReviewPaneMenu(arg?.button), { label: "검토 창" });
     registry?.register?.("doc.spell-check", () => openProofDialog(), { label: "맞춤법 및 문법 검사" });
+    host.addEventListener?.("consorsoffice:doc-proof-open", () => openProofDialog());
     registry?.register?.("doc.translate", () => openTranslateDialog(), { label: "번역" });
     bindLayoutDialog();
     const editor = byId("doc-editor");

@@ -736,11 +736,16 @@
     };
   }
 
+  // The hidden bit of the packed `textfx` value (PD-376): the 옵션 ▸ 표시 ▸ 숨겨진 텍스트 switch hides these runs (PD-1119).
+  const TEXTFX_HIDDEN = 8;
+  const isHiddenRun = (fmt) => Number.isInteger(fmt.textfx) && (fmt.textfx & TEXTFX_HIDDEN) !== 0;
+
   function dataFor(fmt) {
     const out = {};
     PROPS.forEach((p) => {
       if (fmt[p] !== undefined && fmt[p] !== null && fmt[p] !== false) out[DATA_KEY[p]] = String(fmt[p]);
     });
+    if (isHiddenRun(fmt)) out.eoHidden = "true";
     return out;
   }
 
@@ -754,6 +759,8 @@
       if (val !== undefined && val !== null && val !== false) ds[key] = String(val);
       else delete ds[key];
     }
+    if (isHiddenRun(fmt)) ds.eoHidden = "true";
+    else delete ds.eoHidden;
     const st = span.style;
     st.fontSize = fmt.size ? halfPtToCss(fmt.size) : "";
     st.fontFamily = familyToCss(fmt);
@@ -17207,11 +17214,13 @@
         bottom: Math.max(px(cs.paddingBottom), hf("--pg-hf-bottom")),
         left: px(cs.paddingLeft),
       };
-      const next = core.pageGeometry({ ...core.paperOf(editor), padding });
+      // 옵션 ▸ 표시 ▸ 페이지 사이에 공백 표시 (PD-1119): off removes the gap between pages.
+      const showGap = host.__CONSORSOFFICE_DOC_OPTIONS__?.showPageGap?.() !== false;
+      const next = core.pageGeometry({ ...core.paperOf(editor), padding, gap: showGap ? core.PAGE_GAP_PX : 0 });
       next.cssPadTop = px(cs.paddingTop);
       const rawVAlign = editor.dataset?.eoVerticalAlign;
       next.verticalAlign = ["top", "center", "both", "bottom"].includes(rawVAlign) ? rawVAlign : "top";
-      const key = [next.width, next.height, next.padTop, next.padBottom, next.padLeft, next.padRight, next.verticalAlign].join(",");
+      const key = [next.width, next.height, next.padTop, next.padBottom, next.padLeft, next.padRight, next.verticalAlign, next.gap].join(",");
       return { next, changed: key !== geoKey, key };
     }
 
@@ -17919,6 +17928,10 @@
         schedule();
       }, true);
       listen(document, "selectionchange", queueSelection);
+      listen(document, "eo-doc-options-change", () => {
+        allDirty = true;
+        schedule();
+      });
       listen(editor, "input", onInput);
       listen(editor, "keydown", onKeydown);
       document.fonts?.addEventListener?.("loadingdone", () => {

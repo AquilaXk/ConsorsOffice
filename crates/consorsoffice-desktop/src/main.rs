@@ -870,6 +870,8 @@ fn main() {
             update_install::install_update,
             window_commands::open_document_window,
             window_commands::arrange_document_windows,
+            window_commands::list_document_windows,
+            window_commands::focus_document_window,
             window_commands::open_file_in_new_window,
             window_commands::take_pending_open,
             window_commands::abandon_tracked_open,

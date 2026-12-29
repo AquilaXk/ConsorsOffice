@@ -22,19 +22,49 @@ const SLIDE_OPTIONS_KEY = "consorsoffice.slide-options";
 
 const DOC_DEFAULTS = {
   tabMarks: false,
+  showSpaces: false,
   showHighlight: true,
   printBackground: false,
+  showPageGap: true,
+  showHidden: true,
+  showOptionalHyphens: false,
+  showAnchors: false,
+  showOptionalBreaks: false,
+  docTooltips: true,
+  printDrawings: true,
+  printHidden: false,
+  printUpdateFields: false,
+  printUpdateLinks: false,
+  printDocProps: false,
   userName: "작성자",
   userInitials: "",
   miniToolbar: true,
+  livePreview: true,
+  screenTipStyle: "full",
+  keepPageColor: false,
   autoCorrectQuotes: false,
   autoCorrectArrows: false,
   autoCorrectCap: false,
   defaultSaveFormat: "docx",
   autoRecoverMinutes: 10,
+  defaultLanguage: "ko-KR",
+  a11yLiveCheck: false,
+  a11yShowTips: true,
+  a11yAnimation: true,
+  a11yScreenTipShortcuts: true,
   rulerUnit: "cm",
   dragDropEdit: true,
+  ctrlClickLink: true,
   defaultPasteMode: "keep",
+  showBookmarks: false,
+  showTextBounds: false,
+  hiddenRibbonTabs: [],
+  ribbonTabOrder: ["home", "insert", "design", "layout", "reference", "review", "view", "pen", "ai"],
+  hiddenQuickCommands: [],
+  quickCommands: ["new", "open", "save", "undo", "redo", "print"],
+  showQuickToolbar: true,
+  privacyWarnReview: false,
+  privacyRemoveOnSave: false,
 };
 const SHEET_DEFAULTS = {
   defaultFontSizePt: 11,
@@ -175,7 +205,7 @@ test("DOC option storage rejects corrupt values, strips controls, bounds names a
   });
   const rawBefore = storage.getItem(DOC_OPTIONS_KEY);
   const loaded = loadDocOptions(storage);
-  assert.deepEqual(loaded.api.getAll(), { ...valid, autoRecoverMinutes: 120 });
+  assert.deepEqual(loaded.api.getAll(), { ...DOC_DEFAULTS, ...valid, autoRecoverMinutes: 120 });
   assert.equal(loaded.api.setTabMarks("yes"), true, "an invalid setter value keeps the current value");
   assert.equal(storage.getItem(DOC_OPTIONS_KEY), rawBefore, "invalid setter writes nothing");
   assert.equal(loaded.api.setTabMarks(false), false);

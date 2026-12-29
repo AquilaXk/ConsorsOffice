@@ -481,6 +481,37 @@ impl WindowRegistry {
         labels.sort();
         labels
     }
+
+    /// Open document windows (display title + opaque label + active marker, never a filesystem path).
+    pub fn document_windows(&self, active_label: &str) -> Vec<DocumentWindowInfo> {
+        let mut rows: Vec<DocumentWindowInfo> = self
+            .windows
+            .iter()
+            .filter(|(_, w)| w.kind != WindowKind::Start)
+            .map(|(label, w)| {
+                let title = if w.name.trim().is_empty() {
+                    "제목 없음".to_string()
+                } else {
+                    w.name.trim().to_string()
+                };
+                DocumentWindowInfo {
+                    id: label.clone(),
+                    title,
+                    active: label == active_label,
+                }
+            })
+            .collect();
+        rows.sort_by(|a, b| a.id.cmp(&b.id));
+        rows
+    }
+}
+
+/// Summary of an open document window sent to the page for `보기 ▸ 창 전환` (no paths).
+#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+pub struct DocumentWindowInfo {
+    pub id: String,
+    pub title: String,
+    pub active: bool,
 }
 
 /// Bytes and display name queued for a window that is about to load its document. The path is not
@@ -925,6 +956,22 @@ mod tests {
             reg.document_labels(),
             vec!["doc-0-b".to_string(), "doc-1-a".to_string()],
             "start windows are left out and the order is stable"
+        );
+        reg.set_state("doc-0-b", "보고서.docx", false);
+        assert_eq!(
+            reg.document_windows("doc-0-b"),
+            vec![
+                DocumentWindowInfo {
+                    id: "doc-0-b".to_string(),
+                    title: "보고서.docx".to_string(),
+                    active: true,
+                },
+                DocumentWindowInfo {
+                    id: "doc-1-a".to_string(),
+                    title: "제목 없음".to_string(),
+                    active: false,
+                },
+            ]
         );
     }
 

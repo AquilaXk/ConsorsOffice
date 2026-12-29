@@ -218,6 +218,24 @@
       return Number.isInteger(count) && count > 0 ? count : 0;
     }
 
+    async function listDocumentWindows() {
+      if (!desktopAvailable()) {
+        return [{ id: launch.windowId || "current", title: getDocumentName() || UNTITLED, active: true }];
+      }
+      const rows = await shell("listDocumentWindows", {});
+      if (!Array.isArray(rows)) return [];
+      return rows
+        .filter((r) => r && ID_PATTERN.test(String(r.id || "")) && typeof r.title === "string")
+        .map((r) => ({ id: String(r.id), title: String(r.title).trim() || UNTITLED, active: r.active === true }));
+    }
+
+    async function focusDocumentWindow(windowId) {
+      const id = String(windowId || "").trim();
+      if (!ID_PATTERN.test(id)) return false;
+      if (!desktopAvailable()) return id === (launch.windowId || "current");
+      return (await shell("focusDocumentWindow", { windowId: id })) === true;
+    }
+
     async function spawnWithFile(file) {
       const fileName = baseName(file?.name);
       const kind = kindForFileName(fileName);
@@ -697,7 +715,7 @@
     return {
       launch, module, isStart, isManaged: () => managed, canSpawnWindows, desktopAvailable,
       start, bindUi, refresh, setDocumentName, setDirty, getDocumentName, getTitles, applyTitles,
-      newDocument, duplicateDocument, arrangeDocumentWindows, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
+      newDocument, duplicateDocument, arrangeDocumentWindows, listDocumentWindows, focusDocumentWindow, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
       requestClose, requestQuit, closeWindow, requestOpenFile, chooseRecent, clearRecents, routeFile, applyLaunch, loadPending, bindStatusTooltips, runSmoke,
     };
   }

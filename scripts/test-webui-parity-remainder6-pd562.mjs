@@ -131,8 +131,13 @@ test("the slide action dialog supports only 없음 and 하이퍼링크 jumps, an
 
 test("the scope-out window, monitor and Pages toolbar commands are not in the menus", () => {
   const html = read("crates/consorsoffice-app/ui/index.html");
-  for (const label of ["계단식 배열", "창 전환", "해상도", "모니터 선택", "도구 막대 사용자화"]) {
+  for (const label of ["계단식 배열", "해상도", "모니터 선택", "도구 막대 사용자화"]) {
     assert.equal(html.includes(`>${label}<`), false, label);
+  }
+  // 창 전환 is DOC-only (PD-1119); SHEET/SLIDE/Pages menus must never expose it.
+  const switchLines = html.split(/\r?\n/).filter((line) => line.includes(">창 전환<"));
+  for (const line of switchLines) {
+    assert.match(line, /data-kinds="DOC"/, "창 전환 stays DOC-only");
   }
   assert.equal(html.includes("window-hide"), false);
   assert.equal(html.includes("window-unhide"), false);

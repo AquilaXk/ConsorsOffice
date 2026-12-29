@@ -167,8 +167,9 @@ pub use rich_doc_chart::{
     MAX_DOC_CHART_SERIES, MAX_DOC_CHART_TEXT_BYTES, MIN_DOC_CHART_EMU,
 };
 pub use rich_doc_design::{
-    RichDocTheme, RichDocumentProtection, RichEditRestriction, RichImageArrange, RichImageMask,
-    MAX_DOC_IMAGE_Z_INDEX, MAX_DOC_OBJECT_GROUP_ID,
+    RichDocTheme, RichDocumentProtection, RichEditException, RichEditRestriction, RichImageArrange,
+    RichImageMask, MAX_DOC_IMAGE_Z_INDEX, MAX_DOC_OBJECT_GROUP_ID, MAX_PROTECTION_EXCEPTIONS,
+    MAX_PROTECTION_OFFSET, MAX_PROTECTION_PRINCIPAL_CHARS,
 };
 pub use rich_document::{
     evaluate_table_formulas, frame_paragraph, normalize_hex_color, safe_bookmark_name,

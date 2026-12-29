@@ -8,13 +8,125 @@
     "view-new-window": "new-window",
     "view-arrange-all": "arrange-all",
     "view-side-by-side": "side-by-side",
+    "view-sync-scroll": "sync-scroll",
+    "view-reset-window-pos": "reset-window-pos",
+    "view-switch-windows": "switch-windows",
   });
+  const SYNC_SCROLL_KEY = "consorsoffice.doc-sync-scroll";
+  const SYNC_POS_KEY = "consorsoffice.doc-sync-scroll-pos";
+  const SYNC_CHANNEL = "consorsoffice-doc-sync-scroll";
 
   function createDocWindowActions(deps) {
     const { windowBridge, getActiveModule } = deps;
+    const doc = host.document;
+    const storage = () => {
+      try {
+        return host.localStorage || null;
+      } catch {
+        return null;
+      }
+    };
+    const loadSyncScroll = () => {
+      try {
+        return storage()?.getItem(SYNC_SCROLL_KEY) !== "false";
+      } catch {
+        return true;
+      }
+    };
+    const saveSyncScroll = (on) => {
+      try {
+        storage()?.setItem(SYNC_SCROLL_KEY, on ? "true" : "false");
+      } catch {
+        // A blocked store keeps the choice for this session only.
+      }
+    };
     const feedback = (text) => {
       if (typeof deps.setStatusFeedback === "function") deps.setStatusFeedback(text);
     };
+
+    // 동기 스크롤 (PD-1119): the ratio of the document scroll container is shared between DOC windows through
+    // localStorage + BroadcastChannel; a window that receives it moves without echoing it back.
+    let syncScroll = loadSyncScroll();
+    let suppressUntil = 0;
+    const instanceId = Math.random().toString(36).slice(2);
+    const viewport = () => doc?.querySelector?.(".doc-scroll-container") || null;
+    let channel = null;
+    try {
+      if (typeof host.BroadcastChannel === "function") channel = new host.BroadcastChannel(SYNC_CHANNEL);
+    } catch {
+      channel = null;
+    }
+
+    function syncMenuChecked() {
+      const checked = syncScroll ? "true" : "false";
+      for (const item of doc?.querySelectorAll?.('.md-item[data-studio-menu-cmd="view-sync-scroll"]') || []) {
+        item.setAttribute("aria-checked", checked);
+      }
+      for (const btn of doc?.querySelectorAll?.('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="view-sync-scroll"]') || []) {
+        btn.setAttribute("aria-pressed", checked);
+      }
+    }
+
+    function applyRemoteScroll(payload) {
+      const ratio = Number(payload?.ratio);
+      if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) return false;
+      if (payload?.source && payload.source === instanceId) return false;
+      const vp = viewport();
+      if (!vp) return false;
+      const max = Math.max(0, Number(vp.scrollHeight || 0) - Number(vp.clientHeight || 0));
+      suppressUntil = Date.now() + 120;
+      vp.scrollTop = Math.round(Math.max(0, Math.min(1, ratio)) * max);
+      return true;
+    }
+
+    function broadcastScroll() {
+      if (!syncScroll || getActiveModule() !== "DOC") return false;
+      const vp = viewport();
+      if (!vp) return false;
+      const max = Math.max(0, Number(vp.scrollHeight || 0) - Number(vp.clientHeight || 0));
+      const ratio = max > 0 ? Math.max(0, Math.min(1, Number(vp.scrollTop || 0) / max)) : 0;
+      const payload = { ratio, at: Date.now(), source: instanceId };
+      try {
+        storage()?.setItem(SYNC_POS_KEY, JSON.stringify(payload));
+      } catch {
+        // Storage blocked: the channel below still reaches windows of this process.
+      }
+      try {
+        channel?.postMessage?.(payload);
+      } catch {
+        // Channel closed.
+      }
+      return true;
+    }
+
+    viewport()?.addEventListener?.("scroll", () => {
+      if (Date.now() < suppressUntil) return;
+      broadcastScroll();
+    });
+    const onStorage = (ev) => {
+      if (!syncScroll || ev?.key !== SYNC_POS_KEY || typeof ev.newValue !== "string") return;
+      try {
+        applyRemoteScroll(JSON.parse(ev.newValue));
+      } catch {
+        // Ignore a damaged value from another window.
+      }
+    };
+    host.addEventListener?.("storage", onStorage);
+    if (channel) {
+      channel.onmessage = (ev) => {
+        if (syncScroll) applyRemoteScroll(ev?.data);
+      };
+    }
+
+    function setSyncScroll(next) {
+      syncScroll = Boolean(next);
+      saveSyncScroll(syncScroll);
+      syncMenuChecked();
+      if (syncScroll) broadcastScroll();
+      return syncScroll;
+    }
+
+    syncMenuChecked();
 
     async function openNewWindow() {
       if (getActiveModule() !== "DOC") return;
@@ -48,16 +160,109 @@
       else feedback("정렬할 문서 창이 없습니다");
     }
 
+    let switchMenu = null;
+    function closeSwitchMenu() {
+      if (!switchMenu) return;
+      const { menu, trigger, onOutside, onKey } = switchMenu;
+      menu.remove();
+      trigger?.setAttribute?.("aria-expanded", "false");
+      doc?.removeEventListener?.("mousedown", onOutside, true);
+      doc?.removeEventListener?.("keydown", onKey, true);
+      switchMenu = null;
+    }
+
+    async function openSwitchWindowsMenu(anchorBtn) {
+      if (getActiveModule() !== "DOC" || !doc) return;
+      const trigger = anchorBtn || doc.querySelector?.('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-menu="doc.switch-windows"]') || null;
+      if (switchMenu && switchMenu.trigger === trigger) {
+        closeSwitchMenu();
+        return;
+      }
+      closeSwitchMenu();
+      let entries = [];
+      try {
+        if (typeof windowBridge?.listDocumentWindows === "function") {
+          entries = await windowBridge.listDocumentWindows();
+        }
+      } catch {
+        entries = [];
+      }
+      if (!Array.isArray(entries) || entries.length === 0) {
+        entries = [{ id: "current", title: windowBridge?.getDocumentName?.() || "제목 없음", active: true }];
+      }
+      const menu = doc.createElement("div");
+      menu.id = "eo-doc-switch-windows-menu";
+      menu.className = "menu-dropdown eo-doc-switch-windows-menu";
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "창 전환");
+      for (const entry of entries) {
+        const item = doc.createElement("button");
+        item.type = "button";
+        item.className = "md-item";
+        item.setAttribute("role", "menuitemradio");
+        item.setAttribute("aria-checked", entry.active ? "true" : "false");
+        item.dataset.windowSwitchId = entry.id;
+        const icon = doc.createElement("span");
+        icon.className = "md-icon";
+        const label = doc.createElement("span");
+        label.className = "md-label";
+        label.textContent = entry.title;
+        item.appendChild(icon);
+        item.appendChild(label);
+        item.addEventListener("click", () => {
+          closeSwitchMenu();
+          if (entry.active) return;
+          void Promise.resolve(windowBridge?.focusDocumentWindow?.(entry.id))
+            .then((ok) => {
+              if (ok) feedback(`창 전환: ${entry.title}`);
+              else feedback("선택한 창으로 전환하지 못했습니다");
+            })
+            .catch(() => feedback("선택한 창으로 전환하지 못했습니다"));
+        });
+        menu.appendChild(item);
+      }
+      doc.body?.appendChild?.(menu);
+      const rect = trigger ? (host.__CONSORSOFFICE_ZOOM__?.screenRect?.(trigger) ?? trigger.getBoundingClientRect?.()) : null;
+      menu.style.position = "fixed";
+      menu.style.left = Math.max(8, Math.round(rect?.left || 16)) + "px";
+      menu.style.top = Math.round((rect?.bottom || 120) + 2) + "px";
+      menu.style.zIndex = "12000";
+      trigger?.setAttribute?.("aria-expanded", "true");
+      const onOutside = (ev) => {
+        if (!menu.contains(ev.target) && (!trigger || !trigger.contains(ev.target))) closeSwitchMenu();
+      };
+      const onKey = (ev) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault?.();
+          closeSwitchMenu();
+          trigger?.focus?.();
+        }
+      };
+      doc.addEventListener?.("mousedown", onOutside, true);
+      doc.addEventListener?.("keydown", onKey, true);
+      switchMenu = { menu, trigger, onOutside, onKey };
+    }
+
+    host.__CONSORSOFFICE_COMMAND_REGISTRY__?.register?.(
+      "doc.switch-windows",
+      (arg) => { void openSwitchWindowsMenu(arg?.button); },
+      { label: "창 전환" },
+    );
+
     function run(cmd) {
       const action = COMMANDS[cmd];
       if (!action) return false;
       if (action === "new-window") void openNewWindow();
       else if (action === "arrange-all") void arrange("tile", "모두 정렬했습니다");
-      else void arrange("side-by-side", "나란히 배치했습니다");
+      else if (action === "side-by-side") void arrange("side-by-side", "나란히 배치했습니다");
+      else if (action === "reset-window-pos") void arrange("side-by-side", "창 위치를 다시 정렬했습니다");
+      else if (action === "switch-windows") void openSwitchWindowsMenu(null);
+      else if (getActiveModule() !== "DOC") return false;
+      else feedback(setSyncScroll(!syncScroll) ? "동시 스크롤 켜짐" : "동시 스크롤 꺼짐");
       return true;
     }
 
-    return { run };
+    return { run, syncScroll: () => syncScroll, setSyncScroll, broadcastScroll, applyRemoteScroll, openSwitchWindowsMenu, closeSwitchMenu };
   }
 
   host.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__ = createDocWindowActions;

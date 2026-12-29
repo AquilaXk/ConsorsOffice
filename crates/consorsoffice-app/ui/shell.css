@@ -4740,6 +4740,21 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-doc-theme-swatches { display: grid; grid-template-columns: repeat(4, 1fr); width: 44px; height: 22px; border: 1px solid var(--ui-border-light); border-radius: var(--radius-sm); overflow: hidden; }
 .eo-doc-theme-swatch { display: block; width: 100%; height: 100%; }
 .eo-ribbon-doc-theme-gallery .eo-ribbon-gallery-caption { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.eo-ribbon-doc-theme-gallery .eo-ribbon-doc-theme-btn,
+.eo-ribbon-doc-theme-gallery .eo-ribbon-doc-colors-btn,
+.eo-ribbon-doc-theme-gallery .eo-ribbon-doc-fonts-btn { flex-direction: column; justify-content: center; align-self: center; height: var(--ribbon-gallery-tile-height); padding: var(--space-1) var(--space-2); }
+.eo-ribbon-doc-theme-gallery .eo-doc-design-side { flex-direction: row; align-items: center; gap: var(--space-1); }
+.eo-ribbon-doc-theme-gallery .eo-doc-design-stack { display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); }
+.eo-ribbon-doc-theme-gallery .eo-doc-design-stack .eo-ribbon-text-btn { height: var(--ribbon-check-row-height); padding: 0 var(--space-2); justify-content: flex-start; }
+.eo-doc-design-picker { max-height: 280px; overflow-y: auto; }
+.eo-doc-design-picker .eo-doc-theme-swatches { width: 28px; height: var(--checkbox-size); margin-right: var(--space-2); flex-shrink: 0; }
+.eo-doc-switch-windows-menu { display: block; }
+.eo-ribbon-btn-stack { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 0; height: var(--ribbon-btn-height); }
+.eo-ribbon-btn.eo-ribbon-btn-compact { flex-direction: row; align-items: center; justify-content: flex-start; align-self: stretch; width: 100%; gap: var(--space-2); height: var(--ribbon-check-row-height); min-width: 0; padding: 0 var(--space-2); }
+.eo-ribbon-btn.eo-ribbon-btn-compact .eo-ribbon-btn-icon,
+.eo-ribbon-btn.eo-ribbon-btn-compact .eo-ribbon-btn-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); margin: 0; }
+.eo-ribbon-btn.eo-ribbon-btn-compact > .eo-ribbon-btn-icon + .eo-ribbon-btn-label { margin-top: 0; }
+.eo-ribbon-btn.eo-ribbon-btn-compact .eo-ribbon-btn-label { white-space: nowrap; text-align: left; }
 
 /* 문서 원본 만들기: 모든 참고 문헌 필드 표시를 켜면 필드가 늘어나므로 대화상자 안에서 본문만 스크롤한다 (PD-553). */
 #doc-source-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
@@ -5632,6 +5647,54 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog .dialog-row > .dialog-label:first-child { width: calc(var(--dialog-label-column) + var(--space-8)); min-width: calc(var(--dialog-label-column) + var(--space-8)); }
 #slide-fmt-dialog .dialog-row > .dialog-label:not(:first-child):not(.dialog-checkbox + .dialog-label),
 #slide-wa-dialog .dialog-row > .dialog-label:not(:first-child):not(.dialog-checkbox + .dialog-label) { flex: 0 0 calc(var(--space-12) + var(--space-10)); width: calc(var(--space-12) + var(--space-10)); min-width: calc(var(--space-12) + var(--space-10)); text-align: right; }
+/* PD-1119: DOC 옵션 10탭 왼쪽 세로 카테고리 탐색 및 콤보·라벨 규격. */
+#doc-options-dialog { width: min(var(--options-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#doc-options-dialog .dialog-wrap { display: grid; grid-template-columns: var(--options-nav-width) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+#doc-options-dialog .dialog-title { grid-column: 1 / -1; grid-row: 1; }
+#doc-options-dialog .dialog-tabs { grid-column: 1; grid-row: 2; flex-direction: column; align-items: stretch; border-bottom: 0; border-right: var(--control-border-width) solid var(--ui-border-strong); padding: var(--space-2) 0; overflow-y: auto; max-height: var(--options-body-max-height); }
+#doc-options-dialog .dialog-tab { justify-content: flex-start; text-align: left; white-space: nowrap; margin-bottom: 0; border: 0; border-left: var(--checkbox-border-width) solid transparent; border-radius: 0; padding: 0 var(--dialog-tab-padding-x); }
+#doc-options-dialog .dialog-tab[data-opt-tab="ribbon"],
+#doc-options-dialog .dialog-tab[data-opt-tab="trust"] { margin-top: var(--space-2); border-top: var(--control-border-width) solid var(--ui-border-light); }
+#doc-options-dialog .dialog-tab.active { background: var(--color-surface); color: var(--color-text); border-left-color: var(--accent-primary); font-weight: 600; }
+#doc-options-dialog .dialog-body { grid-column: 2; grid-row: 2; overflow-y: auto; max-height: var(--options-body-max-height); }
+#doc-options-dialog .dialog-body[hidden] { display: none; }
+#doc-options-dialog .dialog-footer { grid-column: 1 / -1; grid-row: 3; }
+#doc-options-dialog .dialog-row > .dialog-label { width: var(--options-label-width); min-width: var(--options-label-width); }
+#doc-options-dialog .doc-opt-mark-row > .dialog-checkbox { min-width: var(--options-mark-col-width); }
+#doc-options-dialog .doc-opt-mark-glyph,
+#doc-options-dialog .doc-opt-cmd-glyph { display: inline-flex; align-items: center; justify-content: center; width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); flex-shrink: 0; color: var(--ui-text-secondary); }
+#doc-options-dialog .doc-opt-mark-glyph .eo-icon,
+#doc-options-dialog .doc-opt-cmd-glyph .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+#doc-options-dialog .dialog-list { max-height: var(--options-checklist-height); overflow-y: auto; padding: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+#doc-options-dialog .dialog-list .dialog-row { margin-bottom: var(--space-2); }
+#doc-options-dialog .dialog-list .dialog-row:last-child { margin-bottom: 0; }
+#doc-options-dialog .doc-opt-order-wrap { display: flex; align-items: stretch; gap: var(--space-3); margin-bottom: var(--space-3); }
+#doc-options-dialog .doc-opt-order-wrap > .dialog-list { flex: 1 1 auto; margin-bottom: 0; }
+#doc-options-dialog .doc-opt-order-move { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); }
+#doc-options-dialog .doc-opt-order-move > .dialog-btn { width: var(--options-move-btn-size); min-width: var(--options-move-btn-size); padding: 0; }
+#doc-options-dialog .doc-opt-order-item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--control-radius); cursor: pointer; }
+#doc-options-dialog .doc-opt-order-item.active { background: var(--color-accent-bg); color: var(--color-text); }
+#doc-options-dialog .doc-opt-qat-dual { display: grid; grid-template-columns: minmax(0, 1fr) var(--options-qat-action-width) minmax(0, 1fr) var(--options-move-btn-size); gap: var(--space-3); align-items: stretch; margin-bottom: var(--space-3); }
+#doc-options-dialog .doc-opt-qat-col { display: flex; flex-direction: column; gap: var(--label-control-gap-above); min-width: 0; }
+#doc-options-dialog .doc-opt-qat-col > .dialog-label { width: auto; min-width: 0; text-align: left; }
+#doc-options-dialog .doc-opt-qat-col > .dialog-list { flex: 1 1 auto; min-height: var(--options-checklist-height); max-height: var(--options-checklist-height); margin-bottom: 0; padding: var(--space-1); }
+#doc-options-dialog .doc-opt-qat-actions { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); }
+#doc-options-dialog .doc-opt-qat-actions > .dialog-btn { width: 100%; min-width: 0; padding: 0 var(--space-2); }
+#doc-options-dialog .doc-opt-qat-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--color-text); font-size: var(--font-size-sm); text-align: left; cursor: pointer; }
+#doc-options-dialog .doc-opt-qat-item:hover { background: var(--ui-hover); }
+#doc-options-dialog .doc-opt-qat-item.active { background: var(--color-accent-bg); color: var(--color-text); font-weight: 600; }
+#doc-options-dialog .doc-opt-footer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: 0; }
+#doc-options-dialog .custom-select[data-select-id="doc-opt-screentip-style"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-theme"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-save-fmt"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-language"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-paste-mode"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-ruler-unit"] { width: var(--control-width-lg); }
+#doc-design-dialog .custom-select,
+#doc-design-dialog .custom-select[data-select-id="doc-design-fonts"] { flex: 0 0 var(--control-width-lg); width: var(--control-width-lg); }
+#doc-restrict-dialog .custom-select[data-select-id="doc-restrict-edit"] { width: var(--control-width-lg); }
+#doc-restrict-dialog .dialog-status-row { justify-content: flex-start; text-align: left; }
+#doc-design-dialog #btn-doc-design-default { margin-right: auto; }
 /* PD-1093: colour swatch width is one token; the checkbox prefix of an effect row keeps the same label column. */
 .tool-dialog .dialog-swatch { width: var(--dialog-swatch-width); }
 #slide-wa-dialog .dialog-row:has(> .dialog-label[aria-hidden="true"] + .dialog-checkbox) > .dialog-checkbox { flex: 0 0 var(--dialog-swatch-width); width: var(--dialog-swatch-width); }

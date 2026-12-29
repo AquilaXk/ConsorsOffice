@@ -50,24 +50,34 @@ test("document option rows split implemented and missing items", () => {
   assert.equal(display[2], "옵션 ▸ 표시");
   assert.equal(display[3], "같음");
   assert.match(display[5], /형광펜 표시/);
+  assert.match(display[5], /페이지 사이의 공백 표시/);
+  assert.match(display[5], /공백/);
+  assert.match(display[5], /문서에서 만든 그림 인쇄/);
   assert.match(display[4], /PD-570/);
+  assert.match(display[4], /PD-1119/);
   assert.doesNotMatch(display[5], /빠진 항목/);
 
-  const missingDisplay = findRow(
-    rows,
-    "옵션 ▸ 표시 ▸ 페이지 사이 공백 표시·문서 도구 설명 표시·공간·숨겨진 텍스트·선택적 하이픈·개체 앵커·선택적 나누기·Word 만든 드로잉 인쇄·문서 속성 인쇄·숨겨진 텍스트 인쇄·인쇄하기 전에 필드 업데이트·인쇄하기 전에 연결된 데이터 업데이트",
+  assert.equal(
+    rows.some((item) => item[1].startsWith("옵션 ▸ 표시 ▸")),
+    false,
+    "all official Display options are implemented in PD-1119",
   );
-  assert.equal(missingDisplay[2], "—");
-  assert.equal(missingDisplay[3], "없음");
 
   const general = findRow(rows, "옵션 ▸ 일반·언어 교정·저장·고급");
   assert.equal(general[2], "옵션… (일반·언어 교정·저장·고급 탭)");
   assert.equal(general[3], "같음");
   assert.match(general[5], /표시` 탭은 위 행/);
 
+  const extraTabs = findRow(
+    rows,
+    "옵션 ▸ 언어·접근성·리본 사용자 지정·빠른 실행 도구 모음·보안 센터 탭",
+  );
+  assert.equal(extraTabs[3], "같음");
+  assert.match(extraTabs[4], /PD-1119/);
+
   const missingGeneral = findRow(
     rows,
-    "옵션 ▸ 언어·접근성·리본 사용자 지정·빠른 실행 도구 모음·추가 기능·보안 센터 탭, 사전 기반 맞춤법 옵션",
+    "옵션 ▸ 추가 기능·사전 기반 맞춤법 옵션",
   );
   assert.equal(missingGeneral[3], "없음");
 });

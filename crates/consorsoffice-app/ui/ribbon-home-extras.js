@@ -210,12 +210,84 @@
       return g;
     }
 
-    // DOC 디자인 탭의 문서 서식 인라인 갤러리 (PD-453): the 12 document-format presets as thumbnail tiles.
+    // DOC 디자인 탭의 문서 서식 인라인 갤러리 (PD-453 + PD-1119 실캡처 1:1):
+    // 왼쪽 테마 단추 + 12종 문서 서식 갤러리 + 오른쪽 색·글꼴·단락 간격·효과·기본값으로 설정·문서 서식….
     function buildDocThemeGallery() {
       const design = host.__CONSORSOFFICE_DOC_DESIGN__;
       const themes = design?.THEMES || [];
       const schemes = design?.COLOR_SCHEMES || [];
       const g = galleryGroup("eo-ribbon-doc-theme-gallery", "문서 서식");
+      const envNow = () => ({ document, editor: byId("doc-editor"), runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ });
+
+      const makeDesignBtn = (cls, label, icon, onClick) => {
+        const btn = el("button", "eo-ribbon-text-btn " + cls);
+        btn.type = "button";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        btn.appendChild(iconSlot(icon));
+        btn.appendChild(el("span", "eo-ribbon-gallery-caption", label));
+        btn.addEventListener("click", (ev) => onClick(btn, ev));
+        return btn;
+      };
+
+      let openPicker = null;
+      const closePicker = () => {
+        if (!openPicker) return;
+        const { menu, trigger, onOutside } = openPicker;
+        menu.remove();
+        trigger?.setAttribute?.("aria-expanded", "false");
+        document.removeEventListener("mousedown", onOutside, true);
+        openPicker = null;
+      };
+      const showPicker = (trigger, label, items, onPick) => {
+        if (openPicker && openPicker.trigger === trigger) {
+          closePicker();
+          return;
+        }
+        closePicker();
+        const menu = el("div", "menu-dropdown eo-doc-design-picker");
+        menu.setAttribute("role", "menu");
+        menu.setAttribute("aria-label", label);
+        for (const item of items) {
+          const row = el("button", "md-item");
+          row.type = "button";
+          row.setAttribute("role", "menuitem");
+          if (Array.isArray(item.colors)) {
+            const chips = el("span", "eo-doc-theme-swatches");
+            chips.setAttribute("aria-hidden", "true");
+            for (const idx of [4, 5, 6, 7]) {
+              const chip = el("span", "eo-doc-theme-swatch");
+              chip.style.backgroundColor = "#" + (item.colors[idx] || "4472C4");
+              chips.appendChild(chip);
+            }
+            row.appendChild(chips);
+          }
+          row.appendChild(el("span", "md-label", item.name));
+          row.addEventListener("click", () => {
+            closePicker();
+            onPick(item);
+          });
+          menu.appendChild(row);
+        }
+        document.body.appendChild(menu);
+        const screenRect = (node) => host.__CONSORSOFFICE_ZOOM__?.screenRect?.(node) ?? node.getBoundingClientRect?.();
+        const rect = screenRect(trigger);
+        menu.style.position = "fixed";
+        menu.style.left = Math.max(4, Math.round(rect?.left || 0)) + "px";
+        menu.style.top = Math.round((rect?.bottom || 0) + 2) + "px";
+        menu.style.zIndex = "12000";
+        trigger.setAttribute("aria-expanded", "true");
+        const onOutside = (ev) => {
+          if (!menu.contains(ev.target) && !trigger.contains(ev.target)) closePicker();
+        };
+        document.addEventListener("mousedown", onOutside, true);
+        openPicker = { menu, trigger, onOutside };
+      };
+
+      const themeBtn = makeDesignBtn("eo-ribbon-doc-theme-btn", "테마", "doc-themes", () => {
+        closePicker();
+        design?.openTheme?.(envNow());
+      });
       const strip = el("div", "eo-ribbon-gallery");
       strip.setAttribute("role", "group");
       strip.setAttribute("aria-label", "문서 서식 갤러리");
@@ -235,7 +307,7 @@
         }
       };
       for (const theme of themes) {
-        const colors = byIdInScheme(schemes, theme.colorId);
+        const colors = byIdInScheme(schemes, theme.colorId)?.colors || null;
         const tile = el("button", "eo-ribbon-gallery-tile eo-doc-theme-tile");
         tile.type = "button";
         tile.dataset.docTheme = theme.id;
@@ -257,21 +329,41 @@
         });
         strip.appendChild(tile);
       }
-      const more = el("button", "eo-ribbon-text-btn eo-ribbon-doc-design-more");
-      more.type = "button";
-      more.setAttribute("aria-label", "문서 서식…");
-      more.title = "문서 서식…";
-      more.appendChild(iconSlot("styles"));
-      more.appendChild(el("span", "eo-ribbon-gallery-caption", "문서 서식…"));
-      more.addEventListener("click", () => {
-        const editor = byId("doc-editor");
-        design?.openDesignDialog?.({ document, editor, runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ });
+
+      const colorsBtn = makeDesignBtn("eo-ribbon-doc-colors-btn", "색", "doc-colors", (btn) => {
+        showPicker(btn, "색", schemes, (item) => { if (design?.applyPartial?.("colors", item.id, envNow())) mark(); });
       });
-      const side = el("div", "eo-ribbon-gallery-side");
+      const fontsBtn = makeDesignBtn("eo-ribbon-doc-fonts-btn", "글꼴", "doc-fonts", (btn) => {
+        showPicker(btn, "글꼴", design?.FONT_SCHEMES || [], (item) => { if (design?.applyPartial?.("fonts", item.id, envNow())) mark(); });
+      });
+      const spacingBtn = makeDesignBtn("eo-ribbon-doc-spacing-btn", "단락 간격", "doc-para-spacing", (btn) => {
+        showPicker(btn, "단락 간격", design?.PARA_SPACINGS || [], (item) => { if (design?.applyPartial?.("spacing", item.id, envNow())) mark(); });
+      });
+      const effectsBtn = makeDesignBtn("eo-ribbon-doc-effects-btn", "효과", "doc-effects", (btn) => {
+        showPicker(btn, "효과", design?.EFFECTS || [], (item) => { if (design?.applyPartial?.("effect", item.id, envNow())) mark(); });
+      });
+      const defaultBtn = makeDesignBtn("eo-ribbon-doc-default-btn", "기본값으로 설정", "doc-set-default", () => {
+        closePicker();
+        design?.saveCurrentAsDefault?.(envNow());
+      });
+      const more = makeDesignBtn("eo-ribbon-doc-design-more", "문서 서식…", "doc-themes", () => {
+        closePicker();
+        design?.openDesignDialog?.(envNow());
+      });
+
+      const quickStack = el("div", "eo-doc-design-stack");
+      quickStack.appendChild(spacingBtn);
+      quickStack.appendChild(effectsBtn);
+      quickStack.appendChild(defaultBtn);
+      const side = el("div", "eo-ribbon-gallery-side eo-doc-design-side");
+      side.appendChild(colorsBtn);
+      side.appendChild(fontsBtn);
+      side.appendChild(quickStack);
       side.appendChild(more);
+      g.appendChild(themeBtn);
       g.appendChild(strip);
       g.appendChild(side);
-      enhance(strip);
+      enhance(g);
       mark();
       return g;
     }

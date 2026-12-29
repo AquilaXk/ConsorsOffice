@@ -1013,6 +1013,49 @@ pub async fn arrange_document_windows(
     Ok(labels.len())
 }
 
+/// Lists the open document windows (opaque window id, display title, active flag) for `보기 ▸ 창 전환`.
+#[tauri::command]
+pub async fn list_document_windows(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Vec<crate::windows::DocumentWindowInfo>, WindowError> {
+    let state = app.state::<AppWindows>();
+    let registry = locked(&state.registry);
+    let items = registry
+        .document_windows(window.label())
+        .into_iter()
+        .filter(|entry| app.get_webview_window(&entry.id).is_some())
+        .collect();
+    Ok(items)
+}
+
+/// Raises and focuses one open document window selected from `보기 ▸ 창 전환` (Fail-Closed).
+#[tauri::command]
+pub async fn focus_document_window(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window_id: String,
+) -> Result<bool, WindowError> {
+    let id = window_id.trim();
+    if !crate::windows::is_window_label(id) {
+        return Err(WindowError::new("올바르지 않은 창 식별자입니다."));
+    }
+    let allowed = {
+        let state = app.state::<AppWindows>();
+        let registry = locked(&state.registry);
+        registry.document_labels().iter().any(|label| label == id)
+    };
+    if !allowed {
+        return Err(WindowError::new("전환할 문서 창을 찾을 수 없습니다."));
+    }
+    let Some(target) = app.get_webview_window(id) else {
+        return Err(WindowError::new("전환할 문서 창이 닫혔습니다."));
+    };
+    focus::raise(&target);
+    Ok(true)
+}
+
 /// Extensions shown in the native file-open dialog (must match `WindowKind::for_extension`).
 pub(crate) const OPEN_DIALOG_EXTENSIONS: &[&str] = &[
     "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt", "pages", "template", "hwp",

@@ -286,6 +286,9 @@
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-new-window" role="menuitem" tabindex="-1"><span class="md-label">새 창</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-arrange-all" role="menuitem" tabindex="-1"><span class="md-label">모두 정렬</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-side-by-side" role="menuitem" tabindex="-1"><span class="md-label">나란히 보기</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-sync-scroll" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="md-icon"></span><span class="md-label">동시 스크롤</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-reset-window-pos" role="menuitem" tabindex="-1"><span class="md-label">창 위치 다시 정렬</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-switch-windows" role="menuitem" tabindex="-1"><span class="md-label">창 전환</span></div>
               <div class="md-item" data-kinds="DOC SHEET PDF" data-studio-menu-cmd="zoom-fit-width" role="menuitem" tabindex="-1"><span class="md-label">페이지 너비</span></div>
               <div class="md-item" data-kinds="SLIDE" data-studio-menu-cmd="zoom-fit-width" role="menuitem" tabindex="-1"><span class="md-label">슬라이드 너비에 맞춤</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="zoom-fit-page" role="menuitem" tabindex="-1"><span class="md-label">한 페이지</span></div>
@@ -4874,54 +4877,167 @@
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="display">표시</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="proofing">언어 교정</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="save">저장</button>
+          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="language">언어</button>
+          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="accessibility">접근성</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="advanced">고급</button>
+          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="ribbon">리본 사용자 지정</button>
+          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="quick">빠른 실행 도구 모음</button>
+          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="trust">보안 센터</button>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="표시" data-opt-panel="display" hidden>
           <fieldset class="dialog-group">
             <legend>페이지 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-page-gap" type="checkbox" checked /><span>인쇄 모양 보기에서 페이지 사이의 공백 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-highlight" type="checkbox" checked /><span>형광펜 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-doc-tooltips" type="checkbox" checked /><span>가리키면 문서 도구 설명 표시</span></label></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>항상 화면에 이러한 서식 표시</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-tab-marks" type="checkbox" /><span>탭 문자</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-para-marks" type="checkbox" /><span>단락 표시</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ctrl-marks" type="checkbox" /><span>모든 서식 표시</span></label></div>
+            <legend>화면에 항상 표시할 서식 기호</legend>
+            <div class="dialog-row doc-opt-mark-row"><label class="dialog-checkbox"><input id="doc-opt-tab-marks" type="checkbox" /><span>탭 문자</span></label><span class="doc-opt-mark-glyph" data-icon="opt-mark-tab" aria-hidden="true"></span></div>
+            <div class="dialog-row doc-opt-mark-row"><label class="dialog-checkbox"><input id="doc-opt-show-spaces" type="checkbox" /><span>공백</span></label><span class="doc-opt-mark-glyph" data-icon="opt-mark-space" aria-hidden="true"></span></div>
+            <div class="dialog-row doc-opt-mark-row"><label class="dialog-checkbox"><input id="doc-opt-para-marks" type="checkbox" /><span>단락 기호</span></label><span class="doc-opt-mark-glyph" data-icon="opt-mark-pilcrow" aria-hidden="true"></span></div>
+            <div class="dialog-row doc-opt-mark-row"><label class="dialog-checkbox"><input id="doc-opt-show-hidden" type="checkbox" checked /><span>숨겨진 텍스트</span></label><span class="doc-opt-mark-glyph" data-icon="opt-mark-hidden" aria-hidden="true"></span></div>
+            <div class="dialog-row doc-opt-mark-row"><label class="dialog-checkbox"><input id="doc-opt-show-opt-hyphens" type="checkbox" /><span>사용자 지정 하이픈</span></label><span class="doc-opt-mark-glyph" data-icon="opt-mark-hyphen" aria-hidden="true"></span></div>
+            <div class="dialog-row doc-opt-mark-row"><label class="dialog-checkbox"><input id="doc-opt-show-anchors" type="checkbox" /><span>개체의 기준 위치</span></label><span class="doc-opt-mark-glyph" data-icon="opt-mark-anchor" aria-hidden="true"></span></div>
+            <div class="dialog-row doc-opt-mark-row"><label class="dialog-checkbox"><input id="doc-opt-show-opt-breaks" type="checkbox" /><span>사용자 지정 줄 바꿈</span></label><span class="doc-opt-mark-glyph" data-icon="opt-mark-break" aria-hidden="true"></span></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ctrl-marks" type="checkbox" /><span>서식 기호 모두 표시</span></label></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>인쇄 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-drawings" type="checkbox" checked /><span>문서에서 만든 그림 인쇄</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-background" type="checkbox" /><span>배경색 및 이미지 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-doc-props" type="checkbox" /><span>문서 속성 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-hidden" type="checkbox" /><span>숨겨진 텍스트 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-update-fields" type="checkbox" /><span>인쇄 전 필드 업데이트</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-update-links" type="checkbox" /><span>인쇄 전 연결된 데이터 업데이트</span></label></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="일반" data-opt-panel="general">
-          <div class="dialog-stack">
+          <fieldset class="dialog-group">
+            <legend>사용자 인터페이스 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-mini-toolbar" type="checkbox" /><span>선택 영역에 미니 도구 모음 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-live-preview" type="checkbox" checked /><span>실시간 미리 보기 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-screentip-style">화면 설명 스타일</label><select id="doc-opt-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>개인 설정</legend>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-name">사용자 이름</label><input id="doc-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-initials">이니셜</label><input id="doc-opt-user-initials" class="dialog-input" type="text" maxlength="16" autocomplete="off" /></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-mini-toolbar" type="checkbox" /><span>선택 시 미니 도구 모음 표시</span></label></div>
-          </div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-theme">테마</label><select id="doc-opt-theme" class="sb-combo dialog-select"><option value="system">시스템 설정</option><option value="light">밝게</option><option value="dark">어둡게</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-keep-page-color" type="checkbox" /><span>문서 페이지 색을 변경하지 않음</span></label></div>
+          </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="언어 교정" data-opt-panel="proofing" hidden>
-          <div class="dialog-stack">
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-quotes" type="checkbox" /><span>직선 따옴표를 둥근 따옴표로 바꾸기</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-arrows" type="checkbox" /><span>기호 및 분수 자동 바꾸기</span></label></div>
+          <fieldset class="dialog-group">
+            <legend>자동 고침 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-quotes" type="checkbox" /><span>&quot;곧은 따옴표&quot;를 &#8220;둥근 따옴표&#8221;로</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-arrows" type="checkbox" /><span>분수 및 화살표 기호 자동 바꾸기</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-cap" type="checkbox" /><span>문장의 첫 글자를 대문자로</span></label></div>
-          </div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>문서에서 맞춤법 검사 및 문법 검사</legend>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-proof-check" class="dialog-btn">문서 검사</button></div>
+          </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="저장" data-opt-panel="save" hidden>
-          <div class="dialog-stack">
+          <fieldset class="dialog-group">
+            <legend>문서 저장</legend>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-fmt">다음 형식으로 파일 저장</label><select id="doc-opt-save-fmt" class="sb-combo dialog-select"><option value="docx">문서 (*.docx)</option><option value="odt">OpenDocument 텍스트 (*.odt)</option><option value="hwpx">HWPX 문서 (*.hwpx)</option><option value="rtf">서식 있는 텍스트 (*.rtf)</option></select></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-autorecover-min">자동 복구 저장 간격</label><input id="doc-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
-          </div>
+          </fieldset>
+        </div>
+        <div class="dialog-body" role="tabpanel" aria-label="언어" data-opt-panel="language" hidden>
+          <fieldset class="dialog-group">
+            <legend>작성 언어 및 교정</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-language">문서 교정 언어</label><select id="doc-opt-language" class="sb-combo dialog-select"><option value="ko-KR">한국어</option><option value="en-US">영어(미국)</option><option value="en-GB">영어(영국)</option><option value="ja-JP">일본어</option><option value="zh-CN">중국어(간체)</option><option value="zh-TW">중국어(번체)</option></select></div>
+          </fieldset>
+        </div>
+        <div class="dialog-body" role="tabpanel" aria-label="접근성" data-opt-panel="accessibility" hidden>
+          <fieldset class="dialog-group">
+            <legend>문서 접근성 검사</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-live" type="checkbox" /><span>작업하는 동안 접근성 검사기 계속 실행</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-tips" type="checkbox" checked /><span>접근성 검사에서 팁 표시</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>피드백 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-animation" type="checkbox" checked /><span>애니메이션으로 피드백 제공</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>응용 프로그램 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-shortcuts" type="checkbox" checked /><span>화면 설명에 바로 가기 키 표시</span></label></div>
+          </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="고급" data-opt-panel="advanced" hidden>
-          <div class="dialog-stack">
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-ruler-unit">측정 단위 표시</label><select id="doc-opt-ruler-unit" class="sb-combo dialog-select"><option value="cm">센티미터</option><option value="mm">밀리미터</option><option value="in">인치</option><option value="pt">포인트</option></select></div>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-paste-mode">기본 붙여넣기</label><select id="doc-opt-paste-mode" class="sb-combo dialog-select"><option value="keep">원본 서식 유지</option><option value="merge">서식 병합</option><option value="text">텍스트만 유지</option></select></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-drag-edit" type="checkbox" /><span>끌어서 텍스트 편집 허용</span></label></div>
-          </div>
+          <fieldset class="dialog-group">
+            <legend>편집 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-drag-edit" type="checkbox" /><span>텍스트 끌어서 놓기 허용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ctrl-click-link" type="checkbox" checked /><span>&lt;Ctrl&gt; 키를 누른 상태로 클릭하여 하이퍼링크로 이동</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>잘라내기/복사/붙여넣기</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-paste-mode">다른 프로그램에서 붙여넣기</label><select id="doc-opt-paste-mode" class="sb-combo dialog-select"><option value="keep">원본 서식 유지</option><option value="merge">서식 병합</option><option value="text">텍스트만 유지</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>표시</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-ruler-unit">이 단위의 측정값 표시</label><select id="doc-opt-ruler-unit" class="sb-combo dialog-select"><option value="cm">센티미터</option><option value="mm">밀리미터</option><option value="in">인치</option><option value="pt">포인트</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>문서 내용 표시</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-bookmarks" type="checkbox" /><span>책갈피 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-text-bounds" type="checkbox" /><span>텍스트 경계선 표시</span></label></div>
+          </fieldset>
+        </div>
+        <div class="dialog-body" role="tabpanel" aria-label="리본 사용자 지정" data-opt-panel="ribbon" hidden>
+          <fieldset class="dialog-group">
+            <legend>리본 메뉴 사용자 지정</legend>
+            <div class="doc-opt-order-wrap">
+              <div id="doc-opt-ribbon-tabs" class="dialog-list" role="listbox" aria-label="기본 탭"></div>
+              <div class="doc-opt-order-move">
+                <button type="button" id="btn-doc-opt-ribbon-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
+                <button type="button" id="btn-doc-opt-ribbon-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+              </div>
+            </div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-ribbon-reset" class="dialog-btn">원래대로</button></div>
+          </fieldset>
+        </div>
+        <div class="dialog-body" role="tabpanel" aria-label="빠른 실행 도구 모음" data-opt-panel="quick" hidden>
+          <fieldset class="dialog-group">
+            <legend>빠른 실행 도구 모음 사용자 지정</legend>
+            <div class="doc-opt-qat-dual">
+              <div class="doc-opt-qat-col">
+                <span class="dialog-label">명령 선택</span>
+                <div id="doc-opt-quick-available" class="dialog-list" role="listbox" aria-label="명령 선택"></div>
+              </div>
+              <div class="doc-opt-qat-actions">
+                <button type="button" id="btn-doc-opt-quick-add" class="dialog-btn">추가</button>
+                <button type="button" id="btn-doc-opt-quick-remove" class="dialog-btn">제거</button>
+              </div>
+              <div class="doc-opt-qat-col">
+                <span class="dialog-label">빠른 실행 도구 모음</span>
+                <div id="doc-opt-quick-commands" class="dialog-list" role="listbox" aria-label="빠른 실행 도구 모음"></div>
+              </div>
+              <div class="doc-opt-order-move">
+                <button type="button" id="btn-doc-opt-quick-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
+                <button type="button" id="btn-doc-opt-quick-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+              </div>
+            </div>
+            <div class="dialog-row doc-opt-footer-bar">
+              <label class="dialog-checkbox"><input id="doc-opt-quick-show" type="checkbox" checked /><span>빠른 실행 도구 모음 표시</span></label>
+              <button type="button" id="btn-doc-opt-quick-reset" class="dialog-btn">원래대로</button>
+            </div>
+          </fieldset>
+        </div>
+        <div class="dialog-body" role="tabpanel" aria-label="보안 센터" data-opt-panel="trust" hidden>
+          <fieldset class="dialog-group">
+            <legend>문서 관련 설정</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-privacy-warn-review" type="checkbox" /><span>추적된 변경 내용이나 메모가 포함된 파일을 인쇄, 저장 또는 보내기 전에 경고 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-privacy-remove-save" type="checkbox" /><span class="doc-opt-cmd-glyph" data-icon="opt-trust-shield" aria-hidden="true"></span><span>저장할 때 파일 속성에서 개인 정보 제거</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-privacy-check" class="dialog-btn">문서 검사…</button></div>
+          </fieldset>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -5053,8 +5169,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-design-default" type="button" class="dialog-btn">기본값으로 설정</button>
-          <button id="btn-doc-design-ok" type="button" class="dialog-btn dialog-btn-primary">적용</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-design-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -5064,17 +5180,36 @@
         <div class="dialog-title"><span id="doc-restrict-title">편집 제한</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <fieldset class="dialog-group">
-            <legend>편집 제한</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-enable" type="checkbox" /><span>이 문서에서 허용되는 편집 유형</span></label></div>
-            <div class="dialog-row"><label class="dialog-label" for="doc-restrict-edit">허용 유형</label><select id="doc-restrict-edit" class="sb-combo dialog-select"><option value="readOnly">변경 내용 없음(읽기 전용)</option><option value="comments">메모</option><option value="trackedChanges">변경 내용 추적</option><option value="forms">양식 채우기</option></select></div>
+            <legend>1. 서식 제한</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-format-enable" type="checkbox" /><span>선택한 스타일로만 서식 지정 제한</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>2. 편집 제한</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-enable" type="checkbox" /><span>이 문서에서 허용되는 편집 유형만 지정</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-restrict-edit">허용 유형</label><select id="doc-restrict-edit" class="sb-combo dialog-select"><option value="readOnly">변경 내용 없음(읽기 전용)</option><option value="trackedChanges">변경 내용 추적</option><option value="comments">메모</option><option value="forms">양식 채우기</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>예외(선택 사항)</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-everyone" type="checkbox" /><span>모든 사용자</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-restrict-exception-principal">사용자 추가</label><input id="doc-restrict-exception-principal" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
+            <div class="dialog-row"><button id="btn-doc-restrict-add-exception" type="button" class="dialog-btn">선택 구역 예외 추가</button><button id="btn-doc-restrict-clear-exceptions" type="button" class="dialog-btn">예외 지우기</button></div>
+            <div class="dialog-status-row"><span id="doc-restrict-exceptions" class="dialog-status" role="status" aria-live="polite">등록된 예외 없음</span></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>3. 보호 적용 시작</legend>
             <div class="dialog-row"><label class="dialog-label" for="doc-restrict-pass">암호(선택)</label><input id="doc-restrict-pass" class="dialog-text-input" type="password" maxlength="128" autocomplete="off" /></div>
+          </fieldset>
+          <fieldset id="doc-restrict-active-section" class="dialog-group" hidden>
+            <legend>사용 권한</legend>
+            <div class="dialog-row"><button id="btn-doc-restrict-next-region" type="button" class="dialog-btn">편집할 수 있는 다음 영역 찾기</button></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-highlight-regions" type="checkbox" checked /><span>편집할 수 있는 영역 표시</span></label></div>
           </fieldset>
           <div class="dialog-status-row"><span id="doc-restrict-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-restrict-start" type="button" class="dialog-btn dialog-btn-primary">예, 보호 적용 시작</button>
           <button id="btn-doc-restrict-stop" type="button" class="dialog-btn dialog-btn-primary" hidden>보호 중지</button>
-          <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
     </template></dialog>

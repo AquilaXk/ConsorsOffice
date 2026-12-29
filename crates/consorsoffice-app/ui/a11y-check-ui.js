@@ -50,12 +50,25 @@
     };
   }
 
+  // 옵션 ▸ 접근성 ▸ 접근성 검사에서 팁 표시 (PD-1119): off drops the tip findings from the report.
+  function filterTips(report) {
+    if (host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yShowTips?.() !== false || !report) return report;
+    const tips = report.counts?.tip || 0;
+    if (tips === 0) return report;
+    return {
+      ...report,
+      items: report.items.filter((item) => item.severity !== "tip"),
+      counts: { ...report.counts, tip: 0 },
+      total: Math.max(0, report.total - tips),
+    };
+  }
+
   function runCheck() {
     const source = sourceOf(moduleCode);
     if (!source) return null;
     const collector = core().createCollector();
     source.collect(collector);
-    return core().buildReport(collector);
+    return filterTips(core().buildReport(collector));
   }
 
   function summaryText(r) {
@@ -216,7 +229,7 @@
     });
   }
 
-  host.__CONSORSOFFICE_A11Y_CHECK__ = Object.freeze({ open, close, recheck: refresh });
+  host.__CONSORSOFFICE_A11Y_CHECK__ = Object.freeze({ open, close, recheck: refresh, filterTips });
 
   bind();
   doc.addEventListener("DOMContentLoaded", bind);

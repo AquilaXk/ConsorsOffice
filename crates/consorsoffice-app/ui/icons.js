@@ -890,6 +890,164 @@
         waPath("url(#wa14)", { stroke: "#b8b8b8", width: 0.7, join: "round", paintOrder: "stroke fill" }),
       ],
     },
+    // DOC Window group icons (measured from reference View > Window group capture).
+    "doc-window-new": {
+      layers: [
+        shape("M5 7H20V19.5H5Z", PAL, INK, 1.4),
+        fill("M5 7H20V10H5Z", MUTED),
+        ink2("M6.5 3.5V10.5 M3 7H10", GREEN, 1.8),
+      ],
+    },
+    "doc-window-arrange": {
+      layers: [
+        shape("M4 4H20V10.5H4Z", PAL, INK, 1.4),
+        fill("M4 4H20V6.5H4Z", BLUE),
+        shape("M4 13.5H20V20H4Z", PAL, INK, 1.4),
+        fill("M4 13.5H20V16H4Z", BLUE),
+      ],
+    },
+    "doc-window-split": {
+      layers: [
+        shape("M4 4.5H20V19.5H4Z", PAL, INK, 1.4),
+        fill("M4 4.5H20V7.5H4Z", BLUE),
+        ink2("M4.5 12H7.5 M9.5 12H14.5 M16.5 12H19.5", BLUE, 1.6),
+      ],
+    },
+    "doc-window-side-by-side": {
+      layers: [
+        shape("M3 5H10.5V19H3Z", PAL, INK, 1.4),
+        shape("M13.5 5H21V19H13.5Z", PAL, INK, 1.4),
+        ink("M5 9H8.5 M5 12H8.5 M5 15H7.5 M15.5 9H19 M15.5 12H19 M15.5 15H18", 1.2),
+      ],
+    },
+    "doc-window-sync-scroll": {
+      layers: [
+        shape("M3 5.5H10V18.5H3Z", PAL, INK, 1.4),
+        shape("M11.5 5.5H16.5V18.5H11.5Z", PAL, INK, 1.4),
+        ink2("M19.5 4.5V19.5 M17.5 6.8L19.5 4.5L21.5 6.8 M17.5 17.2L19.5 19.5L21.5 17.2", BLUE, 1.5),
+      ],
+    },
+    "doc-window-reset-pos": {
+      layers: [
+        shape("M3.5 9H10.5V19.5H3.5Z", PAL, INK, 1.4),
+        shape("M13.5 9H20.5V19.5H13.5Z", PAL, INK, 1.4),
+        ink2("M15 6.5A5.5 4.5 0 0 0 6.5 6.5 M6.5 4V6.8H9.3", BLUE, 1.5),
+      ],
+    },
+    "doc-window-switch": {
+      layers: [
+        shape("M4 4.5H15V13.5H4Z", PAL, INK, 1.3),
+        fill("M4 4.5H15V7H4Z", MUTED),
+        shape("M9 10.5H20V19.5H9Z", PAL, INK, 1.4),
+        fill("M9 10.5H20V13H9Z", BLUE),
+        ink2("M6 14.5C5 17 6.5 18.5 8.5 18.5 M7.2 16.8L8.8 18.5L7.1 20.1", BLUE, 1.5),
+      ],
+    },
+    // DOC Design tab Document Formatting icons (measured from reference Design > Document Formatting capture).
+    "doc-themes": {
+      layers: [
+        shape("M4 3.5H20V20.5H4Z", PAL, NAVY, 1.4),
+        ink("M7 13.5L9.3 7.5L11.6 13.5 M7.8 11.7H10.8", 1.4),
+        ink("M16.5 10.5C16.5 9.4 15.6 8.8 14.6 9C13.8 9.2 13.3 9.9 13.3 11.2C13.3 12.6 14.1 13.5 15.2 13.5C15.9 13.5 16.5 13 16.5 12.2V13.5", 1.35),
+        fill("M6 16H9V18.5H6Z", BLUE),
+        fill("M9.5 16H12.5V18.5H9.5Z", ORANGE),
+        fill("M13 16H15.5V18.5H13Z", GREEN),
+        fill("M16 16H18V18.5H16Z", YELLOW),
+      ],
+    },
+    "doc-colors": {
+      layers: [
+        fill("M4 4H12V12H4Z", "#44546a"),
+        fill("M12 4H20V12H12Z", "#d9d9d9"),
+        fill("M4 12H12V20H4Z", BLUE),
+        fill("M12 12H20V20H12Z", ORANGE),
+        ink("M4 4H20V20H4Z", 1.2),
+      ],
+    },
+    "doc-fonts": {
+      layers: [
+        shape("M4 4H20V20H4Z", PAL, INK, 1.3),
+        ink("M8 16.5L12 7L16 16.5 M9.3 13.6H14.7", 1.6),
+      ],
+    },
+    "doc-para-spacing": {
+      layers: [
+        ink("M4 6H14 M4 10H11 M4 14H10 M4 18H9", 1.5),
+        ink2("M19.5 7.5L14.5 15.5L12.5 17.5", BLUE, 1.7),
+        fill("M12 16.5C12 15.5 13.2 15 14 15.8C14.7 16.5 14.2 18.2 12.2 18.5C12.1 17.8 12 17.1 12 16.5Z", BLUE),
+      ],
+    },
+    "doc-effects": {
+      layers: [
+        shape("M4 4H20V20H4Z", PAL, INK, 1.3),
+        shape(circle(12, 12, 5.5), "#6cb4ee", BLUE, 1.3),
+      ],
+    },
+    "doc-set-default": {
+      layers: [
+        shape(circle(12, 12, 8.5), PAL, GREEN, 1.6),
+        ink2("M8 12.2L10.8 15L16.2 9.2", GREEN, 1.8),
+      ],
+    },
+    // DOC Review tab Reviewing Pane & Restrict Editing icons (measured from reference Review tab capture).
+    "doc-review-pane": {
+      layers: [
+        shape("M3.5 4.5H20.5V19.5H3.5Z", PAL, INK, 1.4),
+        ink("M3.5 8.5H20.5 M10 8.5V19.5", 1.3),
+        ink2("M6.5 14H15 M12.5 11.5L15 14L12.5 16.5", BLUE, 1.5),
+      ],
+    },
+    "doc-restrict-edit": {
+      layers: [
+        shape("M4.5 3.5H14.5L17.5 6.5V19.5H4.5Z", PAL, INK, 1.35),
+        shape("M13 13H20.5V20.5H13Z", "#fef3c7", ORANGE, 1.4),
+        ink2("M14.7 13V11A2.1 2.1 0 0 1 18.8 11V13", ORANGE, 1.4),
+      ],
+    },
+    // DOC Options > Display formatting mark glyphs (measured from reference Display options capture).
+    "opt-mark-tab": {
+      layers: [ink("M4 12H19 M15.5 8.5L19 12L15.5 15.5", 1.6)],
+    },
+    "opt-mark-space": {
+      layers: [
+        fill(circle(7, 12, 1.5), INK),
+        fill(circle(12, 12, 1.5), INK),
+        fill(circle(17, 12, 1.5), INK),
+      ],
+    },
+    "opt-mark-pilcrow": {
+      layers: [
+        ink("M13 5V19 M16.5 5V19 M13 5H9.5A3.2 3.2 0 0 0 9.5 11.4H13 M16.5 5H18.5", 1.5),
+      ],
+    },
+    "opt-mark-hidden": {
+      layers: [
+        ink(circle(6.2, 13.2, 2.0), 1.3),
+        ink("M8.2 11.2V15.3 M10.5 7.5V15.3", 1.3),
+        ink(circle(12.5, 13.2, 2.0), 1.3),
+        ink("M19.4 11.7A2.1 2.1 0 1 0 19.4 14.7", 1.3),
+        ink("M4.2 18.2H6.4 M8.8 18.2H11 M13.4 18.2H15.6 M18 18.2H20.2", 1.3),
+      ],
+    },
+    "opt-mark-hyphen": {
+      layers: [ink("M5.5 11H18.5V15.5", 1.7)],
+    },
+    "opt-mark-anchor": {
+      layers: [
+        ink2(circle(12, 6.2, 1.8), BLUE, 1.5),
+        ink2("M12 8V18.5 M8.5 11H15.5 M6.5 14.5A5.5 4.2 0 0 0 17.5 14.5", BLUE, 1.5),
+      ],
+    },
+    "opt-mark-break": {
+      layers: [ink("M6 6H12V18 M12 18L16 14 M18 6V18", 1.5)],
+    },
+    // DOC Options > Trust Center shield icon (measured from reference Trust Center capture).
+    "opt-trust-shield": {
+      layers: [
+        shape("M12 3.5L19 6.5V12C19 16.2 15.8 19.4 12 20.8C8.2 19.4 5 16.2 5 12V6.5Z", PAL, ORANGE, 1.6),
+        ink2("M9 12.2L11.2 14.4L15.4 9.8", ORANGE, 1.6),
+      ],
+    },
   });
 
   // Ribbon drawings measured from the reference app's rendered icons: the multi-layer shapes below keep

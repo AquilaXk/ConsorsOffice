@@ -16,6 +16,10 @@ pub const MAX_THEME_NAME_CHARS: usize = 128;
 pub const MAX_THEME_FONT_CHARS: usize = 128;
 const MAX_PROTECTION_HASH_CHARS: usize = 128;
 const MAX_PROTECTION_SALT_CHARS: usize = 64;
+pub const MAX_PROTECTION_EXCEPTIONS: usize = 50;
+pub const MAX_PROTECTION_PRINCIPAL_CHARS: usize = 64;
+pub const MAX_PROTECTION_OFFSET: u32 = 10_000_000;
+const MAX_OPEN_PERM_MARKERS: usize = 64;
 
 pub(crate) const DOCX_THEME_PART: &str = "word/theme/theme1.xml";
 pub(crate) const DOCX_THEME_REL_ID: &str = "rIdTheme1";
@@ -480,14 +484,49 @@ impl RichEditRestriction {
     }
 }
 
+/// Editable exception range under `검토 ▸ 보호 ▸ 편집 제한` (`<w:permStart>` / `<w:permEnd>`, PD-1119).
+/// Offsets count UTF-16 code units across document body text runs; an empty `principal` means Everyone (`w:edGrp="everyone"`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RichEditException {
+    pub from: u32,
+    pub to: u32,
+    pub principal: String,
+}
+
+impl RichEditException {
+    pub fn checked(self) -> Option<Self> {
+        let range_ok = self.from < self.to && self.to <= MAX_PROTECTION_OFFSET;
+        let principal_ok = self.principal.chars().count() <= MAX_PROTECTION_PRINCIPAL_CHARS
+            && !self.principal.chars().any(char::is_control);
+        (range_ok && principal_ok).then_some(self)
+    }
+
+    pub(crate) fn perm_start_xml(&self, id: usize) -> String {
+        if self.principal.is_empty() {
+            format!("<w:permStart w:id=\"{id}\" w:edGrp=\"everyone\"/>")
+        } else {
+            format!(
+                "<w:permStart w:id=\"{id}\" w:ed=\"{}\"/>",
+                XmlSanitizer::escape(&self.principal)
+            )
+        }
+    }
+
+    pub(crate) fn perm_end_xml(id: usize) -> String {
+        format!("<w:permEnd w:id=\"{id}\"/>")
+    }
+}
+
 /// Document edit restriction (`w:documentProtection` in `word/settings.xml`).
 /// Plaintext passwords are never stored; only optional hash/salt strings are persisted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RichDocumentProtection {
     pub edit: RichEditRestriction,
+    pub formatting: bool,
     pub enforcement: bool,
     pub password_hash: Option<String>,
     pub salt: Option<String>,
+    pub exceptions: Vec<RichEditException>,
 }
 
 fn valid_token(s: &str, max_len: usize) -> bool {
@@ -509,7 +548,12 @@ impl RichDocumentProtection {
             .is_none_or(|s| valid_token(s, MAX_PROTECTION_SALT_CHARS));
         let pair_ok = self.password_hash.is_some() == self.salt.is_some()
             || (self.password_hash.is_some() && self.salt.is_none());
-        (hash_ok && salt_ok && pair_ok).then_some(self)
+        let exceptions_ok = self.exceptions.len() <= MAX_PROTECTION_EXCEPTIONS
+            && self
+                .exceptions
+                .iter()
+                .all(|ex| ex.clone().checked().is_some());
+        (hash_ok && salt_ok && pair_ok && exceptions_ok).then_some(self)
     }
 
     /// Serializes `<w:documentProtection .../>` for `word/settings.xml`.
@@ -519,6 +563,9 @@ impl RichDocumentProtection {
             "<w:documentProtection w:edit=\"{}\" w:enforcement=\"{enf}\"",
             self.edit.wire_name()
         );
+        if self.formatting {
+            out.push_str(" w:formatting=\"1\"");
+        }
         if let Some(hash) = &self.password_hash {
             out.push_str(&format!(
                 " w:cryptProviderType=\"rsaAES\" w:cryptAlgorithmClass=\"hash\" w:cryptAlgorithmType=\"typeAny\" w:cryptAlgorithmSid=\"12\" w:cryptSpinCount=\"100000\" w:hash=\"{}\"",
@@ -536,6 +583,9 @@ impl RichDocumentProtection {
     /// Malformed `w:hash`/`w:salt` attributes fail closed (`None`) instead of stripping the password hash.
     pub(crate) fn from_docx_attrs(attrs: &Attrs<'_>) -> Option<Self> {
         let edit = attr(attrs, "w:edit").and_then(|v| RichEditRestriction::from_wire_name(&v))?;
+        let formatting = attr(attrs, "w:formatting")
+            .as_deref()
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         let enforcement = attr(attrs, "w:enforcement")
             .as_deref()
             .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
@@ -551,10 +601,91 @@ impl RichDocumentProtection {
         };
         Self {
             edit,
+            formatting,
             enforcement,
             password_hash,
             salt,
+            exceptions: Vec::new(),
         }
         .checked()
     }
+}
+
+/// Scans `word/document.xml` for `<w:permStart>` / `<w:permEnd>` exception ranges (PD-1119).
+/// Bounds open markers and output count Fail-Closed; malformed/oversized principals are skipped.
+pub(crate) fn parse_docx_perm_exceptions(document_xml: &str) -> Vec<RichEditException> {
+    if !document_xml.contains("permStart") {
+        return Vec::new();
+    }
+    let mut in_body = false;
+    let mut in_text = false;
+    let mut char_cursor: u32 = 0;
+    let mut open: std::collections::HashMap<String, (u32, String)> =
+        std::collections::HashMap::new();
+    let mut out: Vec<RichEditException> = Vec::new();
+
+    for ev in XmlReader::new(document_xml).flatten() {
+        match ev {
+            XmlEvent::Start { name, attrs } => {
+                let local = crate::xml_stream::local_name(name);
+                if local == "body" {
+                    in_body = true;
+                } else if in_body && (local == "t" || local == "delText") {
+                    in_text = true;
+                } else if in_body && local == "permStart" && open.len() < MAX_OPEN_PERM_MARKERS {
+                    if let Some(id) =
+                        attr(&attrs, "w:id").filter(|s| !s.is_empty() && s.len() <= 32)
+                    {
+                        let raw_principal = if let Some(ed) = attr(&attrs, "w:ed") {
+                            ed.into_owned()
+                        } else if let Some(grp) = attr(&attrs, "w:edGrp") {
+                            if grp.eq_ignore_ascii_case("everyone") {
+                                String::new()
+                            } else {
+                                grp.into_owned()
+                            }
+                        } else {
+                            String::new()
+                        };
+                        let trimmed = raw_principal.trim().to_string();
+                        if trimmed.chars().count() <= MAX_PROTECTION_PRINCIPAL_CHARS
+                            && !trimmed.chars().any(char::is_control)
+                        {
+                            open.insert(id.into_owned(), (char_cursor, trimmed));
+                        }
+                    }
+                } else if in_body && local == "permEnd" && out.len() < MAX_PROTECTION_EXCEPTIONS {
+                    if let Some(id) = attr(&attrs, "w:id") {
+                        if let Some((from, principal)) = open.remove(id.as_ref()) {
+                            if let Some(valid) = (RichEditException {
+                                from,
+                                to: char_cursor,
+                                principal,
+                            })
+                            .checked()
+                            {
+                                out.push(valid);
+                            }
+                        }
+                    }
+                }
+            }
+            XmlEvent::Text(text) if in_body && in_text => {
+                let utf16_len = u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX);
+                char_cursor = char_cursor.saturating_add(utf16_len);
+            }
+            XmlEvent::End(name) => {
+                let local = crate::xml_stream::local_name(name);
+                if local == "body" {
+                    in_body = false;
+                    in_text = false;
+                } else if local == "t" || local == "delText" {
+                    in_text = false;
+                }
+            }
+            _ => {}
+        }
+    }
+    out.sort_by_key(|ex| (ex.from, ex.to));
+    out
 }

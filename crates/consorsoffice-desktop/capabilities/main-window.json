@@ -29,6 +29,8 @@
     "allow-install-update",
     "allow-open-document-window",
     "allow-arrange-document-windows",
+    "allow-list-document-windows",
+    "allow-focus-document-window",
     "allow-open-file-in-new-window",
     "allow-take-pending-open",
     "allow-abandon-tracked-open",

@@ -76,6 +76,8 @@
   const WINDOW_COMMANDS = Object.freeze({
     openDocumentWindow: "open_document_window",
     arrangeDocumentWindows: "arrange_document_windows",
+    listDocumentWindows: "list_document_windows",
+    focusDocumentWindow: "focus_document_window",
     openFileInNewWindow: "open_file_in_new_window",
     takePendingOpen: "take_pending_open",
     abandonTrackedOpen: "abandon_tracked_open",

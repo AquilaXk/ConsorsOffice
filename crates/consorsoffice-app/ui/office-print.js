@@ -110,18 +110,51 @@
       });
     }
 
+    // 인쇄 옵션 ▸ 문서 속성 인쇄 (PD-1119): a page with the document's own properties after the content.
+    function buildDocPropsPage(editor, rules) {
+      if (host.__CONSORSOFFICE_DOC_OPTIONS__?.printDocProps?.() !== true) return null;
+      const meta = host.__CONSORSOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor.dataset?.eoWordMeta);
+      const props = meta?.props || {};
+      const rows = [["제목", props.title], ["주제", props.subject], ["작성자", props.author], ["키워드", props.keywords], ["설명", props.comments]]
+        .filter(([, value]) => String(value || "").trim());
+      if (rows.length === 0) return null;
+      const pageInfo = documentPage(editor);
+      const page = document.createElement("div");
+      page.className = PAGE_CLASS + " " + rules.classFor(pageInfo.size.width, pageInfo.size.height);
+      const flow = document.createElement("div");
+      flow.className = FLOW_CLASS;
+      const heading = document.createElement("p");
+      heading.textContent = "문서 속성";
+      flow.appendChild(heading);
+      for (const [label, value] of rows) {
+        const line = document.createElement("p");
+        line.textContent = label + ": " + value;
+        flow.appendChild(line);
+      }
+      page.appendChild(flow);
+      return page;
+    }
+
     function buildDocument(rules) {
       const editor = document.getElementById("doc-editor");
       if (!editor) throw new Error(MSG_UNSUPPORTED);
+      const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
+      if (opts?.printUpdateFields?.() === true) host.__CONSORSOFFICE_DOC_WORD_FIELDS__?.updateFields?.(editor);
+      if (opts?.printUpdateLinks?.() === true) host.__CONSORSOFFICE_DOC_LINKED_DATA__?.refresh?.(editor);
       const pages = buildLaidOutPages(editor, rules);
       if (pages) {
         addTypeface(rules, editor);
+        const propsPage = buildDocPropsPage(editor, rules);
+        if (propsPage) pages.push(propsPage);
         return pages;
       }
       const page = documentPage(editor);
       addPageRule(rules, page.size, page.margin);
       addTypeface(rules, editor);
-      return [cloneEditorContent(editor)];
+      const nodes = [cloneEditorContent(editor)];
+      const propsPage = buildDocPropsPage(editor, rules);
+      if (propsPage) nodes.push(propsPage);
+      return nodes;
     }
 
     // ---- sheet ------------------------------------------------------------------------------
@@ -600,6 +633,8 @@
 
     function remove() {
       document.getElementById(ROOT_ID)?.remove();
+      delete document.documentElement?.dataset?.eoPrintHidden;
+      delete document.documentElement?.dataset?.eoPrintDrawings;
       if (printed) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== printed.sheet);
       printed = null;
     }
@@ -622,6 +657,15 @@
       for (const node of nodes) root.appendChild(node);
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, rules.sheet];
       document.body.appendChild(root);
+      if (getActiveModule() === "DOC") {
+        const docOpts = host.__CONSORSOFFICE_DOC_OPTIONS__;
+        if (docOpts?.printHidden?.() === true && document.documentElement?.dataset) {
+          document.documentElement.dataset.eoPrintHidden = "true";
+        }
+        if (docOpts?.printDrawings?.() === false && document.documentElement?.dataset) {
+          document.documentElement.dataset.eoPrintDrawings = "false";
+        }
+      }
       printed = { root, sheet: rules.sheet };
       return printed;
     }
@@ -657,11 +701,15 @@
     async function print() {
       await warmSheetFormats();
       prepare();
-      notify(MSG_OPENING);
+      const docEditor = document.getElementById("doc-editor");
+      const warnReview = getActiveModule() === "DOC"
+        && host.__CONSORSOFFICE_DOC_OPTIONS__?.privacyWarnReview?.() === true
+        && Boolean(docEditor?.querySelector?.("[data-eo-rev-id], [data-eo-comment-id]"));
+      notify(warnReview ? "추적된 변경 내용이나 메모가 포함되어 있습니다. 인쇄 대화상자를 여는 중…" : MSG_OPENING);
       await nextFrame();
       const cleanup = scheduleCleanup();
       try {
-        await printSelected(document.getElementById("doc-editor"));
+        await printSelected(docEditor);
       } catch (err) {
         cleanup();
         throw err;

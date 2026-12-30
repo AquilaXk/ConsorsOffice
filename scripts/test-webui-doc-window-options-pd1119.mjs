@@ -186,6 +186,8 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
   await tab(h, "quick");
   h.userClick(byId(h, "btn-doc-opt-quick-reset"));
   await flushAsyncTurns(3);
+  h.userClick(byId(h, "btn-doc-opt-quick-reset-quick"));
+  await flushAsyncTurns(3);
   await confirm(h);
   assert.equal(opts.showQuickToolbar(), true);
   assert.deepEqual(opts.quickCommands(), ["new", "open", "save", "undo", "redo", "print"]);

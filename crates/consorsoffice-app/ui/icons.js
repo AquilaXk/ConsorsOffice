@@ -24,6 +24,7 @@
     search: [circle(10.5, 10.5, 6.5), "M15.5 15.5L21 21"],
     "chevron-down": ["M5.5 9L12 15.5L18.5 9"],
     "chevron-up": ["M5.5 15L12 8.5L18.5 15"],
+    separator: ["M4 12h16"],
     "chevron-right": ["M9 5.5L15.5 12L9 18.5"],
     "arrow-right": ["M4.5 12H19.5", "M13 6L19.5 12L13 18"],
     "arrow-left": ["M19.5 12H4.5", "M11 6L4.5 12L11 18"],

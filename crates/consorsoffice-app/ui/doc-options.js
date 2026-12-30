@@ -111,6 +111,22 @@
   const ALL_QUICK_COMMANDS = Object.freeze(QUICK_CMD_DEFS.map(([k]) => k));
   const DEFAULT_QUICK_COMMANDS = Object.freeze(["new", "open", "save", "undo", "redo", "print"]);
   const QUICK_CMD_MAP = Object.freeze(Object.fromEntries(QUICK_CMD_DEFS.map(([k, label, icon]) => [k, { key: k, label, icon }])));
+  const QUICK_SEPARATOR = "separator";
+  const QUICK_LEGACY_TO_CMD = Object.freeze({
+    new: "file.new",
+    open: "file.open",
+    save: "file.save",
+    undo: "edit.undo",
+    redo: "edit.redo",
+    print: "file.print",
+    cut: "edit.cut",
+    copy: "edit.copy",
+    paste: "edit.paste",
+    find: "edit.find",
+    table: "insert.table",
+    comment: "review.comment",
+  });
+  const QUICK_CMD_TO_LEGACY = Object.freeze(Object.fromEntries(Object.entries(QUICK_LEGACY_TO_CMD).map(([key, id]) => [id, key])));
 
   const DEFAULTS = Object.freeze({
     // 표시 (PD-462 + PD-1119)
@@ -170,6 +186,9 @@
     hiddenQuickCommands: Object.freeze([]),
     quickCommands: DEFAULT_QUICK_COMMANDS,
     showQuickToolbar: true,
+    quickToolbarPosition: "above",
+    quickShowLabels: false,
+    quickLabels: Object.freeze({}),
     // 보안 센터 (PD-1119)
     privacyWarnReview: false,
     privacyRemoveOnSave: false,
@@ -183,6 +202,57 @@
     for (const item of value) {
       if (typeof item === "string" && allowed.includes(item) && !out.includes(item)) out.push(item);
       if (out.length >= allowed.length) break;
+    }
+    return out;
+  }
+
+  function allQuickKeys() {
+    const keys = [...ALL_QUICK_COMMANDS];
+    const cmds = rc()?.COMMANDS;
+    if (Array.isArray(cmds)) {
+      for (const c of cmds) {
+        const key = QUICK_CMD_TO_LEGACY[c.id] || c.id;
+        if (typeof key === "string" && key && !keys.includes(key)) keys.push(key);
+      }
+    }
+    if (!keys.includes(QUICK_SEPARATOR)) keys.push(QUICK_SEPARATOR);
+    return keys;
+  }
+
+  function quickKeyToCmdId(key) {
+    if (QUICK_LEGACY_TO_CMD[key]) return QUICK_LEGACY_TO_CMD[key];
+    return rc()?.CMD_BY_ID?.[key] ? key : "";
+  }
+
+  function quickMetaOf(key) {
+    if (key === QUICK_SEPARATOR) return { key, label: "구분 기호", icon: "separator", cmdId: "" };
+    const legacy = QUICK_CMD_MAP[key];
+    const cmdId = quickKeyToCmdId(key);
+    const cmd = cmdId ? rc()?.CMD_BY_ID?.[cmdId] : null;
+    return { key, label: legacy?.label || cmd?.label || key, icon: legacy?.icon || cmd?.icon || "file-plus", cmdId };
+  }
+
+  function cleanQuickList(value, limit = 64) {
+    if (!Array.isArray(value)) return [];
+    const allowed = allQuickKeys();
+    const out = [];
+    for (const item of value) {
+      if (typeof item !== "string" || !allowed.includes(item)) continue;
+      if (item !== QUICK_SEPARATOR && out.includes(item)) continue;
+      out.push(item);
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  function cleanQuickLabels(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const allowed = new Set(allQuickKeys());
+    const out = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (!allowed.has(key) || key === QUICK_SEPARATOR) continue;
+      const label = cleanStr(value, 64, "");
+      if (label) out[key] = label;
     }
     return out;
   }
@@ -224,7 +294,7 @@
       }
       const hiddenQuick = cleanList(raw.hiddenQuickCommands, DEFAULT_QUICK_COMMANDS);
       const quickCommands = Array.isArray(raw.quickCommands)
-        ? cleanList(raw.quickCommands, ALL_QUICK_COMMANDS)
+        ? cleanQuickList(raw.quickCommands)
         : DEFAULT_QUICK_COMMANDS.filter((k) => !hiddenQuick.includes(k));
       const derivedHiddenQuick = DEFAULT_QUICK_COMMANDS.filter((k) => !quickCommands.includes(k));
       const ribbonApi = rc();
@@ -297,6 +367,9 @@
         hiddenQuickCommands: derivedHiddenQuick,
         quickCommands,
         showQuickToolbar: raw.showQuickToolbar !== false,
+        quickToolbarPosition: raw.quickToolbarPosition === "below" ? "below" : "above",
+        quickShowLabels: raw.quickShowLabels === true,
+        quickLabels: cleanQuickLabels(raw.quickLabels),
         privacyWarnReview: raw.privacyWarnReview === true,
         privacyRemoveOnSave: raw.privacyRemoveOnSave === true,
       };
@@ -494,6 +567,8 @@
       root.dataset.eoCtrlClickLink = String(options.ctrlClickLink);
       root.dataset.eoShowBookmarks = String(options.showBookmarks);
       root.dataset.eoShowTextBounds = String(options.showTextBounds);
+      root.dataset.eoQuickToolbarPosition = options.quickToolbarPosition === "below" ? "below" : "above";
+      root.dataset.eoQuickShowLabels = String(options.quickShowLabels === true);
     }
     if (options.a11yExpandHeadings) {
       const editor = doc?.getElementById?.("doc-editor");
@@ -598,8 +673,11 @@
     const nextCustomId = (prefix) => `${prefix}-${Date.now().toString(36)}-${idSeq++}`;
 
     let draftQuickActive = [...DEFAULT_QUICK_COMMANDS];
+    let draftQuickFilter = "popular";
+    let draftQuickLabels = {};
     let selectedQuickAvail = ALL_QUICK_COMMANDS[0];
     let selectedQuickActive = DEFAULT_QUICK_COMMANDS[0];
+    let quickModifyKey = "";
 
     const tabs = Array.from(document.querySelectorAll("#doc-options-dialog .dialog-tab"));
     const panels = Array.from(document.querySelectorAll("#doc-options-dialog [data-opt-panel]"));
@@ -607,6 +685,8 @@
       for (const [btnId, menuId] of [
         ["btn-doc-opt-ribbon-reset", "doc-opt-ribbon-reset-menu"],
         ["btn-doc-opt-ribbon-io", "doc-opt-ribbon-io-menu"],
+        ["btn-doc-opt-quick-reset", "doc-opt-quick-reset-menu"],
+        ["btn-doc-opt-quick-io", "doc-opt-quick-io-menu"],
       ]) {
         const b = document.getElementById(btnId);
         const m = document.getElementById(menuId);
@@ -629,6 +709,10 @@
 
     const setRibbonStatus = (msg) => {
       const el = document.getElementById("doc-opt-ribbon-status");
+      if (el) el.textContent = msg || "";
+    };
+    const setQuickStatus = (msg) => {
+      const el = document.getElementById("doc-opt-quick-status");
       if (el) el.textContent = msg || "";
     };
 
@@ -1302,8 +1386,8 @@
       }
     };
 
-    const makeQatItem = (key, selected, onClick) => {
-      const meta = QUICK_CMD_MAP[key];
+    const makeQatItem = (key, selected, onClick, labelOverride = "") => {
+      const meta = quickMetaOf(key);
       const item = document.createElement("button");
       item.type = "button";
       item.className = "doc-opt-qat-item" + (selected ? " active" : "");
@@ -1312,26 +1396,48 @@
       item.dataset.quickCmdKey = key;
       const glyph = document.createElement("span");
       glyph.className = "doc-opt-cmd-glyph";
-      glyph.dataset.icon = meta?.icon || "file-plus";
+      glyph.dataset.icon = meta.icon;
       glyph.setAttribute("aria-hidden", "true");
       const text = document.createElement("span");
-      text.textContent = meta?.label || key;
+      text.textContent = labelOverride || meta.label;
       item.appendChild(glyph);
       item.appendChild(text);
       item.addEventListener("click", onClick);
       return item;
     };
 
+    const availableQuickKeys = (filter) => {
+      const cmds = rc()?.COMMANDS;
+      if (!Array.isArray(cmds) || cmds.length === 0) {
+        const keys = [...ALL_QUICK_COMMANDS];
+        if (filter === "all") keys.unshift(QUICK_SEPARATOR);
+        return keys;
+      }
+      let list;
+      if (filter === "all") list = [...cmds];
+      else if (filter === "popular") list = cmds.filter((c) => c.cats?.includes("popular"));
+      else if (filter === "notInRibbon") list = cmds.filter((c) => c.cats?.includes("notInRibbon"));
+      else if (filter === "fileTab") list = cmds.filter((c) => c.cats?.includes("fileTab"));
+      else list = cmds.filter((c) => c.tab === filter);
+      const collator = new Intl.Collator("ko");
+      const keys = list.map((c) => QUICK_CMD_TO_LEGACY[c.id] || c.id);
+      keys.sort((a, b) => collator.compare(quickMetaOf(a).label, quickMetaOf(b).label));
+      if (filter === "all") keys.unshift(QUICK_SEPARATOR);
+      return keys;
+    };
+
     const renderQuickDual = () => {
       const availBox = document.getElementById("doc-opt-quick-available");
       const activeBox = document.getElementById("doc-opt-quick-commands");
       if (!availBox || !activeBox) return;
-      if (!ALL_QUICK_COMMANDS.includes(selectedQuickAvail)) selectedQuickAvail = ALL_QUICK_COMMANDS[0];
+      const availKeys = availableQuickKeys(draftQuickFilter);
+      if (!availKeys.includes(selectedQuickAvail)) selectedQuickAvail = availKeys[0] || "";
       if (draftQuickActive.length > 0 && !draftQuickActive.includes(selectedQuickActive)) {
         selectedQuickActive = draftQuickActive[0];
       }
+      if (draftQuickActive.length === 0) selectedQuickActive = "";
       availBox.replaceChildren(
-        ...ALL_QUICK_COMMANDS.map((key) =>
+        ...availKeys.map((key) =>
           makeQatItem(key, key === selectedQuickAvail, () => {
             selectedQuickAvail = key;
             renderQuickDual();
@@ -1340,21 +1446,29 @@
       );
       activeBox.replaceChildren(
         ...draftQuickActive.map((key) =>
-          makeQatItem(key, key === selectedQuickActive, () => {
-            selectedQuickActive = key;
-            renderQuickDual();
-          }),
+          makeQatItem(
+            key,
+            key === selectedQuickActive,
+            () => {
+              selectedQuickActive = key;
+              renderQuickDual();
+            },
+            draftQuickLabels[key] || "",
+          ),
         ),
       );
       const addBtn = document.getElementById("btn-doc-opt-quick-add");
       const remBtn = document.getElementById("btn-doc-opt-quick-remove");
       const upBtn = document.getElementById("btn-doc-opt-quick-up");
       const dnBtn = document.getElementById("btn-doc-opt-quick-down");
+      const modifyBtn = document.getElementById("btn-doc-opt-quick-modify");
       const activeIdx = draftQuickActive.indexOf(selectedQuickActive);
-      if (addBtn) addBtn.disabled = !selectedQuickAvail || draftQuickActive.includes(selectedQuickAvail);
+      const duplicate = selectedQuickAvail !== QUICK_SEPARATOR && draftQuickActive.includes(selectedQuickAvail);
+      if (addBtn) addBtn.disabled = !selectedQuickAvail || duplicate || draftQuickActive.length >= 64;
       if (remBtn) remBtn.disabled = activeIdx < 0;
       if (upBtn) upBtn.disabled = activeIdx <= 0;
       if (dnBtn) dnBtn.disabled = activeIdx < 0 || activeIdx >= draftQuickActive.length - 1;
+      if (modifyBtn) modifyBtn.disabled = activeIdx < 0 || selectedQuickActive === QUICK_SEPARATOR;
       host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, availBox);
       host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, activeBox);
     };
@@ -1411,28 +1525,47 @@
       renderRibbonTree();
       if (draftCmdFilter === "custom") renderRibbonCommands();
     });
-    document.getElementById("btn-doc-opt-ribbon-reset-all")?.addEventListener("click", () => {
-      closeRibbonMenus();
+    const resetAllDraftCustomizations = (statusTarget) => {
       draftRibbonConfig = makeDefaultRibbonDraft();
       draftShortcuts = {};
       draftQuickActive = [...DEFAULT_QUICK_COMMANDS];
+      draftQuickLabels = {};
+      draftQuickFilter = "popular";
       selectedQuickActive = DEFAULT_QUICK_COMMANDS[0];
+      kit.setSelect("doc-opt-quick-filter", draftQuickFilter);
       kit.setChecked("doc-opt-quick-show", true);
+      kit.setSelect("doc-opt-quick-position", "above");
+      kit.setChecked("doc-opt-quick-labels", false);
       expandedTabs.clear();
       expandedTabs.add("home");
       expandedGroups.clear();
       selectedTreeNode = { type: "tab", tabId: RIBBON_TABS[0], groupId: "", cmdEntryId: "" };
-      setRibbonStatus("모든 사용자 지정이 기본값으로 복원됨");
+      const msg = "모든 사용자 지정이 기본값으로 복원됨";
+      setRibbonStatus(msg);
+      setQuickStatus(msg);
       renderRibbonTree();
       renderRibbonCommands();
       renderQuickDual();
-    });
-    document.getElementById("btn-doc-opt-ribbon-export")?.addEventListener("click", () => {
+    };
+    document.getElementById("btn-doc-opt-ribbon-reset-all")?.addEventListener("click", () => {
       closeRibbonMenus();
+      resetAllDraftCustomizations();
+    });
+    const exportDraftCustomization = (statusTarget) => {
       syncDraftVisibilityFromDom();
       const ribbonApi = rc();
       if (!ribbonApi) return;
-      const payload = ribbonApi.exportPayload(draftRibbonConfig, draftQuickActive, kit.checked("doc-opt-quick-show"), draftShortcuts);
+      const payload = ribbonApi.exportPayload(
+        draftRibbonConfig,
+        cleanQuickList(draftQuickActive),
+        kit.checked("doc-opt-quick-show"),
+        draftShortcuts,
+        {
+          quickToolbarPosition: kit.val("doc-opt-quick-position") === "below" ? "below" : "above",
+          quickShowLabels: kit.checked("doc-opt-quick-labels"),
+          quickLabels: draftQuickLabels,
+        },
+      );
       try {
         if (typeof host.Blob === "function" && typeof host.URL?.createObjectURL === "function") {
           const blob = new host.Blob([payload], { type: "application/json;charset=utf-8" });
@@ -1443,10 +1576,14 @@
           a.click?.();
           host.URL.revokeObjectURL?.(url);
         }
-        setRibbonStatus("사용자 지정 파일 내보내기 완료");
+        statusTarget("사용자 지정 파일 내보내기 완료");
       } catch {
-        setRibbonStatus("사용자 지정 파일을 내보낼 수 없습니다");
+        statusTarget("사용자 지정 파일을 내보낼 수 없습니다");
       }
+    };
+    document.getElementById("btn-doc-opt-ribbon-export")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      exportDraftCustomization(setRibbonStatus);
     });
     const importFileInput = document.getElementById("doc-opt-ribbon-import-file");
     document.getElementById("btn-doc-opt-ribbon-import")?.addEventListener("click", () => {
@@ -1462,19 +1599,28 @@
       const res = ribbonApi.parseImportPayload(rawText);
       if (!res.ok) {
         setRibbonStatus(res.error);
+        setQuickStatus(res.error);
         return res;
       }
       draftRibbonConfig = res.ribbon;
       if (Array.isArray(res.quickCommands)) {
-        draftQuickActive = cleanList(res.quickCommands, ALL_QUICK_COMMANDS);
-        renderQuickDual();
+        draftQuickActive = cleanQuickList(res.quickCommands);
+        selectedQuickActive = draftQuickActive[0] || "";
       }
       if (typeof res.showQuickToolbar === "boolean") kit.setChecked("doc-opt-quick-show", res.showQuickToolbar);
+      if (res.quickToolbarPosition === "above" || res.quickToolbarPosition === "below") {
+        kit.setSelect("doc-opt-quick-position", res.quickToolbarPosition);
+      }
+      if (typeof res.quickShowLabels === "boolean") kit.setChecked("doc-opt-quick-labels", res.quickShowLabels);
+      if (res.quickLabels && typeof res.quickLabels === "object") draftQuickLabels = cleanQuickLabels(res.quickLabels);
       draftShortcuts = res.customShortcuts || {};
       selectedTreeNode = { type: "tab", tabId: draftRibbonConfig.tabs[0]?.id || RIBBON_TABS[0], groupId: "", cmdEntryId: "" };
-      setRibbonStatus("사용자 지정 파일 가져오기 완료");
+      const msg = "사용자 지정 파일 가져오기 완료";
+      setRibbonStatus(msg);
+      setQuickStatus(msg);
       renderRibbonTree();
       renderRibbonCommands();
+      renderQuickDual();
       return { ok: true };
     };
     importFileInput?.addEventListener("change", () => {
@@ -1489,8 +1635,16 @@
         void file.text().then((txt) => applyImportedTextToDraft(txt)).catch(() => setRibbonStatus("사용자 지정 파일을 읽을 수 없습니다"));
       }
     });
+    document.getElementById("doc-opt-quick-scope")?.addEventListener("change", () => setQuickStatus(""));
+    document.getElementById("doc-opt-quick-filter")?.addEventListener("change", (ev) => {
+      draftQuickFilter = ev.target?.value || "popular";
+      selectedQuickAvail = "";
+      renderQuickDual();
+    });
     document.getElementById("btn-doc-opt-quick-add")?.addEventListener("click", () => {
-      if (!selectedQuickAvail || draftQuickActive.includes(selectedQuickAvail)) return;
+      if (!selectedQuickAvail) return;
+      if (selectedQuickAvail !== QUICK_SEPARATOR && draftQuickActive.includes(selectedQuickAvail)) return;
+      if (draftQuickActive.length >= 64) return;
       draftQuickActive = [...draftQuickActive, selectedQuickAvail];
       selectedQuickActive = selectedQuickAvail;
       renderQuickDual();
@@ -1498,7 +1652,10 @@
     document.getElementById("btn-doc-opt-quick-remove")?.addEventListener("click", () => {
       const idx = draftQuickActive.indexOf(selectedQuickActive);
       if (idx < 0) return;
-      draftQuickActive = draftQuickActive.filter((k) => k !== selectedQuickActive);
+      const copy = [...draftQuickActive];
+      copy.splice(idx, 1);
+      draftQuickActive = copy;
+      if (selectedQuickActive !== QUICK_SEPARATOR) delete draftQuickLabels[selectedQuickActive];
       selectedQuickActive = draftQuickActive[Math.min(idx, draftQuickActive.length - 1)] || "";
       renderQuickDual();
     });
@@ -1518,11 +1675,69 @@
       draftQuickActive = copy;
       renderQuickDual();
     });
-    document.getElementById("btn-doc-opt-quick-reset")?.addEventListener("click", () => {
-      draftQuickActive = [...DEFAULT_QUICK_COMMANDS];
-      selectedQuickActive = DEFAULT_QUICK_COMMANDS[0];
-      kit.setChecked("doc-opt-quick-show", true);
+    document.getElementById("btn-doc-opt-quick-modify")?.addEventListener("click", () => {
+      const idx = draftQuickActive.indexOf(selectedQuickActive);
+      if (idx < 0 || selectedQuickActive === QUICK_SEPARATOR) return;
+      quickModifyKey = selectedQuickActive;
+      const meta = quickMetaOf(quickModifyKey);
+      kit.setVal("doc-opt-quick-modify-input", draftQuickLabels[quickModifyKey] || "");
+      const input = document.getElementById("doc-opt-quick-modify-input");
+      input?.setAttribute?.("placeholder", meta.label || "");
+      kit.note("doc-opt-quick-modify-status", "");
+      kit.openDialog("doc-opt-quick-modify-dialog");
+      input?.focus?.();
+      input?.select?.();
+    });
+    document.getElementById("btn-doc-opt-quick-modify-ok")?.addEventListener("click", () => {
+      if (!quickModifyKey) return;
+      const raw = String(document.getElementById("doc-opt-quick-modify-input")?.value ?? "");
+      const cleaned = cleanStr(raw, 64, "");
+      if (raw.trim() && !cleaned) {
+        kit.note("doc-opt-quick-modify-status", "표시 이름을 입력할 수 있는 값이어야 합니다");
+        return;
+      }
+      if (cleaned) draftQuickLabels[quickModifyKey] = cleaned;
+      else delete draftQuickLabels[quickModifyKey];
+      quickModifyKey = "";
+      kit.closeDialog("doc-opt-quick-modify-dialog");
       renderQuickDual();
+    });
+    document.getElementById("btn-doc-opt-quick-reset")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggleRibbonMenu("btn-doc-opt-quick-reset", "doc-opt-quick-reset-menu");
+    });
+    document.getElementById("btn-doc-opt-quick-io")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggleRibbonMenu("btn-doc-opt-quick-io", "doc-opt-quick-io-menu");
+    });
+    document.getElementById("btn-doc-opt-quick-reset-quick")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      draftQuickActive = [...DEFAULT_QUICK_COMMANDS];
+      draftQuickLabels = {};
+      draftQuickFilter = "popular";
+      selectedQuickActive = DEFAULT_QUICK_COMMANDS[0];
+      kit.setSelect("doc-opt-quick-filter", draftQuickFilter);
+      kit.setChecked("doc-opt-quick-show", true);
+      kit.setSelect("doc-opt-quick-position", "above");
+      kit.setChecked("doc-opt-quick-labels", false);
+      const msg = "빠른 실행 도구 모음이 기본값으로 복원됨";
+      setQuickStatus(msg);
+      renderQuickDual();
+    });
+    document.getElementById("btn-doc-opt-quick-reset-all")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      resetAllDraftCustomizations();
+    });
+    document.getElementById("btn-doc-opt-quick-import")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      if (importFileInput) {
+        importFileInput.value = "";
+        importFileInput.click?.();
+      }
+    });
+    document.getElementById("btn-doc-opt-quick-export")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      exportDraftCustomization(setQuickStatus);
     });
 
     const syncSoundSchemeDisabled = () => {
@@ -1797,8 +2012,13 @@
         ? ribbonApi.deriveTabOrder(nextRibbonConfig)
         : cleanFullOrder((draftRibbonConfig.tabs || []).map((t) => t.id), RIBBON_TABS);
       const nextShortcuts = ribbonApi ? ribbonApi.cleanShortcuts(draftShortcuts) : {};
-      const nextQuick = cleanList(draftQuickActive, ALL_QUICK_COMMANDS);
+      const nextQuick = cleanQuickList(draftQuickActive);
       const nextHiddenQuick = DEFAULT_QUICK_COMMANDS.filter((k) => !nextQuick.includes(k));
+      const rawQuickLabels = cleanQuickLabels(draftQuickLabels);
+      const nextQuickLabels = {};
+      for (const [key, label] of Object.entries(rawQuickLabels)) {
+        if (nextQuick.includes(key)) nextQuickLabels[key] = label;
+      }
       const a11yTipSel = document.getElementById("doc-opt-a11y-screentip-style");
       const genTipVal = kit.val("doc-opt-screentip-style");
       const a11yTipVal = a11yTipSel ? kit.val("doc-opt-a11y-screentip-style") : genTipVal;
@@ -1857,6 +2077,9 @@
         hiddenQuickCommands: nextHiddenQuick,
         quickCommands: nextQuick,
         showQuickToolbar: kit.checked("doc-opt-quick-show"),
+        quickToolbarPosition: kit.val("doc-opt-quick-position") === "below" ? "below" : "above",
+        quickShowLabels: kit.checked("doc-opt-quick-labels"),
+        quickLabels: nextQuickLabels,
         privacyWarnReview: kit.checked("doc-opt-privacy-warn-review"),
         privacyRemoveOnSave: kit.checked("doc-opt-privacy-remove-save"),
       };
@@ -1932,10 +2155,16 @@
       setRibbonStatus("");
       renderRibbonCommands();
       renderRibbonTree();
-      draftQuickActive = cleanList(options.quickCommands, ALL_QUICK_COMMANDS);
-      selectedQuickAvail = ALL_QUICK_COMMANDS.find((k) => !draftQuickActive.includes(k)) || ALL_QUICK_COMMANDS[0];
+      draftQuickActive = cleanQuickList(options.quickCommands);
+      draftQuickFilter = "popular";
+      draftQuickLabels = cleanQuickLabels(options.quickLabels);
+      selectedQuickAvail = draftQuickActive.find((k) => k !== QUICK_SEPARATOR) || "";
       selectedQuickActive = draftQuickActive[0] || "";
+      kit.setSelect("doc-opt-quick-filter", draftQuickFilter);
       kit.setChecked("doc-opt-quick-show", options.showQuickToolbar);
+      kit.setSelect("doc-opt-quick-position", options.quickToolbarPosition === "below" ? "below" : "above");
+      kit.setChecked("doc-opt-quick-labels", options.quickShowLabels === true);
+      setQuickStatus("");
       renderQuickDual();
       kit.setChecked("doc-opt-privacy-warn-review", options.privacyWarnReview);
       kit.setChecked("doc-opt-privacy-remove-save", options.privacyRemoveOnSave);
@@ -2007,6 +2236,11 @@
       options.quickCommands,
       options.showQuickToolbar,
       options.customShortcuts,
+      {
+        quickToolbarPosition: options.quickToolbarPosition,
+        quickShowLabels: options.quickShowLabels,
+        quickLabels: options.quickLabels,
+      },
     );
   }
 
@@ -2016,8 +2250,15 @@
     const parsed = ribbonApi.parseImportPayload(rawText);
     if (!parsed.ok) return parsed;
     const nextQuick = Array.isArray(parsed.quickCommands)
-      ? cleanList(parsed.quickCommands, ALL_QUICK_COMMANDS)
+      ? cleanQuickList(parsed.quickCommands)
       : options.quickCommands;
+    const rawLabels = parsed.quickLabels && typeof parsed.quickLabels === "object"
+      ? cleanQuickLabels(parsed.quickLabels)
+      : options.quickLabels;
+    const nextLabels = {};
+    for (const [key, label] of Object.entries(rawLabels || {})) {
+      if (nextQuick.includes(key)) nextLabels[key] = label;
+    }
     options = {
       ...options,
       ribbonConfig: parsed.ribbon,
@@ -2026,6 +2267,11 @@
       quickCommands: nextQuick,
       hiddenQuickCommands: DEFAULT_QUICK_COMMANDS.filter((k) => !nextQuick.includes(k)),
       showQuickToolbar: typeof parsed.showQuickToolbar === "boolean" ? parsed.showQuickToolbar : options.showQuickToolbar,
+      quickToolbarPosition: parsed.quickToolbarPosition === "above" || parsed.quickToolbarPosition === "below"
+        ? parsed.quickToolbarPosition
+        : options.quickToolbarPosition,
+      quickShowLabels: typeof parsed.quickShowLabels === "boolean" ? parsed.quickShowLabels : options.quickShowLabels,
+      quickLabels: nextLabels,
       customShortcuts: parsed.customShortcuts || {},
     };
     save();
@@ -2153,6 +2399,10 @@
     hiddenQuickCommands: () => [...options.hiddenQuickCommands],
     quickCommands: () => [...options.quickCommands],
     showQuickToolbar: () => options.showQuickToolbar,
+    quickToolbarPosition: () => options.quickToolbarPosition,
+    quickShowLabels: () => options.quickShowLabels,
+    quickLabels: () => ({ ...(options.quickLabels || {}) }),
+    quickMeta: (key) => quickMetaOf(key),
     privacyWarnReview: () => options.privacyWarnReview,
     privacyRemoveOnSave: () => options.privacyRemoveOnSave,
     setTabMarks,

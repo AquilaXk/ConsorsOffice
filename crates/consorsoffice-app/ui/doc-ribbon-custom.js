@@ -608,7 +608,23 @@
     return out;
   }
 
-  function exportPayload(ribbonCfg, quickCommands, showQuickToolbar, customShortcuts) {
+  function cleanQuickLabels(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    let count = 0;
+    for (const [key, value] of Object.entries(raw)) {
+      if (count >= 64) break;
+      if (typeof key !== "string" || !ID_RE.test(key) || key === "separator") continue;
+      const label = cleanLabel(value, "");
+      if (!label) continue;
+      out[key] = label;
+      count += 1;
+    }
+    return out;
+  }
+
+  function exportPayload(ribbonCfg, quickCommands, showQuickToolbar, customShortcuts, quickExtras) {
+    const extras = quickExtras && typeof quickExtras === "object" ? quickExtras : {};
     return JSON.stringify(
       {
         schema: EXPORT_SCHEMA,
@@ -616,6 +632,9 @@
         ribbon: cloneConfig(ribbonCfg),
         quickCommands: Array.isArray(quickCommands) ? [...quickCommands] : [],
         showQuickToolbar: showQuickToolbar !== false,
+        quickToolbarPosition: extras.quickToolbarPosition === "below" ? "below" : "above",
+        quickShowLabels: extras.quickShowLabels === true,
+        quickLabels: cleanQuickLabels(extras.quickLabels),
         customShortcuts: cleanShortcuts(customShortcuts),
       },
       null,
@@ -666,6 +685,11 @@
       ribbon: normalizeConfig(parsed.ribbon),
       quickCommands: Array.isArray(parsed.quickCommands) ? parsed.quickCommands.filter((k) => typeof k === "string") : null,
       showQuickToolbar: typeof parsed.showQuickToolbar === "boolean" ? parsed.showQuickToolbar : null,
+      quickToolbarPosition: parsed.quickToolbarPosition === "below" || parsed.quickToolbarPosition === "above" ? parsed.quickToolbarPosition : null,
+      quickShowLabels: typeof parsed.quickShowLabels === "boolean" ? parsed.quickShowLabels : null,
+      quickLabels: parsed.quickLabels && typeof parsed.quickLabels === "object" && !Array.isArray(parsed.quickLabels)
+        ? cleanQuickLabels(parsed.quickLabels)
+        : null,
       customShortcuts: cleanShortcuts(parsed.customShortcuts),
     };
   }

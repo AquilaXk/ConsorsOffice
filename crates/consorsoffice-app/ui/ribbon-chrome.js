@@ -736,7 +736,25 @@
     comment: { label: "새 메모", icon: "new-note" },
   });
 
+  function quickEntryMeta(key) {
+    const opt = host.__CONSORSOFFICE_DOC_OPTIONS__?.quickMeta?.(key);
+    if (key === "separator") return { label: opt?.label || "구분 기호", icon: opt?.icon || "separator", separator: true };
+    if (opt && (opt.label || opt.icon)) return { label: opt.label || key, icon: opt.icon || "file-plus", separator: false };
+    const legacy = QUICK_EXTRA_META[key];
+    if (legacy) return { label: legacy.label, icon: legacy.icon, separator: false };
+    const cmd = host.__CONSORSOFFICE_DOC_RIBBON_CUSTOM__?.CMD_BY_ID?.[key];
+    if (cmd) return { label: cmd.label, icon: cmd.icon, separator: false };
+    return { label: key, icon: "file-plus", separator: false };
+  }
+
+  function quickLabelFor(key, meta) {
+    const labels = host.__CONSORSOFFICE_DOC_OPTIONS__?.quickLabels?.();
+    const custom = labels && typeof labels === "object" ? labels[key] : "";
+    return String(custom || meta.label || key);
+  }
+
   function invokeQuick(kind) {
+    if (!kind || kind === "separator") return;
     const app = document.getElementById("app");
     const module = ribbonKeyOf(app?.dataset?.module || "DOC");
     const selectors = {
@@ -754,12 +772,60 @@
     };
     let selector = selectors[kind];
     if (kind === "new") selector = `.md-item[data-window-new="${MODULE_NEW_KIND[module] || "DOC"}"]`;
-    const target = selector ? findTarget(selector) : null;
-    if (target && !targetUnavailable(target)) target.click();
+    if (selector) {
+      const target = findTarget(selector);
+      if (target && !targetUnavailable(target)) target.click();
+      return;
+    }
+    const meta = host.__CONSORSOFFICE_DOC_OPTIONS__?.quickMeta?.(kind);
+    const cmdId = meta?.cmdId || (host.__CONSORSOFFICE_DOC_RIBBON_CUSTOM__?.CMD_BY_ID?.[kind] ? kind : "");
+    if (cmdId) host.__CONSORSOFFICE_DOC_RIBBON_CUSTOM__?.invokeCommand?.(document, host, cmdId);
+  }
+
+  function createQuickButton(key, prefix) {
+    const meta = quickEntryMeta(key);
+    const btn = el("button", "eo-quick-btn");
+    btn.type = "button";
+    btn.id = `${prefix}-${String(key).replace(/[^A-Za-z0-9_-]/g, "-")}`;
+    btn.dataset.eoQuick = key;
+    btn.dataset.eoQuickDynamic = "1";
+    const icon = el("span", "eo-quick-icon");
+    icon.dataset.icon = meta.icon;
+    icon.setAttribute("aria-hidden", "true");
+    btn.appendChild(icon);
+    btn.appendChild(el("span", "eo-quick-label"));
+    return btn;
+  }
+
+  function createQuickSeparator() {
+    const sep = el("span", "eo-quick-sep");
+    sep.setAttribute("role", "separator");
+    sep.setAttribute("aria-orientation", "vertical");
+    sep.dataset.eoQuickSep = "1";
+    sep.dataset.eoQuickDynamic = "1";
+    return sep;
+  }
+
+  function syncQuickButtonLabel(btn, key, showLabels) {
+    const meta = quickEntryMeta(key);
+    const label = quickLabelFor(key, meta);
+    const oldTitle = btn.getAttribute("title") || "";
+    const shortcut = btn.dataset.eoTipShortcut || oldTitle.match(/\(([^)]+)\)$/)?.[1] || "";
+    applyButtonScreenTip(btn, label, shortcut);
+    let span = Array.from(btn.children || []).find((c) => c.classList?.contains("eo-quick-label"));
+    if (showLabels) {
+      if (!span) {
+        span = el("span", "eo-quick-label");
+        btn.appendChild(span);
+      }
+      span.textContent = label;
+    } else if (span) {
+      span.remove();
+    }
   }
 
   function bindQuickButtons() {
-    for (const btn of document.querySelectorAll("#eo-titlebar [data-eo-quick]")) {
+    for (const btn of document.querySelectorAll("#eo-titlebar [data-eo-quick], #eo-quick-below [data-eo-quick]")) {
       if (btn.dataset.eoBound === "true") continue;
       btn.dataset.eoBound = "true";
       btn.addEventListener("click", () => invokeQuick(btn.dataset.eoQuick));
@@ -892,52 +958,67 @@
   function syncQuickVisibility() {
     const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
     const group = document.querySelector("#eo-titlebar .eo-titlebar-quick");
-    if (!group) return;
+    const below = document.getElementById("eo-quick-below");
+    if (!group && !below) return;
     const shown = opts?.showQuickToolbar ? opts.showQuickToolbar() !== false : true;
-    group.hidden = !shown;
+    const position = opts?.quickToolbarPosition?.() === "below" ? "below" : "above";
+    const showLabels = opts?.quickShowLabels?.() === true;
     const activeOrder = opts?.quickCommands ? opts.quickCommands() : null;
-    if (!Array.isArray(activeOrder)) {
-      const hidden = new Set(opts?.hiddenQuickCommands?.() || []);
-      for (const btn of group.querySelectorAll("[data-eo-quick]")) {
-        btn.hidden = hidden.has(btn.dataset.eoQuick);
+    const hidden = new Set(opts?.hiddenQuickCommands?.() || []);
+    const fallbackKeys = ["new", "open", "save", "undo", "redo", "print"].filter((k) => !hidden.has(k));
+    const keys = Array.isArray(activeOrder) ? activeOrder : fallbackKeys;
+    const desired = new Set(keys);
+    if (group) {
+      group.hidden = !(shown && position === "above");
+      group.classList.toggle("eo-quick-with-labels", showLabels);
+      const existing = new Map();
+      for (const btn of Array.from(group.querySelectorAll("[data-eo-quick]"))) {
+        existing.set(btn.dataset.eoQuick, btn);
       }
-      return;
-    }
-    const activeSet = new Set(activeOrder);
-    const existing = new Map();
-    for (const btn of Array.from(group.querySelectorAll("[data-eo-quick]"))) {
-      existing.set(btn.dataset.eoQuick, btn);
-    }
-    for (const key of activeOrder) {
-      let btn = existing.get(key);
-      if (!btn && QUICK_EXTRA_META[key]) {
-        const meta = QUICK_EXTRA_META[key];
-        btn = el("button", "eo-quick-btn");
-        btn.type = "button";
-        btn.id = `eo-quick-${key}`;
-        btn.dataset.eoQuick = key;
-        btn.dataset.eoQuickDynamic = "1";
-        applyButtonScreenTip(btn, meta.label, "");
-        btn.setAttribute("aria-label", meta.label);
-        const icon = el("span", "eo-quick-icon");
-        icon.dataset.icon = meta.icon;
-        icon.setAttribute("aria-hidden", "true");
-        btn.appendChild(icon);
-        existing.set(key, btn);
-      }
-      if (btn) {
+      for (const sep of Array.from(group.querySelectorAll("[data-eo-quick-sep]"))) sep.remove();
+      for (const key of keys) {
+        if (key === "separator") {
+          group.appendChild(createQuickSeparator());
+          continue;
+        }
+        let btn = existing.get(key);
+        if (!btn) {
+          btn = createQuickButton(key, "eo-quick");
+          existing.set(key, btn);
+        }
         btn.hidden = false;
+        syncQuickButtonLabel(btn, key, showLabels);
         group.appendChild(btn);
       }
-    }
-    for (const [key, btn] of existing.entries()) {
-      if (!activeSet.has(key)) {
+      for (const [key, btn] of existing.entries()) {
+        if (desired.has(key)) continue;
         if (btn.dataset.eoQuickDynamic === "1") btn.remove();
         else btn.hidden = true;
       }
+      bindQuickButtons();
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, group);
     }
-    bindQuickButtons();
-    host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, group);
+    if (below) {
+      below.hidden = !(shown && position === "below");
+      below.classList.toggle("eo-quick-with-labels", showLabels);
+      if (below.hidden) {
+        below.replaceChildren?.();
+      } else {
+        const nodes = [];
+        for (const key of keys) {
+          if (key === "separator") {
+            nodes.push(createQuickSeparator());
+            continue;
+          }
+          const btn = createQuickButton(key, "eo-quick-below");
+          syncQuickButtonLabel(btn, key, showLabels);
+          nodes.push(btn);
+        }
+        below.replaceChildren?.(...nodes);
+        bindQuickButtons();
+        host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, below);
+      }
+    }
   }
 
   function buildTabs(module) {

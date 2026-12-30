@@ -562,6 +562,7 @@ export const DOC_DIALOGS = [
   ["옵션 리본 이름 바꾸기", "doc-opt-ribbon-rename-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="ribbon"]'), click("#btn-doc-opt-ribbon-new-tab"), click("#btn-doc-opt-ribbon-new-group"), click("#btn-doc-opt-ribbon-rename")]],
   ["옵션 키보드 사용자 지정", "doc-opt-kbd-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="ribbon"]'), click("#btn-doc-opt-ribbon-shortcuts")]],
   ["옵션 빠른 실행 도구 모음 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="quick"]')]],
+  ["옵션 빠른 실행 명령 수정", "doc-opt-quick-modify-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="quick"]'), click('#doc-opt-quick-commands [data-quick-cmd-key="save"]'), click("#btn-doc-opt-quick-modify")]],
   ["옵션 보안 센터 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="trust"]')]],
   ["문서 선택 창", "doc-select-dialog", [DOC_MENU("doc-obj-select-pane")]],
   ["도형으로 마스크", "doc-mask-shape-dialog", [asPagesWindow, DOC_MENU("image-mask-shape")]],

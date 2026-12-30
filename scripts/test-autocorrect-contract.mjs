@@ -70,6 +70,9 @@ const DOC_DEFAULTS = {
   hiddenQuickCommands: [],
   quickCommands: ["new", "open", "save", "undo", "redo", "print"],
   showQuickToolbar: true,
+  quickToolbarPosition: "above",
+  quickShowLabels: false,
+  quickLabels: {},
   privacyWarnReview: false,
   privacyRemoveOnSave: false,
 };

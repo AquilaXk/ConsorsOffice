@@ -3195,6 +3195,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   padding: 0 var(--ribbon-quick-padding-x);
 }
 .eo-titlebar-quick { display: flex; align-items: center; justify-self: start; gap: var(--ribbon-quick-gap); }
+.eo-titlebar-quick[hidden] { display: none; }
 .eo-quick-btn {
   display: inline-flex;
   align-items: center;
@@ -3211,6 +3212,12 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-quick-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
 .eo-quick-icon { display: inline-flex; align-items: center; justify-content: center; }
 .eo-quick-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+/* PD-1145: 리본 아래 배치 빠른 실행 도구 모음·구분 기호·항상 명령 레이블 표시. */
+.eo-quick-below { display: flex; align-items: center; gap: var(--ribbon-quick-gap); min-height: var(--ribbon-titlebar-height); padding: 0 var(--ribbon-quick-padding-x); border-bottom: var(--control-border-width) solid var(--ui-border-subtle); background: var(--ui-surface); }
+.eo-quick-below[hidden] { display: none; }
+.eo-quick-with-labels .eo-quick-btn { width: auto; min-width: var(--ribbon-quick-size); padding: 0 var(--space-2); gap: var(--space-1); }
+.eo-quick-label { font-size: var(--ribbon-label-size); line-height: 1; white-space: nowrap; }
+.eo-quick-sep { display: inline-block; flex: 0 0 auto; width: var(--control-border-width); height: var(--ribbon-quick-size); margin: 0 var(--space-1); background: var(--ui-border); }
 .eo-titlebar-title {
   display: flex;
   align-items: center;
@@ -5751,6 +5758,19 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-opt-kbd-dialog .doc-opt-qat-item:hover { background: var(--ui-hover); }
 #doc-options-dialog .doc-opt-qat-item.active,
 #doc-opt-kbd-dialog .doc-opt-qat-item.active { background: var(--color-accent-bg); color: var(--color-text); font-weight: 600; }
+/* PD-1145: 빠른 실행 도구 모음 표시·위치·레이블·수정·초기화·가져오기/내보내기 하단 도구. */
+#doc-options-dialog .doc-opt-qat-bottom { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: nowrap; }
+#doc-options-dialog .doc-opt-qat-bottom-left { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+#doc-options-dialog .doc-opt-qat-bottom-right { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); min-width: 0; }
+#doc-options-dialog .doc-opt-qat-bottom .dialog-row { margin-bottom: 0; }
+#doc-options-dialog .doc-opt-qat-position-row > .dialog-label { width: auto; min-width: 0; text-align: left; }
+#doc-options-dialog .doc-opt-qat-position-row > .custom-select { width: var(--control-width-md); min-width: 0; }
+#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-filter"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-scope"] { width: var(--control-width-full); min-width: 0; }
+#doc-options-dialog .doc-opt-qat-custom-bar { gap: var(--label-control-gap); margin-bottom: 0; align-items: center; justify-content: flex-end; }
+#doc-options-dialog .doc-opt-qat-custom-bar > .dialog-label { width: auto; min-width: 0; text-align: left; }
+#doc-options-dialog .doc-opt-qat-custom-menus { display: flex; align-items: center; gap: var(--space-2); }
+#doc-options-dialog .doc-opt-qat-custom-menus .doc-opt-ribbon-menu-trigger { white-space: nowrap; }
 #doc-options-dialog .doc-opt-footer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: 0; }
 /* PD-1143: 리본 사용자 지정 2단 명령 선택·확장 트리·하단 도구·이름 바꾸기·키보드 사용자 지정. */
 #doc-options-dialog .doc-opt-ribbon-dual { display: grid; grid-template-columns: minmax(0, 1fr) var(--options-ribbon-action-width) minmax(0, 1.15fr); gap: var(--space-3); align-items: stretch; margin-bottom: var(--space-3); }

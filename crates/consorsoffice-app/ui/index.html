@@ -1543,6 +1543,7 @@
         </div>
       </header>
       <div id="eo-ribbon-tab-body" class="eo-ribbon-tab-body" role="tabpanel" hidden></div>
+      <div id="eo-quick-below" class="eo-quick-below" role="group" aria-label="빠른 실행" hidden></div>
       <div id="eo-slide-anim-copy-slot" hidden>
         <button id="btn-slide-anim-painter" type="button" class="eo-ribbon-btn" data-eo-ribbon-target='.md-item[data-slide-act="anim-copy"]' aria-pressed="false" title="애니메이션 복사" aria-label="애니메이션 복사"><span class="eo-ribbon-btn-icon" data-icon="paintbrush" aria-hidden="true"></span><span class="eo-ribbon-btn-label">애니메이션 복사</span></button>
       </div>
@@ -5192,7 +5193,22 @@
             <legend>빠른 실행 도구 모음 사용자 지정</legend>
             <div class="doc-opt-qat-dual">
               <div class="doc-opt-qat-col">
-                <span class="dialog-label">명령 선택</span>
+                <label class="dialog-label" for="doc-opt-quick-filter">명령 선택</label>
+                <select id="doc-opt-quick-filter" class="sb-combo dialog-select">
+                  <option value="popular">많이 사용하는 명령</option>
+                  <option value="notInRibbon">리본 메뉴에 없는 명령</option>
+                  <option value="all">모든 명령</option>
+                  <option value="fileTab">파일 탭</option>
+                  <option value="home">홈 탭</option>
+                  <option value="insert">삽입 탭</option>
+                  <option value="design">디자인 탭</option>
+                  <option value="layout">레이아웃 탭</option>
+                  <option value="reference">참조 탭</option>
+                  <option value="review">검토 탭</option>
+                  <option value="view">보기 탭</option>
+                  <option value="pen">펜 탭</option>
+                  <option value="ai">AI 도구 탭</option>
+                </select>
                 <div id="doc-opt-quick-available" class="dialog-list" role="listbox" aria-label="명령 선택"></div>
               </div>
               <div class="doc-opt-qat-actions">
@@ -5200,18 +5216,51 @@
                 <button type="button" id="btn-doc-opt-quick-remove" class="dialog-btn">제거</button>
               </div>
               <div class="doc-opt-qat-col">
-                <span class="dialog-label">빠른 실행 도구 모음</span>
-                <div id="doc-opt-quick-commands" class="dialog-list" role="listbox" aria-label="빠른 실행 도구 모음"></div>
+                <label class="dialog-label" for="doc-opt-quick-scope">빠른 실행 도구 모음 사용자 지정</label>
+                <select id="doc-opt-quick-scope" class="sb-combo dialog-select"><option value="all">모든 문서(기본값)</option></select>
+                <div id="doc-opt-quick-commands" class="dialog-list" role="listbox" aria-label="빠른 실행 도구 모음 사용자 지정"></div>
               </div>
               <div class="doc-opt-order-move">
                 <button type="button" id="btn-doc-opt-quick-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
                 <button type="button" id="btn-doc-opt-quick-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
               </div>
             </div>
-            <div class="dialog-row doc-opt-footer-bar">
-              <label class="dialog-checkbox"><input id="doc-opt-quick-show" type="checkbox" checked /><span>빠른 실행 도구 모음 표시</span></label>
-              <button type="button" id="btn-doc-opt-quick-reset" class="dialog-btn">원래대로</button>
+            <div class="doc-opt-qat-bottom">
+              <div class="doc-opt-qat-bottom-left">
+                <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-quick-show" type="checkbox" checked /><span>빠른 실행 도구 모음 표시</span></label></div>
+                <div class="dialog-row doc-opt-qat-position-row">
+                  <label class="dialog-label" for="doc-opt-quick-position">도구 모음 및 위치</label>
+                  <select id="doc-opt-quick-position" class="sb-combo dialog-select">
+                    <option value="above">리본 위</option>
+                    <option value="below">리본 아래</option>
+                  </select>
+                </div>
+                <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-quick-labels" type="checkbox" /><span>항상 명령 레이블 표시</span></label></div>
+              </div>
+              <div class="doc-opt-qat-bottom-right">
+                <div class="dialog-row"><button type="button" id="btn-doc-opt-quick-modify" class="dialog-btn" disabled>수정…</button></div>
+                <div class="doc-opt-qat-custom-bar">
+                  <span class="dialog-label">사용자 지정</span>
+                  <div class="doc-opt-qat-custom-menus">
+                    <div class="doc-opt-ribbon-menu-wrap">
+                      <button type="button" id="btn-doc-opt-quick-reset" class="dialog-btn doc-opt-ribbon-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>원래대로</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                      <div id="doc-opt-quick-reset-menu" class="doc-opt-ribbon-menu" role="menu" aria-label="원래대로" hidden>
+                        <button type="button" id="btn-doc-opt-quick-reset-quick" class="doc-opt-ribbon-menu-item" role="menuitem">빠른 실행 도구 모음만 다시 설정</button>
+                        <button type="button" id="btn-doc-opt-quick-reset-all" class="doc-opt-ribbon-menu-item" role="menuitem">모든 사용자 지정 다시 설정</button>
+                      </div>
+                    </div>
+                    <div class="doc-opt-ribbon-menu-wrap">
+                      <button type="button" id="btn-doc-opt-quick-io" class="dialog-btn doc-opt-ribbon-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>가져오기/내보내기</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                      <div id="doc-opt-quick-io-menu" class="doc-opt-ribbon-menu" role="menu" aria-label="가져오기/내보내기" hidden>
+                        <button type="button" id="btn-doc-opt-quick-import" class="doc-opt-ribbon-menu-item" role="menuitem">사용자 지정 파일 가져오기</button>
+                        <button type="button" id="btn-doc-opt-quick-export" class="doc-opt-ribbon-menu-item" role="menuitem">모든 사용자 지정 항목 내보내기</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
+            <div class="dialog-status-row"><span id="doc-opt-quick-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="보안 센터" data-opt-panel="trust" hidden>
@@ -5243,6 +5292,20 @@
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-opt-ribbon-rename-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-opt-quick-modify-dialog" class="tool-dialog" aria-labelledby="doc-opt-quick-modify-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-opt-quick-modify-title">명령 수정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><label class="dialog-label" for="doc-opt-quick-modify-input">표시 이름</label><input id="doc-opt-quick-modify-input" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
+          <div class="dialog-status-row"><span id="doc-opt-quick-modify-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-opt-quick-modify-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

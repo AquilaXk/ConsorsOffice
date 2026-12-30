@@ -73,6 +73,9 @@ const DOC_DEFAULTS = {
   hiddenQuickCommands: [],
   quickCommands: ["new", "open", "save", "undo", "redo", "print"],
   showQuickToolbar: true,
+  quickToolbarPosition: "above",
+  quickShowLabels: false,
+  quickLabels: {},
   privacyWarnReview: false,
   privacyRemoveOnSave: false,
 };
@@ -226,6 +229,9 @@ test("DOC options reject corrupt, empty, oversized and unknown values and fall b
     hiddenQuickCommands: ["print"],
     quickCommands: ["new", "open", "save", "undo", "redo", "cut"],
     showQuickToolbar: false,
+    quickToolbarPosition: "above",
+    quickShowLabels: false,
+    quickLabels: {},
     privacyWarnReview: true,
     privacyRemoveOnSave: true,
   };

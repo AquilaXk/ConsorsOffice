@@ -748,5 +748,6 @@
   "test-webui-pdf-split-view-pd1141.mjs": 2,
   "test-webui-sheet-window-split-pd1142.mjs": 2,
   "test-webui-doc-options-ribbon-pd1143.mjs": 1,
-  "test-webui-doc-options-language-pd1144.mjs": 1
+  "test-webui-doc-options-language-pd1144.mjs": 1,
+  "test-webui-doc-options-quick-pd1145.mjs": 1
 }

@@ -410,7 +410,7 @@ test("root Markdown documents have balanced fences, valid tables and document-sp
   const unscoped = notices.split("\n").filter((line) => line.startsWith("## "));
   assert.equal(new Set(unscoped).size, unscoped.length, "THIRD_PARTY_NOTICES.md has unique level-2 headings");
   assert.ok(unscoped.length >= 10, "THIRD_PARTY_NOTICES.md has top-level notice sections");
-  assert.match(notices, /^## HWP 공개 문서 고지\n/m, "THIRD_PARTY_NOTICES.md keeps the HWP public-document notice section");
+  assert.doesNotMatch(notices, /^## HWP 공개 문서 고지\n/m, "THIRD_PARTY_NOTICES.md omits obsolete spec notice section");
 });
 
 test("root files contain no dangling policy references or missing local Markdown links", () => {

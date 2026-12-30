@@ -11,29 +11,34 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::windows::PRIMARY_LABEL;
 
+/// Unminimizes, shows, and focuses `win` directly on the UI main thread.
+pub(crate) fn raise_window_now(win: &WebviewWindow, activation_token: Option<&str>) {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::GtkWindowExt;
+        if let Ok(gtk_win) = win.gtk_window() {
+            if let Some(token) = activation_token.filter(|t| !t.is_empty()) {
+                gtk_win.set_startup_id(token);
+            }
+            gtk_win.deiconify();
+            gtk_win.present();
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = activation_token;
+
+    let _ = win.unminimize();
+    let _ = win.show();
+    let _ = win.set_focus();
+}
+
 /// Unminimizes, shows, and focuses `window` on the UI main thread, optionally applying a Linux
 /// compositor activation token (`XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID`).
 pub(crate) fn raise_window(window: &WebviewWindow, activation_token: Option<String>) {
     let win = window.clone();
     let app = window.app_handle().clone();
     let _ = app.run_on_main_thread(move || {
-        #[cfg(target_os = "linux")]
-        {
-            use gtk::prelude::GtkWindowExt;
-            if let Ok(gtk_win) = win.gtk_window() {
-                if let Some(token) = activation_token.as_deref().filter(|t| !t.is_empty()) {
-                    gtk_win.set_startup_id(token);
-                }
-                gtk_win.deiconify();
-                gtk_win.present();
-            }
-        }
-        #[cfg(not(target_os = "linux"))]
-        let _ = activation_token;
-
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
+        raise_window_now(&win, activation_token.as_deref());
     });
 }
 
@@ -52,10 +57,15 @@ pub(crate) fn focus_window_with_token(
 }
 
 pub(crate) fn pick_existing_window_label(app: &AppHandle) -> Option<String> {
-    if app.get_webview_window(PRIMARY_LABEL).is_some() {
+    let suppressed = super::is_reveal_suppressed(app, PRIMARY_LABEL);
+    if !suppressed && app.get_webview_window(PRIMARY_LABEL).is_some() {
         Some(PRIMARY_LABEL.to_string())
     } else {
-        app.webview_windows().keys().min().cloned()
+        app.webview_windows()
+            .keys()
+            .filter(|label| !super::is_reveal_suppressed(app, label))
+            .min()
+            .cloned()
     }
 }
 

@@ -202,6 +202,7 @@
   "test-webui-base-select-pd316.mjs": 29,
   "test-webui-behavior.mjs": 101,
   "test-webui-blank-start.mjs": 19,
+  "test-webui-boot-flash.mjs": 10,
   "test-webui-border-dialogs-pd576.mjs": 6,
   "test-webui-border-dialogs-pd591.mjs": 5,
   "test-webui-chart-kinds-pd402.mjs": 42,

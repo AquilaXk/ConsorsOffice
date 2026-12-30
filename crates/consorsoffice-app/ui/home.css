@@ -11,6 +11,8 @@
 .app-shell[data-window-kind="start"] > :not(#home-screen):not(#menu-bar):not(#status-bar) { display: none; }
 .app-shell[data-window-kind="start"] .statusbar-zoom-group { display: none; }
 .home-screen[hidden] { display: none; }
+:root[data-boot-pending="true"][data-boot-kind="start"] .app-shell { background: var(--home-canvas-bg); }
+:root[data-boot-pending="true"][data-boot-kind="start"] .app-shell > :not(#home-screen):not(#menu-bar):not(#status-bar) { display: none; }
 
 .home-screen {
   flex: 1 1 auto;

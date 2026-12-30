@@ -7,17 +7,26 @@
 (() => {
   const root = document.documentElement;
   const isThemeMode = (value) => value === 'system' || value === 'light' || value === 'dark';
-  let mode = 'system';
+  let queryMode = null;
+  try {
+    const rawQuery = new URLSearchParams(window.location.search).get('theme');
+    if (isThemeMode(rawQuery)) queryMode = rawQuery;
+  } catch {
+    queryMode = null;
+  }
+  let mode = queryMode || 'system';
   let skin = 'default';
   try {
     const settings = JSON.parse(localStorage.getItem('rhwp-settings') || '{}');
-    const storedMode = settings && settings.theme && settings.theme.mode;
-    if (isThemeMode(storedMode)) mode = storedMode;
+    if (!queryMode) {
+      const storedMode = settings && settings.theme && settings.theme.mode;
+      if (isThemeMode(storedMode)) mode = storedMode;
+    }
     var storedSkin = settings && settings.theme && settings.theme.skin;
     // 스킨 목록은 core/user-settings.ts 의 THEME_SKINS 와 함께 갱신한다.
     if (storedSkin === 'flat' || storedSkin === 'oldschool') skin = storedSkin;
   } catch {
-    mode = 'system';
+    mode = queryMode || 'system';
   }
   if (skin !== 'default') root.dataset.themeSkin = skin;
   const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;

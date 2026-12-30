@@ -308,7 +308,6 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .about-license-table td:first-child { font-family: monospace; color: var(--ui-text); }
 .about-license-table td:last-child { text-align: right; color: var(--ui-text-muted); }
 .about-license-note { font-size: var(--font-size-sm); color: var(--ui-text-muted); }
-.about-notice { margin: var(--space-4) 0 0; font-size: var(--font-size-xs); line-height: 1.5; color: var(--ui-text-muted); text-align: center; }
 .shell-toast { position: fixed; right: calc(var(--space-8) + var(--right-dock-offset)); bottom: calc(var(--statusbar-height) + var(--space-6)); z-index: 50; max-width: min(420px, calc(100vw - 32px)); padding: var(--space-4) var(--space-6); font-size: var(--font-size-base); line-height: 1.45; color: var(--ui-text); background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-dialog); }
 .shell-toast[hidden] { display: none; }
 /* ---- command palette overlay ------------------------------------------------------------------ */

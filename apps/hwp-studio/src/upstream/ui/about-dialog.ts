@@ -67,13 +67,6 @@ export class AboutDialog extends ModalDialog {
     tech.textContent = 'Rust + WebAssembly + TypeScript';
     body.appendChild(tech);
 
-    // HWP 스펙 고지 문구 (필수)
-    const notice = document.createElement('div');
-    notice.className = 'about-notice';
-    notice.textContent =
-      t('dialog.about.notice.text');
-    body.appendChild(notice);
-
     // 오픈소스 라이선스
     const licenseTitle = document.createElement('div');
     licenseTitle.className = 'about-license-title';

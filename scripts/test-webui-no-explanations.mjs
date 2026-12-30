@@ -43,7 +43,6 @@ test("a dialog paragraph is a result or a status, never an explanation", () => {
   assert.ok(dialogs.length > 5);
   for (const dialog of dialogs) {
     for (const [, attrs, text] of dialog.matchAll(/<p\b([^>]*)>([\s\S]*?)<\/p>/g)) {
-      if (attrs.includes("about-notice")) continue;
       const id = /id="([^"]*)"/.exec(attrs)?.[1] ?? "";
       assert.ok(STATUS_PARAGRAPHS.has(id), `a dialog paragraph explains: ${id || text.trim()}`);
     }

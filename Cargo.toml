@@ -73,7 +73,7 @@ serde_json = "1"
 proptest = { version = "1.11", default-features = false, features = ["std"] }
 
 [workspace.package]
-version = "0.4.3"
+version = "0.4.4"
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.88"

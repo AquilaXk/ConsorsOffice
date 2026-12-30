@@ -403,7 +403,6 @@ const catalog = {
   "dialog.about.closeBtn.text": "Close",
   "dialog.about.licenseNote.text": "Shows only the core crates included in the WASM bundle. See THIRD_PARTY_LICENSES.md for the full list.",
   "dialog.about.licenseTitle.text": "Open source licenses",
-  "dialog.about.notice.text": "This product was developed with reference to Hancom's public documentation of the Hangul document file format (.hwp).",
   "dialog.about.title": "About",
   "dialog.about.titleKo.text": "Open source HWP editing",
   "dialog.bookmark.build.text": " Name(A)",

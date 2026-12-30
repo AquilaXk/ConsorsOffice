@@ -42,31 +42,8 @@ export const PROHIBITED_PATTERNS = PROHIBITED_CONTENT_B64.map(
 
 const decode = (b64) => Buffer.from(b64, "base64").toString("utf8");
 
-// PD-122 / PD-542: the HWP public specification requires its copyright notice in the product
-// info / license notice UI, manual/help, and license/source files (never in everyday editing UI).
-// It names the company, so the exact sentence is the only text the hygiene guard lets carry that
-// name, and only in the files listed here. Any other occurrence of the name, in these files or
-// elsewhere, is still reported. Commit messages get no exception.
-export const NOTICE_EXCEPTIONS = [
-  {
-    // "본 제품은 …의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다." (rhwp-studio ko.ts)
-    textB64: "67O4IOygnO2SiOydgCDtlZzquIDqs7zsu7Ttk6jthLDsnZgg7ZWc6riAIOusuOyEnCDtjIzsnbwoLmh3cCkg6rO16rCcIOusuOyEnOulvCDssLjqs6DtlZjsl6wg6rCc67Cc7ZWY7JiA7Iq164uI64ukLg==",
-    files: [
-      "crates/consorsoffice-app/ui/index.html",
-      "docs-site/src/content/docs/project/license.md",
-      "THIRD_PARTY_NOTICES.md",
-      "apps/hwp-studio/src/upstream/i18n/locales/ko.ts",
-    ],
-  },
-  {
-    // English HWP public-spec notice (rhwp-studio en.ts) for the English manual license page only.
-    textB64: "VGhpcyBwcm9kdWN0IHdhcyBkZXZlbG9wZWQgd2l0aCByZWZlcmVuY2UgdG8gSGFuY29tJ3MgcHVibGljIGRvY3VtZW50YXRpb24gb2YgdGhlIEhhbmd1bCBkb2N1bWVudCBmaWxlIGZvcm1hdCAoLmh3cCku",
-    files: [
-      "docs-site/src/content/docs/en/project/license.md",
-      "apps/hwp-studio/src/upstream/i18n/locales/en.ts",
-    ],
-  },
-];
+// External company names carry no notice exceptions anywhere in the repository.
+export const NOTICE_EXCEPTIONS = [];
 
 // The registered HWPX MIME type (`application/vnd.<company>.hwpx`) is a standard identifier that file
 // associations must spell out, so that exact token is allowed in the files that really use it. Any other

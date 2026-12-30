@@ -738,18 +738,18 @@ test("lock files carry hwp2x without rhwp (PD-957, PD-963)", () => {
     assert.equal(rhwp.length, 0, `${rel}: zero rhwp packages after PD-957`);
     const hwp2x = locks.get(rel).byName.get("hwp2x") ?? [];
     assert.equal(hwp2x.length, 1, `${rel}: one hwp2x package`);
-    assert.equal(hwp2x[0].version, "0.5.7", `${rel}: hwp2x pinned at 0.5.7`);
+    assert.equal(hwp2x[0].version, "0.5.8", `${rel}: hwp2x pinned at 0.5.8`);
   }
 });
 
-test("lock files keep zbus at >=6.9.0 to prevent RUSTSEC-2026-0724 regressions", () => {
+test("lock files keep zbus at >=6.10.0 to prevent RUSTSEC-2026-0724 and RUSTSEC-2026-0740 regressions", () => {
   for (const rel of LOCK_FILES) {
     const zbusPackages = locks.get(rel).byName.get("zbus") ?? [];
     for (const pkg of zbusPackages) {
       assert.equal(
-        satisfies(pkg.version, ">=6.9.0"),
+        satisfies(pkg.version, ">=6.10.0"),
         true,
-        `${rel}: zbus@${pkg.version} is vulnerable to RUSTSEC-2026-0724 (patched >=6.9.0)`,
+        `${rel}: zbus@${pkg.version} is vulnerable to RUSTSEC-2026-0724/RUSTSEC-2026-0740 (patched >=6.10.0)`,
       );
     }
   }

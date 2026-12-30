@@ -1,7 +1,7 @@
 //! Style, numbering, and document-settings resolution over `pgx2_wire::{ArchiveObject, RawMessage}`.
 
-use pgx2::pgx2_model::{MSG_PARA_STYLE, MSG_TP_SETTINGS};
-use pgx2::pgx2_wire::{ArchiveObject, RawMessage};
+use pgx2_model::{MSG_PARA_STYLE, MSG_TP_SETTINGS};
+use pgx2_wire::{ArchiveObject, RawMessage};
 
 use crate::rich_char_spacing::from_permille;
 use crate::rich_document::MAX_PARA_SPACING_TWIPS;

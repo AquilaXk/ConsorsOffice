@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
-use pgx2::pgx2_edit::EditorSession;
-use pgx2::pgx2_layout::Dpi;
-use pgx2::pgx2_model::PagesDocument;
-use pgx2::pgx2_raster::{render_page_scene_rgba, RasterConfig};
-use pgx2::{encode_png_rgba, Editor, PdfExportConfig, PhysicalDpi};
+use pgx2::{Editor, PdfExportConfig};
+use pgx2_edit::EditorSession;
+use pgx2_image::{encode_png_rgba, PhysicalDpi};
+use pgx2_layout::Dpi;
+use pgx2_model::PagesDocument;
+use pgx2_raster::{render_page_scene_rgba, RasterConfig};
 
 use crate::{ConsorsOfficeError, RichDocument};
 
@@ -55,8 +56,11 @@ fn export_pages_doc_to_pdf(
     if let Some(reg) = regular_ttf {
         cfg.embedded_truetype_font = Some(reg.to_vec());
     }
+    if let Some(bold) = bold_ttf {
+        cfg.embedded_bold_truetype_font = Some(bold.to_vec());
+    }
     let (pdf_bytes, _stats) = editor
-        .export_pdf_bytes_with_fonts(&cfg, bold_ttf, &budget)
+        .export_pdf_bytes_with_config(&cfg, &budget)
         .map_err(|_| {
             ConsorsOfficeError::CorruptedContainer(
                 "Pages 문서를 PDF로 내보내지 못했습니다.".to_string(),
@@ -88,11 +92,8 @@ pub fn render_pages_first_page_png(
     let first_page = scene.pages.first().ok_or_else(|| {
         ConsorsOfficeError::CorruptedContainer("Pages 문서에 그릴 쪽이 없습니다.".to_string())
     })?;
-    let raster_cfg = RasterConfig {
-        dpi: u32::from(dpi_clamped),
-        force_procedural_glyphs: true,
-        ..RasterConfig::default()
-    };
+    let raster_cfg =
+        RasterConfig::with_dpi(u32::from(dpi_clamped)).with_force_procedural_glyphs(true);
     let (img, _) = render_page_scene_rgba(first_page, &raster_cfg, &budget).map_err(|_| {
         ConsorsOfficeError::CorruptedContainer("Pages 첫 쪽을 그리지 못했습니다.".to_string())
     })?;

@@ -1,8 +1,10 @@
 use crate::chart_compile::{
-    chart_style_top_color, chart_style_vertical_fill, emit_chart_label,
-    emit_line_segment_primitive, emit_polyline_primitive, emit_rect_primitive, format_tick_number,
-    is_gradient_chart_style, series_primary_color, ChartPrimitive, NiceScale,
+    chart_style_top_color, chart_style_vertical_fill, display_category_label, emit_chart_label,
+    emit_line_segment_primitive, emit_polyline_primitive, emit_rect_primitive,
+    estimate_chart_text_width_emu, format_tick_number, is_gradient_chart_style,
+    series_primary_color, ChartPrimitive, NiceScale,
 };
+use crate::chart_layout::{resolve_data_label_collisions, LabelRect};
 use crate::{ExplainPlan, TextQueryContext};
 use pptx5_geom::{ArenaPathRef, PathArena};
 use pptx5_layout::GlyphCacheKey;
@@ -15,7 +17,7 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 
 #[inline]
-fn shade_rgb(c: RgbColor, factor: f64) -> RgbColor {
+pub(crate) fn shade_rgb(c: RgbColor, factor: f64) -> RgbColor {
     let clamp_u8 = |v: f64| -> u8 { v.round().clamp(0.0, 255.0) as u8 };
     if factor <= 1.0 {
         RgbColor {
@@ -60,6 +62,75 @@ impl ChartIsometricProjector {
         let z = z_frac * self.depth_emu;
         (x + z * self.dx_per_z, y + z * self.dy_per_z)
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn emit_3d_plot_frame(
+    prims: &mut Vec<ChartPrimitive>,
+    arena: &mut PathArena,
+    proj: &ChartIsometricProjector,
+    px0: f64,
+    py0: f64,
+    pw: f64,
+    ph: f64,
+    wall_stroke: StrokeStyle,
+) {
+    let tl_f = (px0, py0);
+    let tr_f = (px0 + pw, py0);
+    let br_f = (px0 + pw, py0 + ph);
+    let bl_f = (px0, py0 + ph);
+    let tl_b = proj.project(tl_f.0, tl_f.1, 1.0);
+    let tr_b = proj.project(tr_f.0, tr_f.1, 1.0);
+    let br_b = proj.project(br_f.0, br_f.1, 1.0);
+    let bl_b = proj.project(bl_f.0, bl_f.1, 1.0);
+
+    // Back wall
+    emit_polyline_primitive(
+        prims,
+        arena,
+        &[tl_b, tr_b, br_b, bl_b],
+        false,
+        true,
+        FillStyle::solid_opaque(RgbColor {
+            r: 244,
+            g: 244,
+            b: 246,
+        }),
+        Some(wall_stroke),
+    );
+    // Side wall on the visible rear edge
+    let side_quad = if proj.dx_per_z >= 0.0 {
+        [tl_f, tl_b, bl_b, bl_f]
+    } else {
+        [tr_f, tr_b, br_b, br_f]
+    };
+    emit_polyline_primitive(
+        prims,
+        arena,
+        &side_quad,
+        false,
+        true,
+        FillStyle::solid_opaque(RgbColor {
+            r: 230,
+            g: 230,
+            b: 234,
+        }),
+        Some(wall_stroke),
+    );
+    // Floor slab
+    emit_polyline_primitive(
+        prims,
+        arena,
+        &[bl_f, br_f, br_b, bl_b],
+        false,
+        true,
+        FillStyle::solid_opaque(RgbColor {
+            r: 222,
+            g: 222,
+            b: 226,
+        }),
+        Some(wall_stroke),
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -313,7 +384,7 @@ pub fn render_pie_3d(
     } else {
         1e6
     };
-    let h_rel = (0.182 * ((view3d.depth_pct as f64) / 100.0).clamp(0.4, 2.5)).clamp(0.08, 0.35);
+    let h_rel = (0.198 * ((view3d.depth_pct as f64) / 100.0).clamp(0.4, 2.5)).clamp(0.08, 0.38);
 
     // Project normalized 3D cylinder point `(x, y_down, z)` where `x = cos(ang)`, `z = sin(ang)`
     // (`z > 0` is front / closer to viewer, `y_down > 0` goes down the cylinder rim).
@@ -356,7 +427,7 @@ pub fn render_pie_3d(
         )
     };
 
-    let mut slices: Vec<(usize, f64, f64, RgbColor, f64)> = Vec::new();
+    let mut slices: Vec<(usize, f64, f64, RgbColor, Option<FillStyle>, f64)> = Vec::new();
     let mut cur_ang = (first_slice_deg - 90.0) * (PI / 180.0);
 
     for (i, &v) in vals.iter().enumerate() {
@@ -364,11 +435,14 @@ pub fn render_pie_3d(
             continue;
         }
         let sweep = (v / total) * 2.0 * PI;
-        let clr = ser
+        let pt_fill = ser
             .point_fills
             .iter()
             .find(|&&(idx, _)| idx as usize == i)
-            .and_then(|(_, f)| match f {
+            .map(|(_, f)| f.clone());
+        let clr = pt_fill
+            .as_ref()
+            .and_then(|f| match f {
                 FillStyle::Solid { color, .. } => Some(*color),
                 FillStyle::Gradient { stops, .. } if !stops.is_empty() => {
                     let first = stops[0].color;
@@ -388,31 +462,48 @@ pub fn render_pie_3d(
             .find(|&&(idx, _)| idx as usize == i)
             .map(|&(_, e)| e)
             .unwrap_or(0.0);
-        slices.push((i, cur_ang, cur_ang + sweep, clr, exp_pct));
+        slices.push((i, cur_ang, cur_ang + sweep, clr, pt_fill, exp_pct));
         cur_ang += sweep;
     }
 
     type RimQuad = (f64, [(f64, f64); 4], RgbColor);
     let mut rim_quads: Vec<RimQuad> = Vec::new();
-    for &(_, a0, a1, clr, exp_pct) in &slices {
+    let mut rim_bottom_arcs: Vec<Vec<(f64, f64)>> = Vec::new();
+    for &(_, a0, a1, clr, _, exp_pct) in &slices {
         let mid = 0.5 * (a0 + a1);
         let exp_r = (exp_pct / 100.0).clamp(0.0, 0.45) * 0.45;
         let dx = exp_r * mid.cos();
         let dz = exp_r * mid.sin();
 
         let steps = (((a1 - a0).abs() / (PI / 32.0)).ceil() as usize).clamp(4, 72);
+        let mut bot_arc: Vec<(f64, f64)> = Vec::new();
         for s in 0..steps {
             let t0 = a0 + (a1 - a0) * ((s as f64) / (steps as f64));
-            let t1 = a0 + (a1 - a0) * (((s + 1) as f64) / (steps as f64));
-            let tm = 0.5 * (t0 + t1);
+            let t1_raw = a0 + (a1 - a0) * (((s + 1) as f64) / (steps as f64));
+            // Small angular overlap between adjacent quads prevents 4x4 MSAA seam cracks.
+            let t1 = if s + 1 < steps {
+                (t1_raw + 0.008).min(a1)
+            } else {
+                t1_raw
+            };
+            let tm = 0.5 * (t0 + t1_raw);
             if tm.sin() > -0.15 {
                 let p0t = proj_pt(dx + t0.cos(), 0.0, dz + t0.sin());
                 let p1t = proj_pt(dx + t1.cos(), 0.0, dz + t1.sin());
                 let p1b = proj_pt(dx + t1.cos(), h_rel, dz + t1.sin());
                 let p0b = proj_pt(dx + t0.cos(), h_rel, dz + t0.sin());
-                let shade = (0.65 + 0.26 * tm.sin().max(0.0)).clamp(0.65, 0.92);
+                let shade = (0.76 + 0.15 * tm.sin().max(0.0) + 0.06 * tm.cos()).clamp(0.65, 0.93);
                 rim_quads.push((dz + tm.sin(), [p0t, p1t, p1b, p0b], shade_rgb(clr, shade)));
+                if tm.sin() > 0.0 {
+                    if bot_arc.is_empty() {
+                        bot_arc.push(p0b);
+                    }
+                    bot_arc.push(proj_pt(dx + t1_raw.cos(), h_rel, dz + t1_raw.sin()));
+                }
             }
+        }
+        if bot_arc.len() >= 2 {
+            rim_bottom_arcs.push(bot_arc);
         }
 
         if exp_r > 1e-4 {
@@ -433,27 +524,6 @@ pub fn render_pie_3d(
 
     rim_quads.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
 
-    if need_fill_stroke {
-        for (_, quad, r_clr) in rim_quads {
-            emit_polyline_primitive(
-                prims,
-                arena,
-                &quad,
-                false,
-                true,
-                FillStyle::solid_opaque(r_clr),
-                None,
-            );
-        }
-    }
-
-    let mut top_order = slices.clone();
-    top_order.sort_by(|a, b| {
-        let ya = (0.5 * (a.1 + a.2)).sin();
-        let yb = (0.5 * (b.1 + b.2)).sin();
-        ya.partial_cmp(&yb).unwrap_or(std::cmp::Ordering::Equal)
-    });
-
     let sep_stroke = StrokeStyle {
         color: lt1,
         alpha: 210,
@@ -468,13 +538,49 @@ pub fn render_pie_3d(
         Some(sep_stroke)
     };
 
+    if need_fill_stroke {
+        for (_, quad, r_clr) in rim_quads {
+            emit_polyline_primitive(
+                prims,
+                arena,
+                &quad,
+                false,
+                true,
+                FillStyle::solid_opaque(r_clr),
+                None,
+            );
+        }
+        if let Some(st) = top_stroke {
+            for arc in rim_bottom_arcs {
+                emit_polyline_primitive(
+                    prims,
+                    arena,
+                    &arc,
+                    false,
+                    false,
+                    FillStyle::None,
+                    Some(st),
+                );
+            }
+        }
+    }
+
+    let mut top_order = slices.clone();
+    top_order.sort_by(|a, b| {
+        let ya = (0.5 * (a.1 + a.2)).sin();
+        let yb = (0.5 * (b.1 + b.2)).sin();
+        ya.partial_cmp(&yb).unwrap_or(std::cmp::Ordering::Equal)
+    });
+
     let dlbl_font_100pt = if ser.flags.has(SeriesFlags::DLBL_LARGE_FONT) {
         1_800
     } else {
         1_100
     };
+    let mut pie3d_labels: Vec<(String, LabelRect, (f64, f64))> = Vec::new();
+    let show_leaders = ser.flags.has(SeriesFlags::SHOW_LEADER_LINES);
 
-    for (orig_i, a0, a1, clr, exp_pct) in top_order {
+    for (orig_i, a0, a1, clr, pt_fill, exp_pct) in top_order {
         *points_compiled += 1;
         let mid = 0.5 * (a0 + a1);
         let exp_r = (exp_pct / 100.0).clamp(0.0, 0.45) * 0.45;
@@ -489,16 +595,13 @@ pub fn render_pie_3d(
                 let ang = a0 + (a1 - a0) * ((s as f64) / (steps as f64));
                 poly.push(proj_pt(dx + ang.cos(), 0.0, dz + ang.sin()));
             }
-            let top_lit = shade_rgb(clr, 0.955);
-            emit_polyline_primitive(
-                prims,
-                arena,
-                &poly,
-                false,
-                true,
-                FillStyle::solid_opaque(top_lit),
-                top_stroke,
-            );
+            let top_fill = match pt_fill {
+                Some(FillStyle::Gradient { kind, stops }) if !stops.is_empty() => {
+                    FillStyle::Gradient { kind, stops }
+                }
+                _ => FillStyle::solid_opaque(shade_rgb(clr, 0.955)),
+            };
+            emit_polyline_primitive(prims, arena, &poly, false, true, top_fill, top_stroke);
         }
 
         if need_text
@@ -524,27 +627,83 @@ pub fn render_pie_3d(
             if !parts.is_empty() {
                 let sep = ser.dlbl_separator.as_deref().unwrap_or(", ");
                 let lbl = parts.join(sep);
-                let (lp_x, lp_y) = proj_pt(dx + 0.50 * mid.cos(), 0.0, dz + 0.50 * mid.sin());
-                let box_w = 700_000i64;
-                let box_h = ((dlbl_font_100pt as i64) * 185).max(220_000);
-                emit_chart_label(
-                    prims,
-                    &lbl,
-                    [
-                        (lp_x as i64) - box_w / 2,
-                        (lp_y as i64) - box_h / 2,
-                        box_w,
-                        box_h,
-                    ],
-                    (dlbl_font_100pt, false, dk1),
-                    (
-                        TextAlign::Center,
-                        TextAnchor::Middle,
-                        TextVerticalMode::Horz,
-                    ),
-                    (text_ctx, arena, glyph_cse, explain),
-                );
+                let place_outside = ser.flags.has(SeriesFlags::DLBL_OUTSIDE_END)
+                    || (show_leaders && (a1 - a0).abs() < 0.59);
+                let (lp_x, lp_y) = if place_outside {
+                    proj_pt(dx + 1.32 * mid.cos(), 0.0, dz + 1.32 * mid.sin())
+                } else {
+                    proj_pt(dx + 0.50 * mid.cos(), 0.0, dz + 0.50 * mid.sin())
+                };
+                let rim_pt = proj_pt(dx + mid.cos(), 0.0, dz + mid.sin());
+                let box_w = (estimate_chart_text_width_emu(&lbl, dlbl_font_100pt) + 32_000.0)
+                    .max(160_000.0);
+                let box_h = ((dlbl_font_100pt as f64) * 135.0).max(150_000.0);
+                pie3d_labels.push((
+                    lbl,
+                    LabelRect {
+                        x: lp_x - box_w * 0.5,
+                        y: lp_y - box_h * 0.5,
+                        w: box_w,
+                        h: box_h,
+                        anchor_x: lp_x,
+                        anchor_y: lp_y,
+                        needs_leader_line: place_outside,
+                    },
+                    rim_pt,
+                ));
             }
+        }
+    }
+
+    if need_text && !pie3d_labels.is_empty() {
+        let mut rects: Vec<LabelRect> = pie3d_labels.iter().map(|(_, r, _)| *r).collect();
+        if rects.len() > 1 {
+            let _ = resolve_data_label_collisions(
+                &mut rects,
+                px0,
+                py0,
+                px0 + pw,
+                py0 + ph,
+                12_700.0,
+                18,
+            );
+        }
+        let leader_st = StrokeStyle {
+            color: RgbColor {
+                r: 140,
+                g: 140,
+                b: 140,
+            },
+            alpha: 220,
+            width: Emu(9_525),
+            dash: DashPreset::Solid,
+            head_end: ArrowEndKind::None,
+            tail_end: ArrowEndKind::None,
+        };
+        for ((lbl, _, rim_pt), r) in pie3d_labels.into_iter().zip(rects) {
+            let (rcx, rcy) = r.center();
+            if show_leaders && need_fill_stroke && r.needs_leader_line {
+                emit_line_segment_primitive(prims, arena, rim_pt.0, rim_pt.1, rcx, rcy, leader_st);
+            }
+            let emit_w = (r.w + 48_000.0).max(200_000.0) as i64;
+            let emit_h = (r.h + 24_000.0).max(160_000.0) as i64;
+            emit_chart_label(
+                prims,
+                &lbl,
+                [
+                    (rcx as i64) - emit_w / 2,
+                    (rcy as i64) - emit_h / 2,
+                    emit_w,
+                    emit_h,
+                ],
+                (dlbl_font_100pt, false, dk1),
+                (
+                    TextAlign::Center,
+                    TextAnchor::Middle,
+                    TextVerticalMode::Horz,
+                ),
+                (text_ctx, arena, glyph_cse, explain),
+            );
         }
     }
 }
@@ -883,12 +1042,14 @@ pub(crate) fn render_area_3d(
         let cam_dist = (1.0 / (persp_deg * 0.5 * (PI / 180.0)).tan()).clamp(1.6, 12.0);
         // Unstacked 3D Area places each series in its own depth lane along Z, so depth scales with series count.
         let base_depth = if is_stacked_3d || n_series <= 1 {
-            0.22
+            0.23
         } else {
-            (0.28 + 0.14 * ((n_series - 1).min(4) as f64)).min(0.60)
+            (0.26 + 0.14 * ((n_series - 1).min(4) as f64)).min(0.58)
         };
         let d_ratio = (base_depth * depth_factor).clamp(0.10, 0.65);
-        let y_asp = (ph / pw.max(1.0)).clamp(0.80, 1.45);
+        let eff_py0 = if is_stacked_3d { py0 + ph * 0.015 } else { py0 };
+        let eff_ph = if is_stacked_3d { ph * 0.985 } else { ph };
+        let y_asp = (eff_ph / pw.max(1.0)).clamp(0.80, 1.45);
         let cy_r = rot_y_rad.cos();
         let sy_r = rot_y_rad.sin();
         let cx_r = rot_x_rad.cos();
@@ -921,19 +1082,16 @@ pub(crate) fn render_area_3d(
                 }
             }
         }
+        let sp_x = (mx_x - mn_x).max(1e-6);
+        let sp_y = (mx_y - mn_y).max(1e-6);
+        // Preserve isotropic 3D aspect ratio and anchor to plot bottom so shallower stacked
+        // slabs do not stretch vertically above deeper multi-lane 3D area boxes.
+        let iso_scale = (pw / sp_x).min(eff_ph / sp_y);
+        let used_w = sp_x * iso_scale;
+        let used_h = sp_y * iso_scale;
+        let adj_y0 = eff_py0 + (eff_ph - used_h);
         (
-            true,
-            cam_dist,
-            d_ratio,
-            y_asp,
-            mn_x,
-            (mx_x - mn_x).max(1e-6),
-            mn_y,
-            (mx_y - mn_y).max(1e-6),
-            px0,
-            pw,
-            py0,
-            ph,
+            true, cam_dist, d_ratio, y_asp, mn_x, sp_x, mn_y, sp_y, px0, used_w, adj_y0, used_h,
         )
     } else {
         (
@@ -1070,7 +1228,8 @@ pub(crate) fn render_area_3d(
         }
         if need_text && (t_idx % y_tick_stride == 0) {
             let s = format_tick_number(tv, is_pct_fmt);
-            let lw = (p_left_f.0 - 55_000.0).max(70_000.0) as i64;
+            let tick_gap = ((label_font_100pt as f64) * 52.0).max(58_000.0);
+            let lw = (p_left_f.0 - tick_gap).max(70_000.0) as i64;
             let y_opt_up = ((label_font_100pt as i64) * 18).max(12_000);
             emit_chart_label(
                 prims,
@@ -1151,14 +1310,79 @@ pub(crate) fn render_area_3d(
         });
     }
 
+    let active_cat_ax = model
+        .axes
+        .iter()
+        .find(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS) && !a.flags.has(AxisFlags::DELETED));
+    let has_cat_ax = active_cat_ax.is_some();
+    if has_cat_ax && (need_text || need_fill_stroke) {
+        let cats = pg
+            .series
+            .first()
+            .map(|s| model.arena.categories_of(s.cat_slice))
+            .unwrap_or(&[]);
+        let cat_reverse = active_cat_ax.is_some_and(|a| a.flags.has(AxisFlags::REVERSE_ORDER));
+        let stride = crate::chart_layout::compute_adaptive_tick_stride(
+            max_cats,
+            front_w,
+            6,
+            label_font_100pt,
+        );
+        let slot_w = front_w / ((max_cats.saturating_sub(1)).max(1) as f64);
+        let lbl_h = ((label_font_100pt as i64) * 180).max(155_000);
+        for ci in 0..max_cats {
+            let mut u = if max_cats > 1 {
+                (ci as f64) / ((max_cats - 1) as f64)
+            } else {
+                0.5
+            };
+            if cat_reverse {
+                u = 1.0 - u;
+            }
+            let p_cat = project_3d(u, 0.0, 0.0);
+            if need_fill_stroke {
+                emit_line_segment_primitive(
+                    prims,
+                    arena,
+                    p_cat.0,
+                    p_cat.1,
+                    p_cat.0,
+                    p_cat.1 + 32_000.0,
+                    wall_stroke,
+                );
+            }
+            if need_text && ci % stride == 0 {
+                let raw_lbl = cats
+                    .get(ci)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.as_str())
+                    .unwrap_or("");
+                let lbl = if raw_lbl.is_empty() {
+                    std::borrow::Cow::Owned(format!("{}", ci + 1))
+                } else {
+                    display_category_label(raw_lbl)
+                };
+                let lw = (slot_w * (stride as f64)).max(240_000.0) as i64;
+                emit_chart_label(
+                    prims,
+                    &lbl,
+                    [
+                        (p_cat.0 as i64) - lw / 2,
+                        (p_cat.1 + 38_000.0) as i64,
+                        lw,
+                        lbl_h,
+                    ],
+                    (label_font_100pt, false, dk1),
+                    (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
+                    (text_ctx, arena, glyph_cse, explain),
+                );
+            }
+        }
+    }
+
     if !need_fill_stroke {
         return;
     }
-
-    let _has_cat_ax = model
-        .axes
-        .iter()
-        .any(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS) && !a.flags.has(AxisFlags::DELETED));
 
     let grad_style = is_gradient_chart_style(model.style_id);
     let mut emit_area_band =
@@ -1166,6 +1390,23 @@ pub(crate) fn render_area_3d(
             let clr = band.color;
             let top_c = chart_style_top_color(clr, model.style_id);
             let side_c = shade_rgb(clr, 0.89);
+
+            let top_seam_stroke = StrokeStyle {
+                color: top_c,
+                alpha: 255,
+                width: Emu(6_350),
+                dash: DashPreset::Solid,
+                head_end: ArrowEndKind::None,
+                tail_end: ArrowEndKind::None,
+            };
+            let side_seam_stroke = StrokeStyle {
+                color: if grad_style { clr } else { side_c },
+                alpha: 255,
+                width: Emu(6_350),
+                dash: DashPreset::Solid,
+                head_end: ArrowEndKind::None,
+                tail_end: ArrowEndKind::None,
+            };
 
             if emit_top_ridge {
                 for ci in 0..(max_cats - 1) {
@@ -1187,7 +1428,7 @@ pub(crate) fn render_area_3d(
                         false,
                         true,
                         q_fill,
-                        None,
+                        Some(top_seam_stroke),
                     );
                 }
             }
@@ -1210,7 +1451,7 @@ pub(crate) fn render_area_3d(
                 false,
                 true,
                 side_fill,
-                None,
+                Some(side_seam_stroke),
             );
 
             // Front face polygon
@@ -1724,6 +1965,22 @@ mod tests {
         assert!(
             prims.len() >= 20,
             "expected perspective rim quads + top slices"
+        );
+        let stroked_count = prims
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p,
+                    ChartPrimitive::Path {
+                        stroke: Some(_),
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert!(
+            stroked_count > 4,
+            "stroked 3D pie should emit both top slice borders and bottom rim contour arcs"
         );
     }
 

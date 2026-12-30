@@ -39,10 +39,8 @@ fn build_encrypted_iwpv2_entries(
             .collect();
     let seed = [0x5Au8; 32];
     let budget = pgx2::SecurityBudget::default();
-    pgx2::pgx2_crypto::encrypt_zip_entries_seeded(
-        &entries, password, None, iterations, &seed, &budget,
-    )
-    .expect("encrypt iwpv2")
+    pgx2_crypto::encrypt_zip_entries_seeded(&entries, password, None, iterations, &seed, &budget)
+        .expect("encrypt iwpv2")
 }
 
 fn gzip_bytes(data: &[u8]) -> Vec<u8> {
@@ -499,15 +497,14 @@ fn cumulative_iwa_decompression_above_pd262_budget_fails_closed() {
     // within the 64 MiB per-entry limit and stored uncompressed in ZIP so ZIP ratio is 1:1), then
     // repeat it 25 times across distinct `Index/Part{i}.iwa` entries so cumulative Snappy output
     // (~300 MiB) exceeds the PD-262 256 MiB total archive budget.
-    let mut msg = pgx2::pgx2_wire::RawMessage::default();
+    let mut msg = pgx2_wire::RawMessage::default();
     msg.set_bytes(1, vec![0x41u8; 12 * 1024 * 1024]);
-    let iwa_frame =
-        pgx2::pgx2_wire::encode_iwa_objects(&[pgx2::pgx2_wire::ArchiveObject::new_single(
-            pgx2::pgx2_wire::ObjectId(10_000),
-            99_999,
-            vec![1],
-            msg,
-        )]);
+    let iwa_frame = pgx2_wire::encode_iwa_objects(&[pgx2_wire::ArchiveObject::new_single(
+        pgx2_wire::ObjectId(10_000),
+        99_999,
+        vec![1],
+        msg,
+    )]);
     assert!(
         iwa_frame.len() < 1024 * 1024,
         "Snappy frame should be compact"

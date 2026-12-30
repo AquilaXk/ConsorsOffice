@@ -10,15 +10,66 @@ type CartesianSink<'a, 'b, 'c> = (
     &'a mut ExplainPlan,
 );
 
+use crate::chart_layout::{resolve_data_label_collisions, LabelRect};
+
+struct PointLabelJob {
+    text: String,
+    rect: LabelRect,
+    font_size_100pt: u32,
+    align: TextAlign,
+    anchor: TextAnchor,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_resolved_point_labels(
+    jobs: Vec<PointLabelJob>,
+    clip: [f64; 4],
+    dk1: RgbColor,
+    text_ctx: &mut Option<&mut TextQueryContext<'_>>,
+    arena: &mut PathArena,
+    glyph_cse: &mut HashMap<GlyphCacheKey, ArenaPathRef>,
+    prims: &mut Vec<ChartPrimitive>,
+    explain: &mut ExplainPlan,
+) {
+    if jobs.is_empty() {
+        return;
+    }
+    let mut rects: Vec<LabelRect> = jobs.iter().map(|j| j.rect).collect();
+    if rects.len() > 1 {
+        let _ = resolve_data_label_collisions(
+            &mut rects, clip[0], clip[1], clip[2], clip[3], 6_350.0, 18,
+        );
+    }
+    for (job, r) in jobs.into_iter().zip(rects) {
+        let emit_w = (r.w + 24_000.0).max(120_000.0) as i64;
+        let emit_h = (r.h + 16_000.0).max(110_000.0) as i64;
+        let (rcx, rcy) = r.center();
+        emit_chart_label(
+            prims,
+            &job.text,
+            [
+                (rcx as i64) - emit_w / 2,
+                (rcy as i64) - emit_h / 2,
+                emit_w,
+                emit_h,
+            ],
+            (job.font_size_100pt, false, dk1),
+            (job.align, job.anchor, TextVerticalMode::Horz),
+            (text_ctx, arena, glyph_cse, explain),
+        );
+    }
+}
+
 pub(super) fn render_cartesian_plots(
     model: &ChartSpaceModel,
     plot_rect: [f64; 4],
-    chart_h: f64,
+    chart_size: [f64; 2],
     style: (u32, Option<&str>, &[RgbColor; 6], RgbColor),
     query_ctx: (&Affine2D, &SceneQuery, bool, bool),
     sink: CartesianSink<'_, '_, '_>,
 ) {
     let [px0, py0, pw, ph] = plot_rect;
+    let [chart_w, chart_h] = chart_size;
     let (label_font_100pt, y_axis_title, palette, dk1) = style;
     let (world_affine, query, need_fill_stroke, need_text) = query_ctx;
     let (text_ctx, arena, glyph_cse, prims, points_compiled, points_pruned, explain) = sink;
@@ -38,30 +89,22 @@ pub(super) fn render_cartesian_plots(
             ..
         }
     );
-    let is_pct_stacked = model.plots.iter().any(|p| {
-        matches!(
-            p.kind,
-            PlotKind::Bar {
-                grouping: BarGrouping::PercentStacked,
-                ..
-            } | PlotKind::Bar3D {
-                grouping: BarGrouping::PercentStacked,
-                ..
-            } | PlotKind::Area {
-                grouping: BarGrouping::PercentStacked
-            } | PlotKind::Area3D {
-                grouping: BarGrouping::PercentStacked
-            } | PlotKind::Line {
-                grouping: BarGrouping::PercentStacked
-            }
-        )
-    });
 
     let val_axes: Vec<_> = model
         .axes
         .iter()
-        .filter(|a| a.flags.has(AxisFlags::IS_VALUE_AXIS))
+        .filter(|a| a.flags.has(AxisFlags::IS_VALUE_AXIS) && !a.flags.has(AxisFlags::DELETED))
         .collect();
+    let cat_ax_active = model
+        .axes
+        .iter()
+        .find(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS) && !a.flags.has(AxisFlags::DELETED));
+    let cat_ax_deleted = model
+        .axes
+        .iter()
+        .any(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS) && a.flags.has(AxisFlags::DELETED));
+    let cat_reverse = cat_ax_active.is_some_and(|a| a.flags.has(AxisFlags::REVERSE_ORDER));
+
     let (x_val_ax, y_val_ax, sec_y_val_ax) = if is_xy && val_axes.len() >= 2 {
         let xax = val_axes
             .iter()
@@ -89,21 +132,11 @@ pub(super) fn render_cartesian_plots(
 
     let mut max_cats = 0usize;
     let mut primary_cats: Vec<String> = Vec::new();
-    let mut data_min = f64::INFINITY;
-    let mut data_max = f64::NEG_INFINITY;
-    let mut sec_min = f64::INFINITY;
-    let mut sec_max = f64::NEG_INFINITY;
     let mut x_min_data = f64::INFINITY;
     let mut x_max_data = f64::NEG_INFINITY;
     let mut max_bubble_val = 1.0f64;
 
     for pg in &model.plots {
-        let on_sec = sec_y_val_ax.is_some_and(|sa| pg.axis_ids.contains(&sa.id));
-        let (target_min, target_max) = if on_sec {
-            (&mut sec_min, &mut sec_max)
-        } else {
-            (&mut data_min, &mut data_max)
-        };
         for ser in &pg.series {
             let cats = model.arena.categories_of(ser.cat_slice);
             max_cats = max_cats.max(ser.y_slice.len as usize).max(cats.len());
@@ -116,118 +149,36 @@ pub(super) fn render_cartesian_plots(
             x_min_data = x_min_data.min(ser.x_bounds.0);
             x_max_data = x_max_data.max(ser.x_bounds.1);
         }
-
-        match pg.kind {
-            PlotKind::Waterfall => {
-                for ser in &pg.series {
-                    let yv = model.arena.values_of(ser.y_slice);
-                    let mut running = 0.0f64;
-                    *target_min = target_min.min(0.0);
-                    *target_max = target_max.max(0.0);
-                    for (ci, &v) in yv.iter().enumerate() {
-                        if ser.subtotal_indices.contains(&(ci as u32)) {
-                            running = v;
-                        } else {
-                            running += v;
-                        }
-                        *target_min = target_min.min(running);
-                        *target_max = target_max.max(running);
-                    }
-                }
-            }
-            PlotKind::Bar {
-                grouping: BarGrouping::PercentStacked,
-                ..
-            }
-            | PlotKind::Bar3D {
-                grouping: BarGrouping::PercentStacked,
-                ..
-            }
-            | PlotKind::Area {
-                grouping: BarGrouping::PercentStacked,
-            }
-            | PlotKind::Area3D {
-                grouping: BarGrouping::PercentStacked,
-            }
-            | PlotKind::Line {
-                grouping: BarGrouping::PercentStacked,
-            } => {
-                *target_min = target_min.min(0.0);
-                *target_max = target_max.max(100.0);
-            }
-            PlotKind::Bar {
-                grouping: BarGrouping::Stacked,
-                ..
-            }
-            | PlotKind::Bar3D {
-                grouping: BarGrouping::Stacked,
-                ..
-            }
-            | PlotKind::Area {
-                grouping: BarGrouping::Stacked,
-            }
-            | PlotKind::Area3D {
-                grouping: BarGrouping::Stacked,
-            }
-            | PlotKind::Line {
-                grouping: BarGrouping::Stacked,
-            } => {
-                for ci in 0..max_cats {
-                    let mut pos_sum = 0.0f64;
-                    let mut neg_sum = 0.0f64;
-                    for ser in &pg.series {
-                        let v = model
-                            .arena
-                            .values_of(ser.y_slice)
-                            .get(ci)
-                            .copied()
-                            .unwrap_or(0.0);
-                        if v >= 0.0 {
-                            pos_sum += v;
-                        } else {
-                            neg_sum += v;
-                        }
-                    }
-                    *target_max = target_max.max(pos_sum);
-                    *target_min = target_min.min(neg_sum);
-                }
-            }
-            _ => {
-                for ser in &pg.series {
-                    *target_min = target_min.min(ser.y_bounds.0);
-                    *target_max = target_max.max(ser.y_bounds.1);
-                }
-            }
-        }
     }
+
+    let sec_ax_id = sec_y_val_ax.map(|sa| sa.id);
+    let (mut data_min, data_max, is_pct_stacked, _) =
+        compute_group_y_range(model, sec_ax_id, false);
+    let (sec_min, sec_max, sec_pct_stacked, _) = compute_group_y_range(model, sec_ax_id, true);
 
     if !data_min.is_finite() {
         data_min = 0.0;
-        data_max = 1.0;
     }
+    let data_max = if data_max.is_finite() { data_max } else { 1.0 };
 
     let val_scale = if is_pct_stacked {
-        NiceScale {
-            min: 0.0,
-            max: 100.0,
-            step: if ph < 1_800_000.0 { 20.0 } else { 10.0 },
+        let mut sc = NiceScale::linear(0.0, 100.0, if ph < 1_800_000.0 { 20.0 } else { 10.0 });
+        if y_val_ax.is_some_and(|a| a.flags.has(AxisFlags::REVERSE_ORDER)) {
+            sc = compute_axis_scale(y_val_ax, 0.0, 100.0, true, false);
         }
+        sc
     } else {
-        compute_nice_scale(
-            data_min,
-            data_max,
-            true,
-            y_val_ax.and_then(|a| a.min),
-            y_val_ax.and_then(|a| a.max),
-            y_val_ax.and_then(|a| a.major_unit),
-            false,
-        )
+        compute_axis_scale(y_val_ax, data_min, data_max, true, false)
     };
 
     let sec_val_scale: Option<NiceScale> = sec_y_val_ax.map(|sa| {
-        let smin = if sec_min.is_finite() { sec_min } else { 0.0 };
-        let smax = if sec_max.is_finite() { sec_max } else { 1.0 };
-        compute_nice_scale(smin, smax, true, sa.min, sa.max, sa.major_unit, false)
+        if sec_pct_stacked {
+            compute_axis_scale(Some(sa), 0.0, 100.0, true, false)
+        } else {
+            let smin = if sec_min.is_finite() { sec_min } else { 0.0 };
+            let smax = if sec_max.is_finite() { sec_max } else { 1.0 };
+            compute_axis_scale(Some(sa), smin, smax, true, false)
+        }
     });
 
     let x_scale = if is_xy {
@@ -235,22 +186,26 @@ pub(super) fn render_cartesian_plots(
             x_min_data = 0.0;
             x_max_data = 1.0;
         }
-        compute_nice_scale(
-            x_min_data,
-            x_max_data,
-            !is_bubble,
-            x_val_ax.and_then(|a| a.min),
-            x_val_ax.and_then(|a| a.max),
-            x_val_ax.and_then(|a| a.major_unit),
-            is_bubble,
-        )
+        let x_anchor_zero = if is_bubble {
+            false
+        } else {
+            // Standard XY scatter auto-min rule: keep zero-anchored unless positive
+            // data sits well above zero (`x_min > x_max / 6`), allowing clean auto-min
+            // scaling (e.g. `[0.7..3.2]` -> `0.5..3.5`) without shrinking near-zero sets.
+            !(x_min_data > 0.0 && x_max_data > x_min_data && x_min_data > x_max_data / 6.0)
+        };
+        compute_axis_scale(x_val_ax, x_min_data, x_max_data, x_anchor_zero, is_bubble)
     } else {
-        NiceScale {
-            min: 0.0,
-            max: max_cats.max(1) as f64,
-            step: 1.0,
+        NiceScale::linear(0.0, max_cats.max(1) as f64, 1.0)
+    };
+    let cat_slot = |ci: usize| -> usize {
+        if cat_reverse && max_cats > 0 {
+            max_cats - 1 - ci
+        } else {
+            ci
         }
     };
+    let y_val_reverse = y_val_ax.is_some_and(|a| a.flags.has(AxisFlags::REVERSE_ORDER));
 
     let vp_local_x: Option<(f64, f64)> = match query.viewport {
         Some(ref vp)
@@ -291,7 +246,29 @@ pub(super) fn render_cartesian_plots(
 
     let is_pct_fmt =
         is_pct_stacked || y_val_ax.is_some_and(|a| a.flags.has(AxisFlags::PERCENT_FORMAT));
+    let y_num_fmt = y_val_ax.and_then(|a| a.num_fmt.as_deref());
+    let fmt_primary_y = |tv: f64| -> String {
+        if is_pct_stacked {
+            format_tick_number(tv, true)
+        } else {
+            format_tick_with_numfmt(tv, y_num_fmt, is_pct_fmt)
+        }
+    };
     let is_area_3d_only = model.plots.len() == 1 && matches!(first_kind, PlotKind::Area3D { .. });
+    let has_3d_box_frame = model.plots.iter().any(|p| {
+        matches!(
+            p.kind,
+            PlotKind::Bar3D {
+                horizontal: false,
+                ..
+            } | PlotKind::Line3D { .. }
+        )
+    });
+    let frame_3d_proj = crate::chart_3d::ChartIsometricProjector::from_view3d(
+        model.view3d.unwrap_or_default(),
+        pw,
+        ph,
+    );
 
     if is_area_3d_only {
         if let PlotKind::Area3D { grouping } = first_kind {
@@ -299,16 +276,27 @@ pub(super) fn render_cartesian_plots(
                 val_scale
             } else {
                 // Area3D axes tighten to exact data ceiling without extra 5% headroom.
-                let step = val_scale.step.max(1e-9);
+                let base_sc = compute_nice_scale(
+                    data_min,
+                    data_max,
+                    true,
+                    y_val_ax.and_then(|a| a.min),
+                    y_val_ax.and_then(|a| a.max),
+                    y_val_ax.and_then(|a| a.major_unit),
+                    false,
+                );
+                let step = base_sc
+                    .ticks()
+                    .windows(2)
+                    .next()
+                    .map(|w| (w[1] - w[0]).abs())
+                    .unwrap_or(1.0)
+                    .max(1e-9);
                 let tight_max = y_val_ax
                     .and_then(|a| a.max)
                     .unwrap_or_else(|| (data_max.max(0.0) / step).ceil() * step)
-                    .max(val_scale.min + step);
-                NiceScale {
-                    min: val_scale.min,
-                    max: tight_max,
-                    step,
-                }
+                    .max(data_min.min(0.0) + step);
+                NiceScale::linear(data_min.min(0.0), tight_max, step)
             };
             crate::chart_3d::render_area_3d(
                 model,
@@ -334,6 +322,19 @@ pub(super) fn render_cartesian_plots(
         }
     }
 
+    if need_fill_stroke && has_3d_box_frame {
+        crate::chart_3d::emit_3d_plot_frame(
+            prims,
+            arena,
+            &frame_3d_proj,
+            px0,
+            py0,
+            pw,
+            ph,
+            axis_st,
+        );
+    }
+
     if is_horiz_bar {
         let ticks = val_scale.ticks();
         for &tv in &ticks {
@@ -350,7 +351,7 @@ pub(super) fn render_cartesian_plots(
                 );
             }
             if need_text {
-                let s = format_tick_number(tv, is_pct_fmt);
+                let s = fmt_primary_y(tv);
                 let lh = ((label_font_100pt as i64) * 180).max(150_000);
                 emit_chart_label(
                     prims,
@@ -388,10 +389,10 @@ pub(super) fn render_cartesian_plots(
                 }
                 if need_text {
                     let lbl = primary_cats
-                        .get(ci)
+                        .get(cat_slot(ci))
                         .filter(|s| !s.is_empty())
-                        .cloned()
-                        .unwrap_or_else(|| format!("{}", ci + 1));
+                        .map(|s| display_category_label(s).into_owned())
+                        .unwrap_or_else(|| format!("{}", cat_slot(ci) + 1));
                     let lw = (px0 - 55_000.0).max(80_000.0) as i64;
                     emit_chart_label(
                         prims,
@@ -406,7 +407,7 @@ pub(super) fn render_cartesian_plots(
         }
     } else {
         let ticks = val_scale.ticks();
-        let min_tick_gap = ((label_font_100pt as f64) * 145.0).max(120_000.0);
+        let min_tick_gap = ((label_font_100pt as f64) * 110.0).max(110_000.0);
         let y_tick_stride = if ticks.len() > 2 && (ph / ((ticks.len() - 1) as f64)) < min_tick_gap {
             2usize
         } else {
@@ -434,7 +435,7 @@ pub(super) fn render_cartesian_plots(
                 );
             }
             if need_text && (t_idx % y_tick_stride == 0) {
-                let s = format_tick_number(tv, is_pct_fmt);
+                let s = fmt_primary_y(tv);
                 let title_pad = if y_axis_title.is_some() {
                     135_000.0
                 } else {
@@ -465,10 +466,16 @@ pub(super) fn render_cartesian_plots(
 
         if need_text {
             if let Some(yt) = y_axis_title {
+                let max_tick_w = ticks
+                    .iter()
+                    .map(|&tv| estimate_chart_text_width_emu(&fmt_primary_y(tv), label_font_100pt))
+                    .fold(0.0f64, f64::max);
+                let title_x =
+                    (px0 - max_tick_w - 235_000.0).clamp(9_525.0, (px0 - 150_000.0).max(9_525.0));
                 emit_chart_label(
                     prims,
                     yt,
-                    [9_525, py0 as i64, 135_000, ph as i64],
+                    [title_x as i64, py0 as i64, 135_000, ph as i64],
                     (900, true, dk1),
                     (
                         TextAlign::Center,
@@ -480,13 +487,35 @@ pub(super) fn render_cartesian_plots(
             }
         }
 
+        if need_fill_stroke && is_xy {
+            if let Some(x_vgrid_st) = x_val_ax.and_then(|a| a.grid_stroke) {
+                if x_vgrid_st.alpha > 0 {
+                    for &xv in &x_scale.ticks() {
+                        let tx = px0 + pw * x_scale.norm(xv);
+                        emit_line_segment_primitive(
+                            prims,
+                            arena,
+                            tx,
+                            py0,
+                            tx,
+                            py0 + ph,
+                            x_vgrid_st,
+                        );
+                    }
+                }
+            }
+        }
+
         if need_fill_stroke {
-            let cat_ax = model
-                .axes
-                .iter()
-                .find(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS));
             let y_ax_stroke = y_val_ax.and_then(|a| a.line_stroke);
-            let x_ax_stroke = cat_ax.and_then(|a| a.line_stroke);
+            let x_ax_stroke = cat_ax_active.or(x_val_ax).and_then(|a| a.line_stroke);
+            let x_axis_y = if data_min < 0.0 && data_max > 0.0 {
+                py0 + ph * (1.0 - val_scale.norm(0.0))
+            } else if y_val_reverse {
+                py0
+            } else {
+                py0 + ph
+            };
             if y_ax_stroke.map_or(true, |st| st.alpha > 0) {
                 emit_line_segment_primitive(
                     prims,
@@ -503,37 +532,47 @@ pub(super) fn render_cartesian_plots(
                     prims,
                     arena,
                     px0,
-                    py0 + ph,
+                    x_axis_y,
                     px0 + pw,
-                    py0 + ph,
+                    x_axis_y,
                     x_ax_stroke.unwrap_or(axis_st),
                 );
             }
-            if sec_val_scale.is_some() {
-                emit_line_segment_primitive(
-                    prims,
-                    arena,
-                    px0 + pw,
-                    py0,
-                    px0 + pw,
-                    py0 + ph,
-                    axis_st,
-                );
+            if let Some(sa) = sec_y_val_ax {
+                let sec_ax_stroke = sa.line_stroke;
+                if sec_ax_stroke.map_or(true, |st| st.alpha > 0) {
+                    emit_line_segment_primitive(
+                        prims,
+                        arena,
+                        px0 + pw,
+                        py0,
+                        px0 + pw,
+                        py0 + ph,
+                        sec_ax_stroke.unwrap_or(axis_st),
+                    );
+                }
             }
         }
         if let (Some(sa), Some(s_scale)) = (sec_y_val_ax, sec_val_scale) {
             if !sa.flags.has(AxisFlags::DELETED) {
                 let sticks = s_scale.ticks();
-                let sec_pct = sa.flags.has(AxisFlags::PERCENT_FORMAT);
+                let sec_pct = sec_pct_stacked || sa.flags.has(AxisFlags::PERCENT_FORMAT);
+                let sec_ax_stroke = sa.line_stroke;
                 let s_stride =
                     if sticks.len() > 2 && (ph / ((sticks.len() - 1) as f64)) < min_tick_gap {
                         2usize
                     } else {
                         1usize
                     };
+                let mut max_sec_tick_w = 0.0f64;
                 for (si_t, &stv) in sticks.iter().enumerate() {
                     let sty = py0 + ph * (1.0 - s_scale.norm(stv));
-                    if need_fill_stroke {
+                    let ss = format_tick_with_numfmt(stv, sa.num_fmt.as_deref(), sec_pct);
+                    let tw = estimate_chart_text_width_emu(&ss, label_font_100pt);
+                    if tw > max_sec_tick_w {
+                        max_sec_tick_w = tw;
+                    }
+                    if need_fill_stroke && sec_ax_stroke.map_or(true, |st| st.alpha > 0) {
                         emit_line_segment_primitive(
                             prims,
                             arena,
@@ -541,22 +580,40 @@ pub(super) fn render_cartesian_plots(
                             sty,
                             px0 + pw + 32_000.0,
                             sty,
-                            axis_st,
+                            sec_ax_stroke.unwrap_or(axis_st),
                         );
                     }
                     if need_text && (si_t % s_stride == 0) {
-                        let ss = format_tick_number(stv, sec_pct);
+                        let lbl_w = (tw + 70_000.0).max(240_000.0) as i64;
                         emit_chart_label(
                             prims,
                             &ss,
                             [
                                 (px0 + pw + 42_000.0) as i64,
                                 (sty as i64) - ((label_font_100pt as i64) * 90).max(75_000),
-                                240_000,
+                                lbl_w,
                                 ((label_font_100pt as i64) * 180).max(150_000),
                             ],
                             (label_font_100pt, false, dk1),
                             (TextAlign::Left, TextAnchor::Middle, TextVerticalMode::Horz),
+                            (text_ctx, arena, glyph_cse, explain),
+                        );
+                    }
+                }
+                if need_text {
+                    if let Some(ref stitle) = sa.title {
+                        let title_x = (px0 + pw + max_sec_tick_w + 135_000.0)
+                            .min((chart_w - 145_000.0).max(px0 + pw + 42_000.0));
+                        emit_chart_label(
+                            prims,
+                            stitle,
+                            [title_x as i64, py0 as i64, 135_000, ph as i64],
+                            (900, true, dk1),
+                            (
+                                TextAlign::Center,
+                                TextAnchor::Middle,
+                                TextVerticalMode::Vert90,
+                            ),
                             (text_ctx, arena, glyph_cse, explain),
                         );
                     }
@@ -568,7 +625,7 @@ pub(super) fn render_cartesian_plots(
             let x_ticks = x_scale.ticks();
             for &xv in &x_ticks {
                 let tx = px0 + pw * x_scale.norm(xv);
-                if need_fill_stroke {
+                if need_fill_stroke && !no_val_tick {
                     emit_line_segment_primitive(
                         prims,
                         arena,
@@ -596,18 +653,10 @@ pub(super) fn render_cartesian_plots(
                     );
                 }
             }
-        } else if max_cats > 0
-            && !model
-                .axes
-                .iter()
-                .any(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS) && a.flags.has(AxisFlags::DELETED))
-        {
-            let cat_ax_ref = model
-                .axes
-                .iter()
-                .find(|a| !a.flags.has(AxisFlags::IS_VALUE_AXIS));
-            let cat_has_vgrid = cat_ax_ref.is_some_and(|a| a.flags.has(AxisFlags::MAJOR_GRIDLINES));
-            let cat_vgrid_st = cat_ax_ref.and_then(|a| a.grid_stroke).unwrap_or(grid_st);
+        } else if max_cats > 0 && !cat_ax_deleted {
+            let cat_has_vgrid =
+                cat_ax_active.is_some_and(|a| a.flags.has(AxisFlags::MAJOR_GRIDLINES));
+            let cat_vgrid_st = cat_ax_active.and_then(|a| a.grid_stroke).unwrap_or(grid_st);
             let is_area_std = matches!(first_kind, PlotKind::Area { .. } | PlotKind::Area3D { .. })
                 && !y_val_ax.is_some_and(|ax| ax.flags.has(AxisFlags::CROSS_BETWEEN_BETWEEN));
             let slot_w = pw / (max_cats as f64);
@@ -616,6 +665,8 @@ pub(super) fn render_cartesian_plots(
             } else {
                 pw
             };
+            let cat_depth = category_depth(&primary_cats);
+            let row_h = ((label_font_100pt as i64) * 180).max(155_000);
             let label_stride = ((max_cats / 14) + 1).max(1);
             for ci in 0..max_cats {
                 let tick_x = if is_area_std && max_cats > 1 {
@@ -650,10 +701,23 @@ pub(super) fn render_cartesian_plots(
                     );
                 }
                 if need_text && ci % label_stride == 0 {
+                    let src_idx = cat_slot(ci);
                     let lbl = if primary_cats.is_empty() {
-                        format!("{}", ci + 1)
+                        format!("{}", src_idx + 1)
                     } else {
-                        primary_cats.get(ci).cloned().unwrap_or_default()
+                        primary_cats
+                            .get(src_idx)
+                            .map(|raw| {
+                                if cat_depth > 1 {
+                                    raw.rsplit(MULTI_LVL_CAT_SEP)
+                                        .next()
+                                        .unwrap_or("")
+                                        .to_string()
+                                } else {
+                                    raw.clone()
+                                }
+                            })
+                            .unwrap_or_default()
                     };
                     if !lbl.is_empty() {
                         let cx = if is_area_std && max_cats > 1 {
@@ -669,12 +733,73 @@ pub(super) fn render_cartesian_plots(
                                 (cx as i64) - lw / 2,
                                 (py0 + ph + 40_000.0) as i64,
                                 lw,
-                                ((label_font_100pt as i64) * 180).max(155_000),
+                                row_h,
                             ],
                             (label_font_100pt, false, dk1),
                             (TextAlign::Center, TextAnchor::Top, TextVerticalMode::Horz),
                             (text_ctx, arena, glyph_cse, explain),
                         );
+                    }
+                }
+            }
+            if cat_depth > 1 {
+                // Build padded outer-to-inner segments for every visual slot.
+                let mut per_slot: Vec<Vec<&str>> = Vec::with_capacity(max_cats);
+                for ci in 0..max_cats {
+                    let raw = primary_cats
+                        .get(cat_slot(ci))
+                        .map(|s| s.as_str())
+                        .unwrap_or("");
+                    let parts: Vec<&str> = raw.split(MULTI_LVL_CAT_SEP).collect();
+                    let mut padded = vec![""; cat_depth];
+                    let offset = cat_depth.saturating_sub(parts.len());
+                    for (pi, seg) in parts.iter().take(cat_depth).enumerate() {
+                        padded[offset + pi] = seg;
+                    }
+                    per_slot.push(padded);
+                }
+                for lvl in 1..cat_depth {
+                    let col_idx = cat_depth - 1 - lvl;
+                    let level_y = py0 + ph + 40_000.0 + (lvl as f64) * (row_h as f64);
+                    let tick_top = py0 + ph;
+                    let tick_bot = level_y + (row_h as f64);
+                    let mut run_start = 0usize;
+                    while run_start < max_cats {
+                        let key_slice = &per_slot[run_start][..=col_idx];
+                        let mut run_end = run_start + 1;
+                        while run_end < max_cats && &per_slot[run_end][..=col_idx] == key_slice {
+                            run_end += 1;
+                        }
+                        if need_fill_stroke {
+                            let gx0 = px0 + (run_start as f64) * slot_w;
+                            emit_line_segment_primitive(
+                                prims, arena, gx0, tick_top, gx0, tick_bot, axis_st,
+                            );
+                            if run_end == max_cats {
+                                let gx1 = px0 + (run_end as f64) * slot_w;
+                                emit_line_segment_primitive(
+                                    prims, arena, gx1, tick_top, gx1, tick_bot, axis_st,
+                                );
+                            }
+                        }
+                        let grp_lbl = key_slice[col_idx];
+                        if need_text && !grp_lbl.is_empty() {
+                            let gx0 = px0 + (run_start as f64) * slot_w;
+                            let gw = ((run_end - run_start) as f64) * slot_w;
+                            emit_chart_label(
+                                prims,
+                                grp_lbl,
+                                [gx0 as i64, level_y as i64, gw.max(120_000.0) as i64, row_h],
+                                (label_font_100pt, false, dk1),
+                                (
+                                    TextAlign::Center,
+                                    TextAnchor::Middle,
+                                    TextVerticalMode::Horz,
+                                ),
+                                (text_ctx, arena, glyph_cse, explain),
+                            );
+                        }
+                        run_start = run_end;
                     }
                 }
             }
@@ -726,7 +851,7 @@ pub(super) fn render_cartesian_plots(
                 } else {
                     pw / (max_cats as f64)
                 };
-                let (cat_lo, cat_hi) = if !horizontal && max_cats >= 16 {
+                let (cat_lo, cat_hi) = if !horizontal && !cat_reverse && max_cats >= 16 {
                     if let Some((vx_min, vx_max)) = vp_local_x {
                         let lo =
                             (((vx_min - px0) / slot_span).floor().max(0.0) as usize).min(max_cats);
@@ -743,12 +868,12 @@ pub(super) fn render_cartesian_plots(
                 };
 
                 let gap_ratio = (gap_width_pct as f64) / 100.0;
-                let zero_norm = val_scale.norm(0.0);
 
                 struct BarLabelJob {
                     text: String,
                     swatch_color: Option<RgbColor>,
                     rect: [i64; 4],
+                    collision_box: LabelRect,
                     font_size_100pt: u32,
                     align: TextAlign,
                     anchor: TextAnchor,
@@ -758,6 +883,7 @@ pub(super) fn render_cartesian_plots(
                     matches!(grouping, BarGrouping::Stacked | BarGrouping::PercentStacked);
 
                 for ci in cat_lo..cat_hi {
+                    let vis_ci = cat_slot(ci);
                     let cat_sum: f64 = if grouping == BarGrouping::PercentStacked {
                         pg.series
                             .iter()
@@ -823,46 +949,26 @@ pub(super) fn render_cartesian_plots(
                                 || ser.flags.has(SeriesFlags::SHOW_CAT_NAME)
                                 || ser.flags.has(SeriesFlags::SHOW_SER_NAME)
                                 || ser.flags.has(SeriesFlags::SHOW_PERCENT));
+                        let pct_opt = (grouping == BarGrouping::PercentStacked)
+                            .then(|| (raw_v.abs() / cat_sum) * 100.0);
+                        let cat_lbl_ref = primary_cats
+                            .get(ci)
+                            .filter(|s| !s.is_empty())
+                            .map(|s| s.as_str());
                         let format_bar_dlbl = |multi_line: bool| -> String {
-                            let mut parts: Vec<String> = Vec::new();
-                            if ser.flags.has(SeriesFlags::SHOW_CAT_NAME) {
-                                let cat_lbl = primary_cats
-                                    .get(ci)
-                                    .filter(|s| !s.is_empty())
-                                    .cloned()
-                                    .unwrap_or_else(|| format!("{}", ci + 1));
-                                parts.push(cat_lbl);
-                            }
-                            if ser.flags.has(SeriesFlags::SHOW_SER_NAME) && !ser.name.is_empty() {
-                                parts.push(ser.name.clone());
-                            }
-                            if ser.flags.has(SeriesFlags::SHOW_VAL) {
-                                let vs = if ser.dlbl_num_fmt.is_some() {
-                                    format_tick_with_numfmt(
-                                        raw_v,
-                                        ser.dlbl_num_fmt.as_deref(),
-                                        false,
-                                    )
-                                } else {
-                                    format_tick_number(raw_v, false)
-                                };
-                                parts.push(vs);
-                            }
-                            if ser.flags.has(SeriesFlags::SHOW_PERCENT)
-                                && grouping == BarGrouping::PercentStacked
-                            {
-                                parts.push(format!("{:.0}%", (raw_v.abs() / cat_sum) * 100.0));
-                            }
-                            let sep = ser.dlbl_separator.as_deref().unwrap_or("; ");
-                            if multi_line && parts.len() >= 3 {
-                                format!("{}{}\n{}", parts[0], sep.trim_end(), parts[1..].join(sep))
-                            } else {
-                                parts.join(sep)
-                            }
+                            let fallback_cat;
+                            let cref = match cat_lbl_ref {
+                                Some(s) => Some(s),
+                                None => {
+                                    fallback_cat = format!("{}", ci + 1);
+                                    Some(fallback_cat.as_str())
+                                }
+                            };
+                            format_point_dlbl(ser, cref, raw_v, pct_opt, multi_line, "; ")
                         };
 
                         if horizontal {
-                            let slot_bottom = py0 + ph - (ci as f64) * slot_span;
+                            let slot_bottom = py0 + ph - (vis_ci as f64) * slot_span;
                             let (bar_y, bar_h) = if is_stacked_bar {
                                 let bh = slot_span / (1.0 + gap_ratio);
                                 let pad = (slot_span - bh) * 0.5;
@@ -876,11 +982,11 @@ pub(super) fn render_cartesian_plots(
                                 let pad = (slot_span - grp_h) * 0.5;
                                 (slot_bottom - pad - bw_unit - (si as f64) * step, bw_unit)
                             };
-                            let x0 = px0
-                                + pw * val_scale
-                                    .norm(v_lo)
-                                    .min(zero_norm.max(val_scale.norm(v_lo)));
-                            let x1 = px0 + pw * val_scale.norm(v_hi);
+                            let x_a = px0 + pw * val_scale.norm(v_lo);
+                            let x_b = px0 + pw * val_scale.norm(v_hi);
+                            let bx_min = x_a.min(x_b);
+                            let bx_max = x_a.max(x_b);
+                            let bw_abs = (bx_max - bx_min).max(9_525.0);
                             let fill = explicit_fill.unwrap_or_else(|| {
                                 super::chart_style_vertical_fill(
                                     clr,
@@ -897,9 +1003,9 @@ pub(super) fn render_cartesian_plots(
                                         arena,
                                         &bar_3d_proj,
                                         bshape,
-                                        x0.min(x1),
+                                        bx_min,
                                         bar_y,
-                                        (x1 - x0).abs().max(9_525.0),
+                                        bw_abs,
                                         bar_h,
                                         true,
                                         clr,
@@ -908,7 +1014,7 @@ pub(super) fn render_cartesian_plots(
                                     emit_rect_primitive(
                                         prims,
                                         arena,
-                                        [x0.min(x1), bar_y, (x1 - x0).abs().max(9_525.0), bar_h],
+                                        [bx_min, bar_y, bw_abs, bar_h],
                                         fill,
                                         ser.stroke,
                                     );
@@ -916,50 +1022,116 @@ pub(super) fn render_cartesian_plots(
                             }
                             if has_bar_dlbl {
                                 let txt = format_bar_dlbl(true);
-                                let dlbl_font = label_font_100pt.clamp(850, 1450);
-                                let use_ctr = (is_stacked_bar
-                                    && !ser.flags.has(SeriesFlags::DLBL_OUTSIDE_END))
-                                    || ser.flags.has(SeriesFlags::DLBL_CTR);
+                                let dlbl_font = label_font_100pt.clamp(850, 1800);
+                                let est_w =
+                                    estimate_chart_text_width_emu(&txt, dlbl_font) + 12_000.0;
+                                let est_h = ((dlbl_font as f64) * 115.0).max(115_000.0);
                                 let swatch_clr = if ser.flags.has(SeriesFlags::SHOW_LEGEND_KEY) {
                                     Some(clr)
                                 } else {
                                     None
                                 };
-                                if use_ctr {
-                                    bar_labels.push(BarLabelJob {
-                                        text: txt,
-                                        swatch_color: swatch_clr,
-                                        rect: [
-                                            x0.min(x1) as i64,
+                                let cy_bar = bar_y + bar_h * 0.5;
+                                let use_ctr = (is_stacked_bar
+                                    && !ser.flags.has(SeriesFlags::DLBL_OUTSIDE_END)
+                                    && !ser.flags.has(SeriesFlags::DLBL_IN_END)
+                                    && !ser.flags.has(SeriesFlags::DLBL_IN_BASE))
+                                    || ser.flags.has(SeriesFlags::DLBL_CTR);
+                                let (rect, align, col_cx) = if use_ctr {
+                                    (
+                                        [
+                                            bx_min as i64,
                                             bar_y as i64,
-                                            (x1 - x0).abs().max(120_000.0) as i64,
+                                            bw_abs.max(120_000.0) as i64,
                                             bar_h.max(120_000.0) as i64,
                                         ],
-                                        font_size_100pt: dlbl_font,
-                                        align: TextAlign::Center,
-                                        anchor: TextAnchor::Middle,
-                                    });
+                                        TextAlign::Center,
+                                        bx_min + bw_abs * 0.5,
+                                    )
+                                } else if ser.flags.has(SeriesFlags::DLBL_IN_END) {
+                                    let pad = 28_000.0;
+                                    if raw_v >= 0.0 {
+                                        (
+                                            [
+                                                bx_min as i64,
+                                                bar_y as i64,
+                                                (bw_abs - pad).max(120_000.0) as i64,
+                                                bar_h.max(120_000.0) as i64,
+                                            ],
+                                            TextAlign::Right,
+                                            (bx_max - pad - est_w * 0.5).max(bx_min),
+                                        )
+                                    } else {
+                                        (
+                                            [
+                                                (bx_min + pad) as i64,
+                                                bar_y as i64,
+                                                (bw_abs - pad).max(120_000.0) as i64,
+                                                bar_h.max(120_000.0) as i64,
+                                            ],
+                                            TextAlign::Left,
+                                            bx_min + pad + est_w * 0.5,
+                                        )
+                                    }
+                                } else if ser.flags.has(SeriesFlags::DLBL_IN_BASE) {
+                                    let pad = 28_000.0;
+                                    if raw_v >= 0.0 {
+                                        (
+                                            [
+                                                (bx_min + pad) as i64,
+                                                bar_y as i64,
+                                                (bw_abs - pad).max(120_000.0) as i64,
+                                                bar_h.max(120_000.0) as i64,
+                                            ],
+                                            TextAlign::Left,
+                                            bx_min + pad + est_w * 0.5,
+                                        )
+                                    } else {
+                                        (
+                                            [
+                                                bx_min as i64,
+                                                bar_y as i64,
+                                                (bw_abs - pad).max(120_000.0) as i64,
+                                                bar_h.max(120_000.0) as i64,
+                                            ],
+                                            TextAlign::Right,
+                                            (bx_max - pad - est_w * 0.5).max(bx_min),
+                                        )
+                                    }
                                 } else {
                                     let box_h =
                                         (bar_h.max((dlbl_font as f64) * 320.0)).max(240_000.0);
-                                    let cy_bar = bar_y + bar_h * 0.5;
-                                    bar_labels.push(BarLabelJob {
-                                        text: txt,
-                                        swatch_color: swatch_clr,
-                                        rect: [
-                                            (x0.max(x1) + 32_000.0) as i64,
+                                    (
+                                        [
+                                            (bx_max + 32_000.0) as i64,
                                             (cy_bar - box_h * 0.5) as i64,
                                             1_500_000,
                                             box_h as i64,
                                         ],
-                                        font_size_100pt: dlbl_font,
-                                        align: TextAlign::Left,
-                                        anchor: TextAnchor::Middle,
-                                    });
-                                }
+                                        TextAlign::Left,
+                                        bx_max + 32_000.0 + est_w * 0.5,
+                                    )
+                                };
+                                bar_labels.push(BarLabelJob {
+                                    text: txt,
+                                    swatch_color: swatch_clr,
+                                    rect,
+                                    collision_box: LabelRect {
+                                        x: col_cx - est_w * 0.5,
+                                        y: cy_bar - est_h * 0.5,
+                                        w: est_w,
+                                        h: est_h,
+                                        anchor_x: col_cx,
+                                        anchor_y: cy_bar,
+                                        needs_leader_line: false,
+                                    },
+                                    font_size_100pt: dlbl_font,
+                                    align,
+                                    anchor: TextAnchor::Middle,
+                                });
                             }
                         } else {
-                            let slot_left = px0 + (ci as f64) * slot_span;
+                            let slot_left = px0 + (vis_ci as f64) * slot_span;
                             let (bar_x, bar_w) = if is_stacked_bar {
                                 let bw = slot_span / (1.0 + gap_ratio);
                                 (slot_left + (slot_span - bw) * 0.5, bw)
@@ -976,6 +1148,7 @@ pub(super) fn render_cartesian_plots(
                             let y_bot = py0 + ph * (1.0 - val_scale.norm(v_lo));
                             let b_y0 = y_top.min(y_bot);
                             let b_y1 = y_top.max(y_bot);
+                            let b_h = (b_y1 - b_y0).abs().max(4_762.0);
                             let fill = explicit_fill.unwrap_or_else(|| {
                                 super::chart_style_vertical_fill(
                                     clr,
@@ -986,13 +1159,28 @@ pub(super) fn render_cartesian_plots(
                                 )
                             });
                             if need_fill_stroke {
-                                emit_rect_primitive(
-                                    prims,
-                                    arena,
-                                    [bar_x, b_y0, bar_w, (b_y1 - b_y0).abs().max(4_762.0)],
-                                    fill,
-                                    ser.stroke,
-                                );
+                                if let Some(bshape) = bar_3d_shape {
+                                    crate::chart_3d::emit_3d_bar_solid(
+                                        prims,
+                                        arena,
+                                        &bar_3d_proj,
+                                        bshape,
+                                        bar_x,
+                                        b_y0,
+                                        bar_w,
+                                        b_h.max(9_525.0),
+                                        false,
+                                        clr,
+                                    );
+                                } else {
+                                    emit_rect_primitive(
+                                        prims,
+                                        arena,
+                                        [bar_x, b_y0, bar_w, b_h],
+                                        fill,
+                                        ser.stroke,
+                                    );
+                                }
                                 if let Some(ref eb) = ser.err_bars {
                                     let delta = eval_error_delta(eb.amount, raw_v, yv);
                                     emit_vertical_error_bar(
@@ -1012,51 +1200,146 @@ pub(super) fn render_cartesian_plots(
                                 } else {
                                     900
                                 };
+                                let est_w =
+                                    estimate_chart_text_width_emu(&txt, dlbl_font) + 12_000.0;
+                                let est_h = ((dlbl_font as f64) * 115.0).max(115_000.0);
                                 let use_ctr = (is_stacked_bar
-                                    && !ser.flags.has(SeriesFlags::DLBL_OUTSIDE_END))
+                                    && !ser.flags.has(SeriesFlags::DLBL_OUTSIDE_END)
+                                    && !ser.flags.has(SeriesFlags::DLBL_IN_END)
+                                    && !ser.flags.has(SeriesFlags::DLBL_IN_BASE))
                                     || ser.flags.has(SeriesFlags::DLBL_CTR);
                                 let swatch_clr = if ser.flags.has(SeriesFlags::SHOW_LEGEND_KEY) {
                                     Some(clr)
                                 } else {
                                     None
                                 };
-                                if use_ctr {
-                                    let seg_h = (b_y1 - b_y0).max(120_000.0);
-                                    bar_labels.push(BarLabelJob {
-                                        text: txt,
-                                        swatch_color: swatch_clr,
-                                        rect: [
-                                            (bar_x + bar_w * 0.5) as i64 - 200_000,
+                                let bar_cx = bar_x + bar_w * 0.5;
+                                let (rect, anchor, col_cy) = if use_ctr {
+                                    let seg_h = b_h.max(120_000.0);
+                                    (
+                                        [
+                                            bar_cx as i64 - 200_000,
                                             (0.5 * (b_y0 + b_y1) - seg_h * 0.5) as i64,
                                             400_000,
                                             seg_h as i64,
                                         ],
-                                        font_size_100pt: dlbl_font,
-                                        align: TextAlign::Center,
-                                        anchor: TextAnchor::Middle,
-                                    });
-                                } else {
-                                    bar_labels.push(BarLabelJob {
-                                        text: txt,
-                                        swatch_color: swatch_clr,
-                                        rect: [
-                                            (bar_x + bar_w * 0.5) as i64 - 180_000,
-                                            (y_top as i64) - 155_000,
+                                        TextAnchor::Middle,
+                                        0.5 * (b_y0 + b_y1),
+                                    )
+                                } else if ser.flags.has(SeriesFlags::DLBL_IN_END) {
+                                    let pad = 16_000.0;
+                                    if raw_v >= 0.0 {
+                                        (
+                                            [
+                                                bar_cx as i64 - 180_000,
+                                                (b_y0 + pad) as i64,
+                                                360_000,
+                                                (b_h - pad).max(120_000.0) as i64,
+                                            ],
+                                            TextAnchor::Top,
+                                            b_y0 + pad + est_h * 0.5,
+                                        )
+                                    } else {
+                                        (
+                                            [
+                                                bar_cx as i64 - 180_000,
+                                                b_y0 as i64,
+                                                360_000,
+                                                (b_h - pad).max(120_000.0) as i64,
+                                            ],
+                                            TextAnchor::Bottom,
+                                            (b_y1 - pad - est_h * 0.5).max(b_y0),
+                                        )
+                                    }
+                                } else if ser.flags.has(SeriesFlags::DLBL_IN_BASE) {
+                                    let pad = 16_000.0;
+                                    if raw_v >= 0.0 {
+                                        (
+                                            [
+                                                bar_cx as i64 - 180_000,
+                                                b_y0 as i64,
+                                                360_000,
+                                                (b_h - pad).max(120_000.0) as i64,
+                                            ],
+                                            TextAnchor::Bottom,
+                                            (b_y1 - pad - est_h * 0.5).max(b_y0),
+                                        )
+                                    } else {
+                                        (
+                                            [
+                                                bar_cx as i64 - 180_000,
+                                                (b_y0 + pad) as i64,
+                                                360_000,
+                                                (b_h - pad).max(120_000.0) as i64,
+                                            ],
+                                            TextAnchor::Top,
+                                            b_y0 + pad + est_h * 0.5,
+                                        )
+                                    }
+                                } else if raw_v < 0.0 {
+                                    (
+                                        [
+                                            bar_cx as i64 - 180_000,
+                                            (b_y1 as i64) + 12_000,
                                             360_000,
                                             145_000,
                                         ],
-                                        font_size_100pt: dlbl_font,
-                                        align: TextAlign::Center,
-                                        anchor: TextAnchor::Bottom,
-                                    });
-                                }
+                                        TextAnchor::Top,
+                                        b_y1 + 12_000.0 + est_h * 0.5,
+                                    )
+                                } else {
+                                    (
+                                        [
+                                            bar_cx as i64 - 180_000,
+                                            (b_y0 as i64) - 155_000,
+                                            360_000,
+                                            145_000,
+                                        ],
+                                        TextAnchor::Bottom,
+                                        b_y0 - 10_000.0 - est_h * 0.5,
+                                    )
+                                };
+                                bar_labels.push(BarLabelJob {
+                                    text: txt,
+                                    swatch_color: swatch_clr,
+                                    rect,
+                                    collision_box: LabelRect {
+                                        x: bar_cx - est_w * 0.5,
+                                        y: col_cy - est_h * 0.5,
+                                        w: est_w,
+                                        h: est_h,
+                                        anchor_x: bar_cx,
+                                        anchor_y: col_cy,
+                                        needs_leader_line: false,
+                                    },
+                                    font_size_100pt: dlbl_font,
+                                    align: TextAlign::Center,
+                                    anchor,
+                                });
                             }
                         }
                     }
                 }
 
-                for job in bar_labels {
+                let mut col_rects: Vec<LabelRect> =
+                    bar_labels.iter().map(|j| j.collision_box).collect();
+                if col_rects.len() > 1 {
+                    let _ = resolve_data_label_collisions(
+                        &mut col_rects,
+                        0.0,
+                        0.0,
+                        chart_w,
+                        chart_h,
+                        6_350.0,
+                        18,
+                    );
+                }
+                for (job, resolved) in bar_labels.into_iter().zip(col_rects) {
+                    let (orig_cx, orig_cy) = job.collision_box.center();
+                    let (new_cx, new_cy) = resolved.center();
                     let mut txt_rect = job.rect;
+                    txt_rect[0] += (new_cx - orig_cx).round() as i64;
+                    txt_rect[1] += (new_cy - orig_cy).round() as i64;
                     if let Some(sw_clr) = job.swatch_color {
                         let sw_sz =
                             ((job.font_size_100pt as f64) * 72.0).clamp(64_000.0, 115_000.0);
@@ -1077,21 +1360,32 @@ pub(super) fn render_cartesian_plots(
                     }
                     if job.text.contains('\n') {
                         let lines: Vec<&str> = job.text.split('\n').collect();
-                        let line_h = ((job.font_size_100pt as i64) * 165).max(145_000);
+                        let line_h = ((job.font_size_100pt as i64) * 122).max(125_000);
                         let total_h = line_h * (lines.len() as i64);
-                        let start_y = txt_rect[1] + (txt_rect[3] - total_h) / 2;
+                        let y_opt_up = ((job.font_size_100pt as i64) * 16).max(10_000);
+                        let start_y = txt_rect[1] + (txt_rect[3] - total_h) / 2 - y_opt_up;
+                        let max_line_w = lines
+                            .iter()
+                            .map(|l| estimate_chart_text_width_emu(l, job.font_size_100pt))
+                            .fold(0.0f64, f64::max)
+                            .ceil() as i64;
+                        let box_w = if job.align == TextAlign::Left && max_line_w > 0 {
+                            (max_line_w + 40_000).min(txt_rect[2])
+                        } else {
+                            txt_rect[2]
+                        };
+                        let line_align = if job.align == TextAlign::Left {
+                            TextAlign::Center
+                        } else {
+                            job.align
+                        };
                         for (li, line_s) in lines.iter().enumerate() {
                             emit_chart_label(
                                 prims,
                                 line_s,
-                                [
-                                    txt_rect[0],
-                                    start_y + (li as i64) * line_h,
-                                    txt_rect[2],
-                                    line_h,
-                                ],
+                                [txt_rect[0], start_y + (li as i64) * line_h, box_w, line_h],
                                 (job.font_size_100pt, false, dk1),
-                                (job.align, TextAnchor::Middle, TextVerticalMode::Horz),
+                                (line_align, TextAnchor::Middle, TextVerticalMode::Horz),
                                 (text_ctx, arena, glyph_cse, explain),
                             );
                         }
@@ -1118,21 +1412,30 @@ pub(super) fn render_cartesian_plots(
                 let step_w = pw / ((max_cats - 1) as f64);
                 let mut prev_stack = vec![0.0f64; max_cats];
                 let mut area_polys = Vec::with_capacity(pg.series.len());
+                let mut area_labels: Vec<PointLabelJob> = Vec::new();
+                let dlbl_font = label_font_100pt.clamp(750, 1200);
 
                 for (si, ser) in pg.series.iter().enumerate() {
                     let clr = series_primary_color(ser, palette, global_ser_offset + si);
                     let yv = model.arena.values_of(ser.y_slice);
                     let mut top_pts = Vec::with_capacity(max_cats);
                     let mut bot_pts = Vec::with_capacity(max_cats);
+                    let has_dlbl = need_text
+                        && (ser.flags.has(SeriesFlags::SHOW_VAL)
+                            || ser.flags.has(SeriesFlags::SHOW_CAT_NAME)
+                            || ser.flags.has(SeriesFlags::SHOW_SER_NAME)
+                            || ser.flags.has(SeriesFlags::SHOW_PERCENT));
 
                     for (ci, stack_slot) in prev_stack.iter_mut().enumerate().take(max_cats) {
+                        let vis_ci = cat_slot(ci);
                         let cx = if is_mid_cat {
-                            px0 + (ci as f64) * step_w
+                            px0 + (vis_ci as f64) * step_w
                         } else {
-                            px0 + (ci as f64 + 0.5) * slot_w
+                            px0 + (vis_ci as f64 + 0.5) * slot_w
                         };
                         let raw_v = yv.get(ci).copied().unwrap_or(0.0);
                         *points_compiled += 1;
+                        let mut pct_opt = None;
                         let (lo_v, hi_v) = match grouping {
                             BarGrouping::Stacked => {
                                 let lo = *stack_slot;
@@ -1155,15 +1458,53 @@ pub(super) fn render_cartesian_plots(
                                     })
                                     .sum::<f64>()
                                     .max(1e-9);
+                                let pct = (raw_v.abs() / sum) * 100.0;
+                                pct_opt = Some(pct);
                                 let lo = *stack_slot;
-                                let hi = lo + (raw_v.abs() / sum) * 100.0;
+                                let hi = lo + pct;
                                 *stack_slot = hi;
                                 (lo, hi)
                             }
                             _ => (0.0, raw_v),
                         };
-                        top_pts.push((cx, py0 + ph * (1.0 - val_scale.norm(hi_v))));
+                        let ty = py0 + ph * (1.0 - val_scale.norm(hi_v));
+                        top_pts.push((cx, ty));
                         bot_pts.push((cx, py0 + ph * (1.0 - val_scale.norm(lo_v))));
+                        if has_dlbl {
+                            let txt = format_point_dlbl(
+                                ser,
+                                primary_cats.get(ci).map(|s| s.as_str()),
+                                raw_v,
+                                pct_opt,
+                                false,
+                                ", ",
+                            );
+                            if !txt.is_empty() {
+                                let est_w =
+                                    estimate_chart_text_width_emu(&txt, dlbl_font) + 12_000.0;
+                                let est_h = ((dlbl_font as f64) * 115.0).max(115_000.0);
+                                let ly = if ty - est_h - 24_000.0 < py0 {
+                                    ty + 24_000.0 + est_h * 0.5
+                                } else {
+                                    ty - 24_000.0 - est_h * 0.5
+                                };
+                                area_labels.push(PointLabelJob {
+                                    text: txt,
+                                    rect: LabelRect {
+                                        x: cx - est_w * 0.5,
+                                        y: ly - est_h * 0.5,
+                                        w: est_w,
+                                        h: est_h,
+                                        anchor_x: cx,
+                                        anchor_y: ty,
+                                        needs_leader_line: false,
+                                    },
+                                    font_size_100pt: dlbl_font,
+                                    align: TextAlign::Center,
+                                    anchor: TextAnchor::Middle,
+                                });
+                            }
+                        }
                     }
 
                     if need_fill_stroke {
@@ -1202,10 +1543,11 @@ pub(super) fn render_cartesian_plots(
                             let yv = model.arena.values_of(ser.y_slice);
                             for (ci, stack_slot) in drop_stack.iter_mut().enumerate().take(max_cats)
                             {
+                                let vis_ci = cat_slot(ci);
                                 let cx = if is_mid_cat {
-                                    px0 + (ci as f64) * step_w
+                                    px0 + (vis_ci as f64) * step_w
                                 } else {
-                                    px0 + (ci as f64 + 0.5) * slot_w
+                                    px0 + (vis_ci as f64 + 0.5) * slot_w
                                 };
                                 let raw_v = yv.get(ci).copied().unwrap_or(0.0);
                                 let hi_v = if grouping == BarGrouping::Stacked {
@@ -1222,14 +1564,25 @@ pub(super) fn render_cartesian_plots(
                         }
                     }
                 }
+                emit_resolved_point_labels(
+                    area_labels,
+                    [0.0, 0.0, chart_w, chart_h],
+                    dk1,
+                    text_ctx,
+                    arena,
+                    glyph_cse,
+                    prims,
+                    explain,
+                );
             }
             PlotKind::Line { grouping } | PlotKind::Line3D { grouping } => {
                 if max_cats == 0 {
                     global_ser_offset += pg.series.len();
                     continue;
                 }
+                let is_line_3d = matches!(pg.kind, PlotKind::Line3D { .. });
                 let slot_w = pw / (max_cats as f64);
-                let (cat_lo, cat_hi) = if max_cats >= 16 {
+                let (cat_lo, cat_hi) = if !cat_reverse && max_cats >= 16 {
                     if let Some((vx_min, vx_max)) = vp_local_x {
                         let lo = (((vx_min - px0) / slot_w).floor().max(0.0) as usize)
                             .saturating_sub(1)
@@ -1247,17 +1600,42 @@ pub(super) fn render_cartesian_plots(
                 };
 
                 let mut prev_stack = vec![0.0f64; max_cats];
+                let mut line_labels: Vec<PointLabelJob> = Vec::new();
+                let dlbl_font = label_font_100pt.clamp(750, 1200);
+                let n_line_series = pg.series.len().max(1);
+                let z_slot = 1.0 / (n_line_series as f64);
+                struct LineSeriesBatch<'a> {
+                    si: usize,
+                    ser: &'a ChartSeriesModel,
+                    clr: RgbColor,
+                    pts: Vec<(f64, f64)>,
+                    raw_for_err: Vec<(f64, f64, f64)>,
+                }
+                let mut stacked_series_pts: Vec<LineSeriesBatch<'_>> =
+                    Vec::with_capacity(pg.series.len());
+
                 for (si, ser) in pg.series.iter().enumerate() {
                     let g_idx = global_ser_offset + si;
                     let clr = series_primary_color(ser, palette, g_idx);
                     let yv = model.arena.values_of(ser.y_slice);
                     let mut pts = Vec::with_capacity(cat_hi.saturating_sub(cat_lo));
                     let mut raw_for_err = Vec::with_capacity(pts.capacity());
+                    let has_dlbl = need_text
+                        && (ser.flags.has(SeriesFlags::SHOW_VAL)
+                            || ser.flags.has(SeriesFlags::SHOW_CAT_NAME)
+                            || ser.flags.has(SeriesFlags::SHOW_SER_NAME)
+                            || ser.flags.has(SeriesFlags::SHOW_PERCENT));
+                    let mr = if ser.marker.symbol != MarkerSymbol::None {
+                        Emu::from_pt(ser.marker.size_pt * 0.5).0 as f64
+                    } else {
+                        0.0
+                    };
 
                     for (ci, stack_slot) in
                         prev_stack.iter_mut().enumerate().take(cat_hi).skip(cat_lo)
                     {
-                        let cx = px0 + (ci as f64 + 0.5) * slot_w;
+                        let vis_ci = cat_slot(ci);
+                        let cx = px0 + (vis_ci as f64 + 0.5) * slot_w;
                         let raw_v = yv.get(ci).copied().unwrap_or(0.0);
                         *points_compiled += 1;
                         let eff_v = if grouping == BarGrouping::Stacked {
@@ -1269,10 +1647,119 @@ pub(super) fn render_cartesian_plots(
                         let cy = py0 + ph * (1.0 - val_scale.norm(eff_v));
                         pts.push((cx, cy));
                         raw_for_err.push((cx, eff_v, raw_v));
-                    }
 
+                        if has_dlbl {
+                            let txt = format_point_dlbl(
+                                ser,
+                                primary_cats.get(ci).map(|s| s.as_str()),
+                                raw_v,
+                                None,
+                                false,
+                                ", ",
+                            );
+                            if !txt.is_empty() {
+                                let est_w =
+                                    estimate_chart_text_width_emu(&txt, dlbl_font) + 12_000.0;
+                                let est_h = ((dlbl_font as f64) * 115.0).max(115_000.0);
+                                let off = mr + 28_000.0 + est_h * 0.5;
+                                let ly = if cy - off - est_h * 0.5 < py0 {
+                                    cy + off
+                                } else {
+                                    cy - off
+                                };
+                                line_labels.push(PointLabelJob {
+                                    text: txt,
+                                    rect: LabelRect {
+                                        x: cx - est_w * 0.5,
+                                        y: ly - est_h * 0.5,
+                                        w: est_w,
+                                        h: est_h,
+                                        anchor_x: cx,
+                                        anchor_y: cy,
+                                        needs_leader_line: false,
+                                    },
+                                    font_size_100pt: dlbl_font,
+                                    align: TextAlign::Center,
+                                    anchor: TextAnchor::Middle,
+                                });
+                            }
+                        }
+                    }
+                    stacked_series_pts.push(LineSeriesBatch {
+                        si,
+                        ser,
+                        clr,
+                        pts,
+                        raw_for_err,
+                    });
+                }
+
+                // Draw Line3D back-to-front so foreground ribbons occlude rear series naturally.
+                if is_line_3d {
+                    stacked_series_pts.reverse();
+                }
+
+                for LineSeriesBatch {
+                    si,
+                    ser,
+                    clr,
+                    pts,
+                    raw_for_err,
+                } in stacked_series_pts
+                {
+                    let g_idx = global_ser_offset + si;
+                    let yv = model.arena.values_of(ser.y_slice);
                     if need_fill_stroke {
-                        if !ser.flags.has(SeriesFlags::EXPLICIT_NO_LINE) && pts.len() >= 2 {
+                        if is_line_3d && pts.len() >= 2 {
+                            let z_front = (si as f64) * z_slot + z_slot * 0.12;
+                            let z_back = ((si + 1) as f64) * z_slot - z_slot * 0.12;
+                            let front_edge: Vec<(f64, f64)> = pts
+                                .iter()
+                                .map(|&(x, y)| frame_3d_proj.project(x, y, z_front))
+                                .collect();
+                            for w in pts.windows(2) {
+                                let p0f = frame_3d_proj.project(w[0].0, w[0].1, z_front);
+                                let p1f = frame_3d_proj.project(w[1].0, w[1].1, z_front);
+                                let p1b = frame_3d_proj.project(w[1].0, w[1].1, z_back);
+                                let p0b = frame_3d_proj.project(w[0].0, w[0].1, z_back);
+                                let shade_f = if w[1].1 < w[0].1 { 1.12 } else { 0.84 };
+                                let facet_clr = crate::chart_3d::shade_rgb(clr, shade_f);
+                                let seam_st = StrokeStyle {
+                                    color: facet_clr,
+                                    alpha: 255,
+                                    width: Emu(6_350),
+                                    dash: DashPreset::Solid,
+                                    head_end: ArrowEndKind::None,
+                                    tail_end: ArrowEndKind::None,
+                                };
+                                emit_polyline_primitive(
+                                    prims,
+                                    arena,
+                                    &[p0f, p1f, p1b, p0b],
+                                    false,
+                                    true,
+                                    FillStyle::solid_opaque(facet_clr),
+                                    Some(seam_st),
+                                );
+                            }
+                            let front_st = ser.stroke.unwrap_or(StrokeStyle {
+                                color: crate::chart_3d::shade_rgb(clr, 0.72),
+                                alpha: 255,
+                                width: Emu(19_050),
+                                dash: DashPreset::Solid,
+                                head_end: ArrowEndKind::None,
+                                tail_end: ArrowEndKind::None,
+                            });
+                            emit_polyline_primitive(
+                                prims,
+                                arena,
+                                &front_edge,
+                                false,
+                                false,
+                                FillStyle::None,
+                                Some(front_st),
+                            );
+                        } else if !ser.flags.has(SeriesFlags::EXPLICIT_NO_LINE) && pts.len() >= 2 {
                             let st = ser.stroke.unwrap_or(StrokeStyle {
                                 color: clr,
                                 alpha: 255,
@@ -1292,19 +1779,6 @@ pub(super) fn render_cartesian_plots(
                                 Some(st),
                             );
                         }
-                        if let Some(ref eb) = ser.err_bars {
-                            for &(cx, eff_v, raw_v) in &raw_for_err {
-                                let d = eval_error_delta(eb.amount, raw_v, yv);
-                                emit_vertical_error_bar(
-                                    prims,
-                                    arena,
-                                    (cx, eff_v, d),
-                                    (eb.dir, eb.end_cap),
-                                    eb.stroke,
-                                    (val_scale, py0, ph),
-                                );
-                            }
-                        }
                         if ser.marker.symbol != MarkerSymbol::None && pts.len() <= 256 {
                             let mr = Emu::from_pt(ser.marker.size_pt * 0.5).0 as f64;
                             for &(mx, my) in &pts {
@@ -1322,8 +1796,31 @@ pub(super) fn render_cartesian_plots(
                                 );
                             }
                         }
+                        if let Some(ref eb) = ser.err_bars {
+                            for &(cx, eff_v, raw_v) in &raw_for_err {
+                                let d = eval_error_delta(eb.amount, raw_v, yv);
+                                emit_vertical_error_bar(
+                                    prims,
+                                    arena,
+                                    (cx, eff_v, d),
+                                    (eb.dir, eb.end_cap),
+                                    eb.stroke,
+                                    (val_scale, py0, ph),
+                                );
+                            }
+                        }
                     }
                 }
+                emit_resolved_point_labels(
+                    line_labels,
+                    [0.0, 0.0, chart_w, chart_h],
+                    dk1,
+                    text_ctx,
+                    arena,
+                    glyph_cse,
+                    prims,
+                    explain,
+                );
                 if need_fill_stroke {
                     if let Some(dl_st) = pg.drop_lines {
                         let base_y = (py0 + ph * (1.0 - val_scale.norm(0.0))).clamp(py0, py0 + ph);
@@ -1333,7 +1830,7 @@ pub(super) fn render_cartesian_plots(
                             for (ci, stack_slot) in
                                 drop_stack.iter_mut().enumerate().take(cat_hi).skip(cat_lo)
                             {
-                                let cx = px0 + (ci as f64 + 0.5) * slot_w;
+                                let cx = px0 + (cat_slot(ci) as f64 + 0.5) * slot_w;
                                 let raw_v = yv.get(ci).copied().unwrap_or(0.0);
                                 let eff_v = if grouping == BarGrouping::Stacked {
                                     *stack_slot += raw_v;
@@ -1360,7 +1857,7 @@ pub(super) fn render_cartesian_plots(
                                     }
                                 }
                                 if mn.is_finite() && mx.is_finite() {
-                                    let cx = px0 + (ci as f64 + 0.5) * slot_w;
+                                    let cx = px0 + (cat_slot(ci) as f64 + 0.5) * slot_w;
                                     let y_hi = py0 + ph * (1.0 - val_scale.norm(mx));
                                     let y_lo = py0 + ph * (1.0 - val_scale.norm(mn));
                                     emit_line_segment_primitive(
@@ -1393,7 +1890,7 @@ pub(super) fn render_cartesian_plots(
                             for ci in cat_lo..cat_hi {
                                 let open_v = open_vals.get(ci).copied().unwrap_or(0.0);
                                 let close_v = close_vals.get(ci).copied().unwrap_or(0.0);
-                                let cx = px0 + (ci as f64 + 0.5) * slot_w;
+                                let cx = px0 + (cat_slot(ci) as f64 + 0.5) * slot_w;
                                 let yo = py0 + ph * (1.0 - val_scale.norm(open_v));
                                 let yc = py0 + ph * (1.0 - val_scale.norm(close_v));
                                 let is_up = close_v >= open_v;
@@ -1433,6 +1930,8 @@ pub(super) fn render_cartesian_plots(
                 }
             }
             PlotKind::Scatter { has_lines, smooth } => {
+                let mut scatter_labels: Vec<PointLabelJob> = Vec::new();
+                let dlbl_font = label_font_100pt.clamp(750, 1200);
                 for (si, ser) in pg.series.iter().enumerate() {
                     let g_idx = global_ser_offset + si;
                     let clr = series_primary_color(ser, palette, g_idx);
@@ -1446,12 +1945,12 @@ pub(super) fn render_cartesian_plots(
                     let is_monotonic_x = ser.monotonic_x;
                     let (i_lo, i_hi) = if is_monotonic_x && n >= 16 {
                         if let Some((vx_min, vx_max)) = vp_local_x {
-                            let x_val_min = x_scale.min
-                                + ((vx_min - px0) / pw.max(1.0)) * (x_scale.max - x_scale.min);
-                            let x_val_max = x_scale.min
-                                + ((vx_max - px0) / pw.max(1.0)) * (x_scale.max - x_scale.min);
-                            let lo = xv.partition_point(|&x| x < x_val_min).saturating_sub(1);
-                            let hi = (xv.partition_point(|&x| x <= x_val_max) + 1).min(n);
+                            let lo = xv
+                                .partition_point(|&x| px0 + pw * x_scale.norm(x) < vx_min)
+                                .saturating_sub(1);
+                            let hi =
+                                (xv.partition_point(|&x| px0 + pw * x_scale.norm(x) <= vx_max) + 1)
+                                    .min(n);
                             *points_pruned += n.saturating_sub(hi.saturating_sub(lo));
                             (lo, hi)
                         } else {
@@ -1461,12 +1960,58 @@ pub(super) fn render_cartesian_plots(
                         (0, n)
                     };
 
+                    let has_dlbl = need_text
+                        && (ser.flags.has(SeriesFlags::SHOW_VAL)
+                            || ser.flags.has(SeriesFlags::SHOW_CAT_NAME)
+                            || ser.flags.has(SeriesFlags::SHOW_SER_NAME));
+                    let mr = if ser.marker.symbol != MarkerSymbol::None {
+                        Emu::from_pt(ser.marker.size_pt * 0.5).0 as f64
+                    } else {
+                        0.0
+                    };
                     let mut pts = Vec::with_capacity(i_hi.saturating_sub(i_lo));
                     for idx in i_lo..i_hi {
                         let px = px0 + pw * x_scale.norm(xv[idx]);
                         let py = py0 + ph * (1.0 - val_scale.norm(yv[idx]));
                         pts.push((px, py));
                         *points_compiled += 1;
+                        if has_dlbl {
+                            let x_fallback;
+                            let cat_opt = match primary_cats.get(idx).filter(|s| !s.is_empty()) {
+                                Some(s) => Some(s.as_str()),
+                                None => {
+                                    x_fallback = format_tick_number(xv[idx], false);
+                                    Some(x_fallback.as_str())
+                                }
+                            };
+                            let txt = format_point_dlbl(ser, cat_opt, yv[idx], None, false, ", ");
+                            if !txt.is_empty() {
+                                let est_w =
+                                    estimate_chart_text_width_emu(&txt, dlbl_font) + 12_000.0;
+                                let est_h = ((dlbl_font as f64) * 115.0).max(115_000.0);
+                                let off = mr + 24_000.0 + est_h * 0.5;
+                                let ly = if py - off - est_h * 0.5 < py0 {
+                                    py + off
+                                } else {
+                                    py - off
+                                };
+                                scatter_labels.push(PointLabelJob {
+                                    text: txt,
+                                    rect: LabelRect {
+                                        x: px - est_w * 0.5,
+                                        y: ly - est_h * 0.5,
+                                        w: est_w,
+                                        h: est_h,
+                                        anchor_x: px,
+                                        anchor_y: py,
+                                        needs_leader_line: false,
+                                    },
+                                    font_size_100pt: dlbl_font,
+                                    align: TextAlign::Center,
+                                    anchor: TextAnchor::Middle,
+                                });
+                            }
+                        }
                     }
 
                     if need_fill_stroke {
@@ -1560,37 +2105,97 @@ pub(super) fn render_cartesian_plots(
                         }
                     }
                 }
+                emit_resolved_point_labels(
+                    scatter_labels,
+                    [0.0, 0.0, chart_w, chart_h],
+                    dk1,
+                    text_ctx,
+                    arena,
+                    glyph_cse,
+                    prims,
+                    explain,
+                );
             }
             PlotKind::Bubble { scale_pct } => {
                 let max_r = pw.min(ph) * 0.124 * ((scale_pct as f64) / 100.0);
+                let mut bubble_labels: Vec<PointLabelJob> = Vec::new();
+                let dlbl_font = label_font_100pt.clamp(750, 1200);
                 for (si, ser) in pg.series.iter().enumerate() {
                     let clr = series_primary_color(ser, palette, global_ser_offset + si);
                     let xv = model.arena.values_of(ser.x_slice);
                     let yv = model.arena.values_of(ser.y_slice);
                     let bv = model.arena.values_of(ser.bubble_slice);
                     let n = xv.len().min(yv.len());
+                    let has_dlbl = need_text
+                        && (ser.flags.has(SeriesFlags::SHOW_VAL)
+                            || ser.flags.has(SeriesFlags::SHOW_CAT_NAME)
+                            || ser.flags.has(SeriesFlags::SHOW_SER_NAME));
                     for idx in 0..n {
                         *points_compiled += 1;
-                        if !need_fill_stroke {
-                            continue;
-                        }
                         let b_sz = bv.get(idx).copied().unwrap_or(1.0).max(0.01);
                         let r = ((b_sz / max_bubble_val).sqrt() * max_r).max(28_575.0);
                         let bx = px0 + pw * x_scale.norm(xv[idx]);
                         let by = py0 + ph * (1.0 - val_scale.norm(yv[idx]));
-                        emit_marker_primitive(
-                            prims,
-                            arena,
-                            (bx, by),
-                            r,
-                            (MarkerSymbol::Circle, 0),
-                            ser.fill
-                                .clone()
-                                .unwrap_or_else(|| FillStyle::solid_opaque(clr)),
-                            ser.stroke,
-                        );
+                        if need_fill_stroke {
+                            emit_marker_primitive(
+                                prims,
+                                arena,
+                                (bx, by),
+                                r,
+                                (MarkerSymbol::Circle, 0),
+                                ser.fill
+                                    .clone()
+                                    .unwrap_or_else(|| FillStyle::solid_opaque(clr)),
+                                ser.stroke,
+                            );
+                        }
+                        if has_dlbl {
+                            let txt = format_point_dlbl(
+                                ser,
+                                primary_cats.get(idx).map(|s| s.as_str()),
+                                yv[idx],
+                                None,
+                                false,
+                                ", ",
+                            );
+                            if !txt.is_empty() {
+                                let est_w =
+                                    estimate_chart_text_width_emu(&txt, dlbl_font) + 12_000.0;
+                                let est_h = ((dlbl_font as f64) * 115.0).max(115_000.0);
+                                let ly = if r > est_w * 0.55 {
+                                    by
+                                } else {
+                                    by - r - 18_000.0 - est_h * 0.5
+                                };
+                                bubble_labels.push(PointLabelJob {
+                                    text: txt,
+                                    rect: LabelRect {
+                                        x: bx - est_w * 0.5,
+                                        y: ly - est_h * 0.5,
+                                        w: est_w,
+                                        h: est_h,
+                                        anchor_x: bx,
+                                        anchor_y: by,
+                                        needs_leader_line: false,
+                                    },
+                                    font_size_100pt: dlbl_font,
+                                    align: TextAlign::Center,
+                                    anchor: TextAnchor::Middle,
+                                });
+                            }
+                        }
                     }
                 }
+                emit_resolved_point_labels(
+                    bubble_labels,
+                    [0.0, 0.0, chart_w, chart_h],
+                    dk1,
+                    text_ctx,
+                    arena,
+                    glyph_cse,
+                    prims,
+                    explain,
+                );
             }
             PlotKind::Stock => {
                 if pg.series.len() >= 3 && max_cats > 0 {
@@ -1618,7 +2223,7 @@ pub(super) fn render_cartesian_plots(
                         head_end: ArrowEndKind::None,
                         tail_end: ArrowEndKind::None,
                     });
-                    let tick_w = (slot_w * 0.16).clamp(38_100.0, 140_000.0);
+                    let tick_w = (slot_w * 0.11).clamp(38_100.0, 120_000.0);
                     let udb_bar_w = pg.up_down_bars.as_ref().map(|udb| {
                         let gap_ratio = (udb.gap_width_pct as f64) / 100.0;
                         (slot_w / (1.0 + gap_ratio)).clamp(19_050.0, slot_w * 0.85)
@@ -1709,6 +2314,7 @@ pub(super) fn render_cartesian_plots(
                         let bar_w = slot_w * 0.64;
                         let mut running = 0.0f64;
                         let mut prev_end_y: Option<(f64, f64)> = None;
+                        let show_connectors = pg.drop_lines.map_or(true, |st| st.alpha > 0);
                         let conn_st = StrokeStyle {
                             color: RgbColor {
                                 r: 150,
@@ -1723,51 +2329,58 @@ pub(super) fn render_cartesian_plots(
                         };
                         for (ci, &v) in yv.iter().enumerate().take(n) {
                             let is_sub = ser.subtotal_indices.contains(&(ci as u32));
-                            let (v0, v1, clr) = if is_sub {
-                                running = v;
-                                (0.0, v, palette[2])
+                            let (v0, v1, display_v, default_clr) = if is_sub {
+                                let sub_val = if v.abs() < 1e-12 { running } else { v };
+                                running = sub_val;
+                                (0.0, sub_val, sub_val, palette[2])
                             } else {
                                 let start = running;
                                 running += v;
                                 let c = if v >= 0.0 { palette[0] } else { palette[1] };
-                                (start, running, c)
+                                (start, running, v, c)
                             };
+                            let bar_fill = ser
+                                .point_fills
+                                .iter()
+                                .find(|&&(idx, _)| idx as usize == ci)
+                                .map(|(_, f)| f.clone())
+                                .or_else(|| ser.fill.clone())
+                                .unwrap_or_else(|| FillStyle::solid_opaque(default_clr));
                             *points_compiled += 1;
-                            let bx = px0 + (ci as f64) * slot_w + (slot_w - bar_w) * 0.5;
+                            let bx = px0 + (cat_slot(ci) as f64) * slot_w + (slot_w - bar_w) * 0.5;
                             let y0 = py0 + ph * (1.0 - val_scale.norm(v0));
                             let y1 = py0 + ph * (1.0 - val_scale.norm(v1));
                             if need_fill_stroke {
-                                if let Some((px_end, py_end)) = prev_end_y {
-                                    emit_line_segment_primitive(
-                                        prims, arena, px_end, py_end, bx, py_end, conn_st,
-                                    );
+                                if show_connectors {
+                                    if let Some((px_end, py_end)) = prev_end_y {
+                                        emit_line_segment_primitive(
+                                            prims, arena, px_end, py_end, bx, py_end, conn_st,
+                                        );
+                                    }
                                 }
                                 emit_rect_primitive(
                                     prims,
                                     arena,
                                     [bx, y0.min(y1), bar_w, (y1 - y0).abs().max(9_525.0)],
-                                    FillStyle::solid_opaque(clr),
+                                    bar_fill,
                                     ser.stroke,
                                 );
                             }
                             prev_end_y = Some((bx + bar_w, y1));
                             if need_text && ser.flags.has(SeriesFlags::SHOW_VAL) {
-                                let s = format_tick_number(v, false);
+                                let s = format_tick_number(display_v, false);
+                                let is_neg_bar = !is_sub && display_v < 0.0;
+                                let (lbl_y, lbl_anchor) = if is_neg_bar {
+                                    ((y0.max(y1) as i64) + 18_000, TextAnchor::Top)
+                                } else {
+                                    ((y0.min(y1) as i64) - 150_000, TextAnchor::Bottom)
+                                };
                                 emit_chart_label(
                                     prims,
                                     &s,
-                                    [
-                                        (bx + bar_w * 0.5) as i64 - 180_000,
-                                        (y0.min(y1) as i64) - 150_000,
-                                        360_000,
-                                        140_000,
-                                    ],
+                                    [(bx + bar_w * 0.5) as i64 - 180_000, lbl_y, 360_000, 140_000],
                                     (850, false, dk1),
-                                    (
-                                        TextAlign::Center,
-                                        TextAnchor::Bottom,
-                                        TextVerticalMode::Horz,
-                                    ),
+                                    (TextAlign::Center, lbl_anchor, TextVerticalMode::Horz),
                                     (text_ctx, arena, glyph_cse, explain),
                                 );
                             }

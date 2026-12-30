@@ -1,9 +1,9 @@
 (function (host) {
   "use strict";
 
-  // Document/Sheet/Slide/HWP window commands in 보기 (`PD-561`, `PD-1119`, `PD-1130`, `PD-1135`, `PD-1137`):
-  // 새 창 opens a second live-shared window on the same document/workbook/presentation/HWP file,
-  // 모두 정렬/가로로 배열/세로로 배열/겹치게 배열 arrange windows, 나란히 보기 gives each window a column, and 창 전환 lists open windows.
+  // Document/Sheet/Slide/HWP/Base/Board window commands in 보기 (`PD-561`, `PD-1119`, `PD-1130`, `PD-1135`, `PD-1137`, `PD-1139`):
+  // 새 창 opens a second live-shared window on the same document/workbook/presentation/HWP/database/board file,
+  // 모두 정렬/가로로 배열/세로로 배열/계단식 배열/겹치게 배열 arrange windows, and 창 전환 lists open windows.
   const COMMANDS = Object.freeze({
     "view-new-window": "new-window",
     "view-arrange-all": "arrange-all",
@@ -18,7 +18,7 @@
     "view-cascade": "cascade",
     "view-switch-windows": "switch-windows",
   });
-  const SHARED_WINDOW_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP"]);
+  const SHARED_WINDOW_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD"]);
   const SIDE_BY_SIDE_MODULES = new Set(["DOC", "SHEET"]);
   const SYNC_SCROLL_KEY = "consorsoffice.doc-sync-scroll";
   const SYNC_POS_KEY = "consorsoffice.doc-sync-scroll-pos";
@@ -204,8 +204,14 @@
     }
 
     async function openSwitchWindowsMenu(anchorBtn, anchorPoint) {
-      if (!SHARED_WINDOW_MODULES.has(getActiveModule()) || !doc) return;
-      const trigger = anchorBtn || doc.querySelector?.('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-menu="doc.switch-windows"]') || null;
+      const mod = getActiveModule();
+      if (!SHARED_WINDOW_MODULES.has(mod) || !doc) return;
+      const defaultTrigger = mod === "BASE"
+        ? doc.getElementById?.("btn-base-switch-windows")
+        : mod === "BOARD"
+          ? doc.getElementById?.("btn-board-switch-windows")
+          : doc.querySelector?.('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-menu="doc.switch-windows"]');
+      const trigger = anchorBtn || defaultTrigger || null;
       if (switchMenu && !anchorPoint && switchMenu.trigger === trigger) {
         closeSwitchMenu();
         return;

@@ -390,8 +390,8 @@ impl WindowRegistry {
     }
 
     /// Binds `source_label` and `new_label` to `group_id` so they share document state, file
-    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`, `PD-1135`, `PD-1137`).
-    /// Only matching editable document kinds (`DOC`, `SHEET`, `SLIDE`, `HWP`) may share a live buffer.
+    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`, `PD-1135`, `PD-1137`, `PD-1139`).
+    /// Only matching editable document kinds (`DOC`, `SHEET`, `SLIDE`, `HWP`, `BASE`, `BOARD`) may share a live buffer.
     pub fn join_shared_group(
         &mut self,
         source_label: &str,
@@ -409,7 +409,12 @@ impl WindowRegistry {
         if src_kind != new_kind
             || !matches!(
                 src_kind,
-                WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide | WindowKind::Hwp
+                WindowKind::Doc
+                    | WindowKind::Sheet
+                    | WindowKind::Slide
+                    | WindowKind::Hwp
+                    | WindowKind::Base
+                    | WindowKind::Board
             )
         {
             return Vec::new();
@@ -1507,6 +1512,107 @@ mod tests {
         );
         assert!(reg
             .join_shared_group("hwp-1", "doc-1", "cross-hwp-doc")
+            .is_empty());
+    }
+
+    #[test]
+    fn shared_group_supports_base_and_board_and_enforces_matching_kind() {
+        let mut reg = WindowRegistry::default();
+        let now = Instant::now();
+        reg.register("base-1", WindowKind::Base);
+        reg.register("base-2", WindowKind::Base);
+        reg.register("board-1", WindowKind::Board);
+        reg.register("board-2", WindowKind::Board);
+        reg.register("sheet-1", WindowKind::Sheet);
+        reg.register("slide-1", WindowKind::Slide);
+
+        reg.claim_path("base-1", "/db/inventory.eobase".into())
+            .unwrap();
+        reg.set_state("base-1", "inventory.eobase", true);
+        let base_titles = reg.join_shared_group("base-1", "base-2", "shared-base-1");
+        assert_eq!(
+            base_titles,
+            vec![
+                (
+                    "base-1".to_string(),
+                    "● inventory.eobase:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "base-2".to_string(),
+                    "● inventory.eobase:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        assert_eq!(reg.begin_close("base-2", now), CloseAction::CloseNow);
+        assert!(reg
+            .claim_path("base-2", "/db/inventory-v2.eobase".into())
+            .is_ok());
+        assert_eq!(reg.find_by_path("/db/inventory-v2.eobase"), Some("base-2"));
+        let (_, remaining_base) = reg.remove_and_refresh_titles("base-2");
+        assert_eq!(reg.find_by_path("/db/inventory-v2.eobase"), Some("base-1"));
+        assert_eq!(
+            remaining_base,
+            vec![(
+                "base-1".to_string(),
+                "● inventory.eobase — ConsorsOffice".to_string()
+            )]
+        );
+        assert_eq!(reg.begin_close("base-1", now), CloseAction::AskPage);
+        assert_eq!(
+            window_url_with_options(WindowKind::Base, "base-2", Some("r-base"), Some("g-base")),
+            "index.html?module=BASE&win=base-2&recover=r-base&shared=g-base"
+        );
+
+        reg.claim_path("board-1", "/boards/arch.eoboard".into())
+            .unwrap();
+        reg.set_state("board-1", "arch.eoboard", true);
+        let board_titles = reg.join_shared_group("board-1", "board-2", "shared-board-1");
+        assert_eq!(
+            board_titles,
+            vec![
+                (
+                    "board-1".to_string(),
+                    "● arch.eoboard:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "board-2".to_string(),
+                    "● arch.eoboard:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        assert_eq!(reg.begin_close("board-2", now), CloseAction::CloseNow);
+        assert!(reg
+            .claim_path("board-2", "/boards/arch-v2.eoboard".into())
+            .is_ok());
+        let (_, remaining_board) = reg.remove_and_refresh_titles("board-2");
+        assert_eq!(reg.find_by_path("/boards/arch-v2.eoboard"), Some("board-1"));
+        assert_eq!(
+            remaining_board,
+            vec![(
+                "board-1".to_string(),
+                "● arch.eoboard — ConsorsOffice".to_string()
+            )]
+        );
+        assert_eq!(reg.begin_close("board-1", now), CloseAction::AskPage);
+        assert_eq!(
+            window_url_with_options(
+                WindowKind::Board,
+                "board-2",
+                Some("r-board"),
+                Some("g-board")
+            ),
+            "index.html?module=BOARD&win=board-2&recover=r-board&shared=g-board"
+        );
+
+        // Cross-kind joins are rejected Fail-Closed.
+        assert!(reg
+            .join_shared_group("base-1", "board-1", "cross-base-board")
+            .is_empty());
+        assert!(reg
+            .join_shared_group("base-1", "sheet-1", "cross-base-sheet")
+            .is_empty());
+        assert!(reg
+            .join_shared_group("board-1", "slide-1", "cross-board-slide")
             .is_empty());
     }
 }

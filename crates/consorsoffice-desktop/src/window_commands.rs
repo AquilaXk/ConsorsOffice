@@ -563,7 +563,12 @@ fn create_new_window_with_options(
             (Some(group), Some(src))
                 if matches!(
                     kind,
-                    WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide | WindowKind::Hwp
+                    WindowKind::Doc
+                        | WindowKind::Sheet
+                        | WindowKind::Slide
+                        | WindowKind::Hwp
+                        | WindowKind::Base
+                        | WindowKind::Board
                 ) =>
             {
                 registry.join_shared_group(src, &label, group)
@@ -575,7 +580,12 @@ fn create_new_window_with_options(
         if let (Some(_), Some(src)) = (shared_group, source_label) {
             if matches!(
                 kind,
-                WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide | WindowKind::Hwp
+                WindowKind::Doc
+                    | WindowKind::Sheet
+                    | WindowKind::Slide
+                    | WindowKind::Hwp
+                    | WindowKind::Base
+                    | WindowKind::Board
             ) {
                 locked(&state.files).clone_to(src, &label);
             }

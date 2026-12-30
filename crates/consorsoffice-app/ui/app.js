@@ -397,7 +397,7 @@
       if (saved !== false) {
         await workspaceSession.markSaved();
         fileOpen.markModuleSaved();
-        if (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE") {
+        if (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "BASE" || activeModule === "BOARD") {
           docSharedBuffer?.notifySaved?.({
             title: windowBridge.getDocumentName(activeModule),
             baseline: workspaceSession.getBaselineHash?.(),
@@ -1073,7 +1073,7 @@
     host.__CONSORSOFFICE_PAGES_UI__ = host.__CONSORSOFFICE_CREATE_PAGES_UI__?.({ document, getDocRuns: () => docRunsUi, systemFonts: desktopBridge.isAvailable() ? desktopBridge.systemFonts : null });
     host.__CONSORSOFFICE_PAGES_UI__?.bind?.();
     host.__CONSORSOFFICE_DOC_RUNS_UI__ = docRunsUi;
-    host.__CONSORSOFFICE_BASE_BOARD_HOST__?.init({ document, env: host, invokeIpc, desktopBridge, shellChrome, defer: true, getActiveModule: () => activeModule, getWindowBridge: () => windowBridge, setFeedback: (t) => setStatusFeedback(t), recordUndo: () => ribbonHistory.pushUndoSnapshot(false), captureUndo: () => ribbonHistory.captureWorkspaceSnapshot(false), commitUndo: ribbonHistory.commitDeferredUndoSnapshot, noteActivity: () => workspaceSession?.noteActivity() });
+    host.__CONSORSOFFICE_BASE_BOARD_HOST__?.init({ document, env: host, invokeIpc, desktopBridge, shellChrome, defer: true, getActiveModule: () => activeModule, getWindowBridge: () => windowBridge, setFeedback: (t) => setStatusFeedback(t), recordUndo: () => ribbonHistory.pushUndoSnapshot(false), captureUndo: () => ribbonHistory.captureWorkspaceSnapshot(false), commitUndo: ribbonHistory.commitDeferredUndoSnapshot, noteActivity: () => { workspaceSession?.noteActivity(); docSharedBuffer?.notifyLocalMutation?.(); } });
     workspacePanels.renderSlideDeck(0);
     activeShortcutModifier = workspaceSession.applyPlatformChrome(
       host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__.guessClientPlatform()
@@ -1120,7 +1120,7 @@
       const adopted = dirtyBefore ? await workspaceSession.flushAutosaveNow({ replaceId: recoverId }) : false;
       if (adopted || !dirtyBefore) await windowBridge.discardRecoveryEntry?.(recoverId);
     }
-    if (!windowBridge.isStart && (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "HWP") && windowBridge.launch.shared) {
+    if (!windowBridge.isStart && (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "HWP" || activeModule === "BASE" || activeModule === "BOARD") && windowBridge.launch.shared) {
       if (activeModule === "HWP") await hwpHost.whenSettled();
       docSharedBuffer?.join?.(windowBridge.launch.shared);
     }

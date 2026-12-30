@@ -326,6 +326,12 @@ fn base_and_board_isolate_workspace_menus_without_doc_leaks() {
             [
                 "view:zoom-in",
                 "view:zoom-out",
+                layout::SEPARATOR,
+                "view:doc-new-window",
+                "view:doc-arrange-all",
+                "view:slide-cascade",
+                "view:doc-switch-windows",
+                layout::SEPARATOR,
                 "view:zoom-100",
                 layout::SEPARATOR,
                 layout::THEME,

@@ -3860,19 +3860,9 @@
   // Printed table (mm): the page margin, the height of every row and of the title, and a little room the paper keeps free.
   const PRINT_MARGIN_MM = 10, PRINT_ROW_MM = 6, PRINT_TITLE_MM = 10, PRINT_GUARD_MM = 2, CTRL_CHAR_RE = /[\u0000-\u001f\u007f-\u009f]/;
 
-  function parseMonthStr(raw) {
-    const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(raw || ""));
-    return m ? { year: Number(m[1]), month: Number(m[2]) } : { year: 2026, month: 11 };
-  }
-  function stepMonthStr(raw, delta) {
-    const { year, month } = parseMonthStr(raw);
-    const d = new Date(Date.UTC(year, month - 1 + delta, 1));
-    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1);
-  }
-  function currentMonthStr() {
-    const now = new Date();
-    return now.getFullYear() + "-" + pad2(now.getMonth() + 1);
-  }
+  const parseMonthStr = (raw) => { const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(raw || "")); return m ? { year: Number(m[1]), month: Number(m[2]) } : { year: 2026, month: 11 }; };
+  const stepMonthStr = (raw, delta) => { const { year, month } = parseMonthStr(raw), d = new Date(Date.UTC(year, month - 1 + delta, 1)); return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1); };
+  const currentMonthStr = () => { const now = new Date(); return now.getFullYear() + "-" + pad2(now.getMonth() + 1); };
 
   function monthGridCells(monthStr) {
     const { year, month } = parseMonthStr(monthStr);
@@ -3965,16 +3955,16 @@
         mkTbBtn("grid", "CSV로 내보내기", () => { void exportAs("csv"); }, "btn-base-export-csv"),
         mkTbBtn("grid", "TSV로 내보내기", () => { void exportAs("tsv"); }, "btn-base-export-tsv")
       );
+      const sep3 = deps.buildWindowGroup ? setAttr(el("span", "tb-sep"), "aria-hidden", "true") : null;
+      const grpWindow = deps.buildWindowGroup ? deps.buildWindowGroup() : null;
       const viewTabs = setAttr(setAttr(el("div", "base-view-tabs"), "role", "tablist"), "aria-label", "보기 전환");
       viewTabs.id = "base-view-tabs";
       const viewButtons = VIEW_TABS.map((vt) => {
         const b = mkBtn("base-view-tab", vt.label, () => setView(vt.id));
-        b.dataset.baseView = vt.id;
-        setAttr(setAttr(b, "role", "tab"), "aria-selected", "false");
-        viewTabs.appendChild(b);
-        return b;
+        b.dataset.baseView = vt.id; setAttr(setAttr(b, "role", "tab"), "aria-selected", "false");
+        viewTabs.appendChild(b); return b;
       });
-      appendAll(toolbar, grpEdit, sep1, grpQuery, sep2, grpExport, viewTabs);
+      appendAll(toolbar, grpEdit, sep1, grpQuery, sep2, grpExport, sep3, grpWindow, viewTabs);
 
       const queryBar = setAttr(el("div", "base-query-bar"), "id", "base-query-bar");
       queryBar.hidden = true;
@@ -4619,13 +4609,19 @@
     // ---- Public Studio API ----
     function bind() { buildShellDom(); bound = true; host.__CONSORSOFFICE_BASE_IMPORT__?.bind?.(api, { document: doc, invokeIpc: deps.invokeIpc, setFeedback, shellChrome: deps.shellChrome }); render(); return api; }
     const getState = () => M.serializeBaseState(state);
-    function setState(next) {
-      const res = M.hydrateBaseState(next);
-      if (!res.ok) { setFeedback(res.error); return res; }
-      state = res.state; resetQueryUi(); qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
-      if (bound) render();
+    function setState(next, options = {}) {
+      const keep = options?.preserveView === true, res = M.hydrateBaseState(next);
+      if (!res.ok) { if (!keep) setFeedback(res.error); return res; }
+      const snap = keep ? deps.captureRemoteView?.({ state, refs, gridMemo, cellSel, queryPanel, draftFilters, draftConjunction, draftSorts, M }, res.state) : null;
+      state = res.state; qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
+      if (snap?.keepQuery) {
+        const fids = new Set((activeTable()?.fields || []).map((f) => f.id));
+        queryPanel = snap.queryPanel; draftFilters = snap.draftFilters.filter((f) => fids.has(f.fieldId)); draftConjunction = snap.draftConjunction; draftSorts = snap.draftSorts.filter((s) => fids.has(s.fieldId));
+      } else resetQueryUi();
+      if (bound) { render(); if (keep) deps.restoreRemoteView?.({ refs, gridMemo, cellSel, activeTable }, snap); }
       return { ok: true, state: getState() };
     }
+    const applyRemoteState = (next) => setState(next, { preserveView: true });
 
     function resetBlank() {
       state = M.createInitialBaseState(); resetQueryUi(); qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
@@ -4820,7 +4816,7 @@
 
     function leaveModule() { resetQueryUi(); if (bound && refs) { const tbl = activeTable(); if (tbl) syncQueryControls(tbl); } }
     const api = {
-      bind, render, getState, setState, resetBlank, leaveModule,
+      bind, render, getState, setState, applyRemoteState, resetBlank, leaveModule,
       addTable, addField, updateField, deleteField, setFieldWidth, setRowHeight, fitFieldWidth, addRecord, updateCell, updateCells, applyUndoEdits, deleteRecord,
       selection: cellSel.selection, selectedRanges: cellSel.selectedRanges, runClipboardCommand: cellSel.runClipboardCommand, setView, setFilters, setSorts, setGroupBy, exportAs, buildPrintPages,
       liveQuery: () => liveQuery || (activeTable() ? queryOf(activeTable().id) : null),
@@ -6542,7 +6538,7 @@
     const utils = host.__CONSORSOFFICE_SHEET_UTILS__, kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(doc);
     const notify = typeof deps.notify === "function" ? deps.notify : (msg) => { const fb = doc.getElementById("status-command-feedback"); if (fb) fb.textContent = msg; };
 
-    const state = createInitialBoardState(), routeCache = new Map(), connectorEls = new Map();
+    const state = createInitialBoardState(), routeCache = new Map(), connectorEls = new Map(), remoteImageBySig = new Map();
     let connectorDefsReady = false;
     let mode = "select", selectedNodeId = null, selectedConnectorId = null, pendingConnect = null, styleBar = null;
     const selectedNodeIds = new Set();
@@ -7247,6 +7243,14 @@
       shapeSelectEl = domEl(doc, "select", { id: "board-shape-kind", className: "sb-combo sb-select", "aria-label": "도형 종류" }, Object.entries(SHAPE_LABELS).map(([value, text]) => domEl(doc, "option", { value, text })));
       imageInputEl = domEl(doc, "input", { id: "board-image-file-input", type: "file", accept: ".png,.jpg,.jpeg,image/png,image/jpeg", hidden: true, "aria-label": "그림 파일 선택" });
 
+      const switchBtn = domEl(doc, "button", { id: "btn-board-switch-windows", type: "button", className: "tb-btn", "aria-label": "창 전환", "aria-haspopup": "menu", "aria-expanded": "false" }, [
+        domEl(doc, "span", { className: "tb-icon-svg", "data-icon": "doc-window-switch", "aria-hidden": "true" }),
+        domEl(doc, "span", { className: "tb-label-row" }, [
+          domEl(doc, "span", { className: "tb-label", text: "창 전환" }),
+          domEl(doc, "span", { className: "eo-chevron tb-btn-chevron", "aria-hidden": "true" }),
+        ]),
+      ]);
+
       const bar = domEl(doc, "div", { id: "board-toolbar", className: "eo-doc-style-bar board-toolbar", role: "toolbar", "aria-label": "보드 도구 모음" }, [
         grp("", [tbSvg("btn-board-select", "cursor", "선택", "true")]),
         sep(),
@@ -7257,6 +7261,8 @@
         grp("", [tbSvg("btn-board-front", "layers-front", "맨 앞으로 가져오기"), tbSvg("btn-board-back", "layers-back", "맨 뒤로 보내기"), tbSvg("btn-board-delete", "trash", "개체 지우기")]),
         sep(),
         grp("board-tools-group", [tbSvg("btn-board-fit-all", "fit-page", "전체 맞춤"), tbSvg("btn-board-analyze", "activity", "요소 분석"), tbSvg("btn-board-print", "printer", "인쇄"), tbSvg("btn-board-export-pdf", "file-export-pdf", "PDF로 내보내기")]),
+        sep(),
+        grp("board-window-group", [tbSvg("btn-board-new-window", "doc-window-new", "새 창"), tbSvg("btn-board-arrange-all", "doc-window-arrange", "모두 정렬"), tbSvg("btn-board-cascade", "doc-window-cascade", "계단식 배열"), switchBtn]),
       ]);
 
       connectorLayerEl = svgEl(doc, "svg", { id: "board-connector-layer", class: "board-connector-layer", "aria-label": "연결선 영역" });
@@ -7289,6 +7295,10 @@
       on("btn-board-print", () => host.__CONSORSOFFICE_OFFICE_PRINT__?.print?.());
       on("btn-board-export-pdf", () => void exportPdf());
       on("btn-board-fit-all", fitAll);
+      on("btn-board-new-window", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-new-window"));
+      on("btn-board-arrange-all", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-arrange-all"));
+      on("btn-board-cascade", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-cascade"));
+      on("btn-board-switch-windows", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.openSwitchWindowsMenu?.(switchBtn));
 
       viewportEl.addEventListener("mousedown", (ev) => {
         if (ev.button !== 0 || ev.target?.closest?.(".board-node") || ev.target?.closest?.(".board-connector")) return;
@@ -7360,20 +7370,79 @@
 
     const getState = () => ({ nodes: state.nodes.map((n) => ({ ...n })), connectors: state.connectors.map((c) => ({ ...c })), viewport: { ...state.viewport } });
 
-    function replaceState(nextState) {
-      const next = normalizeBoardState(nextState, false);
-      state.nodes = next.nodes; state.connectors = next.connectors; state.viewport = next.viewport;
+    function resolveSharedBoardImages(nextState) {
+      if (!isPlainObj(nextState) || !Array.isArray(nextState.nodes)) return nextState;
+      const images = isPlainObj(nextState.images) ? nextState.images : null;
+      if (!images || !utils) return nextState;
+      const nodes = nextState.nodes.map((node) => {
+        if (!isPlainObj(node) || node.kind !== "image" || !node.imageId) return node;
+        if (utils.getDocImage?.(node.imageId)) return node;
+        const entry = Object.hasOwn(images, node.imageId) ? images[node.imageId] : null;
+        if (!isPlainObj(entry) || typeof entry.base64 !== "string" || entry.base64.length === 0) return node;
+        const bytes = utils.base64ToBytes(entry.base64);
+        if (!bytes || bytes.length === 0 || bytes.length > MAX_SINGLE_IMAGE_BYTES) throw new Error("유효하지 않거나 용량 한도를 초과한 그림입니다.");
+        const header = parseImageHeader(bytes);
+        if (!header) throw new Error("지원하지 않거나 손상된 그림 파일입니다.");
+        if (utils.imageAreaProblem?.(header)) throw new Error(utils.imageAreaProblem(header) + ".");
+        const sig = `${header.format}:${bytes.length}:${entry.base64.slice(0, 64)}:${entry.base64.slice(-64)}`;
+        let localId = remoteImageBySig.get(sig);
+        if (!localId || !utils.getDocImage?.(localId)) {
+          localId = utils.registerDocImage(entry.base64, header.format);
+          remoteImageBySig.set(sig, localId);
+        }
+        return { ...node, imageId: localId, mime: header.format === "jpg" ? "image/jpeg" : "image/png" };
+      });
+      return { ...nextState, nodes };
+    }
+
+    function replaceState(nextState, options = {}) {
+      const prepared = resolveSharedBoardImages(nextState);
+      const next = normalizeBoardState(prepared, false);
+      state.nodes = next.nodes; state.connectors = next.connectors;
+      if (options?.preserveViewport !== true) state.viewport = next.viewport;
       clearBoardTransient(false);
       renderAll();
       if (next.dropped > 0) notify("복원하지 못한 항목 " + next.dropped + "개를 건너뛰었습니다.");
       return { dropped: next.dropped };
     }
 
+    // Applies a remote shared-buffer update (PD-1139) with strict validation while preserving this
+    // window's own canvas pan/zoom (`viewport`), active selection (filtered to live IDs), and tool mode.
+    function applyRemoteState(nextState) {
+      let next;
+      try {
+        const prepared = resolveSharedBoardImages(nextState);
+        next = normalizeBoardState(prepared, true);
+      } catch {
+        return { ok: false };
+      }
+      state.nodes = next.nodes;
+      state.connectors = next.connectors;
+      const liveNodeIds = new Set(state.nodes.map((n) => n.id));
+      const liveConnIds = new Set(state.connectors.map((c) => c.id));
+      for (const nid of Array.from(selectedNodeIds)) {
+        if (!liveNodeIds.has(nid)) selectedNodeIds.delete(nid);
+      }
+      if (selectedNodeId && !liveNodeIds.has(selectedNodeId)) {
+        selectedNodeId = Array.from(selectedNodeIds).pop() || null;
+      }
+      if (selectedConnectorId && !liveConnIds.has(selectedConnectorId)) {
+        selectedConnectorId = null;
+      }
+      if (pendingConnect && !liveNodeIds.has(pendingConnect.fromId)) pendingConnect = null;
+      renderNodes();
+      renderConnectors();
+      styleBar?.sync?.();
+      if ($("board-analysis-dialog")?.open) renderAnalysisDialog();
+      deps.onStateChange?.(getState());
+      return { ok: true };
+    }
+
     const getConnectorRoute = (id) => routeCache.get(id) || (state.connectors.find((c) => c.id === id) ? router?.routeConnector(state.connectors.find((c) => c.id === id), nodeMap(), state.nodes) : null);
 
     if (root) mount(root);
     const api = {
-      mount, getState, replaceState, leaveModule, addNode, addConnector, selectNode, selectConnector, deleteSelected,
+      mount, getState, replaceState, applyRemoteState, leaveModule, addNode, addConnector, selectNode, selectConnector, deleteSelected,
       bringToFront: () => reorderSelected(true), sendToBack: () => reorderSelected(false),
       insertPictureFromBytes, setZoom, stepZoom, fitAll, setMode, centerOnItem: (k, id) => host.__CONSORSOFFICE_BOARD_STYLE_BAR__?.centerOnItem?.(styleHooks, k, id),
       analyze: () => router?.analyzeBoard(state), openAnalysisDialog, openChartDialog, getConnectorRoute,
@@ -7473,6 +7542,99 @@
       return { ok, cancelled: false, name: ok ? fileName : "", error: "" };
     }
 
+    function buildBaseWindowGroup() {
+      const mk = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      };
+      const mkSvgBtn = (id, icon, label, cmd) => {
+        const btn = mk("button", "tb-btn");
+        btn.type = "button";
+        btn.id = id;
+        btn.setAttribute("aria-label", label);
+        const ico = mk("span", "tb-icon-svg");
+        ico.setAttribute("data-icon", icon);
+        ico.setAttribute("aria-hidden", "true");
+        btn.appendChild(ico);
+        btn.appendChild(mk("span", "tb-label", label));
+        btn.addEventListener("click", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.(cmd));
+        return btn;
+      };
+      const swBtn = mk("button", "tb-btn");
+      swBtn.type = "button";
+      swBtn.id = "btn-base-switch-windows";
+      swBtn.setAttribute("aria-label", "창 전환");
+      swBtn.setAttribute("aria-haspopup", "menu");
+      swBtn.setAttribute("aria-expanded", "false");
+      const swIco = mk("span", "tb-icon-svg");
+      swIco.setAttribute("data-icon", "doc-window-switch");
+      swIco.setAttribute("aria-hidden", "true");
+      const row = mk("span", "tb-label-row");
+      row.appendChild(mk("span", "tb-label", "창 전환"));
+      const chev = mk("span", "eo-chevron tb-btn-chevron");
+      chev.setAttribute("aria-hidden", "true");
+      row.appendChild(chev);
+      swBtn.appendChild(swIco);
+      swBtn.appendChild(row);
+      swBtn.addEventListener("click", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.openSwitchWindowsMenu?.(swBtn));
+      const grp = mk("div", "tb-group base-window-group");
+      grp.appendChild(mkSvgBtn("btn-base-new-window", "doc-window-new", "새 창", "view-new-window"));
+      grp.appendChild(mkSvgBtn("btn-base-arrange-all", "doc-window-arrange", "모두 정렬", "view-arrange-all"));
+      grp.appendChild(mkSvgBtn("btn-base-cascade", "doc-window-cascade", "계단식 배열", "view-cascade"));
+      grp.appendChild(swBtn);
+      return grp;
+    }
+
+    function captureBaseRemoteView(ctx, nextState) {
+      const prevActiveTableId = ctx.state?.activeTableId || "";
+      const prevTableViews = new Map((ctx.state?.tables || []).map((t) => [t.id, t.view]));
+      const prevWrap = ctx.refs?.viewport?.querySelector?.(".base-grid-wrap") || null;
+      const keptActive = nextState.tables.some((t) => t.id === prevActiveTableId);
+      if (keptActive) nextState.activeTableId = prevActiveTableId;
+      for (const tbl of nextState.tables) {
+        const localView = prevTableViews.get(tbl.id);
+        if (localView && ctx.M.VIEW_MODES.has(localView)) tbl.view = localView;
+      }
+      return {
+        keepQuery: Boolean(keptActive && ctx.queryPanel),
+        queryPanel: ctx.queryPanel,
+        draftFilters: ctx.draftFilters,
+        draftConjunction: ctx.draftConjunction,
+        draftSorts: ctx.draftSorts,
+        gridTop: prevWrap ? Number(prevWrap.scrollTop || 0) : ctx.gridMemo.top,
+        gridLeft: prevWrap ? Number(prevWrap.scrollLeft || 0) : ctx.gridMemo.left,
+        vpTop: ctx.refs?.viewport ? Number(ctx.refs.viewport.scrollTop || 0) : 0,
+        vpLeft: ctx.refs?.viewport ? Number(ctx.refs.viewport.scrollLeft || 0) : 0,
+        target: ctx.cellSel.activeTarget?.() || null,
+      };
+    }
+
+    function restoreBaseRemoteView(ctx, snap) {
+      if (!snap) return;
+      if (ctx.refs?.viewport) {
+        ctx.refs.viewport.scrollTop = snap.vpTop;
+        ctx.refs.viewport.scrollLeft = snap.vpLeft;
+      }
+      const nextWrap = ctx.refs?.viewport?.querySelector?.(".base-grid-wrap") || null;
+      if (nextWrap) {
+        nextWrap.scrollTop = snap.gridTop;
+        nextWrap.scrollLeft = snap.gridLeft;
+        ctx.gridMemo.top = snap.gridTop;
+        ctx.gridMemo.left = snap.gridLeft;
+      }
+      const curTbl = ctx.activeTable?.();
+      if (
+        snap.target?.recordId &&
+        snap.target?.fieldId &&
+        curTbl?.records?.some((r) => r.id === snap.target.recordId) &&
+        curTbl?.fields?.some((f) => f.id === snap.target.fieldId)
+      ) {
+        ctx.cellSel.selectRecordField?.(snap.target.recordId, snap.target.fieldId);
+      }
+    }
+
     const { document, env, invokeIpc, desktopBridge, getActiveModule, setFeedback, recordUndo, noteActivity } = runtime;
     if (typeof host.__CONSORSOFFICE_CREATE_BASE_STUDIO__ === "function") {
       baseStudio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
@@ -7488,6 +7650,9 @@
         recordCellUndo: runtime.commitUndo ? (delta) => runtime.commitUndo(delta) : null,
         noteActivity,
         shellChrome: runtime.shellChrome,
+        buildWindowGroup: buildBaseWindowGroup,
+        captureRemoteView: captureBaseRemoteView,
+        restoreRemoteView: restoreBaseRemoteView,
       });
       baseStudio.bind();
     }
@@ -7514,9 +7679,17 @@
       };
     }
 
-    function restoreSnapshotFields(snap) {
-      if (snap?.baseState && baseStudio) baseStudio.setState(snap.baseState);
-      if (snap?.boardState && boardStudio) boardStudio.replaceState(snap.boardState);
+    function restoreSnapshotFields(snap, options = {}) {
+      if (snap?.baseState && baseStudio) baseStudio.setState(snap.baseState, { preserveView: options?.preserveBaseView === true });
+      if (snap?.boardState && boardStudio) boardStudio.replaceState(snap.boardState, options);
+    }
+
+    function applyRemoteBaseState(baseState) {
+      return Boolean(baseStudio?.applyRemoteState?.(baseState)?.ok);
+    }
+
+    function applyRemoteBoardState(boardState) {
+      return Boolean(boardStudio?.applyRemoteState?.(boardState)?.ok);
     }
 
     function applyCellUndo(record) {
@@ -7773,6 +7946,8 @@
       getBoardStudio: () => boardStudio || host.__CONSORSOFFICE_BOARD_STUDIO__,
       captureSnapshotFields,
       restoreSnapshotFields,
+      applyRemoteBaseState,
+      applyRemoteBoardState,
       applyCellUndo,
       buildConversionContent,
       savePackage,

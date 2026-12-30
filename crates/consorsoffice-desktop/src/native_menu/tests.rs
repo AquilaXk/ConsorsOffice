@@ -513,9 +513,9 @@ fn a_kind_does_not_hold_the_items_of_other_kinds() {
                 "view:zoom-fit-width",
                 "view:split",
                 "view:outline",
-                "view:doc-new-window",
-                "view:doc-arrange-all",
                 "view:doc-side-by-side",
+                "view:doc-sync-scroll",
+                "view:doc-reset-window-pos",
                 "tool:diagnose",
                 "tool:scrub-pii",
                 "tool:security-audit",
@@ -838,15 +838,33 @@ fn the_file_and_view_menus_keep_the_reference_order_and_separators() {
         };
         assert_eq!(file[..expected.len()], *expected, "{kind:?}");
         let view = lines_of(kind, "보기");
-        if matches!(
-            kind,
-            MenuKind::Base | MenuKind::Board | MenuKind::Start | MenuKind::Conv
-        ) {
+        if matches!(kind, MenuKind::Start | MenuKind::Conv) {
             assert_eq!(
                 view,
                 [
                     "view:zoom-in",
                     "view:zoom-out",
+                    "view:zoom-100",
+                    "-",
+                    layout::THEME,
+                    "view:theme-toggle",
+                    "-",
+                    "view:toolbar-labels",
+                ],
+                "{kind:?}"
+            );
+        } else if matches!(kind, MenuKind::Base | MenuKind::Board) {
+            assert_eq!(
+                view,
+                [
+                    "view:zoom-in",
+                    "view:zoom-out",
+                    "-",
+                    "view:doc-new-window",
+                    "view:doc-arrange-all",
+                    "view:slide-cascade",
+                    "view:doc-switch-windows",
+                    "-",
                     "view:zoom-100",
                     "-",
                     layout::THEME,

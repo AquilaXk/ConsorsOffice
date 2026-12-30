@@ -1,27 +1,15 @@
-// ConsorsOffice BASE·BOARD lazy shell facade (PD-259 BASE · PD-260 BOARD).
-// Boot loads only this facade; `./chunks/base-board.bundle.js` loads on first BASE/BOARD entry or package open.
+// BASE·BOARD lazy facade (PD-259, PD-260).
 (function (host) {
   "use strict";
-
-  const CHUNK_ID = "base-board";
-  const CHUNK_SRC = "./chunks/base-board.bundle.js";
+  const CHUNK_ID = "base-board", CHUNK_SRC = "./chunks/base-board.bundle.js";
   const DIALOG_IDS = ["base-field-dialog", "board-analysis-dialog", "board-chart-dialog"];
-
-  let deps = null;
-  let impl = null;
-  let loadPromise = null;
-  let pendingSnap = null;
-  let keydownBound = false;
+  let deps = null, impl = null, loadPromise = null, pendingSnap = null, keydownBound = false;
 
   function mountIfReady() {
     if (impl || !deps) return impl;
     if (typeof host.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__ === "function") {
       impl = host.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__(deps);
-      if (pendingSnap) {
-        const snap = pendingSnap;
-        pendingSnap = null;
-        impl.restoreSnapshotFields?.(snap);
-      }
+      if (pendingSnap) { const snap = pendingSnap; pendingSnap = null; impl.restoreSnapshotFields?.(snap); }
     }
     return impl;
   }
@@ -35,9 +23,7 @@
     return null;
   }
 
-  function hasRuntimeFactory() {
-    return typeof host.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__ === "function";
-  }
+  const hasRuntimeFactory = () => typeof host.__CONSORSOFFICE_CREATE_BASE_BOARD_RUNTIME__ === "function";
 
   function loadChunkScript() {
     const doc = deps?.document || host.document;
@@ -105,16 +91,14 @@
     getBaseStudio: () => ready()?.getBaseStudio?.() || host.__CONSORSOFFICE_BASE_STUDIO__,
     getBoardStudio: () => ready()?.getBoardStudio?.() || host.__CONSORSOFFICE_BOARD_STUDIO__,
     captureSnapshotFields: () => (impl ? impl.captureSnapshotFields() : { baseState: null, boardState: null }),
-    restoreSnapshotFields: (snap) => {
+    restoreSnapshotFields: (snap, options) => {
       if (!snap?.baseState && !snap?.boardState) return;
       const t = ready();
-      if (t) t.restoreSnapshotFields?.(snap);
-      else {
-        const ref = snap;
-        pendingSnap = ref;
-        void ensureLoaded().catch(() => { if (pendingSnap === ref) pendingSnap = null; });
-      }
+      if (t) t.restoreSnapshotFields?.(snap, options);
+      else { pendingSnap = snap; void ensureLoaded().catch(() => { if (pendingSnap === snap) pendingSnap = null; }); }
     },
+    applyRemoteBaseState: (s) => Boolean(ready()?.applyRemoteBaseState?.(s)),
+    applyRemoteBoardState: (s) => Boolean(ready()?.applyRemoteBoardState?.(s)),
     applyCellUndo: (rec) => ready()?.applyCellUndo?.(rec) || null,
     buildConversionContent: (mod, title) => ready().buildConversionContent(mod, title),
     savePackage: async (mod, deliver, fileBase) => {

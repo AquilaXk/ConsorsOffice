@@ -296,7 +296,7 @@
 
     // `keepProtections`: an undo or a redo (a step recorded before cannot lift a protection); a restore of the
     // autosave or of an opened file applies the protection the snapshot has.
-    function restoreSnapshotStores(snap, sheetController, keepProtections, adopt) {
+    function restoreSnapshotStores(snap, sheetController, keepProtections, adopt, options = {}) {
       const currentSheets = Object.keys(sheetDataStore);
       if (snap.docTabs) {
         const reviewPane = host.__CONSORSOFFICE_DOC_REVIEW_PANE__;
@@ -339,7 +339,10 @@
       if (Array.isArray(snap.slides)) {
         slideDeckState.splice(0, slideDeckState.length, ...structuredClone(snap.slides));
       }
-      host.__CONSORSOFFICE_BASE_BOARD_HOST__?.restoreSnapshotFields?.(snap);
+      host.__CONSORSOFFICE_BASE_BOARD_HOST__?.restoreSnapshotFields?.(snap, {
+        preserveBaseView: options?.preserveBaseView === true,
+        preserveBoardViewport: options?.preserveBoardViewport === true,
+      });
     }
 
     // The pdf, view, theme and document-name parts of a whole snapshot.
@@ -362,7 +365,7 @@
       const sheetController = getSheetController();
       const workspacePanels = getWorkspacePanels();
       sheetController.bumpSnapshotEpoch();
-      restoreSnapshotStores(snap, sheetController, keepProtections, adopt);
+      restoreSnapshotStores(snap, sheetController, keepProtections, adopt, { preserveBaseView: source === "undo", preserveBoardViewport: source === "undo" });
       if (snap.ribbonState) {
         Object.assign(localRibbonState, structuredClone(snap.ribbonState));
       }
@@ -1062,6 +1065,170 @@
       return true;
     }
 
+    function captureBaseSharedState() {
+      const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.();
+      const state = studio?.getState?.();
+      return state ? structuredClone(state) : null;
+    }
+
+    function applyRemoteBaseState(baseState) {
+      if (!baseState || typeof baseState !== "object") return false;
+      const ok = Boolean(host.__CONSORSOFFICE_BASE_BOARD_HOST__?.applyRemoteBaseState?.(baseState));
+      if (ok) getWorkspacePanels()?.renderModuleOutline?.("BASE");
+      return ok;
+    }
+
+    function buildBaseOnlySnapshot(baseState) {
+      const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
+      snap.activeModule = "BASE";
+      snap.baseState = structuredClone(baseState);
+      return snap;
+    }
+
+    function pushRemoteBaseUndo(baseState) {
+      if (!baseState?.tables) return false;
+      return workspaceHistory.pushRemoteRecord(buildBaseOnlySnapshot(baseState));
+    }
+
+    function applyRemoteBaseHistoryStep(direction, preBaseState) {
+      const state = preBaseState?.tables ? preBaseState : captureBaseSharedState();
+      if (!state) return false;
+      return workspaceHistory.shiftRemoteStep(direction, buildBaseOnlySnapshot(state));
+    }
+
+    function applyBaseCellEditsToState(baseState, tableId, edits) {
+      if (!baseState || !Array.isArray(baseState.tables) || !Array.isArray(edits)) return null;
+      const clone = structuredClone(baseState);
+      const tbl = clone.tables.find((t) => t.id === tableId);
+      if (!tbl || !Array.isArray(tbl.records)) return clone;
+      const recById = new Map(tbl.records.map((r) => [r.id, r]));
+      for (const e of edits) {
+        const rec = recById.get(e?.recordId);
+        if (!rec || !rec.values || typeof e?.fieldId !== "string") continue;
+        if (e.value === undefined) delete rec.values[e.fieldId];
+        else rec.values[e.fieldId] = Array.isArray(e.value) ? [...e.value] : e.value;
+      }
+      return clone;
+    }
+
+    function exportBaseHistory(limit = 40) {
+      const { undo, redo } = workspaceHistory.snapshotStacks();
+      const cap = Math.max(1, Math.min(100, Number(limit) || 40));
+      const extract = (list) => {
+        const cur = captureBaseSharedState();
+        let rolling = cur ? structuredClone(cur) : null;
+        const out = [];
+        for (let i = list.length - 1; i >= 0 && out.length < cap; i -= 1) {
+          const rec = list[i];
+          if (!rec) continue;
+          if (rec.kind === "base-cells" && rolling) {
+            const reconstructed = applyBaseCellEditsToState(rolling, rec.tableId, rec.edits);
+            if (reconstructed) {
+              out.push(reconstructed);
+              rolling = reconstructed;
+            }
+          } else if (rec.kind === undefined && rec.baseState?.tables) {
+            const copy = structuredClone(rec.baseState);
+            out.push(copy);
+            rolling = copy;
+          }
+        }
+        out.reverse();
+        return out;
+      };
+      return { undo: extract(undo), redo: extract(redo) };
+    }
+
+    function hydrateBaseHistory(hist) {
+      if (!hist || typeof hist !== "object") return false;
+      const sizes = workspaceHistory.sizes();
+      if (sizes.undo > 0 || sizes.redo > 0) return false;
+      for (const state of Array.isArray(hist.undo) ? hist.undo : []) {
+        workspaceHistory.pushRemoteRecord(buildBaseOnlySnapshot(state));
+      }
+      return true;
+    }
+
+    function packBoardSharedPayload(rawState) {
+      if (!rawState || typeof rawState !== "object") return null;
+      const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+      const nodes = Array.isArray(rawState.nodes) ? structuredClone(rawState.nodes) : [];
+      const connectors = Array.isArray(rawState.connectors) ? structuredClone(rawState.connectors) : [];
+      const images = {};
+      let imageBudget = 12 * 1024 * 1024;
+      for (const node of nodes) {
+        if (node?.kind !== "image" || !node.imageId || Object.hasOwn(images, node.imageId)) continue;
+        const img = utils?.getDocImage?.(node.imageId);
+        if (img && typeof img.base64 === "string" && img.base64.length > 0 && img.base64.length <= imageBudget) {
+          images[node.imageId] = { base64: img.base64, format: img.format === "jpg" ? "jpg" : "png" };
+          imageBudget -= img.base64.length;
+        }
+      }
+      const out = { nodes, connectors };
+      if (Object.keys(images).length > 0) out.images = images;
+      return out;
+    }
+
+    function captureBoardSharedState() {
+      const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.();
+      const state = studio?.getState?.();
+      return state ? packBoardSharedPayload(state) : null;
+    }
+
+    function applyRemoteBoardState(boardState) {
+      if (!boardState || typeof boardState !== "object") return false;
+      const ok = Boolean(host.__CONSORSOFFICE_BASE_BOARD_HOST__?.applyRemoteBoardState?.(boardState));
+      if (ok) getWorkspacePanels()?.renderModuleOutline?.("BOARD");
+      return ok;
+    }
+
+    function buildBoardOnlySnapshot(boardState) {
+      const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
+      const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.();
+      const vp = studio?.getState?.()?.viewport || { panX: 0, panY: 0, zoom: 100 };
+      snap.activeModule = "BOARD";
+      snap.boardState = {
+        nodes: structuredClone(boardState.nodes || []),
+        connectors: structuredClone(boardState.connectors || []),
+        viewport: { ...vp },
+        ...(boardState.images ? { images: structuredClone(boardState.images) } : {}),
+      };
+      return snap;
+    }
+
+    function pushRemoteBoardUndo(boardState) {
+      if (!Array.isArray(boardState?.nodes) || !Array.isArray(boardState?.connectors)) return false;
+      return workspaceHistory.pushRemoteRecord(buildBoardOnlySnapshot(boardState));
+    }
+
+    function applyRemoteBoardHistoryStep(direction, preBoardState) {
+      const state = Array.isArray(preBoardState?.nodes) ? preBoardState : captureBoardSharedState();
+      if (!state) return false;
+      return workspaceHistory.shiftRemoteStep(direction, buildBoardOnlySnapshot(state));
+    }
+
+    function exportBoardHistory(limit = 40) {
+      const { undo, redo } = workspaceHistory.snapshotStacks();
+      const cap = Math.max(1, Math.min(100, Number(limit) || 40));
+      const extract = (list) =>
+        list
+          .filter((rec) => rec && rec.kind === undefined && rec.boardState && Array.isArray(rec.boardState.nodes))
+          .slice(-cap)
+          .map((rec) => packBoardSharedPayload(rec.boardState))
+          .filter(Boolean);
+      return { undo: extract(undo), redo: extract(redo) };
+    }
+
+    function hydrateBoardHistory(hist) {
+      if (!hist || typeof hist !== "object") return false;
+      const sizes = workspaceHistory.sizes();
+      if (sizes.undo > 0 || sizes.redo > 0) return false;
+      for (const state of Array.isArray(hist.undo) ? hist.undo : []) {
+        workspaceHistory.pushRemoteRecord(buildBoardOnlySnapshot(state));
+      }
+      return true;
+    }
+
     function buildDocOnlySnapshot(docTab) {
       const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
       snap.activeModule = "DOC";
@@ -1137,6 +1304,19 @@
       applyRemoteSlideHistoryStep,
       exportSlideHistory,
       hydrateSlideHistory,
+      captureBaseSharedState,
+      applyRemoteBaseState,
+      pushRemoteBaseUndo,
+      applyRemoteBaseHistoryStep,
+      exportBaseHistory,
+      hydrateBaseHistory,
+      captureBoardSharedState,
+      applyRemoteBoardState,
+      pushRemoteBoardUndo,
+      applyRemoteBoardHistoryStep,
+      exportBoardHistory,
+      hydrateBoardHistory,
+      packBoardSharedPayload,
       applyModuleAccent,
       applyPdfRotationDom,
       activatePaneInternal,

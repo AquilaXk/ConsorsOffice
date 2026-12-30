@@ -45,7 +45,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "smart-diagnose": [...RIBBON_MODULES, "CONV"], "scrub-pii": [...RIBBON_MODULES, "CONV"],
     "security-audit": [...RIBBON_MODULES, "CONV"], "bench-run": [...RIBBON_MODULES, "CONV"],
     "view-outline": [...RIBBON_MODULES, "CONV"],
-    "view-new-window": ["DOC", "SHEET", "SLIDE", "HWP"], "view-arrange-all": ["DOC", "SHEET", "SLIDE"], "view-arrange-horizontal": ["HWP"], "view-arrange-vertical": ["HWP"], "view-arrange-cascade": ["HWP"], "view-minimize-all": ["HWP"], "view-doc-split": ["DOC"], "view-side-by-side": ["DOC", "SHEET"], "view-sync-scroll": ["DOC", "SHEET"], "view-reset-window-pos": ["DOC", "SHEET"], "view-cascade": ["SLIDE"], "view-switch-windows": ["DOC", "SHEET", "SLIDE", "HWP"],
+    "view-new-window": ["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD"], "view-arrange-all": ["DOC", "SHEET", "SLIDE", "BASE", "BOARD"], "view-arrange-horizontal": ["HWP"], "view-arrange-vertical": ["HWP"], "view-arrange-cascade": ["HWP"], "view-minimize-all": ["HWP"], "view-doc-split": ["DOC"], "view-side-by-side": ["DOC", "SHEET"], "view-sync-scroll": ["DOC", "SHEET"], "view-reset-window-pos": ["DOC", "SHEET"], "view-cascade": ["SLIDE", "BASE", "BOARD"], "view-switch-windows": ["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD"],
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     "copilot-inline": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],

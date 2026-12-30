@@ -12,19 +12,9 @@
   // Printed table (mm): the page margin, the height of every row and of the title, and a little room the paper keeps free.
   const PRINT_MARGIN_MM = 10, PRINT_ROW_MM = 6, PRINT_TITLE_MM = 10, PRINT_GUARD_MM = 2, CTRL_CHAR_RE = /[\u0000-\u001f\u007f-\u009f]/;
 
-  function parseMonthStr(raw) {
-    const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(raw || ""));
-    return m ? { year: Number(m[1]), month: Number(m[2]) } : { year: 2026, month: 11 };
-  }
-  function stepMonthStr(raw, delta) {
-    const { year, month } = parseMonthStr(raw);
-    const d = new Date(Date.UTC(year, month - 1 + delta, 1));
-    return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1);
-  }
-  function currentMonthStr() {
-    const now = new Date();
-    return now.getFullYear() + "-" + pad2(now.getMonth() + 1);
-  }
+  const parseMonthStr = (raw) => { const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(raw || "")); return m ? { year: Number(m[1]), month: Number(m[2]) } : { year: 2026, month: 11 }; };
+  const stepMonthStr = (raw, delta) => { const { year, month } = parseMonthStr(raw), d = new Date(Date.UTC(year, month - 1 + delta, 1)); return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1); };
+  const currentMonthStr = () => { const now = new Date(); return now.getFullYear() + "-" + pad2(now.getMonth() + 1); };
 
   function monthGridCells(monthStr) {
     const { year, month } = parseMonthStr(monthStr);
@@ -117,16 +107,16 @@
         mkTbBtn("grid", "CSV로 내보내기", () => { void exportAs("csv"); }, "btn-base-export-csv"),
         mkTbBtn("grid", "TSV로 내보내기", () => { void exportAs("tsv"); }, "btn-base-export-tsv")
       );
+      const sep3 = deps.buildWindowGroup ? setAttr(el("span", "tb-sep"), "aria-hidden", "true") : null;
+      const grpWindow = deps.buildWindowGroup ? deps.buildWindowGroup() : null;
       const viewTabs = setAttr(setAttr(el("div", "base-view-tabs"), "role", "tablist"), "aria-label", "보기 전환");
       viewTabs.id = "base-view-tabs";
       const viewButtons = VIEW_TABS.map((vt) => {
         const b = mkBtn("base-view-tab", vt.label, () => setView(vt.id));
-        b.dataset.baseView = vt.id;
-        setAttr(setAttr(b, "role", "tab"), "aria-selected", "false");
-        viewTabs.appendChild(b);
-        return b;
+        b.dataset.baseView = vt.id; setAttr(setAttr(b, "role", "tab"), "aria-selected", "false");
+        viewTabs.appendChild(b); return b;
       });
-      appendAll(toolbar, grpEdit, sep1, grpQuery, sep2, grpExport, viewTabs);
+      appendAll(toolbar, grpEdit, sep1, grpQuery, sep2, grpExport, sep3, grpWindow, viewTabs);
 
       const queryBar = setAttr(el("div", "base-query-bar"), "id", "base-query-bar");
       queryBar.hidden = true;
@@ -771,13 +761,19 @@
     // ---- Public Studio API ----
     function bind() { buildShellDom(); bound = true; host.__CONSORSOFFICE_BASE_IMPORT__?.bind?.(api, { document: doc, invokeIpc: deps.invokeIpc, setFeedback, shellChrome: deps.shellChrome }); render(); return api; }
     const getState = () => M.serializeBaseState(state);
-    function setState(next) {
-      const res = M.hydrateBaseState(next);
-      if (!res.ok) { setFeedback(res.error); return res; }
-      state = res.state; resetQueryUi(); qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
-      if (bound) render();
+    function setState(next, options = {}) {
+      const keep = options?.preserveView === true, res = M.hydrateBaseState(next);
+      if (!res.ok) { if (!keep) setFeedback(res.error); return res; }
+      const snap = keep ? deps.captureRemoteView?.({ state, refs, gridMemo, cellSel, queryPanel, draftFilters, draftConjunction, draftSorts, M }, res.state) : null;
+      state = res.state; qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
+      if (snap?.keepQuery) {
+        const fids = new Set((activeTable()?.fields || []).map((f) => f.id));
+        queryPanel = snap.queryPanel; draftFilters = snap.draftFilters.filter((f) => fids.has(f.fieldId)); draftConjunction = snap.draftConjunction; draftSorts = snap.draftSorts.filter((s) => fids.has(s.fieldId));
+      } else resetQueryUi();
+      if (bound) { render(); if (keep) deps.restoreRemoteView?.({ refs, gridMemo, cellSel, activeTable }, snap); }
       return { ok: true, state: getState() };
     }
+    const applyRemoteState = (next) => setState(next, { preserveView: true });
 
     function resetBlank() {
       state = M.createInitialBaseState(); resetQueryUi(); qCache?.reset(state); gridMemo.key = ""; if (gridSize) gridSize.clearAll(gridWidths); else gridWidths.clear();
@@ -972,7 +968,7 @@
 
     function leaveModule() { resetQueryUi(); if (bound && refs) { const tbl = activeTable(); if (tbl) syncQueryControls(tbl); } }
     const api = {
-      bind, render, getState, setState, resetBlank, leaveModule,
+      bind, render, getState, setState, applyRemoteState, resetBlank, leaveModule,
       addTable, addField, updateField, deleteField, setFieldWidth, setRowHeight, fitFieldWidth, addRecord, updateCell, updateCells, applyUndoEdits, deleteRecord,
       selection: cellSel.selection, selectedRanges: cellSel.selectedRanges, runClipboardCommand: cellSel.runClipboardCommand, setView, setFilters, setSorts, setGroupBy, exportAs, buildPrintPages,
       liveQuery: () => liveQuery || (activeTable() ? queryOf(activeTable().id) : null),

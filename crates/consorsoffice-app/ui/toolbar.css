@@ -66,6 +66,19 @@
   white-space: pre-line;
 }
 
+.tb-label-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.tb-btn-chevron {
+  width: var(--chevron-glyph-sm);
+  height: var(--chevron-glyph-sm);
+  flex: 0 0 auto;
+}
+
 /* Toolbars of the document, sheet, slide and PDF windows in the reference toolbar format (`toolbar.css`
    #icon-toolbar, .tb-group, .tb-sep, .tb-btn, .tb-sprite, .tb-label, .tb-icon-text, .tb-paste): a tall
    button with the icon above its label, 44px wide at least, on the reference's icon sprite (the editor

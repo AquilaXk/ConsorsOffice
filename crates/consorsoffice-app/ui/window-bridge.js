@@ -143,7 +143,7 @@
 
     function activeSharedViewIndex(mod) {
       const target = mod || activeKind();
-      return (target === "DOC" || target === "SHEET" || target === "SLIDE" || target === "HWP") && sharedPeerCount > 0 && sharedViewIndex > 0 ? sharedViewIndex : 0;
+      return (target === "DOC" || target === "SHEET" || target === "SLIDE" || target === "HWP" || target === "BASE" || target === "BOARD") && sharedPeerCount > 0 && sharedViewIndex > 0 ? sharedViewIndex : 0;
     }
 
     function getDisplayDocumentName(mod) {

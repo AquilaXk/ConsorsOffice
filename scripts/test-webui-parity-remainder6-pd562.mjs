@@ -136,17 +136,17 @@ test("the scope-out window, monitor and Pages toolbar commands are not in the me
   for (const label of ["해상도", "모니터 선택", "도구 막대 사용자화"]) {
     assert.equal(html.includes(`>${label}<`), false, label);
   }
-  // 창 전환 is DOC/SHEET/SLIDE/HWP-only (PD-1119, PD-1135, PD-1137); Pages/PDF menus must never expose it.
+  // 창 전환 is DOC/SHEET/SLIDE/HWP/BASE/BOARD-only (PD-1119, PD-1135, PD-1137, PD-1139); Pages/PDF menus must never expose it.
   const switchLines = html.split(/\r?\n/).filter((line) => line.includes(">창 전환<"));
   assert.ok(switchLines.length > 0, "창 전환 menu item exists");
   for (const line of switchLines) {
-    assert.match(line, /data-kinds="DOC SHEET SLIDE HWP"/, "창 전환 stays DOC/SHEET/SLIDE/HWP-only");
+    assert.match(line, /data-kinds="DOC SHEET SLIDE HWP BASE BOARD"/, "창 전환 stays DOC/SHEET/SLIDE/HWP/BASE/BOARD-only");
   }
-  // 계단식 배열 is SLIDE-only (PD-1135).
+  // 계단식 배열 is SLIDE/BASE/BOARD-only (PD-1135, PD-1139).
   const cascadeLines = html.split(/\r?\n/).filter((line) => line.includes(">계단식 배열<"));
   assert.ok(cascadeLines.length > 0, "계단식 배열 menu item exists");
   for (const line of cascadeLines) {
-    assert.match(line, /data-kinds="SLIDE"/, "계단식 배열 stays SLIDE-only");
+    assert.match(line, /data-kinds="SLIDE BASE BOARD"/, "계단식 배열 stays SLIDE/BASE/BOARD-only");
   }
   assert.equal(html.includes("window-hide"), false);
   assert.equal(html.includes("window-unhide"), false);

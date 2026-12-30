@@ -82,6 +82,99 @@
       return { ok, cancelled: false, name: ok ? fileName : "", error: "" };
     }
 
+    function buildBaseWindowGroup() {
+      const mk = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      };
+      const mkSvgBtn = (id, icon, label, cmd) => {
+        const btn = mk("button", "tb-btn");
+        btn.type = "button";
+        btn.id = id;
+        btn.setAttribute("aria-label", label);
+        const ico = mk("span", "tb-icon-svg");
+        ico.setAttribute("data-icon", icon);
+        ico.setAttribute("aria-hidden", "true");
+        btn.appendChild(ico);
+        btn.appendChild(mk("span", "tb-label", label));
+        btn.addEventListener("click", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.(cmd));
+        return btn;
+      };
+      const swBtn = mk("button", "tb-btn");
+      swBtn.type = "button";
+      swBtn.id = "btn-base-switch-windows";
+      swBtn.setAttribute("aria-label", "창 전환");
+      swBtn.setAttribute("aria-haspopup", "menu");
+      swBtn.setAttribute("aria-expanded", "false");
+      const swIco = mk("span", "tb-icon-svg");
+      swIco.setAttribute("data-icon", "doc-window-switch");
+      swIco.setAttribute("aria-hidden", "true");
+      const row = mk("span", "tb-label-row");
+      row.appendChild(mk("span", "tb-label", "창 전환"));
+      const chev = mk("span", "eo-chevron tb-btn-chevron");
+      chev.setAttribute("aria-hidden", "true");
+      row.appendChild(chev);
+      swBtn.appendChild(swIco);
+      swBtn.appendChild(row);
+      swBtn.addEventListener("click", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.openSwitchWindowsMenu?.(swBtn));
+      const grp = mk("div", "tb-group base-window-group");
+      grp.appendChild(mkSvgBtn("btn-base-new-window", "doc-window-new", "새 창", "view-new-window"));
+      grp.appendChild(mkSvgBtn("btn-base-arrange-all", "doc-window-arrange", "모두 정렬", "view-arrange-all"));
+      grp.appendChild(mkSvgBtn("btn-base-cascade", "doc-window-cascade", "계단식 배열", "view-cascade"));
+      grp.appendChild(swBtn);
+      return grp;
+    }
+
+    function captureBaseRemoteView(ctx, nextState) {
+      const prevActiveTableId = ctx.state?.activeTableId || "";
+      const prevTableViews = new Map((ctx.state?.tables || []).map((t) => [t.id, t.view]));
+      const prevWrap = ctx.refs?.viewport?.querySelector?.(".base-grid-wrap") || null;
+      const keptActive = nextState.tables.some((t) => t.id === prevActiveTableId);
+      if (keptActive) nextState.activeTableId = prevActiveTableId;
+      for (const tbl of nextState.tables) {
+        const localView = prevTableViews.get(tbl.id);
+        if (localView && ctx.M.VIEW_MODES.has(localView)) tbl.view = localView;
+      }
+      return {
+        keepQuery: Boolean(keptActive && ctx.queryPanel),
+        queryPanel: ctx.queryPanel,
+        draftFilters: ctx.draftFilters,
+        draftConjunction: ctx.draftConjunction,
+        draftSorts: ctx.draftSorts,
+        gridTop: prevWrap ? Number(prevWrap.scrollTop || 0) : ctx.gridMemo.top,
+        gridLeft: prevWrap ? Number(prevWrap.scrollLeft || 0) : ctx.gridMemo.left,
+        vpTop: ctx.refs?.viewport ? Number(ctx.refs.viewport.scrollTop || 0) : 0,
+        vpLeft: ctx.refs?.viewport ? Number(ctx.refs.viewport.scrollLeft || 0) : 0,
+        target: ctx.cellSel.activeTarget?.() || null,
+      };
+    }
+
+    function restoreBaseRemoteView(ctx, snap) {
+      if (!snap) return;
+      if (ctx.refs?.viewport) {
+        ctx.refs.viewport.scrollTop = snap.vpTop;
+        ctx.refs.viewport.scrollLeft = snap.vpLeft;
+      }
+      const nextWrap = ctx.refs?.viewport?.querySelector?.(".base-grid-wrap") || null;
+      if (nextWrap) {
+        nextWrap.scrollTop = snap.gridTop;
+        nextWrap.scrollLeft = snap.gridLeft;
+        ctx.gridMemo.top = snap.gridTop;
+        ctx.gridMemo.left = snap.gridLeft;
+      }
+      const curTbl = ctx.activeTable?.();
+      if (
+        snap.target?.recordId &&
+        snap.target?.fieldId &&
+        curTbl?.records?.some((r) => r.id === snap.target.recordId) &&
+        curTbl?.fields?.some((f) => f.id === snap.target.fieldId)
+      ) {
+        ctx.cellSel.selectRecordField?.(snap.target.recordId, snap.target.fieldId);
+      }
+    }
+
     const { document, env, invokeIpc, desktopBridge, getActiveModule, setFeedback, recordUndo, noteActivity } = runtime;
     if (typeof host.__CONSORSOFFICE_CREATE_BASE_STUDIO__ === "function") {
       baseStudio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
@@ -97,6 +190,9 @@
         recordCellUndo: runtime.commitUndo ? (delta) => runtime.commitUndo(delta) : null,
         noteActivity,
         shellChrome: runtime.shellChrome,
+        buildWindowGroup: buildBaseWindowGroup,
+        captureRemoteView: captureBaseRemoteView,
+        restoreRemoteView: restoreBaseRemoteView,
       });
       baseStudio.bind();
     }
@@ -123,9 +219,17 @@
       };
     }
 
-    function restoreSnapshotFields(snap) {
-      if (snap?.baseState && baseStudio) baseStudio.setState(snap.baseState);
-      if (snap?.boardState && boardStudio) boardStudio.replaceState(snap.boardState);
+    function restoreSnapshotFields(snap, options = {}) {
+      if (snap?.baseState && baseStudio) baseStudio.setState(snap.baseState, { preserveView: options?.preserveBaseView === true });
+      if (snap?.boardState && boardStudio) boardStudio.replaceState(snap.boardState, options);
+    }
+
+    function applyRemoteBaseState(baseState) {
+      return Boolean(baseStudio?.applyRemoteState?.(baseState)?.ok);
+    }
+
+    function applyRemoteBoardState(boardState) {
+      return Boolean(boardStudio?.applyRemoteState?.(boardState)?.ok);
     }
 
     function applyCellUndo(record) {
@@ -382,6 +486,8 @@
       getBoardStudio: () => boardStudio || host.__CONSORSOFFICE_BOARD_STUDIO__,
       captureSnapshotFields,
       restoreSnapshotFields,
+      applyRemoteBaseState,
+      applyRemoteBoardState,
       applyCellUndo,
       buildConversionContent,
       savePackage,

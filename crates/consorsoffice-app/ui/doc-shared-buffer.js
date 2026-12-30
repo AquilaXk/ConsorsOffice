@@ -1,15 +1,15 @@
 (function (host) {
   "use strict";
 
-  // DOC·SHEET·SLIDE·HWP 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130, PD-1135, PD-1137).
-  // Coordinates live bidirectional editing, formatting, sheet/slide/hwp structural updates, undo/redo,
+  // DOC·SHEET·SLIDE·HWP·BASE·BOARD 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130, PD-1135, PD-1137, PD-1139).
+  // Coordinates live bidirectional editing, formatting, sheet/slide/hwp/base/board structural updates, undo/redo,
   // dirty/save/save-as state, `:1`/`:2` title numbering, and peer-aware close handling across
-  // multiple windows sharing the same document, workbook, presentation, or HWP document over
+  // multiple windows sharing the same document, workbook, presentation, HWP document, database, or board over
   // BroadcastChannel with a localStorage fallback.
   // Standalone `?recover=<id>` windows (without `shared`) stay independent (PD-561 recovery).
 
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-  const SHARED_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP"]);
+  const SHARED_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD"]);
   const CHANNEL_PREFIX = "consorsoffice-doc-shared-v1-";
   const STORAGE_MSG_PREFIX = "consorsoffice.doc-shared.msg.v1.";
   const STORAGE_PEERS_PREFIX = "consorsoffice.doc-shared.peers.v1.";
@@ -27,12 +27,21 @@
   const MAX_SHEET_CELLS = 250000;
   const MAX_SLIDES = 2000;
   const MAX_SLIDE_ELEMENTS = 500;
+  const MAX_BASE_TABLES = 32;
+  const MAX_BASE_FIELDS = 64;
+  const MAX_BASE_RECORDS = 10000;
+  const MAX_BOARD_NODES = 512;
+  const MAX_BOARD_CONNECTORS = 1024;
+  const MAX_BOARD_SHARED_IMAGES = 128;
+  const MAX_BOARD_SHARED_IMAGE_BYTES = 16 * 1024 * 1024;
   const PEER_STALE_MS = 30 * 60 * 1000;
   const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
   const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$/i;
   const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
   const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
   const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const JPEG_MAGIC = [0xff, 0xd8, 0xff];
 
   function randomToken(env, prefix) {
     const c = env?.crypto || host.crypto;
@@ -81,6 +90,22 @@
     if (!isPlainObject(obj)) return false;
     for (const key of Object.keys(obj)) {
       if (FORBIDDEN_KEYS.has(key)) return true;
+    }
+    return false;
+  }
+
+  function hasForbiddenKeyDeep(val, depth = 0) {
+    if (depth > 32) return true;
+    if (!val || typeof val !== "object") return false;
+    if (Array.isArray(val)) {
+      for (let i = 0; i < val.length; i += 1) {
+        if (hasForbiddenKeyDeep(val[i], depth + 1)) return true;
+      }
+      return false;
+    }
+    for (const key of Object.getOwnPropertyNames(val)) {
+      if (FORBIDDEN_KEYS.has(key)) return true;
+      if (hasForbiddenKeyDeep(val[key], depth + 1)) return true;
     }
     return false;
   }
@@ -255,6 +280,83 @@
     return true;
   }
 
+  function isSafeBaseState(baseState) {
+    if (!isPlainObject(baseState) || hasForbiddenKeyDeep(baseState, 0)) return false;
+    const tables = baseState.tables;
+    if (!Array.isArray(tables) || tables.length === 0 || tables.length > MAX_BASE_TABLES) return false;
+    for (const tbl of tables) {
+      if (!isPlainObject(tbl)) return false;
+      if (!Array.isArray(tbl.fields) || tbl.fields.length === 0 || tbl.fields.length > MAX_BASE_FIELDS) return false;
+      if (!Array.isArray(tbl.records) || tbl.records.length > MAX_BASE_RECORDS) return false;
+      for (const fld of tbl.fields) {
+        if (!isPlainObject(fld)) return false;
+        if (fld.type === "url") {
+          for (const rec of tbl.records) {
+            const val = rec?.values?.[fld.id];
+            if (typeof val === "string" && val && !isSafeSharedUrl(val, { allowFile: false })) return false;
+          }
+        }
+      }
+    }
+    const model = host.__CONSORSOFFICE_BASE_MODEL__;
+    if (typeof model?.hydrateBaseState === "function") {
+      return Boolean(model.hydrateBaseState(baseState)?.ok);
+    }
+    return true;
+  }
+
+  function isSafeBoardState(boardState) {
+    if (!isPlainObject(boardState) || hasForbiddenKeyDeep(boardState, 0)) return false;
+    const nodes = boardState.nodes;
+    const connectors = boardState.connectors;
+    if (!Array.isArray(nodes) || nodes.length > MAX_BOARD_NODES) return false;
+    if (!Array.isArray(connectors) || connectors.length > MAX_BOARD_CONNECTORS) return false;
+    if (boardState.images !== undefined) {
+      if (!isPlainObject(boardState.images)) return false;
+      const keys = Object.keys(boardState.images);
+      if (keys.length > MAX_BOARD_SHARED_IMAGES) return false;
+      let totalBytes = 0;
+      for (const key of keys) {
+        if (!validId(key)) return false;
+        const img = boardState.images[key];
+        if (!isPlainObject(img)) return false;
+        if (img.format !== "png" && img.format !== "jpg") return false;
+        const b64 = img.base64;
+        if (typeof b64 !== "string" || b64.length < 8 || (b64.length % 4) !== 0 || !BASE64_RE.test(b64)) return false;
+        const pad = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+        totalBytes += (b64.length / 4) * 3 - pad;
+        if (totalBytes > MAX_BOARD_SHARED_IMAGE_BYTES) return false;
+        const prefix = decodeBase64Prefix(b64, 8);
+        if (img.format === "png" && !hasMagicBytes(prefix, PNG_MAGIC)) return false;
+        if (img.format === "jpg" && !hasMagicBytes(prefix, JPEG_MAGIC)) return false;
+      }
+    }
+    const codec = host.__CONSORSOFFICE_BOARD_CODEC__;
+    if (typeof codec?.normalizeBoardState === "function") {
+      try {
+        codec.normalizeBoardState({ nodes, connectors }, true);
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function reconstructPreBaseStateFromCellDelta(record, baseState) {
+    if (!record || record.kind !== "base-cells" || !baseState || !Array.isArray(baseState.tables)) return null;
+    const pre = structuredClone(baseState);
+    const tbl = pre.tables.find((t) => t.id === record.tableId);
+    if (!tbl || !Array.isArray(tbl.records)) return pre;
+    const byId = new Map(tbl.records.map((r) => [r.id, r]));
+    for (const e of record.edits || []) {
+      const rec = byId.get(e?.recordId);
+      if (!rec || !rec.values || typeof e?.fieldId !== "string") continue;
+      if (e.value === undefined) delete rec.values[e.fieldId];
+      else rec.values[e.fieldId] = Array.isArray(e.value) ? [...e.value] : e.value;
+    }
+    return pre;
+  }
+
   function extractSheetStateFromRecord(record) {
     if (!record || record.kind !== undefined || !record.sheets) return null;
     return {
@@ -372,21 +474,23 @@
       return true;
     }
 
-    function peersStorageKey(gid) {
-      return STORAGE_PEERS_PREFIX + gid;
+    function peersStorageKey(gid, mod) {
+      const m = mod || groupModule || getActiveModule() || "DOC";
+      return STORAGE_PEERS_PREFIX + m + ":" + gid;
     }
 
-    function msgStorageKey(gid) {
-      return STORAGE_MSG_PREFIX + gid;
+    function msgStorageKey(gid, mod) {
+      const m = mod || groupModule || getActiveModule() || "DOC";
+      return STORAGE_MSG_PREFIX + m + ":" + gid;
     }
 
-    function readStoredPeers(gid) {
+    function readStoredPeers(gid, mod) {
       const out = new Map();
       if (!gid) return out;
       const store = storage();
       if (!store) return out;
       try {
-        const raw = store.getItem(peersStorageKey(gid));
+        const raw = store.getItem(peersStorageKey(gid, mod));
         if (!raw || raw.length > 65536) return out;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return out;
@@ -406,20 +510,20 @@
       return out;
     }
 
-    function writeStoredPeers(gid) {
+    function writeStoredPeers(gid, mod) {
       if (!gid) return;
       const store = storage();
       if (!store) return;
       try {
         if (peers.size === 0) {
-          store.removeItem(peersStorageKey(gid));
+          store.removeItem(peersStorageKey(gid, mod));
           return;
         }
         const obj = {};
         for (const [id, entry] of peers.entries()) {
           obj[id] = { viewIndex: entry.viewIndex, lastSeen: entry.lastSeen };
         }
-        store.setItem(peersStorageKey(gid), JSON.stringify(obj));
+        store.setItem(peersStorageKey(gid, mod), JSON.stringify(obj));
       } catch {
         // Storage unavailable.
       }
@@ -490,6 +594,8 @@
         if (mod === "DOC") return fn({ docTabs: { DOC: state } }, "DOC");
         if (mod === "SHEET") return fn(state || {}, "SHEET");
         if (mod === "SLIDE") return fn({ slides: state?.slides || [] }, "SLIDE");
+        if (mod === "BASE") return fn({ baseState: state || null }, "BASE");
+        if (mod === "BOARD") return fn({ boardState: state || null }, "BOARD");
       }
       return JSON.stringify(state || null);
     }
@@ -505,6 +611,12 @@
       if (mod === "SLIDE") {
         return getRibbonHistory()?.captureSlideSharedState?.({ syncDom }) || null;
       }
+      if (mod === "BASE") {
+        return getRibbonHistory()?.captureBaseSharedState?.() || null;
+      }
+      if (mod === "BOARD") {
+        return getRibbonHistory()?.captureBoardSharedState?.() || null;
+      }
       if (mod === "HWP") {
         return lastPublishedState ? structuredClone(lastPublishedState) : null;
       }
@@ -516,6 +628,8 @@
       if (mod === "SHEET") return isSafeSheetState(state);
       if (mod === "SLIDE") return isSafeSlideState(state);
       if (mod === "HWP") return isSafeHwpState(state);
+      if (mod === "BASE") return isSafeBaseState(state);
+      if (mod === "BOARD") return isSafeBoardState(state);
       return false;
     }
 
@@ -551,7 +665,7 @@
       const store = storage();
       if (store) {
         try {
-          store.setItem(msgStorageKey(groupId), serialized);
+          store.setItem(msgStorageKey(groupId, mod), serialized);
           sent = true;
         } catch {
           // Storage full or blocked; BroadcastChannel above still delivered.
@@ -723,7 +837,11 @@
       try {
         const ok = mod === "SHEET"
           ? Boolean(getRibbonHistory()?.applyRemoteSheetState?.(state))
-          : Boolean(getRibbonHistory()?.applyRemoteSlideState?.(state));
+          : mod === "SLIDE"
+            ? Boolean(getRibbonHistory()?.applyRemoteSlideState?.(state))
+            : mod === "BASE"
+              ? Boolean(getRibbonHistory()?.applyRemoteBaseState?.(state))
+              : Boolean(getRibbonHistory()?.applyRemoteBoardState?.(state));
         if (ok) {
           lastPublishedFingerprint = stateFingerprint(mod, state);
           lastPublishedState = structuredClone(state);
@@ -760,6 +878,8 @@
       if (mod === "SHEET") return msg.sheetState ?? null;
       if (mod === "SLIDE") return msg.slideState ?? null;
       if (mod === "HWP") return msg.hwpState ?? null;
+      if (mod === "BASE") return msg.baseState ?? null;
+      if (mod === "BOARD") return msg.boardState ?? null;
       return null;
     }
 
@@ -768,6 +888,8 @@
       if (mod === "SHEET") return msg.undoPreSheetState ?? null;
       if (mod === "SLIDE") return msg.undoPreSlideState ?? null;
       if (mod === "HWP") return msg.undoPreHwpState ?? null;
+      if (mod === "BASE") return msg.undoPreBaseState ?? null;
+      if (mod === "BOARD") return msg.undoPreBoardState ?? null;
       return null;
     }
 
@@ -776,6 +898,8 @@
       if (mod === "SHEET") return msg.preSheetState ?? null;
       if (mod === "SLIDE") return msg.preSlideState ?? null;
       if (mod === "HWP") return msg.preHwpState ?? null;
+      if (mod === "BASE") return msg.preBaseState ?? null;
+      if (mod === "BOARD") return msg.preBoardState ?? null;
       return null;
     }
 
@@ -798,6 +922,18 @@
         if (preStep !== undefined) out.preHwpState = preStep;
         return out;
       }
+      if (mod === "BASE") {
+        const out = { baseState: state };
+        if (undoPre !== undefined) out.undoPreBaseState = undoPre;
+        if (preStep !== undefined) out.preBaseState = preStep;
+        return out;
+      }
+      if (mod === "BOARD") {
+        const out = { boardState: state };
+        if (undoPre !== undefined) out.undoPreBoardState = undoPre;
+        if (preStep !== undefined) out.preBoardState = preStep;
+        return out;
+      }
       const out = { slideState: state };
       if (undoPre !== undefined) out.undoPreSlideState = undoPre;
       if (preStep !== undefined) out.preSlideState = preStep;
@@ -809,6 +945,8 @@
       if (mod === "DOC") return { historyTabs: rh?.exportDocHistoryTabs?.(MAX_HISTORY_SYNC) || null };
       if (mod === "SHEET") return { sheetHistory: rh?.exportSheetHistory?.(MAX_HISTORY_SYNC) || null };
       if (mod === "SLIDE") return { slideHistory: rh?.exportSlideHistory?.(MAX_HISTORY_SYNC) || null };
+      if (mod === "BASE") return { baseHistory: rh?.exportBaseHistory?.(MAX_HISTORY_SYNC) || null };
+      if (mod === "BOARD") return { boardHistory: rh?.exportBoardHistory?.(MAX_HISTORY_SYNC) || null };
       if (mod === "HWP") {
         let budget = MAX_WELCOME_HWP_HISTORY_BYTES;
         const takeRecent = (list) => {
@@ -847,6 +985,14 @@
         const safeUndo = Array.isArray(msg.slideHistory.undo) ? msg.slideHistory.undo.filter(isSafeSlideState).slice(-MAX_HISTORY_SYNC) : [];
         const safeRedo = Array.isArray(msg.slideHistory.redo) ? msg.slideHistory.redo.filter(isSafeSlideState).slice(-MAX_HISTORY_SYNC) : [];
         rh?.hydrateSlideHistory?.({ undo: safeUndo, redo: safeRedo });
+      } else if (mod === "BASE" && msg.baseHistory && typeof msg.baseHistory === "object") {
+        const safeUndo = Array.isArray(msg.baseHistory.undo) ? msg.baseHistory.undo.filter(isSafeBaseState).slice(-MAX_HISTORY_SYNC) : [];
+        const safeRedo = Array.isArray(msg.baseHistory.redo) ? msg.baseHistory.redo.filter(isSafeBaseState).slice(-MAX_HISTORY_SYNC) : [];
+        rh?.hydrateBaseHistory?.({ undo: safeUndo, redo: safeRedo });
+      } else if (mod === "BOARD" && msg.boardHistory && typeof msg.boardHistory === "object") {
+        const safeUndo = Array.isArray(msg.boardHistory.undo) ? msg.boardHistory.undo.filter(isSafeBoardState).slice(-MAX_HISTORY_SYNC) : [];
+        const safeRedo = Array.isArray(msg.boardHistory.redo) ? msg.boardHistory.redo.filter(isSafeBoardState).slice(-MAX_HISTORY_SYNC) : [];
+        rh?.hydrateBoardHistory?.({ undo: safeUndo, redo: safeRedo });
       } else if (mod === "HWP" && msg.hwpHistory && typeof msg.hwpHistory === "object") {
         hwpHistory.undo = Array.isArray(msg.hwpHistory.undo) ? msg.hwpHistory.undo.filter(isSafeHwpState).slice(-MAX_HISTORY_SYNC) : [];
         hwpHistory.redo = Array.isArray(msg.hwpHistory.redo) ? msg.hwpHistory.redo.filter(isSafeHwpState).slice(-MAX_HISTORY_SYNC) : [];
@@ -861,6 +1007,8 @@
       if (mod === "DOC") rh?.pushRemoteDocUndo?.(preState);
       else if (mod === "SHEET") rh?.pushRemoteSheetUndo?.(preState);
       else if (mod === "SLIDE") rh?.pushRemoteSlideUndo?.(preState);
+      else if (mod === "BASE") rh?.pushRemoteBaseUndo?.(preState);
+      else if (mod === "BOARD") rh?.pushRemoteBoardUndo?.(preState);
       else if (mod === "HWP") {
         hwpHistory.undo.push(structuredClone(preState));
         hwpHistory.redo.length = 0;
@@ -875,6 +1023,8 @@
       if (mod === "DOC") rh?.applyRemoteDocHistoryStep?.(direction, safePre);
       else if (mod === "SHEET") rh?.applyRemoteSheetHistoryStep?.(direction, safePre);
       else if (mod === "SLIDE") rh?.applyRemoteSlideHistoryStep?.(direction, safePre);
+      else if (mod === "BASE") rh?.applyRemoteBaseHistoryStep?.(direction, safePre);
+      else if (mod === "BOARD") rh?.applyRemoteBoardHistoryStep?.(direction, safePre);
       else if (mod === "HWP") {
         if (direction === "undo") {
           hwpHistory.undo.pop();
@@ -1016,7 +1166,7 @@
           syncHwpShellContext();
         } else {
           getWorkspaceSession()?.applyRemoteSavedState?.({
-            baseline: typeof msg.baseline === "string" ? msg.baseline : undefined,
+            baseline: mod === "BASE" ? undefined : (typeof msg.baseline === "string" ? msg.baseline : undefined),
             savedAt: Number(msg.savedAt) || Date.now(),
           });
         }
@@ -1024,7 +1174,7 @@
     }
 
     const onStorageEvent = (ev) => {
-      if (!groupId || ev?.key !== msgStorageKey(groupId) || typeof ev.newValue !== "string") return;
+      if (!groupId || ev?.key !== msgStorageKey(groupId, groupModule) || typeof ev.newValue !== "string") return;
       if (utf8ByteLength(ev.newValue) > MAX_MSG_BYTES) return;
       try {
         handleMessage(JSON.parse(ev.newValue));
@@ -1256,6 +1406,25 @@
         preState = Array.isArray(record?.slides) && record.slides.length > 0
           ? { slides: structuredClone(record.slides) }
           : (lastPublishedState ? structuredClone(lastPublishedState) : null);
+      } else if (mod === "BASE") {
+        if (record?.kind === "base-cells") {
+          const cur = currentModuleState("BASE") || lastPublishedState;
+          preState = reconstructPreBaseStateFromCellDelta(record, cur) || (lastPublishedState ? structuredClone(lastPublishedState) : null);
+        } else {
+          preState = record?.baseState?.tables
+            ? structuredClone(record.baseState)
+            : (lastPublishedState ? structuredClone(lastPublishedState) : null);
+        }
+      } else if (mod === "BOARD") {
+        const pack = getRibbonHistory()?.packBoardSharedPayload;
+        preState = record?.boardState && Array.isArray(record.boardState.nodes)
+          ? (typeof pack === "function" ? pack(record.boardState) : { nodes: structuredClone(record.boardState.nodes), connectors: structuredClone(record.boardState.connectors || []) })
+          : (lastPublishedState ? structuredClone(lastPublishedState) : null);
+      }
+      if (preState && pendingUndoPreState && record?.kind === undefined) {
+        // Two snapshot-before-mutation edits happened in the same turn: flush the first
+        // boundary now while the current state still equals the post-state of edit 1.
+        publishMutationNow(pendingUndoPreState);
       }
       if (preState && !pendingUndoPreState) pendingUndoPreState = preState;
       schedulePublish();
@@ -1356,7 +1525,7 @@
       groupModule = mod;
       joined = true;
       peers.clear();
-      const stored = readStoredPeers(groupId);
+      const stored = readStoredPeers(groupId, mod);
       for (const [id, entry] of stored.entries()) peers.set(id, entry);
       if (peers.has(instanceId)) {
         viewIndex = peers.get(instanceId).viewIndex;
@@ -1365,7 +1534,7 @@
         viewIndex = allocateViewIndex(peers);
         peers.set(instanceId, { viewIndex, lastSeen: Date.now() });
       }
-      writeStoredPeers(groupId);
+      writeStoredPeers(groupId, mod);
       openTransport(groupId);
       const initialState = currentModuleState(mod);
       if (initialState) {
@@ -1400,7 +1569,7 @@
       const gid = groupId;
       const mod = groupModule || getActiveModule();
       peers.delete(instanceId);
-      writeStoredPeers(gid);
+      writeStoredPeers(gid, mod);
       sendPacket({ type: "leave", module: mod, viewIndex });
       closeTransport();
       stopObserver();
@@ -1463,6 +1632,26 @@
           });
         }
       }
+      const basePane = doc?.getElementById?.("pane-base");
+      if (basePane) {
+        for (const type of ["input", "change", "compositionend"]) {
+          basePane.addEventListener?.(type, () => {
+            if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "BASE") {
+              schedulePublish();
+            }
+          });
+        }
+      }
+      const boardPane = doc?.getElementById?.("pane-board");
+      if (boardPane) {
+        for (const type of ["input", "change", "compositionend"]) {
+          boardPane.addEventListener?.(type, () => {
+            if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "BOARD") {
+              schedulePublish();
+            }
+          });
+        }
+      }
       env.addEventListener?.("pagehide", () => leave());
     }
 
@@ -1505,11 +1694,19 @@
     MAX_SHEET_CELLS,
     MAX_SLIDES,
     MAX_SLIDE_ELEMENTS,
+    MAX_BASE_TABLES,
+    MAX_BASE_FIELDS,
+    MAX_BASE_RECORDS,
+    MAX_BOARD_NODES,
+    MAX_BOARD_CONNECTORS,
     isSafeSharedUrl,
     isSafeDocTab,
     isSafeSheetState,
     isSafeSlideState,
     isSafeHwpState,
+    isSafeBaseState,
+    isSafeBoardState,
     hasForbiddenOwnKey,
+    hasForbiddenKeyDeep,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -370,7 +370,7 @@
     const utils = host.__CONSORSOFFICE_SHEET_UTILS__, kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(doc);
     const notify = typeof deps.notify === "function" ? deps.notify : (msg) => { const fb = doc.getElementById("status-command-feedback"); if (fb) fb.textContent = msg; };
 
-    const state = createInitialBoardState(), routeCache = new Map(), connectorEls = new Map();
+    const state = createInitialBoardState(), routeCache = new Map(), connectorEls = new Map(), remoteImageBySig = new Map();
     let connectorDefsReady = false;
     let mode = "select", selectedNodeId = null, selectedConnectorId = null, pendingConnect = null, styleBar = null;
     const selectedNodeIds = new Set();
@@ -1075,6 +1075,14 @@
       shapeSelectEl = domEl(doc, "select", { id: "board-shape-kind", className: "sb-combo sb-select", "aria-label": "도형 종류" }, Object.entries(SHAPE_LABELS).map(([value, text]) => domEl(doc, "option", { value, text })));
       imageInputEl = domEl(doc, "input", { id: "board-image-file-input", type: "file", accept: ".png,.jpg,.jpeg,image/png,image/jpeg", hidden: true, "aria-label": "그림 파일 선택" });
 
+      const switchBtn = domEl(doc, "button", { id: "btn-board-switch-windows", type: "button", className: "tb-btn", "aria-label": "창 전환", "aria-haspopup": "menu", "aria-expanded": "false" }, [
+        domEl(doc, "span", { className: "tb-icon-svg", "data-icon": "doc-window-switch", "aria-hidden": "true" }),
+        domEl(doc, "span", { className: "tb-label-row" }, [
+          domEl(doc, "span", { className: "tb-label", text: "창 전환" }),
+          domEl(doc, "span", { className: "eo-chevron tb-btn-chevron", "aria-hidden": "true" }),
+        ]),
+      ]);
+
       const bar = domEl(doc, "div", { id: "board-toolbar", className: "eo-doc-style-bar board-toolbar", role: "toolbar", "aria-label": "보드 도구 모음" }, [
         grp("", [tbSvg("btn-board-select", "cursor", "선택", "true")]),
         sep(),
@@ -1085,6 +1093,8 @@
         grp("", [tbSvg("btn-board-front", "layers-front", "맨 앞으로 가져오기"), tbSvg("btn-board-back", "layers-back", "맨 뒤로 보내기"), tbSvg("btn-board-delete", "trash", "개체 지우기")]),
         sep(),
         grp("board-tools-group", [tbSvg("btn-board-fit-all", "fit-page", "전체 맞춤"), tbSvg("btn-board-analyze", "activity", "요소 분석"), tbSvg("btn-board-print", "printer", "인쇄"), tbSvg("btn-board-export-pdf", "file-export-pdf", "PDF로 내보내기")]),
+        sep(),
+        grp("board-window-group", [tbSvg("btn-board-new-window", "doc-window-new", "새 창"), tbSvg("btn-board-arrange-all", "doc-window-arrange", "모두 정렬"), tbSvg("btn-board-cascade", "doc-window-cascade", "계단식 배열"), switchBtn]),
       ]);
 
       connectorLayerEl = svgEl(doc, "svg", { id: "board-connector-layer", class: "board-connector-layer", "aria-label": "연결선 영역" });
@@ -1117,6 +1127,10 @@
       on("btn-board-print", () => host.__CONSORSOFFICE_OFFICE_PRINT__?.print?.());
       on("btn-board-export-pdf", () => void exportPdf());
       on("btn-board-fit-all", fitAll);
+      on("btn-board-new-window", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-new-window"));
+      on("btn-board-arrange-all", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-arrange-all"));
+      on("btn-board-cascade", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-cascade"));
+      on("btn-board-switch-windows", () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.openSwitchWindowsMenu?.(switchBtn));
 
       viewportEl.addEventListener("mousedown", (ev) => {
         if (ev.button !== 0 || ev.target?.closest?.(".board-node") || ev.target?.closest?.(".board-connector")) return;
@@ -1188,20 +1202,79 @@
 
     const getState = () => ({ nodes: state.nodes.map((n) => ({ ...n })), connectors: state.connectors.map((c) => ({ ...c })), viewport: { ...state.viewport } });
 
-    function replaceState(nextState) {
-      const next = normalizeBoardState(nextState, false);
-      state.nodes = next.nodes; state.connectors = next.connectors; state.viewport = next.viewport;
+    function resolveSharedBoardImages(nextState) {
+      if (!isPlainObj(nextState) || !Array.isArray(nextState.nodes)) return nextState;
+      const images = isPlainObj(nextState.images) ? nextState.images : null;
+      if (!images || !utils) return nextState;
+      const nodes = nextState.nodes.map((node) => {
+        if (!isPlainObj(node) || node.kind !== "image" || !node.imageId) return node;
+        if (utils.getDocImage?.(node.imageId)) return node;
+        const entry = Object.hasOwn(images, node.imageId) ? images[node.imageId] : null;
+        if (!isPlainObj(entry) || typeof entry.base64 !== "string" || entry.base64.length === 0) return node;
+        const bytes = utils.base64ToBytes(entry.base64);
+        if (!bytes || bytes.length === 0 || bytes.length > MAX_SINGLE_IMAGE_BYTES) throw new Error("유효하지 않거나 용량 한도를 초과한 그림입니다.");
+        const header = parseImageHeader(bytes);
+        if (!header) throw new Error("지원하지 않거나 손상된 그림 파일입니다.");
+        if (utils.imageAreaProblem?.(header)) throw new Error(utils.imageAreaProblem(header) + ".");
+        const sig = `${header.format}:${bytes.length}:${entry.base64.slice(0, 64)}:${entry.base64.slice(-64)}`;
+        let localId = remoteImageBySig.get(sig);
+        if (!localId || !utils.getDocImage?.(localId)) {
+          localId = utils.registerDocImage(entry.base64, header.format);
+          remoteImageBySig.set(sig, localId);
+        }
+        return { ...node, imageId: localId, mime: header.format === "jpg" ? "image/jpeg" : "image/png" };
+      });
+      return { ...nextState, nodes };
+    }
+
+    function replaceState(nextState, options = {}) {
+      const prepared = resolveSharedBoardImages(nextState);
+      const next = normalizeBoardState(prepared, false);
+      state.nodes = next.nodes; state.connectors = next.connectors;
+      if (options?.preserveViewport !== true) state.viewport = next.viewport;
       clearBoardTransient(false);
       renderAll();
       if (next.dropped > 0) notify("복원하지 못한 항목 " + next.dropped + "개를 건너뛰었습니다.");
       return { dropped: next.dropped };
     }
 
+    // Applies a remote shared-buffer update (PD-1139) with strict validation while preserving this
+    // window's own canvas pan/zoom (`viewport`), active selection (filtered to live IDs), and tool mode.
+    function applyRemoteState(nextState) {
+      let next;
+      try {
+        const prepared = resolveSharedBoardImages(nextState);
+        next = normalizeBoardState(prepared, true);
+      } catch {
+        return { ok: false };
+      }
+      state.nodes = next.nodes;
+      state.connectors = next.connectors;
+      const liveNodeIds = new Set(state.nodes.map((n) => n.id));
+      const liveConnIds = new Set(state.connectors.map((c) => c.id));
+      for (const nid of Array.from(selectedNodeIds)) {
+        if (!liveNodeIds.has(nid)) selectedNodeIds.delete(nid);
+      }
+      if (selectedNodeId && !liveNodeIds.has(selectedNodeId)) {
+        selectedNodeId = Array.from(selectedNodeIds).pop() || null;
+      }
+      if (selectedConnectorId && !liveConnIds.has(selectedConnectorId)) {
+        selectedConnectorId = null;
+      }
+      if (pendingConnect && !liveNodeIds.has(pendingConnect.fromId)) pendingConnect = null;
+      renderNodes();
+      renderConnectors();
+      styleBar?.sync?.();
+      if ($("board-analysis-dialog")?.open) renderAnalysisDialog();
+      deps.onStateChange?.(getState());
+      return { ok: true };
+    }
+
     const getConnectorRoute = (id) => routeCache.get(id) || (state.connectors.find((c) => c.id === id) ? router?.routeConnector(state.connectors.find((c) => c.id === id), nodeMap(), state.nodes) : null);
 
     if (root) mount(root);
     const api = {
-      mount, getState, replaceState, leaveModule, addNode, addConnector, selectNode, selectConnector, deleteSelected,
+      mount, getState, replaceState, applyRemoteState, leaveModule, addNode, addConnector, selectNode, selectConnector, deleteSelected,
       bringToFront: () => reorderSelected(true), sendToBack: () => reorderSelected(false),
       insertPictureFromBytes, setZoom, stepZoom, fitAll, setMode, centerOnItem: (k, id) => host.__CONSORSOFFICE_BOARD_STYLE_BAR__?.centerOnItem?.(styleHooks, k, id),
       analyze: () => router?.analyzeBoard(state), openAnalysisDialog, openChartDialog, getConnectorRoute,

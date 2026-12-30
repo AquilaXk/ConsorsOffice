@@ -259,6 +259,26 @@ const VIEW_WORKSPACE: MenuSpec = menu(
         "view:toolbar-labels",
     ],
 );
+/// BASE and BOARD View menu: zoom controls plus the 4 reference Window commands (PD-1139).
+const VIEW_BASE_BOARD: MenuSpec = menu(
+    "보기",
+    &[
+        "view:zoom-in",
+        "view:zoom-out",
+        S,
+        "view:doc-new-window",
+        "view:doc-arrange-all",
+        "view:slide-cascade",
+        "view:doc-switch-windows",
+        S,
+        "view:zoom-100",
+        S,
+        THEME,
+        "view:theme-toggle",
+        S,
+        "view:toolbar-labels",
+    ],
+);
 
 const INSERT_SHEET: MenuSpec = menu(
     "삽입",
@@ -454,7 +474,7 @@ const BASE: [&MenuSpec; 7] = [
     &APP,
     &FILE_BASE,
     &EDIT_FULL,
-    &VIEW_WORKSPACE,
+    &VIEW_BASE_BOARD,
     &TOOL_WORKSPACE,
     &WINDOW,
     &HELP,
@@ -463,7 +483,7 @@ const BOARD: [&MenuSpec; 7] = [
     &APP,
     &FILE_BOARD,
     &EDIT_FIND_ONLY,
-    &VIEW_WORKSPACE,
+    &VIEW_BASE_BOARD,
     &TOOL_WORKSPACE,
     &WINDOW,
     &HELP,

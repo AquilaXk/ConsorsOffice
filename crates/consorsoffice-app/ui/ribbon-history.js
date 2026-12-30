@@ -1273,6 +1273,80 @@
       return true;
     }
 
+    function capturePdfSharedState() {
+      const workspacePanels = getWorkspacePanels();
+      return {
+        pdfRotationDeg: ((Math.round(Number(getPdfRotationDeg()) || 0) % 360) + 360) % 360,
+        pdfStudio: workspacePanels.capturePdfStudioState(),
+      };
+    }
+
+    function applyRemotePdfState(pdfState) {
+      if (!pdfState || typeof pdfState !== "object" || !pdfState.pdfStudio) return false;
+      const workspacePanels = getWorkspacePanels();
+      const pane = document.getElementById("pane-pdf");
+      const prevScrollTop = pane ? Number(pane.scrollTop || 0) : 0;
+      const prevScrollLeft = pane ? Number(pane.scrollLeft || 0) : 0;
+      const rot = typeof pdfState.pdfRotationDeg === "number" ? ((Math.round(pdfState.pdfRotationDeg) % 360) + 360) % 360 : 0;
+      applyPdfRotationDom(rot);
+      workspacePanels.restorePdfStudioState(pdfState.pdfStudio, { preserveView: true });
+      workspacePanels.renderModuleOutline("PDF");
+      const stage = document.querySelector(".canvas-stage");
+      if (stage?.dataset?.splitView === "true") workspacePanels.syncSplitComparePane(stage);
+      if (pane) {
+        pane.scrollTop = prevScrollTop;
+        pane.scrollLeft = prevScrollLeft;
+      }
+      if (getPdfEdit?.()?.isActive?.()) {
+        void getPdfEdit().syncFromUi().catch(() => {});
+      }
+      return true;
+    }
+
+    function buildPdfOnlySnapshot(pdfState) {
+      const snap = captureWorkspaceSnapshot(false, true, { syncDom: false });
+      snap.activeModule = "PDF";
+      snap.pdfRotationDeg = typeof pdfState.pdfRotationDeg === "number" ? pdfState.pdfRotationDeg : 0;
+      snap.pdfStudio = structuredClone(pdfState.pdfStudio);
+      return snap;
+    }
+
+    function pushRemotePdfUndo(pdfState) {
+      if (!pdfState?.pdfStudio) return false;
+      return workspaceHistory.pushRemoteRecord(buildPdfOnlySnapshot(pdfState));
+    }
+
+    function applyRemotePdfHistoryStep(direction, prePdfState) {
+      const inverse = buildPdfOnlySnapshot(
+        prePdfState?.pdfStudio ? prePdfState : capturePdfSharedState()
+      );
+      return workspaceHistory.shiftRemoteStep(direction, inverse);
+    }
+
+    function exportPdfHistory(limit = 40) {
+      const { undo, redo } = workspaceHistory.snapshotStacks();
+      const cap = Math.max(1, Math.min(100, Number(limit) || 40));
+      const extract = (list) =>
+        list
+          .filter((rec) => rec && rec.kind === undefined && rec.pdfStudio)
+          .slice(-cap)
+          .map((rec) => ({
+            pdfRotationDeg: typeof rec.pdfRotationDeg === "number" ? rec.pdfRotationDeg : 0,
+            pdfStudio: structuredClone(rec.pdfStudio),
+          }));
+      return { undo: extract(undo), redo: extract(redo) };
+    }
+
+    function hydratePdfHistory(hist) {
+      if (!hist || typeof hist !== "object") return false;
+      const sizes = workspaceHistory.sizes();
+      if (sizes.undo > 0 || sizes.redo > 0) return false;
+      for (const state of Array.isArray(hist.undo) ? hist.undo : []) {
+        workspaceHistory.pushRemoteRecord(buildPdfOnlySnapshot(state));
+      }
+      return true;
+    }
+
     return {
       enqueueWorkspaceHistoryOp,
       getHistoryMutationEpoch,
@@ -1316,6 +1390,12 @@
       applyRemoteBoardHistoryStep,
       exportBoardHistory,
       hydrateBoardHistory,
+      capturePdfSharedState,
+      applyRemotePdfState,
+      pushRemotePdfUndo,
+      applyRemotePdfHistoryStep,
+      exportPdfHistory,
+      hydratePdfHistory,
       packBoardSharedPayload,
       applyModuleAccent,
       applyPdfRotationDom,

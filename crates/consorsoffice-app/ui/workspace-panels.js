@@ -593,23 +593,45 @@
       if (nextVisible) document.getElementById("pdf-form-applicant")?.focus?.();
     }
 
-    function restorePdfStudioState(pdfStudio) {
+    function restorePdfStudioState(pdfStudio, options = {}) {
       if (!pdfStudio) return;
+      const preserveView = options?.preserveView === true;
+      const prevPage = pdfCurrentPage;
+      const prevFormVisible = !document.getElementById("pdf-acroform-grid")?.hidden;
       pdfOutlines = Array.isArray(pdfStudio.outlines) ? pdfStudio.outlines.slice() : [];
       pdfPages = Array.isArray(pdfStudio.pages) ? pdfStudio.pages.slice() : [];
-      goToPdfPage(pdfStudio.currentPage || 1);
+      goToPdfPage(preserveView ? prevPage : (pdfStudio.currentPage || 1));
       pdfExtractedFields = normalizePdfExtractedFields(pdfStudio.formFields);
+      const prevFocusField = preserveView ? document.activeElement?.dataset?.pdfFormField : "";
+      const prevFocusStart = preserveView && prevFocusField ? document.activeElement.selectionStart : null;
+      const prevFocusEnd = preserveView && prevFocusField ? document.activeElement.selectionEnd : null;
       renderPdfExtractedFields(pdfExtractedFields);
+      if (prevFocusField) {
+        const nextField = Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")).find(
+          (el) => el.dataset.pdfFormField === prevFocusField
+        );
+        if (nextField) {
+          nextField.focus?.();
+          if (typeof prevFocusStart === "number" && typeof prevFocusEnd === "number" && typeof nextField.setSelectionRange === "function") {
+            const len = String(nextField.value || "").length;
+            nextField.setSelectionRange(Math.min(prevFocusStart, len), Math.min(prevFocusEnd, len));
+          }
+        }
+      }
       for (const [id, prop, key] of PDF_STUDIO_FIELD_RESTORES) {
         const el = document.getElementById(id);
-        if (el && pdfStudio[key] !== undefined) el[prop] = pdfStudio[key];
+        if (!el || pdfStudio[key] === undefined) continue;
+        if (el[prop] !== pdfStudio[key]) el[prop] = pdfStudio[key];
       }
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(document.getElementById("pdf-stamp-select"));
       const restoredHighlight = restorePdfHighlightFields(pdfStudio);
       const hasFormValues =
         String(pdfStudio.applicant || "").trim() !== "" ||
         String(pdfStudio.dept || "").trim() !== "" ||
         pdfExtractedFields.length > 0;
-      setPdfFormVisibility(pdfStudio.formVisible !== undefined ? Boolean(pdfStudio.formVisible) : hasFormValues);
+      setPdfFormVisibility(
+        preserveView ? prevFormVisible : (pdfStudio.formVisible !== undefined ? Boolean(pdfStudio.formVisible) : hasFormValues)
+      );
       restorePdfCardHeading(pdfStudio);
       const card = document.getElementById("pdf-page-card");
       restorePdfCardBody(pdfStudio, card);

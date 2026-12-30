@@ -110,7 +110,7 @@
     setPdfRotationDeg: (next) => { pdfRotationDeg = next; },
     getPdfEdit: () => pdfEdit,
     enqueueWorkspaceHistoryOp,
-    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); if (mod !== "DOC" || document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages") host.__CONSORSOFFICE_DOC_SPLIT__?.close?.({ silent: true }); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); findReplace?.onModuleChanged?.(); },
+    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); if (mod !== "DOC") host.__CONSORSOFFICE_DOC_SPLIT__?.close?.({ silent: true }); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); findReplace?.onModuleChanged?.(); },
   });
 
   docIme = host.__CONSORSOFFICE_CREATE_DOC_IME__({
@@ -397,7 +397,7 @@
       if (saved !== false) {
         await workspaceSession.markSaved();
         fileOpen.markModuleSaved();
-        if (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "BASE" || activeModule === "BOARD") {
+        if (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "BASE" || activeModule === "BOARD" || activeModule === "PDF") {
           docSharedBuffer?.notifySaved?.({
             title: windowBridge.getDocumentName(activeModule),
             baseline: workspaceSession.getBaselineHash?.(),
@@ -845,6 +845,15 @@
           .catch(() => {});
       });
     }
+    document.getElementById("btn-pdf-new-window")?.addEventListener("click", () => {
+      host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-new-window");
+    });
+    const btnPdfSwitchWindows = document.getElementById("btn-pdf-switch-windows");
+    if (btnPdfSwitchWindows) {
+      btnPdfSwitchWindows.addEventListener("click", () => {
+        void host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.openSwitchWindowsMenu?.(btnPdfSwitchWindows);
+      });
+    }
   }
 
   function setupSmartAndSecurityHandlers() {
@@ -1120,8 +1129,9 @@
       const adopted = dirtyBefore ? await workspaceSession.flushAutosaveNow({ replaceId: recoverId }) : false;
       if (adopted || !dirtyBefore) await windowBridge.discardRecoveryEntry?.(recoverId);
     }
-    if (!windowBridge.isStart && (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "HWP" || activeModule === "BASE" || activeModule === "BOARD") && windowBridge.launch.shared) {
+    if (!windowBridge.isStart && (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "HWP" || activeModule === "BASE" || activeModule === "BOARD" || activeModule === "PDF") && windowBridge.launch.shared) {
       if (activeModule === "HWP") await hwpHost.whenSettled();
+      if (activeModule === "PDF") await pdfEdit.attachClonedSession?.();
       docSharedBuffer?.join?.(windowBridge.launch.shared);
     }
     if (!windowBridge.isStart) host.__CONSORSOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);

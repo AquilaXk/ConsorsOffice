@@ -74,6 +74,20 @@ test("the document, sheet and slide view menus show their window commands and ot
   assert.equal(shown(menuItem(hwp.document, "view-minimize-all")), true, "HWP shows view-minimize-all");
   assert.equal(shown(menuItem(hwp.document, "view-switch-windows")), true, "HWP shows view-switch-windows");
   assert.equal(shown(menuItem(hwp.document, "view-side-by-side")), false, "HWP hides view-side-by-side");
+  const pages = await openWindow("?module=DOC&flavor=pages&win=w-doc-window-PAGES");
+  for (const [cmd, label] of items) {
+    const item = menuItem(pages.document, cmd);
+    assert.equal(shown(item), true, `PAGES shows ${cmd}`);
+    assert.equal(item.querySelector(".md-label").textContent, label);
+  }
+  assert.equal(shown(menuItem(pages.document, "view-doc-split")), true, "PAGES shows view-doc-split");
+  assert.equal(shown(menuItem(pages.document, "view-switch-windows")), true, "PAGES shows view-switch-windows");
+  const pdf = await openWindow("?module=PDF&win=w-doc-window-PDF");
+  assert.equal(shown(menuItem(pdf.document, "view-new-window")), true, "PDF shows view-new-window");
+  assert.equal(shown(menuItem(pdf.document, "view-arrange-all")), true, "PDF shows view-arrange-all");
+  assert.equal(shown(menuItem(pdf.document, "view-cascade")), true, "PDF shows view-cascade");
+  assert.equal(shown(menuItem(pdf.document, "view-switch-windows")), true, "PDF shows view-switch-windows");
+  assert.equal(shown(menuItem(pdf.document, "view-side-by-side")), false, "PDF hides view-side-by-side");
   for (const mod of ["BASE", "BOARD"]) {
     const win = await openWindow(`?module=${mod}&win=w-doc-window-${mod}`);
     assert.equal(shown(menuItem(win.document, "view-new-window")), true, `${mod} shows view-new-window`);
@@ -82,7 +96,7 @@ test("the document, sheet and slide view menus show their window commands and ot
     assert.equal(shown(menuItem(win.document, "view-switch-windows")), true, `${mod} shows view-switch-windows`);
     assert.equal(shown(menuItem(win.document, "view-side-by-side")), false, `${mod} hides view-side-by-side`);
   }
-  for (const mod of ["PDF"]) {
+  for (const mod of ["START", "CONV"]) {
     const other = await openWindow(`?module=${mod}&win=w-doc-window-${mod}`);
     for (const [cmd] of items) {
       assert.equal(shown(menuItem(other.document, cmd)), false, `${mod} hides ${cmd}`);

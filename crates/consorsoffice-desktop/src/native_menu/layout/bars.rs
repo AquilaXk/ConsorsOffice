@@ -192,7 +192,7 @@ const EDIT_FIND_ONLY: MenuSpec = menu(
     ],
 );
 
-const VIEW_PLAIN: MenuSpec = menu(
+const VIEW_PDF: MenuSpec = menu(
     "보기",
     &[
         "view:zoom-in",
@@ -204,6 +204,11 @@ const VIEW_PLAIN: MenuSpec = menu(
         S,
         "view:split",
         "view:outline",
+        S,
+        "view:doc-new-window",
+        "view:doc-arrange-all",
+        "view:slide-cascade",
+        "view:doc-switch-windows",
         S,
         THEME,
         "view:theme-toggle",
@@ -463,7 +468,7 @@ const PDF: [&MenuSpec; 9] = [
     &APP,
     &FILE_PDF,
     &EDIT_PDF,
-    &VIEW_PLAIN,
+    &VIEW_PDF,
     &ANNOTATE_PDF,
     &PAGE_PDF,
     &TOOL_PDF,

@@ -1,15 +1,15 @@
 (function (host) {
   "use strict";
 
-  // DOC·SHEET·SLIDE·HWP·BASE·BOARD 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130, PD-1135, PD-1137, PD-1139).
-  // Coordinates live bidirectional editing, formatting, sheet/slide/hwp/base/board structural updates, undo/redo,
+  // DOC·PAGES·SHEET·SLIDE·HWP·BASE·BOARD·PDF 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130, PD-1135, PD-1137, PD-1139, PD-1140).
+  // Coordinates live bidirectional editing, formatting, sheet/slide/hwp/base/board/pdf structural updates, undo/redo,
   // dirty/save/save-as state, `:1`/`:2` title numbering, and peer-aware close handling across
-  // multiple windows sharing the same document, workbook, presentation, HWP document, database, or board over
-  // BroadcastChannel with a localStorage fallback.
+  // multiple windows sharing the same document, Pages document, workbook, presentation, HWP, database, board, or PDF
+  // over BroadcastChannel with a localStorage fallback.
   // Standalone `?recover=<id>` windows (without `shared`) stay independent (PD-561 recovery).
 
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-  const SHARED_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD"]);
+  const SHARED_MODULES = new Set(["DOC", "PAGES", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"]);
   const CHANNEL_PREFIX = "consorsoffice-doc-shared-v1-";
   const STORAGE_MSG_PREFIX = "consorsoffice.doc-shared.msg.v1.";
   const STORAGE_PEERS_PREFIX = "consorsoffice.doc-shared.peers.v1.";
@@ -34,6 +34,14 @@
   const MAX_BOARD_CONNECTORS = 1024;
   const MAX_BOARD_SHARED_IMAGES = 128;
   const MAX_BOARD_SHARED_IMAGE_BYTES = 16 * 1024 * 1024;
+  const MAX_PDF_PAGES = 5000;
+  const MAX_PDF_OUTLINES = 2000;
+  const MAX_PDF_FORM_FIELDS = 512;
+  const MAX_PDF_FIELD_LEN = 512;
+  const MAX_PDF_PAGE_TEXT_LEN = 200000;
+  const PDF_HIGHLIGHT_HEX_RE = /^#[0-9a-fA-F]{6}$/;
+  const PDF_VALID_ROTATIONS = new Set([0, 90, 180, 270]);
+  const PDF_CONTROL_CHARS_RE = /[\u0000-\u001f\u007f-\u009f]/;
   const PEER_STALE_MS = 30 * 60 * 1000;
   const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
   const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$/i;
@@ -357,6 +365,103 @@
     return pre;
   }
 
+  function isSafePagesDocTab(docTab) {
+    if (!isSafeDocTab(docTab)) return false;
+    const flavor = docTab?.layoutStyle?.eoDocFlavor;
+    if (flavor !== undefined && flavor !== "" && flavor !== "pages") return false;
+    return true;
+  }
+
+  function isSafePdfState(pdfState) {
+    if (!isPlainObject(pdfState) || hasForbiddenOwnKey(pdfState)) return false;
+    if (!Number.isSafeInteger(pdfState.pdfRotationDeg) || !PDF_VALID_ROTATIONS.has(pdfState.pdfRotationDeg)) {
+      return false;
+    }
+    const studio = pdfState.pdfStudio;
+    if (!isPlainObject(studio) || hasForbiddenOwnKey(studio)) return false;
+    for (const key of [
+      "stampValue",
+      "stampBadge",
+      "watermarkInput",
+      "watermarkLayer",
+      "applicant",
+      "dept",
+      "highlightText",
+      "splitMergeText",
+      "formStatus",
+    ]) {
+      const val = studio[key];
+      if (val !== undefined && (typeof val !== "string" || val.length > MAX_PDF_FIELD_LEN)) return false;
+    }
+    if (studio.highlightInput !== undefined) {
+      if (
+        typeof studio.highlightInput !== "string" ||
+        Array.from(studio.highlightInput).length > 200 ||
+        PDF_CONTROL_CHARS_RE.test(studio.highlightInput)
+      ) {
+        return false;
+      }
+    }
+    if (studio.highlightKind !== undefined && studio.highlightKind !== "" && studio.highlightKind !== "highlight" && studio.highlightKind !== "underline") {
+      return false;
+    }
+    if (studio.highlightColor !== undefined && studio.highlightColor !== "" && (typeof studio.highlightColor !== "string" || !PDF_HIGHLIGHT_HEX_RE.test(studio.highlightColor))) {
+      return false;
+    }
+    if (studio.formFields !== undefined) {
+      if (!Array.isArray(studio.formFields) || studio.formFields.length > MAX_PDF_FORM_FIELDS) return false;
+      for (const item of studio.formFields) {
+        if (!isPlainObject(item) || hasForbiddenOwnKey(item)) return false;
+        if (typeof item.name !== "string" || item.name.length === 0 || item.name.length > 200 || PDF_CONTROL_CHARS_RE.test(item.name)) {
+          return false;
+        }
+        if (item.value !== undefined && item.value !== null && (typeof item.value !== "string" || item.value.length > 2000)) {
+          return false;
+        }
+      }
+    }
+    const checkNodes = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__?.isSafeNodeSpecList;
+    if (studio.cardHeadingNodes !== undefined) {
+      if (!Array.isArray(studio.cardHeadingNodes)) return false;
+      if (typeof checkNodes === "function" && !checkNodes(studio.cardHeadingNodes, 0)) return false;
+    }
+    if (studio.cardBodyParagraphsNodes !== undefined) {
+      if (!Array.isArray(studio.cardBodyParagraphsNodes) || studio.cardBodyParagraphsNodes.length > MAX_PDF_PAGES) {
+        return false;
+      }
+      for (const nodes of studio.cardBodyParagraphsNodes) {
+        if (!Array.isArray(nodes)) return false;
+        if (typeof checkNodes === "function" && !checkNodes(nodes, 0)) return false;
+      }
+    }
+    if (studio.pages !== undefined) {
+      if (!Array.isArray(studio.pages) || studio.pages.length > MAX_PDF_PAGES) return false;
+      for (const p of studio.pages) {
+        if (!isPlainObject(p) || hasForbiddenOwnKey(p)) return false;
+        if (!Number.isSafeInteger(p.pageNumber) || p.pageNumber < 1 || p.pageNumber > MAX_PDF_PAGES) return false;
+        if (typeof p.text !== "string" || p.text.length > MAX_PDF_PAGE_TEXT_LEN) return false;
+      }
+    }
+    if (studio.outlines !== undefined) {
+      if (!Array.isArray(studio.outlines) || studio.outlines.length > MAX_PDF_OUTLINES) return false;
+      for (const node of studio.outlines) {
+        if (!isPlainObject(node) || hasForbiddenOwnKey(node)) return false;
+        if (node.title !== undefined && (typeof node.title !== "string" || node.title.length > MAX_PDF_FIELD_LEN)) {
+          return false;
+        }
+        for (const urlField of ["url", "href", "link"]) {
+          if (typeof node[urlField] === "string" && node[urlField]) {
+            if (!isSafeSharedUrl(node[urlField], { allowFile: false })) return false;
+          }
+        }
+      }
+    }
+    if (studio.currentPage !== undefined && (!Number.isSafeInteger(studio.currentPage) || studio.currentPage < 1 || studio.currentPage > MAX_PDF_PAGES)) {
+      return false;
+    }
+    return true;
+  }
+
   function extractSheetStateFromRecord(record) {
     if (!record || record.kind !== undefined || !record.sheets) return null;
     return {
@@ -456,8 +561,16 @@
     const bottomEditorEl = () => doc?.getElementById?.("doc-editor-split") || null;
     const domDiff = () => host.__CONSORSOFFICE_DOC_DOM_DIFF__ || null;
 
+    const isDocLike = (mod) => mod === "DOC" || mod === "PAGES";
+    const bridgeModuleOf = (mod) => (mod === "PAGES" ? "DOC" : mod);
+    const resolveLogicalModule = () => {
+      const raw = getActiveModule();
+      if (raw === "DOC" && editorEl()?.dataset?.eoDocFlavor === "pages") return "PAGES";
+      return raw;
+    };
+
     const activeSharedModule = () => {
-      const mod = getActiveModule();
+      const mod = resolveLogicalModule();
       if (!SHARED_MODULES.has(mod)) return "";
       if (joined && groupModule && groupModule !== mod) return "";
       return mod;
@@ -591,17 +704,18 @@
       }
       const fn = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__?.moduleFingerprint;
       if (typeof fn === "function") {
-        if (mod === "DOC") return fn({ docTabs: { DOC: state } }, "DOC");
+        if (isDocLike(mod)) return fn({ docTabs: { DOC: state } }, "DOC");
         if (mod === "SHEET") return fn(state || {}, "SHEET");
         if (mod === "SLIDE") return fn({ slides: state?.slides || [] }, "SLIDE");
         if (mod === "BASE") return fn({ baseState: state || null }, "BASE");
         if (mod === "BOARD") return fn({ boardState: state || null }, "BOARD");
+        if (mod === "PDF") return fn({ pdfStudio: state?.pdfStudio, pdfRotationDeg: state?.pdfRotationDeg }, "PDF");
       }
       return JSON.stringify(state || null);
     }
 
     function currentModuleState(mod, { syncDom = true } = {}) {
-      if (mod === "DOC") {
+      if (isDocLike(mod)) {
         if (syncDom) getWorkspacePanels()?.saveActiveDocTabState?.();
         return docTabStore?.DOC ? structuredClone(docTabStore.DOC) : null;
       }
@@ -617,6 +731,9 @@
       if (mod === "BOARD") {
         return getRibbonHistory()?.captureBoardSharedState?.() || null;
       }
+      if (mod === "PDF") {
+        return getRibbonHistory()?.capturePdfSharedState?.() || null;
+      }
       if (mod === "HWP") {
         return lastPublishedState ? structuredClone(lastPublishedState) : null;
       }
@@ -625,17 +742,19 @@
 
     function isSafeModuleState(mod, state) {
       if (mod === "DOC") return isSafeDocTab(state);
+      if (mod === "PAGES") return isSafePagesDocTab(state);
       if (mod === "SHEET") return isSafeSheetState(state);
       if (mod === "SLIDE") return isSafeSlideState(state);
       if (mod === "HWP") return isSafeHwpState(state);
       if (mod === "BASE") return isSafeBaseState(state);
       if (mod === "BOARD") return isSafeBoardState(state);
+      if (mod === "PDF") return isSafePdfState(state);
       return false;
     }
 
     function sendPacket(payload) {
       if (!groupId) return false;
-      const mod = payload.module || groupModule || getActiveModule();
+      const mod = payload.module || groupModule || resolveLogicalModule();
       const msg = {
         v: 1,
         module: mod,
@@ -735,9 +854,9 @@
       diff.diffCopyContent(scratch, editor, (node) => node.cloneNode(true));
     }
 
-    function applyRemoteDocTab(docTab) {
-      if (!isSafeDocTab(docTab)) return false;
-      if (getActiveModule() !== "DOC") return false;
+    function applyRemoteDocTab(docTab, mod = "DOC") {
+      if (!(mod === "PAGES" ? isSafePagesDocTab(docTab) : isSafeDocTab(docTab))) return false;
+      if (resolveLogicalModule() !== mod) return false;
       const editor = editorEl();
       if (!editor) return false;
       const topPane = topPaneEl();
@@ -757,7 +876,8 @@
           if (docTabStore) docTabStore.DOC = structuredClone(docTab);
           patchEditorNodes(editor, docTab.editorNodes || []);
         }
-        lastPublishedFingerprint = stateFingerprint("DOC", docTab);
+        if (mod === "PAGES" && editor.dataset) editor.dataset.eoDocFlavor = "pages";
+        lastPublishedFingerprint = stateFingerprint(mod, docTab);
         lastPublishedState = structuredClone(docTab);
         host.__CONSORSOFFICE_DOC_SPLIT__?.syncFromTop?.();
       } finally {
@@ -827,8 +947,8 @@
 
     function applyRemoteModuleState(mod, state, meta = {}) {
       if (!isSafeModuleState(mod, state)) return false;
-      if (getActiveModule() !== mod) return false;
-      if (mod === "DOC") return applyRemoteDocTab(state);
+      if (resolveLogicalModule() !== mod) return false;
+      if (isDocLike(mod)) return applyRemoteDocTab(state, mod);
       if (mod === "HWP") {
         void applyRemoteHwpState(state, meta);
         return true;
@@ -841,7 +961,9 @@
             ? Boolean(getRibbonHistory()?.applyRemoteSlideState?.(state))
             : mod === "BASE"
               ? Boolean(getRibbonHistory()?.applyRemoteBaseState?.(state))
-              : Boolean(getRibbonHistory()?.applyRemoteBoardState?.(state));
+              : mod === "BOARD"
+                ? Boolean(getRibbonHistory()?.applyRemoteBoardState?.(state))
+                : Boolean(getRibbonHistory()?.applyRemotePdfState?.(state));
         if (ok) {
           lastPublishedFingerprint = stateFingerprint(mod, state);
           lastPublishedState = structuredClone(state);
@@ -855,10 +977,11 @@
     function applyRemoteDirtyAndTitle(msg, mod) {
       const bridge = getWindowBridge();
       const session = getWorkspaceSession();
+      const titleMod = bridgeModuleOf(mod);
       if (typeof msg.title === "string") {
         const clean = sanitizeTitle(msg.title);
-        if (clean && clean !== "제목 없음" && clean !== bridge?.getDocumentName?.(mod)) {
-          bridge?.setDocumentName?.(clean, mod);
+        if (clean && clean !== "제목 없음" && clean !== bridge?.getDocumentName?.(titleMod)) {
+          bridge?.setDocumentName?.(clean, titleMod);
         }
       }
       if (typeof msg.dirty === "boolean") {
@@ -874,37 +997,40 @@
     }
 
     function readMessageState(mod, msg) {
-      if (mod === "DOC") return msg.docTab ?? null;
+      if (isDocLike(mod)) return msg.docTab ?? null;
       if (mod === "SHEET") return msg.sheetState ?? null;
       if (mod === "SLIDE") return msg.slideState ?? null;
       if (mod === "HWP") return msg.hwpState ?? null;
       if (mod === "BASE") return msg.baseState ?? null;
       if (mod === "BOARD") return msg.boardState ?? null;
+      if (mod === "PDF") return msg.pdfState ?? null;
       return null;
     }
 
     function readMessageUndoPre(mod, msg) {
-      if (mod === "DOC") return msg.undoPreDocTab ?? null;
+      if (isDocLike(mod)) return msg.undoPreDocTab ?? null;
       if (mod === "SHEET") return msg.undoPreSheetState ?? null;
       if (mod === "SLIDE") return msg.undoPreSlideState ?? null;
       if (mod === "HWP") return msg.undoPreHwpState ?? null;
       if (mod === "BASE") return msg.undoPreBaseState ?? null;
       if (mod === "BOARD") return msg.undoPreBoardState ?? null;
+      if (mod === "PDF") return msg.undoPrePdfState ?? null;
       return null;
     }
 
     function readMessageHistoryPre(mod, msg) {
-      if (mod === "DOC") return msg.preDocTab ?? null;
+      if (isDocLike(mod)) return msg.preDocTab ?? null;
       if (mod === "SHEET") return msg.preSheetState ?? null;
       if (mod === "SLIDE") return msg.preSlideState ?? null;
       if (mod === "HWP") return msg.preHwpState ?? null;
       if (mod === "BASE") return msg.preBaseState ?? null;
       if (mod === "BOARD") return msg.preBoardState ?? null;
+      if (mod === "PDF") return msg.prePdfState ?? null;
       return null;
     }
 
     function packStateFields(mod, state, { undoPre = null, preStep = null } = {}) {
-      if (mod === "DOC") {
+      if (isDocLike(mod)) {
         const out = { docTab: state };
         if (undoPre !== undefined) out.undoPreDocTab = undoPre;
         if (preStep !== undefined) out.preDocTab = preStep;
@@ -934,6 +1060,12 @@
         if (preStep !== undefined) out.preBoardState = preStep;
         return out;
       }
+      if (mod === "PDF") {
+        const out = { pdfState: state };
+        if (undoPre !== undefined) out.undoPrePdfState = undoPre;
+        if (preStep !== undefined) out.prePdfState = preStep;
+        return out;
+      }
       const out = { slideState: state };
       if (undoPre !== undefined) out.undoPreSlideState = undoPre;
       if (preStep !== undefined) out.preSlideState = preStep;
@@ -942,11 +1074,12 @@
 
     function exportModuleHistory(mod) {
       const rh = getRibbonHistory();
-      if (mod === "DOC") return { historyTabs: rh?.exportDocHistoryTabs?.(MAX_HISTORY_SYNC) || null };
+      if (isDocLike(mod)) return { historyTabs: rh?.exportDocHistoryTabs?.(MAX_HISTORY_SYNC) || null };
       if (mod === "SHEET") return { sheetHistory: rh?.exportSheetHistory?.(MAX_HISTORY_SYNC) || null };
       if (mod === "SLIDE") return { slideHistory: rh?.exportSlideHistory?.(MAX_HISTORY_SYNC) || null };
       if (mod === "BASE") return { baseHistory: rh?.exportBaseHistory?.(MAX_HISTORY_SYNC) || null };
       if (mod === "BOARD") return { boardHistory: rh?.exportBoardHistory?.(MAX_HISTORY_SYNC) || null };
+      if (mod === "PDF") return { pdfHistory: rh?.exportPdfHistory?.(MAX_HISTORY_SYNC) || null };
       if (mod === "HWP") {
         let budget = MAX_WELCOME_HWP_HISTORY_BYTES;
         const takeRecent = (list) => {
@@ -973,9 +1106,10 @@
 
     function hydrateModuleHistory(mod, msg) {
       const rh = getRibbonHistory();
-      if (mod === "DOC" && msg.historyTabs && typeof msg.historyTabs === "object") {
-        const safeUndo = Array.isArray(msg.historyTabs.undo) ? msg.historyTabs.undo.filter(isSafeDocTab).slice(-MAX_HISTORY_SYNC) : [];
-        const safeRedo = Array.isArray(msg.historyTabs.redo) ? msg.historyTabs.redo.filter(isSafeDocTab).slice(-MAX_HISTORY_SYNC) : [];
+      if (isDocLike(mod) && msg.historyTabs && typeof msg.historyTabs === "object") {
+        const validator = mod === "PAGES" ? isSafePagesDocTab : isSafeDocTab;
+        const safeUndo = Array.isArray(msg.historyTabs.undo) ? msg.historyTabs.undo.filter(validator).slice(-MAX_HISTORY_SYNC) : [];
+        const safeRedo = Array.isArray(msg.historyTabs.redo) ? msg.historyTabs.redo.filter(validator).slice(-MAX_HISTORY_SYNC) : [];
         rh?.hydrateDocHistoryTabs?.({ undo: safeUndo, redo: safeRedo });
       } else if (mod === "SHEET" && msg.sheetHistory && typeof msg.sheetHistory === "object") {
         const safeUndo = Array.isArray(msg.sheetHistory.undo) ? msg.sheetHistory.undo.filter(isSafeSheetState).slice(-MAX_HISTORY_SYNC) : [];
@@ -993,6 +1127,10 @@
         const safeUndo = Array.isArray(msg.boardHistory.undo) ? msg.boardHistory.undo.filter(isSafeBoardState).slice(-MAX_HISTORY_SYNC) : [];
         const safeRedo = Array.isArray(msg.boardHistory.redo) ? msg.boardHistory.redo.filter(isSafeBoardState).slice(-MAX_HISTORY_SYNC) : [];
         rh?.hydrateBoardHistory?.({ undo: safeUndo, redo: safeRedo });
+      } else if (mod === "PDF" && msg.pdfHistory && typeof msg.pdfHistory === "object") {
+        const safeUndo = Array.isArray(msg.pdfHistory.undo) ? msg.pdfHistory.undo.filter(isSafePdfState).slice(-MAX_HISTORY_SYNC) : [];
+        const safeRedo = Array.isArray(msg.pdfHistory.redo) ? msg.pdfHistory.redo.filter(isSafePdfState).slice(-MAX_HISTORY_SYNC) : [];
+        rh?.hydratePdfHistory?.({ undo: safeUndo, redo: safeRedo });
       } else if (mod === "HWP" && msg.hwpHistory && typeof msg.hwpHistory === "object") {
         hwpHistory.undo = Array.isArray(msg.hwpHistory.undo) ? msg.hwpHistory.undo.filter(isSafeHwpState).slice(-MAX_HISTORY_SYNC) : [];
         hwpHistory.redo = Array.isArray(msg.hwpHistory.redo) ? msg.hwpHistory.redo.filter(isSafeHwpState).slice(-MAX_HISTORY_SYNC) : [];
@@ -1004,11 +1142,12 @@
     function pushRemoteUndo(mod, preState) {
       const rh = getRibbonHistory();
       if (!isSafeModuleState(mod, preState)) return;
-      if (mod === "DOC") rh?.pushRemoteDocUndo?.(preState);
+      if (isDocLike(mod)) rh?.pushRemoteDocUndo?.(preState);
       else if (mod === "SHEET") rh?.pushRemoteSheetUndo?.(preState);
       else if (mod === "SLIDE") rh?.pushRemoteSlideUndo?.(preState);
       else if (mod === "BASE") rh?.pushRemoteBaseUndo?.(preState);
       else if (mod === "BOARD") rh?.pushRemoteBoardUndo?.(preState);
+      else if (mod === "PDF") rh?.pushRemotePdfUndo?.(preState);
       else if (mod === "HWP") {
         hwpHistory.undo.push(structuredClone(preState));
         hwpHistory.redo.length = 0;
@@ -1020,11 +1159,12 @@
     function applyRemoteHistoryStep(mod, direction, preState) {
       const rh = getRibbonHistory();
       const safePre = isSafeModuleState(mod, preState) ? preState : null;
-      if (mod === "DOC") rh?.applyRemoteDocHistoryStep?.(direction, safePre);
+      if (isDocLike(mod)) rh?.applyRemoteDocHistoryStep?.(direction, safePre);
       else if (mod === "SHEET") rh?.applyRemoteSheetHistoryStep?.(direction, safePre);
       else if (mod === "SLIDE") rh?.applyRemoteSlideHistoryStep?.(direction, safePre);
       else if (mod === "BASE") rh?.applyRemoteBaseHistoryStep?.(direction, safePre);
       else if (mod === "BOARD") rh?.applyRemoteBoardHistoryStep?.(direction, safePre);
+      else if (mod === "PDF") rh?.applyRemotePdfHistoryStep?.(direction, safePre);
       else if (mod === "HWP") {
         if (direction === "undo") {
           hwpHistory.undo.pop();
@@ -1071,7 +1211,7 @@
             ...exportModuleHistory(mod),
             dirty,
             baseline: session?.getBaselineHash?.() ?? null,
-            title: getWindowBridge()?.getDocumentName?.(mod) || "",
+            title: getWindowBridge()?.getDocumentName?.(bridgeModuleOf(mod)) || "",
           });
         };
         const state = currentModuleState(mod);
@@ -1160,7 +1300,7 @@
         const incomingRev = Number(msg.rev) || 0;
         if (incomingRev > rev) rev = incomingRev;
         const title = sanitizeTitle(msg.title);
-        if (title) getWindowBridge()?.setDocumentName?.(title, mod);
+        if (title) getWindowBridge()?.setDocumentName?.(title, bridgeModuleOf(mod));
         if (mod === "HWP") {
           void getHwpSession()?.applyRemoteSavedState?.({ name: title });
           syncHwpShellContext();
@@ -1305,7 +1445,8 @@
 
     function startObserver() {
       stopObserver();
-      if (getActiveModule() === "HWP") {
+      const logical = resolveLogicalModule();
+      if (logical === "HWP") {
         const hwpHost = getHwpHost();
         if (hwpHost && typeof hwpHost.onChange === "function") {
           hwpHostChangeOff = hwpHost.onChange((ev) => {
@@ -1321,11 +1462,11 @@
         }
         return;
       }
-      if (getActiveModule() !== "DOC") return;
+      if (!isDocLike(logical)) return;
       const editor = editorEl();
       if (!editor || typeof env.MutationObserver !== "function") return;
       editorObserver = new env.MutationObserver((records) => {
-        if (!groupId || applyingRemote || isHistoryStepping() || isComposing() || getActiveModule() !== "DOC") return;
+        if (!groupId || applyingRemote || isHistoryStepping() || isComposing() || !isDocLike(resolveLogicalModule())) return;
         const onlyOverlay = records.every((rec) => {
           const t = rec.target;
           return (
@@ -1367,7 +1508,7 @@
         ...packStateFields(mod, state, { undoPre: undoPre || null }),
         dirty: Boolean(session?.isDirty?.()),
         baseline: session?.getBaselineHash?.() ?? null,
-        title: getWindowBridge()?.getDocumentName?.(mod) || "",
+        title: getWindowBridge()?.getDocumentName?.(bridgeModuleOf(mod)) || "",
       });
     }
 
@@ -1392,7 +1533,7 @@
       const mod = activeSharedModule();
       if (!mod || !groupId || applyingRemote || isHistoryStepping()) return;
       let preState = null;
-      if (mod === "DOC") {
+      if (isDocLike(mod)) {
         preState = record?.docTabs?.DOC ? structuredClone(record.docTabs.DOC) : null;
       } else if (mod === "SHEET") {
         if (record?.kind === "delta") {
@@ -1419,6 +1560,10 @@
         const pack = getRibbonHistory()?.packBoardSharedPayload;
         preState = record?.boardState && Array.isArray(record.boardState.nodes)
           ? (typeof pack === "function" ? pack(record.boardState) : { nodes: structuredClone(record.boardState.nodes), connectors: structuredClone(record.boardState.connectors || []) })
+          : (lastPublishedState ? structuredClone(lastPublishedState) : null);
+      } else if (mod === "PDF") {
+        preState = record?.pdfStudio
+          ? { pdfRotationDeg: Number(record.pdfRotationDeg) || 0, pdfStudio: structuredClone(record.pdfStudio) }
           : (lastPublishedState ? structuredClone(lastPublishedState) : null);
       }
       if (preState && pendingUndoPreState && record?.kind === undefined) {
@@ -1457,7 +1602,7 @@
         ...packStateFields(mod, state, { preStep: safePre }),
         dirty: Boolean(session?.isDirty?.()),
         baseline: session?.getBaselineHash?.() ?? null,
-        title: getWindowBridge()?.getDocumentName?.(mod) || "",
+        title: getWindowBridge()?.getDocumentName?.(bridgeModuleOf(mod)) || "",
       });
     }
 
@@ -1468,7 +1613,7 @@
         if (!joined || !groupId || groupModule !== mod) return false;
         rev += 1;
         const session = getWorkspaceSession();
-        const title = sanitizeTitle(info.title || getWindowBridge()?.getDocumentName?.(mod) || "");
+        const title = sanitizeTitle(info.title || getWindowBridge()?.getDocumentName?.(bridgeModuleOf(mod)) || "");
         return sendPacket({
           type: "saved",
           module: mod,
@@ -1516,7 +1661,7 @@
     }
 
     function join(targetGroupId, options = {}) {
-      const mod = getActiveModule();
+      const mod = resolveLogicalModule();
       if (!SHARED_MODULES.has(mod) || !validId(targetGroupId)) return false;
       if (joined && groupId === targetGroupId && groupModule === mod) return true;
       if (joined) leave();
@@ -1550,7 +1695,7 @@
     }
 
     function ensureGroup() {
-      const mod = getActiveModule();
+      const mod = resolveLogicalModule();
       if (!SHARED_MODULES.has(mod)) return "";
       if (joined && groupId && groupModule === mod) {
         publishMutationNow(null);
@@ -1567,7 +1712,7 @@
       clearHwpPublishTimer();
       if (groupModule !== "HWP") publishMutationNow(null);
       const gid = groupId;
-      const mod = groupModule || getActiveModule();
+      const mod = groupModule || resolveLogicalModule();
       peers.delete(instanceId);
       writeStoredPeers(gid, mod);
       sendPacket({ type: "leave", module: mod, viewIndex });
@@ -1591,7 +1736,7 @@
     function listPeerWindows() {
       const mod = activeSharedModule();
       if (!mod || !joined || !groupId || peers.size <= 1) return [];
-      const baseName = getWindowBridge()?.getDocumentName?.(mod) || "제목 없음";
+      const baseName = getWindowBridge()?.getDocumentName?.(bridgeModuleOf(mod)) || "제목 없음";
       return Array.from(peers.entries())
         .sort((a, b) => a[1].viewIndex - b[1].viewIndex)
         .map(([id, entry]) => ({
@@ -1606,7 +1751,7 @@
       if (editor) {
         for (const type of ["input", "eo-doc-mutated", "compositionend"]) {
           editor.addEventListener?.(type, () => {
-            if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "DOC") {
+            if (groupId && !applyingRemote && !isComposing() && isDocLike(resolveLogicalModule())) {
               schedulePublish();
             }
           });
@@ -1652,6 +1797,16 @@
           });
         }
       }
+      const pdfPane = doc?.getElementById?.("pane-pdf");
+      if (pdfPane) {
+        for (const type of ["input", "change", "compositionend"]) {
+          pdfPane.addEventListener?.(type, () => {
+            if (groupId && !applyingRemote && !isComposing() && getActiveModule() === "PDF") {
+              schedulePublish();
+            }
+          });
+        }
+      }
       env.addEventListener?.("pagehide", () => leave());
     }
 
@@ -1664,7 +1819,7 @@
       viewIndex: () => (peers.size > 1 ? viewIndex : 0),
       peerCount: () => Math.max(0, peers.size - 1),
       hasOtherPeers: () => Boolean(joined && groupId && peers.size > 1),
-      isShared: (mod) => Boolean(joined && groupId && (!mod || groupModule === mod) && peers.size > 1),
+      isShared: (mod) => Boolean(joined && groupId && (!mod || groupModule === mod || (mod === "DOC" && groupModule === "PAGES")) && peers.size > 1),
       isApplyingRemote: () => applyingRemote,
       ensureGroup,
       join,
@@ -1699,13 +1854,18 @@
     MAX_BASE_RECORDS,
     MAX_BOARD_NODES,
     MAX_BOARD_CONNECTORS,
+    MAX_PDF_PAGES,
+    MAX_PDF_OUTLINES,
+    MAX_PDF_FORM_FIELDS,
     isSafeSharedUrl,
     isSafeDocTab,
+    isSafePagesDocTab,
     isSafeSheetState,
     isSafeSlideState,
     isSafeHwpState,
     isSafeBaseState,
     isSafeBoardState,
+    isSafePdfState,
     hasForbiddenOwnKey,
     hasForbiddenKeyDeep,
   });

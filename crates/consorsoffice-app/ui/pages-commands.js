@@ -230,6 +230,19 @@
         pCmd("서식\n패널", "styles", "eo-action:pages-format-sidebar"),
         pCmd("문서\n패널", "file-pages", "eo-action:pages-doc-sidebar"),
       ]),
+      pGroup("창", [
+        pCmd("새 창", "doc-window-new", pMenu("view-new-window")),
+        pCmd("모두\n정렬", "doc-window-arrange", pMenu("view-arrange-all")),
+        pCmd("나누기", "doc-window-split", pMenu("view-doc-split")),
+        {
+          stack: [
+            pCmd("나란히 보기", "doc-window-side-by-side", pMenu("view-side-by-side")),
+            pCmd("동시 스크롤", "doc-window-sync-scroll", pMenu("view-sync-scroll")),
+            pCmd("창 위치 다시 정렬", "doc-window-reset-pos", pMenu("view-reset-window-pos")),
+          ],
+        },
+        pCmd("창\n전환", "doc-window-switch", pCommand("doc.switch-windows"), { dropdown: true, dropdownCommand: "doc.switch-windows" }),
+      ]),
     ],
     pen: [
       pGroup("펜 도구", [

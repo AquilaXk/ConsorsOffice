@@ -44,7 +44,8 @@ test("Pages ribbon renders 10 reference-style tabs, valid targets/icons, quick a
     const groups = groupsByTab[tabKey] || [];
     assert.ok(groups.length > 0, `${tabKey} tab has groups`);
     for (const group of groups) {
-      for (const item of group.items) {
+      const flatItems = group.items.flatMap((entry) => (Array.isArray(entry.stack) ? entry.stack : [entry]));
+      for (const item of flatItems) {
         assert.ok(iconsApi.ICONS[item.icon], `icon ${item.icon} exists in ICONS (${tabKey})`);
         if (item.target.startsWith("command:")) {
           const cmdId = item.target.slice("command:".length);

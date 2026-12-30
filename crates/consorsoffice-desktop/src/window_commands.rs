@@ -564,11 +564,13 @@ fn create_new_window_with_options(
                 if matches!(
                     kind,
                     WindowKind::Doc
+                        | WindowKind::Pages
                         | WindowKind::Sheet
                         | WindowKind::Slide
                         | WindowKind::Hwp
                         | WindowKind::Base
                         | WindowKind::Board
+                        | WindowKind::Pdf
                 ) =>
             {
                 registry.join_shared_group(src, &label, group)
@@ -581,13 +583,19 @@ fn create_new_window_with_options(
             if matches!(
                 kind,
                 WindowKind::Doc
+                    | WindowKind::Pages
                     | WindowKind::Sheet
                     | WindowKind::Slide
                     | WindowKind::Hwp
                     | WindowKind::Base
                     | WindowKind::Board
+                    | WindowKind::Pdf
             ) {
                 locked(&state.files).clone_to(src, &label);
+                if kind == WindowKind::Pdf {
+                    app.state::<std::sync::Arc<crate::pdf_edit_job::PdfEdits>>()
+                        .clone_to(src, &label);
+                }
             }
         }
     }
@@ -596,6 +604,10 @@ fn create_new_window_with_options(
     {
         let (_, refreshed) = locked(&state.registry).remove_and_refresh_titles(&label);
         locked(&state.files).untrack(&label);
+        if kind == WindowKind::Pdf {
+            app.state::<std::sync::Arc<crate::pdf_edit_job::PdfEdits>>()
+                .forget(&label);
+        }
         apply_native_titles(app, &refreshed);
         return Err(err);
     }

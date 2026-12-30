@@ -293,7 +293,32 @@
       }
     }
 
-    return Object.freeze({ isActive, open, reset, syncFromUi, noteApplied, save, splitMerge });
+    // Attaches to a cloned Rust `PdfEdits` session when this window was spawned via shared 새 창 (`PD-1140`).
+    async function attachClonedSession() {
+      const bridge = shell();
+      if (!bridge) return false;
+      const token = ++openToken;
+      dropSessionState();
+      formBaselines = new Map(
+        Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")).map((input) => [
+          input.dataset.pdfFormField,
+          input.value,
+        ]),
+      );
+      try {
+        const turn = ((Math.round(Number(getPdfRotationDeg()) || 0) % 360) + 360) % 360;
+        const run = openChain.then(() => bridge.apply({ kind: "turn", degrees: turn }));
+        openChain = run.then(() => {}, () => {});
+        await run;
+        if (token !== openToken) return false;
+        active = true;
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    return Object.freeze({ isActive, open, attachClonedSession, reset, syncFromUi, noteApplied, save, splitMerge });
   }
 
   host.__CONSORSOFFICE_CREATE_PDF_EDIT__ = createPdfEdit;

@@ -86,6 +86,7 @@
 | 보기 | 확대/축소 | ≠ 확대·축소·한 페이지·페이지 맞추기·페이지 너비에 맞추기·100% | 같음 | ui/zoom-range.js, ui/pages-ui.js, native_menu/layout/pages.rs, PD-490 | 한글 용어 누출(`쪽 맞춤·폭 맞춤`)을 Pages 공식 용어(`페이지 맞추기·페이지 너비에 맞추기`)로 웹과 macOS 네이티브 메뉴에서 모두 치환했다 |
 | 보기 | 도구 막대 사용자화 | ≠ 도구 상자 라벨 표시 | 범위 밖 | PD-399, PD-562 | 공식 설명서에 대조할 도구 막대 사용자화 화면이 없고, Pages 도구 막대는 고정 구성으로 둔다 |
 | 보기 | 포맷 속성 | 포맷 속성 | 같음 | ui/pages-ui.js | 포맷 사이드바 열기 |
+| 보기 ▸ 창 | 새 창·모두 정렬·나누기·나란히 보기·동시 스크롤·창 위치 다시 정렬·창 전환 | 새 창·모두 정렬·나누기·나란히 보기·동시 스크롤·창 위치 다시 정렬·창 전환 | 같음 | ui/pages-commands.js, ui/doc-shared-buffer.js, ui/doc-window-actions.js, ui/doc-window-split.js, ui/window-bridge.js, native_menu/layout/pages.rs, desktop/windows.rs, PD-1097, PD-1140 | 원본 Pages 앱에는 동일 문서 새 창 메뉴가 없으나 워드 기준 UI/UX 원칙(PD-1097)과 공통 멀티창 규약(PD-1130~PD-1140)에 맞춰 `보기` 리본 `창` 그룹 7종·웹 메뉴·macOS 네이티브 메뉴·`WindowKind::Pages` 실시간 공유 버퍼(`:1`/`:2` 제목·교차 실행 취소/다시 실행·저장/지문 공유·동료 창 즉시 닫기·단독 복귀·`나누기` 공존)를 제공한다 |
 | 공유 | 공동 작업·공유 | — | 범위 밖 | PD-393 | 클라우드 공동 편집 |
 | 윈도우 | 윈도우 메뉴(최소화·확대·모두 앞으로) | 최소화·확대·모두 앞으로 가져오기·닫기 | 같음 | crates/consorsoffice-desktop/src/native_menu/layout.rs, native_menu.rs, PD-481 | macOS 네이티브 `윈도우` 메뉴에 `최소화`·`확대`(활성 창 최대화 전환)·`모두 앞으로 가져오기`(모든 창 복원·표시·활성 창 최상단 유지)·`닫기`를 구현했다 |
 | 사이드바 ▸ 포맷 | 텍스트 탭(스타일·레이아웃) | 포맷 속성 | 같음 | ui/pages-ui.js, ui/pages-inspector-extras.js, ui/pages-object-tabs.js, ui/doc-context-menu.js, PD-399, PD-492, PD-571 | 선택 개체별 맥락 단일 `tablist`(일반 텍스트 3탭·`.eo-doc-toc` 목차 진입 시 4탭·이미지/차트 2탭·도형/표 3탭), `cm` 단위 통일, 여백 폴백 `2.0cm`, 기본 글꼴 크기 `11.0pt`, `섹션 1` 표기를 적용했다. 문맥 메뉴와 이미지 크기 대화상자도 `서체 윈도우…`·`이미지 조절…`·`이미지`를 쓴다 |

@@ -390,8 +390,8 @@ impl WindowRegistry {
     }
 
     /// Binds `source_label` and `new_label` to `group_id` so they share document state, file
-    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`, `PD-1135`, `PD-1137`, `PD-1139`).
-    /// Only matching editable document kinds (`DOC`, `SHEET`, `SLIDE`, `HWP`, `BASE`, `BOARD`) may share a live buffer.
+    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`, `PD-1135`, `PD-1137`, `PD-1139`, `PD-1140`).
+    /// Only matching editable document kinds (`DOC`, `PAGES`, `SHEET`, `SLIDE`, `HWP`, `BASE`, `BOARD`, `PDF`) may share a live buffer.
     pub fn join_shared_group(
         &mut self,
         source_label: &str,
@@ -410,11 +410,13 @@ impl WindowRegistry {
             || !matches!(
                 src_kind,
                 WindowKind::Doc
+                    | WindowKind::Pages
                     | WindowKind::Sheet
                     | WindowKind::Slide
                     | WindowKind::Hwp
                     | WindowKind::Base
                     | WindowKind::Board
+                    | WindowKind::Pdf
             )
         {
             return Vec::new();
@@ -1455,14 +1457,103 @@ mod tests {
             "index.html?module=SLIDE&win=slide-2&recover=r2&shared=g2"
         );
 
-        // Mismatched kinds or unsupported kinds (e.g., PDF) are rejected Fail-Closed.
-        reg.register("pdf-1", WindowKind::Pdf);
-        reg.register("pdf-2", WindowKind::Pdf);
+        // Mismatched kinds or unsupported kinds (e.g., BASE) are rejected Fail-Closed.
+        reg.register("base-1", WindowKind::Base);
+        reg.register("base-2", WindowKind::Base);
         assert!(reg
             .join_shared_group("sheet-1", "slide-1", "cross")
             .is_empty());
         assert!(reg
-            .join_shared_group("pdf-1", "pdf-2", "pdf-grp")
+            .join_shared_group("base-1", "base-2", "base-grp")
+            .is_empty());
+    }
+
+    #[test]
+    fn shared_group_supports_pdf_and_pages_and_enforces_matching_kind() {
+        let mut reg = WindowRegistry::default();
+        let now = Instant::now();
+        reg.register("pdf-1", WindowKind::Pdf);
+        reg.register("pdf-2", WindowKind::Pdf);
+        reg.register("pages-1", WindowKind::Pages);
+        reg.register("pages-2", WindowKind::Pages);
+        reg.register("doc-1", WindowKind::Doc);
+
+        reg.claim_path("pdf-1", "/docs/spec.pdf".into()).unwrap();
+        reg.set_state("pdf-1", "spec.pdf", true);
+        let pdf_titles = reg.join_shared_group("pdf-1", "pdf-2", "shared-pdf-1");
+        assert_eq!(
+            pdf_titles,
+            vec![
+                (
+                    "pdf-1".to_string(),
+                    "● spec.pdf:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "pdf-2".to_string(),
+                    "● spec.pdf:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        assert_eq!(reg.begin_close("pdf-2", now), CloseAction::CloseNow);
+        assert!(reg
+            .claim_path("pdf-2", "/docs/spec-edited.pdf".into())
+            .is_ok());
+        let (_, remaining_pdf) = reg.remove_and_refresh_titles("pdf-2");
+        assert_eq!(reg.find_by_path("/docs/spec-edited.pdf"), Some("pdf-1"));
+        assert_eq!(
+            remaining_pdf,
+            vec![(
+                "pdf-1".to_string(),
+                "● spec.pdf — ConsorsOffice".to_string()
+            )]
+        );
+        assert_eq!(reg.begin_close("pdf-1", now), CloseAction::AskPage);
+        assert_eq!(
+            window_url_with_options(WindowKind::Pdf, "pdf-2", Some("r-pdf"), Some("g-pdf")),
+            "index.html?module=PDF&win=pdf-2&recover=r-pdf&shared=g-pdf"
+        );
+
+        reg.claim_path("pages-1", "/docs/proposal.pages".into())
+            .unwrap();
+        reg.set_state("pages-1", "proposal.pages", true);
+        let pages_titles = reg.join_shared_group("pages-1", "pages-2", "shared-pages-1");
+        assert_eq!(
+            pages_titles,
+            vec![
+                (
+                    "pages-1".to_string(),
+                    "● proposal.pages:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "pages-2".to_string(),
+                    "● proposal.pages:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        assert_eq!(reg.begin_close("pages-2", now), CloseAction::CloseNow);
+        let (_, remaining_pages) = reg.remove_and_refresh_titles("pages-2");
+        assert_eq!(
+            remaining_pages,
+            vec![(
+                "pages-1".to_string(),
+                "● proposal.pages — ConsorsOffice".to_string()
+            )]
+        );
+        assert_eq!(reg.begin_close("pages-1", now), CloseAction::AskPage);
+        assert_eq!(
+            window_url_with_options(WindowKind::Pages, "pages-2", Some("r-pg"), Some("g-pg")),
+            "index.html?module=DOC&flavor=pages&win=pages-2&recover=r-pg&shared=g-pg"
+        );
+
+        // Cross-kind joins (Pages vs Doc, Pdf vs Doc, Pdf vs Pages) are rejected Fail-Closed.
+        assert!(reg
+            .join_shared_group("pages-1", "doc-1", "cross-pages-doc")
+            .is_empty());
+        assert!(reg
+            .join_shared_group("pdf-1", "doc-1", "cross-pdf-doc")
+            .is_empty());
+        assert!(reg
+            .join_shared_group("pdf-1", "pages-1", "cross-pdf-pages")
             .is_empty());
     }
 

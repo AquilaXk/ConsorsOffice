@@ -61,8 +61,8 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1139);
-  assert.ok(stats.sections >= 971);
+  assert.equal(stats.max, 1140);
+  assert.ok(stats.sections >= 972);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);
@@ -86,6 +86,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1102).title, /^DOC 페이지 테두리 참조 실캡처 1:1 대조 재작업/);
   assert.match(byNumber.get(1103).title, /^DOC 붙여넣기 옵션 `그림` 선택 구간 변환/);
   assert.match(byNumber.get(1104).title, /^SLIDE 전환 52종·전환 소리 프리셋\/반복\/이전 소리 중지·애니메이션 5종 확장/);
+  assert.match(byNumber.get(1140).title, /^PDF·Pages 새 창 동일 문서 실시간 버퍼 공유 1:1 구현/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

@@ -221,7 +221,6 @@
       if (getActiveModule() !== "DOC") return false;
       const app = doc?.getElementById?.("app");
       if (app?.dataset?.docReading) return false;
-      if (topEditorEl()?.dataset?.eoDocFlavor === "pages") return false;
       return true;
     }
 

@@ -53,6 +53,24 @@ fn the_table_keeps_one_session_per_window_and_refuses_stale_commits() {
 }
 
 #[test]
+fn clone_to_copies_pdf_session_for_shared_windows_independently() {
+    let edits = PdfEdits::default();
+    assert!(!edits.clone_to("missing", "pdf-2"));
+    edits.begin("pdf-1", session(3));
+    edits.update("pdf-1", |s| s.rotate(None, 90)).unwrap();
+    assert!(edits.clone_to("pdf-1", "pdf-2"));
+    let (s1, v1) = edits.snapshot("pdf-1").unwrap();
+    let (s2, v2) = edits.snapshot("pdf-2").unwrap();
+    assert_ne!(v1, v2);
+    assert_eq!(s1.page_count(), 3);
+    assert_eq!(s2.page_count(), 3);
+    assert_eq!(s2.first_turn(), 90);
+    edits.update("pdf-2", |s| s.rotate(None, 90)).unwrap();
+    assert_eq!(edits.snapshot("pdf-1").unwrap().0.first_turn(), 90);
+    assert_eq!(edits.snapshot("pdf-2").unwrap().0.first_turn(), 180);
+}
+
+#[test]
 fn an_edit_that_fails_leaves_the_session_as_it_was() {
     let edits = PdfEdits::default();
     edits.begin("doc-1", session(3));

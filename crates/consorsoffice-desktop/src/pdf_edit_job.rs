@@ -122,6 +122,22 @@ impl PdfEdits {
         Ok((out, edited))
     }
 
+    /// Clones `from_label`'s PDF session into `to_label` for a shared PDF window (`PD-1140`).
+    pub fn clone_to(&self, from_label: &str, to_label: &str) -> bool {
+        let mut table = self.lock();
+        let Some(existing) = table.get(from_label).map(|e| e.session.clone()) else {
+            return false;
+        };
+        table.insert(
+            to_label.to_string(),
+            Entry {
+                session: existing,
+                version: next_version(),
+            },
+        );
+        true
+    }
+
     /// Drops the window's session (the window is gone).
     pub fn forget(&self, label: &str) {
         self.lock().remove(label);
@@ -810,6 +826,8 @@ pub async fn pdf_edit_save(
     .await
     .map_err(worker_failed)?
     .map_err(|err| IpcError::new(err.to_string()))?;
+    app.state::<crate::window_commands::AppWindows>()
+        .finish_dialog_save(window.label(), &written.0, written.1.fingerprint, true);
     Ok(PdfEditSaved::saved(
         &written.0,
         written.1.bytes,

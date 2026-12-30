@@ -134,16 +134,24 @@
     // ---- title and state -------------------------------------------------------------------
 
     const activeKind = () => (typeof deps.getActiveModule === "function" ? deps.getActiveModule() : module);
+    const documentWindowKind = () => {
+      const kind = activeKind();
+      if (kind === "DOC" && (launch.flavor === "pages" || document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages")) {
+        return PAGES_KIND;
+      }
+      return kind;
+    };
 
     // Managed windows name an unsaved document "제목 없음"; the unmanaged single-page host keeps
     // the older fallback so saved files still get their module-specific default name.
     function getDocumentName(mod) {
-      return titles[mod || activeKind()] || (managed ? UNTITLED : "");
+      const key = mod === PAGES_KIND ? "DOC" : (mod || activeKind());
+      return titles[key] || (managed ? UNTITLED : "");
     }
 
     function activeSharedViewIndex(mod) {
       const target = mod || activeKind();
-      return (target === "DOC" || target === "SHEET" || target === "SLIDE" || target === "HWP" || target === "BASE" || target === "BOARD") && sharedPeerCount > 0 && sharedViewIndex > 0 ? sharedViewIndex : 0;
+      return (target === "DOC" || target === PAGES_KIND || target === "SHEET" || target === "SLIDE" || target === "HWP" || target === "BASE" || target === "BOARD" || target === "PDF") && sharedPeerCount > 0 && sharedViewIndex > 0 ? sharedViewIndex : 0;
     }
 
     function getDisplayDocumentName(mod) {
@@ -179,8 +187,9 @@
 
     function setDocumentName(next, mod) {
       const cleaned = baseName(next);
-      titles = { ...titles, [mod || activeKind()]: cleaned };
-      if (!cleaned) delete titles[mod || activeKind()];
+      const key = mod === PAGES_KIND ? "DOC" : (mod || activeKind());
+      titles = { ...titles, [key]: cleaned };
+      if (!cleaned) delete titles[key];
       refresh();
     }
 
@@ -233,7 +242,7 @@
     // the live shared buffer instead of diverging as independent copies.
     async function duplicateDocument(createRecord, options = {}) {
       if (!canSpawnWindows()) return false;
-      const kind = activeKind();
+      const kind = documentWindowKind();
       if (!NEW_KINDS.includes(kind)) return false;
       const id = randomId(env);
       const sharedGroup = ID_PATTERN.test(String(options?.sharedGroup || "")) ? String(options.sharedGroup) : "";

@@ -182,11 +182,14 @@ test("PD-1138 doc-window-actions numbers HWP 창 전환 dropdown items 1..9 and 
   await actions.openSwitchWindowsMenu(null, { x: 400, y: 80 });
   const hwpMenu = body.children.find((n) => n.id === "eo-doc-switch-windows-menu");
   assert.ok(hwpMenu, "HWP 창 전환 메뉴가 생성된다");
-  assert.equal(hwpMenu.children.length, 2);
+  assert.equal(hwpMenu.children.length, 4);
   assert.equal(hwpMenu.children[0].children[1].textContent, "1 공문.hwpx:1");
   assert.equal(hwpMenu.children[0].dataset.windowTitle, "공문.hwpx:1");
   assert.equal(hwpMenu.children[1].children[1].textContent, "2 공문.hwpx:2");
   assert.equal(hwpMenu.children[1].getAttribute("aria-checked"), "true");
+  assert.equal(hwpMenu.children[2].className, "md-sep");
+  assert.equal(hwpMenu.children[3].children[1].textContent, "창 목록(L)…");
+  assert.equal(hwpMenu.children[3].dataset.windowListOpen, "true");
   hwpMenu.children[0].click();
   assert.deepEqual(focused, ["w1"]);
 

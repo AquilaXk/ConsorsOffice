@@ -1487,6 +1487,185 @@
   padding: 0;
 }
 
+/* HWP [창 목록] dialog (PD-1152): 이름/경로 listbox, selected-window save and 가로로/세로로 배열
+   icon buttons, 창 전환(W) (one selected row only), 닫기 and the bottom-right ? help button. */
+.hwp-window-dialog {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(var(--modal-window-list-dialog-width), calc(100vw - var(--dialog-viewport-inset)));
+  height: min(var(--modal-window-list-dialog-height), calc(100vh - var(--dialog-viewport-inset)));
+}
+
+.hwp-window-dialog .dialog-header {
+  flex: 0 0 auto;
+}
+
+.hwp-window-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hwp-window-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.hwp-window-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--space-2);
+}
+
+.hwp-window-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.hwp-window-head,
+.hwp-window-row {
+  display: grid;
+  grid-template-columns: var(--modal-window-list-name-width) minmax(max-content, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-width: 100%;
+  padding: 0 var(--space-3);
+}
+
+.hwp-window-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--modal-window-list-head-height);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--ui-bg-light);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.hwp-window-rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  outline: none;
+}
+
+.hwp-window-row {
+  width: 100%;
+  height: var(--modal-window-list-row-height);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: default;
+}
+
+.hwp-window-row:hover {
+  background: var(--ui-hover);
+}
+
+.hwp-window-row[aria-selected="true"] {
+  border-color: var(--color-primary);
+  background: var(--ui-selected);
+}
+
+.hwp-window-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.hwp-window-row[data-active="true"] .hwp-window-name {
+  font-weight: 700;
+}
+
+.hwp-window-name,
+.hwp-window-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hwp-window-path {
+  color: var(--color-text-muted);
+}
+
+.hwp-window-row[aria-selected="true"] .hwp-window-path {
+  color: var(--color-text);
+}
+
+.hwp-window-tools {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-1);
+}
+
+.hwp-window-tool,
+.hwp-window-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--modal-window-list-tool-size);
+  min-width: var(--modal-window-list-tool-size);
+  height: var(--modal-window-list-tool-size);
+  padding: 0;
+}
+
+.hwp-window-tool-icon,
+.hwp-window-help-icon {
+  display: inline-flex;
+  width: var(--modal-window-list-icon-size);
+  height: var(--modal-window-list-icon-size);
+  color: var(--color-text);
+}
+
+.hwp-window-tool-icon .eo-icon,
+.hwp-window-help-icon .eo-icon {
+  width: var(--modal-window-list-icon-size);
+  height: var(--modal-window-list-icon-size);
+}
+
+.hwp-window-side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.hwp-window-action {
+  box-sizing: border-box;
+  width: var(--modal-window-list-side-width);
+  min-width: var(--modal-window-list-side-width);
+  padding: 0 var(--space-1);
+}
+
+.hwp-window-side-spacer {
+  flex: 1 1 auto;
+}
+
+.hwp-window-help {
+  color: var(--color-text);
+}
+
+.hwp-window-help[aria-pressed="true"] {
+  background: var(--ui-selected);
+  border-color: var(--color-primary);
+}
+
 /* Update notice card (PD-103). Adapted from the reference app `apps/studio-host/src/styles/update-notice.css`
    (MIT, see THIRD_PARTY_NOTICES.md): the same rules, class names and position (bottom left corner)
    built from the rhwp tokens. */

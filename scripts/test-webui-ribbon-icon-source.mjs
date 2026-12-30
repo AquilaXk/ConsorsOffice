@@ -232,9 +232,9 @@ test("확장 소스 드로잉이 남은 리본 키를 채우고 모든 리본 �
   assert.equal(symbolsSvg.children[0].attributes["stroke-width"], "1.7");
 });
 
-test("HWP 도구줄·보기 드롭다운 37개 아이콘은 24px 컬러 소스 data URI를 쓴다", () => {
+test("HWP 도구줄·보기 드롭다운 38개 아이콘은 24px 컬러 소스 data URI를 쓴다", () => {
   const css = fs.readFileSync(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url), "utf8");
-  assert.equal((css.match(/data:image\/svg\+xml;base64,/g) || []).length, 37);
+  assert.equal((css.match(/data:image\/svg\+xml;base64,/g) || []).length, 38);
   for (const cls of [
     "icon-cut", "icon-copy", "icon-paste", "icon-format-copy", "icon-ctrl-mark",
     "icon-para-mark", "icon-grid", "icon-char-shape", "icon-para-shape", "icon-table",
@@ -254,6 +254,7 @@ test("HWP 도구줄·보기 드롭다운 37개 아이콘은 24px 컬러 소스 d
   ]) {
     assert.match(css, new RegExp(`\\.md-icon\\.${cls},\\n\\.tb-split-icon\\.${cls} \\{ background-image: url\\("data:image/svg\\+xml;base64,`), `${cls} view dropdown source drawing`);
   }
+  assert.match(css, /\.md-icon\.icon-window-list \{ background-image: url\("data:image\/svg\+xml;base64,/, "icon-window-list source drawing");
   for (const sel of [
     "#tb-numbering > .tb-icon-text",
     "#tb-bullet > .tb-icon-text",

@@ -151,9 +151,10 @@ export const hwpNewWindowPd1137Steps = [
         };
       });
       assert.equal(menuCheck.inViewport, true, "HWP 창 전환 메뉴가 뷰포트 안에 들어온다");
-      assert.equal(menuCheck.items.length, 2);
+      assert.equal(menuCheck.items.length, 3);
       assert.ok(menuCheck.items.some((i) => i.text === "1 공유_보고서.hwpx:1" && i.title === "공유_보고서.hwpx:1"));
       assert.ok(menuCheck.items.some((i) => i.text === "2 공유_보고서.hwpx:2" && i.title === "공유_보고서.hwpx:2" && i.checked === "true"));
+      assert.ok(menuCheck.items.some((i) => i.text === "창 목록(L)…" && i.title === ""));
 
       // Close Window 2 -> drops :1 suffix on surviving Window 1.
       await page2.evaluate(() => window.__CONSORSOFFICE_CLOSE_REQUEST__());

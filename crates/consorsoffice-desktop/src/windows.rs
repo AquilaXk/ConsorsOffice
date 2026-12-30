@@ -751,6 +751,7 @@ impl WindowRegistry {
                     id: label.clone(),
                     title,
                     active: label == active_label,
+                    path: None,
                 }
             })
             .collect();
@@ -759,12 +760,15 @@ impl WindowRegistry {
     }
 }
 
-/// Summary of an open document window sent to the page for `보기 ▸ 창 전환` (no paths).
+/// Summary of an open document window sent to the page for `보기 ▸ 창 전환` / `[창 목록]`.
+/// `path` is display-only (the full path the user opened or saved by) and is never accepted back
+/// from the page or used to open, save or command a file (PD-088 amendment, PD-1152).
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
 pub struct DocumentWindowInfo {
     pub id: String,
     pub title: String,
     pub active: bool,
+    pub path: Option<String>,
 }
 
 /// Bytes and display name queued for a window that is about to load its document. The path is not
@@ -1218,11 +1222,13 @@ mod tests {
                     id: "doc-0-b".to_string(),
                     title: "보고서.docx".to_string(),
                     active: true,
+                    path: None,
                 },
                 DocumentWindowInfo {
                     id: "doc-1-a".to_string(),
                     title: "제목 없음".to_string(),
                     active: false,
+                    path: None,
                 },
             ]
         );
@@ -1341,11 +1347,13 @@ mod tests {
                     id: "doc-1-a".to_string(),
                     title: "report.docx:1".to_string(),
                     active: false,
+                    path: None,
                 },
                 DocumentWindowInfo {
                     id: "doc-2-b".to_string(),
                     title: "report.docx:2".to_string(),
                     active: true,
+                    path: None,
                 },
             ]
         );

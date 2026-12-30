@@ -30,6 +30,8 @@
     "allow-open-document-window",
     "allow-arrange-document-windows",
     "allow-list-document-windows",
+    "allow-save-document-windows",
+    "allow-report-window-save-result",
     "allow-focus-document-window",
     "allow-open-file-in-new-window",
     "allow-take-pending-open",

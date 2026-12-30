@@ -72,6 +72,7 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "view-pdf-remove-split"
     ),
     sc!("view:doc-switch-windows", "창 전환", "view-switch-windows"),
+    sc!("view:doc-window-list", "창 목록(L)…", "view-window-list"),
     sc!(
         "view:hwp-arrange-horizontal",
         "가로로 배열",

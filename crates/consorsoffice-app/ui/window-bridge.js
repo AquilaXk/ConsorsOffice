@@ -257,10 +257,15 @@
       return true;
     }
 
-    // `tile` (모두 정렬) or `side-by-side` (나란히 보기); returns how many document windows moved.
-    async function arrangeDocumentWindows(mode) {
+    // `tile` (모두 정렬) or `side-by-side` (나란히 보기); `windowIds` narrows the move to selected
+    // windows from `[창 목록]` (PD-1152). Returns how many document windows moved.
+    async function arrangeDocumentWindows(mode, windowIds) {
       if (!desktopAvailable()) return 0;
-      const count = await shell("arrangeDocumentWindows", { mode: String(mode || "") });
+      const ids = Array.isArray(windowIds)
+        ? Array.from(new Set(windowIds.map((id) => String(id || "").trim()).filter((id) => ID_PATTERN.test(id))))
+        : [];
+      const args = ids.length > 0 ? { mode: String(mode || ""), windowIds: ids } : { mode: String(mode || "") };
+      const count = await shell("arrangeDocumentWindows", args);
       return Number.isInteger(count) && count > 0 ? count : 0;
     }
 
@@ -268,13 +273,42 @@
       if (!desktopAvailable()) {
         const sharedEntries = typeof deps.listSharedWindows === "function" ? deps.listSharedWindows() : [];
         if (Array.isArray(sharedEntries) && sharedEntries.length > 1) return sharedEntries;
-        return [{ id: launch.windowId || "current", title: getDisplayDocumentName() || UNTITLED, active: true }];
+        return [{ id: launch.windowId || "current", title: getDisplayDocumentName() || UNTITLED, active: true, path: "" }];
       }
       const rows = await shell("listDocumentWindows", {});
       if (!Array.isArray(rows)) return [];
+      // `path` is display-only for `[창 목록]` (PD-088 amendment, PD-1152): never used to open, save
+      // or command a file. Malformed values are dropped rather than shown.
+      const displayPath = (value) =>
+        typeof value === "string" && value.length <= 4096 && !/[\u0000-\u001f\u007f]/.test(value) ? value : "";
       return rows
         .filter((r) => r && ID_PATTERN.test(String(r.id || "")) && typeof r.title === "string")
-        .map((r) => ({ id: String(r.id), title: String(r.title).trim() || UNTITLED, active: r.active === true }));
+        .map((r) => ({
+          id: String(r.id),
+          title: String(r.title).trim() || UNTITLED,
+          active: r.active === true,
+          path: displayPath(r.path),
+        }));
+    }
+
+    // Runs the ordinary save flow in the selected windows, one at a time (PD-1152). The page only
+    // sends opaque window ids and receives `{ id, saved }` rows; no path crosses the bridge.
+    async function saveDocumentWindows(windowIds) {
+      if (!desktopAvailable()) return [];
+      const ids = Array.from(windowIds || []).map((id) => String(id || "").trim()).filter((id) => ID_PATTERN.test(id));
+      if (ids.length === 0) return [];
+      const rows = await shell("saveDocumentWindows", { windowIds: ids });
+      if (!Array.isArray(rows)) return [];
+      return rows
+        .filter((r) => r && ID_PATTERN.test(String(r.id || "")))
+        .map((r) => ({ id: String(r.id), saved: r.saved === true }));
+    }
+
+    async function reportWindowSaveResult(token, saved) {
+      const value = String(token || "").trim();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) return false;
+      if (!desktopAvailable()) return false;
+      return (await shell("reportWindowSaveResult", { token: value, saved: saved === true })) === true;
     }
 
     async function focusDocumentWindow(windowId) {
@@ -512,6 +546,23 @@
       return closePrompt;
     }
 
+    // Runs this window's ordinary save flow for `[창 목록]` batch save (PD-1152) and reports only the
+    // boolean outcome under the single-use token. A token the shell did not issue is refused before
+    // anything is saved.
+    async function runSaveRequest(token) {
+      const value = String(token || "").trim();
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(value)) return false;
+      let saved = false;
+      try {
+        await deps.settleDirty?.();
+        saved = (await deps.save()) !== false;
+      } catch {
+        saved = false;
+      }
+      await reportWindowSaveResult(value, saved).catch(() => false);
+      return saved;
+    }
+
     // ---- DOM -------------------------------------------------------------------------------
 
     function report(promise, label) {
@@ -541,6 +592,7 @@
         });
       }
       env.__CONSORSOFFICE_CLOSE_REQUEST__ = managed ? () => requestClose() : undefined;
+      env.__CONSORSOFFICE_SAVE_REQUEST__ = managed ? (token) => runSaveRequest(token) : undefined;
       if (env.__CONSORSOFFICE_TAKE_HANDOFF__ === undefined) env.__CONSORSOFFICE_TAKE_HANDOFF__ = takeHandoff;
     }
 
@@ -771,7 +823,7 @@
     return {
       launch, module, isStart, isManaged: () => managed, canSpawnWindows, desktopAvailable,
       start, bindUi, refresh, setDocumentName, setDirty, getDocumentName, getDisplayDocumentName, setSharedViewState, getTitles, applyTitles,
-      newDocument, duplicateDocument, arrangeDocumentWindows, listDocumentWindows, focusDocumentWindow, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
+      newDocument, duplicateDocument, arrangeDocumentWindows, listDocumentWindows, saveDocumentWindows, reportWindowSaveResult, focusDocumentWindow, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
       requestClose, requestQuit, closeWindow, requestOpenFile, chooseRecent, clearRecents, routeFile, applyLaunch, loadPending, bindStatusTooltips, runSmoke,
     };
   }

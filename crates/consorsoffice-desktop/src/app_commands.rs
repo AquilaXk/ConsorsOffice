@@ -29,6 +29,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "open_document_window",
     "arrange_document_windows",
     "list_document_windows",
+    "save_document_windows",
+    "report_window_save_result",
     "focus_document_window",
     "open_file_in_new_window",
     "take_pending_open",

@@ -95,7 +95,7 @@
   const SHELL_COMMANDS = Object.freeze([
     "new", "open", "recent", "recent-dialog", "save", "save-as", "save-distribution", "import-pdf", "export-pdf", "print-preview", "print", "close", "about",
     "theme-system", "theme-light", "theme-dark", "theme-toggle",
-    "new-window", "arrange-horizontal", "arrange-vertical", "arrange-cascade", "minimize-all", "switch-windows",
+    "new-window", "arrange-horizontal", "arrange-vertical", "arrange-cascade", "minimize-all", "switch-windows", "window-list",
     "focus-window", "refresh-open-windows", "hwp-undo", "hwp-redo",
   ]);
   const SAVE_AS_FORMATS = Object.freeze(["hwp", "hwpx"]);

@@ -21,6 +21,7 @@
     "view-pdf-spreadsheet-split": "pdf-spreadsheet-split",
     "view-pdf-remove-split": "pdf-remove-split",
     "view-switch-windows": "switch-windows",
+    "view-window-list": "window-list",
   });
   const SHARED_WINDOW_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"]);
   const SIDE_BY_SIDE_MODULES = new Set(["DOC", "SHEET"]);
@@ -196,6 +197,61 @@
       else feedback("정렬할 문서 창이 없습니다");
     }
 
+    async function listWindowsWithFallback() {
+      let entries = [];
+      try {
+        if (typeof windowBridge?.listDocumentWindows === "function") {
+          entries = await windowBridge.listDocumentWindows();
+        }
+      } catch {
+        entries = [];
+      }
+      if (!Array.isArray(entries) || entries.length === 0) {
+        entries = [{ id: "current", title: windowBridge?.getDocumentName?.() || "제목 없음", active: true, path: "" }];
+      }
+      return entries;
+    }
+
+    async function openWindowList() {
+      if (getActiveModule() !== "HWP" || !doc) return;
+      const dialog = host.__CONSORSOFFICE_WINDOW_LIST_DIALOG__;
+      if (!dialog) return;
+      const entries = await listWindowsWithFallback();
+      await dialog.open(doc, entries, {
+        onFocus: (id) => Promise.resolve(windowBridge?.focusDocumentWindow?.(id)).then((ok) => ok === true, () => false),
+        onSave: async (ids) => {
+          let results = [];
+          try {
+            results = await windowBridge?.saveDocumentWindows?.(ids);
+          } catch {
+            results = [];
+          }
+          const savedCount = Array.isArray(results) ? results.filter((row) => row?.saved === true).length : 0;
+          if (ids.length > 0 && savedCount === ids.length) feedback(`${savedCount}개 문서 창을 저장했습니다`);
+          else if (savedCount > 0) feedback(`${savedCount}개 문서 창을 저장하고 ${ids.length - savedCount}개는 저장하지 못했습니다`);
+          else feedback("선택한 창을 저장하지 못했습니다");
+          try {
+            const rows = await windowBridge?.listDocumentWindows?.();
+            return Array.isArray(rows) ? rows : [];
+          } catch {
+            return [];
+          }
+        },
+        onArrange: async (mode, ids) => {
+          let count = 0;
+          try {
+            count = await windowBridge?.arrangeDocumentWindows?.(mode, ids);
+          } catch {
+            count = 0;
+          }
+          const horizontal = mode === "horizontal";
+          if (count > 0) feedback(`${count}개 문서 창을 ${horizontal ? "가로로 배열했습니다" : "세로로 배열했습니다"}`);
+          else feedback(horizontal ? "가로로 배열하지 못했습니다" : "세로로 배열하지 못했습니다");
+        },
+        onFeedback: feedback,
+      });
+    }
+
     let switchMenu = null;
     function closeSwitchMenu() {
       if (!switchMenu) return;
@@ -223,17 +279,7 @@
         return;
       }
       closeSwitchMenu();
-      let entries = [];
-      try {
-        if (typeof windowBridge?.listDocumentWindows === "function") {
-          entries = await windowBridge.listDocumentWindows();
-        }
-      } catch {
-        entries = [];
-      }
-      if (!Array.isArray(entries) || entries.length === 0) {
-        entries = [{ id: "current", title: windowBridge?.getDocumentName?.() || "제목 없음", active: true }];
-      }
+      const entries = await listWindowsWithFallback();
       const menu = doc.createElement("div");
       menu.id = "eo-doc-switch-windows-menu";
       menu.className = "menu-dropdown eo-doc-switch-windows-menu";
@@ -267,6 +313,29 @@
         });
         menu.appendChild(item);
       });
+      if (isHwp) {
+        const sep = doc.createElement("div");
+        sep.className = "md-sep";
+        sep.setAttribute("role", "separator");
+        const listItem = doc.createElement("button");
+        listItem.type = "button";
+        listItem.className = "md-item";
+        listItem.setAttribute("role", "menuitem");
+        listItem.dataset.windowListOpen = "true";
+        const icon = doc.createElement("span");
+        icon.className = "md-icon";
+        const label = doc.createElement("span");
+        label.className = "md-label";
+        label.textContent = "창 목록(L)…";
+        listItem.appendChild(icon);
+        listItem.appendChild(label);
+        listItem.addEventListener("click", () => {
+          closeSwitchMenu();
+          void openWindowList();
+        });
+        menu.appendChild(sep);
+        menu.appendChild(listItem);
+      }
       doc.body?.appendChild?.(menu);
       const rect = trigger ? (host.__CONSORSOFFICE_ZOOM__?.screenRect?.(trigger) ?? trigger.getBoundingClientRect?.()) : null;
       menu.style.position = "fixed";
@@ -322,12 +391,13 @@
       else if (action === "side-by-side") void arrange("side-by-side", "나란히 배치했습니다");
       else if (action === "reset-window-pos") void arrange("side-by-side", "창 위치를 다시 정렬했습니다");
       else if (action === "switch-windows") void openSwitchWindowsMenu(null);
+      else if (action === "window-list") void openWindowList();
       else if (!SIDE_BY_SIDE_MODULES.has(getActiveModule())) return false;
       else feedback(setSyncScroll(!syncScroll) ? "동시 스크롤 켜짐" : "동시 스크롤 꺼짐");
       return true;
     }
 
-    return { run, syncScroll: () => syncScroll, setSyncScroll, broadcastScroll, applyRemoteScroll, openSwitchWindowsMenu, closeSwitchMenu };
+    return { run, syncScroll: () => syncScroll, setSyncScroll, broadcastScroll, applyRemoteScroll, openSwitchWindowsMenu, closeSwitchMenu, openWindowList };
   }
 
   host.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__ = createDocWindowActions;

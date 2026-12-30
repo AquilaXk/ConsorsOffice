@@ -44,6 +44,7 @@
     "view:pdf-spreadsheet-split": "studio-cmd:view-pdf-spreadsheet-split",
     "view:pdf-remove-split": "studio-cmd:view-pdf-remove-split",
     "view:doc-switch-windows": "studio-cmd:view-switch-windows",
+    "view:doc-window-list": "studio-cmd:view-window-list",
     "view:hwp-arrange-horizontal": "studio-cmd:view-arrange-horizontal",
     "view:hwp-arrange-vertical": "studio-cmd:view-arrange-vertical",
     "view:hwp-arrange-cascade": "studio-cmd:view-arrange-cascade",

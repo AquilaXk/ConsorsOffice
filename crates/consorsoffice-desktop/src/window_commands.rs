@@ -23,12 +23,12 @@ use crate::windows::{
     PromptState, WindowKind, WindowRegistry, PRIMARY_LABEL,
 };
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::webview::PageLoadEvent;
 use tauri::window::Color;
@@ -42,6 +42,12 @@ use tauri_plugin_dialog::DialogExt;
 const CLOSE_REQUEST_SCRIPT: &str =
     "window.__CONSORSOFFICE_CLOSE_REQUEST__ && window.__CONSORSOFFICE_CLOSE_REQUEST__();";
 const SMOKE_SECONDARY_SCRIPT: &str = "window.__CONSORSOFFICE_SMOKE__ = 'secondary';";
+/// Asks one page to run its ordinary save flow for the `[창 목록]` batch save and report the outcome
+/// back through `report_window_save_result` (PD-1152). The token only names this one request.
+const SAVE_REQUEST_SCRIPT_PREFIX: &str =
+    "window.__CONSORSOFFICE_SAVE_REQUEST__ && window.__CONSORSOFFICE_SAVE_REQUEST__(";
+const SAVE_REQUEST_TOKEN_BYTES: usize = 16;
+const SAVE_REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 const CASCADE_STEP: f64 = 28.0;
 /// Matches `tokens.css` `--ui-bg` in light mode (`#f0f0f0`).
 const LIGHT_WINDOW_BG: Color = Color(0xf0, 0xf0, 0xf0, 0xff);
@@ -84,6 +90,11 @@ impl OpenOutcome {
     };
 }
 
+struct PendingSave {
+    window_label: String,
+    outcome: mpsc::Sender<bool>,
+}
+
 pub struct AppWindows {
     registry: Mutex<WindowRegistry>,
     pending: Mutex<PendingOpenQueue>,
@@ -91,6 +102,7 @@ pub struct AppWindows {
     files: Mutex<TrackedFiles>,
     geometry: Mutex<Option<WindowGeometry>>,
     suppressed_reveals: Mutex<HashSet<String>>,
+    saves: Mutex<HashMap<String, PendingSave>>,
     recents_dir: Option<PathBuf>,
     counter: AtomicU64,
 }
@@ -114,6 +126,7 @@ impl AppWindows {
             files: Mutex::new(TrackedFiles::default()),
             geometry: Mutex::new(recents_dir.as_deref().and_then(WindowGeometry::load)),
             suppressed_reveals: Mutex::new(HashSet::new()),
+            saves: Mutex::new(HashMap::new()),
             recents_dir,
             counter: AtomicU64::new(1),
         }
@@ -133,6 +146,7 @@ impl AppWindows {
             files: Mutex::new(TrackedFiles::default()),
             geometry: Mutex::new(None),
             suppressed_reveals: Mutex::new(HashSet::new()),
+            saves: Mutex::new(HashMap::new()),
             recents_dir,
             counter: AtomicU64::new(1),
         }
@@ -170,6 +184,39 @@ impl AppWindows {
             .map(|d| d.as_millis())
             .unwrap_or(0);
         new_label(n, millis)
+    }
+
+    fn next_save_token(&self) -> String {
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut bytes = [0u8; SAVE_REQUEST_TOKEN_BYTES];
+        if getrandom::fill(&mut bytes).is_err() {
+            let n = self.counter.fetch_add(1, Ordering::Relaxed);
+            let millis = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            return format!("save-{millis:x}-{n:x}");
+        }
+        let mut token = String::with_capacity(SAVE_REQUEST_TOKEN_BYTES * 2);
+        for byte in bytes {
+            token.push(char::from(HEX[usize::from(byte >> 4)]));
+            token.push(char::from(HEX[usize::from(byte & 0x0f)]));
+        }
+        token
+    }
+
+    fn fail_save_requests_for(&self, label: &str) {
+        let mut saves = locked(&self.saves);
+        let done: Vec<String> = saves
+            .iter()
+            .filter(|(_, pending)| pending.window_label == label)
+            .map(|(token, _)| token.clone())
+            .collect();
+        for token in done {
+            if let Some(pending) = saves.remove(&token) {
+                let _ = pending.outcome.send(false);
+            }
+        }
     }
 
     /// The window was opened for a file its page could not show: nothing of that file is left, so
@@ -907,6 +954,7 @@ fn attach_handlers(app: &AppHandle, window: &WebviewWindow) {
             if removed {
                 crate::recent::notify_changed(&app);
             }
+            app.state::<AppWindows>().fail_save_requests_for(&label);
             crate::menu_state::forget(&app, &label);
             crate::app_quit::window_destroyed(&app, &label);
             if let Some(probe) = app.try_state::<SmokeProbe>() {
@@ -1275,6 +1323,7 @@ pub async fn arrange_document_windows(
     app: AppHandle,
     window: WebviewWindow,
     mode: String,
+    window_ids: Option<Vec<String>>,
 ) -> Result<usize, WindowError> {
     let raw_mode = mode.trim();
     if raw_mode == "minimize-all" {
@@ -1307,11 +1356,34 @@ pub async fn arrange_document_windows(
     let labels: Vec<String> = {
         let state = app.state::<AppWindows>();
         let registry = locked(&state.registry);
-        registry
-            .document_labels()
-            .into_iter()
-            .filter(|label| app.get_webview_window(label).is_some())
-            .collect()
+        let document_labels = registry.document_labels();
+        match window_ids {
+            Some(selected) => {
+                if selected.is_empty() || selected.len() > MAX_OPEN_WINDOWS {
+                    return Err(WindowError::new("정렬할 문서 창을 확인하지 못했습니다."));
+                }
+                let mut unique = Vec::with_capacity(selected.len());
+                for raw in selected {
+                    let label = raw.trim().to_string();
+                    if !crate::windows::is_window_label(&label)
+                        || !document_labels.iter().any(|known| known == &label)
+                    {
+                        return Err(WindowError::new("정렬할 문서 창을 찾을 수 없습니다."));
+                    }
+                    if !unique.contains(&label) {
+                        unique.push(label);
+                    }
+                }
+                unique
+                    .into_iter()
+                    .filter(|label| app.get_webview_window(label).is_some())
+                    .collect()
+            }
+            None => document_labels
+                .into_iter()
+                .filter(|label| app.get_webview_window(label).is_some())
+                .collect(),
+        }
     };
     let rects = arrange_rects(
         ((work.origin.0, work.origin.1), (work.size.0, work.size.1)),
@@ -1343,13 +1415,125 @@ pub async fn list_document_windows(
     window: WebviewWindow,
 ) -> Result<Vec<crate::windows::DocumentWindowInfo>, WindowError> {
     let state = app.state::<AppWindows>();
-    let registry = locked(&state.registry);
-    let items = registry
+    let mut items: Vec<crate::windows::DocumentWindowInfo> = locked(&state.registry)
         .document_windows(window.label())
         .into_iter()
         .filter(|entry| app.get_webview_window(&entry.id).is_some())
         .collect();
+    let files = locked(&state.files);
+    for item in &mut items {
+        item.path = files
+            .get(&item.id)
+            .map(|tracked| tracked.shown.to_string_lossy().into_owned());
+    }
     Ok(items)
+}
+
+/// One outcome of `[창 목록]` batch save: the opaque window id and whether that page finished its
+/// ordinary save flow without cancelling or failing (PD-1152).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct WindowSaveResult {
+    pub id: String,
+    pub saved: bool,
+}
+
+/// Runs each selected window's ordinary save flow one after another. A failure or cancel never
+/// blocks the other windows; the page sees only which opaque ids saved (never a path).
+#[tauri::command]
+pub async fn save_document_windows(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window_ids: Vec<String>,
+) -> Result<Vec<WindowSaveResult>, WindowError> {
+    if window_ids.is_empty() || window_ids.len() > MAX_OPEN_WINDOWS {
+        return Err(WindowError::new("저장할 문서 창을 확인하지 못했습니다."));
+    }
+    let mut selected: Vec<String> = Vec::with_capacity(window_ids.len());
+    for raw in window_ids {
+        let label = raw.trim().to_string();
+        if !crate::windows::is_window_label(&label) {
+            return Err(WindowError::new("올바르지 않은 창 식별자입니다."));
+        }
+        if !selected.contains(&label) {
+            selected.push(label);
+        }
+    }
+    let known = {
+        let state = app.state::<AppWindows>();
+        let registry = locked(&state.registry);
+        let labels = registry.document_labels();
+        selected
+            .iter()
+            .all(|label| labels.iter().any(|known| known == label))
+    };
+    if !known {
+        return Err(WindowError::new("저장할 문서 창을 찾을 수 없습니다."));
+    }
+    let mut results = Vec::with_capacity(selected.len());
+    for id in selected {
+        let Some(target) = app.get_webview_window(&id) else {
+            results.push(WindowSaveResult { id, saved: false });
+            continue;
+        };
+        let state = app.state::<AppWindows>();
+        let token = state.next_save_token();
+        let (tx, rx) = mpsc::channel();
+        locked(&state.saves).insert(
+            token.clone(),
+            PendingSave {
+                window_label: id.clone(),
+                outcome: tx,
+            },
+        );
+        let script = format!("{prefix}\"{token}\");", prefix = SAVE_REQUEST_SCRIPT_PREFIX);
+        if target.eval(&script).is_err() {
+            locked(&state.saves).remove(&token);
+            results.push(WindowSaveResult { id, saved: false });
+            continue;
+        }
+        let saved = tauri::async_runtime::spawn_blocking(move || {
+            rx.recv_timeout(SAVE_REQUEST_TIMEOUT).unwrap_or(false)
+        })
+        .await
+        .unwrap_or(false);
+        locked(&state.saves).remove(&token);
+        results.push(WindowSaveResult { id, saved });
+    }
+    Ok(results)
+}
+
+/// Receives the outcome of one `[창 목록]` save request from the window that ran it. The token is
+/// single-use, bound to that window, and a wrong caller or unknown token is ignored (Fail-Closed).
+#[tauri::command]
+pub async fn report_window_save_result(
+    _caller: ShellCaller,
+    app: AppHandle,
+    window: WebviewWindow,
+    token: String,
+    saved: bool,
+) -> Result<bool, WindowError> {
+    let token = token.trim();
+    if token.is_empty()
+        || token.len() > 64
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(WindowError::new("올바르지 않은 저장 요청입니다."));
+    }
+    let pending = {
+        let state = app.state::<AppWindows>();
+        let mut saves = locked(&state.saves);
+        match saves.get(token) {
+            Some(entry) if entry.window_label == window.label() => saves.remove(token),
+            _ => None,
+        }
+    };
+    let Some(pending) = pending else {
+        return Ok(false);
+    };
+    let _ = pending.outcome.send(saved);
+    Ok(true)
 }
 
 /// Raises and focuses one open document window selected from `보기 ▸ 창 전환` (Fail-Closed).

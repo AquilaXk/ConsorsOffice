@@ -661,6 +661,7 @@
         case "arrange-vertical": return report(actions.arrangeVertical?.());
         case "arrange-cascade": return report(actions.arrangeCascade?.());
         case "minimize-all": return report(actions.minimizeAll?.());
+        case "window-list": return report(actions.windowList?.());
         case "switch-windows": return report(actions.switchWindows?.(request));
         case "focus-window": return report(actions.focusWindow?.(request.id));
         case "refresh-open-windows": return report(actions.refreshOpenWindows?.());

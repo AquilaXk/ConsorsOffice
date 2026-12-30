@@ -45,7 +45,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "smart-diagnose": [...RIBBON_MODULES, "CONV"], "scrub-pii": [...RIBBON_MODULES, "CONV"],
     "security-audit": [...RIBBON_MODULES, "CONV"], "bench-run": [...RIBBON_MODULES, "CONV"],
     "view-outline": [...RIBBON_MODULES, "CONV"],
-    "view-new-window": ["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"], "view-arrange-all": ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], "view-arrange-horizontal": ["HWP"], "view-arrange-vertical": ["HWP"], "view-arrange-cascade": ["HWP"], "view-minimize-all": ["HWP"], "view-doc-split": ["DOC"], "view-sheet-split": ["SHEET"], "view-side-by-side": ["DOC", "SHEET"], "view-sync-scroll": ["DOC", "SHEET"], "view-reset-window-pos": ["DOC", "SHEET"], "view-cascade": ["SLIDE", "BASE", "BOARD", "PDF"], "view-pdf-split": ["PDF"], "view-pdf-spreadsheet-split": ["PDF"], "view-pdf-remove-split": ["PDF"], "view-switch-windows": ["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"],
+    "view-new-window": ["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"], "view-arrange-all": ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], "view-arrange-horizontal": ["HWP"], "view-arrange-vertical": ["HWP"], "view-arrange-cascade": ["HWP"], "view-minimize-all": ["HWP"], "view-doc-split": ["DOC"], "view-sheet-split": ["SHEET"], "view-side-by-side": ["DOC", "SHEET"], "view-sync-scroll": ["DOC", "SHEET"], "view-reset-window-pos": ["DOC", "SHEET"], "view-cascade": ["SLIDE", "BASE", "BOARD", "PDF"], "view-pdf-split": ["PDF"], "view-pdf-spreadsheet-split": ["PDF"], "view-pdf-remove-split": ["PDF"], "view-switch-windows": ["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"], "view-window-list": ["HWP"],
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     "copilot-inline": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
@@ -116,7 +116,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
   const HWP_EMBED_COMMANDS = new Set([
     "studio-save", "studio-save-as", "palette", "view-theme", "print", "copilot-toggle",
     "view-new-window", "view-arrange-horizontal", "view-arrange-vertical", "view-arrange-cascade",
-    "view-minimize-all", "view-switch-windows",
+    "view-minimize-all", "view-switch-windows", "view-window-list",
   ]);
 
   // The start window has no document: only the window-level commands apply.

@@ -32,6 +32,7 @@ export const SHELL_COMMANDS = [
   'arrange-cascade',
   'minimize-all',
   'switch-windows',
+  'window-list',
   'focus-window',
   'refresh-open-windows',
   'hwp-undo',

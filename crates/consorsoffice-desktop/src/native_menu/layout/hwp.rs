@@ -238,6 +238,7 @@ const VIEW_HWP: MenuSpec = menu(
         S,
         "view:doc-switch-windows",
         "view:doc-new-window",
+        "view:doc-window-list",
         S,
         "view:toolbar-labels",
         "view:form-mode",

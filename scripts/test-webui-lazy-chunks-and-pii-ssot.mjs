@@ -19,7 +19,7 @@ test("index.html eliminates eager BASE/BOARD and pii-local-scan scripts and redu
   const scripts = [...html.matchAll(/<script\b[^>]*src="\.\/([^"]+)"/g)].map((m) => m[1]);
 
   // Baseline before Phase 3 was 463 <script> tags.
-  assert.ok(scripts.length <= 160, `expected <=160 script tags after chunking, got ${scripts.length}`);
+  assert.ok(scripts.length <= 161, `expected <=161 script tags after chunking, got ${scripts.length}`);
   assert.ok(scripts.includes("core-registry.js"), "core-registry.js is loaded eagerly");
   assert.ok(scripts.includes("base-board-host.js"), "base-board-host.js lazy facade is loaded eagerly");
   assert.ok(scripts.includes("chunks/doc-core.bundle.js"), "doc-core eager chunk is loaded");

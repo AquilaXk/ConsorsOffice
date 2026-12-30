@@ -18,6 +18,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__CONSORSOFFICE_RECENT_DIALOG__",
     ),
     (
+        include_str!("../ui/window-list-dialog.js"),
+        "__CONSORSOFFICE_WINDOW_LIST_DIALOG__",
+    ),
+    (
         include_str!("../ui/update-notice.js"),
         "__CONSORSOFFICE_CREATE_UPDATE_NOTICE__",
     ),
@@ -50,6 +54,7 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         include_str!("../ui/index.html"),
         "./recent-documents-dialog.js",
     ),
+    (include_str!("../ui/index.html"), "./window-list-dialog.js"),
     (include_str!("../ui/index.html"), "./update-notice.js"),
     (include_str!("../ui/index.html"), "./core-registry.js"),
     (include_str!("../ui/core-registry.js"), "__CONSORSOFFICE__"),

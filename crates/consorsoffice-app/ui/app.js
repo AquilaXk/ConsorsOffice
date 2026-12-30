@@ -377,6 +377,7 @@
       arrangeVertical: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-arrange-vertical"),
       arrangeCascade: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-arrange-cascade"),
       minimizeAll: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-minimize-all"),
+      windowList: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-window-list"),
       switchWindows: (req) => {
         const frameRect = hwpHost.getFrame?.()?.getBoundingClientRect?.() || { left: 0, top: 0 };
         const hasPt = Number.isFinite(req?.anchorX) && Number.isFinite(req?.anchorY);

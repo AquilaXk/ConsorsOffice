@@ -12,6 +12,9 @@
 
   const STROKE_ICONS = Object.freeze({
     save: ["M5 4h11l3 3v13H5z", "M8 4v5h7V4", "M8 20v-6h8v6"],
+    "window-list-save": ["M5 4h11l3 3v13H5z", "M8 4v5h7V4", "M8 20v-6h8v6"],
+    "window-list-arrange-horizontal": ["M4 5h16v6H4z", "M4 13h16v6H4z"],
+    "window-list-arrange-vertical": ["M4 5h7v14H4z", "M13 5h7v14h-7z"],
     undo: ["M9 14L4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"],
     redo: ["M15 14l5-5-5-5", "M20 9H10a6 6 0 0 0 0 12h3"],
     // Clean-room redraws of the clipboard, format painter and text direction commands, measured from the

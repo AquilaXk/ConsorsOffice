@@ -188,9 +188,10 @@ test("PD-1149 SLIDE end-to-end: below placement under home ribbon, reset default
   assert.equal(api.slideQuickToolbarPosition(), "below");
   const strip = byId(h, "eo-qat-below");
   assert.ok(strip && !strip.hidden, "SLIDE below QAT strip visible");
+  assert.equal(strip.parentElement?.id, "pane-slide", "below strip is a full-width pane row");
   {
     const kids = [...strip.parentElement.children];
-    assert.equal(kids[kids.indexOf(strip) - 1]?.id, "slide-style-bar", "below strip sits under SLIDE home ribbon");
+    assert.equal(kids[kids.indexOf(strip) - 1]?.id, "slide-toolbar", "below strip sits under SLIDE home ribbon");
   }
   assert.deepEqual(visibleQuickKeys(h), ["new", "open", "save", "undo", "redo", "comment"]);
 

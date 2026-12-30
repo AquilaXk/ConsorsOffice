@@ -1072,7 +1072,7 @@
     let anchor = document.getElementById("eo-ribbon-tab-body");
     if (activeTab === "home") {
       if (currentModule === "SLIDE") {
-        anchor = document.getElementById("slide-style-bar") || document.getElementById("slide-toolbar") || anchor;
+        anchor = document.getElementById("slide-toolbar") || anchor;
       } else if (currentModule === "SHEET" || currentModule === "DOC" || currentModule === "PAGES") {
         anchor = document.getElementById("icon-toolbar") || anchor;
       }

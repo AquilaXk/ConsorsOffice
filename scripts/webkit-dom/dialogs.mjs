@@ -557,6 +557,8 @@ export const DOC_DIALOGS = [
   ["옵션 접근성 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="accessibility"]')]],
   ["옵션 고급 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="advanced"]')]],
   ["옵션 리본 사용자 지정 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="ribbon"]')]],
+  ["옵션 리본 이름 바꾸기", "doc-opt-ribbon-rename-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="ribbon"]'), click("#btn-doc-opt-ribbon-new-tab"), click("#btn-doc-opt-ribbon-new-group"), click("#btn-doc-opt-ribbon-rename")]],
+  ["옵션 키보드 사용자 지정", "doc-opt-kbd-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="ribbon"]'), click("#btn-doc-opt-ribbon-shortcuts")]],
   ["옵션 빠른 실행 도구 모음 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="quick"]')]],
   ["옵션 보안 센터 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="trust"]')]],
   ["문서 선택 창", "doc-select-dialog", [DOC_MENU("doc-obj-select-pane")]],

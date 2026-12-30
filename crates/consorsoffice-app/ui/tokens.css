@@ -1709,7 +1709,8 @@
   --home-tpl-ink: #22262c;
 
   /* 옵션 대화상자 10탭 세로 탐색·서식 기호 열·2열 빠른 실행 도구 모음 및 문서 서식 창 폭 (PD-1119) */
-  --options-dialog-width: 688px;
+  /* PD-1119 + PD-1143: DOC 옵션 대화상자 10탭 및 리본 사용자 지정(트리·이름 바꾸기·키보드) 치수. */
+  --options-dialog-width: 760px;
   --options-nav-width: 164px;
   --options-body-max-height: 584px;
   --options-label-width: 168px;
@@ -1718,6 +1719,17 @@
   --options-qat-action-width: 72px;
   --options-move-btn-size: 24px;
   --modal-doc-design-dialog-width: 500px;
+  --options-ribbon-action-width: 60px;
+  --options-ribbon-list-height: 248px;
+  --options-ribbon-indent-1: 16px;
+  --options-ribbon-indent-2: 32px;
+  --options-ribbon-exp-size: 16px;
+  --options-ribbon-menu-width: 196px;
+  --options-ribbon-rename-width: 340px;
+  --options-ribbon-sym-size: 28px;
+  --options-ribbon-sym-height: 112px;
+  --options-ribbon-kbd-width: 480px;
+  --options-ribbon-kbd-list-height: 140px;
 
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;

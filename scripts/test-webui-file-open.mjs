@@ -126,7 +126,7 @@ test("the hidden input accepts exactly the supported extensions", async () => {
   const allInputs = [...INDEX_HTML.matchAll(/<input\b[^>]*\bid="([^"]+)"[^>]*\baccept="([^"]+)"/g)];
   assert.deepEqual(allInputs.map((m) => m[1]), [
     "file-open-input", "doc-image-input", "doc-pc-file-input", "doc-pc-texture-input", "sheet-image-file-input", "slide-image-file-input",
-    "slide-video-file-input", "slide-audio-file-input", "pages-insp-imgfill-file", "conv-source-file", "doc-wm-file", "doc-design-file",
+    "slide-video-file-input", "slide-audio-file-input", "pages-insp-imgfill-file", "conv-source-file", "doc-wm-file", "doc-opt-ribbon-import-file", "doc-design-file",
     "sp-hf-picture-file", "sheet-cellstyle-merge-file", "sheet-scenario-merge-file",
     "sheet-bg-file", "sheet-theme-file", "doc-hwp-pic-file-input", "doc-mailmerge-file-input", "doc-template-file-input", "slide-fmt-fill-pic", "slide-bg-file-input", "slide-trans-sound-file", "slide-theme-file",
   ]);
@@ -138,6 +138,7 @@ test("the hidden input accepts exactly the supported extensions", async () => {
   const specializedAccepts = new Map([
     ["pages-insp-imgfill-file", "image/png,image/jpeg,image/webp"],
     ["doc-design-file", ".thmx"],
+    ["doc-opt-ribbon-import-file", ".exportedUI,.json,application/json"], // PD-1143: DOC Options Customize Ribbon import picker
     ["sheet-cellstyle-merge-file", ".xlsx,.ods"],
     ["sheet-scenario-merge-file", ".xlsx,.ods"],
     ["sheet-theme-file", ".thmx"],

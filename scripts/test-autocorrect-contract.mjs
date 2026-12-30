@@ -63,6 +63,8 @@ const DOC_DEFAULTS = {
   showTextBounds: false,
   hiddenRibbonTabs: [],
   ribbonTabOrder: ["home", "insert", "design", "layout", "reference", "review", "view", "pen", "ai"],
+  ribbonConfig: null,
+  customShortcuts: {},
   hiddenQuickCommands: [],
   quickCommands: ["new", "open", "save", "undo", "redo", "print"],
   showQuickToolbar: true,

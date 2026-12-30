@@ -2,10 +2,13 @@
   "use strict";
 
   // 파일 ▸ 옵션 (`일반` · `표시` · `언어 교정` · `저장` · `언어` · `접근성` · `고급` · `리본 사용자 지정` ·
-  // `빠른 실행 도구 모음` · `보안 센터`, PD-462 + PD-471 + PD-1119).
+  // `빠른 실행 도구 모음` · `보안 센터`, PD-462 + PD-471 + PD-1119 + PD-1136 + PD-1143).
   // Keeps every existing `표시` behavior 100% intact and wires all 10 tabs backed by localStorage
   // to live editor state (author name/initials, auto-correct, save format, ruler unit, drag-edit,
-  // ribbon tab order/visibility, 2-column quick access toolbar customizer, and privacy warnings).
+  // full 2-column ribbon customizer + tree + rename/symbols + import/export + keyboard shortcuts,
+  // 2-column quick access toolbar customizer, and privacy warnings).
+
+  const rc = () => host.__CONSORSOFFICE_DOC_RIBBON_CUSTOM__ || null;
 
   const STORAGE_KEY = "consorsoffice.doc-options";
   const TAB_MARKS_ATTR = "eoShowTabMarks";
@@ -104,9 +107,11 @@
     defaultPasteMode: "keep",
     showBookmarks: false,
     showTextBounds: false,
-    // 리본 사용자 지정 / 빠른 실행 도구 모음 (PD-1119)
+    // 리본 사용자 지정 / 빠른 실행 도구 모음 (PD-1119, PD-1143)
     hiddenRibbonTabs: Object.freeze([]),
     ribbonTabOrder: RIBBON_TABS,
+    ribbonConfig: null,
+    customShortcuts: Object.freeze({}),
     hiddenQuickCommands: Object.freeze([]),
     quickCommands: DEFAULT_QUICK_COMMANDS,
     showQuickToolbar: true,
@@ -167,6 +172,15 @@
         ? cleanList(raw.quickCommands, ALL_QUICK_COMMANDS)
         : DEFAULT_QUICK_COMMANDS.filter((k) => !hiddenQuick.includes(k));
       const derivedHiddenQuick = DEFAULT_QUICK_COMMANDS.filter((k) => !quickCommands.includes(k));
+      const ribbonApi = rc();
+      const legacyHiddenTabs = cleanList(raw.hiddenRibbonTabs, RIBBON_TABS);
+      const legacyTabOrder = cleanFullOrder(raw.ribbonTabOrder, RIBBON_TABS);
+      const ribbonConfig = ribbonApi
+        ? ribbonApi.normalizeConfig(raw.ribbonConfig, legacyTabOrder, legacyHiddenTabs)
+        : null;
+      const customShortcuts = ribbonApi ? ribbonApi.cleanShortcuts(raw.customShortcuts) : {};
+      const derivedHiddenTabs = ribbonConfig ? ribbonApi.deriveHiddenTabs(ribbonConfig) : legacyHiddenTabs;
+      const derivedTabOrder = ribbonConfig ? ribbonApi.deriveTabOrder(ribbonConfig) : legacyTabOrder;
       options = {
         tabMarks: raw.tabMarks === true,
         showSpaces: raw.showSpaces === true,
@@ -208,8 +222,10 @@
         defaultPasteMode: PASTE_MODES.includes(raw.defaultPasteMode) ? raw.defaultPasteMode : "keep",
         showBookmarks: raw.showBookmarks === true,
         showTextBounds: raw.showTextBounds === true,
-        hiddenRibbonTabs: cleanList(raw.hiddenRibbonTabs, RIBBON_TABS),
-        ribbonTabOrder: cleanFullOrder(raw.ribbonTabOrder, RIBBON_TABS),
+        hiddenRibbonTabs: derivedHiddenTabs,
+        ribbonTabOrder: derivedTabOrder,
+        ribbonConfig,
+        customShortcuts,
         hiddenQuickCommands: derivedHiddenQuick,
         quickCommands,
         showQuickToolbar: raw.showQuickToolbar !== false,
@@ -217,7 +233,11 @@
         privacyRemoveOnSave: raw.privacyRemoveOnSave === true,
       };
     } catch {
-      options = { ...DEFAULTS };
+      const ribbonApi = rc();
+      options = { ...DEFAULTS, ribbonConfig: ribbonApi ? ribbonApi.createDefaultConfig() : null, customShortcuts: {} };
+    }
+    if (!options.ribbonConfig && rc()) {
+      options = { ...options, ribbonConfig: rc().createDefaultConfig() };
     }
   }
 
@@ -492,13 +512,40 @@
     let draftHiddenTabs = new Set();
     let selectedRibbonKey = RIBBON_TABS[0];
 
+    // Draft state for full Customize Ribbon tree, command picker, keyboard shortcuts, and 2-column QAT (PD-1143).
+    const makeDefaultRibbonDraft = () => (rc() ? rc().createDefaultConfig() : {
+      tabs: RIBBON_TAB_DEFS.map(([id, label]) => ({ id, builtin: true, kind: "main", label, visible: true, groups: [] })),
+    });
+    let draftRibbonConfig = makeDefaultRibbonDraft();
+    let draftCmdFilter = "popular";
+    let draftTabFilter = "main";
+    let selectedCmdId = "";
+    let selectedTreeNode = { type: "tab", tabId: RIBBON_TABS[0], groupId: "", cmdEntryId: "" };
+    const expandedTabs = new Set(["home"]);
+    const expandedGroups = new Set();
+    let draftShortcuts = {};
+    let idSeq = 1;
+    const nextCustomId = (prefix) => `${prefix}-${Date.now().toString(36)}-${idSeq++}`;
+
     let draftQuickActive = [...DEFAULT_QUICK_COMMANDS];
     let selectedQuickAvail = ALL_QUICK_COMMANDS[0];
     let selectedQuickActive = DEFAULT_QUICK_COMMANDS[0];
 
     const tabs = Array.from(document.querySelectorAll("#doc-options-dialog .dialog-tab"));
     const panels = Array.from(document.querySelectorAll("#doc-options-dialog [data-opt-panel]"));
+    const closeRibbonMenus = () => {
+      for (const [btnId, menuId] of [
+        ["btn-doc-opt-ribbon-reset", "doc-opt-ribbon-reset-menu"],
+        ["btn-doc-opt-ribbon-io", "doc-opt-ribbon-io-menu"],
+      ]) {
+        const b = document.getElementById(btnId);
+        const m = document.getElementById(menuId);
+        if (m) m.hidden = true;
+        if (b) b.setAttribute("aria-expanded", "false");
+      }
+    };
     const activateTab = (tabName) => {
+      closeRibbonMenus();
       for (const tab of tabs) {
         const on = tab.dataset.optTab === tabName;
         tab.classList.toggle("active", on);
@@ -510,74 +557,679 @@
       tab.addEventListener("click", () => activateTab(tab.dataset.optTab || "general"));
     }
 
-    const syncRibbonMoveButtons = () => {
-      const idx = draftRibbonOrder.indexOf(selectedRibbonKey);
+    const setRibbonStatus = (msg) => {
+      const el = document.getElementById("doc-opt-ribbon-status");
+      if (el) el.textContent = msg || "";
+    };
+
+    const visibleDraftTabs = () => {
+      const all = draftRibbonConfig.tabs || [];
+      if (draftTabFilter === "all") return all;
+      if (draftTabFilter === "tool") return all.filter((t) => t.kind === "tool");
+      return all.filter((t) => t.kind !== "tool");
+    };
+
+    const resolveSelection = () => {
+      const shownTabs = visibleDraftTabs();
+      let tabObj = shownTabs.find((t) => t.id === selectedTreeNode.tabId) || shownTabs[0] || null;
+      if (!tabObj) return { type: "none", tab: null, group: null, cmd: null };
+      if (selectedTreeNode.type === "tab") return { type: "tab", tab: tabObj, group: null, cmd: null };
+      const groupObj = (tabObj.groups || []).find((g) => g.id === selectedTreeNode.groupId) || null;
+      if (!groupObj) {
+        selectedTreeNode = { type: "tab", tabId: tabObj.id, groupId: "", cmdEntryId: "" };
+        return { type: "tab", tab: tabObj, group: null, cmd: null };
+      }
+      if (selectedTreeNode.type === "group") return { type: "group", tab: tabObj, group: groupObj, cmd: null };
+      if (!groupObj.builtin) {
+        const cmdObj = (groupObj.commands || []).find((c) => c.id === selectedTreeNode.cmdEntryId) || null;
+        if (cmdObj) return { type: "command", tab: tabObj, group: groupObj, cmd: cmdObj };
+      }
+      selectedTreeNode = { type: "group", tabId: tabObj.id, groupId: groupObj.id, cmdEntryId: "" };
+      return { type: "group", tab: tabObj, group: groupObj, cmd: null };
+    };
+
+    const syncRibbonControls = () => {
+      const sel = resolveSelection();
+      const shownTabs = visibleDraftTabs();
+      const addBtn = document.getElementById("btn-doc-opt-ribbon-add");
+      const remBtn = document.getElementById("btn-doc-opt-ribbon-remove");
       const upBtn = document.getElementById("btn-doc-opt-ribbon-up");
       const dnBtn = document.getElementById("btn-doc-opt-ribbon-down");
-      if (upBtn) upBtn.disabled = idx <= 0;
-      if (dnBtn) dnBtn.disabled = idx < 0 || idx >= draftRibbonOrder.length - 1;
-    };
+      const newGroupBtn = document.getElementById("btn-doc-opt-ribbon-new-group");
+      const renameBtn = document.getElementById("btn-doc-opt-ribbon-rename");
+      const resetTabBtn = document.getElementById("btn-doc-opt-ribbon-reset-tab");
 
-    const renderRibbonList = () => {
-      const box = document.getElementById("doc-opt-ribbon-tabs");
-      if (!box) return;
-      box.replaceChildren();
-      for (const key of draftRibbonOrder) {
-        const row = document.createElement("div");
-        row.className = "doc-opt-order-item" + (key === selectedRibbonKey ? " active" : "");
-        row.setAttribute("role", "option");
-        row.setAttribute("aria-selected", key === selectedRibbonKey ? "true" : "false");
-        row.dataset.ribbonOrderKey = key;
-        const label = document.createElement("label");
-        label.className = "dialog-checkbox";
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.setAttribute("type", "checkbox");
-        cb.setAttribute("data-ribbon-tab-key", key);
-        cb.checked = !draftHiddenTabs.has(key);
-        cb.addEventListener("change", () => {
-          if (cb.checked) draftHiddenTabs.delete(key);
-          else draftHiddenTabs.add(key);
-        });
-        const span = document.createElement("span");
-        span.textContent = RIBBON_TAB_LABELS[key] || key;
-        label.appendChild(cb);
-        label.appendChild(span);
-        row.appendChild(label);
-        row.addEventListener("click", () => {
-          selectedRibbonKey = key;
-          for (const child of box.querySelectorAll("[data-ribbon-order-key]")) {
-            const on = child.dataset.ribbonOrderKey === selectedRibbonKey;
-            child.classList.toggle("active", on);
-            child.setAttribute("aria-selected", on ? "true" : "false");
-          }
-          syncRibbonMoveButtons();
-        });
-        box.appendChild(row);
+      const canAddTarget = Boolean(
+        selectedCmdId && (
+          (sel.type === "group" && sel.group && !sel.group.builtin)
+          || (sel.type === "command" && sel.group && !sel.group.builtin)
+          || (sel.type === "tab" && sel.tab && !sel.tab.builtin && (sel.tab.groups || []).some((g) => !g.builtin))
+        ),
+      );
+      if (addBtn) addBtn.disabled = !canAddTarget;
+      const canRemove = Boolean(
+        (sel.type === "tab" && sel.tab && !sel.tab.builtin)
+        || (sel.type === "group" && sel.group)
+        || (sel.type === "command" && sel.group && !sel.group.builtin && sel.cmd),
+      );
+      if (remBtn) remBtn.disabled = !canRemove;
+
+      let canUp = false;
+      let canDn = false;
+      if (sel.type === "tab" && sel.tab) {
+        const siblings = shownTabs.filter((t) => t.kind === sel.tab.kind);
+        const idx = siblings.indexOf(sel.tab);
+        canUp = idx > 0;
+        canDn = idx >= 0 && idx < siblings.length - 1;
+      } else if (sel.type === "group" && sel.tab && sel.group) {
+        const idx = sel.tab.groups.indexOf(sel.group);
+        canUp = idx > 0;
+        canDn = idx >= 0 && idx < sel.tab.groups.length - 1;
+      } else if (sel.type === "command" && sel.group && !sel.group.builtin && sel.cmd) {
+        const idx = sel.group.commands.indexOf(sel.cmd);
+        canUp = idx > 0;
+        canDn = idx >= 0 && idx < sel.group.commands.length - 1;
       }
-      syncRibbonMoveButtons();
+      if (upBtn) upBtn.disabled = !canUp;
+      if (dnBtn) dnBtn.disabled = !canDn;
+      if (newGroupBtn) newGroupBtn.disabled = !sel.tab;
+      if (renameBtn) renameBtn.disabled = sel.type === "none" || (sel.type === "command" && (!sel.group || sel.group.builtin));
+      if (resetTabBtn) resetTabBtn.disabled = !(sel.tab && sel.tab.builtin);
     };
 
-    const syncDraftHiddenFromDom = () => {
+    const renderRibbonCommands = () => {
+      const listBox = document.getElementById("doc-opt-ribbon-cmd-list");
+      if (!listBox) return;
+      const ribbonApi = rc();
+      const cmds = ribbonApi ? ribbonApi.filterCommands(draftCmdFilter, draftRibbonConfig) : [];
+      if (cmds.length > 0 && !cmds.some((c) => c.id === selectedCmdId)) selectedCmdId = cmds[0].id;
+      if (cmds.length === 0) selectedCmdId = "";
+      listBox.replaceChildren();
+      for (const c of cmds) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "doc-opt-qat-item" + (c.id === selectedCmdId ? " active" : "");
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", c.id === selectedCmdId ? "true" : "false");
+        item.dataset.ribbonCmdId = c.id;
+        const glyph = document.createElement("span");
+        glyph.className = "doc-opt-cmd-glyph";
+        glyph.dataset.icon = c.icon || "file-plus";
+        glyph.setAttribute("aria-hidden", "true");
+        const text = document.createElement("span");
+        text.className = "doc-opt-ribbon-node-text";
+        text.textContent = c.label;
+        item.appendChild(glyph);
+        item.appendChild(text);
+        item.addEventListener("click", () => {
+          selectedCmdId = c.id;
+          for (const node of listBox.querySelectorAll("[data-ribbon-cmd-id]")) {
+            const on = node.dataset.ribbonCmdId === selectedCmdId;
+            node.classList.toggle("active", on);
+            node.setAttribute("aria-selected", on ? "true" : "false");
+          }
+          syncRibbonControls();
+        });
+        item.addEventListener("dblclick", () => {
+          selectedCmdId = c.id;
+          addSelectedRibbonCommand();
+        });
+        listBox.appendChild(item);
+      }
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, listBox);
+      syncRibbonControls();
+    };
+
+    const syncDraftVisibilityFromDom = () => {
       const box = document.getElementById("doc-opt-ribbon-tabs");
       if (!box) return;
       for (const cb of box.querySelectorAll("[data-ribbon-tab-key]")) {
         const key = cb.getAttribute("data-ribbon-tab-key");
-        if (!key) continue;
-        if (cb.checked) draftHiddenTabs.delete(key);
-        else draftHiddenTabs.add(key);
+        const tabObj = (draftRibbonConfig.tabs || []).find((t) => t.id === key);
+        if (tabObj) tabObj.visible = Boolean(cb.checked);
       }
     };
 
+    const renderRibbonTree = () => {
+      const box = document.getElementById("doc-opt-ribbon-tabs");
+      if (!box) return;
+      const ribbonApi = rc();
+      const shownTabs = visibleDraftTabs();
+      box.setAttribute("aria-label", draftTabFilter === "all" ? "모든 탭" : draftTabFilter === "tool" ? "도구 탭" : "기본 탭");
+      if (shownTabs.length > 0 && !shownTabs.some((t) => t.id === selectedTreeNode.tabId)) {
+        selectedTreeNode = { type: "tab", tabId: shownTabs[0].id, groupId: "", cmdEntryId: "" };
+      }
+      box.replaceChildren();
+
+      const makeExpButton = (expanded, ariaLabel, onToggle) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "doc-opt-ribbon-exp";
+        btn.setAttribute("aria-label", ariaLabel);
+        btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+        btn.dataset.icon = expanded ? "chevron-down" : "chevron-right";
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          onToggle();
+        });
+        return btn;
+      };
+
+      const makeExpSpacer = () => {
+        const sp = document.createElement("span");
+        sp.className = "doc-opt-ribbon-exp-spacer";
+        sp.setAttribute("aria-hidden", "true");
+        return sp;
+      };
+
+      for (const tabObj of shownTabs) {
+        const tabSelected = selectedTreeNode.type === "tab" && selectedTreeNode.tabId === tabObj.id;
+        const tabExpanded = expandedTabs.has(tabObj.id);
+        const tabRow = document.createElement("div");
+        tabRow.className = "doc-opt-ribbon-row" + (tabSelected ? " active" : "");
+        tabRow.setAttribute("role", "treeitem");
+        tabRow.setAttribute("aria-level", "1");
+        tabRow.setAttribute("aria-selected", tabSelected ? "true" : "false");
+        tabRow.setAttribute("aria-expanded", tabExpanded ? "true" : "false");
+        tabRow.dataset.ribbonOrderKey = tabObj.id;
+        tabRow.dataset.ribbonNodeType = "tab";
+
+        if ((tabObj.groups || []).length > 0) {
+          tabRow.appendChild(makeExpButton(tabExpanded, `${tabObj.label} 펼치기`, () => {
+            syncDraftVisibilityFromDom();
+            if (expandedTabs.has(tabObj.id)) expandedTabs.delete(tabObj.id);
+            else expandedTabs.add(tabObj.id);
+            renderRibbonTree();
+          }));
+        } else {
+          tabRow.appendChild(makeExpSpacer());
+        }
+
+        const label = document.createElement("label");
+        label.className = "doc-opt-ribbon-check";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.setAttribute("type", "checkbox");
+        cb.setAttribute("data-ribbon-tab-key", tabObj.id);
+        cb.checked = tabObj.visible !== false;
+        cb.addEventListener("click", (ev) => ev.stopPropagation());
+        cb.addEventListener("change", () => {
+          tabObj.visible = Boolean(cb.checked);
+        });
+        const span = document.createElement("span");
+        span.className = "doc-opt-ribbon-node-text";
+        span.textContent = tabObj.builtin ? tabObj.label : `${tabObj.label} (사용자 지정)`;
+        label.appendChild(cb);
+        label.appendChild(span);
+        tabRow.appendChild(label);
+        tabRow.addEventListener("click", () => {
+          syncDraftVisibilityFromDom();
+          selectedTreeNode = { type: "tab", tabId: tabObj.id, groupId: "", cmdEntryId: "" };
+          renderRibbonTree();
+        });
+        box.appendChild(tabRow);
+
+        if (!tabExpanded) continue;
+        for (const groupObj of tabObj.groups || []) {
+          const groupSelected = selectedTreeNode.type === "group" && selectedTreeNode.tabId === tabObj.id && selectedTreeNode.groupId === groupObj.id;
+          const groupExpanded = expandedGroups.has(groupObj.id);
+          const groupCmds = groupObj.builtin
+            ? (ribbonApi ? ribbonApi.builtinGroupCommands(tabObj.id, groupObj.builtinKey) : [])
+            : (groupObj.commands || []);
+
+          const groupRow = document.createElement("div");
+          groupRow.className = "doc-opt-ribbon-row doc-opt-ribbon-level-1" + (groupSelected ? " active" : "");
+          groupRow.setAttribute("role", "treeitem");
+          groupRow.setAttribute("aria-level", "2");
+          groupRow.setAttribute("aria-selected", groupSelected ? "true" : "false");
+          if (groupCmds.length > 0) groupRow.setAttribute("aria-expanded", groupExpanded ? "true" : "false");
+          groupRow.dataset.ribbonNodeType = "group";
+          groupRow.dataset.ribbonTabId = tabObj.id;
+          groupRow.dataset.ribbonGroupId = groupObj.id;
+
+          if (groupCmds.length > 0) {
+            groupRow.appendChild(makeExpButton(groupExpanded, `${groupObj.label} 펼치기`, () => {
+              syncDraftVisibilityFromDom();
+              if (expandedGroups.has(groupObj.id)) expandedGroups.delete(groupObj.id);
+              else expandedGroups.add(groupObj.id);
+              renderRibbonTree();
+            }));
+          } else {
+            groupRow.appendChild(makeExpSpacer());
+          }
+          if (!groupObj.builtin && groupObj.icon) {
+            const gIcon = document.createElement("span");
+            gIcon.className = "doc-opt-cmd-glyph";
+            gIcon.dataset.icon = groupObj.icon;
+            gIcon.setAttribute("aria-hidden", "true");
+            groupRow.appendChild(gIcon);
+          }
+          const gText = document.createElement("span");
+          gText.className = "doc-opt-ribbon-node-text";
+          gText.textContent = groupObj.builtin ? groupObj.label : `${groupObj.label} (사용자 지정)`;
+          groupRow.appendChild(gText);
+          groupRow.addEventListener("click", () => {
+            syncDraftVisibilityFromDom();
+            selectedTreeNode = { type: "group", tabId: tabObj.id, groupId: groupObj.id, cmdEntryId: "" };
+            renderRibbonTree();
+          });
+          box.appendChild(groupRow);
+
+          if (!groupExpanded) continue;
+          for (const cmdItem of groupCmds) {
+            const entryId = groupObj.builtin ? `${groupObj.id}:${cmdItem.id}` : cmdItem.id;
+            const cmdSelected = !groupObj.builtin
+              && selectedTreeNode.type === "command"
+              && selectedTreeNode.tabId === tabObj.id
+              && selectedTreeNode.groupId === groupObj.id
+              && selectedTreeNode.cmdEntryId === entryId;
+            const cmdRow = document.createElement("div");
+            cmdRow.className = "doc-opt-ribbon-row doc-opt-ribbon-level-2"
+              + (groupObj.builtin ? " doc-opt-ribbon-builtin-cmd" : "")
+              + (cmdSelected ? " active" : "");
+            cmdRow.setAttribute("role", "treeitem");
+            cmdRow.setAttribute("aria-level", "3");
+            cmdRow.setAttribute("aria-selected", cmdSelected ? "true" : "false");
+            cmdRow.dataset.ribbonNodeType = "command";
+            cmdRow.dataset.ribbonTabId = tabObj.id;
+            cmdRow.dataset.ribbonGroupId = groupObj.id;
+            cmdRow.dataset.ribbonCmdEntryId = entryId;
+            const cIcon = document.createElement("span");
+            cIcon.className = "doc-opt-cmd-glyph";
+            cIcon.dataset.icon = cmdItem.icon || "file-plus";
+            cIcon.setAttribute("aria-hidden", "true");
+            const cText = document.createElement("span");
+            cText.className = "doc-opt-ribbon-node-text";
+            cText.textContent = cmdItem.label;
+            cmdRow.appendChild(cIcon);
+            cmdRow.appendChild(cText);
+            if (!groupObj.builtin) {
+              cmdRow.addEventListener("click", () => {
+                syncDraftVisibilityFromDom();
+                selectedTreeNode = { type: "command", tabId: tabObj.id, groupId: groupObj.id, cmdEntryId: entryId };
+                renderRibbonTree();
+              });
+            }
+            box.appendChild(cmdRow);
+          }
+        }
+      }
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, box);
+      syncRibbonControls();
+    };
+
+    const addSelectedRibbonCommand = () => {
+      const ribbonApi = rc();
+      const cmdDef = ribbonApi?.CMD_BY_ID?.[selectedCmdId];
+      if (!cmdDef) return;
+      syncDraftVisibilityFromDom();
+      const sel = resolveSelection();
+      let targetTab = sel.tab;
+      let targetGroup = sel.group && !sel.group.builtin ? sel.group : null;
+      let insertAfterIdx = -1;
+      if (sel.type === "command" && targetGroup && sel.cmd) {
+        insertAfterIdx = targetGroup.commands.indexOf(sel.cmd);
+      } else if (sel.type === "tab" && targetTab && !targetTab.builtin) {
+        const customGroups = (targetTab.groups || []).filter((g) => !g.builtin);
+        targetGroup = customGroups[customGroups.length - 1] || null;
+      }
+      if (!targetTab || !targetGroup) {
+        setRibbonStatus("사용자 지정 그룹을 선택한 뒤 명령을 추가할 수 있습니다");
+        return;
+      }
+      if (targetGroup.commands.length >= ribbonApi.MAX_CMDS_PER_GROUP) {
+        setRibbonStatus("그룹당 최대 명령 수에 도달했습니다");
+        return;
+      }
+      const entry = { id: nextCustomId("rcmd"), cmdId: cmdDef.id, label: cmdDef.label, icon: cmdDef.icon };
+      if (insertAfterIdx >= 0) targetGroup.commands.splice(insertAfterIdx + 1, 0, entry);
+      else targetGroup.commands.push(entry);
+      expandedTabs.add(targetTab.id);
+      expandedGroups.add(targetGroup.id);
+      selectedTreeNode = { type: "command", tabId: targetTab.id, groupId: targetGroup.id, cmdEntryId: entry.id };
+      setRibbonStatus("");
+      renderRibbonTree();
+      if (draftCmdFilter === "custom") renderRibbonCommands();
+    };
+
+    const removeSelectedRibbonNode = () => {
+      syncDraftVisibilityFromDom();
+      const sel = resolveSelection();
+      if (sel.type === "tab" && sel.tab && !sel.tab.builtin) {
+        const idx = draftRibbonConfig.tabs.indexOf(sel.tab);
+        draftRibbonConfig.tabs.splice(idx, 1);
+        const shown = visibleDraftTabs();
+        const nextTab = shown[Math.min(idx, shown.length - 1)] || shown[0];
+        selectedTreeNode = nextTab ? { type: "tab", tabId: nextTab.id, groupId: "", cmdEntryId: "" } : { type: "none", tabId: "", groupId: "", cmdEntryId: "" };
+      } else if (sel.type === "group" && sel.tab && sel.group) {
+        const idx = sel.tab.groups.indexOf(sel.group);
+        sel.tab.groups.splice(idx, 1);
+        const nextGroup = sel.tab.groups[Math.min(idx, sel.tab.groups.length - 1)];
+        selectedTreeNode = nextGroup
+          ? { type: "group", tabId: sel.tab.id, groupId: nextGroup.id, cmdEntryId: "" }
+          : { type: "tab", tabId: sel.tab.id, groupId: "", cmdEntryId: "" };
+      } else if (sel.type === "command" && sel.tab && sel.group && !sel.group.builtin && sel.cmd) {
+        const idx = sel.group.commands.indexOf(sel.cmd);
+        sel.group.commands.splice(idx, 1);
+        const nextCmd = sel.group.commands[Math.min(idx, sel.group.commands.length - 1)];
+        selectedTreeNode = nextCmd
+          ? { type: "command", tabId: sel.tab.id, groupId: sel.group.id, cmdEntryId: nextCmd.id }
+          : { type: "group", tabId: sel.tab.id, groupId: sel.group.id, cmdEntryId: "" };
+      } else {
+        return;
+      }
+      setRibbonStatus("");
+      renderRibbonTree();
+      if (draftCmdFilter === "custom") renderRibbonCommands();
+    };
+
     const moveRibbonSelected = (delta) => {
-      syncDraftHiddenFromDom();
-      const idx = draftRibbonOrder.indexOf(selectedRibbonKey);
-      const next = idx + delta;
-      if (idx < 0 || next < 0 || next >= draftRibbonOrder.length) return;
-      const copy = [...draftRibbonOrder];
-      [copy[idx], copy[next]] = [copy[next], copy[idx]];
-      draftRibbonOrder = copy;
-      renderRibbonList();
+      syncDraftVisibilityFromDom();
+      const sel = resolveSelection();
+      if (sel.type === "tab" && sel.tab) {
+        const all = draftRibbonConfig.tabs;
+        const kindIndices = all.map((t, i) => (t.kind === sel.tab.kind ? i : -1)).filter((i) => i >= 0);
+        const curPos = kindIndices.indexOf(all.indexOf(sel.tab));
+        const nextPos = curPos + delta;
+        if (curPos < 0 || nextPos < 0 || nextPos >= kindIndices.length) return;
+        const a = kindIndices[curPos];
+        const b = kindIndices[nextPos];
+        [all[a], all[b]] = [all[b], all[a]];
+      } else if (sel.type === "group" && sel.tab && sel.group) {
+        const list = sel.tab.groups;
+        const idx = list.indexOf(sel.group);
+        const next = idx + delta;
+        if (idx < 0 || next < 0 || next >= list.length) return;
+        [list[idx], list[next]] = [list[next], list[idx]];
+      } else if (sel.type === "command" && sel.group && !sel.group.builtin && sel.cmd) {
+        const list = sel.group.commands;
+        const idx = list.indexOf(sel.cmd);
+        const next = idx + delta;
+        if (idx < 0 || next < 0 || next >= list.length) return;
+        [list[idx], list[next]] = [list[next], list[idx]];
+      } else {
+        return;
+      }
+      renderRibbonTree();
+    };
+
+    const createNewRibbonTab = () => {
+      const ribbonApi = rc();
+      const customCount = (draftRibbonConfig.tabs || []).filter((t) => !t.builtin).length;
+      if (ribbonApi && customCount >= ribbonApi.MAX_CUSTOM_TABS) {
+        setRibbonStatus("사용자 지정 탭 최대 개수에 도달했습니다");
+        return;
+      }
+      syncDraftVisibilityFromDom();
+      const sel = resolveSelection();
+      const newGroup = { id: nextCustomId("cgroup"), builtin: false, builtinKey: "", label: "새 그룹", icon: "", commands: [] };
+      const newTab = { id: nextCustomId("ctab"), builtin: false, kind: "main", label: "새 탭", visible: true, groups: [newGroup] };
+      const insertIdx = sel.tab ? draftRibbonConfig.tabs.indexOf(sel.tab) + 1 : draftRibbonConfig.tabs.length;
+      draftRibbonConfig.tabs.splice(insertIdx, 0, newTab);
+      if (draftTabFilter === "tool") {
+        draftTabFilter = "main";
+        kit.setSelect("doc-opt-ribbon-tab-filter", "main");
+      }
+      expandedTabs.add(newTab.id);
+      selectedTreeNode = { type: "tab", tabId: newTab.id, groupId: "", cmdEntryId: "" };
+      setRibbonStatus("");
+      renderRibbonTree();
+    };
+
+    const createNewRibbonGroup = () => {
+      const ribbonApi = rc();
+      syncDraftVisibilityFromDom();
+      const sel = resolveSelection();
+      if (!sel.tab) return;
+      if (ribbonApi && sel.tab.groups.length >= ribbonApi.MAX_GROUPS_PER_TAB) {
+        setRibbonStatus("탭당 최대 그룹 수에 도달했습니다");
+        return;
+      }
+      const newGroup = { id: nextCustomId("cgroup"), builtin: false, builtinKey: "", label: "새 그룹", icon: "", commands: [] };
+      const insertIdx = sel.group ? sel.tab.groups.indexOf(sel.group) + 1 : sel.tab.groups.length;
+      sel.tab.groups.splice(insertIdx, 0, newGroup);
+      expandedTabs.add(sel.tab.id);
+      selectedTreeNode = { type: "group", tabId: sel.tab.id, groupId: newGroup.id, cmdEntryId: "" };
+      setRibbonStatus("");
+      renderRibbonTree();
+    };
+
+    // 이름 바꾸기 하위 대화상자 (PD-1143): 탭·기본 그룹은 표시 이름만, 사용자 지정 그룹·명령은 기호+표시 이름.
+    let renameTarget = null;
+    let renamePickedIcon = "";
+    const renderRenameSymbols = () => {
+      const box = document.getElementById("doc-opt-ribbon-rename-syms");
+      if (!box) return;
+      const syms = rc()?.RENAME_SYMBOLS || [];
+      box.replaceChildren();
+      for (const [iconName, iconLabel] of syms) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "doc-opt-ribbon-sym-item" + (iconName === renamePickedIcon ? " active" : "");
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", iconName === renamePickedIcon ? "true" : "false");
+        btn.setAttribute("aria-label", iconLabel);
+        btn.title = iconLabel;
+        btn.dataset.icon = iconName;
+        btn.addEventListener("click", () => {
+          renamePickedIcon = iconName;
+          for (const child of box.querySelectorAll(".doc-opt-ribbon-sym-item")) {
+            const on = child.dataset.icon === renamePickedIcon;
+            child.classList.toggle("active", on);
+            child.setAttribute("aria-selected", on ? "true" : "false");
+          }
+        });
+        box.appendChild(btn);
+      }
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, box);
+    };
+
+    const openRenameDialog = () => {
+      syncDraftVisibilityFromDom();
+      const sel = resolveSelection();
+      if (sel.type === "none" || (sel.type === "command" && (!sel.group || sel.group.builtin))) return;
+      renameTarget = sel;
+      const allowIcon = (sel.type === "group" && !sel.group.builtin) || (sel.type === "command" && !sel.group.builtin);
+      const currentLabel = sel.type === "tab" ? sel.tab.label : sel.type === "group" ? sel.group.label : sel.cmd.label;
+      renamePickedIcon = sel.type === "group" ? (sel.group.icon || "") : sel.type === "command" ? (sel.cmd.icon || "") : "";
+      const symWrap = document.getElementById("doc-opt-ribbon-rename-sym-wrap");
+      if (symWrap) symWrap.hidden = !allowIcon;
+      if (allowIcon) renderRenameSymbols();
+      kit.setVal("doc-opt-ribbon-rename-input", currentLabel);
+      kit.note("doc-opt-ribbon-rename-status", "");
+      kit.openDialog("doc-opt-ribbon-rename-dialog");
+      const input = document.getElementById("doc-opt-ribbon-rename-input");
+      input?.focus?.();
+      input?.select?.();
+    };
+
+    document.getElementById("btn-doc-opt-ribbon-rename-ok")?.addEventListener("click", () => {
+      if (!renameTarget) return;
+      const raw = kit.val("doc-opt-ribbon-rename-input");
+      const cleaned = cleanStr(raw, 64, "");
+      if (!cleaned) {
+        kit.note("doc-opt-ribbon-rename-status", "표시 이름을 입력할 수 있는 값이어야 합니다");
+        return;
+      }
+      if (renameTarget.type === "tab" && renameTarget.tab) {
+        renameTarget.tab.label = cleaned;
+      } else if (renameTarget.type === "group" && renameTarget.group) {
+        renameTarget.group.label = cleaned;
+        if (!renameTarget.group.builtin && renamePickedIcon) renameTarget.group.icon = renamePickedIcon;
+      } else if (renameTarget.type === "command" && renameTarget.cmd) {
+        renameTarget.cmd.label = cleaned;
+        if (renamePickedIcon) renameTarget.cmd.icon = renamePickedIcon;
+      }
+      kit.closeDialog("doc-opt-ribbon-rename-dialog");
+      renderRibbonTree();
+      if (draftCmdFilter === "custom") renderRibbonCommands();
+    });
+
+    // 키보드 사용자 지정 하위 대화상자 (PD-1143).
+    const KBD_CATS = Object.freeze([
+      ["fileTab", "파일 탭"],
+      ["mainTabs", "기본 탭"],
+      ["toolTabs", "도구 탭"],
+      ["notInRibbon", "리본 메뉴에 없는 명령"],
+      ["all", "모든 명령"],
+    ]);
+    let kbdWorking = {};
+    let kbdCat = "fileTab";
+    let kbdCmdId = "";
+    let kbdPendingKey = "";
+
+    const findAssignedCmdForKey = (combo) => {
+      if (!combo) return "";
+      for (const [cid, assigned] of Object.entries(kbdWorking)) {
+        if (assigned === combo) return cid;
+      }
+      return "";
+    };
+
+    const renderKbdDialog = () => {
+      const catBox = document.getElementById("doc-opt-kbd-cats");
+      const cmdBox = document.getElementById("doc-opt-kbd-cmds");
+      const curBox = document.getElementById("doc-opt-kbd-current");
+      if (!catBox || !cmdBox || !curBox) return;
+      const ribbonApi = rc();
+      catBox.replaceChildren();
+      for (const [ck, clabel] of KBD_CATS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "doc-opt-qat-item" + (ck === kbdCat ? " active" : "");
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", ck === kbdCat ? "true" : "false");
+        b.dataset.kbdCat = ck;
+        b.textContent = clabel;
+        b.addEventListener("click", () => {
+          kbdCat = ck;
+          renderKbdDialog();
+        });
+        catBox.appendChild(b);
+      }
+      const cmds = ribbonApi ? ribbonApi.filterCommands(kbdCat, draftRibbonConfig) : [];
+      if (cmds.length > 0 && !cmds.some((c) => c.id === kbdCmdId)) kbdCmdId = cmds[0].id;
+      if (cmds.length === 0) kbdCmdId = "";
+      cmdBox.replaceChildren();
+      for (const c of cmds) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "doc-opt-qat-item" + (c.id === kbdCmdId ? " active" : "");
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", c.id === kbdCmdId ? "true" : "false");
+        b.dataset.kbdCmd = c.id;
+        b.textContent = c.label;
+        b.addEventListener("click", () => {
+          kbdCmdId = c.id;
+          renderKbdDialog();
+        });
+        cmdBox.appendChild(b);
+      }
+      const assignedCombo = kbdCmdId ? (kbdWorking[kbdCmdId] || "") : "";
+      curBox.replaceChildren();
+      if (assignedCombo) {
+        const kItem = document.createElement("button");
+        kItem.type = "button";
+        kItem.className = "doc-opt-qat-item active";
+        kItem.setAttribute("role", "option");
+        kItem.setAttribute("aria-selected", "true");
+        kItem.textContent = assignedCombo;
+        curBox.appendChild(kItem);
+      }
+      const assignBtn = document.getElementById("btn-doc-opt-kbd-assign");
+      const remBtn = document.getElementById("btn-doc-opt-kbd-remove");
+      const assignedEl = document.getElementById("doc-opt-kbd-assigned");
+      const normPending = ribbonApi ? ribbonApi.normalizeShortcutString(kbdPendingKey) : "";
+      if (assignBtn) assignBtn.disabled = !kbdCmdId || !normPending;
+      if (remBtn) remBtn.disabled = !assignedCombo;
+      if (assignedEl) {
+        if (normPending) {
+          const holder = findAssignedCmdForKey(normPending);
+          const holderLabel = holder ? (ribbonApi?.CMD_BY_ID?.[holder]?.label || holder) : "지정 안 됨";
+          assignedEl.textContent = `현재 할당 상태: ${holderLabel}`;
+        } else {
+          assignedEl.textContent = "";
+        }
+      }
+    };
+
+    const openKbdDialog = () => {
+      kbdWorking = { ...draftShortcuts };
+      kbdCat = "fileTab";
+      kbdCmdId = "";
+      kbdPendingKey = "";
+      kit.setVal("doc-opt-kbd-new", "");
+      kit.note("doc-opt-kbd-status", "");
+      renderKbdDialog();
+      kit.openDialog("doc-opt-kbd-dialog");
+    };
+
+    const kbdInput = document.getElementById("doc-opt-kbd-new");
+    kbdInput?.addEventListener("keydown", (ev) => {
+      if (ev.key === "Tab" || ev.key === "Escape") return;
+      if (ev.key === "Backspace" && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+        kbdPendingKey = "";
+        kbdInput.value = "";
+        renderKbdDialog();
+        return;
+      }
+      const formatted = rc()?.formatShortcutEvent?.(ev);
+      if (!formatted) return;
+      ev.preventDefault?.();
+      kbdPendingKey = formatted;
+      kbdInput.value = formatted;
+      kit.note("doc-opt-kbd-status", "");
+      renderKbdDialog();
+    });
+    kbdInput?.addEventListener("input", () => {
+      kbdPendingKey = kbdInput.value;
+      renderKbdDialog();
+    });
+    document.getElementById("btn-doc-opt-kbd-assign")?.addEventListener("click", () => {
+      const ribbonApi = rc();
+      const norm = ribbonApi?.normalizeShortcutString?.(kbdPendingKey || kit.val("doc-opt-kbd-new"));
+      if (!kbdCmdId || !norm) {
+        kit.note("doc-opt-kbd-status", "Ctrl 또는 Alt 조합이 포함된 바로 가기 키가 필요합니다");
+        return;
+      }
+      for (const [cid, existing] of Object.entries(kbdWorking)) {
+        if (existing === norm) delete kbdWorking[cid];
+      }
+      kbdWorking[kbdCmdId] = norm;
+      kbdPendingKey = "";
+      kit.setVal("doc-opt-kbd-new", "");
+      kit.note("doc-opt-kbd-status", `${norm} 할당됨`);
+      renderKbdDialog();
+    });
+    document.getElementById("btn-doc-opt-kbd-remove")?.addEventListener("click", () => {
+      if (!kbdCmdId || !kbdWorking[kbdCmdId]) return;
+      delete kbdWorking[kbdCmdId];
+      kit.note("doc-opt-kbd-status", "바로 가기 키 제거됨");
+      renderKbdDialog();
+    });
+    document.getElementById("btn-doc-opt-kbd-reset")?.addEventListener("click", () => {
+      kbdWorking = {};
+      kbdPendingKey = "";
+      kit.setVal("doc-opt-kbd-new", "");
+      kit.note("doc-opt-kbd-status", "모든 사용자 지정 바로 가기 키 초기화됨");
+      renderKbdDialog();
+    });
+    document.getElementById("btn-doc-opt-kbd-ok")?.addEventListener("click", () => {
+      draftShortcuts = rc() ? rc().cleanShortcuts(kbdWorking) : {};
+      kit.closeDialog("doc-opt-kbd-dialog");
+    });
+
+    const toggleRibbonMenu = (btnId, menuId) => {
+      const menu = document.getElementById(menuId);
+      const btn = document.getElementById(btnId);
+      if (!menu || !btn) return;
+      const opening = menu.hidden;
+      closeRibbonMenus();
+      if (opening) {
+        menu.hidden = false;
+        btn.setAttribute("aria-expanded", "true");
+        syncRibbonControls();
+      }
     };
 
     const makeQatItem = (key, selected, onClick) => {
@@ -647,13 +1299,125 @@
       kit.closeDialog("doc-options-dialog");
       host.dispatchEvent?.(new host.CustomEvent("consorsoffice:doc-proof-open"));
     });
+    document.getElementById("doc-opt-ribbon-cmd-filter")?.addEventListener("change", (ev) => {
+      draftCmdFilter = ev.target?.value || "popular";
+      renderRibbonCommands();
+    });
+    document.getElementById("doc-opt-ribbon-tab-filter")?.addEventListener("change", (ev) => {
+      syncDraftVisibilityFromDom();
+      draftTabFilter = ev.target?.value || "main";
+      renderRibbonTree();
+    });
+    document.getElementById("btn-doc-opt-ribbon-add")?.addEventListener("click", addSelectedRibbonCommand);
+    document.getElementById("btn-doc-opt-ribbon-remove")?.addEventListener("click", removeSelectedRibbonNode);
     document.getElementById("btn-doc-opt-ribbon-up")?.addEventListener("click", () => moveRibbonSelected(-1));
     document.getElementById("btn-doc-opt-ribbon-down")?.addEventListener("click", () => moveRibbonSelected(1));
-    document.getElementById("btn-doc-opt-ribbon-reset")?.addEventListener("click", () => {
-      draftRibbonOrder = [...RIBBON_TABS];
-      draftHiddenTabs = new Set();
-      selectedRibbonKey = RIBBON_TABS[0];
-      renderRibbonList();
+    document.getElementById("btn-doc-opt-ribbon-new-tab")?.addEventListener("click", createNewRibbonTab);
+    document.getElementById("btn-doc-opt-ribbon-new-group")?.addEventListener("click", createNewRibbonGroup);
+    document.getElementById("btn-doc-opt-ribbon-rename")?.addEventListener("click", openRenameDialog);
+    document.getElementById("btn-doc-opt-ribbon-shortcuts")?.addEventListener("click", openKbdDialog);
+    document.getElementById("btn-doc-opt-ribbon-reset")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggleRibbonMenu("btn-doc-opt-ribbon-reset", "doc-opt-ribbon-reset-menu");
+    });
+    document.getElementById("btn-doc-opt-ribbon-io")?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggleRibbonMenu("btn-doc-opt-ribbon-io", "doc-opt-ribbon-io-menu");
+    });
+    document.getElementById("doc-options-dialog")?.addEventListener("click", (ev) => {
+      if (!ev.target?.closest?.(".doc-opt-ribbon-menu-wrap")) closeRibbonMenus();
+    });
+    document.getElementById("btn-doc-opt-ribbon-reset-tab")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      const ribbonApi = rc();
+      const sel = resolveSelection();
+      if (!ribbonApi || !sel.tab || !sel.tab.builtin) return;
+      const spec = ribbonApi.BUILTIN_TAB_MAP[sel.tab.id];
+      if (!spec) return;
+      const idx = draftRibbonConfig.tabs.indexOf(sel.tab);
+      if (idx >= 0) draftRibbonConfig.tabs[idx] = ribbonApi.createDefaultBuiltinTab(spec);
+      selectedTreeNode = { type: "tab", tabId: spec.id, groupId: "", cmdEntryId: "" };
+      setRibbonStatus(`${spec.label} 탭이 기본값으로 복원됨`);
+      renderRibbonTree();
+      if (draftCmdFilter === "custom") renderRibbonCommands();
+    });
+    document.getElementById("btn-doc-opt-ribbon-reset-all")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      draftRibbonConfig = makeDefaultRibbonDraft();
+      draftShortcuts = {};
+      draftQuickActive = [...DEFAULT_QUICK_COMMANDS];
+      selectedQuickActive = DEFAULT_QUICK_COMMANDS[0];
+      kit.setChecked("doc-opt-quick-show", true);
+      expandedTabs.clear();
+      expandedTabs.add("home");
+      expandedGroups.clear();
+      selectedTreeNode = { type: "tab", tabId: RIBBON_TABS[0], groupId: "", cmdEntryId: "" };
+      setRibbonStatus("모든 사용자 지정이 기본값으로 복원됨");
+      renderRibbonTree();
+      renderRibbonCommands();
+      renderQuickDual();
+    });
+    document.getElementById("btn-doc-opt-ribbon-export")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      syncDraftVisibilityFromDom();
+      const ribbonApi = rc();
+      if (!ribbonApi) return;
+      const payload = ribbonApi.exportPayload(draftRibbonConfig, draftQuickActive, kit.checked("doc-opt-quick-show"), draftShortcuts);
+      try {
+        if (typeof host.Blob === "function" && typeof host.URL?.createObjectURL === "function") {
+          const blob = new host.Blob([payload], { type: "application/json;charset=utf-8" });
+          const url = host.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "ConsorsOffice-Word.exportedUI";
+          a.click?.();
+          host.URL.revokeObjectURL?.(url);
+        }
+        setRibbonStatus("사용자 지정 파일 내보내기 완료");
+      } catch {
+        setRibbonStatus("사용자 지정 파일을 내보낼 수 없습니다");
+      }
+    });
+    const importFileInput = document.getElementById("doc-opt-ribbon-import-file");
+    document.getElementById("btn-doc-opt-ribbon-import")?.addEventListener("click", () => {
+      closeRibbonMenus();
+      if (importFileInput) {
+        importFileInput.value = "";
+        importFileInput.click?.();
+      }
+    });
+    const applyImportedTextToDraft = (rawText) => {
+      const ribbonApi = rc();
+      if (!ribbonApi) return { ok: false, error: "가져오기 모듈을 찾을 수 없습니다" };
+      const res = ribbonApi.parseImportPayload(rawText);
+      if (!res.ok) {
+        setRibbonStatus(res.error);
+        return res;
+      }
+      draftRibbonConfig = res.ribbon;
+      if (Array.isArray(res.quickCommands)) {
+        draftQuickActive = cleanList(res.quickCommands, ALL_QUICK_COMMANDS);
+        renderQuickDual();
+      }
+      if (typeof res.showQuickToolbar === "boolean") kit.setChecked("doc-opt-quick-show", res.showQuickToolbar);
+      draftShortcuts = res.customShortcuts || {};
+      selectedTreeNode = { type: "tab", tabId: draftRibbonConfig.tabs[0]?.id || RIBBON_TABS[0], groupId: "", cmdEntryId: "" };
+      setRibbonStatus("사용자 지정 파일 가져오기 완료");
+      renderRibbonTree();
+      renderRibbonCommands();
+      return { ok: true };
+    };
+    importFileInput?.addEventListener("change", () => {
+      const file = importFileInput.files?.[0];
+      if (!file) return;
+      const ribbonApi = rc();
+      if (ribbonApi && file.size > ribbonApi.MAX_IMPORT_BYTES) {
+        setRibbonStatus("사용자 지정 파일 크기가 허용 범위를 초과했습니다");
+        return;
+      }
+      if (typeof file.text === "function") {
+        void file.text().then((txt) => applyImportedTextToDraft(txt)).catch(() => setRibbonStatus("사용자 지정 파일을 읽을 수 없습니다"));
+      }
     });
     document.getElementById("btn-doc-opt-quick-add")?.addEventListener("click", () => {
       if (!selectedQuickAvail || draftQuickActive.includes(selectedQuickAvail)) return;
@@ -728,12 +1492,16 @@
         host.__CONSORSOFFICE_THEME__?.setMode?.(themeChoice);
       }
       // Read live checkbox state from the DOM too so direct test mutations on checkboxes stay honored.
-      const ribbonBox = document.getElementById("doc-opt-ribbon-tabs");
-      const hiddenTabsFromDom = ribbonBox?.querySelectorAll
-        ? Array.from(ribbonBox.querySelectorAll("[data-ribbon-tab-key]"))
-            .filter((el) => !el.checked)
-            .map((el) => el.getAttribute("data-ribbon-tab-key"))
-        : [...draftHiddenTabs];
+      syncDraftVisibilityFromDom();
+      const ribbonApi = rc();
+      const nextRibbonConfig = ribbonApi ? ribbonApi.cloneConfig(draftRibbonConfig) : null;
+      const nextHiddenRibbon = nextRibbonConfig
+        ? ribbonApi.deriveHiddenTabs(nextRibbonConfig)
+        : (draftRibbonConfig.tabs || []).filter((t) => t.kind === "main" && t.visible === false).map((t) => t.id);
+      const nextRibbonOrder = nextRibbonConfig
+        ? ribbonApi.deriveTabOrder(nextRibbonConfig)
+        : cleanFullOrder((draftRibbonConfig.tabs || []).map((t) => t.id), RIBBON_TABS);
+      const nextShortcuts = ribbonApi ? ribbonApi.cleanShortcuts(draftShortcuts) : {};
       const nextQuick = cleanList(draftQuickActive, ALL_QUICK_COMMANDS);
       const nextHiddenQuick = DEFAULT_QUICK_COMMANDS.filter((k) => !nextQuick.includes(k));
       const a11yTipSel = document.getElementById("doc-opt-a11y-screentip-style");
@@ -785,8 +1553,10 @@
         defaultPasteMode: PASTE_MODES.includes(kit.val("doc-opt-paste-mode")) ? kit.val("doc-opt-paste-mode") : "keep",
         showBookmarks: kit.checked("doc-opt-show-bookmarks"),
         showTextBounds: kit.checked("doc-opt-show-text-bounds"),
-        hiddenRibbonTabs: cleanList(hiddenTabsFromDom, RIBBON_TABS),
-        ribbonTabOrder: cleanFullOrder(draftRibbonOrder, RIBBON_TABS),
+        hiddenRibbonTabs: nextHiddenRibbon,
+        ribbonTabOrder: nextRibbonOrder,
+        ribbonConfig: nextRibbonConfig,
+        customShortcuts: nextShortcuts,
         hiddenQuickCommands: nextHiddenQuick,
         quickCommands: nextQuick,
         showQuickToolbar: kit.checked("doc-opt-quick-show"),
@@ -795,12 +1565,13 @@
       };
       save();
       applyDocumentLanguage(env.editor, language);
+      closeRibbonMenus();
       kit.closeDialog("doc-options-dialog");
       applyDomOptions();
       if (options.a11ySound) playFeedbackSound("confirm");
     });
 
-    return (e) => {
+    return (e, initialTab) => {
       env = e;
       for (const [checkId, , key] of MARK_SWITCHES) kit.setChecked(checkId, e.editor?.dataset?.[key] === "true");
       kit.setChecked("doc-opt-tab-marks", options.tabMarks);
@@ -846,10 +1617,19 @@
       kit.setSelect("doc-opt-paste-mode", options.defaultPasteMode);
       kit.setChecked("doc-opt-show-bookmarks", options.showBookmarks);
       kit.setChecked("doc-opt-show-text-bounds", options.showTextBounds);
-      draftRibbonOrder = cleanFullOrder(options.ribbonTabOrder, RIBBON_TABS);
-      draftHiddenTabs = new Set(options.hiddenRibbonTabs);
-      selectedRibbonKey = draftRibbonOrder[0] || RIBBON_TABS[0];
-      renderRibbonList();
+      const ribbonApi = rc();
+      draftRibbonConfig = ribbonApi
+        ? ribbonApi.cloneConfig(options.ribbonConfig || ribbonApi.normalizeConfig(null, options.ribbonTabOrder, options.hiddenRibbonTabs))
+        : makeDefaultRibbonDraft();
+      draftShortcuts = ribbonApi ? ribbonApi.cleanShortcuts(options.customShortcuts) : {};
+      draftCmdFilter = "popular";
+      draftTabFilter = "main";
+      kit.setSelect("doc-opt-ribbon-cmd-filter", "popular");
+      kit.setSelect("doc-opt-ribbon-tab-filter", "main");
+      selectedTreeNode = { type: "tab", tabId: draftRibbonConfig.tabs[0]?.id || RIBBON_TABS[0], groupId: "", cmdEntryId: "" };
+      setRibbonStatus("");
+      renderRibbonCommands();
+      renderRibbonTree();
       draftQuickActive = cleanList(options.quickCommands, ALL_QUICK_COMMANDS);
       selectedQuickAvail = ALL_QUICK_COMMANDS.find((k) => !draftQuickActive.includes(k)) || ALL_QUICK_COMMANDS[0];
       selectedQuickActive = draftQuickActive[0] || "";
@@ -857,7 +1637,7 @@
       renderQuickDual();
       kit.setChecked("doc-opt-privacy-warn-review", options.privacyWarnReview);
       kit.setChecked("doc-opt-privacy-remove-save", options.privacyRemoveOnSave);
-      activateTab("general");
+      activateTab(initialTab || "general");
       kit.openDialog("doc-options-dialog");
       host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, document.getElementById("doc-options-dialog"));
       bindTrustCenter();
@@ -894,6 +1674,61 @@
   installDocTooltips();
   installInlineMarksListeners();
   applyDomOptions();
+
+  // 사용자 지정 바로 가기 키 전역 디스패처 (PD-1143): DOC 편집 화면에서만 동작하며 모달 대화상자가 열려 있으면 양보한다.
+  if (host.document?.addEventListener) {
+    host.document.addEventListener("keydown", (ev) => {
+      const ribbonApi = rc();
+      if (!ribbonApi || !options.customShortcuts || Object.keys(options.customShortcuts).length === 0) return;
+      const doc = host.document;
+      const app = doc.getElementById?.("app");
+      if (app?.dataset?.module !== "DOC") return;
+      if (doc.querySelector?.("dialog[open]")) return;
+      const combo = ribbonApi.formatShortcutEvent(ev);
+      if (!combo) return;
+      for (const [cmdId, assigned] of Object.entries(options.customShortcuts)) {
+        if (assigned === combo) {
+          ev.preventDefault?.();
+          ribbonApi.invokeCommand(doc, host, cmdId);
+          return;
+        }
+      }
+    });
+  }
+
+  function exportCustomizationJson() {
+    const ribbonApi = rc();
+    if (!ribbonApi) return "";
+    return ribbonApi.exportPayload(
+      options.ribbonConfig || ribbonApi.createDefaultConfig(),
+      options.quickCommands,
+      options.showQuickToolbar,
+      options.customShortcuts,
+    );
+  }
+
+  function importCustomizationJson(rawText) {
+    const ribbonApi = rc();
+    if (!ribbonApi) return { ok: false, error: "가져오기 모듈을 찾을 수 없습니다" };
+    const parsed = ribbonApi.parseImportPayload(rawText);
+    if (!parsed.ok) return parsed;
+    const nextQuick = Array.isArray(parsed.quickCommands)
+      ? cleanList(parsed.quickCommands, ALL_QUICK_COMMANDS)
+      : options.quickCommands;
+    options = {
+      ...options,
+      ribbonConfig: parsed.ribbon,
+      hiddenRibbonTabs: ribbonApi.deriveHiddenTabs(parsed.ribbon),
+      ribbonTabOrder: ribbonApi.deriveTabOrder(parsed.ribbon),
+      quickCommands: nextQuick,
+      hiddenQuickCommands: DEFAULT_QUICK_COMMANDS.filter((k) => !nextQuick.includes(k)),
+      showQuickToolbar: typeof parsed.showQuickToolbar === "boolean" ? parsed.showQuickToolbar : options.showQuickToolbar,
+      customShortcuts: parsed.customShortcuts || {},
+    };
+    save();
+    applyDomOptions();
+    return { ok: true };
+  }
 
   // 작업 완료 후 소리로 알림 (PD-1136): pure offline Web Audio tone (`modern`: soft sine chime, `classic`: crisp triangle beep).
   let audioCtx = null;
@@ -957,6 +1792,10 @@
     open ??= install(env);
     open(env);
   });
+  host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.register("doc-options-ribbon", (env) => {
+    open ??= install(env);
+    open(env, "ribbon");
+  });
 
   host.__CONSORSOFFICE_DOC_OPTIONS__ = {
     printBackground: () => options.printBackground,
@@ -1002,6 +1841,10 @@
     playFeedbackSound,
     hiddenRibbonTabs: () => [...options.hiddenRibbonTabs],
     ribbonTabOrder: () => [...options.ribbonTabOrder],
+    ribbonConfig: () => (rc() && options.ribbonConfig ? rc().cloneConfig(options.ribbonConfig) : null),
+    customShortcuts: () => ({ ...(options.customShortcuts || {}) }),
+    exportCustomizationJson,
+    importCustomizationJson,
     hiddenQuickCommands: () => [...options.hiddenQuickCommands],
     quickCommands: () => [...options.quickCommands],
     showQuickToolbar: () => options.showQuickToolbar,

@@ -621,7 +621,7 @@
 
   function fallbackVisibleDocTab() {
     const hidden = hiddenDocTabs();
-    return (TABS.DOC || []).find(([k]) => k !== "file" && !hidden.has(k))?.[0] || "file";
+    return orderedDocTabs().find(([k]) => k !== "file" && !hidden.has(k))?.[0] || "file";
   }
 
   function formatScreenTip(baseLabel, shortcut) {
@@ -676,8 +676,11 @@
       if (currentModule !== "DOC") return;
       const list = document.getElementById("eo-ribbon-tabs");
       if (!list) return;
+      renderedTab = null;
       buildTabs("DOC");
-      const next = activeTab !== "file" && hiddenDocTabs().has(activeTab) ? fallbackVisibleDocTab() : activeTab;
+      syncDocHomeCustomGroups();
+      const visibleKeys = new Set(orderedDocTabs().filter(([k]) => k === "file" || !hiddenDocTabs().has(k)).map(([k]) => k));
+      const next = activeTab !== "file" && visibleKeys.has(activeTab) ? activeTab : fallbackVisibleDocTab();
       selectTab("DOC", next);
       syncScreenTips();
     });
@@ -763,8 +766,16 @@
     }
   }
 
-  // 옵션 ▸ 리본 사용자 지정·빠른 실행 도구 모음 (PD-1119): hidden tabs stay out of the DOC ribbon, tab order
-  // follows the user's arrangement (`파일` always first), and the title bar QAT shows the chosen commands in order.
+  // 옵션 ▸ 리본 사용자 지정·빠른 실행 도구 모음 (PD-1119, PD-1143): hidden tabs stay out of the DOC ribbon,
+  // tab order, renamed labels, custom tabs, custom groups, and built-in group removals reflect live on the ribbon.
+  function docRibbonConfig() {
+    return host.__CONSORSOFFICE_DOC_OPTIONS__?.ribbonConfig?.() || null;
+  }
+
+  function docTabConfig(key) {
+    return docRibbonConfig()?.tabs?.find((t) => t.id === key) || null;
+  }
+
   function hiddenDocTabs() {
     return new Set(host.__CONSORSOFFICE_DOC_OPTIONS__?.hiddenRibbonTabs?.() || []);
   }
@@ -772,6 +783,21 @@
   function orderedDocTabs() {
     const base = TABS.DOC || [];
     const byKey = new Map(base.map((entry) => [entry[0], entry]));
+    const cfg = docRibbonConfig();
+    if (cfg && Array.isArray(cfg.tabs)) {
+      const out = [];
+      if (byKey.has("file")) out.push(byKey.get("file"));
+      const seen = new Set(["file"]);
+      for (const tab of cfg.tabs) {
+        if (tab.kind !== "main" || seen.has(tab.id)) continue;
+        out.push([tab.id, tab.label || byKey.get(tab.id)?.[1] || tab.id]);
+        seen.add(tab.id);
+      }
+      for (const entry of base) {
+        if (!seen.has(entry[0])) out.push(entry);
+      }
+      return out;
+    }
     const customOrder = host.__CONSORSOFFICE_DOC_OPTIONS__?.ribbonTabOrder?.();
     const out = [];
     if (byKey.has("file")) out.push(byKey.get("file"));
@@ -788,6 +814,79 @@
       if (!seen.has(entry[0])) out.push(entry);
     }
     return out;
+  }
+
+  function buildCustomGroupElement(groupDef) {
+    const ribbonApi = host.__CONSORSOFFICE_DOC_RIBBON_CUSTOM__;
+    const groupEl = el("div", "eo-ribbon-tab-group eo-ribbon-custom-group");
+    groupEl.setAttribute("role", "group");
+    groupEl.setAttribute("aria-label", groupDef.label);
+    groupEl.title = groupDef.label;
+    groupEl.dataset.eoCustomGroup = groupDef.id;
+    const row = el("div", "eo-ribbon-tab-group-row");
+    for (const entry of groupDef.commands || []) {
+      const def = ribbonApi?.CMD_BY_ID?.[entry.cmdId];
+      if (!def) continue;
+      const btn = el("button", "eo-ribbon-btn");
+      btn.type = "button";
+      const labelText = entry.label || def.label;
+      btn.setAttribute("aria-label", labelText);
+      const shortcut = host.__CONSORSOFFICE_DOC_OPTIONS__?.customShortcuts?.()?.[entry.cmdId] || shortcutForTarget(def.target);
+      applyButtonScreenTip(btn, labelText, shortcut);
+      btn.dataset.eoRibbonTarget = def.target;
+      btn.dataset.eoCustomCmdId = entry.cmdId;
+      const icon = el("span", "eo-ribbon-btn-icon");
+      icon.dataset.icon = entry.icon || def.icon || "file-plus";
+      icon.setAttribute("aria-hidden", "true");
+      btn.appendChild(icon);
+      btn.appendChild(el("span", "eo-ribbon-btn-label", labelText));
+      btn.addEventListener("click", () => {
+        ribbonApi?.invokeCommand?.(document, host, entry.cmdId);
+      });
+      row.appendChild(btn);
+    }
+    groupEl.appendChild(row);
+    return groupEl;
+  }
+
+  function syncDocHomeCustomGroups() {
+    const bar = document.getElementById("icon-toolbar");
+    if (!bar) return;
+    for (const stale of Array.from(bar.querySelectorAll(".eo-ribbon-custom-home-group"))) stale.remove();
+    if (currentModule !== "DOC") return;
+    const homeTab = docTabConfig("home");
+    const customGroups = (homeTab?.groups || []).filter((g) => !g.builtin);
+    if (customGroups.length === 0) return;
+    const ribbonApi = host.__CONSORSOFFICE_DOC_RIBBON_CUSTOM__;
+    const hostTrack = bar.querySelector(".tb-scroll-track") || bar;
+    for (const groupDef of customGroups) {
+      const wrap = el("div", "tb-group eo-home-group eo-ribbon-custom-home-group");
+      wrap.setAttribute("role", "group");
+      wrap.setAttribute("aria-label", groupDef.label);
+      wrap.title = groupDef.label;
+      wrap.dataset.eoCustomGroup = groupDef.id;
+      for (const entry of groupDef.commands || []) {
+        const def = ribbonApi?.CMD_BY_ID?.[entry.cmdId];
+        if (!def) continue;
+        const btn = el("button", "tb-btn");
+        btn.type = "button";
+        const labelText = entry.label || def.label;
+        btn.setAttribute("aria-label", labelText);
+        applyButtonScreenTip(btn, labelText, "");
+        btn.dataset.eoCustomCmdId = entry.cmdId;
+        const icon = el("span", "tb-icon-svg");
+        icon.dataset.icon = entry.icon || def.icon || "file-plus";
+        icon.setAttribute("aria-hidden", "true");
+        btn.appendChild(icon);
+        btn.appendChild(el("span", "tb-label", labelText));
+        btn.addEventListener("click", () => {
+          ribbonApi?.invokeCommand?.(document, host, entry.cmdId);
+        });
+        wrap.appendChild(btn);
+      }
+      hostTrack.appendChild(wrap);
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, wrap);
+    }
   }
 
   function syncQuickVisibility() {
@@ -890,7 +989,8 @@
   }
 
   function selectTab(module, key, options) {
-    if (!TABS[module]?.some(([name]) => name === key)) return;
+    const validTabs = module === "DOC" ? orderedDocTabs() : (TABS[module] || []);
+    if (!validTabs.some(([name]) => name === key)) return;
     activeTab = key;
     const app = document.getElementById("app");
     if (app) app.dataset.eoRibbonTab = key;
@@ -903,6 +1003,7 @@
     renderTabBody(module, key);
     host.__CONSORSOFFICE_RIBBON_HOME__?.apply?.(module, key);
     host.__CONSORSOFFICE_RIBBON_TABS__?.sync?.(module, key);
+    if (module === "DOC") syncDocHomeCustomGroups();
     if (options?.focusTab) list?.querySelector(`.eo-ribbon-tab[data-ribbon-tab="${key}"]`)?.focus?.();
   }
 
@@ -995,6 +1096,36 @@
       host.__CONSORSOFFICE_DOC_IDENTICAL__?.decorateTab?.(module, key, body);
       host.__CONSORSOFFICE_SHEET_IDENTICAL__?.decorateTab?.(module, key, body);
       host.__CONSORSOFFICE_SLIDE_IDENTICAL__?.decorateTab?.(module, key, body);
+      // PD-1143: reconcile DOC built-in and custom tabs against user ribbonConfig (custom tabs/groups, renamed or removed groups, group order).
+      if (module === "DOC" && key !== "home") {
+        const tabCfg = docTabConfig(key);
+        if (tabCfg) {
+          if (!tabCfg.builtin) {
+            body.replaceChildren();
+            for (const gDef of tabCfg.groups || []) body.appendChild(buildCustomGroupElement(gDef));
+          } else {
+            const existingByLabel = new Map();
+            for (const child of Array.from(body.children)) {
+              const lbl = child.getAttribute?.("aria-label") || "";
+              if (lbl && !existingByLabel.has(lbl)) existingByLabel.set(lbl, child);
+            }
+            const nextNodes = [];
+            for (const gDef of tabCfg.groups || []) {
+              if (gDef.builtin) {
+                const node = existingByLabel.get(gDef.builtinKey);
+                if (node) {
+                  node.setAttribute("aria-label", gDef.label);
+                  node.title = gDef.label;
+                  nextNodes.push(node);
+                }
+              } else {
+                nextNodes.push(buildCustomGroupElement(gDef));
+              }
+            }
+            body.replaceChildren(...nextNodes);
+          }
+        }
+      }
       host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, body);
     }
     const isHome = key === "home";
@@ -1139,6 +1270,13 @@
     if (!list || list.dataset.eoBound === "true") return;
     list.dataset.eoBound = "true";
     list.addEventListener("keydown", (ev) => handleTabKeydown(ev, list, currentModule));
+    // PD-1143: right-clicking the DOC ribbon tab bar opens Options directly on the Customize Ribbon tab.
+    list.addEventListener("contextmenu", (ev) => {
+      if (currentModule !== "DOC") return;
+      ev.preventDefault?.();
+      const editor = document.getElementById("doc-editor");
+      host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.run?.("doc-options-ribbon", { document, editor });
+    });
   }
 
   function observeChrome() {

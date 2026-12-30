@@ -86,6 +86,7 @@ export const UI_CHUNKS = Object.freeze([
       "doc-page-setup.js",
       "doc-page-overlays.js",
       "doc-page-print.js",
+      "doc-ribbon-custom.js",
       "pdf-window-split.js",
     ]),
   }),

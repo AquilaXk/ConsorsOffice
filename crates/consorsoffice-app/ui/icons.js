@@ -278,6 +278,13 @@
     "record-prev": ["M15.5 6.5L8.5 12L15.5 17.5Z"],
     "record-next": ["M8.5 6.5L15.5 12L8.5 17.5Z"],
     "record-last": ["M17.5 6.5V17.5", "M6.5 6.5L14 12L6.5 17.5Z"],
+    // Clean-room 24x24 symbols for DOC Options > Customize Ribbon > Rename symbol grid (PD-1143).
+    "opt-sym-lock": ["M6 10.5h12v9.5H6z", "M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3", circle(12, 15.2, 1)],
+    "opt-sym-key": [circle(8.5, 11.5, 3.5), "M11.6 13.4L20 19.5", "M16.2 16.8L18 14.8", "M18.4 18.4L20.2 16.4"],
+    "opt-sym-bell": ["M6 16.5h12l-1.5-2.5V10a4.5 4.5 0 0 0-9 0v4z", "M10 19a2 2 0 0 0 4 0"],
+    "opt-sym-flag": ["M6 4v16", "M6 5h11l-2.5 3.5L17 12H6"],
+    "opt-sym-pin": ["M9 4h6l-1 5 3 3v2H7v-2l3-3z", "M12 14v6.5"],
+
   });
 
   // Colour pictograms: clipboard/format painter and effect-gallery tile drawings. Their colours live only in

@@ -5097,14 +5097,73 @@
         <div class="dialog-body" role="tabpanel" aria-label="리본 사용자 지정" data-opt-panel="ribbon" hidden>
           <fieldset class="dialog-group">
             <legend>리본 메뉴 사용자 지정</legend>
-            <div class="doc-opt-order-wrap">
-              <div id="doc-opt-ribbon-tabs" class="dialog-list" role="listbox" aria-label="기본 탭"></div>
-              <div class="doc-opt-order-move">
-                <button type="button" id="btn-doc-opt-ribbon-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
-                <button type="button" id="btn-doc-opt-ribbon-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+            <div class="doc-opt-ribbon-dual">
+              <div class="doc-opt-ribbon-col">
+                <label class="dialog-label" for="doc-opt-ribbon-cmd-filter">명령 선택</label>
+                <select id="doc-opt-ribbon-cmd-filter" class="sb-combo dialog-select">
+                  <option value="popular">많이 사용하는 명령</option>
+                  <option value="notInRibbon">리본 메뉴에 없는 명령</option>
+                  <option value="all">모든 명령</option>
+                  <option value="fileTab">파일 탭</option>
+                  <option value="allTabs">모든 탭</option>
+                  <option value="mainTabs">기본 탭</option>
+                  <option value="toolTabs">도구 탭</option>
+                  <option value="custom">사용자 지정 탭 및 그룹</option>
+                </select>
+                <div id="doc-opt-ribbon-cmd-list" class="dialog-list" role="listbox" aria-label="명령 선택"></div>
+              </div>
+              <div class="doc-opt-ribbon-actions">
+                <button type="button" id="btn-doc-opt-ribbon-add" class="dialog-btn">추가</button>
+                <button type="button" id="btn-doc-opt-ribbon-remove" class="dialog-btn">제거</button>
+              </div>
+              <div class="doc-opt-ribbon-col">
+                <label class="dialog-label" for="doc-opt-ribbon-tab-filter">리본 메뉴 사용자 지정</label>
+                <select id="doc-opt-ribbon-tab-filter" class="sb-combo dialog-select">
+                  <option value="main">기본 탭</option>
+                  <option value="all">모든 탭</option>
+                  <option value="tool">도구 탭</option>
+                </select>
+                <div class="doc-opt-ribbon-tree-wrap">
+                  <div id="doc-opt-ribbon-tabs" class="dialog-list" role="tree" aria-label="기본 탭"></div>
+                  <div class="doc-opt-order-move">
+                    <button type="button" id="btn-doc-opt-ribbon-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
+                    <button type="button" id="btn-doc-opt-ribbon-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+                  </div>
+                </div>
               </div>
             </div>
-            <div class="dialog-row"><button type="button" id="btn-doc-opt-ribbon-reset" class="dialog-btn">원래대로</button></div>
+            <div class="doc-opt-ribbon-bottom">
+              <div class="dialog-row doc-opt-ribbon-kbd-bar">
+                <span class="dialog-label">바로 가기 키</span>
+                <button type="button" id="btn-doc-opt-ribbon-shortcuts" class="dialog-btn">사용자 지정…</button>
+              </div>
+              <div class="doc-opt-ribbon-right-tools">
+                <div class="dialog-row doc-opt-ribbon-node-bar">
+                  <button type="button" id="btn-doc-opt-ribbon-new-tab" class="dialog-btn">새 탭</button>
+                  <button type="button" id="btn-doc-opt-ribbon-new-group" class="dialog-btn">새 그룹</button>
+                  <button type="button" id="btn-doc-opt-ribbon-rename" class="dialog-btn">이름 바꾸기…</button>
+                </div>
+                <div class="dialog-row doc-opt-ribbon-custom-bar">
+                  <span class="dialog-label">사용자 지정</span>
+                  <div class="doc-opt-ribbon-menu-wrap">
+                    <button type="button" id="btn-doc-opt-ribbon-reset" class="dialog-btn doc-opt-ribbon-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>원래대로</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                    <div id="doc-opt-ribbon-reset-menu" class="doc-opt-ribbon-menu" role="menu" aria-label="원래대로" hidden>
+                      <button type="button" id="btn-doc-opt-ribbon-reset-tab" class="doc-opt-ribbon-menu-item" role="menuitem">선택한 리본 탭만 다시 설정</button>
+                      <button type="button" id="btn-doc-opt-ribbon-reset-all" class="doc-opt-ribbon-menu-item" role="menuitem">모든 사용자 지정 다시 설정</button>
+                    </div>
+                  </div>
+                  <div class="doc-opt-ribbon-menu-wrap">
+                    <button type="button" id="btn-doc-opt-ribbon-io" class="dialog-btn doc-opt-ribbon-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>가져오기/내보내기</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                    <div id="doc-opt-ribbon-io-menu" class="doc-opt-ribbon-menu" role="menu" aria-label="가져오기/내보내기" hidden>
+                      <button type="button" id="btn-doc-opt-ribbon-import" class="doc-opt-ribbon-menu-item" role="menuitem">사용자 지정 파일 가져오기</button>
+                      <button type="button" id="btn-doc-opt-ribbon-export" class="doc-opt-ribbon-menu-item" role="menuitem">모든 사용자 지정 항목 내보내기</button>
+                    </div>
+                  </div>
+                  <input id="doc-opt-ribbon-import-file" type="file" accept=".exportedUI,.json,application/json" hidden />
+                </div>
+              </div>
+            </div>
+            <div class="dialog-status-row"><span id="doc-opt-ribbon-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="빠른 실행 도구 모음" data-opt-panel="quick" hidden>
@@ -5145,6 +5204,63 @@
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-opt-ribbon-rename-dialog" class="tool-dialog" aria-labelledby="doc-opt-ribbon-rename-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-opt-ribbon-rename-title">이름 바꾸기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div id="doc-opt-ribbon-rename-sym-wrap" class="doc-opt-ribbon-sym-wrap">
+            <span class="dialog-label">기호</span>
+            <div id="doc-opt-ribbon-rename-syms" class="dialog-list doc-opt-ribbon-sym-box" role="listbox" aria-label="기호"></div>
+          </div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-opt-ribbon-rename-input">표시 이름</label><input id="doc-opt-ribbon-rename-input" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
+          <div class="dialog-status-row"><span id="doc-opt-ribbon-rename-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-opt-ribbon-rename-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-opt-kbd-dialog" class="tool-dialog" aria-labelledby="doc-opt-kbd-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-opt-kbd-title">키보드 사용자 지정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="doc-opt-kbd-dual">
+            <div class="doc-opt-kbd-col">
+              <span class="dialog-label">범주</span>
+              <div id="doc-opt-kbd-cats" class="dialog-list" role="listbox" aria-label="범주"></div>
+            </div>
+            <div class="doc-opt-kbd-col">
+              <span class="dialog-label">명령</span>
+              <div id="doc-opt-kbd-cmds" class="dialog-list" role="listbox" aria-label="명령"></div>
+            </div>
+          </div>
+          <div class="doc-opt-kbd-dual">
+            <div class="doc-opt-kbd-col">
+              <span class="dialog-label">현재 키</span>
+              <div id="doc-opt-kbd-current" class="dialog-list doc-opt-kbd-keys" role="listbox" aria-label="현재 키"></div>
+            </div>
+            <div class="doc-opt-kbd-col">
+              <label class="dialog-label" for="doc-opt-kbd-new">새 바로 가기 키</label>
+              <input id="doc-opt-kbd-new" class="dialog-text-input" type="text" maxlength="32" autocomplete="off" spellcheck="false" />
+              <div class="dialog-status-row"><span id="doc-opt-kbd-assigned" class="dialog-status" role="status" aria-live="polite"></span></div>
+            </div>
+          </div>
+          <div class="dialog-row doc-opt-kbd-actions">
+            <button type="button" id="btn-doc-opt-kbd-assign" class="dialog-btn">할당</button>
+            <button type="button" id="btn-doc-opt-kbd-remove" class="dialog-btn">제거</button>
+            <button type="button" id="btn-doc-opt-kbd-reset" class="dialog-btn">모두 다시 설정</button>
+          </div>
+          <div class="dialog-status-row"><span id="doc-opt-kbd-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-opt-kbd-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

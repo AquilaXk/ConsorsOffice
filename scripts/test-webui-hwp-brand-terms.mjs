@@ -2,11 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { NOTICE_EXCEPTIONS } from "./prohibited-terms.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// PD-545: everyday UI calls the format HWP and the editor the HWP editor. External product
-// wording stays only in the required product-info notice, manuals/help, and source notice files.
+// PD-545: everyday UI calls the format HWP and the editor the HWP editor, and no external
+// company name or obsolete spec notice remains in UI or license documents.
 
 const read = (rel) => readText(fileURLToPath(new URL(`../${rel}`, import.meta.url)));
 const uiDir = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
@@ -22,7 +21,6 @@ const DAILY_UI_FILES = [
   "crates/consorsoffice-app/src/hwp_bundle.rs",
   "crates/consorsoffice-app/src/mcp/tools.rs",
 ];
-const NOTICE = Buffer.from(NOTICE_EXCEPTIONS[0].textB64, "base64").toString("utf8");
 const COMPANY_SHORT = String.fromCharCode(0xd55c, 0xcef4);
 const COMPANY_FULL = String.fromCharCode(0xd55c, 0xae00, 0xacfc, 0xcef4, 0xd3a8, 0xd130);
 const FORBIDDEN_DAILY_UI = [
@@ -36,14 +34,9 @@ const FORBIDDEN_DAILY_UI = [
   /:\s*["']한글["']/,
 ];
 
-function dailyUiContent(rel) {
-  const text = read(rel);
-  return rel === "crates/consorsoffice-app/ui/index.html" ? text.split(NOTICE).join("") : text;
-}
-
 test("everyday UI carries no external product wording (PD-545)", () => {
   for (const rel of DAILY_UI_FILES) {
-    const text = dailyUiContent(rel);
+    const text = read(rel);
     for (const pattern of FORBIDDEN_DAILY_UI) {
       assert.equal(pattern.test(text), false, `${rel} still matches ${pattern}`);
     }
@@ -52,15 +45,16 @@ test("everyday UI carries no external product wording (PD-545)", () => {
   }
 });
 
-test("the required HWP public-spec notice stays in the product info dialog and manual/notice files (PD-542, PD-545)", () => {
-  const index = read("crates/consorsoffice-app/ui/index.html");
-  assert.equal(index.split(NOTICE).length - 1, 1);
-  const aboutStart = index.indexOf('<dialog id="about-dialog"');
-  const aboutEnd = index.indexOf("</dialog>", aboutStart);
-  assert.ok(aboutStart >= 0 && aboutEnd > aboutStart);
-  assert.ok(index.slice(aboutStart, aboutEnd).includes(NOTICE));
-  for (const rel of ["docs-site/src/content/docs/project/license.md", "THIRD_PARTY_NOTICES.md"]) {
-    assert.ok(read(rel).includes(NOTICE), `${rel} keeps the notice`);
+test("product info dialog and license documents carry no external company name or obsolete notice", () => {
+  for (const rel of [
+    "crates/consorsoffice-app/ui/index.html",
+    "docs-site/src/content/docs/project/license.md",
+    "docs-site/src/content/docs/en/project/license.md",
+    "THIRD_PARTY_NOTICES.md",
+  ]) {
+    const text = read(rel);
+    assert.equal(text.includes(COMPANY_FULL), false, `${rel} carries no external company name`);
+    assert.equal(text.includes(COMPANY_SHORT), false, `${rel} carries no short company name`);
   }
 });
 

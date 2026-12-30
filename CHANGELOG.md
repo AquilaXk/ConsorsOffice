@@ -2,8 +2,10 @@
 
 사용자에게 보이는 변화만 날짜별로 적습니다. 최신 날짜가 위에 있습니다. 2026-11-14 이전은 [docs/policy-decisions.md](docs/policy-decisions.md)와 git 이력에 있고, 괄호의 PD 번호는 그 문서의 결정 항목입니다.
 
-## 2026-12-30 (v0.4.3)
+## 2026-12-30 (v0.4.4)
 
+- **제품 정보 라이선스 표 최신화**:
+  - 제품 정보 대화상자의 오픈소스 라이선스 표를 실제 사용 중인 5대 문서 엔진(`docx4`·`xlsx6`·`pptx5`·`hwp2x`·`pgx2`)과 현재 구성 요소 기준으로 정리했습니다.
 - **앱 시작·창 열기 화면 깜박임 일괄 수정**:
   - `<head>` 동기 부트 가드(`theme.js`)와 토큰 기반 CSS 가드(`shell.css`, `home.css`)를 추가해 앱 시작 시 문서 편집 화면이 잠깐 보였다가 홈 화면으로 돌아가는 현상과 비-DOC 창(`SHEET`·`SLIDE`·`HWP`·`PAGES`·`BASE`·`BOARD`·`PDF`·`CONV`)의 DOC 잔상·리본 크롬 점프를 없앴습니다.
   - 데스크톱 셸(`window_commands.rs`)이 비-smoke 창을 OS 테마 배경색(`#f0f0f0`/`#25292f`)과 `.visible(false)`로 생성한 뒤 `PageLoadEvent::Finished`에 한 번만 표시하도록 바꿔 다크 모드 흰 화면 깜박임과 macOS Finder 열기 시 빈 시작 창 깜박임을 막았습니다(1.5초 Fail-Safe 포함).

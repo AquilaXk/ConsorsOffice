@@ -403,7 +403,6 @@ const catalog = {
   "dialog.about.closeBtn.text": "닫기",
   "dialog.about.licenseNote.text": "WASM 번들에 포함되는 핵심 크레이트만 표시합니다. 전체 목록은 THIRD_PARTY_LICENSES.md를 참조하세요.",
   "dialog.about.licenseTitle.text": "오픈소스 라이선스",
-  "dialog.about.notice.text": "본 제품은 한글과컴퓨터의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다.",
   "dialog.about.title": "제품 정보",
   "dialog.about.titleKo.text": "HWP 오픈소스 편집",
   "dialog.bookmark.build.text": " 이름(A)",

@@ -703,6 +703,47 @@ fn eval_node_list<'g>(
                     .or_else(|| master_parent.and_then(|p| p.xfrm))
                     .unwrap_or_default();
 
+                // Preserve a 1px (9_525 EMU) minimum extent for degenerate zero-height or
+                // zero-width filled/stroked non-connector shapes (e.g. thin horizontal
+                // divider polygons with `cy == 0, cx > 0`), without disturbing open line/connector
+                // presets whose stroke already renders along the axis.
+                if !raw.flags.has(ShapeFlags::IS_CONNECTOR)
+                    && ((local_xfrm.cy.0 == 0 && local_xfrm.cx.0 > 0)
+                        || (local_xfrm.cx.0 == 0 && local_xfrm.cy.0 > 0))
+                {
+                    let geom_src_hint = raw
+                        .geom
+                        .as_ref()
+                        .or_else(|| layout_parent.and_then(|p| p.geom.as_ref()))
+                        .or_else(|| master_parent.and_then(|p| p.geom.as_ref()));
+                    let is_line_preset = matches!(
+                        geom_src_hint,
+                        Some(GeometrySource::Preset { preset, .. })
+                            if preset.as_str() == "line"
+                                || preset.as_str().contains("Connector")
+                    );
+                    if !is_line_preset {
+                        let has_fill = raw
+                            .fill
+                            .as_ref()
+                            .or_else(|| layout_parent.and_then(|p| p.fill.as_ref()))
+                            .or_else(|| master_parent.and_then(|p| p.fill.as_ref()))
+                            .is_some_and(|f| !matches!(f, FillStyle::None));
+                        let has_stroke = raw
+                            .stroke
+                            .or_else(|| layout_parent.and_then(|p| p.stroke))
+                            .or_else(|| master_parent.and_then(|p| p.stroke))
+                            .is_some();
+                        if has_fill || has_stroke {
+                            if local_xfrm.cy.0 == 0 && local_xfrm.cx.0 > 0 {
+                                local_xfrm.cy = Emu(9_525);
+                            } else if local_xfrm.cx.0 == 0 && local_xfrm.cy.0 > 0 {
+                                local_xfrm.cx = Emu(9_525);
+                            }
+                        }
+                    }
+                }
+
                 let local_affine = Affine2D::from_shape_xfrm(&local_xfrm);
                 let world_affine = parent_affine.compose(&local_affine);
                 let stroke_margin = raw.stroke.as_ref().map(|s| s.width.0 * 2).unwrap_or(25_400);
@@ -846,8 +887,9 @@ fn eval_node_list<'g>(
                     .or_else(|| master_parent.and_then(|p| p.body_props))
                     .unwrap_or_default();
 
-                // ECMA-376 presetShapeDefinitions.xml `<roundRect>` text rectangle inset:
-                // `il = min(w, h) * (adj / 100000) * (1 - 1/sqrt(2))`.
+                // ECMA-376 presetShapeDefinitions.xml inner `<a:rect>` text rectangle insets:
+                // - `<roundRect>`: `il = min(w, h) * (adj / 100000) * (1 - 1/sqrt(2))`
+                // - `<plaque>`: `il = min(w, h) * (adj / 100000) * (1/sqrt(2))`
                 if let Some(GeometrySource::Preset {
                     preset,
                     adjustments,
@@ -857,7 +899,12 @@ fn eval_node_list<'g>(
                     .or_else(|| layout_parent.and_then(|p| p.geom.as_ref()))
                     .or_else(|| master_parent.and_then(|p| p.geom.as_ref()))
                 {
-                    if preset.as_str() == "roundRect" {
+                    let inset_factor = match preset.as_str() {
+                        "roundRect" => Some(1.0 - std::f64::consts::FRAC_1_SQRT_2),
+                        "plaque" => Some(std::f64::consts::FRAC_1_SQRT_2),
+                        _ => None,
+                    };
+                    if let Some(factor) = inset_factor {
                         let adj = adjustments
                             .iter()
                             .find(|(k, _)| k == "adj" || k == "adj1")
@@ -865,8 +912,7 @@ fn eval_node_list<'g>(
                             .unwrap_or(16_667)
                             .clamp(0, 50_000) as f64;
                         let ss = local_xfrm.cx.0.min(local_xfrm.cy.0).max(0) as f64;
-                        let il = (ss * (adj / 100_000.0) * (1.0 - std::f64::consts::FRAC_1_SQRT_2))
-                            .round() as i64;
+                        let il = (ss * (adj / 100_000.0) * factor).round() as i64;
                         if il > 0 {
                             body_props.l_ins = Emu(body_props.l_ins.0.saturating_add(il));
                             body_props.r_ins = Emu(body_props.r_ins.0.saturating_add(il));

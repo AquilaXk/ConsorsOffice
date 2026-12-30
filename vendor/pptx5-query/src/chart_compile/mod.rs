@@ -23,22 +23,107 @@ mod radial_and_legend;
 use cartesian::*;
 use radial_and_legend::*;
 
+pub(crate) const MULTI_LVL_CAT_SEP: char = '\x1f';
+const MAX_CAT_DEPTH: usize = 8;
+
+#[inline]
+pub(crate) fn category_depth(cats: &[String]) -> usize {
+    cats.iter()
+        .map(|c| c.split(MULTI_LVL_CAT_SEP).count().min(MAX_CAT_DEPTH))
+        .max()
+        .unwrap_or(1)
+        .max(1)
+}
+
+#[inline]
+pub(crate) fn display_category_label(raw: &str) -> std::borrow::Cow<'_, str> {
+    if !raw.contains(MULTI_LVL_CAT_SEP) {
+        std::borrow::Cow::Borrowed(raw)
+    } else {
+        std::borrow::Cow::Owned(
+            raw.split(MULTI_LVL_CAT_SEP)
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" / "),
+        )
+    }
+}
+
+#[inline]
+fn log_with_base(v: f64, base: f64) -> f64 {
+    if (base - 10.0).abs() < 1e-9 {
+        v.log10()
+    } else {
+        v.ln() / base.ln()
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct NiceScale {
     min: f64,
     max: f64,
     step: f64,
+    log_base: f64,
+    reverse: bool,
 }
 
 impl NiceScale {
     #[inline]
+    pub(crate) const fn linear(min: f64, max: f64, step: f64) -> Self {
+        Self {
+            min,
+            max,
+            step,
+            log_base: 0.0,
+            reverse: false,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn norm_unclamped(self, v: f64) -> f64 {
+        let raw = if self.log_base > 1.0 && self.log_base.is_finite() {
+            if !v.is_finite() || v <= 0.0 || self.min <= 0.0 || self.max <= self.min {
+                0.0
+            } else {
+                let l_min = log_with_base(self.min, self.log_base);
+                let l_max = log_with_base(self.max, self.log_base);
+                (log_with_base(v, self.log_base) - l_min) / (l_max - l_min).max(1e-9)
+            }
+        } else {
+            let span = (self.max - self.min).max(1e-9);
+            (v - self.min) / span
+        };
+        if self.reverse {
+            1.0 - raw
+        } else {
+            raw
+        }
+    }
+
+    #[inline]
     pub(crate) fn norm(self, v: f64) -> f64 {
-        let span = (self.max - self.min).max(1e-9);
-        ((v - self.min) / span).clamp(0.0, 1.0)
+        self.norm_unclamped(v).clamp(0.0, 1.0)
     }
 
     pub(crate) fn ticks(self) -> Vec<f64> {
         let mut out = Vec::new();
+        if self.log_base > 1.0 && self.log_base.is_finite() && self.min > 0.0 && self.max > self.min
+        {
+            let e_lo = log_with_base(self.min, self.log_base).ceil() as i64;
+            let e_hi = log_with_base(self.max, self.log_base).floor() as i64;
+            let span = (e_hi - e_lo).max(0) as usize;
+            let stride = if span > 12 { span.div_ceil(10) } else { 1 }.max(1);
+            let mut e = e_lo;
+            while e <= e_hi && out.len() < 32 {
+                out.push(self.log_base.powf(e as f64));
+                e += stride as i64;
+            }
+            if out.is_empty() {
+                out.push(self.min);
+                out.push(self.max);
+            }
+            return out;
+        }
         if self.step <= 1e-12 || self.max < self.min {
             return vec![self.min, self.max];
         }
@@ -52,6 +137,218 @@ impl NiceScale {
         }
         out
     }
+}
+
+pub(crate) fn compute_axis_scale(
+    axis: Option<&pptx5_model::ChartAxisModel>,
+    data_min: f64,
+    data_max: f64,
+    anchor_zero: bool,
+    pad_both_ends: bool,
+) -> NiceScale {
+    let reverse = axis.is_some_and(|a| a.flags.has(AxisFlags::REVERSE_ORDER));
+    let log_base = axis
+        .filter(|a| a.flags.has(AxisFlags::LOG_SCALE) && a.log_base.is_finite() && a.log_base > 1.0)
+        .map(|a| a.log_base)
+        .unwrap_or(0.0);
+    if log_base > 1.0 {
+        let pos_min = axis
+            .and_then(|a| a.min)
+            .filter(|&v| v.is_finite() && v > 0.0)
+            .or_else(|| (data_min.is_finite() && data_min > 0.0).then_some(data_min))
+            .or_else(|| (data_max.is_finite() && data_max > 0.0).then_some(1.0));
+        let pos_max = axis
+            .and_then(|a| a.max)
+            .filter(|&v| v.is_finite() && v > 0.0)
+            .or_else(|| (data_max.is_finite() && data_max > 0.0).then_some(data_max));
+        if let (Some(pmin), Some(pmax)) = (pos_min, pos_max) {
+            let lo = axis
+                .and_then(|a| a.min)
+                .filter(|&v| v.is_finite() && v > 0.0)
+                .map(|v| log_with_base(v, log_base))
+                .unwrap_or_else(|| log_with_base(pmin.min(pmax), log_base).floor());
+            let mut hi = axis
+                .and_then(|a| a.max)
+                .filter(|&v| v.is_finite() && v > 0.0)
+                .map(|v| log_with_base(v, log_base))
+                .unwrap_or_else(|| log_with_base(pmax.max(pmin), log_base).ceil());
+            if hi <= lo {
+                hi = lo + 1.0;
+            }
+            return NiceScale {
+                min: log_base.powf(lo),
+                max: log_base.powf(hi),
+                step: 1.0,
+                log_base,
+                reverse,
+            };
+        }
+    }
+    let mut sc = compute_nice_scale(
+        data_min,
+        data_max,
+        anchor_zero,
+        axis.and_then(|a| a.min),
+        axis.and_then(|a| a.max),
+        axis.and_then(|a| a.major_unit),
+        pad_both_ends,
+    );
+    sc.reverse = reverse;
+    sc
+}
+
+pub(crate) fn format_point_dlbl(
+    ser: &ChartSeriesModel,
+    cat_lbl: Option<&str>,
+    raw_v: f64,
+    pct_opt: Option<f64>,
+    multi_line: bool,
+    default_sep: &str,
+) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if ser.flags.has(SeriesFlags::SHOW_CAT_NAME) {
+        if let Some(c) = cat_lbl.filter(|s| !s.is_empty()) {
+            parts.push(display_category_label(c).into_owned());
+        }
+    }
+    if ser.flags.has(SeriesFlags::SHOW_SER_NAME) && !ser.name.is_empty() {
+        parts.push(ser.name.clone());
+    }
+    if ser.flags.has(SeriesFlags::SHOW_VAL) {
+        let vs = if ser.dlbl_num_fmt.is_some() {
+            format_tick_with_numfmt(raw_v, ser.dlbl_num_fmt.as_deref(), false)
+        } else {
+            format_tick_number(raw_v, false)
+        };
+        parts.push(vs);
+    }
+    if ser.flags.has(SeriesFlags::SHOW_PERCENT) {
+        if let Some(pct) = pct_opt {
+            parts.push(format!("{:.0}%", pct));
+        }
+    }
+    let sep = ser.dlbl_separator.as_deref().unwrap_or(default_sep);
+    if multi_line && parts.len() >= 3 {
+        format!("{}{}\n{}", parts[0], sep.trim_end(), parts[1..].join(sep))
+    } else {
+        parts.join(sep)
+    }
+}
+
+pub(crate) fn compute_group_y_range(
+    model: &ChartSpaceModel,
+    sec_ax_id: Option<u32>,
+    want_secondary: bool,
+) -> (f64, f64, bool, bool) {
+    let mut min_v = f64::INFINITY;
+    let mut max_v = f64::NEG_INFINITY;
+    let mut is_pct_stacked = false;
+    let mut is_stacked = false;
+    let mut max_cats = 0usize;
+
+    for pg in &model.plots {
+        let on_sec = sec_ax_id.is_some_and(|sid| pg.axis_ids.contains(&sid));
+        if on_sec != want_secondary {
+            continue;
+        }
+        for ser in &pg.series {
+            max_cats = max_cats
+                .max(ser.y_slice.len as usize)
+                .max(ser.cat_slice.len as usize);
+        }
+        match pg.kind {
+            PlotKind::Waterfall => {
+                for ser in &pg.series {
+                    let yv = model.arena.values_of(ser.y_slice);
+                    let mut running = 0.0f64;
+                    min_v = min_v.min(0.0);
+                    max_v = max_v.max(0.0);
+                    for (ci, &v) in yv.iter().enumerate() {
+                        if ser.subtotal_indices.contains(&(ci as u32)) {
+                            if v.abs() >= 1e-12 {
+                                running = v;
+                            }
+                        } else {
+                            running += v;
+                        }
+                        min_v = min_v.min(running);
+                        max_v = max_v.max(running);
+                    }
+                }
+            }
+            PlotKind::Bar {
+                grouping: BarGrouping::PercentStacked,
+                ..
+            }
+            | PlotKind::Bar3D {
+                grouping: BarGrouping::PercentStacked,
+                ..
+            }
+            | PlotKind::Area {
+                grouping: BarGrouping::PercentStacked,
+            }
+            | PlotKind::Area3D {
+                grouping: BarGrouping::PercentStacked,
+            }
+            | PlotKind::Line {
+                grouping: BarGrouping::PercentStacked,
+            }
+            | PlotKind::Line3D {
+                grouping: BarGrouping::PercentStacked,
+            } => {
+                is_pct_stacked = true;
+                min_v = min_v.min(0.0);
+                max_v = max_v.max(100.0);
+            }
+            PlotKind::Bar {
+                grouping: BarGrouping::Stacked,
+                ..
+            }
+            | PlotKind::Bar3D {
+                grouping: BarGrouping::Stacked,
+                ..
+            }
+            | PlotKind::Area {
+                grouping: BarGrouping::Stacked,
+            }
+            | PlotKind::Area3D {
+                grouping: BarGrouping::Stacked,
+            }
+            | PlotKind::Line {
+                grouping: BarGrouping::Stacked,
+            }
+            | PlotKind::Line3D {
+                grouping: BarGrouping::Stacked,
+            } => {
+                is_stacked = true;
+                for ci in 0..max_cats {
+                    let (mut p_sum, mut n_sum) = (0.0f64, 0.0f64);
+                    for ser in &pg.series {
+                        let v = model
+                            .arena
+                            .values_of(ser.y_slice)
+                            .get(ci)
+                            .copied()
+                            .unwrap_or(0.0);
+                        if v >= 0.0 {
+                            p_sum += v;
+                        } else {
+                            n_sum += v;
+                        }
+                    }
+                    max_v = max_v.max(p_sum);
+                    min_v = min_v.min(n_sum);
+                }
+            }
+            _ => {
+                for ser in &pg.series {
+                    min_v = min_v.min(ser.y_bounds.0);
+                    max_v = max_v.max(ser.y_bounds.1);
+                }
+            }
+        }
+    }
+    (min_v, max_v, is_pct_stacked, is_stacked)
 }
 
 pub(crate) fn compute_nice_scale(
@@ -144,11 +441,7 @@ pub(crate) fn compute_nice_scale(
         final_max = final_min + step;
     }
 
-    NiceScale {
-        min: final_min,
-        max: final_max,
-        step,
-    }
+    NiceScale::linear(final_min, final_max, step)
 }
 
 pub fn format_tick_with_numfmt(val: f64, fmt_code: Option<&str>, is_percent: bool) -> String {
@@ -166,7 +459,7 @@ pub(crate) fn estimate_chart_text_width_emu(text: &str, font_100pt: u32) -> f64 
             '0'..='9' => 0.52,
             '.' | ',' | ':' | ';' | '\'' | '!' | '|' => 0.26,
             ' ' => 0.25,
-            '%' => 0.76,
+            '%' => 0.68,
             '-' | '/' => 0.34,
             'i' | 'l' | 'I' | 'j' | 't' | 'f' | 'r' => 0.30,
             'm' | 'w' | 'M' | 'W' => 0.78,
@@ -488,13 +781,21 @@ pub(crate) fn emit_polyline_primitive(
 
     if smooth && pts.len() >= 3 && !closed {
         let n = pts.len();
-        // Natural cubic spline (`C^2` continuous, zero second derivatives at endpoints)
-        // parameterized by cumulative chord length, converted to exact cubic Bezier spans.
+        // Natural cubic spline (`C^2` continuous, zero second derivatives at endpoints).
+        // When `x` is strictly increasing (standard category line charts and monotonic XY series),
+        // parameterize directly by `dx` (1D natural cubic spline `y(x)` per ECMA-376 / chart2);
+        // otherwise fall back to cumulative 2D chord length for arbitrary parametric curves.
+        let strictly_increasing_x = pts.windows(2).all(|w| w[1].0 > w[0].0 + 1e-3);
         let mut h = Vec::with_capacity(n - 1);
         for i in 0..(n - 1) {
             let dx = pts[i + 1].0 - pts[i].0;
             let dy = pts[i + 1].1 - pts[i].1;
-            h.push(dx.hypot(dy).max(1.0));
+            let seg = if strictly_increasing_x {
+                dx
+            } else {
+                dx.hypot(dy)
+            };
+            h.push(seg.max(1.0));
         }
         let solve_natural_1d = |coords: &[f64]| -> Vec<f64> {
             let mut m = vec![0.0f64; n];
@@ -804,8 +1105,8 @@ pub(crate) fn emit_vertical_error_bar(
         ErrorBarDir::Both | ErrorBarDir::Minus => val - delta,
         ErrorBarDir::Plus => val,
     };
-    let y_hi_raw = py0 + ph * (1.0 - (hi_v - y_scale.min) / (y_scale.max - y_scale.min).max(1e-9));
-    let y_lo_raw = py0 + ph * (1.0 - (lo_v - y_scale.min) / (y_scale.max - y_scale.min).max(1e-9));
+    let y_hi_raw = py0 + ph * (1.0 - y_scale.norm_unclamped(hi_v));
+    let y_lo_raw = py0 + ph * (1.0 - y_scale.norm_unclamped(lo_v));
     let hi_unclipped = y_hi_raw >= py0 - 1_000.0;
     let lo_unclipped = y_lo_raw <= py0 + ph + 1_000.0;
     let y_hi = y_hi_raw.clamp(py0, py0 + ph);
@@ -982,21 +1283,28 @@ pub fn compile_chart_node(
         && !is_pie
         && !is_radar
         && !is_treemap_or_funnel;
-    let has_right_val_axis = !is_pie
-        && !is_radar
-        && !is_treemap_or_funnel
-        && model.axes.iter().any(|a| {
+    let sec_val_ax_right = if !is_pie && !is_radar && !is_treemap_or_funnel {
+        model.axes.iter().find(|a| {
             a.flags.has(AxisFlags::IS_VALUE_AXIS)
                 && !a.flags.has(AxisFlags::DELETED)
                 && matches!(a.pos, AxisPos::Right)
-        });
+        })
+    } else {
+        None
+    };
+    let has_right_val_axis = sec_val_ax_right.is_some();
 
     let y_axis_title = model
         .axes
         .iter()
-        .find(|a| a.flags.has(AxisFlags::IS_VALUE_AXIS) && matches!(a.pos, AxisPos::Left))
+        .find(|a| {
+            a.flags.has(AxisFlags::IS_VALUE_AXIS)
+                && !a.flags.has(AxisFlags::DELETED)
+                && matches!(a.pos, AxisPos::Left)
+        })
         .and_then(|a| a.title.clone());
 
+    let mut right_axis_reserve_outer = 0.0f64;
     let (px0, py0, pw, ph) = if let Some(ml) = model.manual_plot_rect {
         (ml.x * wf, ml.y * hf, ml.w * wf, ml.h * hf)
     } else {
@@ -1020,6 +1328,51 @@ pub fn compile_chart_node(
             && !cat_ax_deleted
             && !y_val_ax_left.is_some_and(|a| a.flags.has(AxisFlags::CROSS_BETWEEN_BETWEEN));
         let em_emu = (label_font_100pt as f64) * 127.0;
+        let sec_ax_id = sec_val_ax_right.map(|a| a.id);
+        let right_axis_reserve = if let Some(sa) = sec_val_ax_right {
+            let (smin, smax, s_pct_stacked, _) = compute_group_y_range(model, sec_ax_id, true);
+            let s_pct = s_pct_stacked || sa.flags.has(AxisFlags::PERCENT_FORMAT);
+            let est_sec_scale = if s_pct_stacked {
+                NiceScale::linear(0.0, 100.0, 10.0)
+            } else {
+                compute_axis_scale(
+                    Some(sa),
+                    if smin.is_finite() { smin } else { 0.0 },
+                    if smax.is_finite() { smax } else { 1.0 },
+                    true,
+                    false,
+                )
+            };
+            let max_sec_tick_w = est_sec_scale
+                .ticks()
+                .iter()
+                .map(|&tv| {
+                    estimate_chart_text_width_emu(
+                        &format_tick_with_numfmt(tv, sa.num_fmt.as_deref(), s_pct),
+                        label_font_100pt,
+                    )
+                })
+                .fold(0.52 * em_emu, f64::max);
+            (0.45 * em_emu
+                + max_sec_tick_w
+                + wf * 0.02
+                + if sa.title.is_some() { 340_000.0 } else { 0.0 })
+            .clamp(220_000.0, (wf * 0.28).max(220_000.0))
+        } else {
+            0.0
+        };
+        right_axis_reserve_outer = right_axis_reserve;
+        let cat_depth =
+            if !is_pie && !is_radar && !is_treemap_or_funnel && !is_horiz_bar && !cat_ax_deleted {
+                model
+                    .plots
+                    .first()
+                    .and_then(|pg| pg.series.first())
+                    .map(|s| category_depth(model.arena.categories_of(s.cat_slice)))
+                    .unwrap_or(1)
+            } else {
+                1
+            };
         let mut left = if is_pie || is_radar || is_treemap_or_funnel {
             wf * 0.025
         } else if is_horiz_bar {
@@ -1032,114 +1385,56 @@ pub fn compile_chart_node(
                         .arena
                         .categories_of(s.cat_slice)
                         .iter()
-                        .map(|c| estimate_chart_text_width_emu(c, label_font_100pt))
+                        .map(|c| {
+                            estimate_chart_text_width_emu(
+                                &display_category_label(c),
+                                label_font_100pt,
+                            )
+                        })
                         .fold(0.0f64, f64::max)
                 })
                 .unwrap_or(4.0 * 0.50 * em_emu);
-            (35_000.0 + 1.42 * em_emu + max_cat_w * 0.84).clamp(165_000.0, (wf * 0.25).max(165_000.0))
+            if max_cat_w < 260_000.0 {
+                (35_000.0 + 1.18 * em_emu + max_cat_w * 0.88)
+                    .clamp(165_000.0, (wf * 0.25).max(165_000.0))
+            } else {
+                (35_000.0 + 1.42 * em_emu + max_cat_w * 0.84)
+                    .clamp(165_000.0, (wf * 0.25).max(165_000.0))
+            }
         } else {
-            let is_pct_stacked = model.plots.iter().any(|pg| {
-                matches!(
-                    pg.kind,
-                    PlotKind::Bar {
-                        grouping: BarGrouping::PercentStacked,
-                        ..
-                    } | PlotKind::Bar3D {
-                        grouping: BarGrouping::PercentStacked,
-                        ..
-                    } | PlotKind::Area {
-                        grouping: BarGrouping::PercentStacked,
-                    } | PlotKind::Area3D {
-                        grouping: BarGrouping::PercentStacked,
-                    } | PlotKind::Line {
-                        grouping: BarGrouping::PercentStacked,
-                    }
-                )
-            });
-            let is_stacked = model.plots.iter().any(|pg| {
-                matches!(
-                    pg.kind,
-                    PlotKind::Bar {
-                        grouping: BarGrouping::Stacked,
-                        ..
-                    } | PlotKind::Bar3D {
-                        grouping: BarGrouping::Stacked,
-                        ..
-                    } | PlotKind::Area {
-                        grouping: BarGrouping::Stacked,
-                    } | PlotKind::Area3D {
-                        grouping: BarGrouping::Stacked,
-                    } | PlotKind::Line {
-                        grouping: BarGrouping::Stacked,
-                    }
-                )
-            });
+            let (min_y_val, max_y_val, is_pct_stacked, _) =
+                compute_group_y_range(model, sec_ax_id, false);
             let is_pct_fmt = is_pct_stacked
                 || y_val_ax_left.is_some_and(|a| a.flags.has(AxisFlags::PERCENT_FORMAT));
             let est_scale = if is_pct_stacked {
-                NiceScale {
-                    min: 0.0,
-                    max: 100.0,
-                    step: 10.0,
-                }
+                NiceScale::linear(0.0, 100.0, 10.0)
             } else {
-                let (min_y_val, max_y_val) = if is_stacked {
-                    let max_n = model
-                        .plots
-                        .iter()
-                        .flat_map(|pg| pg.series.iter())
-                        .map(|s| model.arena.values_of(s.y_slice).len())
-                        .max()
-                        .unwrap_or(0);
-                    let mut mn = 0.0f64;
-                    let mut mx = 0.0f64;
-                    for pg in &model.plots {
-                        for ci in 0..max_n {
-                            let (mut p_sum, mut n_sum) = (0.0f64, 0.0f64);
-                            for s in &pg.series {
-                                let v = model
-                                    .arena
-                                    .values_of(s.y_slice)
-                                    .get(ci)
-                                    .copied()
-                                    .unwrap_or(0.0);
-                                if v >= 0.0 {
-                                    p_sum += v;
-                                } else {
-                                    n_sum += v;
-                                }
-                            }
-                            mx = mx.max(p_sum);
-                            mn = mn.min(n_sum);
-                        }
-                    }
-                    (mn, mx)
+                let lo = if min_y_val.is_finite() {
+                    min_y_val
                 } else {
-                    model
-                        .plots
-                        .iter()
-                        .flat_map(|pg| pg.series.iter())
-                        .flat_map(|s| model.arena.values_of(s.y_slice).iter().copied())
-                        .fold((0.0f64, 0.0f64), |(mn, mx), v| (mn.min(v), mx.max(v)))
+                    0.0
                 };
-                compute_nice_scale(
-                    min_y_val,
-                    max_y_val.max(1.0),
-                    true,
-                    y_val_ax_left.and_then(|a| a.min),
-                    y_val_ax_left.and_then(|a| a.max),
-                    y_val_ax_left.and_then(|a| a.major_unit),
-                    false,
-                )
+                let hi = if max_y_val.is_finite() {
+                    max_y_val.max(1.0)
+                } else {
+                    1.0
+                };
+                compute_axis_scale(y_val_ax_left, lo, hi, true, false)
             };
             let max_tick_w = est_scale
                 .ticks()
                 .iter()
                 .map(|&tv| {
-                    estimate_chart_text_width_emu(
-                        &format_tick_number(tv, is_pct_fmt),
-                        label_font_100pt,
-                    )
+                    let s = if is_pct_stacked {
+                        format_tick_number(tv, true)
+                    } else {
+                        format_tick_with_numfmt(
+                            tv,
+                            y_val_ax_left.and_then(|a| a.num_fmt.as_deref()),
+                            is_pct_fmt,
+                        )
+                    };
+                    estimate_chart_text_width_emu(&s, label_font_100pt)
                 })
                 .fold(0.52 * em_emu, f64::max);
             let wide_cap = 138_000.0 + (wf - 7_200_000.0).max(0.0) * 0.022;
@@ -1151,7 +1446,9 @@ pub fn compile_chart_node(
                     .first()
                     .and_then(|pg| pg.series.first())
                     .and_then(|s| model.arena.categories_of(s.cat_slice).first())
-                    .map(|c| estimate_chart_text_width_emu(c, label_font_100pt))
+                    .map(|c| {
+                        estimate_chart_text_width_emu(&display_category_label(c), label_font_100pt)
+                    })
                     .unwrap_or(0.0);
                 if first_cat_w > 220_000.0 {
                     y_margin = y_margin.max(first_cat_w * 0.78);
@@ -1175,7 +1472,7 @@ pub fn compile_chart_node(
             y_margin
                 + area3d_extra
                 + if y_axis_title.is_some() {
-                    355_000.0
+                    375_000.0
                 } else {
                     0.0
                 }
@@ -1204,7 +1501,7 @@ pub fn compile_chart_node(
             0
         };
         let mut right = if has_right_val_axis {
-            wf - (wf * 0.088).max(220_000.0)
+            wf - right_axis_reserve
         } else if is_area_3d {
             wf * 0.960
         } else if is_bubble {
@@ -1215,7 +1512,9 @@ pub fn compile_chart_node(
                 .first()
                 .and_then(|pg| pg.series.first())
                 .and_then(|s| model.arena.categories_of(s.cat_slice).last())
-                .map(|c| estimate_chart_text_width_emu(c, label_font_100pt))
+                .map(|c| {
+                    estimate_chart_text_width_emu(&display_category_label(c), label_font_100pt)
+                })
                 .unwrap_or(0.0);
             let r_pad = if last_cat_w > 220_000.0 {
                 (wf * 0.025).max(last_cat_w * 0.78)
@@ -1223,6 +1522,8 @@ pub fn compile_chart_node(
                 wf * 0.025
             };
             wf - r_pad
+        } else if is_horiz_bar {
+            wf * 0.970
         } else {
             wf * 0.979
         };
@@ -1319,7 +1620,7 @@ pub fn compile_chart_node(
                     } else if is_pie_2d {
                         if pie_cat_count >= 6 || bottom_legend_wraps {
                             // Two-row bottom legend needs extra vertical clearance
-                            bottom = hf * 0.79;
+                            bottom = hf * 0.805;
                         } else if pie_has_dlbls {
                             bottom = hf - 410_000.0f64.min(hf * 0.145);
                         } else if is_doughnut {
@@ -1330,7 +1631,8 @@ pub fn compile_chart_node(
                     } else if matches!(first_kind, PlotKind::Pie3D { .. }) {
                         if bottom_legend_wraps {
                             bottom = hf
-                                - ((label_font_100pt as f64) * 605.0).clamp(620_000.0, (hf * 0.36).max(620_000.0));
+                                - ((label_font_100pt as f64) * 605.0)
+                                    .clamp(620_000.0, (hf * 0.36).max(620_000.0));
                         } else {
                             bottom = hf * 0.900;
                         }
@@ -1420,13 +1722,19 @@ pub fn compile_chart_node(
                         0.0
                     };
                     let leg_zone_w = (sw_w + max_leg_w + 96_000.0 + 1.05 * em_emu + extra_x_tick)
-                        .clamp(wf * 0.145, wf * 0.30);
-                    right = wf - leg_zone_w;
+                        .clamp(wf * 0.145, wf * 0.30)
+                        + right_axis_reserve;
+                    right = wf - leg_zone_w.min(wf * 0.45);
                 }
                 LegendPos::Left => {
                     left += wf * 0.19;
                 }
             }
+        }
+        if cat_depth > 1 {
+            let extra_h =
+                ((cat_depth - 1) as f64) * ((label_font_100pt as f64) * 185.0).max(170_000.0);
+            bottom = (bottom - extra_h).max(top + 150_000.0);
         }
         let pw_c = (right - left).max(150_000.0);
         let ph_c = (bottom - top).max(150_000.0);
@@ -1455,7 +1763,7 @@ pub fn compile_chart_node(
                     let lbl = cats
                         .get(pi)
                         .filter(|s| !s.is_empty())
-                        .cloned()
+                        .map(|s| display_category_label(s).into_owned())
                         .unwrap_or_else(|| format!("{}", pi + 1));
                     let clr = ser
                         .point_fills
@@ -1509,17 +1817,37 @@ pub fn compile_chart_node(
                         | PlotKind::Radar { filled: false, .. }
                 ) && !ser.flags.has(SeriesFlags::EXPLICIT_NO_LINE);
                 let is_bubble_kind = matches!(pg.kind, PlotKind::Bubble { .. });
-                let is_scatter_mk = matches!(pg.kind, PlotKind::Scatter { .. }) && !is_line_kind;
+                let is_scatter_kind = matches!(pg.kind, PlotKind::Scatter { .. });
+                let is_scatter_mk = is_scatter_kind && !is_line_kind;
                 let mk_sym = if is_bubble_kind {
                     MarkerSymbol::Circle
-                } else if is_scatter_mk && ser.marker.symbol == MarkerSymbol::None {
+                } else if (is_scatter_mk && ser.marker.symbol == MarkerSymbol::None)
+                    || (is_scatter_kind && ser.marker.symbol == MarkerSymbol::Auto)
+                {
                     MarkerSymbol::Diamond
                 } else {
                     ser.marker.symbol
                 };
+                let legend_clr = if is_scatter_mk {
+                    if let Some(FillStyle::Solid { color, .. }) = ser.marker.fill {
+                        color
+                    } else if ser.flags.has(SeriesFlags::EXPLICIT_NO_LINE) && ser.fill.is_none() {
+                        clr.apply_tint(50_000)
+                    } else {
+                        clr
+                    }
+                } else if let Some(FillStyle::Solid { color, .. }) = ser.marker.fill {
+                    if is_line_kind && ser.stroke.is_none() && ser.fill.is_none() {
+                        color
+                    } else {
+                        clr
+                    }
+                } else {
+                    clr
+                };
                 legend_entries.push(LegendEntry {
                     label: ser.name.clone(),
-                    color: clr,
+                    color: legend_clr,
                     is_line: is_line_kind,
                     marker_only: is_bubble_kind || is_scatter_mk,
                     marker: mk_sym,
@@ -1622,7 +1950,7 @@ pub fn compile_chart_node(
             model,
             &model.plots[0],
             [px0, py0, pw, ph],
-            hf,
+            [wf, hf],
             (&palette, dk1, lt1),
             (need_fill_stroke, need_text),
             (
@@ -1747,7 +2075,7 @@ pub fn compile_chart_node(
         render_cartesian_plots(
             model,
             [px0, py0, pw, ph],
-            hf,
+            [wf, hf],
             (
                 label_font_100pt,
                 y_axis_title.as_deref(),
@@ -1824,9 +2152,9 @@ pub fn compile_chart_node(
         let leg_right_anchor = if is_right_pie_no_dlbl {
             px0 + pw - 105_000.0
         } else if is_pie_2d_leg {
-            px0 + pw - 55_000.0
+            px0 + pw - 140_000.0
         } else {
-            px0 + pw
+            px0 + pw + right_axis_reserve_outer
         };
         render_chart_legend(
             &legend_entries,

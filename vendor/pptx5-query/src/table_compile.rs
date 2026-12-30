@@ -54,7 +54,7 @@ fn resolve_shared_edge_winner(a: CandidateBorder, b: CandidateBorder) -> Option<
     if a.tier == 2 {
         return match (a.stroke, b.stroke) {
             (Some(sa), Some(sb)) => {
-                if sb.width.0 > sa.width.0 {
+                if sb.width.0 >= sa.width.0 {
                     Some(sb)
                 } else {
                     Some(sa)
@@ -74,7 +74,7 @@ fn resolve_shared_edge_winner(a: CandidateBorder, b: CandidateBorder) -> Option<
     }
     match (a.stroke, b.stroke) {
         (Some(sa), Some(sb)) => {
-            if sb.width.0 > sa.width.0 {
+            if sb.width.0 >= sa.width.0 {
                 Some(sb)
             } else {
                 Some(sa)

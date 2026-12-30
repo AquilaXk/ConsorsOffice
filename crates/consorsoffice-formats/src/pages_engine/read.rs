@@ -6,13 +6,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
-use pgx2::pgx2_model::{
+use pgx2_model::{
     MSG_ANNOTATION_AUTHOR, MSG_CHANGE, MSG_COLUMN_STYLE, MSG_COMMENT, MSG_COMMENT_STORAGE,
     MSG_DRAWABLE_ATTACHMENT, MSG_EQUATION_ARCHIVE, MSG_FLOATING_DRAWABLES, MSG_FOOTNOTE_ATTACHMENT,
     MSG_HEADER_FOOTER_FRAGMENT, MSG_HYPERLINK_FIELD, MSG_IMAGE, MSG_LIST_STYLE, MSG_SECTION,
     MSG_SHAPE_INFO, MSG_STORAGE, MSG_TABLE_INFO, MSG_TP_DOCUMENT, MSG_TP_SETTINGS,
 };
-use pgx2::pgx2_wire::{ArchiveObject, ObjectId, RawMessage};
+use pgx2_wire::{ArchiveObject, ObjectId, RawMessage};
 
 use crate::decode_budget::DecodeBudget;
 use crate::fast_map::{FastU64Map, FastU64Set};

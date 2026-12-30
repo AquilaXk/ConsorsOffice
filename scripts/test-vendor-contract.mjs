@@ -35,7 +35,7 @@ const PACKAGES = {
   "vendor/pptx5-query": {
     manifest: "Cargo.toml",
     name: "pptx5-query",
-    version: "0.9.3",
+    version: "0.9.6",
     license: "MIT OR Apache-2.0",
     metadata: ["Cargo.toml", "LICENSE-APACHE", "LICENSE-MIT", "PATCHES.md"],
     note: "PATCHES.md",
@@ -350,7 +350,7 @@ test("vendor manifests, provenance record, patch notes, and notices agree", () =
   assert.ok(svg2pdfPatchNotes.includes("compression_level"), "vendor/svg2pdf/RHWP_PATCHES.md must record the local patch");
   assert.ok(svg2pdfPatchNotes.includes("svg2pdf"), "vendor/svg2pdf/RHWP_PATCHES.md must name the source package");
   const pptx5QueryPatchNotes = fs.readFileSync(path.join(REPO, "vendor/pptx5-query/PATCHES.md"), "utf8");
-  for (const token of ["0.9.3", "chart_compile/mod.rs", "clamp", "pptx5-query"]) {
+  for (const token of ["0.9.6", "chart_compile/mod.rs", "clamp", "pptx5-query"]) {
     assert.ok(pptx5QueryPatchNotes.includes(token), `vendor/pptx5-query/PATCHES.md must record ${token}`);
   }
 

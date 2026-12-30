@@ -1,6 +1,6 @@
 //! Typed read helpers over `pgx2_wire::{ArchiveObject, RawMessage}` and an O(1) object index.
 
-use pgx2::pgx2_wire::{decode_reference, ArchiveObject, FieldValue, ObjectId, RawMessage};
+use pgx2_wire::{decode_reference, ArchiveObject, FieldValue, ObjectId, RawMessage};
 
 use crate::fast_map::{FastU64Map, FastU64Set};
 use crate::ConsorsOfficeError;

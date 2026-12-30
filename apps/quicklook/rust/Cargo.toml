@@ -1,6 +1,6 @@
 [package]
 name = "consorsoffice-quicklook-ffi"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 rust-version = "1.93"
 license = "Apache-2.0"
@@ -19,7 +19,7 @@ crate-type = ["staticlib", "rlib"]
 # HWP/HWPX parser, layout, and renderer (`default-features = false` disables `cli`/`clap` and
 # `zip`'s `deflate` feature with zero `ureq`/HTTP/TLS crates; pure-Rust `zip 9.9.0` without default
 # features remains a transitive dependency of `hwp2x`).
-hwp2x = { version = "0.5.7", default-features = false }
+hwp2x = { version = "0.5.8", default-features = false }
 usvg = { version = "0.45", default-features = false, features = ["text"] }
 resvg = { version = "0.45", default-features = false, features = ["text"] }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "png-format"] }
@@ -35,7 +35,7 @@ imagesize = "0.13"
 # Same svg2pdf source as the desktop shell (PD-101).
 [patch.crates-io]
 svg2pdf = { path = "../../../vendor/svg2pdf" }
-# PD-1099: pptx5-query 0.9.3가 아주 작은 차트 크기에서 f64::clamp 하한 > 상한으로 패닉하는 문제를 고친 사본.
+# PD-1099: pptx5-query 0.9.6가 아주 작은 차트 크기에서 f64::clamp 하한 > 상한으로 패닉하는 문제를 고친 사본.
 pptx5-query = { path = "../../../vendor/pptx5-query" }
 # PD-762: same vendored subsetter copy as the root workspace; turns off the variable-fonts default
 # feature that neither svg2pdf copy uses.

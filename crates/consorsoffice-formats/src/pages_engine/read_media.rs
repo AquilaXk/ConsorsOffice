@@ -3,10 +3,10 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use pgx2::pgx2_model::{
+use pgx2_model::{
     MSG_CHART_ARCHIVE, MSG_EQUATION_ARCHIVE, MSG_PACKAGE_METADATA, MSG_SHAPE_INFO, MSG_STORAGE,
 };
-use pgx2::pgx2_wire::{ArchiveObject, FieldValue, RawMessage};
+use pgx2_wire::{ArchiveObject, FieldValue, RawMessage};
 
 use crate::decode_budget::DecodeBudget;
 use crate::fast_map::FastU64Map;
@@ -541,8 +541,7 @@ pub(crate) fn read_chart_blocks(
             drawable_msg.clone()
         }
         None => {
-            if let Ok(charts) =
-                pgx2::pgx2_model::decode_all_charts(&BTreeMap::new(), &objects.to_btree())
+            if let Ok(charts) = pgx2_model::decode_all_charts(&BTreeMap::new(), &objects.to_btree())
             {
                 if let Some(ch) = charts.into_iter().find(|c| {
                     c.chart_id == obj.id
@@ -612,7 +611,7 @@ pub(crate) fn read_chart_blocks(
 }
 
 fn pages_chart_to_blocks(
-    ch: &pgx2::pgx2_model::PagesChart,
+    ch: &pgx2_model::PagesChart,
     table_budget: &mut super::read_table::TableBudget,
     text_budget: &mut DecodeBudget,
 ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {

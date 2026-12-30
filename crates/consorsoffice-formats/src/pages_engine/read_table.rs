@@ -6,11 +6,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pgx2::pgx2_model::{
+use pgx2_model::{
     decode_tsd_stroke_archive, MSG_STORAGE, MSG_TABLE_INFO, MSG_TABLE_MODEL, MSG_TABLE_RICH_PAYLOAD,
 };
-use pgx2::pgx2_table::{BncV5Cursor, BorderLineStyle, BorderStroke, Decimal128Payload};
-use pgx2::pgx2_wire::{decode_zigzag_i64, ArchiveObject, ObjectId, RawMessage};
+use pgx2_table::{BncV5Cursor, BorderLineStyle, BorderStroke, Decimal128Payload};
+use pgx2_wire::{decode_zigzag_i64, ArchiveObject, ObjectId, RawMessage};
 
 use crate::decode_budget::DecodeBudget;
 use crate::rich_table::safe_cell_link_url;
@@ -384,10 +384,10 @@ fn decode_apple_v5_cell(buf: &[u8], pos: usize) -> Option<DecodedCellRaw> {
             date_or_dur: cur
                 .read_date_or_duration_f64()
                 .or_else(|| cur.read_number_f64_branchless()),
-            string_key: cur.read_u32_slot_popcnt(pgx2::pgx2_table::BNC_FLAG_STRING_KEY),
-            rich_text_key: cur.read_u32_slot_popcnt(pgx2::pgx2_table::BNC_FLAG_RICH_TEXT_KEY),
-            format_key: cur.read_u32_slot_popcnt(pgx2::pgx2_table::BNC_FLAG_FORMAT_KEY),
-            cell_style_key: cur.read_u32_slot_popcnt(pgx2::pgx2_table::BNC_FLAG_STYLE_KEY),
+            string_key: cur.read_u32_slot_popcnt(pgx2_table::BNC_FLAG_STRING_KEY),
+            rich_text_key: cur.read_u32_slot_popcnt(pgx2_table::BNC_FLAG_RICH_TEXT_KEY),
+            format_key: cur.read_u32_slot_popcnt(pgx2_table::BNC_FLAG_FORMAT_KEY),
+            cell_style_key: cur.read_u32_slot_popcnt(pgx2_table::BNC_FLAG_STYLE_KEY),
             row_span: cur.raw_row_span.max(1),
             col_span: cur.raw_col_span.max(1),
         });

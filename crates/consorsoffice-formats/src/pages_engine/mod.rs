@@ -16,19 +16,19 @@ mod write_loss;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pgx2::pgx2_container::{
+use pgx2_container::{
     normalize_bundle_outer_entries, read_zip_entries_with_budget, ComponentSlot, ContainerError,
     PagesPackage,
 };
-use pgx2::pgx2_contracts::{BudgetViolation, SecurityBudget};
-use pgx2::pgx2_crypto::{decrypt_zip_entries_all, CryptoError};
-use pgx2::pgx2_legacy09::{migrate_pages09_to_iwa, open_pages09_zip_bytes, Legacy09Error};
-use pgx2::pgx2_model::ModelError;
-use pgx2::pgx2_wire::WireError;
+use pgx2_contracts::{BudgetViolation, SecurityBudget};
+use pgx2_crypto::{decrypt_zip_entries_all, CryptoError};
+use pgx2_legacy09::{migrate_pages09_to_iwa, open_pages09_zip_bytes, Legacy09Error};
+use pgx2_model::ModelError;
+use pgx2_wire::WireError;
 
 use crate::{ConsorsOfficeError, DocumentFormat};
 
-pub use pgx2::pgx2_wire::{
+pub use pgx2_wire::{
     decode_reference, decode_zigzag_i64, encode_iwa_objects, read_varint_u64,
     validate_submessage_nesting, ArchiveObject, FieldValue, MessageInfo, ObjectId, RawField,
     RawMessage, MAX_WIRE_NESTING_DEPTH,
@@ -87,7 +87,7 @@ pub(crate) fn map_wire_error(err: WireError) -> ConsorsOfficeError {
         | WireError::RecordCountExceeded => ConsorsOfficeError::ResourceBudgetExceeded(
             "Pages 문서 내부 구조가 허용 한도를 초과했습니다.".to_string(),
         ),
-        WireError::Snappy(pgx2::pgx2_snappy::SnappyError::DecompressedLimitExceeded { .. }) => {
+        WireError::Snappy(pgx2_snappy::SnappyError::DecompressedLimitExceeded { .. }) => {
             ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 문서 압축 해제 크기 한도를 초과했습니다.".to_string(),
             )
@@ -718,6 +718,11 @@ pub(crate) fn decode_all_iwa_objects_bounded(
                 remaining_bytes = remaining_bytes.saturating_sub(original_bytes.len());
                 objs
             }
+            _ => {
+                return Err(ConsorsOfficeError::CorruptedContainer(
+                    "지원하지 않는 Pages IWA 구성 요소 상태입니다.".to_string(),
+                ));
+            }
         };
         if objects.len().saturating_add(decoded_objs.len()) > max_nodes {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(
@@ -768,8 +773,8 @@ pub fn decompress_snappy_block(
     block: &[u8],
     max_bytes: usize,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    pgx2::pgx2_snappy::decompress_raw(block, max_bytes).map_err(|err| match err {
-        pgx2::pgx2_snappy::SnappyError::DecompressedLimitExceeded { .. } => {
+    pgx2_snappy::decompress_raw(block, max_bytes).map_err(|err| match err {
+        pgx2_snappy::SnappyError::DecompressedLimitExceeded { .. } => {
             ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages Snappy 블록 압축 해제 한도 초과".to_string(),
             )
@@ -785,8 +790,8 @@ pub fn decompress_iwa_snappy(
     iwa_bytes: &[u8],
     max_bytes: usize,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    pgx2::pgx2_snappy::decompress_iwa_chunks(iwa_bytes, max_bytes).map_err(|err| match err {
-        pgx2::pgx2_snappy::SnappyError::DecompressedLimitExceeded { .. } => {
+    pgx2_snappy::decompress_iwa_chunks(iwa_bytes, max_bytes).map_err(|err| match err {
+        pgx2_snappy::SnappyError::DecompressedLimitExceeded { .. } => {
             ConsorsOfficeError::ResourceBudgetExceeded("Pages IWA 압축 해제 한도 초과".to_string())
         }
         _ => {
@@ -797,13 +802,13 @@ pub fn decompress_iwa_snappy(
 
 /// Decodes an already-decompressed IWA archive stream into [`ArchiveObject`] records via `pgx2-wire`.
 pub fn decode_uncompressed_iwa(stream: &[u8]) -> Result<Vec<ArchiveObject>, ConsorsOfficeError> {
-    pgx2::pgx2_wire::decode_uncompressed_archive_stream(stream).map_err(map_wire_error)
+    pgx2_wire::decode_uncompressed_archive_stream(stream).map_err(map_wire_error)
 }
 
 /// Decodes a single Snappy-framed `.iwa` byte stream into [`ArchiveObject`] records via `pgx2-wire`.
 pub fn inspect_iwa_stream(iwa_bytes: &[u8]) -> Result<Vec<ArchiveObject>, ConsorsOfficeError> {
     let budget = consorsoffice_pgx2_budget();
-    pgx2::pgx2_wire::decode_iwa_objects_with_limit(iwa_bytes, budget.max_entry_bytes())
+    pgx2_wire::decode_iwa_objects_with_limit(iwa_bytes, budget.max_entry_bytes())
         .map_err(map_wire_error)
 }
 
@@ -906,7 +911,7 @@ pub(crate) fn open_pages_package_with_budget(
         .any(|(n, _)| n == "index.xml" || n == "index.xml.gz");
     if !has_iwa && has_legacy_xml {
         let normalized_zip =
-            pgx2::pgx2_container::write_stored_zip(&outer).map_err(map_container_error)?;
+            pgx2_container::write_stored_zip(&outer).map_err(map_container_error)?;
         let doc09 = open_pages09_zip_bytes(&normalized_zip, budget).map_err(map_legacy09_error)?;
         let migrated = migrate_pages09_to_iwa(&doc09).map_err(map_legacy09_error)?;
         return Ok((migrated.package, false));

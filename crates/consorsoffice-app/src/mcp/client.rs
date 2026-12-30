@@ -1908,6 +1908,7 @@ mod tests {
     #[cfg(unix)]
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    #[cfg(unix)]
     const DUMMY_SHA256: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     #[cfg(unix)]
@@ -1928,6 +1929,7 @@ mod tests {
         json!({ "mcpServers": servers })
     }
 
+    #[cfg(unix)]
     fn allow_policy(server_id: &str, tool_name: &str, schema_hash: &str) -> McpApprovalPolicy {
         let mut policy = McpApprovalPolicy::default();
         policy.insert_override(

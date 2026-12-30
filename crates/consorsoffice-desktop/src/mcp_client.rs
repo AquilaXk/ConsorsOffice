@@ -776,6 +776,7 @@ pub async fn call_mcp_client_tool(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::audit_log::{
         summarize_audit_metrics, verify_audit_chain, AuditLogConfig, AUDIT_ACTIVE_FILE,
     };

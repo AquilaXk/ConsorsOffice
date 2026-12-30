@@ -8,19 +8,19 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use pgx2::pgx2_container::{ComponentSlot, ContainerTopology, PagesPackage};
-use pgx2::pgx2_edit::EditorSession;
-use pgx2::pgx2_model::{
+use pgx2::{Editor, SavePreviewOptions};
+use pgx2_container::{ComponentSlot, ContainerTopology, PagesPackage};
+use pgx2_edit::EditorSession;
+use pgx2_model::{
     encode_table_archive_objects, CellAlign, PagesDocument, PagesTable, RgbaColor, TableCell,
-    TableRichCellStyle, TableRichMetadata, MSG_CHAR_STYLE, MSG_COLUMN_STYLE, MSG_COMMENT,
-    MSG_COMMENT_STORAGE, MSG_DRAWABLE_ATTACHMENT, MSG_FLOATING_DRAWABLES, MSG_FOOTNOTE_ATTACHMENT,
+    TableRichCellStyle, MSG_CHAR_STYLE, MSG_COLUMN_STYLE, MSG_COMMENT, MSG_COMMENT_STORAGE,
+    MSG_DRAWABLE_ATTACHMENT, MSG_FLOATING_DRAWABLES, MSG_FOOTNOTE_ATTACHMENT,
     MSG_HEADER_FOOTER_FRAGMENT, MSG_HYPERLINK_FIELD, MSG_IMAGE, MSG_LIST_STYLE,
     MSG_PACKAGE_METADATA, MSG_PARA_STYLE, MSG_SECTION, MSG_STORAGE, MSG_STYLESHEET,
     MSG_TP_DOCUMENT, MSG_TP_SETTINGS,
 };
-use pgx2::pgx2_table::{BncVertAlign, BorderLineStyle, BorderStroke, CellBorderBox};
-use pgx2::pgx2_wire::{encode_reference, ArchiveObject, FieldValue, ObjectId, RawMessage};
-use pgx2::{Editor, SavePreviewOptions};
+use pgx2_table::{BncVertAlign, BorderLineStyle, BorderStroke, CellBorderBox};
+use pgx2_wire::{encode_reference, ArchiveObject, FieldValue, ObjectId, RawMessage};
 
 use crate::rich_doc_chart::RichDocChart;
 use crate::rich_image::check_document_images;
@@ -1182,23 +1182,21 @@ impl PagesWriter {
         let default_col_w = (total_width_pt / cols as f32).max(36.0);
         let total_height_pt = (rows as f32) * 22.0;
 
-        let mut pgx_tbl = PagesTable {
-            attachment_id: ObjectId(att_id),
-            table_info_id: ObjectId(info_id),
-            table_model_id: ObjectId(model_id),
-            tile_id: ObjectId(tile_id),
-            string_table_id: ObjectId(string_table_id),
-            anchor_utf16: anchor_u16,
-            name: "표".to_string(),
-            rows: rows as u32,
-            cols: cols as u32,
-            header_rows: 0,
-            repeat_header_rows: false,
-            col_widths_pt: col_widths_pt.clone(),
-            default_row_height_pt: 22.0,
-            cells: BTreeMap::new(),
-            ext: TableRichMetadata::default(),
-        };
+        let mut pgx_tbl = PagesTable::new(
+            ObjectId(att_id),
+            ObjectId(info_id),
+            ObjectId(model_id),
+            ObjectId(tile_id),
+            ObjectId(string_table_id),
+            anchor_u16,
+            "표",
+            rows as u32,
+            cols as u32,
+        );
+        pgx_tbl.header_rows = 0;
+        pgx_tbl.repeat_header_rows = false;
+        pgx_tbl.col_widths_pt = col_widths_pt.clone();
+        pgx_tbl.default_row_height_pt = 22.0;
 
         let merge_map: HashMap<(u32, u32), (u16, u16)> = table
             .merges
@@ -1270,9 +1268,7 @@ impl PagesWriter {
                                     if let Ok(te) = RawMessage::decode(raw_te) {
                                         let bucket = te.get_varint(1).unwrap_or(0) as u32;
                                         if let Some(tid_b) = te.get_bytes(2) {
-                                            if let Ok(tid) =
-                                                pgx2::pgx2_wire::decode_reference(tid_b)
-                                            {
+                                            if let Ok(tid) = pgx2_wire::decode_reference(tid_b) {
                                                 tile_bucket_by_id.insert(tid.0, bucket);
                                             }
                                         }
@@ -1510,7 +1506,7 @@ impl PagesWriter {
                 &mut objs,
                 &tile_bucket_by_id,
                 &cell_fill_key_by_coord,
-                pgx2::pgx2_table::BNC_FLAG_STYLE_KEY,
+                pgx2_table::BNC_FLAG_STYLE_KEY,
                 None,
             );
         }
@@ -1636,7 +1632,7 @@ impl PagesWriter {
             table_objs,
             tile_bucket_by_id,
             &coord_to_key,
-            pgx2::pgx2_table::BNC_FLAG_RICH_TEXT_KEY,
+            pgx2_table::BNC_FLAG_RICH_TEXT_KEY,
             Some(9),
         );
     }
@@ -1743,11 +1739,8 @@ impl PagesWriter {
             let author_id = self.alloc();
             let mut am = RawMessage::default();
             am.set_str(1, author.trim());
-            self.doc_objects.push(new_obj(
-                author_id,
-                pgx2::pgx2_model::MSG_ANNOTATION_AUTHOR,
-                am,
-            ));
+            self.doc_objects
+                .push(new_obj(author_id, pgx2_model::MSG_ANNOTATION_AUTHOR, am));
             txt_msg.set_bytes(2, ref_bytes(author_id));
         }
         self.doc_objects.push(new_obj(txt_id, MSG_COMMENT, txt_msg));
@@ -2244,19 +2237,19 @@ fn patch_tile_cells_u32_slot(
                                 ]);
                                 let pre_bits = flags & (slot_flag - 1);
                                 let mut byte_off = 12usize;
-                                if pre_bits & pgx2::pgx2_table::BNC_FLAG_DECIMAL128 != 0 {
+                                if pre_bits & pgx2_table::BNC_FLAG_DECIMAL128 != 0 {
                                     byte_off += 16;
                                 }
-                                if pre_bits & pgx2::pgx2_table::BNC_FLAG_NUMBER_F64 != 0 {
+                                if pre_bits & pgx2_table::BNC_FLAG_NUMBER_F64 != 0 {
                                     byte_off += 8;
                                 }
-                                if pre_bits & pgx2::pgx2_table::BNC_FLAG_DATE_OR_DUR_F64 != 0 {
+                                if pre_bits & pgx2_table::BNC_FLAG_DATE_OR_DUR_F64 != 0 {
                                     byte_off += 8;
                                 }
                                 let u32_mask = pre_bits
-                                    & !(pgx2::pgx2_table::BNC_FLAG_DECIMAL128
-                                        | pgx2::pgx2_table::BNC_FLAG_NUMBER_F64
-                                        | pgx2::pgx2_table::BNC_FLAG_DATE_OR_DUR_F64);
+                                    & !(pgx2_table::BNC_FLAG_DECIMAL128
+                                        | pgx2_table::BNC_FLAG_NUMBER_F64
+                                        | pgx2_table::BNC_FLAG_DATE_OR_DUR_F64);
                                 byte_off += (u32_mask.count_ones() as usize) * 4;
                                 if flags & slot_flag == 0 && byte_off <= cell_bytes.len() {
                                     flags |= slot_flag;
@@ -2321,12 +2314,12 @@ fn edge_to_stroke(edge: TableBorderEdge) -> Option<BorderStroke> {
 }
 
 fn cell_borders_to_box(b: crate::rich_table_style::TableCellBorders) -> CellBorderBox {
-    CellBorderBox {
-        top: edge_to_stroke(b.top),
-        right: edge_to_stroke(b.right),
-        bottom: edge_to_stroke(b.bottom),
-        left: edge_to_stroke(b.left),
-    }
+    CellBorderBox::from_edges(
+        edge_to_stroke(b.top),
+        edge_to_stroke(b.right),
+        edge_to_stroke(b.bottom),
+        edge_to_stroke(b.left),
+    )
 }
 
 fn resolve_page_geometry(doc: &RichDocument) -> (f32, f32, f32, f32, f32, f32, f32, f32, bool) {

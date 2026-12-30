@@ -1,6 +1,6 @@
 # ConsorsOffice 시스템 아키텍처 (System Architecture)
 
-이 문서는 `ConsorsOffice` (`0.4.0`)의 크레이트 구조와 의존 정책, 비트 수준 컨테이너 코덱, 데이터 흐름, Fail-Closed 보안 경계, IPC·Tauri 셸, PDF 편집 워커 격리, 코파일럿 네트워크 경로, BASE·BOARD 패키지, 릴리스 패키징을 설명합니다. 근거 파일 경로를 항목마다 적었고, 결정 이력은 [policy-decisions.md](policy-decisions.md)에 있습니다.
+이 문서는 `ConsorsOffice` (`0.4.1`)의 크레이트 구조와 의존 정책, 비트 수준 컨테이너 코덱, 데이터 흐름, Fail-Closed 보안 경계, IPC·Tauri 셸, PDF 편집 워커 격리, 코파일럿 네트워크 경로, BASE·BOARD 패키지, 릴리스 패키징을 설명합니다. 근거 파일 경로를 항목마다 적었고, 결정 이력은 [policy-decisions.md](policy-decisions.md)에 있습니다.
 
 마지막 코드 대조: 2026-12-29.
 

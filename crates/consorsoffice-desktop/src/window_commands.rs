@@ -290,8 +290,12 @@ pub enum ArrangeMode {
     Tile,
     /// Every document window gets a column of the work area (나란히 보기, at least two windows).
     SideBySide,
-    /// Overlapping stepped windows across the work area (계단식 배열, `PD-1135`).
+    /// Overlapping stepped windows across the work area (계단식 배열 / 겹치게 배열, `PD-1135`).
     Cascade,
+    /// Horizontal stack across the work area (가로로 배열, `PD-1137`).
+    Horizontal,
+    /// Vertical columns across the work area (세로로 배열, `PD-1137`).
+    Vertical,
 }
 
 /// Work-area rectangles `((x, y), (width, height))` for `count` document windows in logical pixels.
@@ -328,6 +332,18 @@ pub fn arrange_rects(
             if count < 2 {
                 return Vec::new();
             }
+            let width = (work_w / count as f64).floor().max(1.0);
+            (0..count)
+                .map(|i| ((origin_x + width * i as f64, origin_y), (width, work_h)))
+                .collect()
+        }
+        ArrangeMode::Horizontal => {
+            let height = (work_h / count as f64).floor().max(1.0);
+            (0..count)
+                .map(|i| ((origin_x, origin_y + height * i as f64), (work_w, height)))
+                .collect()
+        }
+        ArrangeMode::Vertical => {
             let width = (work_w / count as f64).floor().max(1.0);
             (0..count)
                 .map(|i| ((origin_x + width * i as f64, origin_y), (width, work_h)))
@@ -547,7 +563,7 @@ fn create_new_window_with_options(
             (Some(group), Some(src))
                 if matches!(
                     kind,
-                    WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide
+                    WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide | WindowKind::Hwp
                 ) =>
             {
                 registry.join_shared_group(src, &label, group)
@@ -555,12 +571,14 @@ fn create_new_window_with_options(
             _ => Vec::new(),
         }
     };
-    if let (Some(_), Some(src)) = (shared_group, source_label) {
-        if matches!(
-            kind,
-            WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide
-        ) {
-            locked(&state.files).clone_to(src, &label);
+    if !group_titles.is_empty() {
+        if let (Some(_), Some(src)) = (shared_group, source_label) {
+            if matches!(
+                kind,
+                WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide | WindowKind::Hwp
+            ) {
+                locked(&state.files).clone_to(src, &label);
+            }
         }
     }
     if let Err(err) =
@@ -1071,10 +1089,30 @@ pub async fn arrange_document_windows(
     window: WebviewWindow,
     mode: String,
 ) -> Result<usize, WindowError> {
-    let mode = match mode.trim() {
+    let raw_mode = mode.trim();
+    if raw_mode == "minimize-all" {
+        let labels: Vec<String> = {
+            let state = app.state::<AppWindows>();
+            let registry = locked(&state.registry);
+            registry
+                .document_labels()
+                .into_iter()
+                .filter(|label| app.get_webview_window(label).is_some())
+                .collect()
+        };
+        for label in &labels {
+            if let Some(target) = app.get_webview_window(label) {
+                let _ = target.minimize();
+            }
+        }
+        return Ok(labels.len());
+    }
+    let mode = match raw_mode {
         "tile" => ArrangeMode::Tile,
         "side-by-side" => ArrangeMode::SideBySide,
         "cascade" => ArrangeMode::Cascade,
+        "horizontal" => ArrangeMode::Horizontal,
+        "vertical" => ArrangeMode::Vertical,
         _ => return Err(WindowError::new("알 수 없는 창 정렬 방식입니다.")),
     };
     let work = window_logical_work_area(&window)

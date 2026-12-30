@@ -46,6 +46,8 @@ export const EMBED_CAPABILITIES = [
   'refresh-filename-fields-v1',
   // ConsorsOffice extension (hwp-distribution-v1): exportHwpDistribution RPC (배포용 문서로 저장, PD-1117).
   'hwp-distribution-v1',
+  // ConsorsOffice extension: applySharedBytes and getViewState RPCs for live multi-window buffer sync (PD-1137).
+  'shared-buffer-v1',
 ] as const;
 
 export interface EmbedConnectAttempt {

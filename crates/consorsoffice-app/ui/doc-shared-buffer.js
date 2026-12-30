@@ -1,19 +1,24 @@
 (function (host) {
   "use strict";
 
-  // DOC·SHEET·SLIDE 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130, PD-1135).
-  // Coordinates live bidirectional editing, formatting, sheet/slide structural updates, undo/redo,
+  // DOC·SHEET·SLIDE·HWP 새 창 실시간 공유 버퍼 컨트롤러 (PD-1130, PD-1135, PD-1137).
+  // Coordinates live bidirectional editing, formatting, sheet/slide/hwp structural updates, undo/redo,
   // dirty/save/save-as state, `:1`/`:2` title numbering, and peer-aware close handling across
-  // multiple windows sharing the same document, workbook, or presentation over BroadcastChannel
-  // with a localStorage fallback.
+  // multiple windows sharing the same document, workbook, presentation, or HWP document over
+  // BroadcastChannel with a localStorage fallback.
   // Standalone `?recover=<id>` windows (without `shared`) stay independent (PD-561 recovery).
 
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-  const SHARED_MODULES = new Set(["DOC", "SHEET", "SLIDE"]);
+  const SHARED_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP"]);
   const CHANNEL_PREFIX = "consorsoffice-doc-shared-v1-";
   const STORAGE_MSG_PREFIX = "consorsoffice.doc-shared.msg.v1.";
   const STORAGE_PEERS_PREFIX = "consorsoffice.doc-shared.peers.v1.";
-  const MAX_MSG_BYTES = 16 * 1024 * 1024;
+  const MAX_MSG_BYTES = 20 * 1024 * 1024;
+  const MAX_HWP_SHARED_BYTES = 6 * 1024 * 1024;
+  const MAX_HWP_SHARED_BASE64_LEN = 8 * 1024 * 1024 + 4;
+  const MAX_HWP_HISTORY_BYTES = 24 * 1024 * 1024;
+  const MAX_WELCOME_HWP_HISTORY_BYTES = 8 * 1024 * 1024;
+  const HWP_PUBLISH_DEBOUNCE_MS = 120;
   const MAX_PEERS = 32;
   const MAX_HISTORY_SYNC = 40;
   const MAX_SEEN_IDS = 256;
@@ -25,6 +30,9 @@
   const PEER_STALE_MS = 30 * 60 * 1000;
   const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
   const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpeg|jpg|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$/i;
+  const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+  const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
+  const OLE2_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 
   function randomToken(env, prefix) {
     const c = env?.crypto || host.crypto;
@@ -42,12 +50,27 @@
     return typeof raw === "string" && ID_PATTERN.test(raw);
   }
 
+  function utf8ByteLength(str) {
+    if (typeof TextEncoder === "function") return new TextEncoder().encode(str).byteLength;
+    let bytes = 0;
+    for (let i = 0; i < str.length; i += 1) {
+      const c = str.charCodeAt(i);
+      if (c < 0x80) bytes += 1;
+      else if (c < 0x800) bytes += 2;
+      else if (c >= 0xd800 && c <= 0xdbff) { bytes += 4; i += 1; }
+      else bytes += 3;
+    }
+    return bytes;
+  }
+
   function sanitizeTitle(raw) {
-    return String(raw || "")
+    const clean = String(raw || "")
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
       .split(/[\\/]/)
       .pop()
       .trim()
       .slice(0, 200);
+    return clean === "." || clean === ".." ? "" : clean;
   }
 
   function isPlainObject(val) {
@@ -62,7 +85,7 @@
     return false;
   }
 
-  function isSafeSharedUrl(raw, { allowDataImage = false, allowSlide = false } = {}) {
+  function isSafeSharedUrl(raw, { allowDataImage = false, allowSlide = false, allowFile = true } = {}) {
     if (typeof raw !== "string") return false;
     const str = raw.trim();
     if (!str) return true;
@@ -81,7 +104,8 @@
       );
       if (colonIdx < firstDelim) {
         const scheme = str.slice(0, colonIdx).toLowerCase();
-        if (scheme === "http" || scheme === "https" || scheme === "mailto" || scheme === "file") return true;
+        if (scheme === "http" || scheme === "https" || scheme === "mailto") return true;
+        if (allowFile && scheme === "file") return true;
         if (allowSlide && scheme === "slide") return true;
         return false;
       }
@@ -179,6 +203,58 @@
     return true;
   }
 
+  function decodeBase64Prefix(b64, maxBytes = 8) {
+    const chars = Math.min(b64.length, Math.ceil(maxBytes / 3) * 4);
+    const slice = b64.slice(0, chars);
+    try {
+      const bin = typeof host.atob === "function" ? host.atob(slice) : Buffer.from(slice, "base64").toString("binary");
+      const out = new Uint8Array(Math.min(bin.length, maxBytes));
+      for (let i = 0; i < out.length; i += 1) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
+  function hasMagicBytes(prefix, magic) {
+    if (!prefix || prefix.length < magic.length) return false;
+    for (let i = 0; i < magic.length; i += 1) {
+      if (prefix[i] !== magic[i]) return false;
+    }
+    return true;
+  }
+
+  function isSafeHwpState(hwpState) {
+    if (!isPlainObject(hwpState) || hasForbiddenOwnKey(hwpState)) return false;
+    const fmt = hwpState.format;
+    if (fmt !== "hwpx" && fmt !== "hwp") return false;
+    const b64 = hwpState.bytesBase64;
+    if (typeof b64 !== "string" || b64.length < 16 || b64.length > MAX_HWP_SHARED_BASE64_LEN || (b64.length % 4) !== 0) {
+      return false;
+    }
+    if (!BASE64_RE.test(b64)) return false;
+    const pad = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+    const expectedBytes = (b64.length / 4) * 3 - pad;
+    if (!Number.isSafeInteger(hwpState.byteLength) || hwpState.byteLength < 8 || hwpState.byteLength > MAX_HWP_SHARED_BYTES) {
+      return false;
+    }
+    if (hwpState.byteLength !== expectedBytes) return false;
+    const prefix = decodeBase64Prefix(b64, 8);
+    if (fmt === "hwpx" && !hasMagicBytes(prefix, ZIP_MAGIC)) return false;
+    if (fmt === "hwp" && !hasMagicBytes(prefix, OLE2_MAGIC)) return false;
+    if (typeof hwpState.fileName !== "string" || hwpState.fileName.length === 0 || hwpState.fileName.length > 200) {
+      return false;
+    }
+    if (hwpState.fileName === "." || hwpState.fileName === ".." || /[\\/\u0000-\u001f\u007f-\u009f]/.test(hwpState.fileName)) return false;
+    if (hwpState.linkUrls !== undefined) {
+      if (!Array.isArray(hwpState.linkUrls) || hwpState.linkUrls.length > 2048) return false;
+      for (const u of hwpState.linkUrls) {
+        if (typeof u !== "string" || !isSafeSharedUrl(u, { allowFile: false })) return false;
+      }
+    }
+    return true;
+  }
+
   function extractSheetStateFromRecord(record) {
     if (!record || record.kind !== undefined || !record.sheets) return null;
     return {
@@ -234,6 +310,8 @@
     const getWorkspacePanels = deps.getWorkspacePanels || (() => null);
     const getRibbonHistory = deps.getRibbonHistory || (() => null);
     const getDocRuns = deps.getDocRuns || (() => host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ || null);
+    const getHwpHost = deps.getHwpHost || (() => null);
+    const getHwpSession = deps.getHwpSession || (() => null);
     const isComposing = deps.isComposing || (() => false);
     const docTabStore = deps.docTabStore || null;
 
@@ -247,6 +325,13 @@
     let pendingUndoPreState = null;
     let lastPublishedFingerprint = "";
     let lastPublishedState = null;
+    let hwpPublishTimer = null;
+    let hwpPublishChain = Promise.resolve();
+    let hwpApplyChain = Promise.resolve();
+    let hwpHistoryChain = Promise.resolve();
+    let hwpHostChangeOff = null;
+    let groupGeneration = 0;
+    const hwpHistory = { undo: [], redo: [] };
     let channel = null;
     let editorObserver = null;
     let joined = false;
@@ -348,6 +433,19 @@
       return candidate;
     }
 
+    function syncHwpShellContext() {
+      const hwpHost = getHwpHost();
+      if (!hwpHost || typeof hwpHost.setShellContext !== "function") return;
+      const active = joined && groupModule === "HWP" && peers.size > 1;
+      const displayFileName = getWindowBridge()?.getDisplayDocumentName?.("HWP") || "";
+      void hwpHost.setShellContext({
+        sharedActive: active,
+        sharedCanUndo: active && hwpHistory.undo.length > 0,
+        sharedCanRedo: active && hwpHistory.redo.length > 0,
+        ...(displayFileName ? { displayFileName } : {}),
+      });
+    }
+
     function syncPeerTitleState() {
       const peerCount = Math.max(0, peers.size - 1);
       const shownIndex = peerCount > 0 ? viewIndex : 0;
@@ -356,9 +454,25 @@
         viewIndex: shownIndex,
         peerCount,
       });
+      if (groupModule === "HWP" || getActiveModule() === "HWP") {
+        syncHwpShellContext();
+      }
+    }
+
+    function fnv1aString(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i += 1) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h.toString(16);
     }
 
     function stateFingerprint(mod, state) {
+      if (mod === "HWP") {
+        if (!state || typeof state.bytesBase64 !== "string") return "";
+        return `${state.format}:${state.byteLength}:${fnv1aString(state.bytesBase64)}`;
+      }
       const fn = host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__?.moduleFingerprint;
       if (typeof fn === "function") {
         if (mod === "DOC") return fn({ docTabs: { DOC: state } }, "DOC");
@@ -379,6 +493,9 @@
       if (mod === "SLIDE") {
         return getRibbonHistory()?.captureSlideSharedState?.({ syncDom }) || null;
       }
+      if (mod === "HWP") {
+        return lastPublishedState ? structuredClone(lastPublishedState) : null;
+      }
       return null;
     }
 
@@ -386,6 +503,7 @@
       if (mod === "DOC") return isSafeDocTab(state);
       if (mod === "SHEET") return isSafeSheetState(state);
       if (mod === "SLIDE") return isSafeSlideState(state);
+      if (mod === "HWP") return isSafeHwpState(state);
       return false;
     }
 
@@ -408,7 +526,7 @@
       } catch {
         return false;
       }
-      if (serialized.length * 2 > MAX_MSG_BYTES) return false;
+      if (utf8ByteLength(serialized) > MAX_MSG_BYTES) return false;
       let sent = false;
       if (channel) {
         try {
@@ -532,10 +650,63 @@
       return true;
     }
 
-    function applyRemoteModuleState(mod, state) {
+    function hwpHistoryBytes() {
+      let sum = 0;
+      for (const s of hwpHistory.undo) sum += Number(s?.bytesBase64?.length || 0);
+      for (const s of hwpHistory.redo) sum += Number(s?.bytesBase64?.length || 0);
+      return sum;
+    }
+
+    function trimHwpHistoryBudget() {
+      while (hwpHistory.undo.length > MAX_HISTORY_SYNC) hwpHistory.undo.shift();
+      while (hwpHistory.redo.length > MAX_HISTORY_SYNC) hwpHistory.redo.shift();
+      while (hwpHistoryBytes() > MAX_HWP_HISTORY_BYTES) {
+        if (hwpHistory.redo.length > 0) hwpHistory.redo.shift();
+        else if (hwpHistory.undo.length > 0) hwpHistory.undo.shift();
+        else break;
+      }
+    }
+
+    function applyRemoteHwpState(hwpState, meta = {}) {
+      if (!isSafeHwpState(hwpState)) return Promise.resolve(false);
+      if (!joined || !groupId || groupModule !== "HWP" || getActiveModule() !== "HWP") return Promise.resolve(false);
+      const nextState = structuredClone(hwpState);
+      const nextFp = stateFingerprint("HWP", nextState);
+      const gen = groupGeneration;
+      const run = hwpApplyChain.then(async () => {
+        if (gen !== groupGeneration || !joined || !groupId || groupModule !== "HWP" || getActiveModule() !== "HWP") return false;
+        const hwpSession = getHwpSession();
+        if (!hwpSession || typeof hwpSession.applyRemoteSharedState !== "function") return false;
+        applyingRemote = true;
+        try {
+          const ok = await hwpSession.applyRemoteSharedState(nextState, {
+            dirty: typeof meta.dirty === "boolean" ? meta.dirty : undefined,
+            title: typeof meta.title === "string" ? sanitizeTitle(meta.title) : undefined,
+          });
+          if (ok && gen === groupGeneration && joined && groupModule === "HWP") {
+            lastPublishedFingerprint = nextFp;
+            lastPublishedState = nextState;
+            if (meta.syncDirtyTitle) applyRemoteDirtyAndTitle(meta.syncDirtyTitle, "HWP");
+            syncHwpShellContext();
+            return true;
+          }
+          return false;
+        } finally {
+          applyingRemote = false;
+        }
+      });
+      hwpApplyChain = run.then(() => undefined, () => undefined);
+      return run;
+    }
+
+    function applyRemoteModuleState(mod, state, meta = {}) {
       if (!isSafeModuleState(mod, state)) return false;
       if (getActiveModule() !== mod) return false;
       if (mod === "DOC") return applyRemoteDocTab(state);
+      if (mod === "HWP") {
+        void applyRemoteHwpState(state, meta);
+        return true;
+      }
       applyingRemote = true;
       try {
         const ok = mod === "SHEET"
@@ -561,10 +732,14 @@
         }
       }
       if (typeof msg.dirty === "boolean") {
-        session?.applyRemoteDirtyState?.({
-          dirty: msg.dirty,
-          baseline: typeof msg.baseline === "string" ? msg.baseline : undefined,
-        });
+        if (mod === "HWP") {
+          session?.setExternalDirty?.(msg.dirty);
+        } else {
+          session?.applyRemoteDirtyState?.({
+            dirty: msg.dirty,
+            baseline: typeof msg.baseline === "string" ? msg.baseline : undefined,
+          });
+        }
       }
     }
 
@@ -572,6 +747,7 @@
       if (mod === "DOC") return msg.docTab ?? null;
       if (mod === "SHEET") return msg.sheetState ?? null;
       if (mod === "SLIDE") return msg.slideState ?? null;
+      if (mod === "HWP") return msg.hwpState ?? null;
       return null;
     }
 
@@ -579,6 +755,7 @@
       if (mod === "DOC") return msg.undoPreDocTab ?? null;
       if (mod === "SHEET") return msg.undoPreSheetState ?? null;
       if (mod === "SLIDE") return msg.undoPreSlideState ?? null;
+      if (mod === "HWP") return msg.undoPreHwpState ?? null;
       return null;
     }
 
@@ -586,6 +763,7 @@
       if (mod === "DOC") return msg.preDocTab ?? null;
       if (mod === "SHEET") return msg.preSheetState ?? null;
       if (mod === "SLIDE") return msg.preSlideState ?? null;
+      if (mod === "HWP") return msg.preHwpState ?? null;
       return null;
     }
 
@@ -602,6 +780,12 @@
         if (preStep !== undefined) out.preSheetState = preStep;
         return out;
       }
+      if (mod === "HWP") {
+        const out = { hwpState: state };
+        if (undoPre !== undefined) out.undoPreHwpState = undoPre;
+        if (preStep !== undefined) out.preHwpState = preStep;
+        return out;
+      }
       const out = { slideState: state };
       if (undoPre !== undefined) out.undoPreSlideState = undoPre;
       if (preStep !== undefined) out.preSlideState = preStep;
@@ -613,6 +797,27 @@
       if (mod === "DOC") return { historyTabs: rh?.exportDocHistoryTabs?.(MAX_HISTORY_SYNC) || null };
       if (mod === "SHEET") return { sheetHistory: rh?.exportSheetHistory?.(MAX_HISTORY_SYNC) || null };
       if (mod === "SLIDE") return { slideHistory: rh?.exportSlideHistory?.(MAX_HISTORY_SYNC) || null };
+      if (mod === "HWP") {
+        let budget = MAX_WELCOME_HWP_HISTORY_BYTES;
+        const takeRecent = (list) => {
+          const kept = [];
+          for (let i = list.length - 1; i >= 0 && kept.length < MAX_HISTORY_SYNC; i -= 1) {
+            const entry = list[i];
+            const cost = Number(entry?.bytesBase64?.length || 0);
+            if (cost <= 0 || cost > budget) break;
+            budget -= cost;
+            kept.push(entry);
+          }
+          kept.reverse();
+          return kept;
+        };
+        return {
+          hwpHistory: {
+            undo: takeRecent(hwpHistory.undo),
+            redo: takeRecent(hwpHistory.redo),
+          },
+        };
+      }
       return {};
     }
 
@@ -630,6 +835,11 @@
         const safeUndo = Array.isArray(msg.slideHistory.undo) ? msg.slideHistory.undo.filter(isSafeSlideState).slice(-MAX_HISTORY_SYNC) : [];
         const safeRedo = Array.isArray(msg.slideHistory.redo) ? msg.slideHistory.redo.filter(isSafeSlideState).slice(-MAX_HISTORY_SYNC) : [];
         rh?.hydrateSlideHistory?.({ undo: safeUndo, redo: safeRedo });
+      } else if (mod === "HWP" && msg.hwpHistory && typeof msg.hwpHistory === "object") {
+        hwpHistory.undo = Array.isArray(msg.hwpHistory.undo) ? msg.hwpHistory.undo.filter(isSafeHwpState).slice(-MAX_HISTORY_SYNC) : [];
+        hwpHistory.redo = Array.isArray(msg.hwpHistory.redo) ? msg.hwpHistory.redo.filter(isSafeHwpState).slice(-MAX_HISTORY_SYNC) : [];
+        trimHwpHistoryBudget();
+        syncHwpShellContext();
       }
     }
 
@@ -639,6 +849,12 @@
       if (mod === "DOC") rh?.pushRemoteDocUndo?.(preState);
       else if (mod === "SHEET") rh?.pushRemoteSheetUndo?.(preState);
       else if (mod === "SLIDE") rh?.pushRemoteSlideUndo?.(preState);
+      else if (mod === "HWP") {
+        hwpHistory.undo.push(structuredClone(preState));
+        hwpHistory.redo.length = 0;
+        trimHwpHistoryBudget();
+        syncHwpShellContext();
+      }
     }
 
     function applyRemoteHistoryStep(mod, direction, preState) {
@@ -647,6 +863,17 @@
       if (mod === "DOC") rh?.applyRemoteDocHistoryStep?.(direction, safePre);
       else if (mod === "SHEET") rh?.applyRemoteSheetHistoryStep?.(direction, safePre);
       else if (mod === "SLIDE") rh?.applyRemoteSlideHistoryStep?.(direction, safePre);
+      else if (mod === "HWP") {
+        if (direction === "undo") {
+          hwpHistory.undo.pop();
+          if (safePre) hwpHistory.redo.push(structuredClone(safePre));
+        } else if (direction === "redo") {
+          hwpHistory.redo.pop();
+          if (safePre) hwpHistory.undo.push(structuredClone(safePre));
+        }
+        trimHwpHistoryBudget();
+        syncHwpShellContext();
+      }
     }
 
     function handleMessage(msg) {
@@ -667,9 +894,10 @@
           syncPeerTitleState();
         }
         // Reply with authoritative latest state + bounded undo/redo stack so late-booting peers catch up.
-        const state = currentModuleState(mod);
-        if (state) {
+        const sendWelcome = (state) => {
+          if (!state || !joined || !groupId) return;
           const session = getWorkspaceSession();
+          const dirty = mod === "HWP" ? Boolean(getHwpSession()?.isDirty?.()) : Boolean(session?.isDirty?.());
           sendPacket({
             type: "welcome",
             module: mod,
@@ -679,10 +907,24 @@
             peers: Array.from(peers.entries()).map(([id, entry]) => ({ id, viewIndex: entry.viewIndex })),
             ...packStateFields(mod, state),
             ...exportModuleHistory(mod),
-            dirty: Boolean(session?.isDirty?.()),
+            dirty,
             baseline: session?.getBaselineHash?.() ?? null,
             title: getWindowBridge()?.getDocumentName?.(mod) || "",
           });
+        };
+        const state = currentModuleState(mod);
+        if (state) {
+          sendWelcome(state);
+        } else if (mod === "HWP") {
+          const gen = groupGeneration;
+          void Promise.resolve(getHwpSession()?.exportSharedState?.()).then((exported) => {
+            if (gen !== groupGeneration || !joined || !groupId || groupModule !== "HWP") return;
+            if (exported && isSafeHwpState(exported)) {
+              lastPublishedState = structuredClone(exported);
+              lastPublishedFingerprint = stateFingerprint("HWP", exported);
+              sendWelcome(exported);
+            }
+          }).catch(() => {});
         }
         return;
       }
@@ -704,10 +946,14 @@
         const incomingState = readMessageState(mod, msg);
         if (incomingState && isSafeModuleState(mod, incomingState)) {
           const incomingFp = stateFingerprint(mod, incomingState);
-          if (incomingFp !== lastPublishedFingerprint) applyRemoteModuleState(mod, incomingState);
+          if (incomingFp !== lastPublishedFingerprint) {
+            applyRemoteModuleState(mod, incomingState, { dirty: msg.dirty, title: msg.title, syncDirtyTitle: msg });
+          } else if (mod === "HWP") {
+            applyRemoteDirtyAndTitle(msg, mod);
+          }
         }
         hydrateModuleHistory(mod, msg);
-        applyRemoteDirtyAndTitle(msg, mod);
+        if (mod !== "HWP") applyRemoteDirtyAndTitle(msg, mod);
         return;
       }
 
@@ -731,8 +977,8 @@
         if (!isSafeModuleState(mod, incomingState)) return;
         const undoPre = readMessageUndoPre(mod, msg);
         if (undoPre) pushRemoteUndo(mod, undoPre);
-        applyRemoteModuleState(mod, incomingState);
-        applyRemoteDirtyAndTitle(msg, mod);
+        applyRemoteModuleState(mod, incomingState, { dirty: msg.dirty, title: msg.title, syncDirtyTitle: msg });
+        if (mod !== "HWP") applyRemoteDirtyAndTitle(msg, mod);
         return;
       }
 
@@ -743,8 +989,8 @@
         const incomingRev = Number(msg.rev) || 0;
         if (incomingRev > rev) rev = incomingRev;
         applyRemoteHistoryStep(mod, direction, readMessageHistoryPre(mod, msg));
-        applyRemoteModuleState(mod, incomingState);
-        applyRemoteDirtyAndTitle(msg, mod);
+        applyRemoteModuleState(mod, incomingState, { dirty: msg.dirty, title: msg.title, syncDirtyTitle: msg });
+        if (mod !== "HWP") applyRemoteDirtyAndTitle(msg, mod);
         return;
       }
 
@@ -753,16 +999,21 @@
         if (incomingRev > rev) rev = incomingRev;
         const title = sanitizeTitle(msg.title);
         if (title) getWindowBridge()?.setDocumentName?.(title, mod);
-        getWorkspaceSession()?.applyRemoteSavedState?.({
-          baseline: typeof msg.baseline === "string" ? msg.baseline : undefined,
-          savedAt: Number(msg.savedAt) || Date.now(),
-        });
+        if (mod === "HWP") {
+          void getHwpSession()?.applyRemoteSavedState?.({ name: title });
+          syncHwpShellContext();
+        } else {
+          getWorkspaceSession()?.applyRemoteSavedState?.({
+            baseline: typeof msg.baseline === "string" ? msg.baseline : undefined,
+            savedAt: Number(msg.savedAt) || Date.now(),
+          });
+        }
       }
     }
 
     const onStorageEvent = (ev) => {
       if (!groupId || ev?.key !== msgStorageKey(groupId) || typeof ev.newValue !== "string") return;
-      if (ev.newValue.length * 2 > MAX_MSG_BYTES) return;
+      if (utf8ByteLength(ev.newValue) > MAX_MSG_BYTES) return;
       try {
         handleMessage(JSON.parse(ev.newValue));
       } catch {
@@ -770,9 +1021,120 @@
       }
     };
 
+    function clearHwpPublishTimer() {
+      if (hwpPublishTimer !== null) env.clearTimeout?.(hwpPublishTimer);
+      hwpPublishTimer = null;
+    }
+
+    function publishHwpMutationNow() {
+      clearHwpPublishTimer();
+      const gen = groupGeneration;
+      const run = hwpPublishChain.then(async () => {
+        if (gen !== groupGeneration || !joined || !groupId || groupModule !== "HWP" || applyingRemote || getActiveModule() !== "HWP") return false;
+        const hwpSession = getHwpSession();
+        if (!hwpSession || typeof hwpSession.exportSharedState !== "function") return false;
+        const nextState = await hwpSession.exportSharedState();
+        if (!nextState || !isSafeHwpState(nextState)) return false;
+        if (gen !== groupGeneration || !joined || !groupId || groupModule !== "HWP" || applyingRemote) return false;
+        const fp = stateFingerprint("HWP", nextState);
+        if (fp === lastPublishedFingerprint) return false;
+        const preState = lastPublishedState && isSafeHwpState(lastPublishedState) ? structuredClone(lastPublishedState) : null;
+        const nextRev = rev + 1;
+        const sent = sendPacket({
+          type: "mutation",
+          module: "HWP",
+          rev: nextRev,
+          viewIndex,
+          ...packStateFields("HWP", nextState, { undoPre: preState }),
+          dirty: Boolean(hwpSession.isDirty?.()),
+          title: getWindowBridge()?.getDocumentName?.("HWP") || nextState.fileName || "",
+        });
+        if (!sent) {
+          deps.setStatusFeedback?.("문서가 공유 한도를 넘어 다른 창과 실시간 동기화할 수 없습니다");
+          return false;
+        }
+        rev = nextRev;
+        if (preState) {
+          hwpHistory.undo.push(preState);
+          hwpHistory.redo.length = 0;
+          trimHwpHistoryBudget();
+        }
+        lastPublishedFingerprint = fp;
+        lastPublishedState = structuredClone(nextState);
+        syncHwpShellContext();
+        return true;
+      });
+      hwpPublishChain = run.then(() => undefined, () => undefined);
+      return run;
+    }
+
+    function scheduleHwpPublish() {
+      if (!joined || !groupId || groupModule !== "HWP" || applyingRemote || getActiveModule() !== "HWP") return;
+      clearHwpPublishTimer();
+      hwpPublishTimer = env.setTimeout?.(() => {
+        hwpPublishTimer = null;
+        void publishHwpMutationNow();
+      }, HWP_PUBLISH_DEBOUNCE_MS) ?? null;
+    }
+
+    function performSharedHwpHistoryStep(direction) {
+      const gen = groupGeneration;
+      const run = hwpHistoryChain.then(async () => {
+        if (gen !== groupGeneration || !joined || !groupId || groupModule !== "HWP" || getActiveModule() !== "HWP") return false;
+        const dir = direction === "redo" ? "redo" : "undo";
+        await publishHwpMutationNow();
+        if (gen !== groupGeneration || !joined || !groupId || groupModule !== "HWP") return false;
+        const sourceStack = dir === "undo" ? hwpHistory.undo : hwpHistory.redo;
+        const destStack = dir === "undo" ? hwpHistory.redo : hwpHistory.undo;
+        if (sourceStack.length === 0) return false;
+        const targetState = sourceStack[sourceStack.length - 1];
+        if (!isSafeHwpState(targetState)) return false;
+        const preState = lastPublishedState && isSafeHwpState(lastPublishedState) ? structuredClone(lastPublishedState) : null;
+        const hwpSession = getHwpSession();
+        const dirty = Boolean(hwpSession?.isDirty?.());
+        const title = getWindowBridge()?.getDocumentName?.("HWP") || targetState.fileName || "";
+        const applied = await applyRemoteHwpState(targetState, { dirty, title });
+        if (!applied || gen !== groupGeneration || !joined || !groupId) return false;
+        const nextRev = rev + 1;
+        const sent = sendPacket({
+          type: "history-step",
+          module: "HWP",
+          direction: dir,
+          rev: nextRev,
+          viewIndex,
+          ...packStateFields("HWP", targetState, { preStep: preState }),
+          dirty: Boolean(hwpSession?.isDirty?.()),
+          title,
+        });
+        if (!sent) {
+          deps.setStatusFeedback?.("실행 취소 동기화 패킷이 한도를 초과했습니다");
+          return false;
+        }
+        rev = nextRev;
+        sourceStack.pop();
+        if (preState) {
+          destStack.push(preState);
+          trimHwpHistoryBudget();
+        }
+        syncHwpShellContext();
+        return true;
+      });
+      hwpHistoryChain = run.then(() => undefined, () => undefined);
+      return run;
+    }
+
+    function seedHwpState(hwpState) {
+      if (!isSafeHwpState(hwpState)) return false;
+      lastPublishedState = structuredClone(hwpState);
+      lastPublishedFingerprint = stateFingerprint("HWP", hwpState);
+      return true;
+    }
+
     function stopObserver() {
       editorObserver?.disconnect?.();
       editorObserver = null;
+      if (typeof hwpHostChangeOff === "function") hwpHostChangeOff();
+      hwpHostChangeOff = null;
     }
 
     function isHistoryStepping() {
@@ -781,6 +1143,22 @@
 
     function startObserver() {
       stopObserver();
+      if (getActiveModule() === "HWP") {
+        const hwpHost = getHwpHost();
+        if (hwpHost && typeof hwpHost.onChange === "function") {
+          hwpHostChangeOff = hwpHost.onChange((ev) => {
+            const reason = ev?.payload?.reason;
+            if (!joined || !groupId || groupModule !== "HWP") return;
+            if (reason === "password_set") {
+              leave();
+              return;
+            }
+            if (applyingRemote) return;
+            if (reason === "edited") scheduleHwpPublish();
+          });
+        }
+        return;
+      }
       if (getActiveModule() !== "DOC") return;
       const editor = editorEl();
       if (!editor || typeof env.MutationObserver !== "function") return;
@@ -805,6 +1183,10 @@
       publishScheduled = false;
       const mod = activeSharedModule();
       if (!mod || !groupId || applyingRemote || isHistoryStepping() || isComposing()) return false;
+      if (mod === "HWP") {
+        void publishHwpMutationNow();
+        return true;
+      }
       const state = currentModuleState(mod);
       if (!state) return false;
       const fp = stateFingerprint(mod, state);
@@ -901,20 +1283,28 @@
     function notifySaved(info = {}) {
       const mod = activeSharedModule();
       if (!mod || !groupId || applyingRemote) return false;
+      const sendSavedPacket = () => {
+        if (!joined || !groupId || groupModule !== mod) return false;
+        rev += 1;
+        const session = getWorkspaceSession();
+        const title = sanitizeTitle(info.title || getWindowBridge()?.getDocumentName?.(mod) || "");
+        return sendPacket({
+          type: "saved",
+          module: mod,
+          rev,
+          viewIndex,
+          title,
+          baseline: typeof info.baseline === "string" ? info.baseline : (session?.getBaselineHash?.() ?? null),
+          savedAt: Number(info.savedAt) || Date.now(),
+          saveAs: Boolean(info.saveAs),
+        });
+      };
+      if (mod === "HWP") {
+        const gen = groupGeneration;
+        return publishHwpMutationNow().then(() => (gen === groupGeneration ? sendSavedPacket() : false));
+      }
       publishMutationNow(null);
-      rev += 1;
-      const session = getWorkspaceSession();
-      const title = sanitizeTitle(info.title || getWindowBridge()?.getDocumentName?.(mod) || "");
-      return sendPacket({
-        type: "saved",
-        module: mod,
-        rev,
-        viewIndex,
-        title,
-        baseline: typeof info.baseline === "string" ? info.baseline : (session?.getBaselineHash?.() ?? null),
-        savedAt: Number(info.savedAt) || Date.now(),
-        saveAs: Boolean(info.saveAs),
-      });
+      return sendSavedPacket();
     }
 
     function openTransport(gid) {
@@ -949,6 +1339,7 @@
       if (!SHARED_MODULES.has(mod) || !validId(targetGroupId)) return false;
       if (joined && groupId === targetGroupId && groupModule === mod) return true;
       if (joined) leave();
+      groupGeneration += 1;
       groupId = targetGroupId;
       groupModule = mod;
       joined = true;
@@ -991,7 +1382,9 @@
 
     function leave() {
       if (!joined || !groupId) return false;
-      publishMutationNow(null);
+      groupGeneration += 1;
+      clearHwpPublishTimer();
+      if (groupModule !== "HWP") publishMutationNow(null);
       const gid = groupId;
       const mod = groupModule || getActiveModule();
       peers.delete(instanceId);
@@ -1007,6 +1400,8 @@
       pendingUndoPreState = null;
       lastPublishedState = null;
       lastPublishedFingerprint = "";
+      hwpHistory.undo.length = 0;
+      hwpHistory.redo.length = 0;
       publishScheduled = false;
       syncPeerTitleState();
       return true;
@@ -1068,19 +1463,41 @@
       viewIndex: () => (peers.size > 1 ? viewIndex : 0),
       peerCount: () => Math.max(0, peers.size - 1),
       hasOtherPeers: () => Boolean(joined && groupId && peers.size > 1),
+      isShared: (mod) => Boolean(joined && groupId && (!mod || groupModule === mod) && peers.size > 1),
       isApplyingRemote: () => applyingRemote,
       ensureGroup,
       join,
       leave,
-      flushPendingSync: () => publishMutationNow(null),
+      flushPendingSync: () => (groupModule === "HWP" ? publishHwpMutationNow() : publishMutationNow(null)),
       notifyLocalMutation,
       capturePreStepState,
       onLocalUndoRecord,
       notifyHistoryStep,
       notifySaved,
+      seedHwpState,
+      publishHwpMutationNow,
+      performSharedHwpHistoryStep,
+      syncHwpShellContext,
       listPeerWindows,
     };
   }
 
   host.__CONSORSOFFICE_CREATE_DOC_SHARED_BUFFER__ = createDocSharedBuffer;
+  host.__CONSORSOFFICE_DOC_SHARED_BUFFER_UTILS__ = Object.freeze({
+    ID_PATTERN,
+    SHARED_MODULES,
+    MAX_MSG_BYTES,
+    MAX_HWP_SHARED_BYTES,
+    MAX_PEERS,
+    MAX_SHEETS,
+    MAX_SHEET_CELLS,
+    MAX_SLIDES,
+    MAX_SLIDE_ELEMENTS,
+    isSafeSharedUrl,
+    isSafeDocTab,
+    isSafeSheetState,
+    isSafeSlideState,
+    isSafeHwpState,
+    hasForbiddenOwnKey,
+  });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

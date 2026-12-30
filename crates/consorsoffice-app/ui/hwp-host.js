@@ -22,9 +22,9 @@
   // `target-navigation-v1`: the editor refuses `focusTarget` (the Copilot's jump to a paragraph and its pointer) unless the client names it.
   const CAPABILITIES = [
     "transferable-array-buffer", "document-state-v1", "document-change-events-v1", "notify-saved-v1",
-    "target-navigation-v1", "refresh-filename-fields-v1",
+    "target-navigation-v1", "refresh-filename-fields-v1", "shared-buffer-v1",
   ];
-  const LONG_METHODS = new Set(["ready", "loadFile", "createBlankDocument", "exportHwp", "exportHwpx", "exportHwpProtected", "exportHwpxProtected", "exportHwpDistribution", "verifyBytes", "verifyProtectedBytes"]);
+  const LONG_METHODS = new Set(["ready", "loadFile", "applySharedBytes", "createBlankDocument", "exportHwp", "exportHwpx", "exportHwpProtected", "exportHwpxProtected", "exportHwpDistribution", "verifyBytes", "verifyProtectedBytes"]);
   const SHORT_TIMEOUT_MS = 15000;
   const LONG_TIMEOUT_MS = 60000;
   const CONNECT_TIMEOUT_MS = 60000;
@@ -95,6 +95,7 @@
   const SHELL_COMMANDS = Object.freeze([
     "new", "open", "recent", "recent-dialog", "save", "save-as", "save-distribution", "import-pdf", "export-pdf", "print-preview", "print", "close", "about",
     "theme-system", "theme-light", "theme-dark", "theme-toggle",
+    "new-window", "arrange-horizontal", "arrange-vertical", "arrange-cascade", "minimize-all", "switch-windows", "hwp-undo", "hwp-redo",
   ]);
   const SAVE_AS_FORMATS = Object.freeze(["hwp", "hwpx"]);
   const SHELL_THEMES = Object.freeze(["light", "dark", "system"]);
@@ -152,6 +153,14 @@
       if (typeof format !== "string" || !SAVE_AS_FORMATS.includes(format)) return null;
       out.format = format;
     }
+    if (command === "switch-windows") {
+      if (typeof payload.anchorX === "number" && typeof payload.anchorY === "number" &&
+          Number.isFinite(payload.anchorX) && payload.anchorX >= 0 && payload.anchorX <= 8192 &&
+          Number.isFinite(payload.anchorY) && payload.anchorY >= 0 && payload.anchorY <= 8192) {
+        out.anchorX = Math.round(payload.anchorX);
+        out.anchorY = Math.round(payload.anchorY);
+      }
+    }
     return out;
   }
 
@@ -205,6 +214,10 @@
       toolbarLabels: typeof deps.initialToolbarLabels === "boolean" ? deps.initialToolbarLabels : true,
       copilotOpen: false,
       copilotInsetRight: 0,
+      sharedActive: false,
+      sharedCanUndo: false,
+      sharedCanRedo: false,
+      displayFileName: "",
     };
     // Combos the editor forwards to the shell (from the shell's single shortcut table). They travel
     // in the frame URL so the editor knows which keys to hand over; the editor sends combo strings only.
@@ -873,6 +886,10 @@
         toolbarLabels: shellContext.toolbarLabels,
         copilotOpen: shellContext.copilotOpen,
         copilotInsetRight: shellContext.copilotInsetRight,
+        sharedActive: shellContext.sharedActive,
+        sharedCanUndo: shellContext.sharedCanUndo,
+        sharedCanRedo: shellContext.sharedCanRedo,
+        ...(shellContext.displayFileName ? { displayFileName: shellContext.displayFileName } : {}),
       })
         .then(() => true, () => false);
     }
@@ -883,6 +900,13 @@
       if (next && typeof next.copilotOpen === "boolean") shellContext.copilotOpen = next.copilotOpen;
       if (next && typeof next.copilotInsetRight === "number" && Number.isFinite(next.copilotInsetRight) && next.copilotInsetRight >= 0 && next.copilotInsetRight <= MAX_COPILOT_INSET) {
         shellContext.copilotInsetRight = Math.round(next.copilotInsetRight);
+      }
+      if (next && typeof next.sharedActive === "boolean") shellContext.sharedActive = next.sharedActive;
+      if (next && typeof next.sharedCanUndo === "boolean") shellContext.sharedCanUndo = next.sharedCanUndo;
+      if (next && typeof next.sharedCanRedo === "boolean") shellContext.sharedCanRedo = next.sharedCanRedo;
+      if (next && typeof next.displayFileName === "string") {
+        const clean = next.displayFileName.split(/[\\/]/).pop().trim().slice(0, 200);
+        if (clean && !/[\u0000-\u001f\u007f-\u009f]/.test(clean)) shellContext.displayFileName = clean;
       }
       if (next && Array.isArray(next.recents)) {
         shellContext.recents = next.recents

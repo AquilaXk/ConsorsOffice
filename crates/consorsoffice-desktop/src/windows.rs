@@ -390,8 +390,8 @@ impl WindowRegistry {
     }
 
     /// Binds `source_label` and `new_label` to `group_id` so they share document state, file
-    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`, `PD-1135`).
-    /// Only matching editable document kinds (`DOC`, `SHEET`, `SLIDE`) may share a live buffer.
+    /// tracking, `:1`/`:2` title numbering, and last-window close confirmation (`PD-1130`, `PD-1135`, `PD-1137`).
+    /// Only matching editable document kinds (`DOC`, `SHEET`, `SLIDE`, `HWP`) may share a live buffer.
     pub fn join_shared_group(
         &mut self,
         source_label: &str,
@@ -409,7 +409,7 @@ impl WindowRegistry {
         if src_kind != new_kind
             || !matches!(
                 src_kind,
-                WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide
+                WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide | WindowKind::Hwp
             )
         {
             return Vec::new();
@@ -1458,6 +1458,55 @@ mod tests {
             .is_empty());
         assert!(reg
             .join_shared_group("pdf-1", "pdf-2", "pdf-grp")
+            .is_empty());
+    }
+
+    #[test]
+    fn shared_group_supports_hwp_and_enforces_matching_kind() {
+        let mut reg = WindowRegistry::default();
+        let now = Instant::now();
+        reg.register("hwp-1", WindowKind::Hwp);
+        reg.register("hwp-2", WindowKind::Hwp);
+        reg.register("doc-1", WindowKind::Doc);
+        reg.claim_path("hwp-1", "/docs/report.hwpx".into()).unwrap();
+        reg.set_state("hwp-1", "report.hwpx", true);
+
+        let titles = reg.join_shared_group("hwp-1", "hwp-2", "shared-hwp-1");
+        assert_eq!(
+            titles,
+            vec![
+                (
+                    "hwp-1".to_string(),
+                    "● report.hwpx:1 — ConsorsOffice".to_string()
+                ),
+                (
+                    "hwp-2".to_string(),
+                    "● report.hwpx:2 — ConsorsOffice".to_string()
+                ),
+            ]
+        );
+        // Peer close skips save confirmation; Save As path ownership transfers on close.
+        assert_eq!(reg.begin_close("hwp-2", now), CloseAction::CloseNow);
+        assert!(reg
+            .claim_path("hwp-2", "/docs/report-v2.hwpx".into())
+            .is_ok());
+        assert_eq!(reg.find_by_path("/docs/report-v2.hwpx"), Some("hwp-2"));
+        let (_, remaining) = reg.remove_and_refresh_titles("hwp-2");
+        assert_eq!(reg.find_by_path("/docs/report-v2.hwpx"), Some("hwp-1"));
+        assert_eq!(
+            remaining,
+            vec![(
+                "hwp-1".to_string(),
+                "● report.hwpx — ConsorsOffice".to_string()
+            )]
+        );
+        assert_eq!(reg.begin_close("hwp-1", now), CloseAction::AskPage);
+        assert_eq!(
+            window_url_with_options(WindowKind::Hwp, "hwp-2", Some("r-hwp"), Some("g-hwp")),
+            "index.html?module=HWP&win=hwp-2&recover=r-hwp&shared=g-hwp"
+        );
+        assert!(reg
+            .join_shared_group("hwp-1", "doc-1", "cross-hwp-doc")
             .is_empty());
     }
 }

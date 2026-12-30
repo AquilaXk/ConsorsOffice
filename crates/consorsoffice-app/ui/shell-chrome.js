@@ -656,6 +656,14 @@
         case "theme-light": return themeApi().setMode("light");
         case "theme-dark": return themeApi().setMode("dark");
         case "theme-toggle": return themeApi().toggle();
+        case "new-window": return report(actions.newWindow?.());
+        case "arrange-horizontal": return report(actions.arrangeHorizontal?.());
+        case "arrange-vertical": return report(actions.arrangeVertical?.());
+        case "arrange-cascade": return report(actions.arrangeCascade?.());
+        case "minimize-all": return report(actions.minimizeAll?.());
+        case "switch-windows": return report(actions.switchWindows?.(request));
+        case "hwp-undo": return report(actions.hwpUndo?.());
+        case "hwp-redo": return report(actions.hwpRedo?.());
         default: return undefined;
       }
     }

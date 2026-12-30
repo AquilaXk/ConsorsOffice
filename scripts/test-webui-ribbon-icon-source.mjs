@@ -232,14 +232,15 @@ test("확장 소스 드로잉이 남은 리본 키를 채우고 모든 리본 �
   assert.equal(symbolsSvg.children[0].attributes["stroke-width"], "1.7");
 });
 
-test("HWP 도구줄 25개 아이콘은 24px 컬러 소스 data URI를 쓴다", () => {
+test("HWP 도구줄 29개 아이콘은 24px 컬러 소스 data URI를 쓴다", () => {
   const css = fs.readFileSync(new URL("../apps/hwp-studio/src/eo-overrides.css", import.meta.url), "utf8");
-  assert.equal((css.match(/data:image\/svg\+xml;base64,/g) || []).length, 25);
+  assert.equal((css.match(/data:image\/svg\+xml;base64,/g) || []).length, 29);
   for (const cls of [
     "icon-cut", "icon-copy", "icon-paste", "icon-format-copy", "icon-ctrl-mark",
     "icon-para-mark", "icon-grid", "icon-char-shape", "icon-para-shape", "icon-table",
     "icon-shape", "icon-image", "icon-obj-props", "icon-symbols", "icon-hyperlink",
     "icon-header", "icon-footer", "icon-footnote", "icon-endnote", "icon-find",
+    "icon-split-view", "icon-arrange-windows", "icon-switch-windows", "icon-new-window",
   ]) {
     assert.match(css, new RegExp(`\\.tb-sprite\\.${cls} \\{ background-image: url\\("data:image/svg\\+xml;base64,`), `${cls} source drawing`);
   }

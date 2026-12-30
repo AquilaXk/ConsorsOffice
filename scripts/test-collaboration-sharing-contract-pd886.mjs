@@ -255,7 +255,7 @@ test("PD-886: parity tables have no near-duplicate rows and repaired summary cou
 
   const summary = summaryRows(office);
   assert.deepEqual(summary.get("문서"), [188, 138, 17, 4, 29, 0, 0, 27, 14]);
-  assert.deepEqual(summary.get("합계"), [694, 542, 46, 17, 89, 0, 0, 89, 29]);
+  assert.deepEqual(summary.get("합계"), [698, 546, 46, 17, 89, 0, 0, 89, 29]);
   assert.match(office, /^- PD-886\(협업·공유 계약\):/m);
   assert.match(office, /^- PD-947\(모달 전수 매칭 배치 18\):/m);
 });

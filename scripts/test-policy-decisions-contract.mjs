@@ -61,8 +61,8 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1136);
-  assert.ok(stats.sections >= 968);
+  assert.equal(stats.max, 1137);
+  assert.ok(stats.sections >= 969);
   assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));
   const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");
   const { sections, legacyIds } = parsePolicyDecisions(policy);

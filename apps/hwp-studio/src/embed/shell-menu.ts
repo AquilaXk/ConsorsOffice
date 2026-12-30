@@ -26,6 +26,14 @@ export const SHELL_COMMANDS = [
   'theme-light',
   'theme-dark',
   'theme-toggle',
+  'new-window',
+  'arrange-horizontal',
+  'arrange-vertical',
+  'arrange-cascade',
+  'minimize-all',
+  'switch-windows',
+  'hwp-undo',
+  'hwp-redo',
 ] as const;
 export type ShellCommand = (typeof SHELL_COMMANDS)[number];
 export const SHELL_THEMES = ['light', 'dark', 'system'] as const;
@@ -54,6 +62,14 @@ export interface ShellContext {
   copilotOpen: boolean | null;
   /** Right inset in CSS px reserved inside `#editor-area` for the docked Copilot panel; null = not stated. */
   copilotInsetRight: number | null;
+  /** Whether this HWP window is currently joined to a live shared buffer group (PD-1137); null = not stated. */
+  sharedActive: boolean | null;
+  /** Whether shared HWP undo is available; null = not stated. */
+  sharedCanUndo: boolean | null;
+  /** Whether shared HWP redo is available; null = not stated. */
+  sharedCanRedo: boolean | null;
+  /** Display file name with optional `:N` shared window suffix; null = not stated. */
+  displayFileName: string | null;
 }
 
 export interface ShellCommandPayload {
@@ -62,6 +78,8 @@ export interface ShellCommandPayload {
   command: ShellCommand;
   id?: string;
   format?: (typeof SHELL_SAVE_FORMATS)[number];
+  anchorX?: number;
+  anchorY?: number;
 }
 
 export function isShellTheme(value: unknown): value is ShellTheme {
@@ -111,7 +129,25 @@ export function sanitizeShellContext(raw: unknown): ShellContext {
     typeof rawInset === 'number' && Number.isFinite(rawInset) && rawInset >= 0 && rawInset <= MAX_COPILOT_INSET_RIGHT
       ? Math.round(rawInset)
       : null;
-  return { theme: isShellTheme(params.theme) ? params.theme : null, recents, pdfExport, toolbarLabels, copilotOpen, copilotInsetRight };
+  const sharedActive = typeof params.sharedActive === 'boolean' ? params.sharedActive : null;
+  const sharedCanUndo = typeof params.sharedCanUndo === 'boolean' ? params.sharedCanUndo : null;
+  const sharedCanRedo = typeof params.sharedCanRedo === 'boolean' ? params.sharedCanRedo : null;
+  const rawDisplay = typeof params.displayFileName === 'string' ? params.displayFileName.trim() : '';
+  const displayFileName = rawDisplay && !/[\\/\u0000-\u001f\u007f-\u009f]/.test(rawDisplay)
+    ? rawDisplay.slice(0, MAX_NAME_LENGTH)
+    : null;
+  return {
+    theme: isShellTheme(params.theme) ? params.theme : null,
+    recents,
+    pdfExport,
+    toolbarLabels,
+    copilotOpen,
+    copilotInsetRight,
+    sharedActive,
+    sharedCanUndo,
+    sharedCanRedo,
+    displayFileName,
+  };
 }
 
 export type ShellCommandSink = (payload: ShellCommandPayload) => void;
@@ -134,7 +170,7 @@ export function createShellCommandRelay() {
 }
 
 /** The command a menu item stands for, or null when it names none of the whitelisted commands. */
-export function payloadForItem(item: { dataset: DOMStringMap }): ShellCommandPayload | null {
+export function payloadForItem(item: { dataset: DOMStringMap; getBoundingClientRect?: () => DOMRect }): ShellCommandPayload | null {
   const command = item.dataset.shellCmd;
   if (!command || !SHELL_COMMAND_SET.has(command)) return null;
   const payload: ShellCommandPayload = {
@@ -151,6 +187,13 @@ export function payloadForItem(item: { dataset: DOMStringMap }): ShellCommandPay
     const format = item.dataset.shellFormat ?? 'hwp';
     if (!SHELL_SAVE_FORMAT_SET.has(format)) return null;
     payload.format = format as (typeof SHELL_SAVE_FORMATS)[number];
+  }
+  if (command === 'switch-windows' && typeof item.getBoundingClientRect === 'function') {
+    const rect = item.getBoundingClientRect();
+    if (Number.isFinite(rect.left) && Number.isFinite(rect.bottom)) {
+      payload.anchorX = Math.max(0, Math.min(8192, Math.round(rect.left)));
+      payload.anchorY = Math.max(0, Math.min(8192, Math.round(rect.bottom)));
+    }
   }
   return payload;
 }

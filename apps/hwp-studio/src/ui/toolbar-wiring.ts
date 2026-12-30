@@ -46,12 +46,29 @@ export function wireToolbars(dispatcher: CommandDispatcher): void {
         });
       });
     }
+    const mainBtn = split.querySelector<HTMLButtonElement>('.tb-split-main');
+    if (mainBtn && split.hasAttribute('data-split-menu-only')) {
+      mainBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeToolbarSplitMenus(document, split);
+        const open = !split.classList.contains('open');
+        setToolbarSplitOpen(split, open, {
+          focus: open && (e as MouseEvent).detail === 0 ? 'first' : undefined,
+        });
+      });
+    }
     split.querySelectorAll('.tb-split-item[data-cmd]').forEach(item => {
       item.addEventListener('click', (e) => {
         e.preventDefault();
         setToolbarSplitOpen(split, false, { returnFocus: (e as MouseEvent).detail === 0 });
         const cmd = (item as HTMLElement).dataset.cmd;
         if (cmd) dispatcher.dispatch(cmd, { anchorEl: item as HTMLElement });
+      });
+    });
+    split.querySelectorAll('.tb-split-item[data-shell-cmd]').forEach(item => {
+      item.addEventListener('click', (e) => {
+        setToolbarSplitOpen(split, false, { returnFocus: (e as MouseEvent).detail === 0 });
       });
     });
     menu?.addEventListener('keydown', (event) => {

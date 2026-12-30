@@ -60,6 +60,26 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     ),
     sc!("view:slide-cascade", "계단식 배열", "view-cascade"),
     sc!("view:doc-switch-windows", "창 전환", "view-switch-windows"),
+    sc!(
+        "view:hwp-arrange-horizontal",
+        "가로로 배열",
+        "view-arrange-horizontal"
+    ),
+    sc!(
+        "view:hwp-arrange-vertical",
+        "세로로 배열",
+        "view-arrange-vertical"
+    ),
+    sc!(
+        "view:hwp-arrange-cascade",
+        "겹치게 배열",
+        "view-arrange-cascade"
+    ),
+    sc!(
+        "view:hwp-arrange-minimize",
+        "모두 아이콘으로",
+        "view-minimize-all"
+    ),
     // 삽입
     sc!("insert:doc-textbox", "텍스트 상자", "insert-textbox"),
     sc!("insert:doc-wordart", "WordArt…", "insert-wordart"),

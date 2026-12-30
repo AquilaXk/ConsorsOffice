@@ -1,12 +1,16 @@
 (function (host) {
   "use strict";
 
-  // Document/Sheet/Slide window commands in 보기 (`PD-561`, `PD-1119`, `PD-1130`, `PD-1135`):
-  // 새 창 opens a second live-shared window on the same document/workbook/presentation,
-  // 모두 정렬 tiles, 계단식 배열 cascades, 나란히 보기 gives each window a column, and 창 전환 lists open windows.
+  // Document/Sheet/Slide/HWP window commands in 보기 (`PD-561`, `PD-1119`, `PD-1130`, `PD-1135`, `PD-1137`):
+  // 새 창 opens a second live-shared window on the same document/workbook/presentation/HWP file,
+  // 모두 정렬/가로로 배열/세로로 배열/겹치게 배열 arrange windows, 나란히 보기 gives each window a column, and 창 전환 lists open windows.
   const COMMANDS = Object.freeze({
     "view-new-window": "new-window",
     "view-arrange-all": "arrange-all",
+    "view-arrange-horizontal": "arrange-horizontal",
+    "view-arrange-vertical": "arrange-vertical",
+    "view-arrange-cascade": "cascade",
+    "view-minimize-all": "minimize-all",
     "view-doc-split": "doc-split",
     "view-side-by-side": "side-by-side",
     "view-sync-scroll": "sync-scroll",
@@ -14,7 +18,7 @@
     "view-cascade": "cascade",
     "view-switch-windows": "switch-windows",
   });
-  const SHARED_WINDOW_MODULES = new Set(["DOC", "SHEET", "SLIDE"]);
+  const SHARED_WINDOW_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP"]);
   const SIDE_BY_SIDE_MODULES = new Set(["DOC", "SHEET"]);
   const SYNC_SCROLL_KEY = "consorsoffice.doc-sync-scroll";
   const SYNC_POS_KEY = "consorsoffice.doc-sync-scroll-pos";
@@ -144,12 +148,22 @@
     syncMenuChecked();
 
     async function openNewWindow() {
-      if (!SHARED_WINDOW_MODULES.has(getActiveModule())) return;
+      const mod = getActiveModule();
+      if (!SHARED_WINDOW_MODULES.has(mod)) return;
       if (!windowBridge?.canSpawnWindows?.()) {
         feedback("새 창은 데스크톱 앱에서 열 수 있습니다");
         return;
       }
-      const sharedGroup = typeof deps.ensureSharedGroup === "function" ? deps.ensureSharedGroup() : "";
+      if (mod === "HWP" && typeof deps.isHwpPasswordProtected === "function") {
+        const isProtected = await Promise.resolve(deps.isHwpPasswordProtected()).catch(() => true);
+        if (isProtected) {
+          feedback("암호가 설정된 보안 문서에서는 새 창을 열 수 없습니다");
+          return;
+        }
+      }
+      const sharedGroup = mod === "HWP" && typeof deps.prepareHwpSharedGroup === "function"
+        ? await Promise.resolve(deps.prepareHwpSharedGroup()).catch(() => "")
+        : (typeof deps.ensureSharedGroup === "function" ? deps.ensureSharedGroup() : "");
       let opened = false;
       try {
         opened = await windowBridge.duplicateDocument(deps.duplicateRecord, sharedGroup ? { sharedGroup } : undefined);
@@ -189,10 +203,10 @@
       switchMenu = null;
     }
 
-    async function openSwitchWindowsMenu(anchorBtn) {
+    async function openSwitchWindowsMenu(anchorBtn, anchorPoint) {
       if (!SHARED_WINDOW_MODULES.has(getActiveModule()) || !doc) return;
       const trigger = anchorBtn || doc.querySelector?.('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-menu="doc.switch-windows"]') || null;
-      if (switchMenu && switchMenu.trigger === trigger) {
+      if (switchMenu && !anchorPoint && switchMenu.trigger === trigger) {
         closeSwitchMenu();
         return;
       }
@@ -248,8 +262,9 @@
       const mRect = menu.getBoundingClientRect?.();
       const mw = Number(mRect?.width || 220);
       const mh = Number(mRect?.height || 80);
-      const rawLeft = Math.round(rect?.left || 16);
-      const rawTop = Math.round((rect?.bottom || 120) + 2);
+      const hasAnchorPt = anchorPoint && Number.isFinite(anchorPoint.x) && Number.isFinite(anchorPoint.y);
+      const rawLeft = Math.round(hasAnchorPt ? anchorPoint.x : (rect?.left || 16));
+      const rawTop = Math.round(hasAnchorPt ? (anchorPoint.y + 2) : ((rect?.bottom || 120) + 2));
       const clampedLeft = Math.max(8, Math.min(rawLeft, Math.max(8, Math.floor(vw - mw - 8))));
       const clampedTop = Math.max(8, Math.min(rawTop, Math.max(8, Math.floor(vh - mh - 8))));
       menu.style.left = clampedLeft + "px";
@@ -281,7 +296,10 @@
       if (!action) return false;
       if (action === "new-window") void openNewWindow();
       else if (action === "arrange-all") void arrange("tile", "모두 정렬했습니다");
-      else if (action === "cascade") void arrange("cascade", "계단식으로 배열했습니다");
+      else if (action === "arrange-horizontal") void arrange("horizontal", "가로로 배열했습니다");
+      else if (action === "arrange-vertical") void arrange("vertical", "세로로 배열했습니다");
+      else if (action === "minimize-all") void arrange("minimize-all", "모두 아이콘으로 최소화했습니다");
+      else if (action === "cascade") void arrange("cascade", "겹치게 배열했습니다");
       else if (action === "doc-split") return Boolean(host.__CONSORSOFFICE_DOC_SPLIT__?.toggle?.() !== undefined);
       else if (action === "side-by-side") void arrange("side-by-side", "나란히 배치했습니다");
       else if (action === "reset-window-pos") void arrange("side-by-side", "창 위치를 다시 정렬했습니다");

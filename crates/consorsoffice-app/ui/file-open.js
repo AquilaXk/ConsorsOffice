@@ -370,7 +370,10 @@
           textFallback: () => openDocumentFromBytes(name, data, { textOnly: true }),
         });
         // The embedded editor now holds this document, which the converter offers as its source.
-        if (opened?.ok && opened.module === "HWP") selectConverterFormat(name);
+        if (opened?.ok && opened.module === "HWP") {
+          selectConverterFormat(name);
+          deps.onOpenedClean?.();
+        }
         return opened;
       }
       const invalid = validateFile(name, data.length);

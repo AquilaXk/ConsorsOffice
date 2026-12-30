@@ -45,7 +45,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "smart-diagnose": [...RIBBON_MODULES, "CONV"], "scrub-pii": [...RIBBON_MODULES, "CONV"],
     "security-audit": [...RIBBON_MODULES, "CONV"], "bench-run": [...RIBBON_MODULES, "CONV"],
     "view-outline": [...RIBBON_MODULES, "CONV"],
-    "view-new-window": ["DOC", "SHEET", "SLIDE"], "view-arrange-all": ["DOC", "SHEET", "SLIDE"], "view-doc-split": ["DOC"], "view-side-by-side": ["DOC", "SHEET"], "view-sync-scroll": ["DOC", "SHEET"], "view-reset-window-pos": ["DOC", "SHEET"], "view-cascade": ["SLIDE"], "view-switch-windows": ["DOC", "SHEET", "SLIDE"],
+    "view-new-window": ["DOC", "SHEET", "SLIDE", "HWP"], "view-arrange-all": ["DOC", "SHEET", "SLIDE"], "view-arrange-horizontal": ["HWP"], "view-arrange-vertical": ["HWP"], "view-arrange-cascade": ["HWP"], "view-minimize-all": ["HWP"], "view-doc-split": ["DOC"], "view-side-by-side": ["DOC", "SHEET"], "view-sync-scroll": ["DOC", "SHEET"], "view-reset-window-pos": ["DOC", "SHEET"], "view-cascade": ["SLIDE"], "view-switch-windows": ["DOC", "SHEET", "SLIDE", "HWP"],
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     "copilot-inline": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
@@ -113,7 +113,11 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
 
   // Commands that still apply while the embedded HWP editor is the active surface.
   // The PII scrub and security audit read the page's own (hidden) fallback DOM, not the embedded document, so they stay off here.
-  const HWP_EMBED_COMMANDS = new Set(["studio-save", "studio-save-as", "palette", "view-theme", "print", "copilot-toggle"]);
+  const HWP_EMBED_COMMANDS = new Set([
+    "studio-save", "studio-save-as", "palette", "view-theme", "print", "copilot-toggle",
+    "view-new-window", "view-arrange-horizontal", "view-arrange-vertical", "view-arrange-cascade",
+    "view-minimize-all", "view-switch-windows",
+  ]);
 
   // The start window has no document: only the window-level commands apply.
   const START_COMMANDS = new Set(["palette", "view-theme"]);
@@ -650,25 +654,52 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     // window id before that window opens, and the new window restores it through its `recover` id.
     // The source window's own record stays untouched; the copy keeps the source's saved baseline, so
     // it shows unsaved only when the source did. Edits in the two windows do not sync.
-    function duplicateRecord(targetId) {
-      if (discarded) return Promise.resolve(false);
+    async function duplicateRecord(targetId) {
+      if (discarded) return false;
       const id = String(targetId || "");
-      if (!id) return Promise.resolve(false);
+      if (!id) return false;
       const desktopRec = desktopRecovery();
       const recHelper = recoveryMod();
+      const activeMod = getActiveModule();
+      if (activeMod === "HWP" && typeof deps.captureHwpHandoffRecord === "function") {
+        const hwpPayload = await Promise.resolve(deps.captureHwpHandoffRecord()).catch(() => null);
+        if (!hwpPayload || !hwpPayload.hwpState) return false;
+        const savedAt = Date.now();
+        const title = hwpPayload.title || (typeof deps.getDocumentTitle === "function" ? deps.getDocumentTitle() : "제목 없음");
+        const serialized = JSON.stringify({
+          version: AUTOSAVE_SCHEMA_VERSION,
+          module: "HWP",
+          savedAt,
+          dirty: Boolean(hwpPayload.dirty),
+          titles: typeof deps.getTitles === "function" ? deps.getTitles() : undefined,
+          hwpState: hwpPayload.hwpState,
+        });
+        if (desktopRec) {
+          return desktopRec.save({ id, module: "HWP", title, savedAt, payloadJson: serialized }).then(() => true, () => false);
+        }
+        const storage = resolveStorage();
+        if (!storage) return false;
+        try {
+          if (recHelper) return recHelper.pruneAndStoreBrowserRecord(storage, { id, module: "HWP", title, savedAt }, serialized, savedAt, "");
+          storage.setItem(AUTOSAVE_STORAGE_KEY + "." + id, serialized);
+          return true;
+        } catch {
+          return false;
+        }
+      }
       const snap = captureWorkspaceSnapshot(false);
       const { savedAt, serialized, modName, title } = serializedRecoveryRecord(snap, Date.now(), hasUnsavedChanges());
       if (desktopRec) {
         return desktopRec.save({ id, module: modName, title, savedAt, payloadJson: serialized }).then(() => true, () => false);
       }
       const storage = resolveStorage();
-      if (!storage) return Promise.resolve(false);
+      if (!storage) return false;
       try {
-        if (recHelper) return Promise.resolve(recHelper.pruneAndStoreBrowserRecord(storage, { id, module: modName, title, savedAt }, serialized, savedAt, ""));
+        if (recHelper) return recHelper.pruneAndStoreBrowserRecord(storage, { id, module: modName, title, savedAt }, serialized, savedAt, "");
         storage.setItem(AUTOSAVE_STORAGE_KEY + "." + id, serialized);
-        return Promise.resolve(true);
+        return true;
       } catch {
-        return Promise.resolve(false);
+        return false;
       }
     }
 
@@ -864,6 +895,16 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       }
       const savedAt = Number(record?.savedAt);
       const expired = Number.isFinite(savedAt) && savedAt > 0 && Date.now() - savedAt > RECOVERY_MAX_AGE_MS;
+      const hwpStateSafe = host.__CONSORSOFFICE_DOC_SHARED_BUFFER_UTILS__?.isSafeHwpState;
+      const isHwpHandoff = record?.version === AUTOSAVE_SCHEMA_VERSION
+        && record?.module === "HWP"
+        && typeof hwpStateSafe === "function"
+        && hwpStateSafe(record?.hwpState)
+        && Number.isFinite(savedAt) && savedAt > 0 && !expired;
+      if (isHwpHandoff) {
+        if (record.titles && typeof deps.applyTitles === "function") deps.applyTitles(record.titles);
+        return record;
+      }
       if (record?.version !== AUTOSAVE_SCHEMA_VERSION || !isRestorableSnapshot(record.snapshot) || !Number.isFinite(savedAt) || savedAt <= 0 || expired) {
         setFeedback(expired ? "자동 저장 데이터가 만료되어 복원하지 않았습니다" : "자동 저장 데이터 형식이 올바르지 않아 복원하지 않았습니다");
         await forgetRecoveryRecord(targetId, source);

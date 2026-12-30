@@ -67,9 +67,12 @@ import {
   parseShellNativeMenu,
   parseShellToolbarLabels,
   renderShellRecents,
+  SHELL_COMMAND_REASON,
   SHELL_TOOLBAR_LABELS_REASON,
   sanitizeShellContext,
 } from './embed/shell-menu.ts';
+import { createHwpSplitCommands, createHwpSplitView, type HwpSplitViewController } from './embed/split-view.ts';
+import { loadDocumentForOpen } from './embed/password-open.ts';
 import { renderPrintBatch } from './embed/print-batch.ts';
 import {
   addComment,
@@ -258,6 +261,14 @@ let renderBackendFallbackReason: RenderBackendFallbackReason | null = null;
 let rendererInitializationError: string | null = null;
 let rendererInitialized = false;
 let memoController: MemoController | null = null;
+let suppressSharedChangeEvents = false;
+let hwpSplitView: HwpSplitViewController | null = null;
+const sharedBufferContext = {
+  active: false,
+  canUndo: false,
+  canRedo: false,
+  displayFileName: '',
+};
 // Written by the open pipeline, read by the status-bar listeners.
 const viewState: OpenViewState = { totalSections: 1, lastAppliedLocalFontGeneration: null };
 // ConsorsOffice: external web fonts are never loaded (bundled fonts only).
@@ -296,8 +307,8 @@ function getContext(): EditorContext {
     editMode,
     isFormMode,
     canEditFormField,
-    canUndo: inputHandler?.canUndo() ?? false,
-    canRedo: inputHandler?.canRedo() ?? false,
+    canUndo: sharedBufferContext.active ? (sharedBufferContext.canUndo || (inputHandler?.canUndo() ?? false)) : (inputHandler?.canUndo() ?? false),
+    canRedo: sharedBufferContext.active ? (sharedBufferContext.canRedo || (inputHandler?.canRedo() ?? false)) : (inputHandler?.canRedo() ?? false),
     zoom: canvasView?.getViewportManager().getZoom() ?? 1.0,
     showControlCodes: wasm.getShowControlCodes(),
     showParagraphMarks: wasm.getShowParagraphMarks(),
@@ -369,7 +380,40 @@ const upstreamCut = registry.get('edit:cut');
 if (upstreamCut) registry.register(safeCutCommand(upstreamCut));
 const upstreamCopy = registry.get('edit:copy');
 if (upstreamCopy) registry.register(safeCopyCommand(upstreamCopy));
+const upstreamUndo = registry.get('edit:undo');
+if (upstreamUndo) {
+  registry.register({
+    ...upstreamUndo,
+    execute(services, params) {
+      if (sharedBufferContext.active && sharedBufferContext.canUndo && shellCommandRelay.hasListener()) {
+        shellCommandRelay.forward({ schemaVersion: 1, reason: SHELL_COMMAND_REASON, command: 'hwp-undo' });
+        return;
+      }
+      return upstreamUndo.execute(services, params);
+    },
+  });
+}
+const upstreamRedo = registry.get('edit:redo');
+if (upstreamRedo) {
+  registry.register({
+    ...upstreamRedo,
+    execute(services, params) {
+      if (sharedBufferContext.active && sharedBufferContext.canRedo && shellCommandRelay.hasListener()) {
+        shellCommandRelay.forward({ schemaVersion: 1, reason: SHELL_COMMAND_REASON, command: 'hwp-redo' });
+        return;
+      }
+      return upstreamRedo.execute(services, params);
+    },
+  });
+}
 registry.registerAll(viewCommands);
+hwpSplitView = createHwpSplitView({
+  getSource: () => wasm,
+  onLayoutChanged: () => {
+    window.dispatchEvent(new Event('resize'));
+  },
+});
+registry.registerAll(createHwpSplitCommands(hwpSplitView));
 registry.register(toolbarLabelsCommand);
 initToolbarLabels();
 const initialToolbarLabels = parseShellToolbarLabels(window.location.search);
@@ -484,11 +528,13 @@ if (chromeMode === 'embed') {
   }
 }
 
-// ConsorsOffice: the 파일 menu is made of shell commands; they travel over the embed port by name only.
+// ConsorsOffice: the 파일 and 보기 ▸ 창 menus carry shell commands; they travel over the embed port by name only.
 const shellCommandRelay = createShellCommandRelay();
 if (chromeMode === 'embed') {
   const menuBar = document.getElementById('menu-bar');
   if (menuBar) installShellMenu(menuBar, shellCommandRelay, () => copilotToggleRelay.toggle());
+  const iconToolbar = document.getElementById('icon-toolbar');
+  if (iconToolbar) installShellMenu(iconToolbar, shellCommandRelay);
 }
 
 // ConsorsOffice (host-fonts-v1): the machine's fonts come from the shell over the embed port (PD-128).
@@ -727,12 +773,18 @@ function setupEventListeners(): void {
   });
 
   eventBus.on('document-mutated', (reason) => {
-    documentState.markDirty(typeof reason === 'string' ? reason : 'document-mutated');
+    if (!suppressSharedChangeEvents) {
+      documentState.markDirty(typeof reason === 'string' ? reason : 'document-mutated');
+    }
+    void hwpSplitView?.refresh({ preserveScroll: true });
   });
 
   eventBus.on('document-changed', (reason) => {
     if (reason === 'copilot-preview') return;
-    documentState.markDirty(typeof reason === 'string' ? reason : 'document-changed');
+    if (!suppressSharedChangeEvents) {
+      documentState.markDirty(typeof reason === 'string' ? reason : 'document-changed');
+    }
+    void hwpSplitView?.refresh({ preserveScroll: true });
   });
 
   eventBus.on('renderer-selection-changed', (payload) => {
@@ -918,13 +970,16 @@ installEmbedRuntime({
       shellHwpRpcBridge.relay.add((request) => listener({ ...request })),
       eventBus.on('document-agent-changed', listener),
       eventBus.on('document-dirty-changed', (change) => {
+        if (suppressSharedChangeEvents) return;
         listener({ schemaVersion: 1, reason: 'dirty_changed', dirty: (change as { dirty?: boolean })?.dirty === true });
       }),
       // 보안 ▸ 문서 암호 설정: the host drops its plain autosave copy at once (only the fact, never the password).
       eventBus.on('document-password-set', () => listener({ schemaVersion: 1, reason: 'password_set' })),
-      eventBus.on('document-mutated', () => listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.documentGeneration })),
+      eventBus.on('document-mutated', () => {
+        if (!suppressSharedChangeEvents) listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.documentGeneration });
+      }),
       eventBus.on('document-changed', (reason) => {
-        if (reason !== 'copilot-preview') listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.documentGeneration });
+        if (reason !== 'copilot-preview' && !suppressSharedChangeEvents) listener({ schemaVersion: 1, reason: 'edited', documentGeneration: wasm.documentGeneration });
       }),
     ];
     return () => offs.forEach((off) => off());
@@ -1158,6 +1213,86 @@ installEmbedRuntime({
       await initPromise;
       return refreshFileNameFieldsInEditor(fileName, filePath);
     },
+    async applySharedBytes(data, fileName, dirty) {
+      await initPromise;
+      await wasm.flushPendingOps();
+      const sc = document.getElementById('scroll-container');
+      const prevScrollTop = sc ? sc.scrollTop : 0;
+      const prevScrollLeft = sc ? sc.scrollLeft : 0;
+      const vm = canvasView?.getViewportManager() ?? null;
+      const prevZoom = vm ? vm.getZoom() : 1.0;
+      const prevCursor = inputHandler?.getCursorPosition() ?? null;
+      const prevSplitScrolls = hwpSplitView?.getScrollStates() ?? [];
+
+      suppressSharedChangeEvents = true;
+      try {
+        // Non-interactive load: encrypted/password-required documents fail closed without opening a prompt.
+        const docInfo = await wasm.loadDocument(data, fileName);
+        canvasView?.prepareDocumentLoad();
+        eventBus.emit('document-swapped');
+        viewState.totalSections = docInfo.sectionCount ?? 1;
+        sbSection().textContent = t('ui.sbSection.text', { p1: 1, p2: viewState.totalSections });
+        await canvasView?.loadDocument();
+        if (vm && Math.abs(vm.getZoom() - prevZoom) > 0.001) {
+          vm.setZoom(prevZoom);
+        }
+        if (sc) {
+          const maxY = Math.max(0, sc.scrollHeight - sc.clientHeight);
+          const maxX = Math.max(0, sc.scrollWidth - sc.clientWidth);
+          sc.scrollTop = Math.max(0, Math.min(prevScrollTop, maxY));
+          sc.scrollLeft = Math.max(0, Math.min(prevScrollLeft, maxX));
+          vm?.setScrollTop(sc.scrollTop);
+          vm?.setScrollLeft(sc.scrollLeft);
+        }
+        if (inputHandler && prevCursor) {
+          const secCount = Math.max(1, wasm.getSectionCount());
+          const sec = Math.max(0, Math.min(prevCursor.sectionIndex, secCount - 1));
+          const paraCount = Math.max(1, wasm.getParagraphCount(sec));
+          const para = Math.max(0, Math.min(prevCursor.paragraphIndex, paraCount - 1));
+          const paraLen = Math.max(0, wasm.getParagraphLength(sec, para));
+          const offset = Math.max(0, Math.min(prevCursor.charOffset, paraLen));
+          try {
+            inputHandler.moveCursorTo({ sectionIndex: sec, paragraphIndex: para, charOffset: offset });
+          } catch {
+            // Keep default caret if layout coordinates changed across sections.
+          }
+        }
+        if (dirty) documentState.markDirty('shared-sync');
+        else documentState.markClean('shared-sync');
+        const shownName = sharedBufferContext.displayFileName || fileName;
+        sbMessage().textContent = t('ui.sbMessage.filePages', { p1: shownName, p2: wasm.pageCount });
+      } finally {
+        suppressSharedChangeEvents = false;
+      }
+      if (hwpSplitView && hwpSplitView.getMode() !== 'none') {
+        await hwpSplitView.refresh({ preserveScroll: false });
+        hwpSplitView.restoreScrollStates(prevSplitScrolls);
+      }
+      eventBus.emit('command-state-changed');
+      return { pageCount: wasm.pageCount };
+    },
+    async getViewState() {
+      await initPromise;
+      await wasm.flushPendingOps();
+      const sc = document.getElementById('scroll-container');
+      const vm = canvasView?.getViewportManager() ?? null;
+      const cur = inputHandler?.getCursorPosition() ?? null;
+      const pageText = sbPage().textContent ?? '';
+      const pageMatch = /(\d+)\s*\//.exec(pageText);
+      const page = pageMatch ? Number.parseInt(pageMatch[1], 10) : 1;
+      return {
+        scrollTop: sc ? Math.round(sc.scrollTop) : 0,
+        scrollLeft: sc ? Math.round(sc.scrollLeft) : 0,
+        page: Number.isFinite(page) && page >= 1 ? page : 1,
+        pageCount: wasm.pageCount,
+        zoom: vm ? vm.getZoom() : 1.0,
+        splitMode: hwpSplitView?.getMode() ?? 'none',
+        splitScrollTop: Math.round(hwpSplitView?.getPrimarySplitScrollTop() ?? 0),
+        cursor: cur
+          ? { sectionIndex: cur.sectionIndex, paragraphIndex: cur.paragraphIndex, charOffset: cur.charOffset }
+          : null,
+      };
+    },
     async getDocumentState() {
       await initPromise;
       await wasm.flushPendingOps();
@@ -1248,6 +1383,26 @@ installEmbedRuntime({
         if (pdfItem && context.pdfExport !== null) pdfItem.hidden = !context.pdfExport;
         if (context.toolbarLabels !== null) setToolbarLabels(context.toolbarLabels);
         applyCopilotChromeContext(context);
+        let sharedChanged = false;
+        if (context.sharedActive !== null && sharedBufferContext.active !== context.sharedActive) {
+          sharedBufferContext.active = context.sharedActive;
+          sharedChanged = true;
+        }
+        if (context.sharedCanUndo !== null && sharedBufferContext.canUndo !== context.sharedCanUndo) {
+          sharedBufferContext.canUndo = context.sharedCanUndo;
+          sharedChanged = true;
+        }
+        if (context.sharedCanRedo !== null && sharedBufferContext.canRedo !== context.sharedCanRedo) {
+          sharedBufferContext.canRedo = context.sharedCanRedo;
+          sharedChanged = true;
+        }
+        if (context.displayFileName !== null && sharedBufferContext.displayFileName !== context.displayFileName) {
+          sharedBufferContext.displayFileName = context.displayFileName;
+          if (wasm.pageCount > 0) {
+            sbMessage().textContent = t('ui.sbMessage.filePages', { p1: context.displayFileName, p2: wasm.pageCount });
+          }
+        }
+        if (sharedChanged) eventBus.emit('command-state-changed');
         return { applied: true as const };
       });
     },

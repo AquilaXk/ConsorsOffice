@@ -146,6 +146,19 @@ export interface EmbedRpcHandlers {
   notifySaved(fileName?: string, filePath?: string): Promise<EmbedNotifySavedResult>;
   /** ConsorsOffice extension (refresh-filename-fields-v1): update `%pat $F` file-name code fields to `fileName`. PD-1117: `filePath` updates `경로 포함` codes. */
   refreshFileNameFields(fileName: string, filePath?: string): Promise<{ changed: number }>;
+  /** ConsorsOffice extension (shared-buffer-v1): apply remote live-shared document bytes while preserving local scroll/cursor/zoom/split state. */
+  applySharedBytes(data: Uint8Array, fileName: string, dirty: boolean): Promise<{ pageCount: number }>;
+  /** ConsorsOffice extension (shared-buffer-v1): read local independent viewport/cursor/split state. */
+  getViewState(): Promise<{
+    scrollTop: number;
+    scrollLeft: number;
+    page: number;
+    pageCount: number;
+    zoom: number;
+    splitMode: string;
+    splitScrollTop: number;
+    cursor: { sectionIndex: number; paragraphIndex: number; charOffset: number } | null;
+  }>;
   getDocumentState(): Promise<RhwpDocumentStateV1 & { totalParagraphs?: number }>;
   getSelectionContext(): Promise<RhwpSelectionContextV1>;
   applyTextCommand(command: RhwpApplyTextCommandV1): Promise<RhwpTextCommandReceiptV1>;
@@ -377,6 +390,26 @@ export async function routeEmbedRequest(
       }
       return handlers.refreshFileNameFields(params.fileName, params.filePath);
     }
+    case 'applySharedBytes': {
+      assertOnlyKeys(params, ['data', 'fileName', 'dirty'], 'applySharedBytes params');
+      const bytes = asBytes(params.data, allowLegacyArray);
+      const MAX_SHARED_BYTES = 12 * 1024 * 1024;
+      if (bytes.byteLength < 8 || bytes.byteLength > MAX_SHARED_BYTES) {
+        throw new Error('shared bytes exceed allowed size range');
+      }
+      const rawName = typeof params.fileName === 'string' ? params.fileName.trim() : '';
+      if (rawName && (rawName === '.' || rawName === '..' || rawName.length > 200 || /[\\/\u0000-\u001f\u007f-\u009f]/.test(rawName))) {
+        throw new Error('invalid shared fileName');
+      }
+      return handlers.applySharedBytes(
+        bytes,
+        rawName || 'document.hwpx',
+        params.dirty === true,
+      );
+    }
+    case 'getViewState':
+      assertEmptyParams(params, 'getViewState params');
+      return handlers.getViewState();
     case 'getDocumentState':
       assertEmptyParams(params, 'getDocumentState params');
       return handlers.getDocumentState();

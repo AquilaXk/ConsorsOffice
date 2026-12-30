@@ -252,6 +252,27 @@ fn cascade_steps_document_windows_diagonally_inside_the_work_area() {
 }
 
 #[test]
+fn horizontal_and_vertical_arrange_document_windows_across_work_area() {
+    let work = ((10.0, 20.0), (1000.0, 800.0));
+    assert_eq!(arrange_rects(work, 0, ArrangeMode::Horizontal), Vec::new());
+    assert_eq!(arrange_rects(work, 0, ArrangeMode::Vertical), Vec::new());
+    assert_eq!(
+        arrange_rects(work, 2, ArrangeMode::Horizontal),
+        vec![
+            ((10.0, 20.0), (1000.0, 400.0)),
+            ((10.0, 420.0), (1000.0, 400.0)),
+        ]
+    );
+    assert_eq!(
+        arrange_rects(work, 2, ArrangeMode::Vertical),
+        vec![
+            ((10.0, 20.0), (500.0, 800.0)),
+            ((510.0, 20.0), (500.0, 800.0)),
+        ]
+    );
+}
+
+#[test]
 fn open_outcomes_and_errors_serialize_without_paths() {
     assert_eq!(
         serde_json::to_string(&OpenOutcome::OPENED).unwrap(),

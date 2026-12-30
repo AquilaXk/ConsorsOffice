@@ -73,6 +73,10 @@
     onBeforeCloseWindow: () => docSharedBuffer?.leave?.(),
     listSharedWindows: () => docSharedBuffer?.listPeerWindows?.() || [],
     onSharedViewChanged: () => {
+      if (activeModule === "HWP") {
+        docSharedBuffer?.syncHwpShellContext?.();
+        return;
+      }
       if (activeModule !== "DOC") return;
       const fileEl = document.getElementById("status-doc-filename");
       if (!fileEl) return;
@@ -191,6 +195,16 @@
     getTitles: () => windowBridge.getTitles(),
     applyTitles: (next) => windowBridge.applyTitles(next),
     desktopBridge,
+    captureHwpHandoffRecord: async () => {
+      const hwpState = await hwpSession?.exportSharedState?.();
+      if (!hwpState) return null;
+      docSharedBuffer?.seedHwpState?.(hwpState);
+      return {
+        hwpState,
+        dirty: Boolean(hwpSession?.isDirty?.()),
+        title: windowBridge.getDocumentName("HWP") || hwpState.fileName,
+      };
+    },
     onDirtyChange: (unsaved) => windowBridge.setDirty(unsaved),
     isCapturePaused: () => copilotUi?.isPerforming() === true, whenCaptureAllowed: () => copilotUi?.whenIdle() ?? Promise.resolve(),
     isDesktopShell: () => desktopBridge.isAvailable(),
@@ -219,6 +233,8 @@
     getWorkspacePanels: () => workspacePanels,
     getRibbonHistory: () => ribbonHistory,
     getDocRuns: () => docRunsUi,
+    getHwpHost: () => hwpHost,
+    getHwpSession: () => hwpSession,
     isComposing: () => docIme?.isComposing?.() === true,
     docTabStore,
     setStatusFeedback: (text) => setStatusFeedback(text),
@@ -233,6 +249,15 @@
     getActiveModule: () => activeModule,
     duplicateRecord: (id) => workspaceSession.duplicateRecord(id),
     ensureSharedGroup: () => docSharedBuffer?.ensureGroup?.() || "",
+    isHwpPasswordProtected: () => hwpSession?.isPasswordProtected?.() ?? Promise.resolve(false),
+    prepareHwpSharedGroup: async () => {
+      const gid = docSharedBuffer?.ensureGroup?.() || "";
+      if (gid) {
+        const exported = await hwpSession?.exportSharedState?.().catch(() => null);
+        if (exported) docSharedBuffer?.seedHwpState?.(exported);
+      }
+      return gid;
+    },
     setStatusFeedback: (text) => setStatusFeedback(text),
   });
 
@@ -299,6 +324,14 @@
     getDocumentId: () => windowBridge.launch.windowId,
     setDocumentName: (name) => windowBridge.setDocumentName(name, "HWP"),
     onDirtyChange: (dirty) => workspaceSession.setExternalDirty(dirty),
+    onDocumentReplaced: () => docSharedBuffer?.leave?.(),
+    onSaved: (info) => {
+      docSharedBuffer?.notifySaved?.({
+        title: info?.title || windowBridge.getDocumentName("HWP"),
+        savedAt: info?.savedAt || Date.now(),
+        saveAs: Boolean(info?.saveAs),
+      });
+    },
     defaultNotice: host.__CONSORSOFFICE_HWP_HOST_CONSTANTS__.MSG_UNAVAILABLE,
   });
 
@@ -314,6 +347,19 @@
       openRecent: (id) => windowBridge.openRecent(id), recentDialog: () => windowBridge.chooseRecent(), save: () => saveWorkspaceDocument(),
       saveAs: (format) => hwpSession.saveAs(format), saveDistribution: () => hwpSession.saveAsDistribution?.(), importPdf: () => hwpSession.importPdfPicker(), exportPdf: () => hwpSession.exportPdf(), print: () => hwpPrint.print(), printPreview: () => host.__CONSORSOFFICE_PRINT_PREVIEW__?.toggle(),
       close: () => windowBridge.requestClose(),
+      newWindow: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-new-window"),
+      arrangeHorizontal: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-arrange-horizontal"),
+      arrangeVertical: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-arrange-vertical"),
+      arrangeCascade: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-arrange-cascade"),
+      minimizeAll: () => host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-minimize-all"),
+      switchWindows: (req) => {
+        const frameRect = hwpHost.getFrame?.()?.getBoundingClientRect?.() || { left: 0, top: 0 };
+        const hasPt = Number.isFinite(req?.anchorX) && Number.isFinite(req?.anchorY);
+        const pt = hasPt ? { x: Math.round((frameRect.left || 0) + req.anchorX), y: Math.round((frameRect.top || 0) + req.anchorY) } : null;
+        return host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.openSwitchWindowsMenu?.(null, pt);
+      },
+      hwpUndo: () => docSharedBuffer?.performSharedHwpHistoryStep?.("undo"),
+      hwpRedo: () => docSharedBuffer?.performSharedHwpHistoryStep?.("redo"),
     },
   });
 
@@ -911,6 +957,10 @@
     // cannot run right now, such as merging without selected cells, is refused by the editor and ignored).
     const editorCommand = (menuId) => {
       if (activeModule !== "HWP" || !hwpHost.isEmbedActive()) return false;
+      if ((menuId === "edit:undo" || menuId === "edit:redo") && docSharedBuffer?.isShared?.("HWP")) {
+        void docSharedBuffer.performSharedHwpHistoryStep(menuId === "edit:undo" ? "undo" : "redo").catch(() => {});
+        return true;
+      }
       void hwpHost.call("automation.execute", { id: EMBED_EDITOR_COMMANDS[menuId], allowDialog: true }).catch(() => {});
       return true;
     };
@@ -1031,15 +1081,29 @@
     // The start window has no document of its own: nothing to restore there.
     const recoverId = windowBridge.launch.recover || "";
     const restoredRecord = windowBridge.isStart ? null : await workspaceSession.restoreFromStorage(recoverId).catch(() => null);
-    workspaceSession.establishBaseline(restoredRecord);
-    if (restoredRecord && recoverId && recoverId !== windowBridge.launch.windowId) {
+    const isHwpHandoff = Boolean(activeModule === "HWP" && restoredRecord?.module === "HWP" && restoredRecord?.hwpState);
+    if (!isHwpHandoff) {
+      workspaceSession.establishBaseline(restoredRecord);
+    }
+    if (isHwpHandoff) {
+      await hwpHost.whenSettled();
+      const applied = await hwpSession.applyRemoteSharedState(restoredRecord.hwpState, {
+        dirty: restoredRecord.dirty === true,
+        title: restoredRecord.hwpState.fileName,
+      }).catch(() => false);
+      if (applied) docSharedBuffer?.seedHwpState?.(restoredRecord.hwpState);
+      if (recoverId && recoverId !== windowBridge.launch.windowId) {
+        await windowBridge.discardRecoveryEntry?.(recoverId);
+      }
+    } else if (restoredRecord && recoverId && recoverId !== windowBridge.launch.windowId) {
       // A handoff record (새 창 or start-screen recovery) is temporary. A dirty document adopts it under
       // the new window id first; a clean copy needs no record and only has to drop the temporary one.
       const dirtyBefore = workspaceSession.isDirty();
       const adopted = dirtyBefore ? await workspaceSession.flushAutosaveNow({ replaceId: recoverId }) : false;
       if (adopted || !dirtyBefore) await windowBridge.discardRecoveryEntry?.(recoverId);
     }
-    if (!windowBridge.isStart && (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE") && windowBridge.launch.shared) {
+    if (!windowBridge.isStart && (activeModule === "DOC" || activeModule === "SHEET" || activeModule === "SLIDE" || activeModule === "HWP") && windowBridge.launch.shared) {
+      if (activeModule === "HWP") await hwpHost.whenSettled();
       docSharedBuffer?.join?.(windowBridge.launch.shared);
     }
     if (!windowBridge.isStart) host.__CONSORSOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);
@@ -1050,7 +1114,9 @@
     await loadWorkspaceBootstrap();
     void shellChrome.pushRecents(await windowBridge.start());
     await windowBridge.loadPending((name, bytes, options) => fileOpen.openDocumentFromBytes(name, bytes, options), () => workspaceSession.markSaved());
-    if (!windowBridge.isStart) void (activeModule === "HWP" ? hwpHost.whenSettled() : Promise.resolve()).then(() => hwpSession.restore()).catch(() => {});
+    if (!windowBridge.isStart && !isHwpHandoff && !(activeModule === "HWP" && windowBridge.launch.shared)) {
+      void (activeModule === "HWP" ? hwpHost.whenSettled() : Promise.resolve()).then(() => hwpSession.restore()).catch(() => {});
+    }
     const smokeSteps = { hwp: () => hwpHost.runSmoke(() => ribbonHistory.activatePane("HWP")), pdf: () => hwpSession.smokePdf(), print: () => hwpPrint.smoke(), frame_ipc: () => hwpHost.runFrameProbe() };
     void windowBridge.runSmoke({ invokeIpc, steps: smokeSteps });
   }

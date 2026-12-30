@@ -16,13 +16,15 @@ pub const HWP_HEADER_FOOTER: &str = "@hwp-header-footer";
 pub const HWP_CELL_BORDER: &str = "@hwp-cell-border";
 pub const HWP_MANUSCRIPT: &str = "@hwp-manuscript";
 pub const HWP_DOC_WINDOW: &str = "@hwp-doc-window";
+pub const HWP_SPLIT_VIEW: &str = "@hwp-split-view";
+pub const HWP_ARRANGE_WINDOWS: &str = "@hwp-arrange-windows";
 pub const HWP_DATE_TIME: &str = "@hwp-date-time";
 pub const HWP_CHANGE_CHARS: &str = "@hwp-change-chars";
 pub const HWP_ZOOM: &str = "@hwp-zoom";
 pub const HWP_COLUMNS: &str = "@hwp-columns";
 
 /// The submenus of the bar below.
-pub const HWP_SUBMENUS: [TokenSubmenu; 12] = [
+pub const HWP_SUBMENUS: [TokenSubmenu; 14] = [
     TokenSubmenu {
         token: HWP_ZOOM,
         title: "배율",
@@ -76,6 +78,26 @@ pub const HWP_SUBMENUS: [TokenSubmenu; 12] = [
             "view:v-ruler",
             SEPARATOR,
             "view:doc-window-settings",
+        ],
+    },
+    TokenSubmenu {
+        token: HWP_SPLIT_VIEW,
+        title: "편집 화면 나누기",
+        lines: &[
+            "view:hwp-split-none",
+            "view:hwp-split-horizontal",
+            "view:hwp-split-vertical",
+            "view:hwp-split-quad",
+        ],
+    },
+    TokenSubmenu {
+        token: HWP_ARRANGE_WINDOWS,
+        title: "창 배열",
+        lines: &[
+            "view:hwp-arrange-horizontal",
+            "view:hwp-arrange-vertical",
+            "view:hwp-arrange-cascade",
+            "view:hwp-arrange-minimize",
         ],
     },
     TokenSubmenu {
@@ -209,6 +231,12 @@ const VIEW_HWP: MenuSpec = menu(
         S,
         HWP_TOOLBOX,
         HWP_DOC_WINDOW,
+        S,
+        HWP_SPLIT_VIEW,
+        HWP_ARRANGE_WINDOWS,
+        "view:doc-switch-windows",
+        "view:doc-new-window",
+        S,
         "view:toolbar-labels",
         "view:form-mode",
     ],

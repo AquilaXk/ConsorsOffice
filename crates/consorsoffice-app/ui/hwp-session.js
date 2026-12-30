@@ -206,6 +206,7 @@
     // Counts the passwords set in the editor, so an autosave that started before one does not store its plain copy.
     let protectionEpoch = 0;
     let busy = false; // open / restore in flight
+    let applyingRemote = false; // remote shared-buffer sync in flight
     let exportingPdf = false; // a PDF export is running (its save dialog included)
     let saving = false;
     let autosaving = false;
@@ -572,7 +573,7 @@
       }
     }
 
-    async function afterDelivery(delivery, exported, baseTitle, startSeq, protectedDoc, proposedName, withPassword) {
+    async function afterDelivery(delivery, exported, baseTitle, startSeq, protectedDoc, proposedName, withPassword, options) {
       const tag = exported.format.toUpperCase();
       let tail = exported.downgraded ? " · HWPX 검증 실패로 HWP로 저장" : "";
       if (exported.format === "hwpx") tail += " · HWPX는 일부 서식이 HWP와 다르게 저장될 수 있습니다";
@@ -629,6 +630,9 @@
           await hwpHost.call("notifySaved", { fileName: savedName, ...(savedPath ? { filePath: savedPath } : {}) });
           setDirty(false);
           await store.remove(tabId).catch(() => null);
+          if (typeof deps.onSaved === "function") {
+            deps.onSaved({ title: savedName, savedAt: Date.now(), saveAs: !options?.inPlace });
+          }
         } catch (err) {
           tail += " · 수정됨 표시를 해제하지 못했습니다 (" + describeError(err) + ")";
         }
@@ -680,7 +684,7 @@
             message: "외부 변경 충돌 감지 · 미동기화 입력을 별도 복구 문서(" + delivery.name + " · " + tag + " · " + mib(exported.bytes.length) + ")로 보관했습니다",
           };
         }
-        return await afterDelivery(delivery, exported, options.baseName, startSeq, gate.protectedDoc, proposedName, gate.withPassword);
+        return await afterDelivery(delivery, exported, options.baseName, startSeq, gate.protectedDoc, proposedName, gate.withPassword, options);
       } catch (err) {
         return failure(wanted, describeError(err));
       } finally {
@@ -941,6 +945,7 @@
         await loadIntoEditor(targetName, hwpxBytes, "hwpx");
         await store.remove(tabId).catch(() => null);
         await Promise.resolve(deps.abandonTrackedOpen?.()).catch(() => null);
+        deps.onDocumentReplaced?.();
         setDirty(true);
         feedback("PDF 가져오기 완료: " + targetName);
         return { ok: true, name: targetName, bytes: hwpxBytes.length };
@@ -1041,8 +1046,98 @@
       }
     }
 
+    // ---- live shared buffer helpers (PD-1137) -----------------------------------------
+
+    const MAX_HWP_SHARED_BYTES = 6 * 1024 * 1024;
+
+    async function isPasswordProtected() {
+      if (hwpHost.getStatus() !== "ready") return false;
+      try {
+        return await readPasswordProtected();
+      } catch {
+        // If protection status cannot be queried, treat as protected for New Window.
+        return true;
+      }
+    }
+
+    async function exportSharedState() {
+      if (hwpHost.getStatus() !== "ready" || busy) return null;
+      if (await isPasswordProtected()) return null;
+      const primary = current?.saveFormat === "hwp" ? "hwp" : "hwpx";
+      const fallback = primary === "hwpx" ? "hwp" : "hwpx";
+      let format = primary;
+      let bytes = null;
+      try {
+        bytes = await hwpHost.exportBytes(primary);
+      } catch {
+        try {
+          format = fallback;
+          bytes = await hwpHost.exportBytes(fallback);
+        } catch {
+          return null;
+        }
+      }
+      if (!(bytes instanceof Uint8Array) || bytes.length < 8 || bytes.length > MAX_HWP_SHARED_BYTES) return null;
+      const bytesBase64 = host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(bytes, (s) => env.btoa(s));
+      const fileName = baseName(current?.name || (deps.resolveBaseName ? deps.resolveBaseName() + "." + format : "제목 없음." + format)) || ("문서." + format);
+      return { format, bytesBase64, byteLength: bytes.length, fileName };
+    }
+
+    async function applyRemoteSharedState(hwpState, options = {}) {
+      if (busy || applyingRemote) return false;
+      const sharedUtils = host.__CONSORSOFFICE_DOC_SHARED_BUFFER_UTILS__;
+      if (typeof sharedUtils?.isSafeHwpState === "function") {
+        if (!sharedUtils.isSafeHwpState(hwpState)) return false;
+      } else if (!hwpState || typeof hwpState.bytesBase64 !== "string" || hwpState.bytesBase64.length > 8 * 1024 * 1024 + 4) {
+        return false;
+      }
+      const unavailable = await ensureEditor();
+      if (unavailable || busy) return false;
+      const bytes = base64ToUint8(hwpState.bytesBase64);
+      if (bytes.length < 8 || bytes.length > MAX_HWP_SHARED_BYTES) return false;
+      const format = hwpState.format === "hwp" ? "hwp" : "hwpx";
+      const fileName = baseName(options.title || hwpState.fileName || current?.name || ("문서." + format)) || ("문서." + format);
+      const nextDirty = typeof options.dirty === "boolean" ? options.dirty : dirty;
+      const copy = copyBuffer(bytes);
+      applyingRemote = true;
+      try {
+        if (hwpHost.getCapabilities().includes("shared-buffer-v1")) {
+          await hwpHost.call("applySharedBytes", { data: copy, fileName, dirty: nextDirty }, { transfer: [copy], timeoutMs: OPEN_TIMEOUT_MS });
+        } else {
+          await loadIntoEditor(fileName, bytes, format);
+        }
+        editSeq += 1;
+        current = { name: fileName, saveFormat: format };
+        passwordNoticeShown = false;
+        if (options.title && options.title !== "제목 없음") setTabTitle(fileName);
+        setDirty(nextDirty);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        applyingRemote = false;
+      }
+    }
+
+    async function applyRemoteSavedState(info = {}) {
+      const savedName = baseName(info.name || current?.name || "");
+      if (savedName) {
+        const ext = extensionOf(savedName);
+        const fmt = ext === "hwpx" || ext === "hwtx" ? "hwpx" : ext === "hwp" || ext === "hwt" ? "hwp" : (current?.saveFormat || "hwp");
+        current = { name: savedName, saveFormat: fmt };
+        setTabTitle(savedName);
+      }
+      if (hwpHost.getStatus() === "ready") {
+        await hwpHost.call("notifySaved", savedName ? { fileName: savedName } : undefined).catch(() => null);
+      }
+      setDirty(false);
+      await store.remove(tabId).catch(() => null);
+      return true;
+    }
+
     return {
       openFromBytes, save, saveAs, saveAsDistribution, importPdfFromBytes, importPdfPicker, exportPdf, smokePdf, restore, bindUi, getConverterSource, runAutosave,
+      isPasswordProtected, exportSharedState, applyRemoteSharedState, applyRemoteSavedState,
       isDirty: () => dirty,
       getCurrent: () => (current ? { ...current } : null),
       getTabId: () => tabId,

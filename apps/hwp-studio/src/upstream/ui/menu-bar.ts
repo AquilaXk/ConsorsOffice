@@ -184,7 +184,7 @@ export class MenuBar {
     // 서브메뉴 컨테이너: 하위 항목 중 활성이 하나라도 있으면 서브메뉴도 활성
     const subs = menuElement.querySelectorAll('.md-sub');
     for (const sub of subs) {
-      const subItems = sub.querySelectorAll('.md-item[data-cmd]');
+      const subItems = sub.querySelectorAll('.md-item[data-cmd], .md-item[data-shell-cmd]');
       let anyEnabled = false;
       for (const si of subItems) {
         if (!si.classList.contains('disabled')) {

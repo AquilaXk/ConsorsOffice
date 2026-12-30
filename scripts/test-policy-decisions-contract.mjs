@@ -61,8 +61,10 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1159);
-  assert.ok(stats.sections >= 989);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
+  assert.equal(stats.max, 1160);
+  assert.ok(stats.sections >= 990);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
+  assert.equal(stats.max, 1160);
+  assert.ok(stats.sections >= 990);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
   assert.match(byNumber.get(1036).title, /^DOC 페이지 설정 참조 문구/);
@@ -100,6 +102,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1154).title, /^SHEET 옵션 수식 탭 한국어 실캡처 1:1 재구성/);
   assert.match(byNumber.get(1155).title, /^SLIDE 옵션 언어 교정 탭 한국어 실캡처 1:1 정렬/);
   assert.match(byNumber.get(1156).title, /^수동 업데이트 확인 메뉴·제품 정보 트리거 및 상태 피드백 구현/);
+  assert.match(byNumber.get(1160).title, /^DOC 목차 옵션·수정 하위 대화상자와 색인·그림 목차·관련 근거 목차 탭 구현/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

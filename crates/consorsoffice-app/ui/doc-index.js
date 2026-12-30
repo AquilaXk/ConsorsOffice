@@ -273,6 +273,7 @@
       return p;
     });
     nav.replaceChildren(...paragraphs);
+    G().applyEntryStyleDefs?.(nav);
   }
 
   function indexOptionsOf(nav) {
@@ -280,6 +281,8 @@
     const type = VALID_INDEX_TYPES.has(nav.dataset.idxType)
       ? nav.dataset.idxType
       : hasRuninSwitch(nav.dataset.eoTocSwitches) ? "runin" : "indented";
+    let styleDefs = {};
+    try { styleDefs = nav.dataset.tocStyleDefs ? JSON.parse(nav.dataset.tocStyleDefs) : {}; } catch { styleDefs = {}; }
     return {
       columns: source.columns,
       rightAlign: source.rightAlign,
@@ -287,6 +290,7 @@
       leader: VALID_INDEX_LEADERS.has(nav.dataset.idxLeader) ? nav.dataset.idxLeader : "dot",
       format: VALID_INDEX_FORMATS.has(nav.dataset.idxFormat) ? nav.dataset.idxFormat : "template",
       lang: VALID_INDEX_LANGS.has(nav.dataset.idxLang) ? nav.dataset.idxLang : "ko",
+      styleDefs,
     };
   }
 
@@ -316,6 +320,9 @@
     nav.dataset.idxLeader = norm.leader;
     nav.dataset.idxFormat = norm.format;
     nav.dataset.idxLang = norm.lang;
+    if (input.styleDefs && typeof input.styleDefs === "object" && Object.keys(input.styleDefs).length > 0) {
+      nav.dataset.tocStyleDefs = JSON.stringify(input.styleDefs);
+    }
     render(nav, collected.marks, norm);
     G().place(root, nav, old, range);
     G().settle(

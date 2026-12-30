@@ -474,11 +474,11 @@
   ];
 
   // The form's values as a style, or the sentence that says what is wrong.
-  function readForm(kit, allowedNames, siblings = [], doc = document) {
+  function readForm(kit, allowedNames, siblings = [], doc = document, options = {}) {
     const num = (id) => (kit.val(id).trim() === "" ? undefined : Number(kit.val(id)));
     const style = { name: kit.val("doc-st-name").trim() };
     if (!style.name) return { problem: "스타일 이름을 입력하세요" };
-    if (host.__CONSORSOFFICE_DOC_WORD_BLOCKS__.isReservedStyleName(style.name)) return { problem: "기본 스타일과 같은 이름은 쓸 수 없습니다" };
+    if (!options.allowReserved && host.__CONSORSOFFICE_DOC_WORD_BLOCKS__.isReservedStyleName(style.name)) return { problem: "기본 스타일과 같은 이름은 쓸 수 없습니다" };
     const styleType = kit.val("doc-st-type");
     if (styleType && !["paragraph", "character", "linked"].includes(styleType)) return { problem: "스타일 값이 범위를 벗어났습니다" };
     if (styleType === "character" || styleType === "linked") style.styleType = styleType;
@@ -653,6 +653,8 @@
     const byId = (id) => document.getElementById(id);
     let env = env0;
     let editing = null;
+    let draft = null;
+    let formNames = null;
     let targets = [];
 
     const ALIGN_NAMES = { left: "왼쪽", center: "가운데", right: "오른쪽", justify: "양쪽" };
@@ -1004,17 +1006,30 @@
       const range = env.runs.currentRange();
       return range ? host.__CONSORSOFFICE_DOC_RUNS__.blocksInRange(env.editor, range).filter((b) => /^(P|LI)$/.test(b.tagName)) : [];
     };
-    const openForm = (def) => {
+    const openForm = (def, nameList = null, options = {}) => {
       editing = def ?? null;
+      formNames = nameList || null;
       byId("doc-st-title").textContent = def ? "스타일 수정" : "서식에서 새 스타일 만들기";
-      byId("doc-st-name").readOnly = false;
-      showForm(kit, def, document, names());
+      byId("doc-st-name").readOnly = Boolean(options.readOnlyName);
+      showForm(kit, def, document, formNames || names());
       const dialog = byId("doc-style-edit-dialog");
+      if (dialog && dialog.dataset.eoDraftClose !== "1") {
+        dialog.dataset.eoDraftClose = "1";
+        dialog.addEventListener("close", () => {
+          if (draft) { draft = null; formNames = null; }
+        });
+      }
       host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, dialog);
       bindPreview();
       updatePreview();
       kit.openDialog("doc-style-edit-dialog");
     };
+    const openStyleDraft = (e, def, nameList, onSave) => {
+      env = e;
+      draft = { name: def?.name || "", onSave };
+      openForm(def, nameList, { readOnlyName: true });
+    };
+    draftApi = (e, def, nameList, onSave) => { env = e; draft = { name: def?.name || "", onSave }; openForm(def, nameList, { readOnlyName: true }); };
 
     byId("btn-doc-styles-apply")?.addEventListener("click", () => {
       const name = selected();
@@ -1057,8 +1072,19 @@
       kit.note("doc-styles-status", "");
     });
     byId("btn-doc-st-ok")?.addEventListener("click", () => {
-      const { style, problem } = readForm(kit, names(), stylesOf(env.editor), env.document);
+      const { style, problem } = readForm(kit, formNames || names(), stylesOf(env.editor), env.document, { allowReserved: Boolean(draft) });
       if (problem) return kit.note("doc-st-status", problem);
+      if (draft) {
+        const hook = draft.onSave;
+        const name = draft.name;
+        draft = null;
+        formNames = null;
+        if (name) style.name = name;
+        kit.closeDialog("doc-style-edit-dialog");
+        hook?.(style);
+        feedback(env, "스타일 수정 완료: " + style.name);
+        return;
+      }
       const all = stylesOf(env.editor);
       const oldName = editing?.name ?? null;
       if (all.some((s) => styleNameKey(s.name) === styleNameKey(style.name) && s.name !== oldName)) return kit.note("doc-st-status", "같은 이름의 스타일이 있습니다");
@@ -1116,6 +1142,7 @@
 
   const commands = host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
   let installed = false;
+  let draftApi = null;
   commands?.register("format-styles", (env) => {
     if (!installed) {
       installed = true;
@@ -1132,5 +1159,12 @@
       feedback(env, res.changed ? (level === 0 ? "목차에서 뺐습니다" : "목차 수준 " + level + " 적용 완료") : "이미 " + (level === 0 ? "목차 수준을 적용하지 않은 문단입니다" : "목차 수준 " + level + "입니다"));
     });
   }
-  host.__CONSORSOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, resolveStyleDef, apply, FIELDS, afterDirectFormat, applyTemplateStyles, templateStyles: readTemplateStyles };
+  function openStyleDraft(env, def, nameList, onSave) {
+    if (!installed) {
+      installed = true;
+      install(env);
+    }
+    draftApi?.(env, def, nameList, onSave);
+  }
+  host.__CONSORSOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, resolveStyleDef, apply, FIELDS, afterDirectFormat, applyTemplateStyles, templateStyles: readTemplateStyles, storeStyles, openStyleDraft };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

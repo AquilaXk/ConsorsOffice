@@ -39,13 +39,32 @@
 
   const blocksOf = (root, prefix) => Array.from(root.querySelectorAll("nav.eo-doc-toc[" + SOURCE_ATTR + "^='" + prefix + ":']"));
 
-  // `old` is the block this one replaces: its kept switches go on to the new one.
+  function applyEntryStyleDefs(nav) {
+    let defs = {};
+    try { defs = nav?.dataset?.tocStyleDefs ? JSON.parse(nav.dataset.tocStyleDefs) : {}; } catch { defs = {}; }
+    if (!defs || typeof defs !== "object") return;
+    for (const p of nav.querySelectorAll("p[data-eo-toc]")) {
+      const def = defs[Number(p.dataset.eoToc)];
+      if (!def || typeof def !== "object") continue;
+      if (typeof def.name === "string" && def.name) p.dataset.eoStyle = def.name;
+      if (def.font) p.style.fontFamily = def.font;
+      if (def.sizeHalfPt) p.style.fontSize = def.sizeHalfPt / 2 + "pt";
+      if (def.bold) p.style.fontWeight = "700";
+      if (def.italic) p.style.fontStyle = "italic";
+      if (def.underline) p.style.textDecoration = "underline";
+      if (def.color) p.style.color = "#" + String(def.color).toLowerCase();
+      if (def.align) p.style.textAlign = def.align;
+    }
+  }
+
+  // `old` is the block this one replaces: its kept switches and entry styles go on to the new one.
   function createBlock(document, encoded, old = null) {
     const nav = document.createElement("nav");
     nav.className = "eo-doc-toc";
     nav.dataset.docToc = "true";
     nav.dataset.eoTocSource = encoded;
     if (typeof old?.dataset?.eoTocSwitches === "string") nav.dataset.eoTocSwitches = old.dataset.eoTocSwitches;
+    if (typeof old?.dataset?.tocStyleDefs === "string") nav.dataset.tocStyleDefs = old.dataset.tocStyleDefs;
     nav.setAttribute("contenteditable", "false");
     return nav;
   }
@@ -158,7 +177,7 @@
   }
 
   host.__CONSORSOFFICE_DOC_GEN_LIST__ = {
-    MAX_ENTRIES, SOURCE_ATTR, BIBLIOGRAPHY_SOURCE, sourceOf, encodeCaptions, encodeIndex, blocksOf, createBlock, pageOf, insertionPoint, place, settle, rightTabStop,
+    MAX_ENTRIES, SOURCE_ATTR, BIBLIOGRAPHY_SOURCE, sourceOf, encodeCaptions, encodeIndex, blocksOf, createBlock, applyEntryStyleDefs, pageOf, insertionPoint, place, settle, rightTabStop,
     sourceKey, sourceOfNode, navSpec, entrySpec, markText, markRun,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

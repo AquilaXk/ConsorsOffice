@@ -842,6 +842,18 @@
   --modal-toc-update-option-height: 16px;
   --modal-toc-update-option-width-pages: 142px;
   --modal-toc-update-option-width-all: 119.5px;
+  --modal-toc-action-width: 82px;
+  --modal-toc-action-gap: 10px;
+  --modal-toc-options-dialog-width: 372px;
+  --modal-toc-options-list-height: 194px;
+  --modal-toc-options-level-width: 62px;
+  --modal-toc-options-body-gap: 10px;
+  --modal-toc-style-dialog-width: 392px;
+  --modal-toc-style-list-height: 148px;
+  --modal-toc-style-sample-width: 214px;
+  --modal-toc-style-sample-height: 44px;
+  --modal-toc-index-preview-height: 156px;
+  --modal-toc-cat-list-height: 156px;
   --modal-fld-dialog-width: 600px;
   --modal-fld-padding-x: 18px;
   --modal-fld-padding-top: 14px;

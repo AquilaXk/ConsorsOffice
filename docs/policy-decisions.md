@@ -17291,3 +17291,17 @@
 - **Alternatives rejected** 기본 `tauri.conf.json`을 `perMachine` MSI로 전환(기존 개인 자동 업데이트·`PD-674` 파괴), SBOM 생성용 외부 패키지 도입, 18종 릴리스 자산 계약 변경.
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/generate-sbom.mjs`(714개 컴포넌트 결정론 검증), 관련 Node 계약 테스트 17개 스위트 255/255 통과, diff 범위 `jscpd` 0건, `semgrep scan` 0건, 보안 `reviewer` `막는 결함 0건`.
 - **Revisit when** 기관용 Windows EV·macOS Developer ID 서명 적용, `cargo metadata` 기반 SBOM 라이선스 보강, 또는 실기기 고대비·MSI 검증을 완료할 때.
+## PD-1160: DOC 목차 옵션·수정 하위 대화상자와 색인·그림 목차·관련 근거 목차 탭 구현 (2026-12-31)
+
+- **Status** 구현 완료·QA 대기(기준 `origin/main` `0be2122b2`; UI: `crates/consorsoffice-app/ui/{index.html,shell.css,tokens.css,doc-toc.js,doc-styles.js,doc-figures.js,doc-index.js,doc-gen-list.js,chunks/*}`, 시험: `scripts/{test-webui-doc-toc.mjs,webkit-dom/dialogs.mjs,test-design-guard.mjs}`, 문서: `docs/parity/doc.md`, 보고서: `.scratch/report-doc-toc-options-modify.md`).
+- **Context** `docs/parity/doc.md` 목차 행은 색인/그림 목차/관련 근거 목차 탭과 `옵션(O)…`·`수정(M)…` 하위 대화상자가 별도 창이거나 기능 부재로 제외돼 있었다. 참조 앱 실캡처를 확보해 대화상자 구조를 확인하고 실제 목차 생성·스타일 적용에 연결해야 했다.
+- **Decision (`PD-1160`)**
+  1. **4탭과 실캡처 문구**: 목차 대화상자에 `색인(X)`·`목차(C)`·`그림 목차(F)`·`관련 근거 목차(A)` 탭을 두고, 목차 탭에 `옵션(O)…`·`수정(M)…`, 색인 탭에 형식·단 개수·언어·범주·`항목 표시(K)…`·`자동 표시(U)…`·`수정(M)…`, 그림 목차 탭에 캡션 레이블·`레이블과 번호 포함(I)`·페이지 번호·하이퍼링크·`수정(M)…`, 관련 근거 탭에 `여러 곳에서 인용 사용(P)`·`원래 서식 유지(K)`·범주 목록·`인용 표시(K)…`·`수정(M)…`을 배치한다.
+  2. **옵션 하위 대화상자**: `목차 만드는 방법:` 아래 `스타일(S)`·`개요 수준(O)`·`목차 항목 필드(E)`와 `사용 가능한 스타일:` 목록·`목차 수준(L)` 입력·`원래대로(R)`를 두고, 확인은 목차 수준 필터와 `TC` 필드 수집에 반영한다. 취소·닫기는 드래프트를 버린다.
+  3. **스타일 하위 대화상자와 영속화**: `수정(M)…`는 `목차 1`~`목차 9`/`색인 1`~`색인 9` 스타일 목록과 미리 보기를 열고 `수정(M)…`로 기존 스타일 수정 대화상자를 드래프트 모드로 재사용한다. 확인 시 목차·색인·그림 목차·관련 근거 항목에 `dataset.eoStyle`과 글꼴 속성을 적용하고 `eoWordMeta.styles`에 저장하며, 취소·닫기는 저장하지 않는다. `doc-gen-list.js`의 `applyEntryStyleDefs`로 색인·그림 목차 갱신 뒤에도 스타일을 유지한다.
+  4. **관련 근거·그림 목차 배선**: `TC "text" \l N` 필드로 목차 항목을 추가하고 `TA "text" \c "category"` 필드로 관련 근거 목차를 생성한다. 그림 목차 스타일·하이퍼링크 저장을 `doc-figures.js`에 연결한다.
+- **Why** 목차 대화상자가 참조 앱과 달리 4탭·옵션·스타일 수정을 제공하지 않아 반쪽이었고, 스타일을 골라도 실제 목차·색인에 적용되지 않았다. 실캡처 구조를 한 번들로 구현하고 영속화·취소 드래프트까지 연결해 반쪽 탭을 없앤다.
+- **Trade-offs** 그림 목차 `옵션(O)…`와 색인 자동 표시(U)…는 확인된 실캡처가 없어 각각 미확인 안내와 항목 표시 진입으로 제한한다. 관련 근거 범주 이름은 참조 실캡처와 공식 한국어 용어를 기준으로 정했고, 원문 서식 유지(K)는 표시 옵션만 영속화한다.
+- **Alternatives rejected** 탭·하위 대화상자를 별도 모달로 나누기, 옵션·스타일 확인을 취소해도 드래프트 변경을 남기기, 스타일을 UI에만 표시하고 실제 항목·메타에 적용하지 않기, 확인되지 않은 그림 목차 옵션 구조를 지어내기.
+- **Verified by** `node --test scripts/test-webui-doc-toc.mjs scripts/test-webui-doc-batch-pd451.mjs scripts/test-webui-parity-pd487.mjs scripts/test-webui-modal-doc-5-pd599.mjs scripts/test-webui-no-explanations.mjs scripts/test-design-guard.mjs`, `node scripts/check-repo-hygiene.mjs`, 라이트 2x 캡처 확대 육안 검수, 상세 보고서 `.scratch/report-doc-toc-options-modify.md`.
+- **Revisit when** 그림 목차 `옵션(O)…`·색인 자동 표시(U)…의 실캡처를 확보하거나, 다른 병렬 브랜치와 `PD-1160` 번호가 겹쳐 재번호가 필요할 때.

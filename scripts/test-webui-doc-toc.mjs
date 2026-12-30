@@ -153,7 +153,8 @@ test("the dialog shows its levels and one button row, and has no explanatory sen
   assert.equal(dialog.querySelector('label[for="doc-toc-format"]').textContent, "서식(T):");
   assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-footer button"), (b) => b.textContent), ["취소", "확인"]);
   assert.ok(dialog.querySelector("#btn-doc-toc-apply").className.includes("dialog-btn-primary"));
-  const texts = [...dialog.querySelectorAll(".dialog-title span, .dialog-label, option, .dialog-footer button")].map((el) => el.textContent.trim());
+  const tocPane = dialog.querySelector('[data-toc-pane="toc"]');
+  const texts = [...dialog.querySelectorAll(".dialog-title span, .dialog-footer button"), ...tocPane.querySelectorAll(".dialog-label, option")].map((el) => el.textContent.trim());
   assert.ok(texts.every((t) => t.length <= 16 && !/[.。]$/.test(t)), texts.join("|"));
 });
 
@@ -295,7 +296,7 @@ test("the dialog has 페이지 번호 표시 (on) and 탭 채움선 (점선, off
   assert.equal(byId(h, "doc-toc-hyperlinks").checked, true);
   assert.equal(byId(h, "doc-toc-fill").value, "dot");
   assert.deepEqual(Array.from(byId(h, "doc-toc-fill").querySelectorAll("option"), (o) => o.textContent), ["(없음)", "점선", "파선", "실선"]);
-  assert.deepEqual(Array.from(dialog.querySelectorAll(".dialog-label, .dialog-checkbox"), (el) => el.textContent.trim()), [
+  assert.deepEqual(Array.from(dialog.querySelector('[data-toc-pane="toc"]').querySelectorAll(".dialog-label, .dialog-checkbox"), (el) => el.textContent.trim()), [
     "인쇄 미리 보기(V)",
     "페이지 번호 표시(S)",
     "페이지 번호를 오른쪽에 맞춤(R)",
@@ -417,4 +418,158 @@ test("damaged toc roles and pages in the editor are not sent as invalid payload 
   const groupBlock = blocks.find((b) => b.toc === 10);
   assert.equal(groupBlock.tocPage, undefined, "an index letter line never carries a page number");
   assert.deepEqual(groupBlock.tocSource, { kind: "index", columns: 2, rightAlign: true });
+});
+
+const clickIn = async (h, el) => {
+  h.userClick(el);
+  await flushAsyncTurns(8);
+};
+const openTocDialog = async (h) => {
+  h.userClick(commandItem(h.document, "doc-mod-toc"));
+  await flushAsyncTurns(10);
+  return byId(h, "doc-toc-dialog");
+};
+
+test("the toc dialog has the four tabs, the options subdialog filters levels and cancelling discards drafts", async () => {
+  const h = await createRunHarness([heading(1, "개요"), heading(2, "배경"), heading(3, "세부")]);
+  const dialog = await openTocDialog(h);
+  assert.deepEqual(Array.from(dialog.querySelectorAll("[data-toc-tab]"), (el) => el.textContent.trim()), ["색인(X)", "목차(C)", "그림 목차(F)", "관련 근거 목차(A)"]);
+  assert.equal(dialog.querySelectorAll("[data-toc-pane]").length, 4);
+  assert.equal(dialog.querySelector('[data-toc-pane="toc"]').hidden, false);
+  assert.equal(byId(h, "btn-doc-toc-options").textContent, "옵션(O)…");
+  assert.equal(byId(h, "btn-doc-toc-modify").textContent, "수정(M)…");
+  await clickIn(h, byId(h, "btn-doc-toc-options"));
+  assert.equal(byId(h, "doc-toc-options-dialog").open, true);
+  assert.equal(byId(h, "doc-toc-options-title").textContent, "목차 옵션");
+  assert.equal(byId(h, "doc-toc-options-dialog").querySelector(".doc-toc-opt-method").textContent, "목차 만드는 방법:");
+  assert.equal(byId(h, "doc-toc-options-dialog").querySelector('label[for="doc-toc-opt-styles-enabled"], .doc-toc-opt-check')?.textContent.trim(), "스타일(S)");
+  assert.equal(byId(h, "btn-doc-toc-options-reset").textContent, "원래대로(R)");
+  const rows = () => Array.from(byId(h, "doc-toc-options-styles").querySelectorAll(".doc-toc-opt-row"));
+  assert.ok(rows().length >= 6);
+  const row2 = () => rows().find((r) => r.dataset.styleName === "제목 2");
+  const cb2 = row2().querySelector(".doc-toc-opt-style-check");
+  cb2.checked = false;
+  cb2.dispatchEvent({ type: "change", target: cb2, bubbles: true });
+  await clickIn(h, byId(h, "btn-doc-toc-options-ok"));
+  assert.equal(byId(h, "doc-toc-options-dialog").open, false);
+  assert.deepEqual(Array.from(byId(h, "doc-toc-print-preview").children, (r) => r.dataset.level), ["1", "3"]);
+  await clickIn(h, byId(h, "btn-doc-toc-options"));
+  assert.equal(row2().querySelector(".doc-toc-opt-style-check").checked, false, "the options subdialog keeps its draft until confirmed");
+  await clickIn(h, byId(h, "btn-doc-toc-options-reset"));
+  await clickIn(h, byId(h, "btn-doc-toc-options-ok"));
+  assert.deepEqual(Array.from(byId(h, "doc-toc-print-preview").children, (r) => r.dataset.level), ["1", "2", "3"], "원래대로 restores the defaults");
+  await clickIn(h, byId(h, "btn-doc-toc-options"));
+  const again = row2().querySelector(".doc-toc-opt-style-check");
+  again.checked = false;
+  again.dispatchEvent({ type: "change", target: again, bubbles: true });
+  await clickIn(h, byId(h, "doc-toc-options-dialog").querySelector(".dialog-footer [data-dialog-close]"));
+  assert.equal(byId(h, "doc-toc-options-dialog").open, false);
+  await clickIn(h, dialog.querySelector(".dialog-footer [data-dialog-close]"));
+  assert.equal(dialog.open, false);
+  await openTocDialog(h);
+  await clickIn(h, byId(h, "btn-doc-toc-options"));
+  assert.equal(row2().querySelector(".doc-toc-opt-style-check").checked, true, "closing the toc dialog discards the unconfirmed options draft");
+  await clickIn(h, byId(h, "doc-toc-options-dialog").querySelector(".dialog-footer [data-dialog-close]"));
+  await clickIn(h, dialog.querySelector(".dialog-footer [data-dialog-close]"));
+});
+
+test("the style subdialog edits the toc style, applies it to entries and persists it in the document meta", async () => {
+  const h = await createRunHarness([heading(1, "개요"), heading(2, "배경"), heading(3, "세부")]);
+  const dialog = await openTocDialog(h);
+  await clickIn(h, byId(h, "btn-doc-toc-modify"));
+  assert.equal(byId(h, "doc-toc-style-dialog").open, true);
+  assert.equal(byId(h, "doc-toc-style-title").textContent, "스타일");
+  assert.deepEqual(Array.from(byId(h, "doc-toc-style-list").children, (li) => li.textContent), Array.from({ length: 9 }, (_, i) => "목차 " + (i + 1)));
+  await clickIn(h, byId(h, "btn-doc-toc-style-modify"));
+  assert.equal(byId(h, "doc-style-edit-dialog").open, true);
+  assert.equal(byId(h, "doc-st-title").textContent, "스타일 수정");
+  assert.equal(byId(h, "doc-st-name").value, "목차 1");
+  assert.equal(byId(h, "doc-st-name").readOnly, true);
+  byId(h, "doc-st-bold").checked = true;
+  byId(h, "doc-st-size").value = "14";
+  await clickIn(h, byId(h, "btn-doc-st-ok"));
+  assert.equal(byId(h, "doc-style-edit-dialog").open, false);
+  assert.ok(byId(h, "doc-toc-style-desc").textContent.includes("14포인트"));
+  assert.ok(byId(h, "doc-toc-style-desc").textContent.includes("굵게"));
+  await clickIn(h, byId(h, "btn-doc-toc-style-ok"));
+  assert.equal(byId(h, "doc-toc-style-dialog").open, false);
+  assert.equal(dialog.open, true);
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  assert.equal(dialog.open, false);
+  const made = entries(h).slice(1);
+  assert.deepEqual(made.map((e) => [e.dataset.eoToc, e.dataset.eoStyle, e.style.fontSize, e.style.fontWeight]), [
+    ["1", "목차 1", "14pt", "700"],
+    ["2", "목차 2", "10pt", ""],
+    ["3", "목차 3", "10pt", ""],
+  ]);
+  const styles = JSON.parse(h.editor.dataset.eoWordMeta).styles;
+  assert.equal(styles.find((s) => s.name === "목차 1").sizeHalfPt, 28);
+  assert.equal(styles.find((s) => s.name === "목차 1").bold, true);
+  assert.ok(Array.isArray(styles));
+  await openTocDialog(h);
+  await clickIn(h, byId(h, "btn-doc-toc-modify"));
+  assert.ok(byId(h, "doc-toc-style-desc").textContent.includes("14포인트"), "the saved toc style is read back from the document");
+  await clickIn(h, byId(h, "btn-doc-toc-style-modify"));
+  byId(h, "doc-st-size").value = "18";
+  await clickIn(h, byId(h, "doc-style-edit-dialog").querySelector(".dialog-footer [data-dialog-close]"));
+  assert.ok(byId(h, "doc-toc-style-desc").textContent.includes("14포인트"), "cancelling the style form keeps the previous style");
+  await clickIn(h, byId(h, "doc-toc-style-dialog").querySelector(".dialog-footer [data-dialog-close]"));
+  await clickIn(h, dialog.querySelector(".dialog-footer [data-dialog-close]"));
+});
+
+test("the options dialog adds TC entry fields and the index, figures and authorities tabs apply with their styles", async () => {
+  const h = await createRunHarness([p("사과와 배"), p("끝")]);
+  const doc = h.document;
+  const field = (code, parent, text = "") => {
+    const span = doc.createElement("span");
+    span.className = "eo-field-code";
+    span.setAttribute("contenteditable", "false");
+    span.dataset.eoFieldCode = code;
+    span.textContent = text;
+    if (parent) parent.appendChild(span);
+    return span;
+  };
+  field('XE "사과"', h.blocks[0]);
+  field('XE "사과:빨강"', h.blocks[0]);
+  const cap = doc.createElement("p");
+  cap.dataset.eoCaption = "true";
+  cap.appendChild(doc.createTextNode("그림 "));
+  cap.appendChild(field("SEQ 그림 \\* ARABIC", null, "1"));
+  cap.appendChild(doc.createTextNode(". 처음"));
+  h.editor.appendChild(cap);
+  field('TA "Baldwin v. Alberti" \\c "cases"', h.blocks[1]);
+  field('TC "별도 항목" \\l 1', h.blocks[1]);
+
+  let dialog = await openTocDialog(h);
+  await clickIn(h, byId(h, "btn-doc-toc-options"));
+  byId(h, "doc-toc-opt-fields").checked = true;
+  await clickIn(h, byId(h, "btn-doc-toc-options-ok"));
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const withFields = entries(h).find((e) => e.textContent === "별도 항목");
+  assert.ok(withFields, "the 목차 항목 필드 option lists TC fields");
+  assert.equal(withFields.dataset.eoToc, "1");
+  assert.equal(navOf(h).dataset.tocFields, "true");
+
+  dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="index"]'));
+  assert.equal(dialog.querySelector('[data-toc-pane="index"]').hidden, false);
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const indexNav = h.editor.querySelector('nav[data-eo-toc-source^="index:"]');
+  assert.equal(indexNav.querySelector('p[data-eo-toc="1"]').dataset.eoStyle, "색인 1");
+  assert.equal(indexNav.querySelector('p[data-eo-toc="2"]').dataset.eoStyle, "색인 2");
+  assert.equal(indexNav.querySelector('p[data-eo-toc="10"]').dataset.eoStyle, undefined, "a letter line keeps no entry style");
+  assert.ok(h.editor.dataset.eoWordMeta.includes("색인 1"));
+
+  dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="figures"]'));
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const figNav = h.editor.querySelector('nav[data-eo-toc-source="captions:그림"]');
+  assert.equal(figNav.querySelector("p[data-eo-toc]").dataset.eoStyle, "목차 1");
+
+  dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const authNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
+  assert.equal(authNav.textContent, "Baldwin v. Alberti");
+  assert.equal(authNav.querySelector("p[data-eo-toc]").dataset.eoStyle, "목차 1");
 });

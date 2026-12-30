@@ -7141,3 +7141,58 @@ body.sheet-split-resizing {
     outline-offset: var(--control-border-width);
   }
 }
+/* PD-1040: 목차 대화상자의 탭·하위 대화상자(옵션/스타일)와 색인·그림 목차·관련 근거 목차 탭. */
+#doc-toc-dialog .dialog-tabs { padding: 0 var(--modal-toc-padding-x); }
+#doc-toc-dialog .doc-toc-pane { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+#doc-toc-dialog .doc-toc-pane[hidden] { display: none; }
+#doc-toc-dialog .doc-toc-actions { display: flex; justify-content: flex-end; gap: var(--modal-toc-action-gap); }
+#doc-toc-dialog .doc-toc-action { box-sizing: border-box; width: var(--modal-toc-action-width); min-width: var(--modal-toc-action-width); padding: 0; }
+#doc-toc-dialog .doc-toc-index-layout,
+#doc-toc-dialog .doc-toc-auth-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: var(--space-5); align-items: start; }
+#doc-toc-dialog .doc-toc-index-opts-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+#doc-toc-dialog .doc-toc-index-preview { height: var(--modal-toc-index-preview-height); display: flex; flex-direction: column; gap: var(--space-1); }
+#doc-toc-dialog .doc-toc-idx-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#doc-toc-dialog .doc-toc-idx-line[data-role="2"] { padding-left: 1em; }
+#doc-toc-dialog .doc-toc-idx-line[data-role="10"] { font-weight: 700; }
+#doc-toc-dialog .doc-toc-type-row { gap: var(--space-2); }
+#doc-toc-dialog .doc-toc-type-row > .dialog-label { width: auto; min-width: 0; flex: 0 0 auto; }
+#doc-toc-dialog .doc-toc-auth-preview { font-size: var(--font-size-md); line-height: 1.5; }
+#doc-toc-dialog .doc-toc-auth-cat-col { display: flex; flex-direction: column; gap: var(--label-control-gap-above); min-width: 0; }
+#doc-toc-dialog .doc-toc-auth-cat-label { width: auto; min-width: 0; text-align: left; }
+#doc-toc-dialog .doc-toc-auth-categories { height: var(--modal-toc-cat-list-height); max-height: var(--modal-toc-cat-list-height); margin: 0; }
+#doc-toc-options-dialog { width: min(var(--modal-toc-options-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#doc-toc-options-dialog .dialog-wrap { border: 0; box-shadow: 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
+#doc-toc-options-dialog .doc-toc-options-body { display: flex; flex-direction: column; gap: var(--modal-toc-options-body-gap); padding: var(--modal-toc-padding-top) var(--modal-toc-padding-x) var(--modal-toc-padding-bottom); }
+#doc-toc-options-dialog .doc-toc-opt-method { color: var(--color-text); font-size: var(--font-size-sm); }
+#doc-toc-options-dialog .doc-toc-opt-check { margin-left: 0; }
+#doc-toc-options-dialog .doc-toc-opt-table { display: flex; flex-direction: column; gap: var(--label-control-gap-above); min-width: 0; }
+#doc-toc-options-dialog .doc-toc-opt-header,
+#doc-toc-options-dialog .doc-toc-opt-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--modal-toc-options-level-width); column-gap: var(--space-3); align-items: center; }
+#doc-toc-options-dialog .doc-toc-opt-header .dialog-label { min-width: 0; width: auto; text-align: left; }
+#doc-toc-options-styles { display: flex; flex-direction: column; gap: var(--space-1); box-sizing: border-box; height: var(--modal-toc-options-list-height); overflow-y: auto; padding: var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); }
+#doc-toc-options-dialog .doc-toc-opt-row .dialog-checkbox { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#doc-toc-options-dialog .doc-toc-opt-row .dialog-input,
+#doc-toc-options-dialog .doc-toc-opt-row .eo-stepper { width: var(--modal-toc-options-level-width); max-width: var(--modal-toc-options-level-width); justify-self: start; }
+#doc-toc-options-dialog .dialog-footer { gap: var(--modal-toc-button-gap); }
+#doc-toc-options-dialog .doc-toc-options-reset { margin-right: auto; }
+#doc-toc-options-dialog .dialog-footer .dialog-btn { box-sizing: border-box; min-width: var(--modal-toc-button-width); padding: 0 var(--space-3); }
+#doc-toc-style-dialog { width: min(var(--modal-toc-style-dialog-width), calc(100vw - 32px)); overflow: visible; }
+#doc-toc-style-dialog .dialog-wrap { border: 0; box-shadow: 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
+#doc-toc-style-dialog .doc-toc-style-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--modal-toc-padding-top) var(--modal-toc-padding-x) var(--modal-toc-padding-bottom); }
+#doc-toc-style-dialog .doc-toc-style-prompt { font-size: var(--font-size-sm); color: var(--color-text); }
+#doc-toc-style-dialog .doc-toc-style-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: start; }
+#doc-toc-style-dialog .doc-toc-style-pick { display: flex; flex-direction: column; gap: var(--label-control-gap-above); min-width: 0; }
+#doc-toc-style-dialog .doc-toc-style-pick .dialog-row { margin: 0; gap: var(--label-control-gap); }
+#doc-toc-style-dialog .doc-toc-style-pick .dialog-label { width: auto; min-width: 0; text-align: right; }
+#doc-toc-style-dialog .doc-toc-style-pick .dialog-select { flex: 1 1 auto; width: auto; min-width: 0; }
+#doc-toc-style-dialog .doc-toc-style-pick .dialog-list { height: var(--modal-toc-style-list-height); max-height: var(--modal-toc-style-list-height); margin: 0; }
+#doc-toc-style-dialog .doc-toc-style-side { display: flex; flex-direction: column; gap: var(--space-2); }
+#doc-toc-style-dialog .doc-toc-style-side .dialog-btn { min-width: var(--modal-toc-action-width); padding: 0 var(--space-2); white-space: nowrap; }
+#doc-toc-style-dialog .doc-toc-style-preview-head { color: var(--color-text); font-size: var(--font-size-sm); }
+#doc-toc-style-dialog .doc-toc-style-preview-row { display: flex; align-items: center; gap: var(--space-4); }
+#doc-toc-style-dialog .doc-toc-style-sample { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: var(--modal-toc-style-sample-width); height: var(--modal-toc-style-sample-height); padding: 0 var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); overflow: hidden; }
+#doc-toc-style-dialog .doc-toc-style-sample > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: clip; }
+#doc-toc-style-dialog .doc-toc-style-size { flex: none; padding-left: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-xs); }
+#doc-toc-style-dialog .doc-toc-style-desc { min-height: var(--modal-toc-style-sample-height); padding: var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--color-text); font-size: var(--font-size-xs); line-height: 1.55; white-space: pre-line; }
+#doc-toc-style-dialog .dialog-footer { gap: var(--modal-toc-button-gap); }
+#doc-toc-style-dialog .dialog-footer .dialog-btn { box-sizing: border-box; min-width: var(--modal-toc-button-width); padding: 0 var(--space-3); }

@@ -467,6 +467,8 @@ export const DOC_DIALOGS = [
   ["클립아트", "doc-clipart-dialog", [click('.eo-ribbon-tab[data-ribbon-tab="insert"]'), click('.eo-ribbon-btn[aria-label="클립아트"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
   ["목차", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]')]],
+  ["목차 옵션", "doc-toc-options-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click("#btn-doc-toc-options")]],
+  ["목차 스타일", "doc-toc-style-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click("#btn-doc-toc-modify")]],
   ["목차 업데이트", "doc-toc-update-dialog", [makeToc, DOC_MENU("doc-mod-toc-update")]],
   ["문서 통계", "doc-stats-dialog", [click('[data-studio-menu-cmd="review-stats"]')]],
   ["기호", "symbol-picker-dialog", [click('[data-studio-menu-cmd="mod-symbol"]')]],

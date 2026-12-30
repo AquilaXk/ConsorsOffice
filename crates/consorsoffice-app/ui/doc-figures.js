@@ -118,23 +118,35 @@
     const includeLabel = options.includeLabel !== false;
     const format = VALID_FORMATS.has(options.format) ? options.format : "template";
     const leader = VALID_LEADERS.has(options.leader) ? options.leader : options.dots === false ? "none" : "dot";
+    const hyperlinks = options.hyperlinks !== false;
     nav.dataset.tocPages = String(options.pages === true);
     nav.dataset.tocDots = String(rightAlign && leader !== "none");
     nav.dataset.tocRight = String(rightAlign);
     nav.dataset.tocIncludeLabel = String(includeLabel);
+    nav.dataset.tocHyperlinks = String(hyperlinks);
     nav.dataset.tocFormat = format;
     nav.dataset.tocLeader = leader;
+    if (options.styleDefs && Object.keys(options.styleDefs).length > 0) nav.dataset.tocStyleDefs = JSON.stringify(options.styleDefs);
     for (const c of captions) {
       const p = document.createElement("p");
       p.dataset.eoToc = "1";
-      const a = document.createElement("a");
-      a.setAttribute("href", "#" + c.id);
       const display = formatCaptionText(c.text, label, includeLabel, seqField(c.p) ? textOf(seqField(c.p)) : "");
-      a.dataset.eoBaseText = display;
-      a.textContent = display;
-      p.appendChild(a);
+      if (hyperlinks) {
+        const a = document.createElement("a");
+        a.setAttribute("href", "#" + c.id);
+        a.dataset.eoBaseText = display;
+        a.textContent = display;
+        p.appendChild(a);
+      } else {
+        const span = document.createElement("span");
+        span.className = "eo-toc-entry-text";
+        span.dataset.eoBaseText = display;
+        span.textContent = display;
+        p.appendChild(span);
+      }
       nav.appendChild(p);
     }
+    G().applyEntryStyleDefs?.(nav);
     return nav;
   }
 
@@ -151,7 +163,10 @@
         ? "dot"
         : "none";
     const dots = rightAlign && leader !== "none";
-    return { pages, dots, rightAlign, includeLabel, format, leader };
+    const hyperlinks = nav.dataset.tocHyperlinks === undefined ? true : nav.dataset.tocHyperlinks === "true";
+    let styleDefs = {};
+    try { styleDefs = nav.dataset.tocStyleDefs ? JSON.parse(nav.dataset.tocStyleDefs) : {}; } catch { styleDefs = {}; }
+    return { pages, dots, rightAlign, includeLabel, format, leader, hyperlinks, styleDefs };
   }
 
   // Puts the list for `label` in place of `old`, or before the block the caret is in. `{ count, nav }` or `{ error }`.
@@ -209,7 +224,8 @@
       const includeLabel = env.document.getElementById("doc-fig-include-label") ? kit.checked("doc-fig-include-label") : true;
       const format = kit.val("doc-fig-format") || "template";
       const leader = kit.val("doc-fig-fill") || "dot";
-      const options = { pages, rightAlign, includeLabel, format, leader, dots: rightAlign && leader !== "none" };
+      const hyperlinks = env.document.getElementById("doc-fig-hyperlinks") ? kit.checked("doc-fig-hyperlinks") : true;
+      const options = { pages, rightAlign, includeLabel, format, leader, hyperlinks, dots: rightAlign && leader !== "none" };
       const old = G().blocksOf(root, "captions").find((nav) => G().sourceOf(nav.dataset.eoTocSource)?.label === label) ?? null;
       const range = env.runs.currentRange();
       let result = null;
@@ -236,12 +252,13 @@
       const els = labelOptions(e.editor).map((label) => Object.assign(e.document.createElement("option"), { value: label, textContent: label }));
       e.document.getElementById("doc-fig-label").replaceChildren(...els);
       const first = G().blocksOf(e.editor, "captions")[0];
-      const shown = first ? optionsOf(first) : { pages: true, dots: true, rightAlign: true, includeLabel: true, format: "template", leader: "dot" };
+      const shown = first ? optionsOf(first) : { pages: true, dots: true, rightAlign: true, includeLabel: true, format: "template", leader: "dot", hyperlinks: true };
       kit.setSelect("doc-fig-label", G().sourceOf(first?.dataset.eoTocSource)?.label ?? DEFAULT_LABELS[0]);
       kit.setChecked("doc-fig-pages", shown.pages);
       if (e.document.getElementById("doc-fig-right")) kit.setChecked("doc-fig-right", shown.rightAlign);
       if (e.document.getElementById("doc-fig-include-label")) kit.setChecked("doc-fig-include-label", shown.includeLabel);
       if (e.document.getElementById("doc-fig-format")) kit.setSelect("doc-fig-format", shown.format);
+      if (e.document.getElementById("doc-fig-hyperlinks")) kit.setChecked("doc-fig-hyperlinks", shown.hyperlinks !== false);
       kit.setSelect("doc-fig-fill", shown.leader);
       syncFigControls();
       kit.note("doc-fig-status", "");

@@ -57,6 +57,10 @@ test("sheet sort, sheet shape, doc font, doc columns, pages inspector and slide 
   assert.match(SHELL, /#slide-options-dialog \.dialog-row > \.dialog-label \{[^}]*width:\s*calc\(var\(--dialog-label-column\) \+ var\(--space-8\)\);/);
 });
 
+test("sheet options formula rules give the longer left column enough width for Linux CJK fonts", () => {
+  assert.match(SHELL, /#sheet-options-dialog \.sheet-opt-rules-grid \{[^}]*grid-template-columns:\s*minmax\(0, 1\.3fr\) minmax\(0, 1fr\);/);
+});
+
 test("HWP SortDialog aligns delimiter input to the second combo start column across OS fonts", () => {
   assert.match(HWP_SORT, /el\('div', 'hwp-sort-delimiters'\)/);
   assert.match(

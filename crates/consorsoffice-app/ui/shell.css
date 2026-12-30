@@ -5793,7 +5793,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog #sheet-opt-error-indicator-color-host .dialog-swatch { width: auto; }
 #sheet-options-dialog #btn-sheet-opt-reset-ignored { margin-left: var(--space-4); white-space: nowrap; }
 #sheet-options-dialog .sheet-opt-rules-title { margin-top: var(--space-2); }
-#sheet-options-dialog .sheet-opt-rules-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--label-control-gap); align-items: start; }
+#sheet-options-dialog .sheet-opt-rules-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--space-2) var(--label-control-gap); align-items: start; }
 #sheet-options-dialog .sheet-opt-rule-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 #sheet-options-dialog .sheet-opt-rules-grid .dialog-checkbox { white-space: normal; align-items: flex-start; line-height: 1.35; }
 

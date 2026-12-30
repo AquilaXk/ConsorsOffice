@@ -33,7 +33,7 @@ const savedBlocks = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlock
 
 test("the three DOC dialogs carry the measured reference dimensions and geometry rules", () => {
   for (const [token, value] of [
-    ["--modal-doc-font-dialog-width", "419px"],
+    ["--modal-doc-font-dialog-width", "480px"],
     ["--modal-doc-font-dialog-height", "516px"],
     ["--modal-doc-font-pane-width", "373px"],
     ["--modal-doc-font-pane-height", "390px"],

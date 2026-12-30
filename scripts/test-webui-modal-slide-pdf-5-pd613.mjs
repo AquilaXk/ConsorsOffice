@@ -39,7 +39,7 @@ test("표 만들기 follows the 242×178 reference window with column/row boxes,
   assert.match(CSS, /\.hwp-tc-col-stepper \{[^}]*left: calc\(128px \+ var\(--control-width-sm\) - var\(--stepper-width\) - var\(--control-border-width\)\);[^}]*top: 24px;/);
   assert.match(CSS, /\.hwp-tc-row-stepper \{[^}]*top: 54px;/);
   assert.match(CSS, /\.hwp-tc-dialog \.dialog-footer,\s*\.hwp-rc-dialog \.dialog-footer,\s*\.hwp-rd-dialog \.dialog-footer \{[^}]*bottom: 16px;[^}]*gap: 14px;[^}]*padding: 0 20px;/);
-  assert.match(CSS, /\.hwp-tc-dialog \.dialog-btn,\s*\.hwp-rc-dialog \.dialog-btn,\s*\.hwp-rd-dialog \.dialog-btn \{[^}]*width: 50px;[^}]*height: 24px;/);
+  assert.match(CSS, /\.hwp-tc-dialog \.dialog-btn,\s*\.hwp-rc-dialog \.dialog-btn,\s*\.hwp-rd-dialog \.dialog-btn \{[^}]*width: var\(--button-width-sm\);[^}]*height: 24px;/);
 });
 
 test("줄/칸 추가하기 follows the 289×399 reference window with four direction tiles, count stepper and 취소→확인", () => {

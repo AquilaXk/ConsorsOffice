@@ -56,16 +56,16 @@
 .hwp-page-dialog .dialog-btn,
 .hwp-page-option-dialog .dialog-btn,
 .hwp-section-dialog .dialog-btn {
-  width: 50px;
-  min-width: 0;
+  width: var(--button-width-sm);
+  min-width: var(--button-width-sm);
   height: var(--control-height-sm);
   padding: 0;
   font-size: 13px;
 }
 
 .hwp-formula-dialog .dialog-btn {
-  width: 70px;
-  min-width: 0;
+  width: var(--button-width-sm);
+  min-width: var(--button-width-sm);
   height: var(--control-height-sm);
   padding: 0;
   font-size: 13px;
@@ -578,7 +578,7 @@
 }
 
 .hwp-page-dialog .dialog-btn.hwp-pg-print-options {
-  width: 98.5px;
+  width: var(--button-width-lg);
   padding: 0;
   font-size: 13px;
 }
@@ -661,12 +661,12 @@
   font-size: 13px;
 }
 .hwp-page-dialog .dialog-btn.hwp-pg-layout-border {
-  width: 69.5px;
+  width: var(--button-width-md);
   padding: 0;
   font-size: 13px;
 }
 .hwp-page-dialog .dialog-btn.hwp-pg-layout-line-number {
-  width: 73px;
+  width: var(--button-width-md);
   padding: 0;
   font-size: 13px;
 }

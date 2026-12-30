@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { closeUiServer, sleep, startUiServer, stopChildProcess } from "../bench-webui-support.mjs";
 import { analyzeBoxInsets, boxInsetException, collectBoxInsets, summarizeBoxInsets } from "./box-inset.mjs";
 import { analyzeBoxWidths, boxWidthException, collectBoxWidths, summarizeBoxWidths } from "./box-width.mjs";
+import { analyzeButtonWidths, collectButtons, summarizeButtonWidths } from "./button-width.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { CONTROL_SELECTOR } from "./dialog-layout.mjs";
@@ -51,6 +52,14 @@ const insetTokens = {
   sm: tokenPx(tokenMap, "--control-inset-sm"),
   md: tokenPx(tokenMap, "--control-inset-md"),
   lg: tokenPx(tokenMap, "--control-inset-lg"),
+};
+const buttonTokens = {
+  sm: tokenPx(tokenMap, "--button-width-sm"),
+  md: tokenPx(tokenMap, "--button-width-md"),
+  lg: tokenPx(tokenMap, "--button-width-lg"),
+  xl: tokenPx(tokenMap, "--button-width-xl"),
+  paddingX: tokenPx(tokenMap, "--button-padding-x"),
+  borderWidth: tokenPx(tokenMap, "--button-border-width"),
 };
 const widthTokens = {
   sm: tokenPx(tokenMap, "--control-width-sm"),
@@ -111,16 +120,18 @@ const typeColumn = async (page) => {
 };
 
 const measure = async (page, scope, extra) => {
-  const [boxItems, gaps, unitItems, widthItems] = await Promise.all([
+  const [boxItems, gaps, unitItems, widthItems, buttonItems] = await Promise.all([
     page.evaluate(collectBoxInsets, [scope]),
     page.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
     page.evaluate(collectUnitSteppers, [scope]),
     page.evaluate(collectBoxWidths, [scope, CONTROL_SELECTOR]),
+    page.evaluate(collectButtons, [scope]),
   ]);
   const boxViolations = analyzeBoxInsets(scope, boxItems, insetTokens);
   const unitViolations = analyzeUnitSteppers(scope, unitItems, unitTokens);
   const labelViolations = analyzeLabelGaps(scope, gaps, labelTokens);
   const widthViolations = analyzeBoxWidths(scope, widthItems, widthTokens);
+  const buttonViolations = analyzeButtonWidths(scope, buttonItems, buttonTokens);
   rows.push({
     ...extra,
     boxControls: boxItems.length,
@@ -132,6 +143,8 @@ const measure = async (page, scope, extra) => {
     widthItems,
     widthExceptions: widthItems.filter((item) => boxWidthException(item)).map((item) => ({ name: item.name, kind: item.kind, width: item.box.width, ...boxWidthException(item) })),
     widthViolations,
+    buttonItems,
+    buttonViolations,
     unitFields: unitItems.length,
     unitViolations,
     labelPairs: gaps.length,
@@ -141,6 +154,7 @@ const measure = async (page, scope, extra) => {
       ...unitViolations.map((v) => ({ family: "unit-stepper", rule: v.rule, key: v.key, message: v.message })),
       ...labelViolations.map((v) => ({ family: "label-gap", rule: "label-gap", key: v.key, message: v.message })),
       ...widthViolations.map((v) => ({ family: "box-width", rule: v.rule, key: v.key, message: v.message })),
+      ...buttonViolations.map((v) => ({ family: "button-width", rule: v.rule, key: v.key, message: v.message })),
     ],
   });
 };
@@ -306,6 +320,7 @@ const boxSummary = summarizeBoxInsets(rows.map((r) => ({
   module: r.module, screen: r.screen, dialogId: r.dialogId, theme: r.theme,
   items: r.items, violations: r.boxViolations,
 })));
+const buttonSummary = summarizeButtonWidths(rows, buttonTokens);
 const widthSummary = summarizeBoxWidths(rows.map((r) => ({
   module: r.module, screen: r.screen, scope: r.dialogId || "surface", theme: r.theme,
   items: r.widthItems, violations: r.widthViolations,
@@ -313,7 +328,7 @@ const widthSummary = summarizeBoxWidths(rows.map((r) => ({
 const summary = {
   uiDir,
   themes,
-  tokens: { label: labelTokens, unit: unitTokens, inset: insetTokens, width: widthTokens },
+  tokens: { label: labelTokens, unit: unitTokens, inset: insetTokens, width: widthTokens, button: buttonTokens },
   stepsMeasured: rows.length,
   stepsFailed: failures.length,
   failures,
@@ -328,6 +343,7 @@ const summary = {
   familyCounts,
   boxSummary,
   widthSummary,
+  buttonSummary,
   violations: allViolations,
   rows,
 };
@@ -354,4 +370,9 @@ console.log(JSON.stringify({
   maxStartSpread: widthSummary.maxStartSpread,
   maxEndSpread: widthSummary.maxEndSpread,
   maxLabelSpread: widthSummary.maxLabelSpread,
+  buttonCount: buttonSummary.count,
+  buttonByClass: buttonSummary.byClass,
+  buttonExceptionCount: buttonSummary.exceptions.length,
+  buttonExceptionCategories: buttonSummary.exceptionCategories,
+  buttonViolationCount: buttonSummary.violations.length,
 }, null, 2));

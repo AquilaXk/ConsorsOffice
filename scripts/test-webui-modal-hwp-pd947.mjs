@@ -64,8 +64,8 @@ test("편집 용지 follows the 540×640 reference window with tabs, mm at the l
   assert.match(CSS, /\.hwp-pg-print-options \{[^}]*left: 358\.5px;[^}]*top: 445px;[^}]*width: 98\.5px;/);
   assert.match(CSS, /\.hwp-page-dialog \.dialog-footer \{ bottom: 16px; gap: 16px; \}/);
   assert.match(CSS, /\.hwp-page-dialog \.dialog-footer,[\s\S]*?padding: 0 20px;/);
-  assert.match(CSS, /\.hwp-page-dialog \.dialog-btn,[\s\S]*?width: 50px;[\s\S]*?height: var\(--control-height-sm\);/);
-  assert.match(CSS, /\.hwp-page-dialog \.dialog-btn\.hwp-pg-print-options \{\s*width: 98\.5px;/);
+  assert.match(CSS, /\.hwp-page-dialog \.dialog-btn,[\s\S]*?width: var\(--button-width-sm\);[\s\S]*?height: var\(--control-height-sm\);/);
+  assert.match(CSS, /\.hwp-page-dialog \.dialog-btn\.hwp-pg-print-options \{\s*width: var\(--button-width-lg\);/);
   assert.match(CSS, /\.hwp-page-option-dialog \{\s*width: 278px;\s*height: 222px;\s*\}/);
   assert.match(CSS, /\.hwp-page-option-dialog \.dialog-footer \{ bottom: 16px; gap: 14px; \}/);
   assert.match(CSS, /\.hwp-pg-layout-header-field \{ left: 181\.5px; top: 135px; \}/);
@@ -128,7 +128,7 @@ test("구역 설정 follows the 414×413 reference window with pt at the left of
   assert.doesNotMatch(CSS, /\.hwp-sec-start-field input\.dialog-input \{[^}]*text-align: right/);
 });
 
-test("계산식 follows the 331×268 reference window with four 230px rows and 70×24 buttons", () => {
+test("계산식 follows the 331×268 reference window with four 230px rows and 64×24 buttons", () => {
   const src = UI("formula-dialog.ts");
   assert.match(src, /super\(t\('dialog\.formula\.title'\), 331\)/);
   assert.match(src, /this\.dialog\.classList\.add\('hwp-formula-dialog'\)/);
@@ -148,7 +148,7 @@ test("계산식 follows the 331×268 reference window with four 230px rows and 7
   assert.match(CSS, /\.hwp-formula-dialog \.formula-row > label \{[^}]*left: 18px;[^}]*width: 55px;[^}]*text-align: right;/);
   assert.doesNotMatch(CSS, /\.hwp-formula-dialog \.formula-row-(?:formula|function|range|format) > label/);
   assert.match(CSS, /\.hwp-formula-dialog \.dialog-footer \{ bottom: 20px; gap: 12px; \}/);
-  assert.match(CSS, /\.hwp-formula-dialog \.dialog-btn \{\s*width: 70px;[\s\S]*?height: var\(--control-height-sm\);/);
+  assert.match(CSS, /\.hwp-formula-dialog \.dialog-btn \{\s*width: var\(--button-width-sm\);[\s\S]*?height: var\(--control-height-sm\);/);
 });
 
 test("the unit sits with the value at the left of one bordered box and the chevrons sit inside its right edge", () => {

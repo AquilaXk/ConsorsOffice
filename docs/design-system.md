@@ -137,6 +137,11 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 단추 안쪽(왼쪽·오른쪽) | `--button-padding-x` | 12px | 13px - 테두리 1px | 12px |
 | 단추 테두리 두께 | `--button-border-width` | 1px | 앱 크롬 1px 테두리 | 1px |
 | 단추 모서리 | `--button-radius` | 2px | 앱 크롬 2px 모서리 | 2px |
+| 단추 너비 토큰(짧은) | `--button-width-sm` | 64px | 짧은 라벨(확인·취소·적용·닫기 등)과 기본 단추 최소 폭(PD-1161) | 64px |
+| 단추 너비 토큰(기본) | `--button-width-md` | 88px | 기본 라벨(파일 선택…·모두 적용 등)(PD-1161) | 88px |
+| 단추 너비 토큰(긴) | `--button-width-lg` | 120px | 긴 라벨(스타일 관리…·테마 찾아보기… 등)(PD-1161) | 120px |
+| 단추 너비 토큰(최장) | `--button-width-xl` | 152px | 최장 라벨(선택한 변경 내용 결합 등)(PD-1161) | 152px |
+| 단추 너비 토큰(전체) | `--button-width-full` | 100% | 세로 행 전체를 채우는 동작 단추(PD-1161) | 100% |
 | 단추 사이 간격 | `--dialog-button-gap` | 12px | 바닥 단추 줄 간격 | 12px |
 | 라벨 글자 위 / 아래 | `--label-top-to-text` `--label-bottom-to-text` | 4px / 5px | 칸 위 라벨 수직 패딩 | 4px / 5px |
 | 라벨-컨트롤 간격(옆) | `--label-control-gap` | 8px | 라벨 글자 오른쪽 끝에서 컨트롤 왼쪽 끝까지, 공통 `.dialog-row`·`.dialog-grid`·`.find-row` 간격 | 8px |

@@ -44,8 +44,8 @@
 .hwp-tc-dialog .dialog-btn,
 .hwp-rc-dialog .dialog-btn,
 .hwp-rd-dialog .dialog-btn {
-  width: 50px;
-  min-width: 0;
+  width: var(--button-width-sm);
+  min-width: var(--button-width-sm);
   height: 24px;
   padding: 0;
   font-size: var(--font-size-base);
@@ -433,8 +433,8 @@
 
 .hwp-zoom-dialog .dialog-btn,
 .hwp-new-number-dialog .dialog-btn {
-  width: 50px;
-  min-width: 0;
+  width: var(--button-width-sm);
+  min-width: var(--button-width-sm);
   height: 24px;
   padding: 0;
   font-size: var(--font-size-base);
@@ -923,7 +923,7 @@
 }
 
 .hwp-outline-actions .dialog-btn {
-  min-width: 72px;
+  min-width: var(--button-width-sm);
 }
 
 /* PD-1116: 문서마당·변경 내용 추적·도움말 대화상자 */

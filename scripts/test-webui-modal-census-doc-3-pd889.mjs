@@ -99,7 +99,7 @@ test("날짜 및 시간 and 각주 및 미주 dialogs carry the reference window
     ["--modal-nt-start-step-gap", "8px"],
     ["--modal-nt-footer-y", "176px"],
     ["--modal-nt-footer-x", "125px"],
-    ["--modal-nt-footer-width", "170px"],
+    ["--modal-nt-footer-width", "216px"],
     ["--modal-nt-footer-gap", "10px"],
     ["--modal-nt-button-width", "50px"],
     ["--modal-nt-button-height", "24px"],

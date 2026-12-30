@@ -25,7 +25,7 @@ test("PD-1065 keeps the provisional print quality choices and the text format wo
   for (const [label, id] of [["글꼴", "sp-hf-fmt-font"], ["글꼴 스타일", "sp-hf-fmt-style"], ["크기", "sp-hf-fmt-size"]]) {
     assert.match(HTML, new RegExp(`<label class="dialog-label" for="${id}">${label}:</label>`));
   }
-  assert.match(HTML, /<div class="dialog-footer">\s*<button type="button" class="dialog-btn" data-dialog-close>취소<\/button>\s*<button id="btn-sheet-hf-fmt-ok"/);
+  assert.match(HTML, /<div class="dialog-footer">\s*<button type="button" class="dialog-btn" data-dialog-close[^>]*>취소<\/button>\s*<button id="btn-sheet-hf-fmt-ok"/);
 });
 
 test("PD-1065 policy numbering, reservations and weights stay consistent", () => {

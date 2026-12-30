@@ -1327,7 +1327,7 @@
 
 .dialog-btn {
   box-sizing: border-box;
-  min-width: 64px;
+  min-width: var(--button-width-sm);
   height: var(--control-height-sm);
   border: var(--button-border-width) solid var(--color-border-dark);
   border-radius: var(--button-radius);
@@ -1345,6 +1345,14 @@
   background: var(--color-accent-bg);
   border-color: var(--color-primary-subtle);
 }
+
+.dialog-btn[data-button-width="sm"] { box-sizing: border-box; flex: 0 0 var(--button-width-sm) !important; width: var(--button-width-sm) !important; min-width: var(--button-width-sm) !important; max-width: var(--button-width-sm) !important; padding: 0 var(--button-padding-x) !important; }
+.dialog-btn[data-button-width="md"] { box-sizing: border-box; flex: 0 0 var(--button-width-md) !important; width: var(--button-width-md) !important; min-width: var(--button-width-md) !important; max-width: var(--button-width-md) !important; padding: 0 var(--button-padding-x) !important; }
+.dialog-btn[data-button-width="lg"] { box-sizing: border-box; flex: 0 0 var(--button-width-lg) !important; width: var(--button-width-lg) !important; min-width: var(--button-width-lg) !important; max-width: var(--button-width-lg) !important; padding: 0 var(--button-padding-x) !important; }
+.dialog-btn[data-button-width="xl"] { box-sizing: border-box; flex: 0 0 var(--button-width-xl) !important; width: var(--button-width-xl) !important; min-width: var(--button-width-xl) !important; max-width: var(--button-width-xl) !important; padding: 0 var(--button-padding-x) !important; }
+#btn-base-field-delete, #btn-board-analysis-refresh { box-sizing: border-box; flex: 0 0 var(--button-width-md) !important; width: var(--button-width-md) !important; min-width: var(--button-width-md) !important; max-width: var(--button-width-md) !important; padding: 0 var(--button-padding-x) !important; }
+#btn-board-chart-add-cat, #btn-board-chart-add-series, #btn-board-chart-cancel, #btn-board-chart-ok { box-sizing: border-box; flex: 0 0 var(--button-width-sm) !important; width: var(--button-width-sm) !important; min-width: var(--button-width-sm) !important; max-width: var(--button-width-sm) !important; padding: 0 var(--button-padding-x) !important; }
+.doc-inspect-item .dialog-btn, #btn-base-import-apply { box-sizing: border-box; flex: 0 0 var(--button-width-md) !important; width: var(--button-width-md) !important; min-width: var(--button-width-md) !important; max-width: var(--button-width-md) !important; padding: 0 var(--button-padding-x) !important; }
 
 .dialog-input:disabled,
 .dialog-select:disabled,

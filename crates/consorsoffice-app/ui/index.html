@@ -1999,8 +1999,8 @@
                       <label class="pages-insp-label" for="pages-insp-style">단락 스타일</label>
                       <div class="pages-insp-row"><select id="pages-insp-style" class="sb-combo sb-select" aria-label="단락 스타일"></select></div>
                       <div class="pages-insp-row">
-                        <button id="btn-pages-insp-styles-manage" type="button" class="dialog-btn">스타일 관리…</button>
-                        <button id="btn-pages-insp-style-update" type="button" class="dialog-btn">업데이트</button>
+                        <button id="btn-pages-insp-styles-manage" type="button" class="dialog-btn" data-button-width="lg">스타일 관리…</button>
+                        <button id="btn-pages-insp-style-update" type="button" class="dialog-btn" data-button-width="md">업데이트</button>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -2122,7 +2122,7 @@
                         <label class="dialog-checkbox"><input id="pages-insp-col-sep" type="checkbox" /> 경계선 넣기</label>
                       </div>
                       <div class="pages-insp-row">
-                        <button id="btn-pages-insp-cols-dialog" type="button" class="dialog-btn">단 설정…</button>
+                        <button id="btn-pages-insp-cols-dialog" type="button" class="dialog-btn" data-button-width="md">단 설정…</button>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -2130,7 +2130,7 @@
                       <div class="pages-insp-row">
                         <input id="pages-insp-tab-pos" class="pages-insp-num" type="number" min="0" max="55.8" step="0.5" value="2" aria-label="탭 위치" />
                         <span class="pages-insp-unit dialog-unit">cm</span>
-                        <button id="btn-pages-insp-tab-add" type="button" class="dialog-btn">추가</button>
+                        <button id="btn-pages-insp-tab-add" type="button" class="dialog-btn" data-button-width="sm">추가</button>
                       </div>
                       <div class="pages-insp-row">
                         <select id="pages-insp-tab-align" class="sb-combo sb-select" aria-label="탭 맞춤">
@@ -2147,8 +2147,8 @@
                         </select>
                       </div>
                       <div class="pages-insp-row">
-                        <button id="btn-pages-insp-tab-dialog" type="button" class="dialog-btn">탭 설정…</button>
-                        <button id="btn-pages-insp-tab-clear" type="button" class="dialog-btn">모두 지우기</button>
+                        <button id="btn-pages-insp-tab-dialog" type="button" class="dialog-btn" data-button-width="md">탭 설정…</button>
+                        <button id="btn-pages-insp-tab-clear" type="button" class="dialog-btn" data-button-width="md">모두 지우기</button>
                       </div>
                       <p id="pages-insp-tab-summary" class="pages-insp-summary">없음</p>
                     </div>
@@ -2491,17 +2491,17 @@
                         <button id="btn-pages-doc-portrait" type="button" class="eo-glyph-btn active" data-pages-orient="portrait" aria-pressed="true" title="세로" aria-label="세로">세로</button>
                         <button id="btn-pages-doc-landscape" type="button" class="eo-glyph-btn" data-pages-orient="landscape" aria-pressed="false" title="가로" aria-label="가로">가로</button>
                       </div>
-                      <button id="btn-pages-insp-setup" type="button" class="dialog-btn">페이지 설정…</button>
+                      <button id="btn-pages-insp-setup" type="button" class="dialog-btn" data-button-width="lg">페이지 설정…</button>
                     </div>
                     <div class="pages-insp-section">
                       <span class="pages-insp-label">머리글 및 바닥글</span>
                       <div class="pages-insp-row">
                         <label class="dialog-checkbox"><input id="pages-doc-header-chk" type="checkbox" /> 머리글 표시</label>
-                        <button id="btn-pages-insp-header" type="button" class="dialog-btn" aria-label="머리글 편집">편집</button>
+                        <button id="btn-pages-insp-header" type="button" class="dialog-btn" aria-label="머리글 편집" data-button-width="sm">편집</button>
                       </div>
                       <div class="pages-insp-row">
                         <label class="dialog-checkbox"><input id="pages-doc-footer-chk" type="checkbox" /> 바닥글 표시</label>
-                        <button id="btn-pages-insp-footer" type="button" class="dialog-btn" aria-label="바닥글 편집">편집</button>
+                        <button id="btn-pages-insp-footer" type="button" class="dialog-btn" aria-label="바닥글 편집" data-button-width="sm">편집</button>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -3640,7 +3640,7 @@
           <button id="btn-find-prev" type="button" class="dialog-btn">이전</button>
           <button id="btn-find-next" type="button" class="dialog-btn">다음</button>
           <button id="btn-find-all" type="button" class="dialog-btn" hidden>모두 찾기</button>
-          <button id="btn-find-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-find-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-find-switch-replace" type="button" class="dialog-btn" hidden>바꾸기</button>
         </div>
       </div>
@@ -3683,7 +3683,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-link-remove" type="button" class="dialog-btn" hidden>링크 제거</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-link-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -3773,8 +3773,8 @@
         </div>
         <div class="dialog-status-row"><span id="doc-paragraph-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-paragraph-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-paragraph-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -3797,10 +3797,10 @@
             </div>
           </div>
           <div class="dialog-footer doc-dt-footer">
-            <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-            <button id="btn-doc-dt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+            <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+            <button id="btn-doc-dt-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
           </div>
-          <button id="btn-doc-dt-default" type="button" class="dialog-btn doc-dt-default">기본값&#46;&#46;&#46;</button>
+          <button id="btn-doc-dt-default" type="button" class="dialog-btn doc-dt-default" data-button-width="md">기본값&#46;&#46;&#46;</button>
         </div>
       </div>
     </template></dialog>
@@ -3841,9 +3841,9 @@
             </div>
           </div>
           <div class="dialog-footer doc-nt-footer">
-            <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-            <button id="btn-doc-note-insert" type="button" class="dialog-btn dialog-btn-primary">삽입</button>
-            <button id="btn-doc-note-apply" type="button" class="dialog-btn">적용</button>
+            <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+            <button id="btn-doc-note-insert" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">삽입</button>
+            <button id="btn-doc-note-apply" type="button" class="dialog-btn" data-button-width="sm">적용</button>
           </div>
         </div>
       </div>
@@ -3896,8 +3896,8 @@
           <div class="dialog-status-row"><span id="doc-fld-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-fld-codes" type="button" class="dialog-btn doc-fld-codes-action" aria-pressed="false">필드 코드(O)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-fld-codes" type="button" class="dialog-btn doc-fld-codes-action" aria-pressed="false" data-button-width="lg">필드 코드(O)</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-fld-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -3910,7 +3910,7 @@
           <label class="dialog-label" for="doc-bm-name">책갈피 이름(B):</label>
           <div class="dialog-row" id="doc-bm-name-row">
             <input id="doc-bm-name" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
-            <button id="btn-doc-bm-add" type="button" class="dialog-btn dialog-btn-primary">추가(A)</button>
+            <button id="btn-doc-bm-add" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">추가(A)</button>
           </div>
           <div id="doc-bm-list-row">
             <ul id="doc-bm-list" class="dialog-list" role="listbox" aria-label="책갈피 목록"></ul>
@@ -3930,7 +3930,7 @@
           <div class="dialog-status-row"><span id="doc-bm-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -3947,7 +3947,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-xref-insert" type="button" class="dialog-btn dialog-btn-primary">삽입(I)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -3974,13 +3974,13 @@
           </div>
           <div class="dialog-row doc-caption-exclude"><label class="dialog-checkbox"><input id="doc-cap-exclude" type="checkbox" />캡션에서 레이블 제외</label></div>
           <div class="dialog-row doc-caption-actions">
-            <button id="btn-doc-cap-new-label" type="button" class="dialog-btn">새 레이블…</button>
-            <button id="btn-doc-cap-delete-label" type="button" class="dialog-btn">레이블 삭제</button>
+            <button id="btn-doc-cap-new-label" type="button" class="dialog-btn" data-button-width="md">새 레이블…</button>
+            <button id="btn-doc-cap-delete-label" type="button" class="dialog-btn" data-button-width="md">레이블 삭제</button>
           </div>
           <div class="dialog-status-row"><span id="doc-cap-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-cap-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -3995,7 +3995,7 @@
           <div class="dialog-status-row"><span id="doc-cap-new-label-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-cap-label-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4015,7 +4015,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-fig-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4033,7 +4033,7 @@
         <div class="dialog-footer">
           <button id="btn-doc-xe-mark" type="button" class="dialog-btn dialog-btn-primary">표시</button>
           <button id="btn-doc-xe-mark-all" type="button" class="dialog-btn">모두 표시(A)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4052,7 +4052,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-idx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4069,7 +4069,7 @@
           <div class="dialog-status-row"><span id="doc-cite-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-cite-ok" type="button" class="dialog-btn dialog-btn-primary">삽입(I)</button>
         </div>
       </div>
@@ -4096,7 +4096,7 @@
           <div class="dialog-status-row"><span id="doc-src-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-src-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4163,7 +4163,7 @@
           <div class="dialog-status-row"><span id="doc-placeholder-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-placeholder-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4191,7 +4191,7 @@
           <div class="dialog-status-row"><span id="doc-cite-edit-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-cite-edit-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4209,7 +4209,7 @@
           <div class="dialog-status-row"><span id="doc-bib-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-bib-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4229,7 +4229,7 @@
           <div id="doc-wa-grid" class="slide-wa-grid" role="group" aria-label="WordArt 스타일"></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-wa-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4247,7 +4247,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-prop-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4263,8 +4263,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-office-pwd-clear" type="button" class="dialog-btn" hidden>암호 해제</button>
-          <button id="btn-office-pwd-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-office-pwd-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-office-pwd-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-office-pwd-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -4278,8 +4278,8 @@
           <div class="dialog-status-row open-pwd-status-row"><span id="office-open-pwd-status" class="dialog-status open-pwd-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer open-pwd-footer">
-          <button id="btn-office-open-pwd-cancel" type="button" class="dialog-btn open-pwd-btn" data-dialog-close>취소</button>
-          <button id="btn-office-open-pwd-ok" type="button" class="dialog-btn dialog-btn-primary open-pwd-btn">확인</button>
+          <button id="btn-office-open-pwd-cancel" type="button" class="dialog-btn open-pwd-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-office-open-pwd-ok" type="button" class="dialog-btn dialog-btn-primary open-pwd-btn" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -4288,7 +4288,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-compare-title">문서 비교</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="doc-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-doc-compare-pick" type="button" class="dialog-btn">파일 선택…</button></div>
+          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="doc-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-doc-compare-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-compare-only-changes" type="checkbox" />변경된 문단만 보기</label></div>
           <div class="dialog-status-row"><span id="doc-compare-summary" class="dialog-status" role="status" aria-live="polite"></span></div>
           <div class="dialog-status-row"><span id="doc-compare-status" class="dialog-status" role="status" aria-live="polite"></span></div>
@@ -4312,7 +4312,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-rot-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4339,7 +4339,7 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-ln-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4357,7 +4357,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-hy-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4421,8 +4421,8 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-col-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-col-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-doc-col-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-col-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -4455,14 +4455,14 @@
           <div><span class="dialog-label">맞춤</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="left" checked />왼쪽(L)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="center" />가운데(C)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="right" />오른쪽(R)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="decimal" />소수점(D)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-align" value="bar" />세로 막대(B)</label></div>
           <div><span class="dialog-label">채움 문자</span><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="none" checked />없음(1)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="dot" />·········(2)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="hyphen" />---------(3)</label><label class="dialog-checkbox"><input type="radio" name="doc-tab-leader" value="underscore" />_________(4)</label></div>
         </div>
-        <button id="btn-doc-tab-set" type="button" class="dialog-btn" data-accesskey="s">설정</button>
-        <button id="btn-doc-tab-clear" type="button" class="dialog-btn" data-accesskey="e">지우기</button>
-        <button id="btn-doc-tab-clear-all" type="button" class="dialog-btn" data-accesskey="a">모두 지우기</button>
+        <button id="btn-doc-tab-set" type="button" class="dialog-btn" data-accesskey="s" data-button-width="sm">설정</button>
+        <button id="btn-doc-tab-clear" type="button" class="dialog-btn" data-accesskey="e" data-button-width="sm">지우기</button>
+        <button id="btn-doc-tab-clear-all" type="button" class="dialog-btn" data-accesskey="a" data-button-width="md">모두 지우기</button>
         <div class="doc-tabset-sep" aria-hidden="true"></div>
         <div class="dialog-status-row"><span id="doc-tab-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         <div class="dialog-footer">
-          <button type="button" id="btn-doc-tab-cancel" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-tab-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" id="btn-doc-tab-cancel" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-tab-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -4500,7 +4500,7 @@
                 <button type="button" class="doc-edge-mark" data-pb-side="right" aria-pressed="false" title="오른쪽" aria-label="오른쪽"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" fill="none" stroke="currentColor" stroke-width="0.8" stroke-dasharray="0.8 1.5" opacity=".55"/><g stroke="currentColor" stroke-width="2.2"><line x1="17" y1="3" x2="17" y2="17"/></g></svg></button>
               </div>
               <div class="dialog-row doc-apply-row"><label class="dialog-label" for="doc-pb-apply-to">적용 대상(L):</label><select id="doc-pb-apply-to" class="sb-combo dialog-select" aria-label="적용 대상"><option value="paragraph">단락</option></select></div>
-              <div class="dialog-row doc-options-row"><button type="button" id="doc-pb-options-toggle" class="dialog-btn doc-options-action" aria-haspopup="dialog" aria-controls="doc-para-option-dialog">옵션(O)…</button></div>
+              <div class="dialog-row doc-options-row"><button type="button" id="doc-pb-options-toggle" class="dialog-btn doc-options-action" aria-haspopup="dialog" aria-controls="doc-para-option-dialog" data-button-width="md">옵션(O)…</button></div>
             </div>
           </div>
         </div>
@@ -4530,7 +4530,7 @@
                 <button type="button" class="doc-edge-mark" data-pg-side="right" aria-pressed="false" title="오른쪽" aria-label="오른쪽"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="14" height="14" fill="none" stroke="currentColor" stroke-width="0.8" stroke-dasharray="0.8 1.5" opacity=".55"/><g stroke="currentColor" stroke-width="2.2"><line x1="17" y1="3" x2="17" y2="17"/></g></svg></button>
               </div>
               <div class="dialog-row doc-apply-row"><label class="dialog-label" for="doc-pg-apply-to">적용 대상(L):</label><select id="doc-pg-apply-to" class="sb-combo dialog-select" aria-label="적용 대상"><option value="whole">문서 전체</option><option value="section">이 구역</option><option value="firstPage">이 구역 - 첫 페이지만</option><option value="notFirstPage">이 구역 - 첫 페이지를 제외한 모두</option></select></div>
-              <div class="dialog-row doc-options-row"><button type="button" id="doc-pg-options-toggle" class="dialog-btn doc-options-action" aria-haspopup="dialog" aria-controls="doc-page-border-option-dialog">옵션(O)…</button></div>
+              <div class="dialog-row doc-options-row"><button type="button" id="doc-pg-options-toggle" class="dialog-btn doc-options-action" aria-haspopup="dialog" aria-controls="doc-page-border-option-dialog" data-button-width="md">옵션(O)…</button></div>
             </div>
           </div>
         </div>
@@ -4551,7 +4551,7 @@
         </div>
         <div class="dialog-status-row"><span id="doc-pb-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-pb-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4571,7 +4571,7 @@
           <div class="dialog-section-title">미리 보기</div>
           <div class="doc-option-stage"><div id="doc-po-preview" class="doc-pb-preview" role="img" aria-label="미리 보기"><svg class="doc-preview-lines" viewBox="0 0 120 84" aria-hidden="true"><path d="M4 10h8v-6M116 10h-8v-6M4 74h8v6M116 74h-8v6" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/><path d="M26 22h74M20 31h80M20 40h80M20 49h80M20 58h62" stroke="currentColor" stroke-width="3" opacity=".32"/></svg></div></div>
           <div class="dialog-footer">
-            <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+            <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
             <button id="btn-doc-po-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           </div>
         </div>
@@ -4601,7 +4601,7 @@
           <div class="doc-option-stage"><div id="doc-pgo-preview" class="doc-pb-preview" role="img" aria-label="미리 보기"><svg class="doc-preview-lines" viewBox="0 0 120 84" aria-hidden="true"><path d="M4 10h8v-6M116 10h-8v-6M4 74h8v6M116 74h-8v6" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".45"/><path d="M26 22h74M20 31h80M20 40h80M20 49h80M20 58h62" stroke="currentColor" stroke-width="3" opacity=".32"/></svg></div></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button type="button" id="doc-pgo-ok" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4627,7 +4627,7 @@
           <div class="dialog-status-row"><span id="doc-dc-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-dc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4642,7 +4642,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-math-ok" type="button" class="dialog-btn dialog-btn-primary">삽입(I)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4669,7 +4669,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-ink-ok" type="button" class="dialog-btn dialog-btn-primary">삽입(I)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4680,7 +4680,7 @@
         <div class="dialog-body">
           <div id="doc-styles-gallery" class="slide-wa-grid" role="group" aria-label="스타일 갤러리"></div>
           <div class="dialog-row"><select id="doc-styles-list" class="sb-combo dialog-select" size="6" aria-label="스타일 목록"></select></div>
-          <div class="dialog-row"><button id="btn-doc-styles-new" type="button" class="dialog-btn">새 스타일(N)…</button><button id="btn-doc-styles-edit" type="button" class="dialog-btn">스타일 수정(M)…</button><button id="btn-doc-styles-delete" type="button" class="dialog-btn">삭제(D)</button></div>
+          <div class="dialog-row"><button id="btn-doc-styles-new" type="button" class="dialog-btn" data-button-width="lg">새 스타일(N)…</button><button id="btn-doc-styles-edit" type="button" class="dialog-btn" data-button-width="lg">스타일 수정(M)…</button><button id="btn-doc-styles-delete" type="button" class="dialog-btn" data-button-width="md">삭제(D)</button></div>
           <div class="dialog-status-row"><span id="doc-styles-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -4780,7 +4780,7 @@
               <button type="button" class="doc-st-format-item" role="menuitem" data-st-format-action="textfx">텍스트 효과(E)…</button>
             </div>
           </div>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-st-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4794,7 +4794,7 @@
           <div class="dialog-status-row"><span id="doc-st-lang-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-st-lang-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4818,7 +4818,7 @@
           <div class="dialog-status-row"><span id="doc-st-frame-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-st-frame-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4836,7 +4836,7 @@
           <div class="dialog-status-row"><span id="doc-st-num-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-st-num-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4851,7 +4851,7 @@
           <div class="dialog-status-row"><span id="doc-st-sc-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-st-sc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4867,7 +4867,7 @@
             <label class="dialog-checkbox doc-wm-choice doc-wm-mode-text"><input type="radio" name="doc-wm-mode" id="doc-wm-mode-text" value="text" />텍스트 워터마크</label>
           </div>
           <div id="doc-wm-picture-box" class="doc-wm-group">
-            <button id="btn-doc-wm-pick" type="button" class="dialog-btn">그림 선택…</button>
+            <button id="btn-doc-wm-pick" type="button" class="dialog-btn" data-button-width="md">그림 선택…</button>
             <input id="doc-wm-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden aria-label="워터마크 그림 선택" />
             <label class="dialog-label doc-wm-scale-label" for="doc-wm-scale">배율:</label>
             <select id="doc-wm-scale" class="sb-combo dialog-select doc-wm-scale" aria-label="배율"><option value="auto">자동</option><option value="50">50%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option></select>
@@ -4891,9 +4891,9 @@
           </div>
         </div>
         <div class="dialog-footer doc-wm-footer">
-          <button id="btn-doc-wm-apply" type="button" class="dialog-btn">적용</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-wm-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-doc-wm-apply" type="button" class="dialog-btn" data-button-width="sm">적용</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-wm-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
           <button id="btn-doc-wm-remove" type="button" class="dialog-btn" hidden>워터마크 제거(R)</button>
         </div>
       </div>
@@ -4908,7 +4908,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-ps-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -4953,7 +4953,7 @@
           <p id="doc-pc-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-pc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -4970,7 +4970,7 @@
           <div class="dialog-row"><span class="dialog-label">미리 보기:</span><span id="doc-cs-preview" class="doc-cs-preview" aria-hidden="true"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-cs-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5041,7 +5041,7 @@
           </fieldset>
           <fieldset class="dialog-group">
             <legend>개인 정보 설정</legend>
-            <div class="dialog-row"><button type="button" id="btn-doc-opt-general-privacy" class="dialog-btn">개인 정보 설정…</button></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-general-privacy" class="dialog-btn" data-button-width="lg">개인 정보 설정…</button></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="언어 교정" data-opt-panel="proofing" hidden>
@@ -5066,7 +5066,7 @@
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-editor-refine" type="checkbox" checked /><span>편집기에서 문법 및 구체화 확인</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-readability" type="checkbox" /><span>문장 길이 표시(L)</span></label></div>
             <div class="dialog-row doc-opt-proof-style-row"><label class="dialog-label" for="doc-opt-proof-writing-style">문장체(W):</label><select id="doc-opt-proof-writing-style" class="sb-combo dialog-select"><option value="suggestion">문법 제안</option><option value="grammar">문법만</option></select><button type="button" id="btn-doc-opt-proof-settings" class="dialog-btn" disabled>설정(T)…</button></div>
-            <div class="dialog-row"><button type="button" id="btn-doc-opt-proof-check" class="dialog-btn">문서 검사(D)</button></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-proof-check" class="dialog-btn" data-button-width="md">문서 검사(D)</button></div>
           </fieldset>
           <fieldset class="dialog-group">
             <div class="dialog-row doc-opt-proof-exception-row"><label class="dialog-label" for="doc-opt-proof-exception-doc">예외 항목(O):</label><select id="doc-opt-proof-exception-doc" class="sb-combo dialog-select"><option value="current">문서 1</option></select></div>
@@ -5212,13 +5212,13 @@
             <div class="doc-opt-ribbon-bottom">
               <div class="dialog-row doc-opt-ribbon-kbd-bar">
                 <span class="dialog-label">바로 가기 키</span>
-                <button type="button" id="btn-doc-opt-ribbon-shortcuts" class="dialog-btn">사용자 지정…</button>
+                <button type="button" id="btn-doc-opt-ribbon-shortcuts" class="dialog-btn" data-button-width="lg">사용자 지정…</button>
               </div>
               <div class="doc-opt-ribbon-right-tools">
                 <div class="dialog-row doc-opt-ribbon-node-bar">
                   <button type="button" id="btn-doc-opt-ribbon-new-tab" class="dialog-btn">새 탭</button>
                   <button type="button" id="btn-doc-opt-ribbon-new-group" class="dialog-btn">새 그룹</button>
-                  <button type="button" id="btn-doc-opt-ribbon-rename" class="dialog-btn">이름 바꾸기…</button>
+                  <button type="button" id="btn-doc-opt-ribbon-rename" class="dialog-btn" data-button-width="lg">이름 바꾸기…</button>
                 </div>
                 <div class="dialog-row doc-opt-ribbon-custom-bar">
                   <span class="dialog-label">사용자 지정</span>
@@ -5323,11 +5323,11 @@
             <legend>문서 관련 설정</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-privacy-warn-review" type="checkbox" /><span>추적된 변경 내용이나 메모가 포함된 파일을 인쇄, 저장 또는 보내기 전에 경고 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-privacy-remove-save" type="checkbox" /><span class="doc-opt-cmd-glyph" data-icon="opt-trust-shield" aria-hidden="true"></span><span>저장할 때 파일 속성에서 개인 정보 제거</span></label></div>
-            <div class="dialog-row"><button type="button" id="btn-doc-opt-privacy-check" class="dialog-btn">문서 검사…</button></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-privacy-check" class="dialog-btn" data-button-width="md">문서 검사…</button></div>
           </fieldset>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5345,7 +5345,7 @@
           <div class="dialog-status-row"><span id="doc-opt-ribbon-rename-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-opt-ribbon-rename-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5359,7 +5359,7 @@
           <div class="dialog-status-row"><span id="doc-opt-quick-modify-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-opt-quick-modify-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5393,12 +5393,12 @@
           <div class="dialog-row doc-opt-kbd-actions">
             <button type="button" id="btn-doc-opt-kbd-assign" class="dialog-btn">할당</button>
             <button type="button" id="btn-doc-opt-kbd-remove" class="dialog-btn">제거</button>
-            <button type="button" id="btn-doc-opt-kbd-reset" class="dialog-btn">모두 다시 설정</button>
+            <button type="button" id="btn-doc-opt-kbd-reset" class="dialog-btn" data-button-width="lg">모두 다시 설정</button>
           </div>
           <div class="dialog-status-row"><span id="doc-opt-kbd-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-opt-kbd-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5414,7 +5414,7 @@
           <div class="dialog-status-row"><span id="doc-opt-display-add-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-opt-display-add-ok" type="button" class="dialog-btn dialog-btn-primary">설치</button>
         </div>
       </div>
@@ -5429,7 +5429,7 @@
           <div class="dialog-status-row"><span id="doc-opt-authoring-add-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-opt-authoring-add-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5580,9 +5580,9 @@
               <select id="sheet-opt-ribbon-scope" class="sb-combo dialog-select"><option value="main">기본 탭</option><option value="all">모든 탭</option></select>
               <div id="sheet-opt-ribbon-tree" class="dialog-list" role="tree" aria-label="리본 메뉴 사용자 지정"></div>
               <div class="dialog-row ribbon-cust-subbar">
-                <button type="button" id="sheet-opt-ribbon-new-tab" class="dialog-btn">새 탭</button>
-                <button type="button" id="sheet-opt-ribbon-new-group" class="dialog-btn">새 그룹</button>
-                <button type="button" id="sheet-opt-ribbon-rename" class="dialog-btn">이름 바꾸기…</button>
+                <button type="button" id="sheet-opt-ribbon-new-tab" class="dialog-btn" data-button-width="sm">새 탭</button>
+                <button type="button" id="sheet-opt-ribbon-new-group" class="dialog-btn" data-button-width="sm">새 그룹</button>
+                <button type="button" id="sheet-opt-ribbon-rename" class="dialog-btn" data-button-width="lg">이름 바꾸기…</button>
               </div>
               <div class="ribbon-cust-custom-bar">
                 <span class="dialog-label ribbon-cust-custom-label">사용자 지정</span>
@@ -5645,7 +5645,7 @@
           </fieldset>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5751,9 +5751,9 @@
               <select id="slide-opt-ribbon-scope" class="sb-combo dialog-select"><option value="main">기본 탭</option><option value="all">모든 탭</option></select>
               <div id="slide-opt-ribbon-tree" class="dialog-list" role="tree" aria-label="리본 메뉴 사용자 지정"></div>
               <div class="dialog-row ribbon-cust-subbar">
-                <button type="button" id="slide-opt-ribbon-new-tab" class="dialog-btn">새 탭</button>
-                <button type="button" id="slide-opt-ribbon-new-group" class="dialog-btn">새 그룹</button>
-                <button type="button" id="slide-opt-ribbon-rename" class="dialog-btn">이름 바꾸기…</button>
+                <button type="button" id="slide-opt-ribbon-new-tab" class="dialog-btn" data-button-width="sm">새 탭</button>
+                <button type="button" id="slide-opt-ribbon-new-group" class="dialog-btn" data-button-width="sm">새 그룹</button>
+                <button type="button" id="slide-opt-ribbon-rename" class="dialog-btn" data-button-width="lg">이름 바꾸기…</button>
               </div>
               <div class="ribbon-cust-custom-bar">
                 <span class="dialog-label ribbon-cust-custom-label">사용자 지정</span>
@@ -5816,7 +5816,7 @@
           </fieldset>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-slide-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5833,7 +5833,7 @@
           <div class="dialog-row"><label class="dialog-label" for="ribbon-rename-name">표시 이름</label><input id="ribbon-rename-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-ribbon-rename-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5844,8 +5844,8 @@
         <div class="dialog-title"><span id="doc-select-title">선택 창</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-row doc-sel-bar">
-            <button id="btn-doc-select-show-all" type="button" class="dialog-btn">모두 보기</button>
-            <button id="btn-doc-select-hide-all" type="button" class="dialog-btn">모두 숨기기</button>
+            <button id="btn-doc-select-show-all" type="button" class="dialog-btn" data-button-width="md">모두 보기</button>
+            <button id="btn-doc-select-hide-all" type="button" class="dialog-btn" data-button-width="md">모두 숨기기</button>
             <span class="doc-sel-fill" aria-hidden="true"></span>
             <button id="btn-doc-select-front" type="button" class="dialog-btn" aria-label="앞으로" title="앞으로"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
             <button id="btn-doc-select-back" type="button" class="dialog-btn" aria-label="뒤로" title="뒤로"><span class="eo-chevron" aria-hidden="true"></span></button>
@@ -5868,7 +5868,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-mask-shape-ok" type="button" class="dialog-btn dialog-btn-primary">적용</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -5877,7 +5877,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-design-title">문서 서식</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="doc-design-theme">테마</label><select id="doc-design-theme" class="sb-combo dialog-select"></select><button id="btn-doc-design-browse" type="button" class="dialog-btn">테마 찾아보기…</button><input id="doc-design-file" type="file" accept=".thmx" aria-label="테마 파일 선택(.thmx)" hidden /></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-design-theme">테마</label><select id="doc-design-theme" class="sb-combo dialog-select"></select><button id="btn-doc-design-browse" type="button" class="dialog-btn" data-button-width="lg">테마 찾아보기…</button><input id="doc-design-file" type="file" accept=".thmx" aria-label="테마 파일 선택(.thmx)" hidden /></div>
           <div id="doc-design-tiles" class="eo-theme-tiles" role="group" aria-label="테마 갤러리"></div>
           <div id="doc-design-preview" class="dialog-row" role="img" aria-label="테마 색 미리 보기"></div>
           <div class="dialog-row"><label class="dialog-label" for="doc-design-style-set">스타일 집합</label><select id="doc-design-style-set" class="sb-combo dialog-select"></select></div>
@@ -5888,8 +5888,8 @@
           <div class="dialog-status-row"><span id="doc-design-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-design-default" type="button" class="dialog-btn">기본값으로 설정</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-design-default" type="button" class="dialog-btn" data-button-width="lg">기본값으로 설정</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-design-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -5912,7 +5912,7 @@
             <legend>예외(선택 사항)</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-everyone" type="checkbox" /><span>모든 사용자</span></label></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-restrict-exception-principal">사용자 추가</label><input id="doc-restrict-exception-principal" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
-            <div class="dialog-row"><button id="btn-doc-restrict-add-exception" type="button" class="dialog-btn">선택 구역 예외 추가</button><button id="btn-doc-restrict-clear-exceptions" type="button" class="dialog-btn">예외 지우기</button></div>
+            <div class="dialog-row"><button id="btn-doc-restrict-add-exception" type="button" class="dialog-btn" data-button-width="lg">선택 구역 예외 추가</button><button id="btn-doc-restrict-clear-exceptions" type="button" class="dialog-btn" data-button-width="md">예외 지우기</button></div>
             <div class="dialog-status-row"><span id="doc-restrict-exceptions" class="dialog-status" role="status" aria-live="polite">등록된 예외 없음</span></div>
           </fieldset>
           <fieldset class="dialog-group">
@@ -5927,8 +5927,8 @@
           <div class="dialog-status-row"><span id="doc-restrict-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-restrict-start" type="button" class="dialog-btn dialog-btn-primary">예, 보호 적용 시작</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-restrict-start" type="button" class="dialog-btn dialog-btn-primary" data-button-width="lg">예, 보호 적용 시작</button>
           <button id="btn-doc-restrict-stop" type="button" class="dialog-btn dialog-btn-primary" hidden>보호 중지</button>
         </div>
       </div>
@@ -6002,8 +6002,8 @@
         <div class="dialog-footer">
           <button id="btn-doc-env-lbl-print" type="button" class="dialog-btn">인쇄</button>
           <button id="btn-doc-env-lbl-options" type="button" class="dialog-btn">옵션…</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-env-lbl-ok" type="button" class="dialog-btn dialog-btn-primary">문서에 추가</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-env-lbl-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">문서에 추가</button>
         </div>
       </div>
     </template></dialog>
@@ -6050,8 +6050,8 @@
           <div class="dialog-row doc-env-feed-from-row"><label class="dialog-label" for="doc-env-feed-from">공급 위치:</label><select id="doc-env-feed-from" class="sb-combo dialog-select"><option value="auto">자동 선택</option><option value="manual">수동 급지</option><option value="tray1">용지함 1</option><option value="tray2">용지함 2</option></select></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-env-opt-reset" type="button" class="dialog-btn" hidden>다시 설정</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-env-opt-reset" type="button" class="dialog-btn" hidden data-button-width="md">다시 설정</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-env-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6084,10 +6084,10 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-lbl-opt-details" type="button" class="dialog-btn">세부 정보…</button>
-          <button id="btn-doc-lbl-opt-new" type="button" class="dialog-btn">새 레이블…</button>
+          <button id="btn-doc-lbl-opt-details" type="button" class="dialog-btn" data-button-width="md">세부 정보…</button>
+          <button id="btn-doc-lbl-opt-new" type="button" class="dialog-btn" data-button-width="md">새 레이블…</button>
           <button id="btn-doc-lbl-opt-delete" type="button" class="dialog-btn" disabled>삭제</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-lbl-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6122,7 +6122,7 @@
           <div class="dialog-status-row"><span id="doc-lbl-detail-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-lbl-detail-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6158,7 +6158,7 @@
               </div>
               <div id="doc-addr-preview" class="doc-mm-preview doc-addr-preview"></div>
               <div class="dialog-section-title">문제 해결</div>
-              <div class="dialog-row"><button id="btn-doc-addr-match" type="button" class="dialog-btn"><span class="doc-mm-action-icon" data-icon="mail-match-fields"></span><span>필드 일치…</span></button></div>
+              <div class="dialog-row"><button id="btn-doc-addr-match" type="button" class="dialog-btn" data-button-width="lg"><span class="doc-mm-action-icon" data-icon="mail-match-fields"></span><span>필드 일치…</span></button></div>
               <div class="dialog-status-row"><span id="doc-addr-status" class="dialog-status" role="status" aria-live="polite"></span></div>
             </div>
           </div>
@@ -6168,7 +6168,7 @@
           <input id="doc-addr-map-zip" type="hidden" value="우편번호" />
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-addr-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6195,7 +6195,7 @@
           <div class="dialog-row doc-match-remember-row"><label class="dialog-checkbox"><input id="doc-match-remember" type="checkbox" checked /><span>이 데이터 원본 집합에 대해 이 일치 기억</span></label></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-match-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6227,11 +6227,11 @@
           </div>
           <div id="doc-greet-preview" class="doc-mm-preview doc-greet-preview"></div>
           <div class="dialog-section-title">문제 해결</div>
-          <div class="dialog-row"><button id="btn-doc-greet-match" type="button" class="dialog-btn"><span class="doc-mm-action-icon" data-icon="mail-match-fields"></span><span>필드 일치…</span></button></div>
+          <div class="dialog-row"><button id="btn-doc-greet-match" type="button" class="dialog-btn" data-button-width="lg"><span class="doc-mm-action-icon" data-icon="mail-match-fields"></span><span>필드 일치…</span></button></div>
           <input id="doc-greet-field" type="hidden" value="성명" />
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-greeting-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6258,7 +6258,7 @@
           <div class="dialog-status-row"><span id="doc-rule-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-mail-rule-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6275,7 +6275,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-tc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -6421,11 +6421,11 @@
           <button type="button" class="dialog-tab" role="tab" id="doc-font-tab-advanced" aria-selected="false" aria-controls="doc-font-pane-advanced" tabindex="-1" data-font-tab="advanced" data-accesskey="v">고급</button>
         </div>
         <div class="dialog-footer dialog-footer-split">
-          <button id="btn-doc-font-default" type="button" class="dialog-btn" data-accesskey="d">기본값으로 설정(<span class="dialog-key">D</span>)</button>
-          <button id="btn-doc-font-effects" type="button" class="dialog-btn" data-accesskey="e">텍스트 효과(<span class="dialog-key">E</span>)…</button>
+          <button id="btn-doc-font-default" type="button" class="dialog-btn" data-accesskey="d" data-button-width="lg">기본값으로 설정(<span class="dialog-key">D</span>)</button>
+          <button id="btn-doc-font-effects" type="button" class="dialog-btn" data-accesskey="e" data-button-width="lg">텍스트 효과(<span class="dialog-key">E</span>)…</button>
           <span class="dialog-footer-gap"></span>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-font-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-font-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -6486,8 +6486,8 @@
           <div class="dialog-status-row"><span id="doc-textfx-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer doc-textfx-footer">
-          <button id="btn-doc-textfx-clear" type="button" class="dialog-btn">효과 지우기</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-textfx-clear" type="button" class="dialog-btn" data-button-width="md">효과 지우기</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-textfx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6508,7 +6508,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-ml-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -6534,9 +6534,9 @@
           <div class="dialog-status-row"><span id="sheet-pchart-filter-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-pchart-filter-clear" type="button" class="dialog-btn">필터 해제</button>
+          <button id="btn-sheet-pchart-filter-clear" type="button" class="dialog-btn" data-button-width="md">필터 해제</button>
           <button id="btn-sheet-pchart-filter-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -6550,7 +6550,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-font-default-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -6580,8 +6580,8 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-inspect-rerun" type="button" class="dialog-btn">다시 검사</button>
-          <button id="btn-doc-inspect-close" type="button" class="dialog-btn dialog-btn-primary" data-dialog-close>닫기</button>
+          <button id="btn-doc-inspect-rerun" type="button" class="dialog-btn" data-button-width="md">다시 검사</button>
+          <button id="btn-doc-inspect-close" type="button" class="dialog-btn dialog-btn-primary" data-dialog-close data-button-width="sm">닫기</button>
         </div>
       </div>
     </template></dialog>
@@ -6619,7 +6619,7 @@
               <label class="dialog-label" for="sheet-link-text">표시할 텍스트(<span class="dialog-key">T</span>):</label>
             </div>
             <input id="sheet-link-text" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" data-accesskey="t" />
-            <button type="button" class="dialog-btn" id="btn-sheet-link-tip-web" data-accesskey="p">화면 설명(<span class="dialog-key">P</span>)…</button>
+            <button type="button" class="dialog-btn" id="btn-sheet-link-tip-web" data-accesskey="p" data-button-width="lg">화면 설명(<span class="dialog-key">P</span>)…</button>
             <label class="dialog-label sheet-link-lookin-label" for="sheet-link-lookin">찾는 위치(<span class="dialog-key">L</span>):</label>
             <select id="sheet-link-lookin" class="sb-combo dialog-select" aria-label="찾는 위치"></select>
             <span class="doc-link-icons">
@@ -6681,8 +6681,8 @@
         <div class="dialog-footer sheet-link-footer">
           <p id="sheet-link-status" class="dialog-hyperlink-status sheet-link-status" role="alert"></p>
           <button id="btn-sheet-link-remove" type="button" class="dialog-btn sheet-link-remove" hidden>링크 제거</button>
-          <button type="button" class="dialog-btn sheet-link-cancel" data-dialog-close>취소</button>
-          <button id="btn-sheet-link-apply" type="button" class="dialog-btn dialog-btn-primary sheet-link-confirm">확인</button>
+          <button type="button" class="dialog-btn sheet-link-cancel" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-link-apply" type="button" class="dialog-btn dialog-btn-primary sheet-link-confirm" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -6697,7 +6697,7 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-link-tip-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6712,7 +6712,7 @@
           <p id="sheet-link-bookmark-note" class="sheet-link-bookmark-note" role="status">정의된 이름이 없습니다.</p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-link-bookmark-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -6938,8 +6938,8 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-toc-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-toc-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7035,8 +7035,8 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-toc-update-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-toc-update-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7184,9 +7184,9 @@
           <div class="dialog-status-row"><span id="doc-page-setup-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-ps-default" type="button" class="dialog-btn doc-ps-doc-only" hidden>기본값으로 설정(D)</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-doc-ps-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-doc-ps-default" type="button" class="dialog-btn doc-ps-doc-only" hidden data-button-width="lg">기본값으로 설정(D)</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-ps-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7215,7 +7215,7 @@
           <div class="dialog-status-row"><span id="doc-dg-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-dg-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -7239,7 +7239,7 @@
           <div class="dialog-status-row"><span id="doc-layout-settings-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-layout-settings-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -7253,7 +7253,7 @@
           <div class="dialog-status-row"><span id="doc-clipart-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -7344,8 +7344,8 @@
             <select id="sp-header-preset" class="sb-combo dialog-select" data-accesskey="a"><option value="none">(없음)</option><option value="page">페이지 번호</option><option value="pageTotal">페이지 번호/전체 페이지 수</option><option value="date">날짜</option><option value="time">시간</option><option value="fileName">문서 이름</option><option value="sheetName">시트 이름</option><option value="custom">사용자 지정</option></select>
           </div>
           <div class="dialog-row sheet-hf-actions">
-            <button id="sp-header-edit-btn" type="button" class="dialog-btn" data-accesskey="c">머리글 편집…</button>
-            <button id="sp-footer-edit-btn" type="button" class="dialog-btn" data-accesskey="u">바닥글 편집…</button>
+            <button id="sp-header-edit-btn" type="button" class="dialog-btn" data-accesskey="c" data-button-width="lg">머리글 편집…</button>
+            <button id="sp-footer-edit-btn" type="button" class="dialog-btn" data-accesskey="u" data-button-width="lg">바닥글 편집…</button>
           </div>
           <div class="dialog-row sheet-hf-group">
             <label class="dialog-label" for="sp-footer-preset">바닥글:</label>
@@ -7469,14 +7469,14 @@
           </div>
         </div>
         <div class="dialog-row sheet-page-actions">
-          <button id="btn-sheet-page-print" type="button" class="dialog-btn" data-accesskey="p">인쇄(P)&#46;&#46;&#46;</button>
-          <button id="btn-sheet-page-print-preview" type="button" class="dialog-btn" data-accesskey="w">인쇄 미리 보기(W)&#46;&#46;&#46;</button>
-          <button id="btn-sheet-page-options" type="button" class="dialog-btn" data-accesskey="o">옵션(O)&#46;&#46;&#46;</button>
+          <button id="btn-sheet-page-print" type="button" class="dialog-btn" data-accesskey="p" data-button-width="md">인쇄(P)&#46;&#46;&#46;</button>
+          <button id="btn-sheet-page-print-preview" type="button" class="dialog-btn" data-accesskey="w" data-button-width="xl">인쇄 미리 보기(W)&#46;&#46;&#46;</button>
+          <button id="btn-sheet-page-options" type="button" class="dialog-btn" data-accesskey="o" data-button-width="md">옵션(O)&#46;&#46;&#46;</button>
         </div>
         <div class="dialog-status-row"><span id="sp-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-page-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-page-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7529,7 +7529,7 @@
           <div class="dialog-status-row"><span id="sp-hf-edit-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-hf-edit-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -7555,8 +7555,8 @@
           <div class="dialog-status-row"><span id="sp-hf-pic-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-hf-pic-delete" type="button" class="dialog-btn">그림 삭제</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-hf-pic-delete" type="button" class="dialog-btn" data-button-width="md">그림 삭제</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-hf-pic-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -7576,7 +7576,7 @@
           <div class="dialog-status-row"><span id="sp-hf-fmt-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-hf-fmt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -7590,7 +7590,7 @@
           <p id="smart-summary-output" class="formula-result">요약 대기 중</p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-smart-diagnose" type="button" class="dialog-btn dialog-btn-primary">진단 실행</button>
+          <button id="btn-smart-diagnose" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">진단 실행</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -7623,7 +7623,7 @@
             <select id="copilot-provider-preset" class="sb-combo dialog-select">
               <option value="__custom__" selected>직접 입력…</option>
             </select>
-            <button id="btn-copilot-fetch-models" type="button" class="dialog-btn">목록 불러오기</button>
+            <button id="btn-copilot-fetch-models" type="button" class="dialog-btn" data-button-width="lg">목록 불러오기</button>
           </div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-model">모델 ID</label><input id="copilot-provider-model" class="dialog-text-input" type="text" maxlength="256" autocomplete="off" spellcheck="false" /></div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-url">엔드포인트</label><input id="copilot-provider-url" class="dialog-text-input" type="text" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1" /></div>
@@ -7636,7 +7636,7 @@
             </select>
           </div>
           <div id="copilot-enterprise-row" class="dialog-row" hidden><span class="dialog-label">관리자 정책</span><output id="copilot-enterprise-summary" class="dialog-preview-code"></output></div>
-          <div id="copilot-audit-row" class="dialog-row"><span class="dialog-label">감사 로그</span><button id="btn-copilot-audit-verify" type="button" class="dialog-btn">무결성 검증</button><button id="btn-copilot-audit-export" type="button" class="dialog-btn">내보내기</button><output id="copilot-audit-status" class="dialog-preview-code"></output></div>
+          <div id="copilot-audit-row" class="dialog-row"><span class="dialog-label">감사 로그</span><button id="btn-copilot-audit-verify" type="button" class="dialog-btn" data-button-width="md">무결성 검증</button><button id="btn-copilot-audit-export" type="button" class="dialog-btn" data-button-width="md">내보내기</button><output id="copilot-audit-status" class="dialog-preview-code"></output></div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-key">API 키</label><input id="copilot-provider-key" class="dialog-text-input" type="password" maxlength="4096" autocomplete="off" spellcheck="false" /><button id="btn-copilot-clear-key" type="button" class="dialog-btn" hidden>키 삭제</button></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-keychain-toggle" type="checkbox" /><span>시스템 키체인에 API 키 저장</span></label></div>
           <div id="copilot-system-proxy-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-system-proxy-toggle" type="checkbox" checked /><span>시스템 프록시(HTTPS_PROXY) 사용</span></label></div>
@@ -7673,8 +7673,8 @@
           </div>
           <div id="copilot-threads-row" class="dialog-row">
             <span class="dialog-label">대화 데이터</span>
-            <button id="btn-copilot-threads-export" type="button" class="dialog-btn">내보내기</button>
-            <button id="btn-copilot-threads-import" type="button" class="dialog-btn">가져오기</button>
+            <button id="btn-copilot-threads-export" type="button" class="dialog-btn" data-button-width="md">내보내기</button>
+            <button id="btn-copilot-threads-import" type="button" class="dialog-btn" data-button-width="md">가져오기</button>
             <output id="copilot-threads-status" class="dialog-preview-code"></output>
           </div>
           <div id="copilot-skill-row" class="dialog-row">
@@ -7694,8 +7694,8 @@
           <div class="dialog-status-row"><span id="copilot-model-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-copilot-test-provider" type="button" class="dialog-btn">연결 확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-copilot-test-provider" type="button" class="dialog-btn" data-button-width="md">연결 확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-copilot-model-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -7720,7 +7720,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-copilot-mcp-copy" type="button" class="dialog-btn">설정 복사</button>
-          <button id="btn-copilot-mcp-register" type="button" class="dialog-btn dialog-btn-primary">자동 등록</button>
+          <button id="btn-copilot-mcp-register" type="button" class="dialog-btn dialog-btn-primary" data-button-width="lg">자동 등록</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -7751,7 +7751,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-pdf-highlight-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -7762,9 +7762,9 @@
         <div class="dialog-body sheet-cf-manage" id="sheet-cf-manage">
           <div class="dialog-row sheet-cf-scope"><label class="dialog-label" for="sheet-cf-scope-select">서식 규칙 표시:</label><select id="sheet-cf-scope-select" class="sb-combo dialog-select"><option value="selection">현재 선택 영역</option><option value="sheet">이 워크시트</option><option value="table" disabled>이 표</option><option value="pivot" disabled>이 피벗 테이블</option></select></div>
           <div class="sheet-cf-tools" role="toolbar" aria-label="규칙">
-            <button id="btn-sheet-cf-new" type="button" class="dialog-btn">새 규칙…</button>
-            <button id="btn-sheet-cf-edit" type="button" class="dialog-btn">규칙 편집…</button>
-            <button id="btn-sheet-cf-delete" type="button" class="dialog-btn">규칙 삭제</button>
+            <button id="btn-sheet-cf-new" type="button" class="dialog-btn" data-button-width="md">새 규칙…</button>
+            <button id="btn-sheet-cf-edit" type="button" class="dialog-btn" data-button-width="md">규칙 편집…</button>
+            <button id="btn-sheet-cf-delete" type="button" class="dialog-btn" data-button-width="md">규칙 삭제</button>
             <button id="btn-sheet-cf-up" type="button" class="dialog-btn sheet-cf-move" aria-label="위로" title="위로"><svg xmlns="http://www.w3.org/2000/svg" class="sheet-cf-arrow" width="7" height="6" viewBox="0 0 7 6" aria-hidden="true" focusable="false"><path d="M3.5 0.5L7 5.5H0Z" fill="currentColor" /></svg></button>
             <button id="btn-sheet-cf-down" type="button" class="dialog-btn sheet-cf-move" aria-label="아래로" title="아래로"><svg xmlns="http://www.w3.org/2000/svg" class="sheet-cf-arrow" width="7" height="6" viewBox="0 0 7 6" aria-hidden="true" focusable="false"><path d="M0 0.5H7L3.5 5.5Z" fill="currentColor" /></svg></button>
           </div>
@@ -7804,9 +7804,9 @@
           <p id="sheet-cf-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-cf-apply" type="button" class="dialog-btn dialog-btn-primary">적용</button>
-          <button id="btn-sheet-cf-close" type="button" class="dialog-btn" data-dialog-close>닫기</button>
-          <button id="btn-sheet-cf-ok" type="button" class="dialog-btn">확인</button>
+          <button id="btn-sheet-cf-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">적용</button>
+          <button id="btn-sheet-cf-close" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">닫기</button>
+          <button id="btn-sheet-cf-ok" type="button" class="dialog-btn" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7832,7 +7832,7 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-cfq-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -7876,14 +7876,14 @@
           <div class="dialog-row sheet-dv-group" data-cf-kinds="list listMultiple"><label class="dialog-label" for="sheet-dv-list">원본</label><input id="sheet-dv-list" type="text" class="dialog-text-input" autocomplete="off" aria-label="목록 항목 또는 범위" /></div>
           <label class="dialog-checkbox sheet-dv-apply-all"><input id="sheet-dv-apply-all" type="checkbox" /> 변경 내용을 설정이 같은 모든 셀에 적용</label>
           <p id="sheet-dv-status" class="dialog-pdf-note" role="status"></p>
-          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear" type="button" class="dialog-btn">모두 지우기</button></div>
+          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear" type="button" class="dialog-btn" data-button-width="md">모두 지우기</button></div>
         </div>
         <div class="dialog-body sheet-dv-pane" id="sheet-dv-pane-prompt" role="tabpanel" aria-labelledby="sheet-dv-tab-prompt" data-dv-pane="prompt" hidden>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-dv-show-prompt" type="checkbox" /> 셀을 선택하면 설명 메시지 표시</label></div>
           <div class="sheet-dv-heading"><span class="dialog-section-title">셀을 선택하면 나타낼 설명 메시지</span></div>
           <div class="dialog-row sheet-dv-group"><label class="dialog-label" for="sheet-dv-prompt-title">제목</label><input id="sheet-dv-prompt-title" type="text" class="dialog-text-input" autocomplete="off" maxlength="32" /></div>
           <div class="dialog-row sheet-dv-group sheet-dv-message-row"><label class="dialog-label" for="sheet-dv-prompt">설명 메시지</label><textarea id="sheet-dv-prompt" class="dialog-text-input sheet-dv-message" rows="6" maxlength="255" autocomplete="off"></textarea></div>
-          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-prompt" type="button" class="dialog-btn">모두 지우기</button></div>
+          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-prompt" type="button" class="dialog-btn" data-button-width="md">모두 지우기</button></div>
         </div>
         <div class="dialog-body sheet-dv-pane" id="sheet-dv-pane-error" role="tabpanel" aria-labelledby="sheet-dv-tab-error" data-dv-pane="error" hidden>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-dv-show-error" type="checkbox" /> 유효하지 않은 데이터를 입력하면 오류 메시지 표시</label></div>
@@ -7900,11 +7900,11 @@
             </div>
             <div class="sheet-dv-group sheet-dv-error-message"><label class="dialog-label" for="sheet-dv-err">오류 메시지</label><textarea id="sheet-dv-err" class="dialog-text-input sheet-dv-message" rows="6" maxlength="255" autocomplete="off"></textarea></div>
           </div>
-          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-error" type="button" class="dialog-btn">모두 지우기</button></div>
+          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-error" type="button" class="dialog-btn" data-button-width="md">모두 지우기</button></div>
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-dv-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -7917,7 +7917,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-dv-alert-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button id="btn-sheet-dv-alert-cancel" type="button" class="dialog-btn">취소</button>
+          <button id="btn-sheet-dv-alert-cancel" type="button" class="dialog-btn" data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -7936,7 +7936,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-pivot-apply" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -7986,7 +7986,7 @@
         <div class="dialog-footer">
           <button id="btn-sheet-chart-delete" type="button" class="dialog-btn" hidden>삭제</button>
           <button id="btn-sheet-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -7996,14 +7996,14 @@
         <div class="dialog-title"><span id="sheet-image-dialog-title">그림 크기 및 속성</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div class="dialog-row"><label class="dialog-label" for="sheet-image-width">너비 (px)</label><input id="sheet-image-width" type="number" min="1" max="4096" step="1" class="dialog-input" /><label class="dialog-label" for="sheet-image-height">높이 (px)</label><input id="sheet-image-height" type="number" min="1" max="4096" step="1" class="dialog-input" /></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-image-lock-ratio" type="checkbox" checked /> 비율 유지</label><button id="btn-sheet-image-reset" type="button" class="dialog-btn">원래 크기로</button></div>
+          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-image-lock-ratio" type="checkbox" checked /> 비율 유지</label><button id="btn-sheet-image-reset" type="button" class="dialog-btn" data-button-width="md">원래 크기로</button></div>
           <div class="dialog-row"><label class="dialog-label" for="sheet-image-alt">대체 텍스트</label><input id="sheet-image-alt" type="text" class="dialog-text-input" maxlength="512" autocomplete="off" /></div>
           <p id="sheet-image-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-image-delete" type="button" class="dialog-btn">그림 삭제</button>
+          <button id="btn-sheet-image-delete" type="button" class="dialog-btn" data-button-width="md">그림 삭제</button>
           <button id="btn-sheet-image-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8026,7 +8026,7 @@
         <div class="dialog-footer">
           <button id="btn-sheet-shape-delete" type="button" class="dialog-btn" hidden>삭제</button>
           <button id="btn-sheet-shape-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8036,8 +8036,8 @@
         <div class="dialog-title"><span id="sheet-select-dialog-title">선택 창</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <ul id="sheet-select-list" class="dialog-list" role="listbox" aria-label="시트의 개체 목록"></ul>
-          <div class="dialog-row"><button id="btn-sheet-select-front" type="button" class="dialog-btn">앞으로</button><button id="btn-sheet-select-back" type="button" class="dialog-btn">뒤로</button><button id="btn-sheet-select-rename" type="button" class="dialog-btn">이름 바꾸기</button></div>
-          <div class="dialog-row"><button id="btn-sheet-select-show-all" type="button" class="dialog-btn">모두 표시</button><button id="btn-sheet-select-hide-all" type="button" class="dialog-btn">모두 숨기기</button></div>
+          <div class="dialog-row"><button id="btn-sheet-select-front" type="button" class="dialog-btn">앞으로</button><button id="btn-sheet-select-back" type="button" class="dialog-btn">뒤로</button><button id="btn-sheet-select-rename" type="button" class="dialog-btn" data-button-width="md">이름 바꾸기</button></div>
+          <div class="dialog-row"><button id="btn-sheet-select-show-all" type="button" class="dialog-btn" data-button-width="md">모두 표시</button><button id="btn-sheet-select-hide-all" type="button" class="dialog-btn" data-button-width="md">모두 숨기기</button></div>
           <div class="dialog-status-row"><span id="sheet-select-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -8058,7 +8058,7 @@
         <div class="dialog-footer">
           <button id="btn-sheet-note-delete" type="button" class="dialog-btn" hidden>메모 삭제</button>
           <button id="btn-sheet-note-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8091,7 +8091,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-paste-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8125,8 +8125,8 @@
         </div>
         <div class="dialog-footer sheet-series-footer">
           <p id="sheet-series-status" class="dialog-pdf-note sheet-series-status" role="status"></p>
-          <button type="button" class="dialog-btn sheet-series-cancel" data-dialog-close>취소</button>
-          <button id="btn-sheet-series-ok" type="button" class="dialog-btn dialog-btn-primary sheet-series-confirm">확인</button>
+          <button type="button" class="dialog-btn sheet-series-cancel" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-series-ok" type="button" class="dialog-btn dialog-btn-primary sheet-series-confirm" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8232,7 +8232,7 @@
         </div>
         <p id="sheet-numfmt-status" class="dialog-pdf-note" role="status"></p>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-numfmt-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -8249,8 +8249,8 @@
           <p id="sheet-filter-status" class="dialog-pdf-note sheet-filter-status" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-filter-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-filter-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8261,7 +8261,7 @@
         <div class="dialog-body"><p id="sheet-tab-delete-message"></p></div>
         <div class="dialog-footer">
           <button id="btn-sheet-tab-delete-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8274,8 +8274,8 @@
           <ul id="sheet-tab-unhide-list" class="dialog-list" role="listbox" aria-multiselectable="true" aria-labelledby="sheet-tab-unhide-label"></ul>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-tab-unhide-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-tab-unhide-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8290,7 +8290,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-tab-move-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8303,8 +8303,8 @@
           <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-group-cols" type="radio" name="sheet-group-axis" value="col" /> 열</label></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-group-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-group-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8325,9 +8325,9 @@
           <p id="sheet-subtotal-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-subtotal-remove" type="button" class="dialog-btn">모두 제거</button>
+          <button id="btn-sheet-subtotal-remove" type="button" class="dialog-btn" data-button-width="md">모두 제거</button>
           <button id="btn-sheet-subtotal-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8369,7 +8369,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-spark-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8387,7 +8387,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-spark-markers-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8433,7 +8433,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-spark-opts-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8454,7 +8454,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-advfilter-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8470,12 +8470,12 @@
           <p id="sheet-cellstyle-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-cellstyle-new" type="button" class="dialog-btn">새 셀 스타일…</button>
+          <button id="btn-sheet-cellstyle-new" type="button" class="dialog-btn" data-button-width="lg">새 셀 스타일…</button>
           <button id="btn-sheet-cellstyle-edit" type="button" class="dialog-btn">수정…</button>
-          <button id="btn-sheet-cellstyle-merge" type="button" class="dialog-btn">스타일 병합…</button>
+          <button id="btn-sheet-cellstyle-merge" type="button" class="dialog-btn" data-button-width="lg">스타일 병합…</button>
           <button id="btn-sheet-cellstyle-delete" type="button" class="dialog-btn">삭제</button>
           <button id="btn-sheet-cellstyle-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8486,7 +8486,7 @@
         <div class="dialog-body">
           <div class="dialog-row">
             <span class="dialog-label">통합 문서</span>
-            <button id="btn-sheet-cellstyle-merge-pick" type="button" class="dialog-btn">파일 선택…</button>
+            <button id="btn-sheet-cellstyle-merge-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button>
             <input id="sheet-cellstyle-merge-file" type="file" accept=".xlsx,.ods" hidden aria-label="병합할 통합 문서 파일" />
           </div>
           <div class="dialog-status-row"><span id="sheet-cellstyle-merge-book" class="dialog-status">선택된 파일 없음</span></div>
@@ -8495,7 +8495,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-cellstyle-merge-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8515,7 +8515,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-newcellstyle-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8531,7 +8531,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-goalseek-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8546,7 +8546,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-goalseek-accept" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8561,7 +8561,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-datatable-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8595,8 +8595,8 @@
         <div class="dialog-body">
           <div class="dialog-row">
             <span class="dialog-label">통합 문서(B):</span>
-            <button id="btn-sheet-scenario-merge-pick" type="button" class="dialog-btn">파일 선택…</button>
-            <button id="btn-sheet-scenario-merge-current" type="button" class="dialog-btn">현재 통합 문서</button>
+            <button id="btn-sheet-scenario-merge-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button>
+            <button id="btn-sheet-scenario-merge-current" type="button" class="dialog-btn" data-button-width="lg">현재 통합 문서</button>
             <input id="sheet-scenario-merge-file" type="file" accept=".xlsx,.ods" hidden aria-label="병합할 통합 문서 파일" />
           </div>
           <div class="dialog-status-row"><span id="sheet-scenario-merge-book" class="dialog-status">현재 통합 문서</span></div>
@@ -8605,7 +8605,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-scenario-merge-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8626,7 +8626,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-scenario-edit-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8639,7 +8639,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-scenario-values-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8658,7 +8658,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-scenario-summary-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8679,8 +8679,8 @@
             <select id="sheet-solver-c-rel" class="sb-combo dialog-select" aria-label="관계"></select>
             <input id="sheet-solver-c-rhs" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" aria-label="제한 조건" />
             <button id="btn-sheet-solver-c-add" type="button" class="dialog-btn">추가(A)</button>
-            <button id="btn-sheet-solver-c-change" type="button" class="dialog-btn">변경(C)</button>
-            <button id="btn-sheet-solver-c-delete" type="button" class="dialog-btn">삭제(D)</button>
+            <button id="btn-sheet-solver-c-change" type="button" class="dialog-btn" data-button-width="md">변경(C)</button>
+            <button id="btn-sheet-solver-c-delete" type="button" class="dialog-btn" data-button-width="md">삭제(D)</button>
           </div>
           <label class="dialog-checkbox"><input id="sheet-solver-neg" type="checkbox" /> 제한되지 않는 변수를 음이 아닌 수로 설정(K)</label>
           <div class="dialog-row"><label class="dialog-label" for="sheet-solver-method">해법 선택(E):</label><select id="sheet-solver-method" class="sb-combo dialog-select"></select><button id="btn-sheet-solver-options" type="button" class="dialog-btn">옵션…</button></div>
@@ -8689,7 +8689,7 @@
         <div class="dialog-footer">
           <button id="btn-sheet-solver-ok" type="button" class="dialog-btn dialog-btn-primary">해결(S)</button>
           <button id="btn-sheet-solver-stop" type="button" class="dialog-btn" hidden>중지</button>
-          <button type="button" class="dialog-btn" data-dialog-close>닫기(O)</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="md">닫기(O)</button>
         </div>
       </div>
     </template></dialog>
@@ -8707,7 +8707,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-solver-options-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8730,7 +8730,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-solver-result-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8739,15 +8739,15 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-bg-title">배경</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">그림 파일</span><button id="btn-sheet-bg-pick" type="button" class="dialog-btn">파일 선택…</button><input id="sheet-bg-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden aria-label="배경 그림 파일" /></div>
+          <div class="dialog-row"><span class="dialog-label">그림 파일</span><button id="btn-sheet-bg-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button><input id="sheet-bg-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden aria-label="배경 그림 파일" /></div>
           <div id="sheet-bg-preview" class="dialog-row" role="img" aria-label="배경 미리 보기"></div>
           <div class="dialog-status-row"><span id="sheet-bg-meta" class="dialog-status">선택된 배경 없음</span></div>
           <div class="dialog-status-row"><span id="sheet-bg-status" class="dialog-status" role="status"></span></div>
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-bg-apply" type="button" class="dialog-btn dialog-btn-primary">적용</button>
-          <button id="btn-sheet-bg-clear" type="button" class="dialog-btn">배경 삭제</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-bg-clear" type="button" class="dialog-btn" data-button-width="md">배경 삭제</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8756,7 +8756,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-theme-title">테마 세부 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="sheet-theme-preset">테마</label><select id="sheet-theme-preset" class="sb-combo dialog-select"></select><button id="btn-sheet-theme-browse" type="button" class="dialog-btn">테마 찾아보기…</button><input id="sheet-theme-file" type="file" accept=".thmx" aria-label="테마 파일 선택(.thmx)" hidden /></div>
+          <div class="dialog-row"><label class="dialog-label" for="sheet-theme-preset">테마</label><select id="sheet-theme-preset" class="sb-combo dialog-select"></select><button id="btn-sheet-theme-browse" type="button" class="dialog-btn" data-button-width="lg">테마 찾아보기…</button><input id="sheet-theme-file" type="file" accept=".thmx" aria-label="테마 파일 선택(.thmx)" hidden /></div>
           <div id="sheet-theme-tiles" class="eo-theme-tiles" role="group" aria-label="테마 갤러리"></div>
           <div class="dialog-row"><label class="dialog-label" for="sheet-theme-colors">색</label><select id="sheet-theme-colors" class="sb-combo dialog-select"></select></div>
           <div class="dialog-row"><label class="dialog-label" for="sheet-theme-fonts">글꼴</label><select id="sheet-theme-fonts" class="sb-combo dialog-select"></select></div>
@@ -8767,7 +8767,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-theme-ok" type="button" class="dialog-btn dialog-btn-primary">적용</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8785,7 +8785,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-pchart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8807,7 +8807,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-forecast-ok" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8846,7 +8846,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-analysis-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8861,7 +8861,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-evalformula-step" type="button" class="dialog-btn dialog-btn-primary">계산</button>
-          <button id="btn-sheet-evalformula-in" type="button" class="dialog-btn">들어가기</button>
+          <button id="btn-sheet-evalformula-in" type="button" class="dialog-btn" data-button-width="md">들어가기</button>
           <button id="btn-sheet-evalformula-out" type="button" class="dialog-btn">나가기</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
@@ -8899,7 +8899,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-errcheck-opts-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8912,8 +8912,8 @@
           <ul id="sheet-watch-list" class="dialog-list" role="listbox" aria-label="조사식 목록" aria-multiselectable="true"></ul>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-watch-add" type="button" class="dialog-btn">조사식 추가…</button>
-          <button id="btn-sheet-watch-delete" type="button" class="dialog-btn">조사식 삭제</button>
+          <button id="btn-sheet-watch-add" type="button" class="dialog-btn" data-button-width="lg">조사식 추가…</button>
+          <button id="btn-sheet-watch-delete" type="button" class="dialog-btn" data-button-width="md">조사식 삭제</button>
           <button id="btn-sheet-watch-dock" type="button" class="dialog-btn" aria-pressed="false">도킹</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
@@ -8929,7 +8929,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-watch-add-ok" type="button" class="dialog-btn dialog-btn-primary">추가</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -8945,9 +8945,9 @@
           <p id="sheet-goto-status" class="dialog-pdf-note sheet-goto-status" role="status"></p>
         </div>
         <div class="dialog-footer sheet-goto-footer">
-          <button id="btn-sheet-goto-special" type="button" class="dialog-btn sheet-goto-special">옵션(S)…</button>
-          <button type="button" class="dialog-btn sheet-goto-cancel" data-dialog-close>취소</button>
-          <button id="btn-sheet-goto-ok" type="button" class="dialog-btn dialog-btn-primary sheet-goto-confirm">확인</button>
+          <button id="btn-sheet-goto-special" type="button" class="dialog-btn sheet-goto-special" data-button-width="md">옵션(S)…</button>
+          <button type="button" class="dialog-btn sheet-goto-cancel" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-goto-ok" type="button" class="dialog-btn dialog-btn-primary sheet-goto-confirm" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8987,8 +8987,8 @@
           <p id="sheet-special-status" class="dialog-pdf-note sheet-special-status" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-special-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-special-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9002,9 +9002,9 @@
           <p id="sheet-names-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-names-new" type="button" class="dialog-btn dialog-btn-primary">이름 추가</button>
-          <button id="btn-sheet-names-edit" type="button" class="dialog-btn">이름 편집</button>
-          <button id="btn-sheet-names-delete" type="button" class="dialog-btn">이름 삭제</button>
+          <button id="btn-sheet-names-new" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">이름 추가</button>
+          <button id="btn-sheet-names-edit" type="button" class="dialog-btn" data-button-width="md">이름 편집</button>
+          <button id="btn-sheet-names-delete" type="button" class="dialog-btn" data-button-width="md">이름 삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -9016,7 +9016,7 @@
         <div class="dialog-body"><p id="sheet-name-delete-message"></p></div>
         <div class="dialog-footer">
           <button id="btn-sheet-name-delete-ok" type="button" class="dialog-btn dialog-btn-primary">지움</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9031,7 +9031,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-name-create-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9048,7 +9048,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-name-edit-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9063,7 +9063,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-name-paste-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9109,8 +9109,8 @@
           <p id="sheet-protect-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-protect-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-protect-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9127,8 +9127,8 @@
           <p id="sheet-wb-protect-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-wb-protect-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-wb-protect-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9142,8 +9142,8 @@
           <p id="sheet-password-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer sheet-password-footer">
-          <button id="btn-sheet-password-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-password-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-sheet-password-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-password-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9165,13 +9165,13 @@
             </div>
           </div>
           <div class="sheet-ranges-protect-row">
-            <button id="btn-sheet-ranges-protect" type="button" class="dialog-btn" data-accesskey="o">시트 보호(<span class="dialog-key">O</span>)&#46;&#46;&#46;</button>
+            <button id="btn-sheet-ranges-protect" type="button" class="dialog-btn" data-accesskey="o" data-button-width="lg">시트 보호(<span class="dialog-key">O</span>)&#46;&#46;&#46;</button>
           </div>
           <div class="sheet-ranges-rule" role="separator" aria-hidden="true"></div>
           <div class="dialog-footer sheet-ranges-footer">
-            <button id="btn-sheet-ranges-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
-            <button id="btn-sheet-ranges-apply" type="button" class="dialog-btn" disabled data-accesskey="a">적용(<span class="dialog-key">A</span>)</button>
-            <button id="btn-sheet-ranges-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+            <button id="btn-sheet-ranges-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+            <button id="btn-sheet-ranges-apply" type="button" class="dialog-btn" disabled data-accesskey="a" data-button-width="sm">적용(<span class="dialog-key">A</span>)</button>
+            <button id="btn-sheet-ranges-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
           </div>
         </div>
       </div>
@@ -9187,8 +9187,8 @@
           <p id="sheet-range-edit-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer sheet-range-edit-footer">
-          <button id="btn-sheet-range-edit-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-range-edit-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-sheet-range-edit-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-range-edit-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9202,9 +9202,9 @@
           <div class="sheet-sort-bar">
             <label class="dialog-checkbox"><input id="sheet-sort-header" type="checkbox" /> 내 데이터에 머리글 표시</label>
             <div class="sheet-sort-actions">
-              <button id="btn-sheet-sort-add" type="button" class="dialog-btn">기준 추가</button>
-              <button id="btn-sheet-sort-delete" type="button" class="dialog-btn">기준 삭제</button>
-              <button id="btn-sheet-sort-copy" type="button" class="dialog-btn">기준 복사</button>
+              <button id="btn-sheet-sort-add" type="button" class="dialog-btn" data-button-width="md">기준 추가</button>
+              <button id="btn-sheet-sort-delete" type="button" class="dialog-btn" data-button-width="md">기준 삭제</button>
+              <button id="btn-sheet-sort-copy" type="button" class="dialog-btn" data-button-width="md">기준 복사</button>
               <button id="btn-sheet-sort-up" type="button" class="dialog-btn sheet-sort-move" aria-label="위로" title="위로"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
               <button id="btn-sheet-sort-down" type="button" class="dialog-btn sheet-sort-move" aria-label="아래로" title="아래로"><span class="eo-chevron" aria-hidden="true"></span></button>
               <button id="btn-sheet-sort-option" type="button" class="dialog-btn">옵션…</button>
@@ -9214,7 +9214,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-sort-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9232,7 +9232,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-sort-options-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button id="btn-sheet-sort-options-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-sort-options-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9248,8 +9248,8 @@
           <p id="sheet-table-status" class="dialog-pdf-note sheet-table-status" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-table-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-table-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9271,7 +9271,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-ts-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9287,7 +9287,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-dedupe-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9300,8 +9300,8 @@
           <p id="sheet-size-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-sheet-size-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-size-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9318,7 +9318,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-cell-shift-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9335,7 +9335,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-tc-apply" type="button" class="dialog-btn dialog-btn-primary">마침</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9349,7 +9349,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-slicer-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9361,7 +9361,7 @@
           <p id="pii-result-text">감지된 개인정보 없음</p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-scrub-pii" type="button" class="dialog-btn dialog-btn-primary">스캔·마스킹 실행</button>
+          <button id="btn-scrub-pii" type="button" class="dialog-btn dialog-btn-primary" data-button-width="lg">스캔·마스킹 실행</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -9374,7 +9374,7 @@
           <p id="security-status-text">압축 컨테이너 및 문서 구조 보호 활성</p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-run-security-audit" type="button" class="dialog-btn dialog-btn-primary">검사 실행</button>
+          <button id="btn-run-security-audit" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">검사 실행</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -9387,7 +9387,7 @@
           <p id="bench-result-box"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-run-benchmark" type="button" class="dialog-btn dialog-btn-primary" title="문서 처리 성능 진단 실행">성능 진단</button>
+          <button id="btn-run-benchmark" type="button" class="dialog-btn dialog-btn-primary" title="문서 처리 성능 진단 실행" data-button-width="md">성능 진단</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -9431,7 +9431,7 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-outline-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -9445,7 +9445,7 @@
           <button type="button" class="dialog-tab" role="tab" id="pdf-sm-tab-split" aria-selected="false" aria-controls="pdf-sm-pane-split" tabindex="-1" data-pdf-sm-tab="split">PDF 나누기</button>
         </div>
         <div class="dialog-body pdf-sm-pane" id="pdf-sm-pane-merge" role="tabpanel" aria-labelledby="pdf-sm-tab-merge" data-pdf-sm-pane="merge">
-          <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-merge-files">병합 파일:</label><input id="pdf-merge-files" class="dialog-text-input" type="text" readonly /><button id="btn-pdf-merge-browse" type="button" class="dialog-btn">찾아보기</button></div>
+          <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-merge-files">병합 파일:</label><input id="pdf-merge-files" class="dialog-text-input" type="text" readonly /><button id="btn-pdf-merge-browse" type="button" class="dialog-btn" data-button-width="md">찾아보기</button></div>
           <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-merge-savename">저장 파일명:</label><input id="pdf-merge-savename" class="dialog-text-input" type="text" autocomplete="off" /></div>
           <div class="dialog-row pdf-sm-row"><label class="dialog-label" for="pdf-merge-location">저장 위치:</label><input id="pdf-merge-location" class="dialog-text-input" type="text" readonly value="원본 폴더" /></div>
           <div class="dialog-row pdf-sm-row pdf-sm-insert"><span class="dialog-label" id="pdf-merge-insert-label">삽입 위치</span><div class="dialog-radio-group" role="radiogroup" aria-labelledby="pdf-merge-insert-label"><label class="dialog-checkbox"><input id="pdf-merge-first" type="radio" name="pdf-merge-insert" value="first" disabled />처음</label><label class="dialog-checkbox"><input id="pdf-merge-last" type="radio" name="pdf-merge-insert" value="last" checked />마지막</label></div></div>
@@ -9462,8 +9462,8 @@
         </div>
         <p id="pdf-splitmerge-error" class="dialog-pdf-note" role="alert" hidden></p>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-pdf-splitmerge-run" type="button" class="dialog-btn dialog-btn-primary">실행</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-pdf-splitmerge-run" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">실행</button>
         </div>
         <select id="pdf-splitmerge-mode" hidden>
           <option value="merge" selected>PDF 병합</option>
@@ -9481,13 +9481,13 @@
             <div class="dialog-section-title">크기</div>
             <div class="dialog-row"><label class="dialog-label" for="doc-image-width-mm">너비</label><input id="doc-image-width-mm" type="number" min="1" max="500" step="0.1" class="dialog-input" /><span class="dialog-unit">mm</span></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-image-height-mm">높이</label><input id="doc-image-height-mm" type="number" min="1" max="500" step="0.1" class="dialog-input" /><span class="dialog-unit">mm</span></div>
-            <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="doc-image-keep-ratio" type="checkbox" />비율 유지</label><button id="btn-doc-image-reset-size" type="button" class="dialog-btn">원래 크기로</button></div>
+            <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="doc-image-keep-ratio" type="checkbox" />비율 유지</label><button id="btn-doc-image-reset-size" type="button" class="dialog-btn" data-button-width="md">원래 크기로</button></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-image-alt">대체 텍스트</label><input id="doc-image-alt" type="text" class="dialog-text-input" maxlength="1024" autocomplete="off" /></div>
           </div>
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-image-size-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9606,7 +9606,7 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-cell-border-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -9652,7 +9652,7 @@
               <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-bottom">아래쪽:</label><input id="doc-tp-margin-bottom" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
               <div class="dialog-row doc-tp-margin-row"><label class="dialog-label" for="doc-tp-margin-right">오른쪽:</label><input id="doc-tp-margin-right" class="dialog-input" type="number" min="0" max="500" step="0.1" data-doc-tp-input /><span class="dialog-unit">mm</span></div>
             </div>
-            <button id="btn-doc-table-props-border" type="button" class="dialog-btn">테두리 및 음영…</button>
+            <button id="btn-doc-table-props-border" type="button" class="dialog-btn" data-button-width="lg">테두리 및 음영…</button>
           </div>
           <div class="dialog-tab-panel doc-tp-pane" id="doc-tp-pane-rows" role="tabpanel" aria-labelledby="doc-tp-tab-rows" data-doc-tp-pane="rows" hidden>
             <div class="dialog-section-title doc-tp-section doc-tp-heading">행</div>
@@ -9699,7 +9699,7 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-table-props-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -9716,7 +9716,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-comment-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button id="btn-doc-comment-cancel" type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-comment-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9744,7 +9744,7 @@
           <div id="symbol-picker-tabs" class="dialog-tabs" role="tablist" aria-label="문자표 분류"></div>
         </div>
         <div class="dialog-footer symbol-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-symbol-insert" type="button" class="dialog-btn dialog-btn-primary">넣기</button>
         </div>
       </div>
@@ -9789,7 +9789,7 @@
           </div>
           <div class="dialog-section-title">데이터 원본</div>
           <div class="dialog-row">
-            <button id="btn-doc-mailmerge-source" type="button" class="dialog-btn">데이터 원본…</button>
+            <button id="btn-doc-mailmerge-source" type="button" class="dialog-btn" data-button-width="lg">데이터 원본…</button>
             <input id="doc-mailmerge-file-input" type="file" accept=".csv,.tsv,.json,.xlsx" aria-label="편지 병합 데이터 파일 선택" hidden />
           </div>
           <div id="doc-mailmerge-sheet-row" class="dialog-row" hidden>
@@ -9814,19 +9814,19 @@
           </div>
           <div class="dialog-section-title">필드 작성 및 삽입</div>
           <div class="dialog-row doc-mm-quick-row">
-            <button id="btn-doc-mm-open-addr" type="button" class="dialog-btn"><span class="doc-mm-action-icon" data-icon="mail-address-block"></span><span>주소 블록…</span></button>
-            <button id="btn-doc-mm-open-greet" type="button" class="dialog-btn"><span class="doc-mm-action-icon" data-icon="mail-greeting-line"></span><span>인사말…</span></button>
-            <button id="btn-doc-mm-open-rules" type="button" class="dialog-btn"><span class="doc-mm-action-icon" data-icon="mail-rules"></span><span>규칙…</span></button>
+            <button id="btn-doc-mm-open-addr" type="button" class="dialog-btn" data-button-width="lg"><span class="doc-mm-action-icon" data-icon="mail-address-block"></span><span>주소 블록…</span></button>
+            <button id="btn-doc-mm-open-greet" type="button" class="dialog-btn" data-button-width="md"><span class="doc-mm-action-icon" data-icon="mail-greeting-line"></span><span>인사말…</span></button>
+            <button id="btn-doc-mm-open-rules" type="button" class="dialog-btn" data-button-width="md"><span class="doc-mm-action-icon" data-icon="mail-rules"></span><span>규칙…</span></button>
           </div>
           <div class="doc-mm-cols" aria-hidden="true"><span>필드 이름</span><span>필드 값</span></div>
           <div id="doc-mailmerge-rows" class="dialog-stack doc-mm-rows"></div>
           <div class="dialog-row">
-            <button id="btn-doc-mailmerge-add" type="button" class="dialog-btn">필드 추가</button>
-            <button id="btn-doc-mailmerge-token" type="button" class="dialog-btn">필드 토큰 넣기</button>
+            <button id="btn-doc-mailmerge-add" type="button" class="dialog-btn" data-button-width="md">필드 추가</button>
+            <button id="btn-doc-mailmerge-token" type="button" class="dialog-btn" data-button-width="lg">필드 토큰 넣기</button>
           </div>
           <div class="dialog-section-title">결과 미리 보기</div>
           <div class="dialog-row">
-            <button id="btn-doc-mailmerge-preview" type="button" class="dialog-btn" aria-pressed="false">결과 미리 보기</button>
+            <button id="btn-doc-mailmerge-preview" type="button" class="dialog-btn" aria-pressed="false" data-button-width="lg">결과 미리 보기</button>
           </div>
           <div id="doc-mailmerge-preview" class="doc-mm-preview" hidden></div>
           <div id="doc-mm-finish-row" class="dialog-row doc-mm-finish" hidden>
@@ -9837,7 +9837,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-mailmerge-all" type="button" class="dialog-btn" hidden>전체 병합</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-mailmerge-apply" type="button" class="dialog-btn dialog-btn-primary">병합</button>
         </div>
       </div>
@@ -9864,7 +9864,7 @@
           <div class="dialog-status-row"><span id="doc-mm-finish-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-mm-finish-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -9878,7 +9878,7 @@
           <div class="dialog-status-row"><span id="doc-mailmerge-input-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-mailmerge-input-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -9916,7 +9916,7 @@
         <div class="dialog-footer">
           <button id="btn-doc-shape-delete" type="button" class="dialog-btn" hidden>삭제</button>
           <button id="btn-doc-shape-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9957,7 +9957,7 @@
         <div class="dialog-footer">
           <button id="btn-doc-chart-delete" type="button" class="dialog-btn" hidden>삭제</button>
           <button id="btn-doc-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9970,10 +9970,10 @@
           <input id="doc-template-file-input" type="file" accept=".dotx,.docx,.template" aria-label="서식 파일 선택" hidden />
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-template-dotx" type="button" class="dialog-btn">파일 열기…</button>
+          <button id="btn-doc-template-dotx" type="button" class="dialog-btn" data-button-width="md">파일 열기…</button>
           <button id="btn-doc-template-delete" type="button" class="dialog-btn" hidden>삭제</button>
           <button id="btn-doc-template-ok" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -9986,9 +9986,9 @@
           <div class="dialog-status-row"><span id="pages-template-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-pages-template-add" type="button" class="dialog-btn">템플릿 선택 화면에 추가</button>
+          <button id="btn-pages-template-add" type="button" class="dialog-btn" data-button-width="xl">템플릿 선택 화면에 추가</button>
           <button id="btn-pages-template-file" type="button" class="dialog-btn dialog-btn-primary">저장</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10018,7 +10018,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-form-delete" type="button" class="dialog-btn" hidden>삭제</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-form-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -10053,7 +10053,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-fn-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10073,7 +10073,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-fn-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10119,8 +10119,8 @@
           </div>
         </div>
         <div class="dialog-footer slide-layout-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-slide-layout-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-slide-layout-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -10155,7 +10155,7 @@
         <div class="dialog-footer">
           <button id="btn-slide-shape-delete" type="button" class="dialog-btn" hidden>개체 삭제</button>
           <button id="btn-slide-shape-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10175,7 +10175,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-table-delete" type="button" class="dialog-btn" hidden>개체 삭제</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-slide-table-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -10221,7 +10221,7 @@
         <div class="dialog-footer">
           <button id="btn-slide-chart-delete" type="button" class="dialog-btn" hidden>개체 삭제</button>
           <button id="btn-slide-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10232,14 +10232,14 @@
         <div class="dialog-body">
           <div class="dialog-row"><label class="dialog-label" for="slide-image-x">가로 위치</label><input id="slide-image-x" type="number" min="0" max="960" step="1" value="240" class="dialog-input" /><label class="dialog-label" for="slide-image-y">세로 위치</label><input id="slide-image-y" type="number" min="0" max="596" step="1" value="180" class="dialog-input" /></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-image-w">너비</label><input id="slide-image-w" type="number" min="24" max="960" step="1" value="240" class="dialog-input" /><label class="dialog-label" for="slide-image-h">높이</label><input id="slide-image-h" type="number" min="20" max="596" step="1" value="160" class="dialog-input" /></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="slide-image-lock-ratio" type="checkbox" checked /> 비율 유지</label><button id="btn-slide-image-reset" type="button" class="dialog-btn">원래 크기로</button></div>
+          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="slide-image-lock-ratio" type="checkbox" checked /> 비율 유지</label><button id="btn-slide-image-reset" type="button" class="dialog-btn" data-button-width="md">원래 크기로</button></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-image-alt">대체 텍스트</label><input id="slide-image-alt" type="text" class="dialog-text-input" maxlength="1024" autocomplete="off" /></div>
           <p id="slide-image-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-image-delete" type="button" class="dialog-btn">개체 삭제</button>
+          <button id="btn-slide-image-delete" type="button" class="dialog-btn" data-button-width="md">개체 삭제</button>
           <button id="btn-slide-image-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10264,7 +10264,7 @@
           <div id="slide-wa-grid" class="slide-wa-grid" role="group" aria-label="WordArt 스타일"></div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10306,7 +10306,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-wa-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10386,7 +10386,7 @@
           <p id="slide-fmt-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-slide-fmt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -10437,7 +10437,7 @@
           <p id="slide-para-status" class="visually-hidden" role="status"></p>
         </div>
         <div class="dialog-footer slide-para-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-slide-para-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -10455,9 +10455,9 @@
           <p id="slide-bg-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-bg-all" type="button" class="dialog-btn">모두 적용</button>
+          <button id="btn-slide-bg-all" type="button" class="dialog-btn" data-button-width="md">모두 적용</button>
           <button id="btn-slide-bg-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10495,8 +10495,8 @@
           </div>
         </div>
         <div class="dialog-footer sa-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-slide-action-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-slide-action-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -10551,9 +10551,9 @@
         </aside>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-footer-all" type="button" class="dialog-btn">모두 적용</button>
+          <button id="btn-slide-footer-all" type="button" class="dialog-btn" data-button-width="md">모두 적용</button>
           <button id="btn-slide-footer-ok" type="button" class="dialog-btn dialog-btn-primary">적용</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10567,7 +10567,7 @@
           <p id="slide-cols-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-slide-cols-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -10589,7 +10589,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-show-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10614,9 +10614,9 @@
           <p id="slide-trans-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-trans-all" type="button" class="dialog-btn">모두 적용</button>
+          <button id="btn-slide-trans-all" type="button" class="dialog-btn" data-button-width="md">모두 적용</button>
           <button id="btn-slide-trans-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10630,7 +10630,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-spacing-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10647,7 +10647,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-colors-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10662,7 +10662,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-qs-ok" type="button" class="dialog-btn dialog-btn-primary">적용</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10670,7 +10670,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-theme-dialog-title">테마 세부 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="slide-theme-preset">테마</label><select id="slide-theme-preset" class="sb-combo dialog-select"></select><button id="btn-slide-theme-browse" type="button" class="dialog-btn">테마 찾아보기…</button><input id="slide-theme-file" type="file" accept=".thmx" aria-label="테마 파일 선택(.thmx)" hidden /></div>
+          <div class="dialog-row"><label class="dialog-label" for="slide-theme-preset">테마</label><select id="slide-theme-preset" class="sb-combo dialog-select"></select><button id="btn-slide-theme-browse" type="button" class="dialog-btn" data-button-width="lg">테마 찾아보기…</button><input id="slide-theme-file" type="file" accept=".thmx" aria-label="테마 파일 선택(.thmx)" hidden /></div>
           <div id="slide-theme-tiles" class="eo-theme-tiles" role="group" aria-label="테마 갤러리"></div>
           <div id="slide-theme-preview" class="dialog-row" role="img" aria-label="테마 미리 보기"></div>
           <div class="dialog-status-row"><span id="slide-theme-meta" class="dialog-status"></span></div>
@@ -10679,7 +10679,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-theme-ok" type="button" class="dialog-btn dialog-btn-primary">적용</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10687,14 +10687,14 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-compare-title">비교</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="slide-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-slide-compare-pick" type="button" class="dialog-btn">파일 선택…</button></div>
+          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="slide-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-slide-compare-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-compare-only-changes" type="checkbox" />변경된 슬라이드만 보기</label></div>
           <div class="dialog-status-row"><span id="slide-compare-summary" class="dialog-status" role="status" aria-live="polite"></span></div>
           <div class="dialog-status-row"><span id="slide-compare-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           <div id="slide-compare-list" class="dialog-list" role="region" aria-label="슬라이드 비교 결과"></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-compare-merge" type="button" class="dialog-btn" disabled>선택한 변경 내용 결합</button>
+          <button id="btn-slide-compare-merge" type="button" class="dialog-btn" disabled data-button-width="xl">선택한 변경 내용 결합</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -10716,8 +10716,8 @@
           <p id="slide-size-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer slide-size-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-slide-size-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-slide-size-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -10726,8 +10726,8 @@
         <div class="dialog-title"><span id="slide-anim-dialog-title">애니메이션 창</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body slide-anim-body">
           <div class="slide-anim-toolbar">
-            <button id="btn-slide-anim-play" type="button" class="dialog-btn slide-anim-play">재생</button>
-            <button id="btn-slide-anim-remove" type="button" class="dialog-btn slide-anim-delete">삭제</button>
+            <button id="btn-slide-anim-play" type="button" class="dialog-btn slide-anim-play" data-button-width="sm">재생</button>
+            <button id="btn-slide-anim-remove" type="button" class="dialog-btn slide-anim-delete" data-button-width="sm">삭제</button>
             <span class="slide-anim-move">
               <button id="btn-slide-anim-down" type="button" class="dialog-btn slide-anim-arrow" aria-label="아래로"><span class="eo-chevron" aria-hidden="true"></span></button>
               <button id="btn-slide-anim-up" type="button" class="dialog-btn slide-anim-arrow" aria-label="위로"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
@@ -10748,7 +10748,7 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-slide-anim-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
@@ -10759,8 +10759,8 @@
         <div class="dialog-title"><span id="slide-select-dialog-title">선택 창</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body slide-select-body">
           <div class="slide-select-toolbar">
-            <button id="btn-slide-select-show-all" type="button" class="dialog-btn slide-select-all">모두 보기</button>
-            <button id="btn-slide-select-hide-all" type="button" class="dialog-btn slide-select-all">모두 숨기기</button>
+            <button id="btn-slide-select-show-all" type="button" class="dialog-btn slide-select-all" data-button-width="md">모두 보기</button>
+            <button id="btn-slide-select-hide-all" type="button" class="dialog-btn slide-select-all" data-button-width="md">모두 숨기기</button>
             <button id="btn-slide-select-rename" type="button" class="dialog-btn" hidden>이름 바꾸기</button>
             <span class="slide-select-move">
               <button id="btn-slide-select-front" type="button" class="dialog-btn slide-select-arrow" aria-label="앞으로"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
@@ -10794,7 +10794,7 @@
         <div class="dialog-body">
           <div id="slide-shows-list-pane">
             <ul id="slide-shows-list" class="dialog-list" role="listbox" aria-label="사용자 지정 쇼 목록"></ul>
-            <div class="dialog-row"><button id="btn-slide-shows-new" type="button" class="dialog-btn">새로 만들기…</button><button id="btn-slide-shows-edit" type="button" class="dialog-btn">편집…</button><button id="btn-slide-shows-copy" type="button" class="dialog-btn">복사</button><button id="btn-slide-shows-remove" type="button" class="dialog-btn">제거</button><button id="btn-slide-shows-play" type="button" class="dialog-btn">쇼 보기</button></div>
+            <div class="dialog-row"><button id="btn-slide-shows-new" type="button" class="dialog-btn" data-button-width="lg">새로 만들기…</button><button id="btn-slide-shows-edit" type="button" class="dialog-btn">편집…</button><button id="btn-slide-shows-copy" type="button" class="dialog-btn">복사</button><button id="btn-slide-shows-remove" type="button" class="dialog-btn">제거</button><button id="btn-slide-shows-play" type="button" class="dialog-btn">쇼 보기</button></div>
           </div>
           <div id="slide-shows-edit-pane" hidden>
             <div class="dialog-row"><label class="dialog-label" for="slide-shows-name">슬라이드 쇼 이름</label><input id="slide-shows-name" type="text" class="dialog-text-input" maxlength="64" autocomplete="off" /></div>
@@ -10809,7 +10809,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-shows-ok" type="button" class="dialog-btn dialog-btn-primary" hidden>확인</button>
-          <button id="btn-slide-shows-cancel" type="button" class="dialog-btn" hidden>취소</button>
+          <button id="btn-slide-shows-cancel" type="button" class="dialog-btn" hidden data-button-width="sm">취소</button>
           <button id="btn-slide-shows-close" type="button" class="dialog-btn dialog-btn-primary" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -10826,7 +10826,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-media-opts-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
         </div>
       </div>
     </template></dialog>
@@ -10851,8 +10851,8 @@
         </div>
         <div class="dialog-footer export-footer">
           <p id="export-dialog-status" class="dialog-pdf-note" role="status"></p>
-          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
-          <button id="btn-export-run" type="button" class="dialog-btn dialog-btn-primary">내보내기</button>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-export-run" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">내보내기</button>
         </div>
       </div>
     </template></dialog>
@@ -10912,7 +10912,7 @@
       <div class="sheet-filter-search"><span class="md-icon sheet-filter-search-icon" data-icon="search" aria-hidden="true"></span><input id="sheet-filter-search" type="text" class="dialog-text-input" placeholder="검색" maxlength="255" autocomplete="off" spellcheck="false" aria-label="검색" /></div>
       <div id="sheet-filter-list" class="sheet-filter-list" role="listbox" aria-label="값 목록" aria-multiselectable="true" tabindex="0"><div id="sheet-filter-rows" class="sheet-filter-rows"></div></div>
       <div class="md-sep sheet-filter-foot-sep"></div>
-      <div class="sheet-filter-foot"><span id="sheet-filter-count" class="sheet-filter-count" role="status"></span><button type="button" class="dialog-btn" data-filter-act="cancel">취소</button><button id="btn-sheet-filter-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button></div>
+      <div class="sheet-filter-foot"><span id="sheet-filter-count" class="sheet-filter-count" role="status"></span><button type="button" class="dialog-btn" data-filter-act="cancel" data-button-width="sm">취소</button><button id="btn-sheet-filter-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button></div>
     </div>
     <div id="sheet-header-menu" class="context-menu" role="menu" aria-label="머리글 메뉴" hidden>
       <div class="md-item" data-sheet-act="row-insert-above" data-axis="row" role="menuitem" tabindex="-1"><span class="md-label">행 위에 삽입</span></div>

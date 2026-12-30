@@ -1121,7 +1121,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-font-dialog .dialog-footer-split { display: flex; align-items: center; gap: var(--dialog-button-gap); }
 #doc-font-dialog .dialog-footer-gap { flex: 1; }
 /* 확인 and 취소 are the reference's 72px buttons (`.cs-right-col .dialog-btn`, `rhwp-studio/src/styles/char-shape-dialog.css` 38-41). */
-#doc-font-dialog .dialog-footer .dialog-btn { min-width: 72px; white-space: nowrap; }
+#doc-font-dialog .dialog-footer .dialog-btn { min-width: var(--button-width-sm); white-space: nowrap; }
 .tool-dialog .dialog-swatch-text { font-size: var(--font-size-sm); color: var(--color-text); min-width: 28px; text-align: left; }
 .tool-dialog .dialog-inline-row { display: flex; align-items: center; gap: var(--label-control-gap); margin-top: var(--dialog-row-gap); }
 .tool-dialog .dialog-label-left { text-align: left; white-space: nowrap; }
@@ -1398,7 +1398,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-cf-dialog .sheet-cf-scope .dialog-label { min-width: 0; text-align: right; }
 #sheet-cf-dialog .sheet-cf-scope .dialog-select { width: var(--control-width-md); flex: none; }
 #sheet-cf-dialog .sheet-cf-tools { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-#sheet-cf-dialog .sheet-cf-tools .dialog-btn { min-width: 84px; }
+#sheet-cf-dialog .sheet-cf-tools .dialog-btn { min-width: var(--button-width-sm); }
 #sheet-cf-dialog .sheet-cf-tools .sheet-cf-move { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 #sheet-cf-dialog .sheet-cf-table-head { display: grid; grid-template-columns: minmax(0, 1fr) 197px 90px; gap: var(--space-3); padding: 0 var(--space-4); color: var(--color-text-muted); font-size: var(--font-size-sm); box-sizing: border-box; }
 #sheet-cf-dialog .sheet-cf-table-head > span:last-child { text-align: center; }
@@ -1408,7 +1408,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-cf-dialog .sheet-cf-range-cell { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #sheet-cf-dialog .sheet-cf-stop-cell { display: flex; align-items: center; justify-content: center; }
 #sheet-cf-dialog #sheet-cf-status { min-height: var(--dialog-status-height); }
-#sheet-cf-dialog .dialog-footer .dialog-btn { min-width: 94px; }
+#sheet-cf-dialog .dialog-footer .dialog-btn { min-width: var(--button-width-sm); }
 #sheet-cf-dialog [hidden] { display: none; }
 
 /* A text field that holds a range, formula or message fills its row, as the reference's `.formula-input` (dialogs.css:1046) and find field (find-dialog.css:42-47). */
@@ -2045,7 +2045,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-page-dialog .sheet-page-paper-row, #sheet-page-dialog .sheet-page-area { margin-bottom: 0; }
 #sheet-page-dialog .sheet-page-paper-row .dialog-label { width: var(--sheet-page-label-col); min-width: var(--sheet-page-label-col); text-align: right; flex: none; }
 #sheet-page-dialog .sheet-page-paper-row .custom-select.dialog-select { flex: 1 1 auto; min-width: 0; width: auto; }
-#sheet-page-dialog .dialog-footer .dialog-btn { min-width: 84px; }
+#sheet-page-dialog .dialog-footer .dialog-btn { min-width: var(--button-width-sm); }
 #sheet-page-dialog .sheet-page-margin-layout { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
 #sheet-page-dialog .sheet-page-margin-row-top,
 #sheet-page-dialog .sheet-page-margin-row-bot { display: flex; align-items: flex-end; justify-content: center; gap: var(--space-8); }
@@ -2751,7 +2751,8 @@ body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="tru
 .sheet-grid td[data-rot="255"] .cell-rot, .print-preview-pane .eo-print-sheet td[data-rot="255"] .cell-rot { transform: none; writing-mode: vertical-rl; text-orientation: upright; }
 #sheet-cell-shift-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-text-columns-dialog { width: min(500px, calc(100vw - 32px)); }
-#sheet-cellstyle-dialog { width: min(560px, calc(100vw - 32px)); }
+#sheet-cellstyle-dialog { width: min(580px, calc(100vw - 32px)); }
+#sheet-scenario-dialog { width: min(580px, calc(100vw - 32px)); }
 #sheet-cellstyle-dialog .dialog-footer .dialog-btn { white-space: nowrap; }
 .sheet-tc-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #sheet-tc-other-char { width: var(--control-width-sm); text-align: left; }
@@ -2788,8 +2789,8 @@ table[data-eo-header-rows] thead { display: table-header-group; }
 .pages-insp-row .custom-select { flex: none; width: var(--control-width-md); min-width: 0; }
 .pages-insp-row:has(> .custom-select + .custom-select) > .custom-select { width: var(--control-width-sm); }
 .pages-insp-row .dialog-text-input { flex: 1 1 auto; min-width: 0; width: var(--control-width-full); height: var(--control-height-sm); padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); box-sizing: border-box; }
-.pages-insp-row .dialog-btn { flex: 1 1 auto; min-width: max-content; max-width: 100%; height: var(--control-height-sm); padding: 0 var(--space-3); border-radius: var(--button-radius); font-size: var(--control-font-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pages-insp-section > .dialog-btn { flex: 0 0 auto; width: 100%; min-width: 0; height: var(--control-height-sm); padding: 0 var(--space-4); border-radius: var(--button-radius); font-size: var(--control-font-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pages-insp-row .dialog-btn { flex: 0 0 auto; height: var(--control-height-sm); padding: 0 var(--button-padding-x); border-radius: var(--button-radius); font-size: var(--control-font-size); white-space: nowrap; }
+.pages-insp-section > .dialog-btn { flex: 0 0 auto; width: 100%; min-width: 0; height: var(--control-height-sm); padding: 0 var(--button-padding-x); border-radius: var(--button-radius); font-size: var(--control-font-size); white-space: nowrap; }
 .pages-insp-row > .pages-insp-sublabel:first-child { flex: 0 0 var(--pages-insp-label-col); width: var(--pages-insp-label-col); text-align: right; }
 .pages-insp-row:has(> .dialog-checkbox:first-child + .dialog-color-host:last-child) > .dialog-checkbox:first-child { flex: 0 0 var(--pages-insp-label-col); width: var(--pages-insp-label-col); }
 .pages-insp-line-row { flex-wrap: wrap; gap: var(--space-2); }
@@ -5367,7 +5368,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-tabs-dialog .doc-tabset-wrap > .dialog-btn { position: absolute; top: calc(var(--modal-doc-title-height) + 230px); box-sizing: border-box; width: var(--modal-doc-tabs-action-width); min-width: var(--modal-doc-tabs-action-width); height: var(--modal-doc-tabs-action-height); padding: 0; font-size: var(--modal-doc-font-size); }
 #doc-tabs-dialog #btn-doc-tab-set { left: 114px; }
 #doc-tabs-dialog #btn-doc-tab-clear { left: 189px; }
-#doc-tabs-dialog #btn-doc-tab-clear-all { left: 264px; }
+#doc-tabs-dialog #btn-doc-tab-clear-all { left: 258px; }
 #doc-tabs-dialog .doc-tabset-sep { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 266.5px); width: var(--modal-doc-tabs-sep-width); height: var(--modal-doc-sep-height); background: var(--ui-border); }
 #doc-tabs-dialog .dialog-status-row { position: absolute; left: 20px; top: calc(var(--modal-doc-title-height) + 268px); box-sizing: border-box; width: var(--modal-doc-tabs-sep-width); padding: 0; text-align: left; }
 #doc-tabs-dialog .dialog-footer { position: absolute; left: 0; top: 0; display: block; box-sizing: border-box; width: 100%; height: 100%; padding: 0; pointer-events: none; }
@@ -6298,7 +6299,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-body > .dialog-status-row { position: absolute; left: 14px; top: 480px; right: 14px; margin: 0; }
 /* Footer: 기본값으로 설정(D) on left, 취소 → 확인 on right */
 #doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-footer { flex: 0 0 auto; padding: var(--page-setup-footer-padding-top) var(--page-setup-footer-padding-right) var(--page-setup-footer-padding-bottom) var(--page-setup-footer-padding-right); gap: var(--page-setup-footer-gap); justify-content: flex-end; flex-shrink: 0; }
-#doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-footer .dialog-btn { width: 50px; min-width: 0; height: var(--control-height-sm); padding: 0; flex: none; }
+#doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-footer .dialog-btn { width: var(--button-width-sm); min-width: var(--button-width-sm); height: var(--control-height-sm); padding: 0 var(--button-padding-x); flex: none; }
 #doc-page-setup-dialog[data-ps-flavor="doc"] .dialog-footer #btn-doc-ps-default { width: auto; margin-right: auto; padding: 0 var(--space-5); }
 
 /* Drawing grid sub-dialog (#doc-drawing-grid-dialog, PD-1091) */

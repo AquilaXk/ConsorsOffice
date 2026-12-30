@@ -1261,6 +1261,55 @@ const SHARED_WIDTH_TOKENS = ["--control-width-sm", "--control-width-md", "--cont
  * width or a per-screen width token. A token whose resolved value matches the shared value (for example
  * --control-unit-width aliasing --control-width-sm) is accepted. Returns `[{ file, selector, property, reason }]`.
  */
+export function buttonWidthViolations(css, file = "", tokensCss = "") {
+  const out = [];
+  const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });
+  if (file === "tokens.css") {
+    const tokens = readTokenMap(css);
+    const expected = { "--button-width-sm": 64, "--button-width-md": 88, "--button-width-lg": 120, "--button-width-xl": 152 };
+    for (const [name, value] of Object.entries(expected)) {
+      const count = [...css.replaceAll(/\/\*[\s\S]*?\*\//g, "").matchAll(new RegExp(`${name}\\s*:`, "g"))].length;
+      if (count !== 1) note(`:root`, name, `${name} must be defined once (found ${count})`);
+      if (tokenPx(tokens, name) !== value) note(`:root`, name, `${name} must resolve to ${value}px`);
+    }
+    if (!/--button-width-full\s*:\s*100%\s*;/.test(css)) note(":root", "--button-width-full", "--button-width-full must be 100%");
+    return out;
+  }
+  const tokenMap = tokensCss ? readTokenMap(tokensCss) : new Map();
+  const buttonValues = new Set(["--button-width-sm", "--button-width-md", "--button-width-lg", "--button-width-xl"].map((name) => resolveToken(tokenMap, name)).filter(Boolean));
+  const allowed = (value) => {
+    const v = value.trim().replace(/\s*!important$/, "");
+    if (/^(?:auto|0|100%|none|inherit|initial|unset)$/.test(v)) return true;
+    if (/^var\(--button-width-(?:sm|md|lg|xl|full)\)$/.test(v)) return true;
+    if (/^var\(--(?:[a-z0-9-]*(?:button|action|footer|tools)[a-z0-9-]*(?:width)?)\)$/.test(v)) {
+      const token = /^var\(--([a-z0-9-]+)\)$/.exec(v)[1];
+      const resolved = resolveToken(tokenMap, `--${token}`);
+      return resolved !== undefined && !resolved.startsWith("var(");
+    }
+    if (/^calc\(/.test(v) && /var\(--button-width-(?:sm|md|lg|xl|full)\)/.test(v)) return true;
+    return false;
+  };
+  for (const { selector, declarations } of styleRules(css)) {
+    if (!/\.dialog-btn\b/.test(selector)) continue;
+    if (/\.dialog-btn-group\b|\.slide-para-align-group\b|\.pages-insp-seg\b|\.ribbon-cust-symbol-list\b|\.print-preview-btn\b|\.ribbon-cust-move\b|\.doc-opt-order-move\b|\.doc-swatch\b|\.dialog-swatch\b|\.dialog-close\b|\.dialog-help\b/.test(selector)) continue;
+    for (const [name, value] of declarations) {
+      if (!["width", "min-width", "max-width", "flex", "flex-basis"].includes(name)) continue;
+      if (/\d+px/.test(value.replace(/var\([^)]*\)/g, "")) && !allowed(value)) note(selector, name, `dialog button width must use a --button-width-* token (found ${value})`);
+      else if (/(?:^|\s)var\(--[a-z0-9-]+\)/.test(value) && /^(?:width|min-width|max-width|flex|flex-basis)$/.test(name)) {
+        const refs = [...value.matchAll(/var\(--([a-z0-9-]+)\)/g)].map((m) => `--${m[1]}`);
+        for (const token of refs) {
+          if (/^--(?:button-width|control-width|dialog-swatch-width|dialog-label-column)/.test(token)) continue;
+          if (/(?:-button-width|-action-width)$/.test(token)) continue;
+          if (buttonValues.size === 0) continue;
+          note(selector, name, `dialog button width must use a --button-width-* token (found ${value})`);
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export function boxWidthViolations(css, file = "", tokensCss = "") {
   const out = [];
   const note = (selector, property, reason) => out.push({ file, selector: selectorKey(selector.trim()), property, reason });

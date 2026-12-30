@@ -157,5 +157,5 @@ test("시트 숨기기 취소 dialog has the reference label and 취소→확인
   assert.ok(un.includes('<span id="sheet-tab-unhide-label" class="dialog-label">시트 숨기기 취소:</span>'));
   assert.ok(un.includes('aria-labelledby="sheet-tab-unhide-label"'));
   assert.deepEqual([...un.matchAll(/class="dialog-btn[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1]), ["취소", "확인"]);
-  assert.ok(un.includes('id="btn-sheet-tab-unhide-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>'));
+  assert.ok(un.includes('id="btn-sheet-tab-unhide-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>'));
 });

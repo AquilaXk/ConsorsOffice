@@ -60,7 +60,7 @@ test("PD-1075 keeps the page setup common rules and text format wording", () => 
     const body = HTML.slice(start, end);
     assert.match(
       body,
-      /<div class="dialog-footer">[\s\S]*?<button type="button" class="dialog-btn" data-dialog-close>취소<\/button>[\s\S]*?<button [^>]*class="dialog-btn dialog-btn-primary">확인<\/button>\s*<\/div>/,
+      /<div class="dialog-footer">[\s\S]*?<button type="button" class="dialog-btn" data-dialog-close[^>]*>취소<\/button>[\s\S]*?<button [^>]*class="dialog-btn dialog-btn-primary"[^>]*>확인<\/button>\s*<\/div>/,
       id,
     );
   }

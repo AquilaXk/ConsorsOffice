@@ -45,7 +45,7 @@ test("화면 확대/축소 follows the 230×152 reference window with percent in
   assert.match(CSS, /\.hwp-zoom-field \{[^}]*width: var\(--control-width-sm\);[^}]*height: 24px;/);
   assert.match(CSS, /\.hwp-zoom-unit \{[^}]*position: static;/);
   assert.match(CSS, /\.hwp-zoom-dialog \.dialog-footer,\s*\.hwp-new-number-dialog \.dialog-footer \{[^}]*bottom: 16px;[^}]*gap: 14px;[^}]*padding: 0 20px;/);
-  assert.match(CSS, /\.hwp-zoom-dialog \.dialog-btn,\s*\.hwp-new-number-dialog \.dialog-btn \{[^}]*width: 50px;[^}]*height: 24px;/);
+  assert.match(CSS, /\.hwp-zoom-dialog \.dialog-btn,\s*\.hwp-new-number-dialog \.dialog-btn \{[^}]*width: var\(--button-width-sm\);[^}]*height: 24px;/);
 });
 
 test("새 번호로 시작 follows the 230×202 reference window with 번호 종류, 시작 번호 box and stepper", () => {
@@ -70,7 +70,7 @@ test("열 dialog puts cm beside the value inside the box and the chevrons inside
   assert.match(markup, /간격\(<span class="dialog-key">S<\/span>\):/);
   assert.match(markup, /id="slide-cols-spacing"[^>]*\/>\s*<span class="dialog-unit">cm<\/span>/);
   assert.doesNotMatch(markup, /data-unit-inside/);
-  const cancelAt = markup.indexOf("data-dialog-close>취소</button>");
+  const cancelAt = markup.search(/data-dialog-close[^>]*>취소<\/button>/);
   const okAt = markup.indexOf('id="btn-slide-cols-ok"');
   assert.ok(cancelAt >= 0 && okAt > cancelAt, "cancel before confirm");
   assert.match(SLIDE_TOKENS, /--modal-cols-dialog-width: 236px;/);

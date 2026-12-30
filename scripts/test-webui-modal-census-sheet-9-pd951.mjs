@@ -112,7 +112,7 @@ test("범위 편집 허용 list dialog uses the reference label, columns, action
   assert.ok(block.includes('aria-labelledby="sheet-ranges-label" tabindex="0"'));
   assert.ok(block.includes('data-accesskey="n">새로 만들기(<span class="dialog-key">N</span>)&#46;&#46;&#46;</button>'));
   assert.ok(block.includes('data-accesskey="m">수정(<span class="dialog-key">M</span>)&#46;&#46;&#46;</button>'));
-  assert.ok(block.includes('data-accesskey="o">시트 보호(<span class="dialog-key">O</span>)&#46;&#46;&#46;</button>'));
+  assert.ok(block.includes('data-accesskey="o" data-button-width="lg">시트 보호(<span class="dialog-key">O</span>)&#46;&#46;&#46;</button>'));
   assert.ok(block.indexOf("새로 만들기(<span") < block.indexOf("수정(<span") && block.indexOf("수정(<span") < block.indexOf(">삭제(<span"));
   assert.ok(block.indexOf(">취소<") < block.indexOf(">적용(<span") && block.indexOf(">적용(<span") < block.indexOf(">확인<"));
   const h = await openHarness();

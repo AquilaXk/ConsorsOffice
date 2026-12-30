@@ -648,6 +648,14 @@
   --button-padding-x: 12px;
   --button-border-width: 1px;
   --button-radius: 2px;
+  /* PD-1161: 버튼 너비 규격. 짧은 라벨(취소·확인·닫기)은 sm 64px, 기본 라벨은 md 88px, 긴 라벨은 lg 120px,
+     최장 라벨(접근키·괄호 포함)은 xl 152px, 행/열을 채우는 동작 단추·타일은 full 100%를 쓴다.
+     라벨 내용 + 안쪽 12px×2 + 테두리 1px×2가 들어가는 가장 작은 토큰을 고르고, 같은 동작 묶음은 한 토큰을 공유한다. */
+  --button-width-sm: 64px;
+  --button-width-md: 88px;
+  --button-width-lg: 120px;
+  --button-width-xl: 152px;
+  --button-width-full: 100%;
   --checkbox-size: 12px;
   --checkbox-border-width: 2px;
   --checkbox-radius: 2px;
@@ -941,7 +949,7 @@
   --modal-nt-start-step-gap: 8px;
   --modal-nt-footer-y: 176px;
   --modal-nt-footer-x: 125px;
-  --modal-nt-footer-width: 170px;
+  --modal-nt-footer-width: 216px;
   --modal-nt-footer-gap: 10px;
   --modal-nt-button-width: 50px;
   --modal-nt-button-height: 24px;
@@ -1116,7 +1124,7 @@
   --modal-doc-para-check-w: 71px;
   --modal-doc-para-check-wide: 123px;
   --modal-doc-font-size: 12px;
-  --modal-doc-font-dialog-width: 419px;
+  --modal-doc-font-dialog-width: 480px;
   --modal-doc-font-dialog-height: 516px;
   --modal-doc-font-pane-width: 373px;
   --modal-doc-font-pane-height: 390px;

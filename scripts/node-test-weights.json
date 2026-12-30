@@ -762,5 +762,6 @@
   "test-webui-sheet-slide-options-proofing-pd1155.mjs": 2,
   "test-enterprise-deployment-contract.mjs": 1,
   "test-generate-sbom.mjs": 1,
-  "test-webui-forced-colors.mjs": 1
+  "test-webui-forced-colors.mjs": 1,
+  "test-webui-button-width-token-pd1161.mjs": 1
 }

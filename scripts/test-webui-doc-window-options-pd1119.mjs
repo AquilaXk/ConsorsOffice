@@ -67,7 +67,8 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
   check(h, "doc-opt-print-update-links", true);
   check(h, "doc-opt-print-doc-props", true);
   await tab(h, "language");
-  byId(h, "doc-opt-language").value = "en-US";
+  h.userClick(h.document.querySelector('#doc-opt-authoring-list [data-lang-code="en-US"]'));
+  h.userClick(byId(h, "btn-doc-opt-authoring-preferred"));
   await tab(h, "accessibility");
   check(h, "doc-opt-a11y-live", true);
   check(h, "doc-opt-a11y-sound", true);

@@ -27,6 +27,59 @@
     "ko-KR": "한국어", "en-US": "영어(미국)", "en-GB": "영어(영국)", "ja-JP": "일본어",
     "zh-CN": "중국어(간체)", "zh-TW": "중국어(번체)",
   });
+  const SYSTEM_DISPLAY = "system";
+  const SYSTEM_DISPLAY_LANGUAGE = "ko-KR";
+  const DISPLAY_LANGUAGE_DEFS = Object.freeze([
+    ["af-ZA", "아프리칸스어", "Afrikaans"],
+    ["sq-AL", "알바니아어", "shqip"],
+    ["am-ET", "암하라어", "አማርኛ"],
+    ["ar-SA", "아랍어", "العربية"],
+    ["hy-AM", "아르메니아어", "հայերեն"],
+    ["as-IN", "아삼어", "অসমীয়া"],
+    ["az-Latn-AZ", "아제르바이잔어", "Azərbaycan dili"],
+    ["be-BY", "벨라루스어", "беларуская"],
+    ["bg-BG", "불가리아어", "български"],
+    ["ca-ES", "카탈루냐어", "català"],
+    ["zh-CN", "중국어(간체)", "中文(简体)"],
+    ["zh-TW", "중국어(번체)", "中文(繁體)"],
+    ["hr-HR", "크로아티아어", "hrvatski"],
+    ["cs-CZ", "체코어", "čeština"],
+    ["da-DK", "덴마크어", "dansk"],
+    ["nl-NL", "네덜란드어", "Nederlands"],
+    ["en-US", "영어(미국)", "English"],
+    ["en-GB", "영어(영국)", "English"],
+    ["et-EE", "에스토니아어", "eesti"],
+    ["fil-PH", "필리핀어", "Filipino"],
+    ["fi-FI", "핀란드어", "suomi"],
+    ["fr-FR", "프랑스어", "français"],
+    ["gl-ES", "갈리시아어", "galego"],
+    ["ka-GE", "조지아어", "ქართული"],
+    ["de-DE", "독일어", "Deutsch"],
+    ["el-GR", "그리스어", "Ελληνικά"],
+    ["gu-IN", "구자라트어", "ગુજરાતી"],
+    ["he-IL", "히브리어", "עברית"],
+    ["hi-IN", "힌디어", "हिन्दी"],
+    ["hu-HU", "헝가리어", "magyar"],
+    ["is-IS", "아이슬란드어", "íslenska"],
+    ["id-ID", "인도네시아어", "Bahasa Indonesia"],
+    ["ga-IE", "아일랜드어", "Gaeilge"],
+    ["it-IT", "이탈리아어", "italiano"],
+    ["ja-JP", "일본어", "日本語"],
+    ["kn-IN", "칸나다어", "ಕನ್ನಡ"],
+    ["kk-KZ", "카자흐어", "қазақ тілі"],
+    ["km-KH", "크메르어", "ខ្មែរ"],
+    ["sw-KE", "스와힐리어", "Kiswahili"],
+    ["kok-IN", "콘칸어", "कोंकणी"],
+    ["ko-KR", "한국어", "한국어"],
+    ["ky-KG", "키르기스어", "кыргызча"],
+    ["lv-LV", "라트비아어", "latviešu"],
+    ["lt-LT", "리투아니아어", "lietuvių"],
+    ["lb-LU", "룩셈부르크어", "Lëtzebuergesch"],
+    ["mk-MK", "마케도니아어", "македонски"],
+    ["ms-MY", "말레이어", "Bahasa Melayu"],
+  ]);
+  const DISPLAY_LANGUAGE_NAMES = Object.freeze(Object.fromEntries(DISPLAY_LANGUAGE_DEFS.map(([code, ko]) => [code, ko])));
+  const DISPLAY_LANGUAGES = Object.freeze([SYSTEM_DISPLAY, ...DISPLAY_LANGUAGE_DEFS.map(([code]) => code)]);
   const RIBBON_TAB_DEFS = Object.freeze([
     ["home", "홈"],
     ["insert", "삽입"],
@@ -90,8 +143,10 @@
     // 저장
     defaultSaveFormat: "docx",
     autoRecoverMinutes: 10,
-    // 언어 (PD-1119)
+    // 언어 (PD-1119, PD-1144)
     defaultLanguage: "ko-KR",
+    displayLanguages: Object.freeze([SYSTEM_DISPLAY, "ko-KR"]),
+    authoringLanguages: Object.freeze(["ko-KR", "en-US"]),
     // 접근성 (PD-1119, PD-1136)
     a11yLiveCheck: false,
     a11ySound: false,
@@ -181,6 +236,17 @@
       const customShortcuts = ribbonApi ? ribbonApi.cleanShortcuts(raw.customShortcuts) : {};
       const derivedHiddenTabs = ribbonConfig ? ribbonApi.deriveHiddenTabs(ribbonConfig) : legacyHiddenTabs;
       const derivedTabOrder = ribbonConfig ? ribbonApi.deriveTabOrder(ribbonConfig) : legacyTabOrder;
+      const rawDisplay = Array.isArray(raw.displayLanguages) ? cleanList(raw.displayLanguages, DISPLAY_LANGUAGES) : [];
+      const displayLanguages = rawDisplay.length ? rawDisplay : [...DEFAULTS.displayLanguages];
+      const rawAuthoring = Array.isArray(raw.authoringLanguages) ? cleanList(raw.authoringLanguages, DOC_LANGUAGES) : [];
+      let authoringLanguages;
+      if (rawAuthoring.length) {
+        authoringLanguages = rawAuthoring;
+      } else {
+        const preferred = DOC_LANGUAGES.includes(raw.defaultLanguage) ? raw.defaultLanguage : "ko-KR";
+        authoringLanguages = [preferred, ...DEFAULTS.authoringLanguages].filter((code, index, all) => all.indexOf(code) === index);
+      }
+      const defaultLanguage = authoringLanguages[0] || "ko-KR";
       options = {
         tabMarks: raw.tabMarks === true,
         showSpaces: raw.showSpaces === true,
@@ -208,7 +274,9 @@
         autoCorrectCap: raw.autoCorrectCap === true,
         defaultSaveFormat: SAVE_FORMATS.includes(raw.defaultSaveFormat) ? raw.defaultSaveFormat : "docx",
         autoRecoverMinutes: clampInt(raw.autoRecoverMinutes, 1, 120, 10),
-        defaultLanguage: DOC_LANGUAGES.includes(raw.defaultLanguage) ? raw.defaultLanguage : "ko-KR",
+        defaultLanguage,
+        displayLanguages,
+        authoringLanguages,
         a11yLiveCheck: raw.a11yLiveCheck === true,
         a11ySound: raw.a11ySound === true,
         a11ySoundScheme: SOUND_SCHEMES.includes(raw.a11ySoundScheme) ? raw.a11ySoundScheme : "modern",
@@ -411,6 +479,8 @@
       root.dataset.eoScreentipStyle = options.screenTipStyle;
       root.dataset.eoKeepPageColor = String(options.keepPageColor);
       root.dataset.eoDefaultLanguage = options.defaultLanguage;
+      root.dataset.eoDisplayLanguages = options.displayLanguages.join(" ");
+      root.dataset.eoAuthoringLanguages = options.authoringLanguages.join(" ");
       root.dataset.eoA11yLive = String(options.a11yLiveCheck);
       root.dataset.eoA11ySound = String(options.a11ySound);
       root.dataset.eoA11ySoundScheme = options.a11ySoundScheme;
@@ -1482,11 +1552,236 @@
     document.getElementById("doc-opt-a11y-screentip-style")?.addEventListener("change", () =>
       syncScreenTipPair("doc-opt-a11y-screentip-style", "doc-opt-screentip-style"));
 
+    let draftDisplay = [...DEFAULTS.displayLanguages];
+    let draftAuthoring = [...DEFAULTS.authoringLanguages];
+    let selectedDisplay = draftDisplay[0];
+    let selectedAuthoring = draftAuthoring[0];
+    let selectedDisplayAdd = "";
+    let selectedAuthoringAdd = "";
+
+    const displayName = (code) => code === SYSTEM_DISPLAY
+      ? `Windows와 동일 [${LANGUAGE_NAMES[SYSTEM_DISPLAY_LANGUAGE] || "한국어"}]`
+      : (DISPLAY_LANGUAGE_NAMES[code] || LANGUAGE_NAMES[code] || code);
+    const isDisplayInstalled = (code) => code === SYSTEM_DISPLAY || code === SYSTEM_DISPLAY_LANGUAGE;
+
+    const renderLanguageLists = () => {
+      const makeRow = (code, kind, index, preferred) => {
+        const row = document.createElement("div");
+        const active = (kind === "display" ? selectedDisplay : selectedAuthoring) === code;
+        row.className = "doc-opt-lang-row" + (active ? " active" : "") + (preferred ? " preferred" : "");
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", active ? "true" : "false");
+        row.dataset.langCode = code;
+        if (kind === "display") {
+          const num = document.createElement("span");
+          num.className = "doc-opt-lang-num";
+          num.textContent = `${index + 1}.`;
+          row.appendChild(num);
+        }
+        const name = document.createElement("span");
+        name.className = "doc-opt-lang-name";
+        name.textContent = kind === "display" ? displayName(code) : (LANGUAGE_NAMES[code] || code);
+        row.appendChild(name);
+        if (preferred) {
+          const pref = document.createElement("span");
+          pref.className = "doc-opt-lang-pref";
+          pref.textContent = "<기본 설정>";
+          row.appendChild(pref);
+        }
+        const status = document.createElement("span");
+        status.className = "doc-opt-lang-status";
+        if (kind === "display") {
+          if (!isDisplayInstalled(code)) {
+            status.textContent = "설치 가능";
+            status.classList.add("available");
+          }
+        } else {
+          status.textContent = "교정이 설치됨";
+        }
+        row.appendChild(status);
+        row.addEventListener("click", () => {
+          if (kind === "display") selectedDisplay = code;
+          else selectedAuthoring = code;
+          renderLanguageLists();
+        });
+        row.addEventListener("dblclick", () => {
+          if (kind === "display") {
+            selectedDisplay = code;
+            setDisplayPreferred();
+          } else {
+            selectedAuthoring = code;
+            setAuthoringPreferred();
+          }
+        });
+        return row;
+      };
+      const displayBox = document.getElementById("doc-opt-display-list");
+      if (displayBox) displayBox.replaceChildren(...draftDisplay.map((code, i) => makeRow(code, "display", i, i === 0)));
+      const authoringBox = document.getElementById("doc-opt-authoring-list");
+      if (authoringBox) authoringBox.replaceChildren(...draftAuthoring.map((code, i) => makeRow(code, "authoring", i, i === 0)));
+      const di = draftDisplay.indexOf(selectedDisplay);
+      const ai = draftAuthoring.indexOf(selectedAuthoring);
+      const setDisabled = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = Boolean(value);
+      };
+      setDisabled("btn-doc-opt-display-up", di <= 0);
+      setDisabled("btn-doc-opt-display-down", di < 0 || di >= draftDisplay.length - 1);
+      setDisabled("btn-doc-opt-display-preferred", di <= 0);
+      setDisabled("btn-doc-opt-authoring-remove", ai <= 0 || draftAuthoring.length <= 1);
+      setDisabled("btn-doc-opt-authoring-preferred", ai <= 0);
+      setDisabled("btn-doc-opt-authoring-add", DOC_LANGUAGES.every((code) => draftAuthoring.includes(code)));
+    };
+
+    const moveDisplay = (delta) => {
+      const i = draftDisplay.indexOf(selectedDisplay);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= draftDisplay.length) return;
+      [draftDisplay[i], draftDisplay[j]] = [draftDisplay[j], draftDisplay[i]];
+      renderLanguageLists();
+    };
+
+    const setDisplayPreferred = () => {
+      const i = draftDisplay.indexOf(selectedDisplay);
+      if (i <= 0) return;
+      draftDisplay.splice(i, 1);
+      draftDisplay.unshift(selectedDisplay);
+      renderLanguageLists();
+    };
+
+    const setAuthoringPreferred = () => {
+      const i = draftAuthoring.indexOf(selectedAuthoring);
+      if (i <= 0) return;
+      draftAuthoring.splice(i, 1);
+      draftAuthoring.unshift(selectedAuthoring);
+      renderLanguageLists();
+    };
+
+    const removeAuthoring = () => {
+      const i = draftAuthoring.indexOf(selectedAuthoring);
+      if (i <= 0 || draftAuthoring.length <= 1) return;
+      draftAuthoring.splice(i, 1);
+      selectedAuthoring = draftAuthoring[Math.min(i, draftAuthoring.length - 1)];
+      renderLanguageLists();
+    };
+
+    const renderDisplayAddList = () => {
+      const box = document.getElementById("doc-opt-display-add-list");
+      if (!box) return;
+      box.replaceChildren(...DISPLAY_LANGUAGE_DEFS.map(([code, ko, native]) => {
+        const row = document.createElement("div");
+        const active = code === selectedDisplayAdd;
+        row.className = "doc-opt-lang-row" + (active ? " active" : "");
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", active ? "true" : "false");
+        row.dataset.langCode = code;
+        const name = document.createElement("span");
+        name.className = "doc-opt-lang-name";
+        name.textContent = `${ko} [${native}]`;
+        row.appendChild(name);
+        row.addEventListener("click", () => {
+          selectedDisplayAdd = code;
+          renderDisplayAddList();
+        });
+        return row;
+      }));
+      box.querySelector?.(".doc-opt-lang-row.active")?.scrollIntoView?.({ block: "nearest" });
+    };
+
+    const openDisplayAddDialog = () => {
+      selectedDisplayAdd = DISPLAY_LANGUAGE_DEFS.some(([code]) => code === "en-US")
+        ? "en-US"
+        : (DISPLAY_LANGUAGE_DEFS[0]?.[0] || "");
+      kit.openDialog("doc-opt-display-add-dialog");
+      const pref = document.getElementById("doc-opt-display-add-preferred");
+      if (pref) pref.checked = true;
+      kit.note("doc-opt-display-add-status", "");
+      kit.note("doc-opt-display-status", "");
+      renderDisplayAddList();
+    };
+
+    const availableAuthoring = () => DOC_LANGUAGES.filter((code) => !draftAuthoring.includes(code));
+
+    const renderAuthoringAddList = () => {
+      const box = document.getElementById("doc-opt-authoring-add-list");
+      if (!box) return;
+      const available = availableAuthoring();
+      box.replaceChildren(...available.map((code) => {
+        const row = document.createElement("div");
+        const active = code === selectedAuthoringAdd;
+        row.className = "doc-opt-lang-row" + (active ? " active" : "");
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", active ? "true" : "false");
+        row.dataset.langCode = code;
+        const name = document.createElement("span");
+        name.className = "doc-opt-lang-name";
+        name.textContent = LANGUAGE_NAMES[code] || code;
+        row.appendChild(name);
+        const status = document.createElement("span");
+        status.className = "doc-opt-lang-status";
+        status.textContent = "교정이 설치됨";
+        row.appendChild(status);
+        row.addEventListener("click", () => {
+          selectedAuthoringAdd = code;
+          renderAuthoringAddList();
+        });
+        return row;
+      }));
+    };
+
+    const openAuthoringAddDialog = () => {
+      const available = availableAuthoring();
+      if (!available.length) {
+        kit.note("doc-opt-authoring-status", "추가 가능한 언어 없음");
+        return;
+      }
+      selectedAuthoringAdd = available[0];
+      kit.openDialog("doc-opt-authoring-add-dialog");
+      kit.note("doc-opt-authoring-add-status", "");
+      kit.note("doc-opt-authoring-status", "");
+      renderAuthoringAddList();
+    };
+
+    document.getElementById("btn-doc-opt-display-add")?.addEventListener("click", openDisplayAddDialog);
+    document.getElementById("btn-doc-opt-display-up")?.addEventListener("click", () => moveDisplay(-1));
+    document.getElementById("btn-doc-opt-display-down")?.addEventListener("click", () => moveDisplay(1));
+    document.getElementById("btn-doc-opt-display-preferred")?.addEventListener("click", setDisplayPreferred);
+    document.getElementById("btn-doc-opt-display-add-ok")?.addEventListener("click", () => {
+      if (!selectedDisplayAdd) {
+        kit.note("doc-opt-display-add-status", "선택된 언어 없음");
+        return;
+      }
+      draftDisplay = draftDisplay.filter((code) => code !== selectedDisplayAdd);
+      if (document.getElementById("doc-opt-display-add-preferred")?.checked) draftDisplay.unshift(selectedDisplayAdd);
+      else draftDisplay.push(selectedDisplayAdd);
+      selectedDisplay = selectedDisplayAdd;
+      kit.closeDialog("doc-opt-display-add-dialog");
+      renderLanguageLists();
+      const label = displayName(selectedDisplayAdd);
+      kit.note("doc-opt-display-status", isDisplayInstalled(selectedDisplayAdd) ? "" : `${label}: 언어 팩 설치 필요`);
+    });
+    document.getElementById("btn-doc-opt-authoring-add")?.addEventListener("click", openAuthoringAddDialog);
+    document.getElementById("btn-doc-opt-authoring-remove")?.addEventListener("click", removeAuthoring);
+    document.getElementById("btn-doc-opt-authoring-preferred")?.addEventListener("click", setAuthoringPreferred);
+    document.getElementById("btn-doc-opt-authoring-add-ok")?.addEventListener("click", () => {
+      const code = selectedAuthoringAdd;
+      if (!code || !DOC_LANGUAGES.includes(code) || draftAuthoring.includes(code)) {
+        kit.note("doc-opt-authoring-add-status", "선택된 언어 없음");
+        return;
+      }
+      draftAuthoring.push(code);
+      selectedAuthoring = code;
+      kit.closeDialog("doc-opt-authoring-add-dialog");
+      renderLanguageLists();
+    });
+
     document.getElementById("btn-doc-opt-ok")?.addEventListener("click", () => {
       for (const [checkId, buttonId, key] of MARK_SWITCHES) {
         if (kit.checked(checkId) !== (env.editor?.dataset?.[key] === "true")) document.getElementById(buttonId)?.click();
       }
-      const language = DOC_LANGUAGES.includes(kit.val("doc-opt-language")) ? kit.val("doc-opt-language") : "ko-KR";
+      const displayLanguages = draftDisplay.length ? [...draftDisplay] : [...DEFAULTS.displayLanguages];
+      const authoringLanguages = draftAuthoring.length ? [...draftAuthoring] : [...DEFAULTS.authoringLanguages];
+      const language = DOC_LANGUAGES.includes(authoringLanguages[0]) ? authoringLanguages[0] : "ko-KR";
       const themeChoice = kit.val("doc-opt-theme");
       if (themeChoice && host.__CONSORSOFFICE_THEME__?.getMode?.() !== themeChoice) {
         host.__CONSORSOFFICE_THEME__?.setMode?.(themeChoice);
@@ -1540,6 +1835,8 @@
         defaultSaveFormat: SAVE_FORMATS.includes(kit.val("doc-opt-save-fmt")) ? kit.val("doc-opt-save-fmt") : "docx",
         autoRecoverMinutes: clampInt(kit.val("doc-opt-autorecover-min"), 1, 120, 10),
         defaultLanguage: language,
+        displayLanguages,
+        authoringLanguages,
         a11yLiveCheck: kit.checked("doc-opt-a11y-live"),
         a11ySound: kit.checked("doc-opt-a11y-sound"),
         a11ySoundScheme: soundScheme,
@@ -1601,7 +1898,12 @@
       kit.setChecked("doc-opt-ac-cap", options.autoCorrectCap);
       kit.setSelect("doc-opt-save-fmt", options.defaultSaveFormat);
       kit.setVal("doc-opt-autorecover-min", String(options.autoRecoverMinutes));
-      kit.setSelect("doc-opt-language", currentDocLanguage());
+      draftDisplay = [...options.displayLanguages];
+      draftAuthoring = [...options.authoringLanguages];
+      selectedDisplay = draftDisplay[0] || SYSTEM_DISPLAY;
+      selectedAuthoring = draftAuthoring.includes(currentDocLanguage()) ? currentDocLanguage() : (draftAuthoring[0] || "ko-KR");
+      kit.note("doc-opt-display-status", "");
+      kit.note("doc-opt-authoring-status", "");
       kit.setChecked("doc-opt-a11y-live", options.a11yLiveCheck);
       kit.setChecked("doc-opt-a11y-sound", options.a11ySound);
       kit.setSelect("doc-opt-a11y-sound-scheme", options.a11ySoundScheme);
@@ -1639,6 +1941,7 @@
       kit.setChecked("doc-opt-privacy-remove-save", options.privacyRemoveOnSave);
       activateTab(initialTab || "general");
       kit.openDialog("doc-options-dialog");
+      renderLanguageLists();
       host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, document.getElementById("doc-options-dialog"));
       bindTrustCenter();
     };
@@ -1830,6 +2133,8 @@
     printUpdateLinks: () => options.printUpdateLinks,
     printDocProps: () => options.printDocProps,
     defaultLanguage: () => options.defaultLanguage,
+    displayLanguages: () => [...options.displayLanguages],
+    authoringLanguages: () => [...options.authoringLanguages],
     languageLabel,
     a11yLiveCheck: () => options.a11yLiveCheck,
     a11ySound: () => options.a11ySound,

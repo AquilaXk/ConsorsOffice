@@ -48,6 +48,8 @@ const DOC_DEFAULTS = {
   defaultSaveFormat: "docx",
   autoRecoverMinutes: 10,
   defaultLanguage: "ko-KR",
+  displayLanguages: ["system", "ko-KR"],
+  authoringLanguages: ["ko-KR", "en-US"],
   a11yLiveCheck: false,
   a11ySound: false,
   a11ySoundScheme: "modern",

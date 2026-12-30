@@ -1730,6 +1730,11 @@
   --options-ribbon-sym-height: 112px;
   --options-ribbon-kbd-width: 480px;
   --options-ribbon-kbd-list-height: 140px;
+  --options-lang-list-height: 104px;
+  --options-lang-action-width: 116px;
+  --options-lang-num-width: 20px;
+  --options-lang-add-width: 360px;
+  --options-lang-add-list-height: 240px;
 
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;

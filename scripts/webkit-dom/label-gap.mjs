@@ -68,7 +68,9 @@ export function collectLabelGaps([dialogId, controlSelector]) {
     const labelCenter = (t.top + t.bottom) / 2;
     let beside = null;
     let above = null;
+    const labelTable = label.tagName === "TH" ? label.closest("table") : null;
     for (const c of controls) {
+      if (labelTable && !labelTable.contains(c.el)) continue;
       const controlCenter = (c.top + c.bottom) / 2;
       const sameLine = Math.abs(labelCenter - controlCenter) <= Math.max(8, Math.min(t.height, c.height) / 2);
       if (sameLine && c.left >= t.right - 3) {

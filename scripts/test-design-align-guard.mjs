@@ -284,8 +284,6 @@ const SELECT_EXCEPTIONS = [
   { id: "doc-ps-source-other", className: "doc-ps-source-list", reason: "visible native listbox (size=2) for the other-pages printer paper source" },
 ];
 const DYNAMIC_SELECT_EXCEPTIONS = [
-  "apps/hwp-studio/src/command/column-settings.ts",
-  "apps/hwp-studio/src/upstream/ui/column-settings-dialog.ts",
   "apps/hwp-studio/src/upstream/ui/style-edit-dialog.ts",
 ];
 

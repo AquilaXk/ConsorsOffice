@@ -25,12 +25,13 @@ class HwpPasswordDialog extends ModalDialog {
 
     this.input = document.createElement('input');
     this.input.id = 'hwp-password-input';
+    this.input.className = 'dialog-input hwp-password-input';
     this.input.type = 'password';
     // 브라우저의 암호 관리자·자동 완성 대상이 되지 않게 한다. 이 입력은 계정 인증이
     // 아니라 선택한 로컬 문서 한 번을 여는 데만 쓰이며, Studio는 이를 보관하지 않는다.
     this.input.autocomplete = 'off';
     this.input.setAttribute('aria-describedby', 'hwp-password-help');
-    this.input.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:6px;height:28px;';
+    this.input.style.cssText = 'display:block;margin-top:6px;';
     body.appendChild(this.input);
 
     const help = document.createElement('p');
@@ -140,10 +141,11 @@ class HwpSavePasswordDialog extends ModalDialog {
     label.style.cssText = 'display:block;margin-top:10px;';
     const input = document.createElement('input');
     input.id = id;
+    input.className = `dialog-input ${id}`;
     input.type = 'password';
     // 문서 암호는 계정 자격 증명이 아니며 Studio가 보관하지 않으므로 암호 관리자 대상에서 제외한다.
     input.autocomplete = 'off';
-    input.style.cssText = 'display:block;width:100%;box-sizing:border-box;margin-top:6px;height:28px;';
+    input.style.cssText = 'display:block;margin-top:6px;';
     label.appendChild(input);
     return input;
   }

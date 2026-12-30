@@ -16,7 +16,6 @@ import { isRecord, parseWasmJson, tryWasmDoc } from '../core/wasm-boundary.ts';
 
 const HWPUNIT_PER_MM = 7200 / 25.4;
 const DEFAULT_SPACING_HU = 2268; // 8 mm
-const LABEL_MIN_W = '80px';
 
 interface ParsedColumnDef {
   columnCount: number;
@@ -101,12 +100,14 @@ export class CaretColumnSettingsDialog extends ModalDialog {
 
   protected createBody(): HTMLElement {
     const body = document.createElement('div');
+    body.className = 'hwp-col-body';
+
     const addRow = (label: string): HTMLElement => {
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex;align-items:center;margin-bottom:10px;gap:8px;';
+      row.className = 'hwp-col-row';
       const lbl = document.createElement('label');
+      lbl.className = 'dialog-label';
       lbl.textContent = label;
-      lbl.style.cssText = `min-width:${LABEL_MIN_W};font-size:13px;`;
       row.appendChild(lbl);
       body.appendChild(row);
       return row;
@@ -114,15 +115,15 @@ export class CaretColumnSettingsDialog extends ModalDialog {
 
     const countRow = addRow(t('dialog.columnSettings.addRow.label'));
     this.countInput = document.createElement('input');
+    this.countInput.className = 'dialog-input';
     this.countInput.type = 'number';
     this.countInput.min = '1';
     this.countInput.max = '8';
-    this.countInput.style.cssText = 'width:60px;padding:4px 6px;font-size:13px;';
     countRow.appendChild(this.countInput);
 
     const typeRow = addRow(t('dialog.columnSettings.addRow.label.x2ec5ae'));
     this.typeSelect = document.createElement('select');
-    this.typeSelect.style.cssText = 'width:120px;padding:4px;font-size:13px;';
+    this.typeSelect.className = 'dialog-select';
     for (const [val, text] of [
       ['0', t('dialog.columnSettings.createBody.label')],
       ['1', t('dialog.columnSettings.createBody.label.x88b36c')],
@@ -142,10 +143,10 @@ export class CaretColumnSettingsDialog extends ModalDialog {
 
     const spacingRow = addRow(t('dialog.columnSettings.addRow.label.x35c51a'));
     this.spacingInput = document.createElement('input');
+    this.spacingInput.className = 'dialog-input';
     this.spacingInput.type = 'number';
     this.spacingInput.min = '0';
     this.spacingInput.step = '0.5';
-    this.spacingInput.style.cssText = 'width:80px;padding:4px 6px;font-size:13px;';
     spacingRow.appendChild(this.spacingInput);
 
     return body;

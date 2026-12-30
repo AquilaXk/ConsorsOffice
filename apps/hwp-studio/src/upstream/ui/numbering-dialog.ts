@@ -364,7 +364,6 @@ export class NumberingDialog extends ModalDialog {
     startInput.value = '1';
     startInput.min = '1';
     startInput.max = '999';
-    startInput.style.width = '60px';
     startInput.disabled = this.restartMode !== 2;
     startInput.addEventListener('input', () => {
       const parsed = parseInt(startInput.value) || 1;

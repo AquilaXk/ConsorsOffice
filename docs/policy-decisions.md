@@ -17315,3 +17315,18 @@
 - **Trade-offs** 레거시 대화상자의 고정 좌표 버튼 폭이 토큰 폭으로 바뀌어 일부 캡처와 시각 레이아웃이 달라진다. 레거시 캡처 좌표 토큰 자체는 기존 시험 계약을 위해 남긴다.
 - **Verified by** `node --test scripts/test-webui-button-width-token-pd1161.mjs scripts/test-webui-box-width-token-pd1093.mjs scripts/test-design-guard.mjs scripts/test-policy-decisions-contract.mjs`, 전체 WebKit DOM 감사(라이트·다크)와 캡처 검사.
 - **Revisit when** 버튼 라벨 체계나 최장 라벨이 바뀌어 `xl`을 넘는 라벨이 생길 때, 또는 레거시 캡처 좌표 토큰을 정리할 때.
+
+## PD-1162: HWP 스튜디오 버튼·박스 너비·인셋·라벨 간격·단위 스테퍼 토큰 수렴
+
+- **Date** 2026-12-30
+- **Status** Implemented (QA 요청; 기준 `966cf947d`; UI: `apps/hwp-studio/{index.html,src/eo-overrides.css,src/styles/*,src/command/*,src/ui/*,src/upstream/*}`, 시험: `scripts/{test-webui-modal-hwp-pd947.mjs,test-hwp-stylebar-combo-height.mjs,test-hwp-studio.mjs}`, 문서: `docs/{policy-decisions.md,design-system.md}`, 보고서: `.scratch/report-hwp-button-box-width.md`). 상태: **QA 대기**.
+- **Decision (`PD-1162`)** PD-1161 기준선의 HWP 스튜디오 잔여 런타임 위반 206건(`box-inset` 90·`box-width` 68·`button-width` 36·`unit-stepper` 10·`label-gap` 2)을 공통 토큰 규격으로 수렴한다.
+  1. **서식바·툴바 토큰화**: 서식바 글자 크기 입력을 `hwp-unit-field`/`hwp-unit-box`/`hwp-stepper` 한 상자 단위·스테퍼로 바꾸고, `#style-bar` 스코프의 공용 단위·스테퍼 CSS를 적용한다. `sb-ls-group`·그리드 폭은 `--control-width-sm`, 서식바 콤보 높이는 `--control-height-sm`, 숨은 편집 textarea는 `visually-hidden`으로 처리한다.
+  2. **업스트림 대화상자 토큰화**: `dialogs.css`의 `.dialog-input`·`.dialog-select`·`.dialog-btn`·`.field-edit-input/-textarea`, `find-dialog.css`, `bookmark-dialog.css`, `options-dialog.css`, `hyperlink-dialog.css`, `modal-dialogs.css`의 리터럴 폭·높이·패딩·정렬을 공통 높이·인셋·너비·라벨 간격 토큰으로 바꾸고 숫자 입력을 왼쪽 정렬로 통일한다. `doc-info-*`, `hwp-hanja-copy-btn`, `hwp-date-action-btn`, `opt-fontset-btn` 등 버튼 폭은 `--button-width-*` 토큰으로 고정한다.
+  3. **단위·스테퍼·라벨 정렬**: 편집 용지·구역 설정·문단 모양·쪽 테두리/배경·다단 설정·문자표·필드 입력·환경 설정·암호/격자/스타일/번호/날짜 등 HWP 대화상자를 `hwp-unit-field`(값+단위 왼쪽, 쉐브론 상자 안 오른쪽, 별도 상자·구분선 없음)·`hwp-col-row`·`hwp-pb-*`·`ps-spacing-row` 공통 구조로 정리해 라벨 세로 중심·라벨 간격 토큰·단일 쉐브론·고정 라벨 열을 맞춘다. 인라인 스타일은 제거한다.
+  4. **푸터 순서·누락 단일화**: `ModalDialog` 기본 푸터를 `취소`→확인 DOM 순서로 바꾸고, 문자표·필드 입력 등 커스텀 푸터도 같은 순서로 맞추며 필드 대화상자의 버튼 문구 변경을 클래스 기반으로 고친다. 표 라벨 감사는 `table th`를 같은 표 안 컨트롤에만 짝지어 다른 패널의 입력과 오탐하지 않게 한다.
+- **Why** HWP 스튜디오는 메인 WebUI와 다른 업스트림 CSS·구조를 써서 HWP 잔여 위반이 남아 있었고, 같은 역할의 버튼·박스가 대화상자마다 폭·인셋·라벨 정렬·푸터 순서가 달랐다. HWP 전용 예외를 만들지 않고 공통 토큰과 공통 부품으로 수렴해야 메인+HWP 통합 감사를 0으로 유지할 수 있다.
+- **Trade-offs** HWP 스튜디오의 일부 업스트림 고유 레이아웃(문단 모양·글자 모양·하이퍼링크의 우측 세로 버튼 열, 찾기/찾아가기/문자표 같은 고정 기하 대화상자)은 기존 캡처 계약과 동작을 보존한다. `paragraph`/`page-border` 라벨 열 폭은 문구가 한 줄에 들어가도록 84px로 고정했다. 참조 앱 실캡처와의 픽셀 1:1 새 비교는 확보하지 않아 QA 제시 판정은 토큰·캡처 검사 기준으로 하고, HWP 전체를 픽셀 동일로 주장하지 않는다.
+- **Alternatives rejected** HWP 전용 예외 목록을 늘려 감사에서 제외하기(위반 은폐 금지), 대화상자별 푸터/라벨 폭을 리터럴로 패치하기(토큰 규격 위반), `dialog-footer` 순서를 CSS `row-reverse`로만 뒤집기(DOM·키보드 순서 불일치).
+- **Verified by** `node --test scripts/test-webui-modal-hwp-pd947.mjs scripts/test-webui-hwp-truncation-pd992.mjs scripts/test-hwp-stylebar-combo-height.mjs scripts/test-hwp-studio.mjs scripts/test-design-guard.mjs scripts/test-hwp-document-info-pd564.mjs scripts/test-hwp-security-settings.mjs scripts/test-hwp-skin-settings.mjs`, 런타임 감사 라이트·다크 666단계/1824타깃/위반 0, HWP 대화상자 라이트·다크 2x 캡처 80장 확대 검사, 상세 보고서 `.scratch/report-hwp-button-box-width.md`.
+- **Revisit when** HWP 스튜디오가 업스트림 대화상자 구조를 바꾸거나 병렬 브랜치와 `PD-1162` 번호가 겹쳐 통합 시 재번호가 필요할 때.

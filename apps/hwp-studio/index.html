@@ -751,11 +751,11 @@
           <span class="sb-field">
             <label class="sb-field-label" for="font-size" data-i18n="ui.styleBar.fieldLabel.x76905b">크기</label>
             <span class="sb-size-group">
-              <input id="font-size" type="text" class="sb-size" title="글자 크기 (pt)" value="10.0" data-i18n-title="ui.fontSize.tooltip" />
+              <input id="font-size" type="text" class="sb-size-input" title="글자 크기 (pt)" value="10.0" data-i18n-title="ui.fontSize.tooltip" />
               <span class="sb-size-unit">pt</span>
-              <span class="sb-size-arrows">
-                <button id="btn-size-up" class="sb-arrow" title="크기 크게" data-i18n-title="ui.btnSizeUp.tooltip">▲</button>
-                <button id="btn-size-down" class="sb-arrow" title="크기 작게" data-i18n-title="ui.btnSizeDown.tooltip">▼</button>
+              <span class="sb-stepper-col">
+                <button id="btn-size-up" type="button" class="sb-step-btn" title="크기 크게" data-i18n-title="ui.btnSizeUp.tooltip" aria-label="크기 크게"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
+                <button id="btn-size-down" type="button" class="sb-step-btn" title="크기 작게" data-i18n-title="ui.btnSizeDown.tooltip" aria-label="크기 작게"><span class="eo-chevron" aria-hidden="true"></span></button>
               </span>
             </span>
           </span>
@@ -771,9 +771,9 @@
                 <option value="200">200 %</option>
                 <option value="300">300 %</option>
               </select>
-              <span class="sb-ls-arrows">
-                <button id="btn-ls-up" class="sb-arrow" title="줄 간격 증가 (+5%)" data-i18n-title="ui.btnLsUp.tooltip">▲</button>
-                <button id="btn-ls-down" class="sb-arrow" title="줄 간격 감소 (-5%)" data-i18n-title="ui.btnLsDown.tooltip">▼</button>
+              <span class="sb-stepper-col">
+                <button id="btn-ls-up" type="button" class="sb-step-btn" title="줄 간격 증가 (+5%)" data-i18n-title="ui.btnLsUp.tooltip" aria-label="줄 간격 증가"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
+                <button id="btn-ls-down" type="button" class="sb-step-btn" title="줄 간격 감소 (-5%)" data-i18n-title="ui.btnLsDown.tooltip" aria-label="줄 간격 감소"><span class="eo-chevron" aria-hidden="true"></span></button>
               </span>
             </span>
           </span>

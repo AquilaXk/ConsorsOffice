@@ -178,7 +178,7 @@
 }
 
 #style-bar .custom-select {
-  height: 27px;
+  height: var(--control-height-sm);
   font-size: var(--font-size-base);
 }
 
@@ -202,8 +202,9 @@
 
 #style-bar .custom-select[data-select-id="linespacing-select"] {
   flex: 1 1 auto;
-  /* 옆 ▲/▼ 단추 묶음(.sb-ls-arrows, 13.5px × 2 = 27px)과 값 박스 높이를 맞춘다. */
-  height: 27px;
+  /* 옆 쉐브론 단추 묶음(.sb-stepper-col)과 같은 상자 안에서 높이를 채운다. */
+  height: 100%;
+  min-height: 0;
 }
 
 /* 줄 간격 콤보는 바로 옆 ▲/▼ 단추와 한 묶음이다. 값 영역(트리거 전체)을 누르면 목록이 열리므로

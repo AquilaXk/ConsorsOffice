@@ -51,6 +51,9 @@
   --button-width-lg: 120px;
   --button-width-xl: 152px;
   --button-width-full: 100%;
+  --button-padding-x: 12px;
+  --button-border-width: 1px;
+  --button-radius: 2px;
   --chevron-down-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9L12 15.5L18.5 9'/%3E%3C/svg%3E");
   --chevron-up-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 15L12 8.5L18.5 15'/%3E%3C/svg%3E");
   --chevron-right-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5.5L15.5 12L9 18.5'/%3E%3C/svg%3E");
@@ -137,13 +140,171 @@
   mask: var(--chevron-down-mask) center / contain no-repeat;
 }
 
-.sb-arrow {
-  font-size: 0;
+/* PD-1162: 서식 도구줄 크기·줄 간격 필드는 공용 단위·스테퍼 양식(값·단위 왼쪽, 쉐브론은 박스 안
+   오른쪽 끝)을 쓴다. 별도 단추 상자·구분선 없이 한 상자 안에 들어간다. */
+#style-bar .sb-size-group {
+  position: relative;
+  display: inline-grid;
+  width: var(--control-width-sm);
+  grid-template-columns: auto auto minmax(0, 1fr) var(--stepper-width);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: 0;
+  box-sizing: border-box;
+  height: var(--control-height-sm);
+  padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  overflow: visible;
 }
 
-.sb-arrow::before {
+#style-bar .sb-size-group .sb-size-input {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  inline-size: auto;
+  min-inline-size: 1ch;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--control-font-size);
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  field-sizing: content;
+}
+
+#style-bar .sb-size-group .sb-size-unit:not([hidden]) {
+  grid-area: 1 / 2;
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--control-font-size);
+  line-height: 1;
+  color: var(--ui-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#style-bar .sb-size-group:hover:not(:focus-within) {
+  border-color: var(--color-border);
+}
+
+#style-bar .sb-size-group:focus-within {
+  border-color: var(--color-focus-border);
+}
+
+#style-bar .sb-size-group > .sb-stepper-col { grid-area: 1 / 4; }
+
+#style-bar .sb-ls-group {
+  position: relative;
+  display: inline-grid;
+  width: var(--control-width-sm);
+  grid-template-columns: auto minmax(0, 1fr) var(--stepper-width);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: 0;
+  box-sizing: border-box;
+  height: var(--control-height-sm);
+  padding: 0 0 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  background: var(--color-surface);
+  overflow: visible;
+}
+
+#style-bar .sb-ls-group > .custom-select,
+#style-bar .sb-ls-group > input.sb-ls-select {
+  grid-area: 1 / 2;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+}
+
+#style-bar .sb-ls-group > .custom-select { width: 100%; }
+
+#style-bar .sb-ls-group > .sb-stepper-col { grid-area: 1 / 3; }
+
+#style-bar .sb-ls-group .custom-select-trigger {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 var(--space-1) 0 0;
+}
+
+#style-bar .sb-ls-group .custom-select:not(.disabled):hover .custom-select-trigger,
+#style-bar .sb-ls-group .custom-select.open .custom-select-trigger {
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+}
+
+#style-bar .sb-ls-group:hover:not(:focus-within) {
+  border-color: var(--color-border);
+}
+
+#style-bar .sb-ls-group:focus-within {
+  border-color: var(--color-focus-border);
+}
+
+.sb-step-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: var(--ui-text-secondary);
+}
+
+.sb-stepper-col {
+  display: inline-grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  box-sizing: border-box;
+  inline-size: var(--stepper-width);
+  block-size: 100%;
+  min-block-size: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+#style-bar .sb-stepper-col > .sb-step-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  color: var(--stepper-glyph-color);
+}
+
+.sb-step-btn:hover {
+  background: transparent;
+  color: var(--ui-text);
+}
+
+.eo-chevron {
   content: "";
-  display: block;
+  display: inline-block;
+  flex: none;
   width: var(--chevron-glyph-sm);
   height: var(--chevron-glyph-sm);
   background-color: currentColor;
@@ -151,10 +312,26 @@
   mask: var(--chevron-down-mask) center / contain no-repeat;
 }
 
-#btn-size-up::before,
-#btn-ls-up::before {
+.eo-chevron-up {
   -webkit-mask-image: var(--chevron-up-mask);
   mask-image: var(--chevron-up-mask);
+}
+
+.eo-stepper-button .eo-chevron,
+.sb-step-btn .eo-chevron {
+  inline-size: var(--stepper-glyph-width);
+  block-size: var(--stepper-glyph-height);
+  transform: none;
+  -webkit-mask-image: var(--stepper-down-mask);
+  mask-image: var(--stepper-down-mask);
+}
+
+.sb-step-btn .eo-chevron { grid-area: 1 / 1; }
+
+.eo-stepper-button .eo-chevron-up,
+.sb-step-btn .eo-chevron-up {
+  -webkit-mask-image: var(--stepper-up-mask);
+  mask-image: var(--stepper-up-mask);
 }
 
 :root:not([data-theme-effective="dark"]) {
@@ -391,8 +568,8 @@ body,
       minmax(68px, var(--control-width-sm))
       minmax(72px, var(--control-width-sm))
       var(--control-width-md)
-      minmax(72px, 86px)
-      minmax(72px, 86px);
+      minmax(72px, var(--control-width-sm))
+      minmax(72px, var(--control-width-sm));
     width: min(500px, 100%);
   }
 }
@@ -405,7 +582,7 @@ body,
   }
 
   #style-bar .sb-field-grid {
-    grid-template-columns: var(--control-width-sm) var(--control-width-sm) var(--control-width-md) 86px 86px;
+    grid-template-columns: var(--control-width-sm) var(--control-width-sm) var(--control-width-md) var(--control-width-sm) var(--control-width-sm);
   }
 }
 
@@ -565,6 +742,12 @@ input[type="number"].dialog-input {
   font-size: var(--control-font-size);
   text-align: left;
   box-sizing: border-box;
+}
+
+.dialog-wrap .dialog-input.hwp-password-input,
+.dialog-wrap .dialog-input.hwp-save-password-input,
+.dialog-wrap .dialog-input.hwp-save-password-confirmation {
+  width: var(--control-width-full);
 }
 
 .dialog-wrap input[type="number"]::-webkit-inner-spin-button,
@@ -878,6 +1061,86 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   background: var(--ui-hover);
 }
 
+.sym-dialog .dialog-footer .dialog-btn-primary,
+.sym-dialog .sym-insert-btn,
+.field-insert-dialog .dialog-footer .dialog-btn-primary {
+  width: var(--button-width-md);
+  min-width: var(--button-width-md);
+}
+
+.ps-dialog .ps-spacing-row > .dialog-label,
+.ps-dialog .ps-spacing-row-label {
+  flex: 0 0 62px;
+  width: 62px;
+  min-width: 62px;
+  text-align: right;
+}
+
+.ps-dialog .ps-inline-label {
+  margin-left: 12px;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+.hwp-pb-dialog .hwp-pb-root {
+  display: grid;
+  gap: var(--space-2, 10px);
+  padding: 12px 27px;
+}
+.hwp-pb-dialog .hwp-pb-group {
+  margin: 0;
+  padding: 10px 12px;
+  border: var(--control-border-width) solid var(--color-border-lighter);
+}
+.hwp-pb-dialog .hwp-pb-legend {
+  padding: 0 4px;
+  font-size: var(--font-size-sm);
+  color: var(--color-primary-dark);
+}
+.hwp-pb-dialog .hwp-pb-row {
+  display: flex;
+  align-items: center;
+  gap: var(--label-control-gap);
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+.hwp-pb-dialog .hwp-pb-label {
+  flex: 0 0 52px;
+  width: 52px;
+  font-size: 13px;
+  color: var(--color-text);
+}
+.hwp-pb-dialog .hwp-pb-config {
+  display: grid;
+  gap: 4px;
+}
+.hwp-pb-dialog .hwp-pb-config .hwp-pb-label {
+  flex: 0 0 84px;
+  width: 84px;
+  white-space: nowrap;
+}
+
+.hwp-col-row {
+  display: flex;
+  align-items: center;
+  gap: var(--label-control-gap);
+  margin-bottom: 10px;
+}
+
+.hwp-col-row:last-child {
+  margin-bottom: 0;
+}
+
+.hwp-col-row .dialog-label {
+  flex: 0 0 auto;
+  width: var(--dialog-label-column);
+  min-width: var(--dialog-label-column);
+  text-align: right;
+  font-size: var(--control-font-size);
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
 /* 문서 정보 (PD-1117, PD-1127): fields inherit shared text .dialog-input box tokens and size by content-type width token. */
 .doc-info-input {
   width: var(--control-width-full);
@@ -907,9 +1170,9 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   min-width: 0;
 }
 .doc-info-inline-btn {
+  width: var(--button-width-md);
   height: var(--control-height-sm);
-  min-width: 68px;
-  padding: 0 10px;
+  padding: 0 var(--button-padding-x);
   white-space: nowrap;
 }
 .doc-info-textarea {
@@ -1052,8 +1315,8 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   gap: 4px;
 }
 .doc-info-font-replace-btn {
-  min-width: 28px;
-  width: 28px;
+  min-width: var(--button-width-sm);
+  width: var(--button-width-sm);
   height: var(--control-height-sm);
   padding: 0;
   display: inline-flex;
@@ -1318,10 +1581,15 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   white-space: nowrap;
 }
 .hwp-hanja-copy-btn {
+  width: var(--button-width-md);
   height: var(--control-height-sm);
-  padding: 0 10px;
+  padding: 0 var(--button-padding-x);
   white-space: nowrap;
   flex: none;
+}
+
+.dialog-btn.hwp-date-action-btn {
+  width: var(--button-width-lg);
 }
 
 /* 배포용 문서로 저장 (PD-1117): 1:1 password + 선택 저장 (인쇄 제한, 복사 제한) + notice. */
@@ -1433,8 +1701,9 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   align-items: center;
 }
 .doc-info-link-btn {
+  width: var(--button-width-md);
   height: var(--control-height-sm);
-  padding: 0 10px;
+  padding: 0 var(--button-padding-x);
   white-space: nowrap;
 }
 
@@ -1470,10 +1739,12 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   gap: 6px;
 }
 .doc-info-img-action-btn {
+  width: var(--button-width-lg);
   height: var(--control-height-sm);
-  padding: 0 8px;
+  padding: 0 var(--button-padding-x);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   white-space: nowrap;
 }

@@ -215,15 +215,15 @@ export class SymbolsDialog {
     const footer = document.createElement('div');
     footer.className = 'dialog-footer';
     const insertBtn = document.createElement('button');
-    insertBtn.className = 'dialog-btn dialog-btn-primary';
+    insertBtn.className = 'dialog-btn dialog-btn-primary sym-insert-btn';
     insertBtn.textContent = t('dialog.symbols.insertBtn.text');
     insertBtn.addEventListener('click', () => this.doInsert());
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'dialog-btn';
     cancelBtn.textContent = t('dialog.symbols.cancelBtn.text');
     cancelBtn.addEventListener('click', () => this.hide());
-    footer.appendChild(insertBtn);
     footer.appendChild(cancelBtn);
+    footer.appendChild(insertBtn);
     this.dialog.appendChild(footer);
 
     this.overlay.appendChild(this.dialog);

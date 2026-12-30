@@ -312,22 +312,18 @@ export class ParaShapeDialog {
     const marginFs = createFieldset(i18nText('dialog.paraShape.createFieldset.label.xcd8cef'));
     const mlRow = row();
     const mlLabel = label(i18nText('dialog.paraShape.label.label'));
-    mlLabel.style.minWidth = '62px';
-    mlLabel.style.textAlign = 'right';
+    mlLabel.className = 'dialog-label ps-spacing-row-label';
     mlRow.appendChild(mlLabel);
     this.marginLeftInput = numberInput(0, 999, 0.1);
-    this.marginLeftInput.style.width = '60px';
     mlRow.appendChild(this.marginLeftInput);
     mlRow.appendChild(unit('pt'));
     marginFs.appendChild(mlRow);
 
     const mrRow = row();
     const mrLabel = label(i18nText('dialog.paraShape.label.label.x90513b'));
-    mrLabel.style.minWidth = '62px';
-    mrLabel.style.textAlign = 'right';
+    mrLabel.className = 'dialog-label ps-spacing-row-label';
     mrRow.appendChild(mrLabel);
     this.marginRightInput = numberInput(0, 999, 0.1);
-    this.marginRightInput.style.width = '60px';
     mrRow.appendChild(this.marginRightInput);
     mrRow.appendChild(unit('pt'));
     marginFs.appendChild(mrRow);
@@ -358,7 +354,6 @@ export class ParaShapeDialog {
     indentLabel.style.whiteSpace = 'nowrap';
     indentRow.appendChild(indentLabel);
     this.indentInput = numberInput(0, 999, 0.1);
-    this.indentInput.style.width = '50px';
     indentRow.appendChild(this.indentInput);
     indentRow.appendChild(unit('pt'));
     firstLineFs.appendChild(indentRow);
@@ -396,10 +391,10 @@ export class ParaShapeDialog {
     const spacingFs = createFieldset(i18nText('dialog.paraShape.createFieldset.label.x0ad57d'));
 
     const lsRow = row();
+    lsRow.classList.add('ps-spacing-row', 'ps-ls-row');
     lsRow.appendChild(label(i18nText('dialog.paraShape.label.label.x8f5075')));
     this.lineSpacingTypeSelect = document.createElement('select');
     this.lineSpacingTypeSelect.className = 'dialog-select';
-    this.lineSpacingTypeSelect.style.width = '100px';
     LINE_SPACING_TYPES.forEach(opt => {
       const o = document.createElement('option');
       o.value = opt.value;
@@ -409,24 +404,22 @@ export class ParaShapeDialog {
     this.lineSpacingTypeSelect.addEventListener('change', () => this.onLineSpacingTypeChange());
     lsRow.appendChild(this.lineSpacingTypeSelect);
     this.lineSpacingInput = numberInput(0, 9999, 1);
-    this.lineSpacingInput.style.width = '55px';
-    this.lineSpacingInput.style.marginLeft = '6px';
     lsRow.appendChild(this.lineSpacingInput);
     this.lineSpacingUnitLabel = unit('%');
     lsRow.appendChild(this.lineSpacingUnitLabel);
     spacingFs.appendChild(lsRow);
 
     const paraSpRow = row();
+    paraSpRow.classList.add('ps-spacing-row', 'ps-para-spacing-row');
     paraSpRow.appendChild(label(i18nText('dialog.paraShape.label.label.xbc6080')));
     this.spacingBeforeInput = numberInput(0, 999, 0.1);
-    this.spacingBeforeInput.style.width = '55px';
     paraSpRow.appendChild(this.spacingBeforeInput);
     paraSpRow.appendChild(unit('pt'));
-    const afterLabel = label(i18nText('dialog.paraShape.label.label.x241c37'));
-    afterLabel.style.marginLeft = '12px';
+    const afterLabel = document.createElement('span');
+    afterLabel.className = 'ps-inline-label';
+    afterLabel.textContent = i18nText('dialog.paraShape.label.label.x241c37');
     paraSpRow.appendChild(afterLabel);
     this.spacingAfterInput = numberInput(0, 999, 0.1);
-    this.spacingAfterInput.style.width = '55px';
     paraSpRow.appendChild(this.spacingAfterInput);
     paraSpRow.appendChild(unit('pt'));
     spacingFs.appendChild(paraSpRow);
@@ -467,7 +460,6 @@ export class ParaShapeDialog {
     // 수준 드롭다운 (개요/번호 선택 시만 활성)
     this.paraLevelSelect = document.createElement('select');
     this.paraLevelSelect.className = 'dialog-select';
-    this.paraLevelSelect.style.width = '80px';
     this.paraLevelSelect.disabled = true;
     for (let i = 0; i < 7; i++) {
       const opt = document.createElement('option');
@@ -547,7 +539,6 @@ export class ParaShapeDialog {
     vaLabel.style.marginRight = '8px';
     this.verticalAlignSelect = document.createElement('select');
     this.verticalAlignSelect.className = 'dialog-select';
-    this.verticalAlignSelect.style.width = '100px';
     const vaOptions: [string, string][] = [
       ['0', i18nText('dialog.paraShape.buildExtendedPanel.label.xa403c3')], ['1', i18nText('dialog.paraShape.buildExtendedPanel.label.xa0991a')], ['2', i18nText('dialog.paraShape.buildExtendedPanel.label.x55b22e')], ['3', i18nText('dialog.paraShape.buildExtendedPanel.label.x5f4a61')],
     ];
@@ -568,7 +559,6 @@ export class ParaShapeDialog {
     krRow.appendChild(label(i18nText('dialog.paraShape.label.label.x631688')));
     this.koreanBreakSelect = document.createElement('select');
     this.koreanBreakSelect.className = 'dialog-select';
-    this.koreanBreakSelect.style.width = '100px';
     for (const [v, t] of [['0', i18nText('dialog.paraShape.buildExtendedPanel.label')], ['1', i18nText('dialog.paraShape.buildExtendedPanel.label.xe09d1a')]] as const) {
       const o = document.createElement('option');
       o.value = v; o.textContent = t;
@@ -581,7 +571,6 @@ export class ParaShapeDialog {
     enRow.appendChild(label(i18nText('dialog.paraShape.label.label.xd7f637')));
     this.englishBreakSelect = document.createElement('select');
     this.englishBreakSelect.className = 'dialog-select';
-    this.englishBreakSelect.style.width = '100px';
     for (const [v, t] of [['0', i18nText('dialog.paraShape.buildExtendedPanel.label.x88aa1c')], ['1', i18nText('dialog.paraShape.buildExtendedPanel.label.x87dbf5')], ['2', i18nText('dialog.paraShape.buildExtendedPanel.label.xe09d1a')]] as const) {
       const o = document.createElement('option');
       o.value = v; o.textContent = t;

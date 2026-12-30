@@ -14,8 +14,8 @@
   border: 0;
   background: transparent;
 }
-.dialog-hyperlink .dialog-row { display: flex; gap: 10px; margin-bottom: 10px; align-items: center; }
-.dialog-hyperlink .dialog-label { flex: 0 0 92px; width: auto; text-align: left; }
+.dialog-hyperlink .dialog-row { display: flex; gap: var(--label-control-gap); margin-bottom: 10px; align-items: center; }
+.dialog-hyperlink .dialog-label { flex: 0 0 92px; width: auto; text-align: right; }
 .dialog-hyperlink .dialog-input { min-width: 0; flex: 1; text-align: left; width: 100%; }
 .dialog-hyperlink-target { border: 0; padding: 0; margin: 22px 0 0; min-width: 0; }
 .dialog-hyperlink-target legend { padding: 0 0 12px; font-weight: 600; }

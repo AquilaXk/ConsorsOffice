@@ -20,13 +20,13 @@
 }
 
 .opt-count-input {
-  width: 48px;
-  text-align: center;
+  width: var(--control-width-sm);
+  text-align: left;
 }
 
 .opt-interval-input {
-  width: 64px;
-  text-align: center;
+  width: var(--control-width-sm);
+  text-align: left;
 }
 
 .opt-count-label {
@@ -42,7 +42,8 @@
 }
 
 .opt-fontset-btn {
-  padding: 6px 16px;
+  width: var(--button-width-lg);
+  padding: 0 var(--button-padding-x);
 }
 
 .opt-local-actions {

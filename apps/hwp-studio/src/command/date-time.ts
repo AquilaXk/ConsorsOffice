@@ -154,7 +154,7 @@ export class DateFormatDialog extends ModalDialog {
   }
 
   private actionButton(label: string, run: () => boolean): HTMLButtonElement {
-    const button = el('button', 'dialog-btn', label);
+    const button = el('button', 'dialog-btn hwp-date-action-btn', label);
     button.type = 'button';
     button.addEventListener('click', () => {
       writeDateChoice(this.chosen());

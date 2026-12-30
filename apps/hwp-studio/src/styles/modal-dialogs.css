@@ -923,7 +923,8 @@
 }
 
 .hwp-outline-actions .dialog-btn {
-  min-width: var(--button-width-sm);
+  width: var(--button-width-md);
+  min-width: var(--button-width-md);
 }
 
 /* PD-1116: 문서마당·변경 내용 추적·도움말 대화상자 */

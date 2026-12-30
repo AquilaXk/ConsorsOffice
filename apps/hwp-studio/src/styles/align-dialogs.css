@@ -71,84 +71,11 @@
   font-size: 13px;
 }
 
-/* Numeric box: value and unit sit together at the left of one bordered box, and the
-   stacked up/down chevrons sit inside the same box at the right edge without a separate
-   box or divider. The box keeps the previous box + gap + stepper width footprint.
-   These screen rules keep the new form visible until the shared unit/stepper layer
-   adopts it. */
-.hwp-num-field {
+/* PD-1162: 편집 용지·구역 설정 숫자 입력은 공용 단위·스테퍼 래퍼(.hwp-unit-field)를 쓰고,
+   절대 위치만 화면 좌표로 정한다. 너비·높이·인셋·스테퍼 배치는 공용 규칙을 따른다. */
+.hwp-page-dialog .hwp-unit-field,
+.hwp-section-dialog .hwp-unit-field {
   position: absolute;
-  display: flex;
-  align-items: flex-start;
-  height: var(--control-height-sm);
-}
-
-.hwp-unit-box {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: none;
-  height: var(--control-height-sm);
-  box-sizing: border-box;
-  padding: 0 15px 0 4px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-}
-
-.hwp-unit-box:focus-within {
-  border-color: var(--color-focus-border);
-  box-shadow: 0 0 0 2px var(--ui-focus-soft);
-}
-
-.hwp-unit-box:has(input:disabled) {
-  border-color: var(--color-border-lighter);
-  background: var(--ui-surface-muted);
-}
-
-.hwp-unit-box input.dialog-input {
-  flex: 0 0 auto;
-  width: var(--hwp-value-width, 3ch) !important;
-  min-width: 0 !important;
-  max-width: 100%;
-  height: 100% !important;
-  box-sizing: border-box;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none !important;
-  font-size: 13px;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-  margin-right: -2px;
-}
-
-.dialog-wrap .hwp-unit-box input.dialog-input[type="number"] {
-  padding: 0 !important;
-}
-
-.hwp-unit-box input.dialog-input:disabled {
-  background: transparent;
-  border-color: transparent;
-}
-
-.dialog-wrap .hwp-unit-box input.dialog-input::-webkit-inner-spin-button,
-.dialog-wrap .hwp-unit-box input.dialog-input::-webkit-outer-spin-button {
-  display: none;
-  margin: 0;
-}
-
-.hwp-unit-inside {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  flex: none;
-  padding-left: 0;
-  font-size: 13px;
-  line-height: 1;
-  color: var(--color-text);
-  pointer-events: none;
 }
 
 .hwp-value-sizer {
@@ -162,27 +89,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hwp-inline-steps {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  width: 14px;
-}
-
-.hwp-inline-steps .hwp-step {
-  flex: 1 1 50%;
-  width: 100%;
-  min-height: 0;
-  height: auto;
-}
-
-.hwp-inline-steps .hwp-step:hover:not(:disabled) {
-  background: transparent;
-}
-
 .hwp-page-dialog .custom-select > .native-select-hidden,
 .hwp-page-option-dialog .custom-select > .native-select-hidden,
 .hwp-section-dialog .custom-select > .native-select-hidden,
@@ -190,8 +96,6 @@
   left: 0;
   top: 0;
 }
-
-.hwp-sec-start-field .hwp-unit-box { width: 153px; }
 
 .dialog-wrap.hwp-section-dialog .hwp-sec-input::-webkit-inner-spin-button,
 .dialog-wrap.hwp-section-dialog .hwp-sec-input::-webkit-outer-spin-button {
@@ -370,8 +274,6 @@
 .hwp-sec-check-empty { top: 201px; }
 .hwp-sec-column-label { left: 34px; top: 233px; width: 84px; text-align: right; }
 .hwp-sec-column-field { left: 126px; top: 229px; }
-.hwp-sec-column-field .hwp-unit-box,
-.hwp-sec-tab-field .hwp-unit-box { width: 153px; }
 .hwp-sec-tab-label { left: 34px; top: 265px; width: 84px; text-align: right; }
 .hwp-sec-tab-field { left: 126px; top: 261px; }
 .hwp-sec-scope-label { left: 18px; top: 305px; width: 58px; text-align: right; }
@@ -465,13 +367,13 @@
 .hwp-pg-height-label { left: 261px; top: 119px; width: 108px; text-align: right; }
 .hwp-pg-heading-margin { left: 14px; top: 161px; }
 .hwp-pg-rule-margin { left: 62px; top: 167.5px; width: 403px; }
-.hwp-pg-left-label { left: 32px; top: 218.5px; width: 95px; text-align: right; }
+.hwp-pg-left-label { left: 32px; top: 218.5px; width: 100px; text-align: right; }
 .hwp-pg-right-label { left: 261px; top: 217.5px; width: 108px; text-align: right; }
-.hwp-pg-top-label { left: 32px; top: 187.5px; width: 95px; text-align: right; }
+.hwp-pg-top-label { left: 32px; top: 187.5px; width: 100px; text-align: right; }
 .hwp-pg-bottom-label { left: 261px; top: 187.5px; width: 108px; text-align: right; }
-.hwp-pg-header-label { left: 32px; top: 249.5px; width: 95px; text-align: right; }
+.hwp-pg-header-label { left: 32px; top: 249.5px; width: 100px; text-align: right; }
 .hwp-pg-footer-label { left: 261px; top: 249.5px; width: 108px; text-align: right; }
-.hwp-pg-gutter-label { left: 32px; top: 280.5px; width: 95px; text-align: right; }
+.hwp-pg-gutter-label { left: 32px; top: 280.5px; width: 100px; text-align: right; }
 .hwp-pg-gutter-pos-label { left: 260px; top: 279px; width: 109px; text-align: right; }
 .hwp-pg-heading-preview { left: 14px; top: 307px; }
 .hwp-pg-rule-preview { left: 69px; top: 312px; width: 396px; }
@@ -523,23 +425,14 @@
 }
 
 .hwp-pg-width-field { left: 377px; top: 87px; }
-.hwp-pg-width-field .hwp-unit-box { width: 88px; }
 .hwp-pg-height-field { left: 377px; top: 115px; }
-.hwp-pg-height-field .hwp-unit-box { width: 88px; }
-.hwp-pg-left-field { left: 135px; top: 214.5px; }
-.hwp-pg-left-field .hwp-unit-box { width: 113px; }
+.hwp-pg-left-field { left: 140px; top: 214.5px; }
 .hwp-pg-right-field { left: 377px; top: 213.5px; }
-.hwp-pg-right-field .hwp-unit-box { width: 88px; }
-.hwp-pg-top-field { left: 135px; top: 183.5px; }
-.hwp-pg-top-field .hwp-unit-box { width: 113px; }
+.hwp-pg-top-field { left: 140px; top: 183.5px; }
 .hwp-pg-bottom-field { left: 377px; top: 183.5px; }
-.hwp-pg-bottom-field .hwp-unit-box { width: 88px; }
-.hwp-pg-header-field { left: 135px; top: 245.5px; }
-.hwp-pg-header-field .hwp-unit-box { width: 113px; }
+.hwp-pg-header-field { left: 140px; top: 245.5px; }
 .hwp-pg-footer-field { left: 377px; top: 245.5px; }
-.hwp-pg-footer-field .hwp-unit-box { width: 88px; }
-.hwp-pg-gutter-field { left: 135px; top: 276.5px; }
-.hwp-pg-gutter-field .hwp-unit-box { width: 113px; }
+.hwp-pg-gutter-field { left: 140px; top: 276.5px; }
 
 .hwp-page-dialog .custom-select.hwp-pg-binding-select,
 .hwp-pg-binding-select {
@@ -617,8 +510,6 @@
 .hwp-pg-layout-header-label { left: 109.5px; top: 139px; width: 64px; text-align: right; }
 .hwp-pg-layout-footer-label { left: 109.5px; top: 168px; width: 64px; text-align: right; }
 .hwp-pg-layout-header-field { left: 181.5px; top: 135px; }
-.hwp-pg-layout-header-field .hwp-unit-box,
-.hwp-pg-layout-footer-field .hwp-unit-box { width: 131px; }
 .hwp-pg-layout-footer-field { left: 181.5px; top: 164px; }
 .hwp-pg-layout-heading-text { left: 14px; top: 204px; }
 .hwp-pg-layout-rule-text { left: 84px; top: 211px; width: 405.5px; }
@@ -627,8 +518,6 @@
 .hwp-pg-layout-vertical { left: 111.5px; top: 252px; }
 .hwp-pg-layout-column-label { left: 32px; top: 278px; width: 71.5px; text-align: right; }
 .hwp-pg-layout-column-field { left: 111.5px; top: 274px; }
-.hwp-pg-layout-column-field .hwp-unit-box { width: 123px; }
-.hwp-pg-layout-column-field .hwp-unit-inside { display: none; }
 .hwp-pg-layout-heading-preview { left: 14px; top: 313px; }
 .hwp-pg-layout-rule-preview { left: 69px; top: 320px; width: 420.5px; }
 .hwp-pg-preview-layout { position: absolute; left: 34px; top: 337px; width: 100px; height: 100px; }

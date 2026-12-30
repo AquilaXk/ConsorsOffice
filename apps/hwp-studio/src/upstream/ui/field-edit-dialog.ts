@@ -207,9 +207,10 @@ export class FieldEditDialog extends ModalDialog {
     // footer 버튼 텍스트를 "고치기(D)" / "취소"로 변경
     const footer = this.dialog.querySelector('.dialog-footer');
     if (footer) {
-      const buttons = footer.querySelectorAll('button');
-      if (buttons[0]) buttons[0].textContent = t('dialog.fieldEdit.show.text');
-      if (buttons[1]) buttons[1].textContent = t('dialog.fieldEdit.show.text.x14bc24');
+      const confirm = footer.querySelector('.dialog-btn-primary');
+      const cancel = footer.querySelector('.dialog-btn:not(.dialog-btn-primary)');
+      if (confirm) confirm.textContent = t('dialog.fieldEdit.show.text');
+      if (cancel) cancel.textContent = t('dialog.fieldEdit.show.text.x14bc24');
     }
   }
 

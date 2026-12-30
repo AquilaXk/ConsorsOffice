@@ -815,12 +815,12 @@ test("the line-spacing combo hides its tiny arrow cell and keeps the value area 
   const overrides = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
   assert.match(overrides, /#ruler-corner\s*\{[^}]*display:\s*flex[^}]*font-size:\s*10px/, "the HWP ruler corner shows its unit without clipping");
   assert.match(overrides, /\.sb-dd::before,[\s\S]*?var\(--chevron-down-mask\)/, "HWP dropdown glyphs use the shared chevron mask");
-  assert.match(overrides, /\.sb-arrow::before\s*\{[^}]*width:\s*var\(--chevron-glyph-sm\)[^}]*height:\s*var\(--chevron-glyph-sm\)/, "HWP stepper arrows use the shared 12px chevron glyph");
+  assert.match(overrides, /\.sb-step-btn \.eo-chevron\s*\{[^}]*var\(--stepper-down-mask\)/, "HWP stepper chevrons use the shared stepper masks");
+  assert.match(overrides, /\.sb-step-btn \.eo-chevron-up\s*\{[^}]*var\(--stepper-up-mask\)/, "HWP stepper up chevrons use the shared up mask");
 });
 
-test("the line-spacing value box and the stacked up/down arrow box have the same height", () => {
-  const combo = readText(path.join(REPO, "apps/hwp-studio/src/styles/custom-select.css"));
-  const styleBar = readText(path.join(REPO, "apps/hwp-studio/src/upstream/styles/style-bar.css"));
+test("the style-bar size and line-spacing fields use the shared unit/stepper form", () => {
+  const overrides = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
   const html = readText(path.join(REPO, "apps/hwp-studio/index.html"));
   const block = (css, selector) => {
     const start = css.indexOf(`${selector} {`);
@@ -828,26 +828,14 @@ test("the line-spacing value box and the stacked up/down arrow box have the same
     const open = css.indexOf("{", start);
     return css.slice(open + 1, css.indexOf("}", open));
   };
-  const px = (body, property) => {
-    // `property` is always "height" here; keep the pattern literal so the
-    // static scanner does not flag a constructed regular expression.
-    assert.equal(property, "height", "this helper only reads height");
-    const match = /(?:^|[;{\n])\s*height:\s*([0-9.]+)px/.exec(body);
-    assert.ok(match, `${property} is declared in px`);
-    return Number(match[1]);
-  };
-  const linespacingSelector = '#style-bar .custom-select[data-select-id="linespacing-select"]';
-  const roots = [...combo.matchAll(/#style-bar \.custom-select\[data-select-id="linespacing-select"\]\s*\{([^}]*)\}/g)];
-  const valueBoxHeight = roots.map((m) => /(?:^|[;{\n])\s*height:\s*([0-9.]+)px/.exec(m[1])).find(Boolean);
-  assert.ok(valueBoxHeight, "the line-spacing combo root gives an explicit height");
-  assert.match(block(combo, "\n.custom-select-trigger"), /height:\s*100%/, "the trigger fills the combo root height");
-  assert.doesNotMatch(block(combo, linespacingSelector + " .custom-select-trigger"), /(?:^|[;{\n])\s*height:/, "the line-spacing trigger keeps the shared 100% height");
-  const arrows = block(styleBar, ".sb-ls-arrows .sb-arrow");
-  assert.doesNotMatch(arrows, /(?:^|[;{])\s*height:/, "each arrow button keeps the shared .sb-arrow height");
-  const arrowHeight = px(block(styleBar, "\n.sb-field-grid .sb-arrow"), "height");
-  assert.equal(px(block(styleBar, "\n.sb-arrow"), "height"), arrowHeight, "the shared and field-grid arrow heights agree");
-  assert.equal((html.match(/<button id="btn-ls-(?:up|down)" class="sb-arrow"/g) || []).length, 2, "two arrow buttons stack in the box");
-  assert.equal(Number(valueBoxHeight[1]), 2 * arrowHeight, "값 박스 높이 = 위·아래 단추 두 칸 높이의 합");
+  assert.match(block(overrides, ".sb-size-group"), /height:\s*var\(--control-height-sm\)/);
+  assert.match(block(overrides, ".sb-size-group"), /grid-template-columns:\s*auto auto minmax\(0, 1fr\) var\(--stepper-width\)/);
+  assert.match(block(overrides, ".sb-ls-group"), /height:\s*var\(--control-height-sm\)/);
+  assert.match(block(overrides, ".sb-ls-group"), /grid-template-columns:\s*auto minmax\(0, 1fr\) var\(--stepper-width\)/);
+  assert.match(block(overrides, "\n.sb-stepper-col"), /inline-size:\s*var\(--stepper-width\)/);
+  assert.equal((html.match(/<button id="btn-ls-(?:up|down)" type="button" class="sb-step-btn"/g) || []).length, 2, "two chevron buttons stack in the line-spacing box");
+  assert.equal((html.match(/<button id="btn-size-(?:up|down)" type="button" class="sb-step-btn"/g) || []).length, 2, "two chevron buttons stack in the size box");
+  assert.match(html, /<input id="font-size" type="text" class="sb-size-input"/, "the size value uses the shared sb-size-input class");
 });
 
 test("official keys: 문자표 is Ctrl+F10, 줄/칸 추가하기 is Alt+Insert, and the chords read Ctrl+K,H and Ctrl+K,E (PD-396)", async () => {

@@ -38,8 +38,8 @@ test("편집 용지 follows the 540×640 reference window with tabs, mm at the l
   ]) assert.ok(src.includes(text), text);
   for (const text of ["화면에 항상 표시할 서식 기호", "단락 기호", "조판 부호", "투명선"]) assert.ok(src.includes(text), text);
   for (const text of ["사용자 지정 크기", "왼쪽", "위쪽", "A5", "A6", "Executive"]) assert.ok(src.includes(text), text);
-  assert.match(src, /hwp-unit-inside'[\s\S]*?'mm'/);
-  assert.match(src, /hwp-inline-steps/);
+  assert.match(src, /el\('span', 'dialog-unit', unit\)/);
+  assert.match(src, /private unitField\(input: HTMLInputElement, cls: string, disabled = false, unit = 'mm'\)/);
   assert.match(src, /hwp-step-up/);
   assert.match(src, /hwp-step-down/);
   assert.match(CSS, /\.hwp-page-dialog \{\s*width: 540px;\s*height: 640px;\s*\}/);
@@ -48,17 +48,10 @@ test("편집 용지 follows the 540×640 reference window with tabs, mm at the l
   assert.match(CSS, /\.hwp-pg-page \{[^}]*left: 8\.5px;[^}]*top: 10\.5px;[^}]*width: 477px;[^}]*height: 489px;/);
   assert.match(CSS, /\.hwp-pg-heading-page \{ left: 14px; top: 5px; \}/);
   assert.match(CSS, /\.hwp-pg-width-field \{ left: 377px; top: 87px; \}/);
-  assert.match(CSS, /\.hwp-pg-width-field \.hwp-unit-box \{ width: 88px; \}/);
-  assert.match(CSS, /\.hwp-pg-height-field \.hwp-unit-box \{ width: 88px; \}/);
-  assert.match(CSS, /\.hwp-pg-right-field \.hwp-unit-box \{ width: 88px; \}/);
-  assert.match(CSS, /\.hwp-pg-bottom-field \.hwp-unit-box \{ width: 88px; \}/);
-  assert.match(CSS, /\.hwp-pg-footer-field \.hwp-unit-box \{ width: 88px; \}/);
-  assert.match(CSS, /\.hwp-pg-left-field \{ left: 135px; top: 214\.5px; \}/);
-  assert.match(CSS, /\.hwp-pg-left-field \.hwp-unit-box \{ width: 113px; \}/);
-  assert.match(CSS, /\.hwp-pg-top-field \.hwp-unit-box \{ width: 113px; \}/);
-  assert.match(CSS, /\.hwp-pg-header-field \.hwp-unit-box \{ width: 113px; \}/);
-  assert.match(CSS, /\.hwp-pg-gutter-field \.hwp-unit-box \{ width: 113px; \}/);
-  assert.match(CSS, /\.hwp-unit-box \{[^}]*height: var\(--control-height-sm\);/);
+  assert.match(CSS, /\.hwp-pg-left-field \{ left: 140px; top: 214\.5px; \}/);
+  assert.match(CSS, /\.hwp-page-dialog \.hwp-unit-field,\s*\.hwp-section-dialog \.hwp-unit-field \{\s*position: absolute;\s*\}/);
+  assert.doesNotMatch(CSS, /\.hwp-unit-box \{/);
+  assert.doesNotMatch(CSS, /\.hwp-pg-(?:width|height|left|right|top|bottom|header|footer|gutter)-field \.hwp-unit-box \{/);
   assert.match(CSS, /\.hwp-pg-preview-page \{[^}]*left: 34px;[^}]*top: 331px;[^}]*width: 100px;[^}]*height: 100px;/);
   assert.match(CSS, /\.hwp-pg-scope-select \{[^}]*left: 140px;[^}]*top: 445px;[^}]*width: 179\.5px;[^}]*height: var\(--control-height-sm\);/);
   assert.match(CSS, /\.hwp-pg-print-options \{[^}]*left: 358\.5px;[^}]*top: 445px;[^}]*width: 98\.5px;/);
@@ -69,14 +62,13 @@ test("편집 용지 follows the 540×640 reference window with tabs, mm at the l
   assert.match(CSS, /\.hwp-page-option-dialog \{\s*width: 278px;\s*height: 222px;\s*\}/);
   assert.match(CSS, /\.hwp-page-option-dialog \.dialog-footer \{ bottom: 16px; gap: 14px; \}/);
   assert.match(CSS, /\.hwp-pg-layout-header-field \{ left: 181\.5px; top: 135px; \}/);
-  assert.match(CSS, /\.hwp-pg-layout-header-field \.hwp-unit-box,\s*\.hwp-pg-layout-footer-field \.hwp-unit-box \{ width: 131px; \}/);
+  assert.doesNotMatch(CSS, /\.hwp-pg-layout-(?:header|footer|column)-field \.hwp-unit-box \{/);
   assert.match(CSS, /\.hwp-pg-layout-column-field \{ left: 111\.5px; top: 274px; \}/);
-  assert.match(CSS, /\.hwp-pg-layout-column-field \.hwp-unit-box \{ width: 123px; \}/);
   assert.match(CSS, /\.hwp-pg-layout-border \{[^}]*left: 339px;[^}]*top: 451px;[^}]*width: 69\.5px;/);
   assert.match(CSS, /\.hwp-pg-layout-line-number \{[^}]*left: 416\.5px;[^}]*top: 451px;[^}]*width: 73px;/);
   for (const [label, width] of [
     ["width", 108], ["height", 108], ["right", 108], ["bottom", 108], ["footer", 108],
-    ["left", 95], ["top", 95], ["header", 95], ["gutter", 95],
+    ["left", 100], ["top", 100], ["header", 100], ["gutter", 100],
   ]) {
     assert.match(CSS, new RegExp(`\\.hwp-pg-${label}-label \\{[^}]*width: ${width}px;[^}]*text-align: right;`), label);
   }
@@ -100,22 +92,20 @@ test("구역 설정 follows the 414×413 reference window with pt at the left of
     "첫 쪽에만 테두리 / 배경 감추기", "빈 줄 감추기", "단 사이의 간격 :", "기본 탭 간격 :", "적용 범위 :",
   ]) assert.ok(src.includes(text), text);
   assert.match(src, /'이 구역'[\s\S]*?'문서 전체'[\s\S]*?'새 구역'/);
-  assert.match(src, /hwp-unit-inside', unit/);
+  assert.match(src, /el\('span', 'dialog-unit', unit\)/);
   assert.ok(src.includes("this.unitField(this.columnSpacingInput, 'pt'"));
   assert.ok(src.includes("this.unitField(this.defaultTabSpacingInput, 'pt'"));
   assert.match(src, /hwp-sec-legacy/);
   assert.match(src, /legacy\.hidden = true/);
-  assert.match(src, /hwp-inline-steps/);
   assert.match(src, /hwp-step-up/);
   assert.match(CSS, /\.hwp-section-dialog \{\s*width: 414px;\s*height: 413px;\s*\}/);
   assert.match(CSS, /\.hwp-sec-heading-start \{ left: 18px; top: 25px; \}/);
   assert.match(CSS, /\.hwp-sec-rule-start \{ left: 91\.5px; top: 32\.5px; width: 314\.5px; \}/);
   assert.match(CSS, /\.hwp-sec-kind-select \{ position: absolute; left: 74px; top: 53px; width: 150px; height: var\(--control-height-sm\); \}/);
   assert.match(CSS, /\.hwp-sec-start-field \{ left: 232px; top: 53px; \}/);
-  assert.match(CSS, /\.hwp-sec-start-field \.hwp-unit-box \{ width: 153px; \}/);
+  assert.doesNotMatch(CSS, /\.hwp-sec-(?:start|column|tab)-field \.hwp-unit-box \{/);
   assert.match(CSS, /\.hwp-sec-check-header \{ top: 129px; \}/);
   assert.match(CSS, /\.hwp-sec-column-field \{ left: 126px; top: 229px; \}/);
-  assert.match(CSS, /\.hwp-sec-column-field \.hwp-unit-box,\s*\.hwp-sec-tab-field \.hwp-unit-box \{ width: 153px; \}/);
   assert.match(CSS, /\.hwp-sec-tab-field \{ left: 126px; top: 261px; \}/);
   assert.match(CSS, /\.hwp-sec-scope-select \{ position: absolute; left: 84px; top: 301px; width: 150px; height: var\(--control-height-sm\); \}/);
   assert.match(CSS, /\.hwp-section-dialog \.dialog-footer \{ bottom: 16px; gap: 14px; \}/);
@@ -155,45 +145,40 @@ test("the unit sits with the value at the left of one bordered box and the chevr
   const pageSrc = UI("page-setup-dialog.ts");
   const sectionSrc = UI("section-settings-dialog.ts");
   const src = pageSrc + sectionSrc;
-  assert.match(pageSrc, /const box = el\('div', 'hwp-unit-box'\);\s*box\.appendChild\(input\);\s*box\.appendChild\(el\('span', 'hwp-unit-inside', 'mm'\)\);\s*box\.appendChild\(this\.createStepper\(input\)\);\s*field\.appendChild\(box\);/);
-  assert.match(sectionSrc, /const box = el\('div', 'hwp-unit-box'\);\s*box\.appendChild\(input\);\s*box\.appendChild\(el\('span', 'hwp-unit-inside', unit\)\);\s*box\.appendChild\(this\.createStepper\(input\)\);\s*field\.appendChild\(box\);/);
-  assert.match(src, /const wrap = el\('span', 'hwp-inline-steps'\);/);
+  assert.match(pageSrc, /const box = el\('div', 'hwp-unit-box'\);\s*box\.appendChild\(input\);\s*if \(unit\) box\.appendChild\(el\('span', 'dialog-unit', unit\)\);\s*field\.appendChild\(box\);\s*field\.appendChild\(this\.createStepper\(input\)\);/);
+  assert.match(sectionSrc, /const box = el\('div', 'hwp-unit-box'\);\s*box\.appendChild\(input\);\s*box\.appendChild\(el\('span', 'dialog-unit', unit\)\);\s*field\.appendChild\(box\);\s*field\.appendChild\(this\.createStepper\(input\)\);/);
+  assert.match(src, /const wrap = el\('span', 'hwp-stepper'\)/);
   assert.match(src, /--hwp-value-width/);
-  assert.equal(src.includes("hwp-stepper"), false, "no separate stepper box in the dialog markup");
-  assert.match(CSS, /\.hwp-num-field \{[^}]*display: flex;[^}]*align-items: flex-start;/);
-  assert.doesNotMatch(CSS, /\.hwp-num-field \{[^}]*gap:/);
-  assert.doesNotMatch(CSS, /\.hwp-pg-layout \.hwp-num-field \{[^}]*gap:/);
-  // The border belongs to .hwp-unit-box so the input, unit and inline chevrons are all inside it.
-  assert.match(CSS, /\.hwp-unit-box \{[^}]*position: relative;[^}]*display: flex;[^}]*align-items: center;[^}]*height: var\(--control-height-sm\);[^}]*box-sizing: border-box;[^}]*padding: 0 15px 0 4px;[^}]*border: 1px solid var\(--color-border\);/);
-  assert.match(CSS, /\.hwp-page-dialog,\s*\.hwp-page-option-dialog,\s*\.hwp-section-dialog,\s*\.hwp-formula-dialog \{[^}]*border: 0;[^}]*box-shadow: inset 0 0 0 1px/);
-  assert.match(CSS, /\.hwp-page-dialog,\s*\.hwp-page-option-dialog,\s*\.hwp-section-dialog,\s*\.hwp-formula-dialog \{[^}]*font-size: 13px;/);
-  assert.match(CSS, /\.hwp-unit-box input\.dialog-input \{[^}]*flex: 0 0 auto;[^}]*width: var\(--hwp-value-width, 3ch\) !important;[^}]*height: 100% !important;[^}]*border: 0 !important;[^}]*font-size: 13px;[^}]*text-align: left;[^}]*font-variant-numeric: tabular-nums;/);
-  assert.match(CSS, /\.hwp-unit-inside \{[^}]*flex: none;[^}]*padding-left: 0;[^}]*font-size: 13px;[^}]*color: var\(--color-text\);/);
-  assert.match(CSS, /\.hwp-inline-steps \{[^}]*position: absolute;[^}]*right: 0;[^}]*top: 0;[^}]*bottom: 0;[^}]*display: flex;[^}]*flex-direction: column;[^}]*width: 14px;/);
-  assert.match(CSS, /\.hwp-inline-steps \.hwp-step \{[^}]*flex: 1 1 50%;[^}]*width: 100%;/);
+  assert.match(CSS, /\.hwp-page-dialog \.hwp-unit-field,\s*\.hwp-section-dialog \.hwp-unit-field \{\s*position: absolute;\s*\}/);
   assert.match(CSS, /\.hwp-value-sizer \{[^}]*visibility: hidden;[^}]*font-size: 13px;[^}]*font-variant-numeric: tabular-nums;/);
-  assert.doesNotMatch(CSS, /field-sizing:/);
-  assert.doesNotMatch(CSS, /\.hwp-unit-inside \{[^}]*position:\s*absolute/);
-  assert.doesNotMatch(CSS, /\.hwp-stepper\s*\{/);
-  assert.doesNotMatch(CSS, /\.hwp-stepper::after/);
-  assert.doesNotMatch(CSS, /\.hwp-step::before/);
-  // The shared unit/stepper layer (PD-946) now supplies the one-box tokens without a divider.
+  assert.match(MODAL_CSS, /\.hwp-unit-field \{[^}]*position: relative;[^}]*display: inline-grid;[^}]*grid-template-columns: minmax\(0, 1fr\) var\(--stepper-width\);[^}]*width: var\(--control-width-sm\);[^}]*height: var\(--control-height-sm\);/);
+  assert.match(MODAL_CSS, /\.hwp-unit-field \.hwp-stepper \{[^}]*grid-area: 1 \/ 2;[^}]*height: 100%;/);
+  assert.match(MODAL_CSS, /\.hwp-unit-field \.hwp-unit-box \{[^}]*grid-area: 1 \/ 1;[^}]*height: 100%;[^}]*border: 0;/);
+  assert.match(MODAL_CSS, /\.hwp-unit-field \.hwp-unit-box input\.dialog-input \{[^}]*width: auto !important;[^}]*height: 100% !important;[^}]*text-align: left;[^}]*field-sizing: content;/);
+  assert.match(MODAL_CSS, /\.hwp-unit-field \.hwp-unit-box > \.dialog-unit \{[^}]*position: static;[^}]*flex: none;[^}]*line-height: normal;/);
   assert.match(MODAL_CSS, /\.hwp-stepper \{[^}]*width: var\(--stepper-width\);[^}]*height: var\(--control-height-sm\);/);
   assert.doesNotMatch(MODAL_CSS, /\.hwp-stepper::after/);
   assert.match(MODAL_CSS, /\.hwp-step::before \{[^}]*width: var\(--stepper-glyph-width\);[^}]*height: var\(--stepper-glyph-height\);[^}]*mask: var\(--stepper-down-mask\)/);
-  // Every unit field pins its single box width; the old box + gap + stepper footprint plus 8px room for the 13px unit.
-  for (const [field, width] of [
-    ["hwp-pg-width-field", 88], ["hwp-pg-height-field", 88],
-    ["hwp-pg-left-field", 113], ["hwp-pg-right-field", 88],
-    ["hwp-pg-top-field", 113], ["hwp-pg-bottom-field", 88],
-    ["hwp-pg-header-field", 113], ["hwp-pg-footer-field", 88],
-    ["hwp-pg-gutter-field", 113],
-  ]) {
-    assert.ok(CSS.includes(`.${field} .hwp-unit-box { width: ${width}px; }`), field);
-  }
-  assert.doesNotMatch(CSS, /\.hwp-pg-(?:width|height|left|right|top|bottom|header|footer|gutter)-field \.hwp-unit-box \{[^}]*height:/);
+  assert.doesNotMatch(CSS, /\.hwp-unit-inside \{/);
+  assert.doesNotMatch(CSS, /\.hwp-inline-steps \{/);
+  assert.doesNotMatch(CSS, /\.hwp-num-field \{/);
+  assert.doesNotMatch(CSS, /\.hwp-pg-(?:width|height|left|right|top|bottom|header|footer|gutter|layout-header|layout-footer|layout-column)-field \.hwp-unit-box \{/);
   assert.match(CSS, /\.hwp-page-dialog \.custom-select,[\s\S]*?font-size: var\(--font-size-md\);/);
   assert.doesNotMatch(CSS, /\.hwp-page-dialog \.custom-select,[\s\S]*?height: 24px;/);
-  assert.ok(CSS.includes(".hwp-pg-layout-column-field .hwp-unit-box { width: 123px; }"));
   assert.match(src, /fitValueWidth/);
+});
+
+test("HWP dialog footers keep 취소→확인 DOM order and field dialogs bind button labels by role", () => {
+  const base = readText(path.join(REPO, "apps/hwp-studio/src/upstream/ui/dialog.ts"));
+  assert.ok(base.indexOf("footer.appendChild(cancelBtn)") < base.indexOf("footer.appendChild(confirmBtn)"));
+  const symbols = readText(path.join(REPO, "apps/hwp-studio/src/upstream/ui/symbols-dialog.ts"));
+  assert.ok(symbols.indexOf("footer.appendChild(cancelBtn)") < symbols.indexOf("footer.appendChild(insertBtn)"));
+  for (const name of ["field-insert-dialog.ts", "field-edit-dialog.ts"]) {
+    const src = readText(path.join(REPO, "apps/hwp-studio/src/upstream/ui", name));
+    assert.match(src, /querySelector\('\.dialog-btn-primary'\)/);
+    assert.match(src, /querySelector\('\.dialog-btn:not\(\.dialog-btn-primary\)'\)/);
+    assert.doesNotMatch(src, /buttons\[0\]/);
+  }
+  const overrides = readText(path.join(REPO, "apps/hwp-studio/src/eo-overrides.css"));
+  assert.match(overrides, /\.hwp-pb-dialog \.hwp-pb-config \.hwp-pb-label \{\s*flex: 0 0 84px;\s*width: 84px;\s*white-space: nowrap;/);
 });

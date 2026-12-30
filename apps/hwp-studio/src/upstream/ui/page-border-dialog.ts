@@ -81,6 +81,7 @@ export class PageBorderDialog extends ModalDialog {
   }
 
   protected createBody(): HTMLElement {
+    this.dialog.classList.add('hwp-pb-dialog');
     const body = document.createElement('div');
 
     const tabBar = document.createElement('div');
@@ -159,15 +160,17 @@ export class PageBorderDialog extends ModalDialog {
     const borderGrid = document.createElement('div');
     borderGrid.style.cssText = 'display:grid;grid-template-columns:1fr 204px;gap:14px;align-items:start;';
     const controls = document.createElement('div');
-    const lineRow = this.row();
-    lineRow.append(this.label(t('dialog.pageBorder.label.label')), this.buildLineTypeSelect(), this.label(t('dialog.pageBorder.label.label.x4482fe')), this.buildLineWidthSelect());
+    const lineTypeRow = this.row();
+    lineTypeRow.append(this.label(t('dialog.pageBorder.label.label')), this.buildLineTypeSelect());
+    const lineWidthRow = this.row();
+    lineWidthRow.append(this.label(t('dialog.pageBorder.label.label.x4482fe')), this.buildLineWidthSelect());
     const colorRow = this.row();
     colorRow.append(this.label(t('dialog.pageBorder.label.label.xa002ac')), this.buildColorInput());
     this.immediateCheck = this.checkbox(t('dialog.pageBorder.checkbox.label'));
     this.immediateCheck.checked = true;
     this.borderNoneCheck = this.checkbox(t('dialog.pageBorder.checkbox.label.xaae65c'));
     this.borderNoneCheck.addEventListener('change', () => this.handleBorderNoneChange());
-    controls.append(lineRow, colorRow, this.checkboxRow(this.immediateCheck), this.checkboxRow(this.borderNoneCheck));
+    controls.append(lineTypeRow, lineWidthRow, colorRow, this.checkboxRow(this.immediateCheck), this.checkboxRow(this.borderNoneCheck));
 
     const previewWrap = document.createElement('div');
     previewWrap.style.cssText = 'display:grid;grid-template-columns:28px 142px 28px;grid-template-rows:26px 112px 26px;gap:4px;align-items:center;justify-items:center;';
@@ -343,30 +346,30 @@ export class PageBorderDialog extends ModalDialog {
 
   private tabContent(): HTMLDivElement {
     const root = document.createElement('div');
-    root.style.cssText = 'display:grid;gap:10px;padding:12px 14px;';
+    root.className = 'hwp-pb-root';
     return root;
   }
 
   private group(title: string): HTMLFieldSetElement {
     const fieldset = document.createElement('fieldset');
-    fieldset.style.cssText = 'border:1px solid var(--color-border-lighter);padding:10px 12px;margin:0;';
+    fieldset.className = 'hwp-pb-group';
     const legend = document.createElement('legend');
     legend.textContent = title;
-    legend.style.cssText = 'font-size:12px;color:var(--color-primary-dark);padding:0 4px;';
+    legend.className = 'hwp-pb-legend';
     fieldset.appendChild(legend);
     return fieldset;
   }
 
   private row(): HTMLDivElement {
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0;';
+    row.className = 'hwp-pb-row';
     return row;
   }
 
   private label(text: string): HTMLSpanElement {
     const label = document.createElement('span');
     label.textContent = text;
-    label.style.cssText = 'font-size:13px;min-width:42px;color:var(--color-text);';
+    label.className = 'hwp-pb-label';
     return label;
   }
 
@@ -462,7 +465,6 @@ export class PageBorderDialog extends ModalDialog {
     input.step = '0.1';
     input.value = String(value);
     input.className = 'dialog-input';
-    input.style.cssText = 'width:76px;padding:3px 5px;';
     return input;
   }
 
@@ -517,7 +519,6 @@ export class PageBorderDialog extends ModalDialog {
     input.value = value;
     input.disabled = true;
     input.className = 'dialog-input';
-    input.style.cssText = 'width:74px;padding:3px 5px;';
     return input;
   }
 
@@ -531,16 +532,20 @@ export class PageBorderDialog extends ModalDialog {
   }
 
   private dialogConfigRow(includeFillArea = false): HTMLDivElement {
-    const row = this.row();
-    row.style.marginTop = '4px';
-    row.append(this.label(t('dialog.pageBorder.label.label.xb1824b')), this.disabledSelect([t('dialog.pageBorder.dialogConfigRow.label')]));
+    const wrap = document.createElement('div');
+    wrap.className = 'hwp-pb-config';
+    const applyRow = this.row();
+    applyRow.append(this.label(t('dialog.pageBorder.label.label.xb1824b')), this.disabledSelect([t('dialog.pageBorder.dialogConfigRow.label')]));
+    wrap.appendChild(applyRow);
     if (includeFillArea) {
-      row.append(this.label(t('dialog.pageBorder.label.label.xe97fdb')), this.disabledSelect([t('dialog.pageBorder.dialogConfigRow.label.xd3445e'), t('dialog.pageBorder.disabledSelect.label.xc8cbf2'), t('dialog.pageBorder.disabledSelect.label.x2d7a9f')]));
+      const fillRow = this.row();
+      fillRow.append(this.label(t('dialog.pageBorder.label.label.xe97fdb')), this.disabledSelect([t('dialog.pageBorder.dialogConfigRow.label.xd3445e'), t('dialog.pageBorder.disabledSelect.label.xc8cbf2'), t('dialog.pageBorder.disabledSelect.label.x2d7a9f')]));
+      wrap.appendChild(fillRow);
     }
-    const spacer = document.createElement('span');
-    spacer.style.flex = '1';
-    row.append(spacer, this.label(t('dialog.pageBorder.label.label.x433ed9')), this.disabledSelect([t('dialog.pageBorder.dialogConfigRow.label.x677ccb')]), this.smallPlainButton(t('dialog.pageBorder.smallPlainButton.label')));
-    return row;
+    const settingsRow = this.row();
+    settingsRow.append(this.label(t('dialog.pageBorder.label.label.x433ed9')), this.disabledSelect([t('dialog.pageBorder.dialogConfigRow.label.x677ccb')]), this.smallPlainButton(t('dialog.pageBorder.smallPlainButton.label')));
+    wrap.appendChild(settingsRow);
+    return wrap;
   }
 
   private smallPlainButton(text: string): HTMLButtonElement {

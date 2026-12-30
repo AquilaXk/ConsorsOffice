@@ -101,7 +101,7 @@ export class SectionSettingsDialog extends ModalDialog {
     this.pageNumCombo = this.createPageNumCombo();
     this.pageNumCombo.select.classList.add('hwp-sec-kind-select');
     body.appendChild(this.pageNumCombo.select);
-    body.appendChild((this.pageNumCombo.input.closest('.hwp-num-field') as HTMLElement | null) ?? this.pageNumCombo.input);
+    body.appendChild((this.pageNumCombo.input.closest('.hwp-unit-field') as HTMLElement | null) ?? this.pageNumCombo.input);
 
     body.append(
       el('span', 'hwp-sec-heading hwp-sec-heading-etc', '기타'),
@@ -173,17 +173,17 @@ export class SectionSettingsDialog extends ModalDialog {
   }
 
   private unitField(input: HTMLInputElement, unit: string, extraClass: string): HTMLElement {
-    const field = el('div', `hwp-num-field ${extraClass}`);
+    const field = el('div', `hwp-unit-field ${extraClass}`);
     const box = el('div', 'hwp-unit-box');
     box.appendChild(input);
-    box.appendChild(el('span', 'hwp-unit-inside', unit));
-    box.appendChild(this.createStepper(input));
+    box.appendChild(el('span', 'dialog-unit', unit));
     field.appendChild(box);
+    field.appendChild(this.createStepper(input));
     return field;
   }
 
   private createStepper(input: HTMLInputElement): HTMLElement {
-    const wrap = el('span', 'hwp-inline-steps');
+    const wrap = el('span', 'hwp-stepper');
     const up = el('button', 'hwp-step hwp-step-up');
     up.type = 'button';
     up.setAttribute('aria-label', '값 올리기');
@@ -355,11 +355,10 @@ export class SectionSettingsDialog extends ModalDialog {
     inp.addEventListener('input', () => fitValueWidth(inp));
     inp.addEventListener('change', () => fitValueWidth(inp));
 
-    const wrap = this.createStepper(inp);
     const box = el('div', 'hwp-unit-box');
-    box.append(inp, wrap);
-    const field = el('div', 'hwp-num-field hwp-sec-start-field');
-    field.append(box);
+    box.append(inp);
+    const field = el('div', 'hwp-unit-field hwp-sec-start-field');
+    field.append(box, this.createStepper(inp));
     this.steppers.set(inp, [...(this.steppers.get(inp) ?? [])]);
     this.setStepperDisabled(inp, true);
 
@@ -378,7 +377,7 @@ export class SectionSettingsDialog extends ModalDialog {
 
     const inp = el('input', 'dialog-input');
     inp.type = 'number';
-    inp.style.width = '60px';
+    inp.style.width = 'var(--control-width-sm)';
     inp.min = '1';
     inp.step = '1';
     inp.value = '1';

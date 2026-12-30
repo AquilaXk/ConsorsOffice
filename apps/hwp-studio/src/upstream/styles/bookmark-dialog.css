@@ -22,10 +22,12 @@
 .bm-name-input {
   display: block;
   width: 100%;
+  height: var(--control-height-sm);
   box-sizing: border-box;
-  padding: 3px 6px;
-  font-size: var(--font-size-base);
-  border: 1px solid var(--ui-border-strong);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  font-size: var(--control-font-size);
+  border: var(--control-border-width) solid var(--ui-border-strong);
+  border-radius: var(--control-radius);
   background: var(--color-surface);
   color: var(--color-text);
   margin-top: 3px;

@@ -29,6 +29,7 @@ export class FieldInsertDialog extends ModalDialog {
   }
 
   protected createBody(): HTMLElement {
+    this.dialog.classList.add('field-insert-dialog');
     const body = document.createElement('div');
     body.className = 'field-edit-body';
 
@@ -153,9 +154,10 @@ export class FieldInsertDialog extends ModalDialog {
 
     const footer = this.dialog.querySelector('.dialog-footer');
     if (footer) {
-      const buttons = footer.querySelectorAll('button');
-      if (buttons[0]) buttons[0].textContent = t('dialog.fieldInsert.show.text');
-      if (buttons[1]) buttons[1].textContent = t('dialog.fieldInsert.show.text.x14bc24');
+      const confirm = footer.querySelector('.dialog-btn-primary');
+      const cancel = footer.querySelector('.dialog-btn:not(.dialog-btn-primary)');
+      if (confirm) confirm.textContent = t('dialog.fieldInsert.show.text');
+      if (cancel) cancel.textContent = t('dialog.fieldInsert.show.text.x14bc24');
     }
 
     // 싱글턴으로 재사용되므로 이전 삽입 값이 남지 않도록 초기 상태로 리셋한다.

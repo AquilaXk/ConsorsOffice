@@ -431,7 +431,7 @@ export class PageSetupDialog extends ModalDialog {
     const columnsInput = this.numberInput();
     columnsInput.value = '1';
     columnsInput.disabled = true;
-    layout.appendChild(this.unitField(columnsInput, 'hwp-pg-layout-column-field', true));
+    layout.appendChild(this.unitField(columnsInput, 'hwp-pg-layout-column-field', true, ''));
 
     this.layoutPreview = el('div', 'hwp-pg-preview hwp-pg-preview-layout');
     layout.appendChild(this.layoutPreview);
@@ -474,13 +474,13 @@ export class PageSetupDialog extends ModalDialog {
     return inp;
   }
 
-  private unitField(input: HTMLInputElement, cls: string, disabled = false): HTMLElement {
-    const field = el('div', `hwp-num-field ${cls}`);
+  private unitField(input: HTMLInputElement, cls: string, disabled = false, unit = 'mm'): HTMLElement {
+    const field = el('div', `hwp-unit-field ${cls}`);
     const box = el('div', 'hwp-unit-box');
     box.appendChild(input);
-    box.appendChild(el('span', 'hwp-unit-inside', 'mm'));
-    box.appendChild(this.createStepper(input));
+    if (unit) box.appendChild(el('span', 'dialog-unit', unit));
     field.appendChild(box);
+    field.appendChild(this.createStepper(input));
     if (disabled) {
       for (const button of this.steppers.get(input) ?? []) button.disabled = true;
     }
@@ -488,7 +488,7 @@ export class PageSetupDialog extends ModalDialog {
   }
 
   private createStepper(input: HTMLInputElement): HTMLElement {
-    const wrap = el('span', 'hwp-inline-steps');
+    const wrap = el('span', 'hwp-stepper');
     const up = el('button', 'hwp-step hwp-step-up');
     up.type = 'button';
     up.setAttribute('aria-label', '값 올리기');

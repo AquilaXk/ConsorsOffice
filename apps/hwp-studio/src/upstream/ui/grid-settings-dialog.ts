@@ -190,7 +190,6 @@ export class GridSettingsDialog extends ModalDialog {
     input.step = '0.5';
     input.value = String(value);
     input.className = 'dialog-input';
-    input.style.cssText = 'width:78px;padding:3px 5px;';
     return input;
   }
 

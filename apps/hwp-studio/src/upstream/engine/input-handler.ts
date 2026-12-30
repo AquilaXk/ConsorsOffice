@@ -660,6 +660,7 @@ export class InputHandler {
       this.textarea = div as unknown as HTMLTextAreaElement;
     } else {
       this.textarea = document.createElement('textarea');
+      this.textarea.className = 'visually-hidden';
       this.textarea.style.cssText =
         'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;';
       this.textarea.setAttribute('autocomplete', 'off');

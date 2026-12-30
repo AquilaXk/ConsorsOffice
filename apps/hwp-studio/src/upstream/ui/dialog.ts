@@ -72,8 +72,8 @@ export abstract class ModalDialog {
     cancelBtn.textContent = t('dialog.dialog.cancelBtn.text');
     cancelBtn.addEventListener('click', () => this.hide());
 
-    footer.appendChild(confirmBtn);
     footer.appendChild(cancelBtn);
+    footer.appendChild(confirmBtn);
     this.dialog.appendChild(footer);
 
     this.overlay.appendChild(this.dialog);

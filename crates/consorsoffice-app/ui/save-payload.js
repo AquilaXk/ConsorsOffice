@@ -662,7 +662,7 @@
       if (tag === "IMG" && node.dataset?.eoImageId) return pushImage(node);
       if (FIELD_KEYS[node.dataset?.eoField]) return walkField(node, ctx, fmt);
       if (tag === "SPAN" && (node.dataset?.eoBookmarkStart !== undefined || node.dataset?.eoBookmarkEnd !== undefined)) return walkBookmarkMarker(node, ctx);
-      if (tag === "SPAN" && node.dataset?.eoFieldCode?.startsWith("XE")) return walkIndexMark(node, ctx);
+      if (tag === "SPAN" && /^(?:XE|TA|TC)(?:\s|$)/i.test(String(node.dataset?.eoFieldCode ?? "").trim())) return walkIndexMark(node, ctx);
       if (tag === "SPAN" && node.dataset?.eoOmml !== undefined) return walkMath(node, ctx);
       if (tag === "SPAN" && node.dataset?.eoForm !== undefined) return walkFormControl(node, ctx);
       if (tag === "FIGURE" && node.dataset?.eoShape !== undefined) return walkDocShape(node);

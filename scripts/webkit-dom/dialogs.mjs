@@ -469,6 +469,7 @@ export const DOC_DIALOGS = [
   ["목차", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]')]],
   ["목차 옵션", "doc-toc-options-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click("#btn-doc-toc-options")]],
   ["목차 스타일", "doc-toc-style-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click("#btn-doc-toc-modify")]],
+  ["그림 목차 옵션", "doc-toc-fig-options-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click('#doc-toc-tab-figures'), click("#btn-doc-toc-fig-options")]],
   ["목차 업데이트", "doc-toc-update-dialog", [makeToc, DOC_MENU("doc-mod-toc-update")]],
   ["문서 통계", "doc-stats-dialog", [click('[data-studio-menu-cmd="review-stats"]')]],
   ["기호", "symbol-picker-dialog", [click('[data-studio-menu-cmd="mod-symbol"]')]],

@@ -175,13 +175,17 @@ impl RichPagesNotes {
 /// `CITATION` is a citation of a source (17.16.5.12): its first word is the source's tag, and its result is the text the
 /// document's style gives the citation (PD-457).
 /// `CLICK_HERE` is a Hangul click-here field (KS X 6101 `hp:fieldBegin type="CLICK_HERE"` with `Direction` prompt).
-const FIELD_VERBS: [&str; 8] = [
+/// `TA` is a table-of-authorities entry (17.16.5.73) and `TC` a table-of-contents entry (17.16.5.72): like `XE` they are
+/// hidden marks whose instruction is kept so the generated list can be made again from the file.
+const FIELD_VERBS: [&str; 10] = [
     "DATE",
     "TIME",
     "REF",
     "SEQ",
     "PAGEREF",
     "XE",
+    "TA",
+    "TC",
     "CITATION",
     "CLICK_HERE",
 ];
@@ -479,6 +483,14 @@ mod tests {
         assert_eq!(
             safe_field_code("SEQ 그림 \\* ARABIC").as_deref(),
             Some("SEQ 그림 \\* ARABIC")
+        );
+        assert_eq!(
+            safe_field_code("TC \"별도 항목\" \\l 1").as_deref(),
+            Some("TC \"별도 항목\" \\l 1")
+        );
+        assert_eq!(
+            safe_field_code("TA \"Baldwin v. Alberti\" \\c 1").as_deref(),
+            Some("TA \"Baldwin v. Alberti\" \\c 1")
         );
         for hostile in [
             "INCLUDETEXT \"C:\\\\x\"",

@@ -27,7 +27,7 @@
   const isBookmarkName = (name) => NAME_RE.test(String(name ?? "")) && !String(name).startsWith("_Toc") && name !== "_GoBack";
   // A citation (`CITATION tag \l 1042`, PD-457) names a source by its tag: a word of 1 to 40 letters, digits, underscores and hyphens.
   const CITATION_TAG_RE = /^[\p{L}\p{N}_-]{1,40}$/u;
-  const FIELD_VERBS = new Set(["DATE", "TIME", "REF", "SEQ", "PAGEREF", "XE", "CITATION"]);
+  const FIELD_VERBS = new Set(["DATE", "TIME", "REF", "SEQ", "PAGEREF", "XE", "TA", "TC", "CITATION"]);
   const isFieldCode = (code) => {
     if (typeof code !== "string" || code.length === 0 || code.length > MAX_FIELD_CODE || utf8Bytes(code) > MAX_FIELD_CODE) return false;
     if (/\p{Cc}/u.test(code)) return false;

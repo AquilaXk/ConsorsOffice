@@ -9700,6 +9700,10 @@
     ["all", "모두"], ["cases", "판례"], ["statutes", "법령"], ["other", "기타 근거"],
     ["rules", "규칙"], ["treatises", "조약"], ["regulations", "규정"], ["constitutional", "헌법"],
   ];
+  const AUTH_CATEGORY_NUMBER = { cases: 1, statutes: 2, other: 3, rules: 4, treatises: 5, regulations: 6, constitutional: 7 };
+  const AUTH_CATEGORY_BY_NUMBER = { 1: "cases", 2: "statutes", 3: "other", 4: "rules", 5: "treatises", 6: "regulations", 7: "constitutional" };
+  const AUTH_CATEGORY_BY_LABEL = Object.fromEntries(TOC_AUTH_CATEGORIES.map(([key, label]) => [label, key]));
+  const authCategoryOf = (raw) => AUTH_CATEGORY_BY_LABEL[raw] || (Object.hasOwn(AUTH_CATEGORY_NUMBER, raw) ? raw : raw === "all" ? "all" : raw);
 
   function taFieldInfo(node) {
     const code = String(node?.dataset?.eoFieldCode ?? "").trim();
@@ -9709,8 +9713,10 @@
     if (!m) return null;
     const text = m[1].replaceAll(/\\(.)/g, "$1").replaceAll(/\s+/g, " ").trim();
     if (!text || text.length > MAX_TITLE_CHARS) return null;
-    const cat = /\\c\s+"([^"]{1,40})"/i.exec(m[2])?.[1]?.trim() || "";
-    return { text, category: cat || "cases" };
+    const quoted = /\\c\s+"([^"]{1,40})"/i.exec(m[2])?.[1]?.trim() || "";
+    const numeral = /\\c\s+(\d+)(?![\d"'])/i.exec(m[2])?.[1] || "";
+    const category = quoted ? authCategoryOf(quoted) : numeral ? (AUTH_CATEGORY_BY_NUMBER[Number(numeral)] || "cases") : "cases";
+    return { text, category, rawCategory: quoted || numeral };
   }
 
   function createDocToc(deps) {
@@ -9822,14 +9828,28 @@
     const loadFiguresState = (root) => {
       const labels = Array.from(new Set([...(figuresApi()?.captionParagraphs?.(root) || []).map((c) => c.label).filter(Boolean), "그림", "표", "수식"]));
       const first = genApi()?.blocksOf?.(root, "captions")?.[0] || null;
-      const opts = first ? figuresApi().optionsOf(first) : { pages: true, dots: true, rightAlign: true, includeLabel: true, format: "template", leader: "dot", hyperlinks: true };
+      const opts = first ? figuresApi().optionsOf(first) : { pages: true, dots: true, rightAlign: true, includeLabel: true, format: "template", leader: "dot", hyperlinks: true, source: "style", style: "캡션", identifier: "" };
       const label = genApi()?.sourceOf?.(first?.dataset?.eoTocSource)?.label || labels[0] || "그림";
-      return { label, labels, pages: opts.pages, rightAlign: opts.rightAlign !== false, includeLabel: opts.includeLabel !== false, format: opts.format || "template", leader: opts.leader || "dot", hyperlinks: opts.hyperlinks !== false, styleDefs: { ...styleDefsOfDocument(root, TOC_STYLE_RE) } };
+      return {
+        label, labels, pages: opts.pages, rightAlign: opts.rightAlign !== false, includeLabel: opts.includeLabel !== false,
+        format: opts.format || "template", leader: opts.leader || "dot", hyperlinks: opts.hyperlinks !== false,
+        source: opts.source === "fields" ? "fields" : "style", style: opts.style || "캡션", identifier: opts.identifier || label,
+        styleDefs: { ...styleDefsOfDocument(root, TOC_STYLE_RE) },
+      };
     };
-    const loadAuthoritiesState = (root) => ({
-      category: "all", passim: false, keepFormat: true, leader: "dot", format: "template",
-      styleDefs: { ...styleDefsOfDocument(root, TOC_STYLE_RE) }, old: null,
-    });
+    const loadAuthoritiesState = (root) => {
+      const old = root?.querySelector?.('nav.eo-doc-toc[data-eo-toc-source="authorities"]') || null;
+      const cat = old?.dataset?.tocAuthCategory;
+      return {
+        category: cat && TOC_AUTH_CATEGORIES.some(([key]) => key === cat) ? cat : "all",
+        passim: old?.dataset?.tocAuthPassim === "true",
+        keepFormat: old?.dataset?.tocAuthKeep === undefined ? true : old.dataset.tocAuthKeep === "true",
+        leader: old?.dataset?.tocLeader || "dot",
+        format: old?.dataset?.tocFormat || "template",
+        styleDefs: { ...styleDefsOfDocument(root, TOC_STYLE_RE) },
+        old,
+      };
+    };
 
     const paintPreviewRow = (row, level, defs) => {
       const def = defs?.[level];
@@ -10003,13 +10023,16 @@
         leader,
         dots: rightAlign && leader !== "none",
         hyperlinks: Boolean(byId("doc-toc-figures-hyperlinks")?.checked),
+        source: draft?.figures?.source === "fields" ? "fields" : "style",
+        style: draft?.figures?.style || "캡션",
+        identifier: draft?.figures?.identifier || "",
       };
     };
     const renderFiguresPreview = () => {
       const opts = figuresDraftOptions();
       const root = editor();
       let entries = [];
-      const collected = root ? figuresApi()?.collectCaptions?.(root, opts.label) : null;
+      const collected = root ? figuresApi()?.collectCaptions?.(root, opts.label, opts) : null;
       if (collected?.captions) entries = collected.captions.map((c) => c.text);
       if (entries.length === 0) entries = [`${opts.label} 1: 제목 1`, `${opts.label} 2: 제목 2`, `${opts.label} 3: 제목 3`];
       const samplePages = [1, 3, 5, 6];
@@ -10072,6 +10095,23 @@
       }
       return marks;
     };
+    const authorityEntries = (marks, opts) => {
+      const groups = new Map();
+      for (const m of marks) {
+        const key = m.category + "\u0000" + m.text;
+        let group = groups.get(key);
+        if (!group) {
+          group = { text: m.text, pages: [] };
+          groups.set(key, group);
+        }
+        const page = genApi()?.pageOf?.(m.span);
+        if (page !== undefined && !group.pages.includes(page)) group.pages.push(page);
+      }
+      return Array.from(groups.values()).map((group) => {
+        const pageText = opts.passim && group.pages.length >= 5 ? "여러 곳에서 인용" : group.pages.join(", ");
+        return { level: 1, text: group.text + (pageText ? ", " + pageText : "") };
+      });
+    };
     const renderAuthoritiesPreview = () => {
       const box = byId("doc-toc-auth-preview");
       if (!box) return;
@@ -10079,10 +10119,7 @@
       const marks = collectAuthorityMarks(editor()).filter((m) => opts.category === "all" || m.category === opts.category);
       const defs = draft?.authorities?.styleDefs || {};
       let lines;
-      if (marks.length > 0) lines = marks.map((m) => {
-        const page = genApi()?.pageOf?.(m.span);
-        return { level: 1, text: m.text + (page !== undefined ? ", " + page : "") };
-      });
+      if (marks.length > 0) lines = authorityEntries(marks, opts);
       else lines = [{ level: 1, text: "Baldwin v. Alberti, 58 Wn. 2d 243 (1961), 6" }, { level: 1, text: "사례 인용 2" }];
       box.dataset.tocFormat = opts.format;
       box.replaceChildren(...lines.map(({ level, text }) => {
@@ -10191,8 +10228,19 @@
 
       const fig = draft.figures;
       const labelSel = byId("doc-toc-figures-label");
-      labelSel.replaceChildren(...fig.labels.map((label) => Object.assign(document.createElement("option"), { value: label, textContent: label })));
+      const labelNames = Array.from(new Set([...fig.labels, fig.label, fig.identifier].filter(Boolean)));
+      labelSel.replaceChildren(...labelNames.map((label) => Object.assign(document.createElement("option"), { value: label, textContent: label })));
       labelSel.value = fig.label;
+      const figStyleSel = byId("doc-toc-fig-opt-style");
+      if (figStyleSel) {
+        const styles = Array.from(new Set(["캡션", ...availableStyles(root)]));
+        figStyleSel.replaceChildren(...styles.map((name) => Object.assign(document.createElement("option"), { value: name, textContent: name })));
+        figStyleSel.value = styles.includes(fig.style) ? fig.style : "캡션";
+      }
+      if (byId("doc-toc-fig-opt-style-on")) byId("doc-toc-fig-opt-style-on").checked = fig.source !== "fields";
+      if (byId("doc-toc-fig-opt-fields-on")) byId("doc-toc-fig-opt-fields-on").checked = fig.source === "fields";
+      if (byId("doc-toc-fig-opt-identifier")) byId("doc-toc-fig-opt-identifier").value = fig.identifier || fig.label;
+      syncFigOptionControls();
       byId("doc-toc-figures-pages").checked = fig.pages;
       byId("doc-toc-figures-right").checked = fig.rightAlign;
       byId("doc-toc-figures-include-label").checked = fig.includeLabel;
@@ -10300,7 +10348,7 @@
       const root = editor();
       const api = figuresApi();
       const opts = figuresDraftOptions();
-      const collected = api?.collectCaptions ? api.collectCaptions(root, opts.label) : { error: "캡션 없음" };
+      const collected = api?.collectCaptions ? api.collectCaptions(root, opts.label, opts) : { error: "캡션 없음" };
       if (collected.error) {
         showPaneStatus("figures", collected.error);
         return;
@@ -10337,6 +10385,9 @@
         return;
       }
       const styleDefs = { ...(draft.authorities.styleDefs || {}), ...(draft.authorities.styleDefs?.[1] ? {} : { 1: defaultStyleDef("목차", 1) }) };
+      const old = root.querySelector('nav.eo-doc-toc[data-eo-toc-source="authorities"]') || null;
+      const oldEntries = opts.keepFormat && old ? Array.from(old.querySelectorAll("p[data-eo-toc]")) : [];
+      const lines = authorityEntries(marks, opts);
       let nav = null;
       withUndo(() => {
         saveStyleDefs(root, TOC_STYLE_RE, styleDefs);
@@ -10349,18 +10400,31 @@
         nav.dataset.tocRight = String(false);
         nav.dataset.tocLeader = opts.leader;
         nav.dataset.tocFormat = opts.format;
+        nav.dataset.tocAuthCategory = opts.category;
+        nav.dataset.tocAuthPassim = String(opts.passim);
+        nav.dataset.tocAuthKeep = String(opts.keepFormat);
         nav.dataset.tocStyleDefs = JSON.stringify(styleDefs);
         nav.setAttribute("contenteditable", "false");
-        for (const m of marks) {
+        const rows = lines.map((line) => {
           const p = document.createElement("p");
-          p.dataset.eoToc = "1";
-          const page = opts.passim ? genApi()?.pageOf?.(m.span) : undefined;
-          p.textContent = m.text + (page !== undefined ? ", " + page : "");
+          p.dataset.eoToc = String(line.level);
+          p.textContent = line.text;
           nav.appendChild(p);
-        }
+          return p;
+        });
         applyEntryStyles(nav, styleDefs);
-        const target = root.querySelector('nav.eo-doc-toc[data-eo-toc-source="authorities"]') || null;
-        genApi()?.place?.(root, nav, target, getRange());
+        if (oldEntries.length > 0) {
+          rows.forEach((p, i) => {
+            const src = oldEntries[i];
+            if (!src) return;
+            if (src.dataset.eoStyle) p.dataset.eoStyle = src.dataset.eoStyle;
+            else delete p.dataset.eoStyle;
+            for (const prop of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "textDecoration", "color", "textAlign"]) {
+              p.style[prop] = src.style[prop] || "";
+            }
+          });
+        }
+        genApi()?.place?.(root, nav, old, getRange());
         return { changed: true };
       });
       closeDlg("doc-toc-dialog");
@@ -10719,6 +10783,45 @@
       else renderPreviews();
     }
 
+    const figureOptionSource = () => (byId("doc-toc-fig-opt-fields-on")?.checked ? "fields" : "style");
+    const syncFigOptionControls = () => {
+      const fields = figureOptionSource() === "fields";
+      const styleSel = byId("doc-toc-fig-opt-style");
+      const idInput = byId("doc-toc-fig-opt-identifier");
+      if (styleSel) styleSel.disabled = fields;
+      if (idInput) idInput.disabled = !fields;
+    };
+    const openFigOptions = () => {
+      if (!draft) return;
+      hydrate("doc-toc-fig-options-dialog");
+      const root = editor();
+      const fig = draft.figures;
+      const styleSel = byId("doc-toc-fig-opt-style");
+      if (styleSel) {
+        const styles = Array.from(new Set(["캡션", ...availableStyles(root)]));
+        styleSel.replaceChildren(...styles.map((name) => Object.assign(document.createElement("option"), { value: name, textContent: name })));
+        styleSel.value = styles.includes(fig.style) ? fig.style : "캡션";
+      }
+      if (byId("doc-toc-fig-opt-style-on")) byId("doc-toc-fig-opt-style-on").checked = fig.source !== "fields";
+      if (byId("doc-toc-fig-opt-fields-on")) byId("doc-toc-fig-opt-fields-on").checked = fig.source === "fields";
+      const idInput = byId("doc-toc-fig-opt-identifier");
+      if (idInput) idInput.value = fig.identifier || fig.label || "그림";
+      syncFigOptionControls();
+      openDlg("doc-toc-fig-options-dialog");
+    };
+    const confirmFigOptions = () => {
+      if (!draft) return;
+      const source = figureOptionSource();
+      const style = byId("doc-toc-fig-opt-style")?.value || "캡션";
+      const identifier = String(byId("doc-toc-fig-opt-identifier")?.value || "").replaceAll(/["\p{Cc}]/gu, "").trim()
+        || draft.figures.label || "그림";
+      draft.figures.source = source;
+      draft.figures.style = style;
+      draft.figures.identifier = identifier;
+      closeDlg("doc-toc-fig-options-dialog");
+      renderFiguresPreview();
+    };
+
     function bind() {
       const bindMain = () => {
         const els = ui();
@@ -10763,9 +10866,7 @@
         for (const id of ["doc-toc-figures-include-label", "doc-toc-figures-fill", "doc-toc-figures-format", "doc-toc-figures-hyperlinks"]) byId(id)?.addEventListener("change", renderFiguresPreview);
         byId("doc-toc-figures-label")?.addEventListener("change", renderFiguresPreview);
         byId("btn-doc-toc-fig-modify")?.addEventListener("click", () => openStyleDialog("figures"));
-        byId("btn-doc-toc-fig-options")?.addEventListener("click", () => {
-          showPaneStatus("figures", "그림 목차 옵션은 확인된 캡처가 없습니다");
-        });
+        byId("btn-doc-toc-fig-options")?.addEventListener("click", openFigOptions);
         byId("btn-doc-toc-auth-modify")?.addEventListener("click", () => openStyleDialog("authorities"));
         byId("btn-doc-toc-auth-mark")?.addEventListener("click", () => {
           const root = editor();
@@ -10773,7 +10874,8 @@
           const text = range && !range.collapsed ? String(range.toString()).replaceAll(/\s+/g, " ").trim() : "";
           if (!text) return showPaneStatus("authorities", "인용할 텍스트를 선택하세요");
           const category = draft?.authorities?.category && draft.authorities.category !== "all" ? draft.authorities.category : "";
-          const code = `TA "${text.replaceAll("\\", "\\\\").replaceAll('"', "'")}"` + (category ? ` \\c "${category}"` : "");
+          const categoryNumber = AUTH_CATEGORY_NUMBER[category] || 0;
+          const code = `TA "${text.replaceAll("\\", "\\\\").replaceAll('"', "'")}"` + (categoryNumber ? ` \\c ${categoryNumber}` : "");
           const field = host.__CONSORSOFFICE_DOC_WORD_FIELDS__?.insertField?.(cmdEnv(), code, "");
           if (!field) return showPaneStatus("authorities", "본문에서 삽입할 위치를 먼저 선택하세요");
           renderAuthoritiesPreview();
@@ -10792,6 +10894,7 @@
         els.dialog.addEventListener("close", () => {
           if (byId("doc-toc-options-dialog")?.open) closeDlg("doc-toc-options-dialog");
           if (byId("doc-toc-style-dialog")?.open) closeDlg("doc-toc-style-dialog");
+          if (byId("doc-toc-fig-options-dialog")?.open) closeDlg("doc-toc-fig-options-dialog");
           if (byId("doc-style-edit-dialog")?.open) closeDlg("doc-style-edit-dialog");
           optionsDraft = null;
           styleDraft = null;
@@ -10828,14 +10931,24 @@
         byId("btn-doc-toc-style-ok")?.addEventListener("click", confirmStyleDialog);
         dialog.addEventListener("close", () => { styleDraft = null; });
       };
-      bindMain();
-      bindOptions();
-      bindStyle();
+      const bindFigOptions = () => {
+        const dialog = byId("doc-toc-fig-options-dialog");
+        if (!dialog || dialog.dataset.eoTocFigOptBound === "1") return;
+        dialog.dataset.eoTocFigOptBound = "1";
+        for (const id of ["doc-toc-fig-opt-style-on", "doc-toc-fig-opt-fields-on"]) byId(id)?.addEventListener("change", syncFigOptionControls);
+        byId("btn-doc-toc-fig-options-ok")?.addEventListener("click", confirmFigOptions);
+      };
       const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
       if (lazy?.onHydrate) {
-        lazy.onHydrate("doc-toc-dialog", () => { bindMain(); }, document);
-        lazy.onHydrate("doc-toc-options-dialog", () => { bindOptions(); }, document);
-        lazy.onHydrate("doc-toc-style-dialog", () => { bindStyle(); }, document);
+        lazy.onHydrate("doc-toc-dialog", bindMain, document);
+        lazy.onHydrate("doc-toc-options-dialog", bindOptions, document);
+        lazy.onHydrate("doc-toc-style-dialog", bindStyle, document);
+        lazy.onHydrate("doc-toc-fig-options-dialog", bindFigOptions, document);
+      } else {
+        bindMain();
+        bindOptions();
+        bindStyle();
+        bindFigOptions();
       }
       const bindUpdateDialog = () => {
         const els = updateUi();

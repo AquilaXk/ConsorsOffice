@@ -22,6 +22,10 @@
   const MSG_TEXT_LONG = "캡션 길이 초과";
   const MSG_NO_LIST = "그림 목차 없음";
   const SEQ_VERB_RE = /^SEQ(?:\s+|$)/i;
+  const TC_VERB_RE = /^TC(?:\s|$)/i;
+  const TC_CODE_RE = /^TC\s+"((?:[^"\\]|\\.)*)"([\s\S]*)$/i;
+  const DEFAULT_STYLE = "캡션";
+  const IDENTIFIER_RE = /^[^"\p{Cc}]{1,40}$/u;
 
   const textOf = (el) => String(el.textContent || "").replaceAll(/\s+/g, " ").trim();
   const inBody = (el) => !el.closest("[data-eo-notes], [data-eo-comments], [data-eo-hf]");
@@ -44,9 +48,61 @@
       .map((p) => ({ p, label: labelOf(p) }))
       .filter((c) => c.label);
 
+  // A `TC "text" \f "identifier"` entry mark of the body, or null for another field.
+  const tcFieldInfo = (el) => {
+    const code = String(el?.dataset?.eoFieldCode ?? "").trim();
+    if (!TC_VERB_RE.test(code) || /[\u0000-\u001f\u007f-\u009f]/.test(code)) return null;
+    const m = TC_CODE_RE.exec(code);
+    if (!m) return null;
+    const text = m[1].replaceAll(/\\(.)/g, "$1").replaceAll(/\s+/g, " ").trim();
+    if (!text || text.length > MAX_TEXT_CHARS) return null;
+    const id = /\\f\s+"((?:[^"\\]|\\.)*)"/i.exec(m[2])?.[1]?.replaceAll(/\\(.)/g, "$1").trim()
+      || /\\f\s+([^\s\\"]+)/i.exec(m[2])?.[1]?.trim() || "";
+    return { text, identifier: id };
+  };
+  const inBodyBlock = (el) => inBody(el) && !el.closest("nav.eo-doc-toc");
+  const styleNameOf = (el) => {
+    if (el.dataset?.eoStyle) return String(el.dataset.eoStyle);
+    if (el.dataset?.eoCaption !== undefined) return DEFAULT_STYLE;
+    const m = /^H([1-6])$/.exec(String(el.tagName || "").toUpperCase());
+    return m ? "제목 " + m[1] : "";
+  };
+
+  const tcEntries = (root, identifier) => {
+    const found = [];
+    for (const el of Array.from(root.querySelectorAll?.('[data-eo-field-code]') || [])) {
+      if (!inBodyBlock(el) || !TC_VERB_RE.test(String(el.dataset.eoFieldCode ?? "").trim())) continue;
+      const info = tcFieldInfo(el);
+      if (!info) continue;
+      if (identifier && info.identifier !== identifier) continue;
+      if (found.length >= G().MAX_ENTRIES) return { error: MSG_TOO_MANY };
+      found.push({ p: el, text: info.text });
+    }
+    return found.length === 0 ? { error: MSG_NO_CAPTIONS } : { captions: found };
+  };
+
+  const styledEntries = (root, style) => {
+    const found = [];
+    for (const el of Array.from(root.querySelectorAll?.("p, h1, h2, h3, h4, h5, h6, li") || [])) {
+      if (!inBodyBlock(el) || styleNameOf(el) !== style) continue;
+      const text = textOf(el);
+      if (!text) continue;
+      if (found.length >= G().MAX_ENTRIES) return { error: MSG_TOO_MANY };
+      if (text.length > MAX_TEXT_CHARS) return { error: MSG_TEXT_LONG };
+      found.push({ p: el, text });
+    }
+    return found.length === 0 ? { error: MSG_NO_CAPTIONS } : { captions: found };
+  };
+
   // The captions of `label` as `{ p, text }`, or `{ error }` (fail-closed: a document over a bound keeps its lists as they were).
-  function collectCaptions(root, label) {
+  // `options.source` is "style" (the caption label or another paragraph style) or "fields" (TC entry fields of an identifier).
+  function collectCaptions(root, label, options = {}) {
     if (!root || typeof root.querySelectorAll !== "function") return { error: MSG_NO_CAPTIONS };
+    const opts = options && typeof options === "object" ? options : {};
+    const source = opts.source === "fields" ? "fields" : "style";
+    const style = typeof opts.style === "string" && opts.style ? opts.style : DEFAULT_STYLE;
+    if (source === "fields") return tcEntries(root, opts.identifier || label);
+    if (style !== DEFAULT_STYLE) return styledEntries(root, style);
     const found = [];
     for (const c of captionParagraphs(root)) {
       if (c.label !== label) continue;
@@ -61,8 +117,8 @@
   // A link target for every caption that has none: the numbers go up from the biggest one of the document.
   function assignIds(root, captions) {
     let top = CAPTION_ID_BASE;
-    for (const { p } of captionParagraphs(root)) {
-      const n = Number(CAPTION_ID_RE.exec(p.id)?.[1]);
+    for (const el of Array.from(root.querySelectorAll?.("[id]") || [])) {
+      const n = Number(CAPTION_ID_RE.exec(el.id)?.[1]);
       if (n > top) top = n;
     }
     for (const c of captions) {
@@ -126,6 +182,9 @@
     nav.dataset.tocHyperlinks = String(hyperlinks);
     nav.dataset.tocFormat = format;
     nav.dataset.tocLeader = leader;
+    nav.dataset.tocFigSource = options.source === "fields" ? "fields" : "style";
+    nav.dataset.tocFigStyle = typeof options.style === "string" && options.style ? options.style : DEFAULT_STYLE;
+    nav.dataset.tocFigIdentifier = typeof options.identifier === "string" && options.identifier ? options.identifier : label;
     if (options.styleDefs && Object.keys(options.styleDefs).length > 0) nav.dataset.tocStyleDefs = JSON.stringify(options.styleDefs);
     for (const c of captions) {
       const p = document.createElement("p");
@@ -164,17 +223,24 @@
         : "none";
     const dots = rightAlign && leader !== "none";
     const hyperlinks = nav.dataset.tocHyperlinks === undefined ? true : nav.dataset.tocHyperlinks === "true";
+    const source = nav.dataset.tocFigSource === "fields" ? "fields" : "style";
+    const style = nav.dataset.tocFigStyle || DEFAULT_STYLE;
+    const identifier = nav.dataset.tocFigIdentifier || "";
     let styleDefs = {};
     try { styleDefs = nav.dataset.tocStyleDefs ? JSON.parse(nav.dataset.tocStyleDefs) : {}; } catch { styleDefs = {}; }
-    return { pages, dots, rightAlign, includeLabel, format, leader, hyperlinks, styleDefs };
+    return { pages, dots, rightAlign, includeLabel, format, leader, hyperlinks, source, style, identifier, styleDefs };
   }
 
   // Puts the list for `label` in place of `old`, or before the block the caret is in. `{ count, nav }` or `{ error }`.
   function applyList(root, label, options, { old = null, range = null } = {}) {
     if (typeof label !== "string" || !LABEL_RE.test(label)) return { error: MSG_NO_CAPTIONS };
-    const collected = collectCaptions(root, label);
-    if (collected.error) return { error: collected.error };
     const opts = options && typeof options === "object" ? { ...options, pages: options.pages === true } : { pages: false };
+    opts.source = opts.source === "fields" ? "fields" : "style";
+    opts.style = typeof opts.style === "string" && opts.style ? opts.style : DEFAULT_STYLE;
+    opts.identifier = typeof opts.identifier === "string" && opts.identifier.trim() ? opts.identifier.trim() : label;
+    if (opts.source === "fields" && !IDENTIFIER_RE.test(opts.identifier)) return { error: MSG_NO_CAPTIONS };
+    const collected = collectCaptions(root, label, opts);
+    if (collected.error) return { error: collected.error };
     assignIds(root, collected.captions);
     const nav = buildList(root.ownerDocument, label, collected.captions, opts, old);
     G().place(root, nav, old, range);

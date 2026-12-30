@@ -538,7 +538,11 @@ test("the options dialog adds TC entry fields and the index, figures and authori
   cap.appendChild(doc.createTextNode(". 처음"));
   h.editor.appendChild(cap);
   field('TA "Baldwin v. Alberti" \\c "cases"', h.blocks[1]);
-  field('TC "별도 항목" \\l 1', h.blocks[1]);
+  const tc = field('TC "별도 항목" \\l 1', h.blocks[1]);
+  const savedMarks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  assert.ok(savedMarks.some((b) => b.runs?.some((r) => r.fieldCode === 'TA "Baldwin v. Alberti" \\c "cases"' && r.text === "")), "a TA mark keeps its raw category instruction");
+  assert.ok(savedMarks.some((b) => b.runs?.some((r) => r.fieldCode === 'TC "별도 항목" \\l 1' && r.text === "")), "a TC mark keeps its instruction");
+  assert.ok(tc);
 
   let dialog = await openTocDialog(h);
   await clickIn(h, byId(h, "btn-doc-toc-options"));
@@ -562,14 +566,115 @@ test("the options dialog adds TC entry fields and the index, figures and authori
 
   dialog = await openTocDialog(h);
   await clickIn(h, dialog.querySelector('[data-toc-tab="figures"]'));
+  assert.equal(dialog.querySelector('label[for="doc-toc-figures-format"]').textContent, "서식(D):");
   await clickIn(h, byId(h, "btn-doc-toc-apply"));
   const figNav = h.editor.querySelector('nav[data-eo-toc-source="captions:그림"]');
   assert.equal(figNav.querySelector("p[data-eo-toc]").dataset.eoStyle, "목차 1");
 
   dialog = await openTocDialog(h);
   await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
+  assert.equal(byId(h, "doc-toc-auth-keep").closest("label").textContent.trim(), "원래 설정된 서식을 유지(B)");
+  assert.equal(dialog.querySelector('label[for="doc-toc-auth-format"]').textContent, "서식(D):");
   await clickIn(h, byId(h, "btn-doc-toc-apply"));
   const authNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
   assert.equal(authNav.textContent, "Baldwin v. Alberti");
   assert.equal(authNav.querySelector("p[data-eo-toc]").dataset.eoStyle, "목차 1");
+  assert.equal(authNav.dataset.tocAuthCategory, "all");
+});
+
+test("the figure options subdialog chooses the style or TC entry fields and keeps its draft until confirmed", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const doc = h.document;
+  const field = (code, text = "") => {
+    const span = doc.createElement("span");
+    span.className = "eo-field-code";
+    span.setAttribute("contenteditable", "false");
+    span.dataset.eoFieldCode = code;
+    span.textContent = text;
+    h.blocks[0].appendChild(span);
+    return span;
+  };
+  const cap = doc.createElement("p");
+  cap.dataset.eoCaption = "true";
+  cap.appendChild(doc.createTextNode("그림 "));
+  cap.appendChild(field("SEQ 그림 \\* ARABIC", "1"));
+  cap.appendChild(doc.createTextNode(". 처음"));
+  h.editor.appendChild(cap);
+  field('TC "표 항목" \\f "표" \\l 1');
+  field('TC "그림 항목" \\f "그림" \\l 1');
+
+  const dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="figures"]'));
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
+  const figDialog = byId(h, "doc-toc-fig-options-dialog");
+  assert.equal(figDialog.open, true);
+  assert.equal(byId(h, "doc-toc-fig-options-title").textContent, "그림 목차 옵션");
+  assert.equal(figDialog.querySelector(".doc-toc-fig-opt-method").textContent, "그림 목차 만드는 방법:");
+  assert.equal(byId(h, "doc-toc-fig-opt-style-on").closest("label").textContent.trim(), "스타일(S):");
+  assert.equal(byId(h, "doc-toc-fig-opt-fields-on").closest("label").textContent.trim(), "그림 목차 항목 필드(E)");
+  assert.equal(figDialog.querySelector('label[for="doc-toc-fig-opt-identifier"]').textContent, "표 식별자(T):");
+  assert.equal(byId(h, "doc-toc-fig-opt-style-on").checked, true);
+  assert.equal(byId(h, "doc-toc-fig-opt-identifier").disabled, true, "the identifier is off while the style source is chosen");
+  const fields = byId(h, "doc-toc-fig-opt-fields-on");
+  fields.checked = true;
+  fields.dispatchEvent({ type: "change", target: fields, bubbles: true });
+  assert.equal(byId(h, "doc-toc-fig-opt-style").disabled, true);
+  assert.equal(byId(h, "doc-toc-fig-opt-identifier").disabled, false);
+  byId(h, "doc-toc-fig-opt-identifier").value = "표";
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options-ok"));
+  assert.equal(figDialog.open, false);
+  assert.deepEqual(Array.from(byId(h, "doc-toc-figures-preview").children, (row) => row.querySelector(".doc-toc-pv-title").textContent), ["표 항목"]);
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
+  assert.equal(byId(h, "doc-toc-fig-opt-fields-on").checked, true, "the options subdialog keeps its draft until confirmed");
+  byId(h, "doc-toc-fig-opt-identifier").value = "그림";
+  await clickIn(h, byId(h, "doc-toc-fig-options-dialog").querySelector(".dialog-footer [data-dialog-close]"));
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
+  assert.equal(byId(h, "doc-toc-fig-opt-identifier").value, "표", "cancelling the options subdialog keeps the previous choice");
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options-ok"));
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const figNav = h.editor.querySelector('nav[data-eo-toc-source="captions:그림"]');
+  assert.equal(figNav.dataset.tocFigSource, "fields");
+  assert.equal(figNav.dataset.tocFigIdentifier, "표");
+  assert.deepEqual(Array.from(figNav.querySelectorAll("p[data-eo-toc]"), (p) => p.textContent), ["표 항목"]);
+
+  const again = await openTocDialog(h);
+  await clickIn(h, again.querySelector('[data-toc-tab="figures"]'));
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
+  assert.equal(byId(h, "doc-toc-fig-opt-fields-on").checked, true, "the saved figure source is read back from the block");
+  assert.equal(byId(h, "doc-toc-fig-opt-identifier").value, "표");
+  assert.equal(byId(h, "doc-toc-fig-opt-style").disabled, true);
+  await clickIn(h, byId(h, "doc-toc-fig-options-dialog").querySelector(".dialog-footer [data-dialog-close]"));
+  await clickIn(h, again.querySelector(".dialog-footer [data-dialog-close]"));
+});
+
+test("the authorities tab reads numeric TA categories, groups repeated citations and keeps the chosen category on rebuild", async () => {
+  const h = await createRunHarness([p("본문 하나"), p("본문 둘")]);
+  const doc = h.document;
+  const field = (code, parent) => {
+    const span = doc.createElement("span");
+    span.className = "eo-field-code";
+    span.setAttribute("contenteditable", "false");
+    span.dataset.eoFieldCode = code;
+    parent.appendChild(span);
+    return span;
+  };
+  field('TA "Baldwin v. Alberti" \\c 1', h.blocks[0]);
+  field('TA "Baldwin v. Alberti" \\c 1', h.blocks[1]);
+  field('TA "Clean Air Act" \\c 2', h.blocks[0]);
+  const dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
+  assert.ok(Array.from(byId(h, "doc-toc-auth-categories").children).some((li) => li.dataset.value === "statutes" && li.textContent === "법령"));
+  await clickIn(h, byId(h, "doc-toc-auth-categories").querySelector('li[data-value="statutes"]'));
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const authNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
+  assert.deepEqual(Array.from(authNav.querySelectorAll("p[data-eo-toc]"), (p) => p.textContent), ["Clean Air Act"]);
+  assert.equal(authNav.dataset.tocAuthCategory, "statutes");
+
+  const again = await openTocDialog(h);
+  await clickIn(h, again.querySelector('[data-toc-tab="authorities"]'));
+  assert.equal(byId(h, "doc-toc-auth-categories").querySelector('li[aria-selected="true"]').dataset.value, "statutes", "the rebuilt block keeps its category");
+  await clickIn(h, byId(h, "doc-toc-auth-categories").querySelector('li[data-value="cases"]'));
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const casesNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
+  assert.deepEqual(Array.from(casesNav.querySelectorAll("p[data-eo-toc]"), (p) => p.textContent), ["Baldwin v. Alberti"], "repeated citations of one entry make one line");
 });

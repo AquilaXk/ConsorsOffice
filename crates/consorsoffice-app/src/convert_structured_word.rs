@@ -44,9 +44,10 @@ fn bookmark(run: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOffice
 pub(crate) fn parse_run_word(run: &JsonObject) -> Result<RunWord, ConsorsOfficeError> {
     let field_code = match opt_str(run, "fieldCode")?.filter(|c| !c.is_empty()) {
         None => None,
-        Some(code) => Some(safe_field_code(code).ok_or_else(|| {
-            invalid("구조화 저장: 'fieldCode'는 DATE·TIME·REF·SEQ 필드여야 합니다.")
-        })?),
+        Some(code) => Some(
+            safe_field_code(code)
+                .ok_or_else(|| invalid("구조화 저장: 'fieldCode'는 허용된 필드여야 합니다."))?,
+        ),
     };
     Ok(RunWord {
         field_code,

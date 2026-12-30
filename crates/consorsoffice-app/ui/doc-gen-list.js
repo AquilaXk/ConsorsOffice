@@ -170,10 +170,14 @@
     return text === undefined ? null : text.replaceAll(/\\(.)/g, "$1");
   }
 
-  // The empty run an entry mark (`XE`) stands for, or null for a field that is not one.
+  // The empty run an entry mark (`XE`, `TA`, `TC`) stands for, or null for a field that is not one.
+  const MARK_VERB_RE = /^(?:XE|TA|TC)(?:\s|$)/i;
   function markRun(node) {
     const code = node.dataset?.eoFieldCode;
-    return markText(code) !== null && host.__CONSORSOFFICE_DOC_WORD_MODEL__?.isFieldCode(code) ? { text: "", fieldCode: code.trim(), _keepEmpty: true } : null;
+    if (typeof code !== "string" || !MARK_VERB_RE.test(code.trim())) return null;
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(code.trim())) return null;
+    if (/^XE(?:\s|$)/i.test(code.trim()) && markText(code) === null) return null;
+    return host.__CONSORSOFFICE_DOC_WORD_MODEL__?.isFieldCode(code) ? { text: "", fieldCode: code.trim(), _keepEmpty: true } : null;
   }
 
   host.__CONSORSOFFICE_DOC_GEN_LIST__ = {

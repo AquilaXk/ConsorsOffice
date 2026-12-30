@@ -6871,7 +6871,7 @@
             </div>
             <div class="dialog-section-title doc-toc-section">일반</div>
             <div class="dialog-row doc-toc-gen-row">
-              <label class="dialog-label" for="doc-toc-figures-format">서식(T):</label>
+              <label class="dialog-label" for="doc-toc-figures-format">서식(D):</label>
               <select id="doc-toc-figures-format" class="sb-combo dialog-select">
                 <option value="template" selected>서식 파일에서</option>
                 <option value="classic">기본</option>
@@ -6900,7 +6900,7 @@
                   <div id="doc-toc-auth-preview" class="doc-toc-preview-box doc-toc-auth-preview" aria-hidden="true"></div>
                 </div>
                 <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-auth-passim" type="checkbox" />여러 곳에서 인용 사용(P)</label>
-                <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-auth-keep" type="checkbox" checked />원래 서식 유지(K)</label>
+                <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-auth-keep" type="checkbox" checked />원래 설정된 서식을 유지(B)</label>
                 <div class="dialog-row doc-toc-leader-row">
                   <label class="dialog-label" for="doc-toc-auth-leader">탭 채움선(B):</label>
                   <select id="doc-toc-auth-leader" class="sb-combo dialog-select">
@@ -6911,7 +6911,7 @@
                   </select>
                 </div>
                 <div class="dialog-row doc-toc-gen-row">
-                  <label class="dialog-label" for="doc-toc-auth-format">서식(T):</label>
+                  <label class="dialog-label" for="doc-toc-auth-format">서식(D):</label>
                   <select id="doc-toc-auth-format" class="sb-combo dialog-select">
                     <option value="template" selected>서식 파일에서</option>
                     <option value="classic">기본</option>
@@ -6962,6 +6962,28 @@
           <button id="btn-doc-toc-options-reset" type="button" class="dialog-btn doc-toc-options-reset">원래대로(R)</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-toc-options-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="doc-toc-fig-options-dialog" class="tool-dialog doc-toc-fig-options-dialog" aria-labelledby="doc-toc-fig-options-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-toc-fig-options-title">그림 목차 옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body doc-toc-fig-options-body">
+          <div class="doc-toc-fig-opt-method">그림 목차 만드는 방법:</div>
+          <div class="doc-toc-fig-opt-row doc-toc-fig-opt-style-row">
+            <label class="dialog-checkbox doc-toc-fig-opt-check"><input id="doc-toc-fig-opt-style-on" type="radio" name="doc-toc-fig-opt-source" value="style" checked />스타일(S):</label>
+            <select id="doc-toc-fig-opt-style" class="sb-combo dialog-select" aria-label="스타일"><option value="캡션" selected>캡션</option></select>
+          </div>
+          <label class="dialog-checkbox doc-toc-fig-opt-check"><input id="doc-toc-fig-opt-fields-on" type="radio" name="doc-toc-fig-opt-source" value="fields" />그림 목차 항목 필드(E)</label>
+          <div class="dialog-row doc-toc-fig-opt-row doc-toc-fig-opt-id-row">
+            <label class="dialog-label" for="doc-toc-fig-opt-identifier">표 식별자(T):</label>
+            <input id="doc-toc-fig-opt-identifier" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+        <div class="dialog-footer doc-toc-fig-options-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-toc-fig-options-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

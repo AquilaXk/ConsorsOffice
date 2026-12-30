@@ -846,8 +846,10 @@
   --modal-toc-action-gap: 10px;
   --modal-toc-options-dialog-width: 372px;
   --modal-toc-options-list-height: 194px;
-  --modal-toc-options-level-width: 62px;
+  --modal-toc-options-level-width: var(--control-width-sm);
   --modal-toc-options-body-gap: 10px;
+  --modal-toc-fig-options-dialog-width: 372px;
+  --modal-toc-fig-options-body-gap: 10px;
   --modal-toc-style-dialog-width: 392px;
   --modal-toc-style-list-height: 148px;
   --modal-toc-style-sample-width: 214px;

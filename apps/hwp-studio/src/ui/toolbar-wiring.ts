@@ -88,8 +88,10 @@ export function wireToolbars(dispatcher: CommandDispatcher): void {
       }
     });
   });
-  // 외부 클릭 시 스플릿 메뉴 닫기
-  document.addEventListener('mousedown', () => {
+  // 외부 클릭 시 스플릿 메뉴 닫기 (스플릿 버튼·메뉴 내부 클릭은 click 핸들러에서 처리)
+  document.addEventListener('mousedown', (e) => {
+    const target = e.target;
+    if (target instanceof Element && target.closest('.tb-split')) return;
     closeToolbarSplitMenus(document);
   });
 

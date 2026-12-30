@@ -358,6 +358,17 @@
         const pt = hasPt ? { x: Math.round((frameRect.left || 0) + req.anchorX), y: Math.round((frameRect.top || 0) + req.anchorY) } : null;
         return host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.openSwitchWindowsMenu?.(null, pt);
       },
+      focusWindow: async (windowId) => {
+        const ok = await windowBridge.focusDocumentWindow(windowId);
+        if (!ok) setStatusFeedback("선택한 창으로 전환하지 못했습니다");
+        return ok;
+      },
+      refreshOpenWindows: async () => {
+        const rows = await windowBridge.listDocumentWindows();
+        if (Array.isArray(rows)) {
+          await hwpHost.setShellContext({ openWindows: rows.slice(0, 9) });
+        }
+      },
       hwpUndo: () => docSharedBuffer?.performSharedHwpHistoryStep?.("undo"),
       hwpRedo: () => docSharedBuffer?.performSharedHwpHistoryStep?.("redo"),
     },
@@ -1078,6 +1089,13 @@
     if (windowBridge.isStart) { workspaceSession.applyModuleContext(activeModule); copilotUi.onModuleChanged(); }
     windowBridge.bindStatusTooltips();
     hwpHost.onShortcut((combo) => handleForwardedShortcut(combo)); hwpHost.onCopilotToggle?.(() => copilotUi.toggle());
+    hwpHost.onStatus?.((next) => {
+      if (next === "ready") {
+        void Promise.resolve(windowBridge.listDocumentWindows())
+          .then((rows) => (Array.isArray(rows) ? hwpHost.setShellContext({ openWindows: rows.slice(0, 9) }) : false))
+          .catch(() => false);
+      }
+    });
     // The start window has no document of its own: nothing to restore there.
     const recoverId = windowBridge.launch.recover || "";
     const restoredRecord = windowBridge.isStart ? null : await workspaceSession.restoreFromStorage(recoverId).catch(() => null);

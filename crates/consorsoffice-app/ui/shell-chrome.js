@@ -662,6 +662,8 @@
         case "arrange-cascade": return report(actions.arrangeCascade?.());
         case "minimize-all": return report(actions.minimizeAll?.());
         case "switch-windows": return report(actions.switchWindows?.(request));
+        case "focus-window": return report(actions.focusWindow?.(request.id));
+        case "refresh-open-windows": return report(actions.refreshOpenWindows?.());
         case "hwp-undo": return report(actions.hwpUndo?.());
         case "hwp-redo": return report(actions.hwpRedo?.());
         default: return undefined;

@@ -437,13 +437,25 @@
       const hwpHost = getHwpHost();
       if (!hwpHost || typeof hwpHost.setShellContext !== "function") return;
       const active = joined && groupModule === "HWP" && peers.size > 1;
-      const displayFileName = getWindowBridge()?.getDisplayDocumentName?.("HWP") || "";
-      void hwpHost.setShellContext({
+      const bridge = getWindowBridge();
+      const displayFileName = bridge?.getDisplayDocumentName?.("HWP") || "";
+      const baseCtx = {
         sharedActive: active,
         sharedCanUndo: active && hwpHistory.undo.length > 0,
         sharedCanRedo: active && hwpHistory.redo.length > 0,
         ...(displayFileName ? { displayFileName } : {}),
-      });
+      };
+      void hwpHost.setShellContext(baseCtx);
+      if (typeof bridge?.listDocumentWindows === "function") {
+        void Promise.resolve(bridge.listDocumentWindows())
+          .then((rows) => {
+            if (Array.isArray(rows)) {
+              return hwpHost.setShellContext({ openWindows: rows.slice(0, 9) });
+            }
+            return false;
+          })
+          .catch(() => false);
+      }
     }
 
     function syncPeerTitleState() {

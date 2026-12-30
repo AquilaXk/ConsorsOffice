@@ -115,7 +115,26 @@ export const hwpNewWindowPd1137Steps = [
         return (r?.paragraphs?.[0]?.text || "").includes("창1 실시간 수정 완료");
       }, undefined, { timeout: READY_MS });
 
-      // Switch Windows menu opens inside viewport showing :1 and :2.
+      // Verify [보기] dropdown shows icons, separator, and live numbered open windows list (PD-1138).
+      await frame2.locator('.menu-item[data-menu="view"] .menu-title').click({ force: true });
+      await frame2.locator('#shell-open-windows-list .md-item').first().waitFor({ state: "visible", timeout: 10000 });
+      const viewOpenWinCheck = await frame2.locator('#shell-open-windows-list').evaluate((list) => {
+        const items = [...list.querySelectorAll('.md-item')].map((el) => ({
+          text: el.textContent.trim(),
+          checked: el.getAttribute('aria-checked'),
+          cmd: el.dataset.shellCmd,
+        }));
+        const viewDrop = list.closest('.menu-dropdown');
+        const arrangeSep = viewDrop?.querySelector('.md-sub .md-sub-panel .md-sep') !== null;
+        return { items, arrangeSep };
+      });
+      assert.equal(viewOpenWinCheck.arrangeSep, true, "보기 ▸ 창 배열 서브메뉴에 구분선이 있다 (PD-1138)");
+      assert.equal(viewOpenWinCheck.items.length, 2, "보기 드롭다운 하단 열린 창 목록에 2창이 표시된다 (PD-1138)");
+      assert.ok(viewOpenWinCheck.items.some((i) => i.text === "1 공유_보고서.hwpx:1" && i.cmd === "focus-window"));
+      assert.ok(viewOpenWinCheck.items.some((i) => i.text === "2 공유_보고서.hwpx:2" && i.checked === "true"));
+      await frame2.locator("#scroll-container").click({ position: { x: 40, y: 40 }, force: true });
+
+      // Switch Windows menu opens inside viewport showing numbered :1 and :2 (PD-1137, PD-1138).
       await frame2.locator("#tb-hwp-switch-windows").click({ force: true });
       await page2.waitForSelector("#eo-doc-switch-windows-menu", { timeout: 10000 });
       const menuCheck = await page2.evaluate(() => {
@@ -123,6 +142,7 @@ export const hwpNewWindowPd1137Steps = [
         const r = menu.getBoundingClientRect();
         const items = [...menu.querySelectorAll(".md-item")].map((el) => ({
           text: el.textContent.trim(),
+          title: el.dataset.windowTitle || "",
           checked: el.getAttribute("aria-checked"),
         }));
         return {
@@ -132,8 +152,8 @@ export const hwpNewWindowPd1137Steps = [
       });
       assert.equal(menuCheck.inViewport, true, "HWP 창 전환 메뉴가 뷰포트 안에 들어온다");
       assert.equal(menuCheck.items.length, 2);
-      assert.ok(menuCheck.items.some((i) => i.text === "공유_보고서.hwpx:1"));
-      assert.ok(menuCheck.items.some((i) => i.text === "공유_보고서.hwpx:2" && i.checked === "true"));
+      assert.ok(menuCheck.items.some((i) => i.text === "1 공유_보고서.hwpx:1" && i.title === "공유_보고서.hwpx:1"));
+      assert.ok(menuCheck.items.some((i) => i.text === "2 공유_보고서.hwpx:2" && i.title === "공유_보고서.hwpx:2" && i.checked === "true"));
 
       // Close Window 2 -> drops :1 suffix on surviving Window 1.
       await page2.evaluate(() => window.__CONSORSOFFICE_CLOSE_REQUEST__());

@@ -148,25 +148,29 @@
           </div>
           <div class="md-sep"></div>
           <div class="md-sub">
-            <span class="md-label">편집 화면 나누기</span><span class="md-arrow" aria-hidden="true"></span>
+            <span class="md-icon icon-split-view"></span><span class="md-label">편집 화면 나누기</span><span class="md-arrow" aria-hidden="true"></span>
             <div class="md-sub-panel">
-              <div class="md-item" role="menuitemradio" aria-checked="true" data-cmd="view:split-none"><span class="md-icon"></span><span class="md-label">나누지 않음</span></div>
-              <div class="md-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-horizontal"><span class="md-icon"></span><span class="md-label">가로로 나누기</span><span class="md-shortcut">Ctrl+W,H</span></div>
-              <div class="md-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-vertical"><span class="md-icon"></span><span class="md-label">세로로 나누기</span><span class="md-shortcut">Ctrl+W,V</span></div>
-              <div class="md-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-quad"><span class="md-icon"></span><span class="md-label">가로 세로 나누기</span></div>
+              <div class="md-item" role="menuitemradio" aria-checked="true" data-cmd="view:split-none"><span class="md-icon icon-split-none"></span><span class="md-label">나누지 않음</span></div>
+              <div class="md-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-horizontal"><span class="md-icon icon-split-horizontal"></span><span class="md-label">가로로 나누기</span><span class="md-shortcut">Ctrl+W,H</span></div>
+              <div class="md-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-vertical"><span class="md-icon icon-split-vertical"></span><span class="md-label">세로로 나누기</span><span class="md-shortcut">Ctrl+W,V</span></div>
+              <div class="md-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-quad"><span class="md-icon icon-split-quad"></span><span class="md-label">가로 세로 나누기</span></div>
             </div>
           </div>
           <div class="md-sub">
-            <span class="md-label">창 배열</span><span class="md-arrow" aria-hidden="true"></span>
+            <span class="md-icon icon-arrange-windows"></span><span class="md-label">창 배열</span><span class="md-arrow" aria-hidden="true"></span>
             <div class="md-sub-panel">
-              <div class="md-item" data-shell-cmd="arrange-horizontal"><span class="md-icon"></span><span class="md-label">가로로 배열</span></div>
-              <div class="md-item" data-shell-cmd="arrange-vertical"><span class="md-icon"></span><span class="md-label">세로로 배열</span></div>
-              <div class="md-item" data-shell-cmd="arrange-cascade"><span class="md-icon"></span><span class="md-label">겹치게 배열</span></div>
-              <div class="md-item" data-shell-cmd="minimize-all"><span class="md-icon"></span><span class="md-label">모두 아이콘으로</span><span class="md-shortcut">Ctrl+W,M</span></div>
+              <div class="md-item" data-shell-cmd="arrange-horizontal"><span class="md-icon icon-arrange-horizontal"></span><span class="md-label">가로로 배열</span></div>
+              <div class="md-item" data-shell-cmd="arrange-vertical"><span class="md-icon icon-arrange-vertical"></span><span class="md-label">세로로 배열</span></div>
+              <div class="md-item" data-shell-cmd="arrange-cascade"><span class="md-icon icon-arrange-cascade"></span><span class="md-label">겹치게 배열</span></div>
+              <div class="md-sep"></div>
+              <div class="md-item" data-shell-cmd="minimize-all"><span class="md-icon icon-arrange-minimize"></span><span class="md-label">모두 아이콘으로</span><span class="md-shortcut">Ctrl+W,M</span></div>
             </div>
           </div>
-          <div class="md-item" data-shell-cmd="switch-windows"><span class="md-icon"></span><span class="md-label">창 전환</span></div>
-          <div class="md-item" data-shell-cmd="new-window"><span class="md-icon"></span><span class="md-label">새 창</span></div>
+          <div class="md-sep"></div>
+          <div class="md-item" data-shell-cmd="switch-windows"><span class="md-icon icon-switch-windows"></span><span class="md-label">창 전환</span></div>
+          <div class="md-item" data-shell-cmd="new-window"><span class="md-icon icon-new-window"></span><span class="md-label">새 창</span></div>
+          <div class="md-sep" id="shell-open-windows-sep" hidden></div>
+          <div id="shell-open-windows-list" hidden></div>
         </div>
       </div>
       <!-- ── 입력 ── -->
@@ -648,25 +652,26 @@
       <div class="tb-group" role="group" aria-label="창">
         <div class="tb-split" data-split-menu-only>
           <button type="button" id="tb-hwp-split-main" class="tb-btn tb-split-main" title="편집 화면 나누기" aria-pressed="false"><span class="tb-sprite icon-split-view"></span><span class="tb-label">편집 화면<br/>나누기</span></button>
-          <button type="button" class="tb-btn tb-split-arrow" title="편집 화면 나누기 메뉴" aria-haspopup="menu" aria-expanded="false"><span class="tb-arrow-icon">▾</span></button>
+          <button type="button" class="tb-btn tb-split-arrow" title="편집 화면 나누기 메뉴" aria-haspopup="menu" aria-expanded="false"><span class="tb-arrow-icon" aria-hidden="true"></span></button>
           <div class="tb-split-menu" role="menu" aria-label="편집 화면 나누기">
-            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="true" data-cmd="view:split-none">나누지 않음</button>
-            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-horizontal">가로로 나누기 <span class="tb-split-shortcut">Ctrl+W,H</span></button>
-            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-vertical">세로로 나누기 <span class="tb-split-shortcut">Ctrl+W,V</span></button>
-            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-quad">가로 세로 나누기</button>
+            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="true" data-cmd="view:split-none"><span class="tb-split-icon icon-split-none" aria-hidden="true"></span><span class="tb-split-label">나누지 않음</span></button>
+            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-horizontal"><span class="tb-split-icon icon-split-horizontal" aria-hidden="true"></span><span class="tb-split-label">가로로 나누기</span><span class="tb-split-shortcut">Ctrl+W,H</span></button>
+            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-vertical"><span class="tb-split-icon icon-split-vertical" aria-hidden="true"></span><span class="tb-split-label">세로로 나누기</span><span class="tb-split-shortcut">Ctrl+W,V</span></button>
+            <button type="button" class="tb-split-item" role="menuitemradio" aria-checked="false" data-cmd="view:split-quad"><span class="tb-split-icon icon-split-quad" aria-hidden="true"></span><span class="tb-split-label">가로 세로 나누기</span></button>
           </div>
         </div>
         <div class="tb-split" data-split-menu-only>
           <button type="button" id="tb-hwp-arrange-main" class="tb-btn tb-split-main" title="창 배열"><span class="tb-sprite icon-arrange-windows"></span><span class="tb-label">창<br/>배열</span></button>
-          <button type="button" class="tb-btn tb-split-arrow" title="창 배열 메뉴" aria-haspopup="menu" aria-expanded="false"><span class="tb-arrow-icon">▾</span></button>
+          <button type="button" class="tb-btn tb-split-arrow" title="창 배열 메뉴" aria-haspopup="menu" aria-expanded="false"><span class="tb-arrow-icon" aria-hidden="true"></span></button>
           <div class="tb-split-menu" role="menu" aria-label="창 배열">
-            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="arrange-horizontal">가로로 배열</button>
-            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="arrange-vertical">세로로 배열</button>
-            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="arrange-cascade">겹치게 배열</button>
-            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="minimize-all">모두 아이콘으로 <span class="tb-split-shortcut">Ctrl+W,M</span></button>
+            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="arrange-horizontal"><span class="tb-split-icon icon-arrange-horizontal" aria-hidden="true"></span><span class="tb-split-label">가로로 배열</span></button>
+            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="arrange-vertical"><span class="tb-split-icon icon-arrange-vertical" aria-hidden="true"></span><span class="tb-split-label">세로로 배열</span></button>
+            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="arrange-cascade"><span class="tb-split-icon icon-arrange-cascade" aria-hidden="true"></span><span class="tb-split-label">겹치게 배열</span></button>
+            <div class="tb-split-sep" role="separator"></div>
+            <button type="button" class="tb-split-item" role="menuitem" data-shell-cmd="minimize-all"><span class="tb-split-icon icon-arrange-minimize" aria-hidden="true"></span><span class="tb-split-label">모두 아이콘으로</span><span class="tb-split-shortcut">Ctrl+W,M</span></button>
           </div>
         </div>
-        <button type="button" id="tb-hwp-switch-windows" class="tb-btn" data-shell-cmd="switch-windows" aria-haspopup="menu" aria-expanded="false" title="창 전환"><span class="tb-sprite icon-switch-windows"></span><span class="tb-label">창<br/>전환<span class="tb-arrow-inline" aria-hidden="true">▾</span></span></button>
+        <button type="button" id="tb-hwp-switch-windows" class="tb-btn" data-shell-cmd="switch-windows" aria-haspopup="menu" aria-expanded="false" title="창 전환"><span class="tb-sprite icon-switch-windows"></span><span class="tb-label">창<br/>전환<span class="tb-arrow-inline" aria-hidden="true"></span></span></button>
         <button type="button" id="tb-hwp-new-window" class="tb-btn" data-shell-cmd="new-window" title="새 창"><span class="tb-sprite icon-new-window"></span><span class="tb-label">새 창</span></button>
       </div>
       <!-- 머리말/꼬리말 편집 모드 전용 도구상자 (숨김) -->

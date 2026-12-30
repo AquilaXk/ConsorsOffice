@@ -227,18 +227,20 @@
       menu.className = "menu-dropdown eo-doc-switch-windows-menu";
       menu.setAttribute("role", "menu");
       menu.setAttribute("aria-label", "창 전환");
-      for (const entry of entries) {
+      const isHwp = getActiveModule() === "HWP";
+      entries.forEach((entry, idx) => {
         const item = doc.createElement("button");
         item.type = "button";
         item.className = "md-item";
         item.setAttribute("role", "menuitemradio");
         item.setAttribute("aria-checked", entry.active ? "true" : "false");
         item.dataset.windowSwitchId = entry.id;
+        item.dataset.windowTitle = entry.title;
         const icon = doc.createElement("span");
         icon.className = "md-icon";
         const label = doc.createElement("span");
         label.className = "md-label";
-        label.textContent = entry.title;
+        label.textContent = isHwp && idx < 9 ? `${idx + 1} ${entry.title}` : entry.title;
         item.appendChild(icon);
         item.appendChild(label);
         item.addEventListener("click", () => {
@@ -252,7 +254,7 @@
             .catch(() => feedback("선택한 창으로 전환하지 못했습니다"));
         });
         menu.appendChild(item);
-      }
+      });
       doc.body?.appendChild?.(menu);
       const rect = trigger ? (host.__CONSORSOFFICE_ZOOM__?.screenRect?.(trigger) ?? trigger.getBoundingClientRect?.()) : null;
       menu.style.position = "fixed";

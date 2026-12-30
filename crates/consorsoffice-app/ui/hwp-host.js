@@ -95,7 +95,8 @@
   const SHELL_COMMANDS = Object.freeze([
     "new", "open", "recent", "recent-dialog", "save", "save-as", "save-distribution", "import-pdf", "export-pdf", "print-preview", "print", "close", "about",
     "theme-system", "theme-light", "theme-dark", "theme-toggle",
-    "new-window", "arrange-horizontal", "arrange-vertical", "arrange-cascade", "minimize-all", "switch-windows", "hwp-undo", "hwp-redo",
+    "new-window", "arrange-horizontal", "arrange-vertical", "arrange-cascade", "minimize-all", "switch-windows",
+    "focus-window", "refresh-open-windows", "hwp-undo", "hwp-redo",
   ]);
   const SAVE_AS_FORMATS = Object.freeze(["hwp", "hwpx"]);
   const SHELL_THEMES = Object.freeze(["light", "dark", "system"]);
@@ -144,7 +145,7 @@
     const command = payload.command;
     if (typeof command !== "string" || !SHELL_COMMANDS.includes(command)) return null;
     const out = { command };
-    if (command === "recent") {
+    if (command === "recent" || command === "focus-window") {
       if (typeof payload.id !== "string" || !RECENT_ID_PATTERN.test(payload.id)) return null;
       out.id = payload.id;
     }
@@ -218,6 +219,7 @@
       sharedCanUndo: false,
       sharedCanRedo: false,
       displayFileName: "",
+      openWindows: [],
     };
     // Combos the editor forwards to the shell (from the shell's single shortcut table). They travel
     // in the frame URL so the editor knows which keys to hand over; the editor sends combo strings only.
@@ -890,6 +892,7 @@
         sharedCanUndo: shellContext.sharedCanUndo,
         sharedCanRedo: shellContext.sharedCanRedo,
         ...(shellContext.displayFileName ? { displayFileName: shellContext.displayFileName } : {}),
+        openWindows: shellContext.openWindows,
       })
         .then(() => true, () => false);
     }
@@ -913,6 +916,12 @@
           .filter((r) => r && RECENT_ID_PATTERN.test(String(r.id)) && typeof r.name === "string" && r.name)
           .slice(0, 10)
           .map((r) => ({ id: String(r.id), name: r.name }));
+      }
+      if (next && Array.isArray(next.openWindows)) {
+        shellContext.openWindows = next.openWindows
+          .filter((w) => w && RECENT_ID_PATTERN.test(String(w.id)) && typeof w.title === "string" && w.title.trim() !== "")
+          .slice(0, 9)
+          .map((w) => ({ id: String(w.id), title: String(w.title).trim().slice(0, 200), active: w.active === true }));
       }
       return status === "ready" ? pushShellContext() : Promise.resolve(false);
     }

@@ -32,6 +32,8 @@ export const SHELL_COMMANDS = [
   'arrange-cascade',
   'minimize-all',
   'switch-windows',
+  'focus-window',
+  'refresh-open-windows',
   'hwp-undo',
   'hwp-redo',
 ] as const;
@@ -44,11 +46,18 @@ const SHELL_THEME_SET: ReadonlySet<string> = new Set<string>(SHELL_THEMES);
 const SHELL_SAVE_FORMAT_SET: ReadonlySet<string> = new Set<string>(SHELL_SAVE_FORMATS);
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_RECENTS = 10;
+const MAX_OPEN_WINDOWS = 9;
 const MAX_NAME_LENGTH = 200;
 
 export interface ShellRecent {
   id: string;
   name: string;
+}
+
+export interface ShellOpenWindow {
+  id: string;
+  title: string;
+  active: boolean;
 }
 
 export interface ShellContext {
@@ -70,6 +79,8 @@ export interface ShellContext {
   sharedCanRedo: boolean | null;
   /** Display file name with optional `:N` shared window suffix; null = not stated. */
   displayFileName: string | null;
+  /** Currently open document windows shown at the bottom of the 보기 dropdown (max 9, PD-1138); null = not stated. */
+  openWindows: ShellOpenWindow[] | null;
 }
 
 export interface ShellCommandPayload {
@@ -136,6 +147,21 @@ export function sanitizeShellContext(raw: unknown): ShellContext {
   const displayFileName = rawDisplay && !/[\\/\u0000-\u001f\u007f-\u009f]/.test(rawDisplay)
     ? rawDisplay.slice(0, MAX_NAME_LENGTH)
     : null;
+  let openWindows: ShellOpenWindow[] | null = null;
+  if (Array.isArray(params.openWindows)) {
+    openWindows = [];
+    for (const item of params.openWindows.slice(0, MAX_OPEN_WINDOWS)) {
+      const entry = item as Record<string, unknown> | null;
+      if (!entry || typeof entry.id !== 'string' || !ID_PATTERN.test(entry.id)) continue;
+      const rawTitle = typeof entry.title === 'string' ? entry.title.trim() : '';
+      if (!rawTitle || /[\u0000-\u001f\u007f-\u009f]/.test(rawTitle)) continue;
+      openWindows.push({
+        id: entry.id,
+        title: rawTitle.slice(0, MAX_NAME_LENGTH),
+        active: entry.active === true,
+      });
+    }
+  }
   return {
     theme: isShellTheme(params.theme) ? params.theme : null,
     recents,
@@ -147,6 +173,7 @@ export function sanitizeShellContext(raw: unknown): ShellContext {
     sharedCanUndo,
     sharedCanRedo,
     displayFileName,
+    openWindows,
   };
 }
 
@@ -178,7 +205,7 @@ export function payloadForItem(item: { dataset: DOMStringMap; getBoundingClientR
     reason: SHELL_COMMAND_REASON,
     command: command as ShellCommand,
   };
-  if (command === 'recent') {
+  if (command === 'recent' || command === 'focus-window') {
     const id = item.dataset.shellId ?? '';
     if (!ID_PATTERN.test(id)) return null;
     payload.id = id;
@@ -243,7 +270,40 @@ export function renderShellRecents(panel: HTMLElement, recents: readonly ShellRe
   panel.append(sep, more);
 }
 
-/** Wires the 파일 menu items (`data-shell-cmd`) to the relay and closes the menu after a click. */
+/** Renders up to 9 numbered open document windows at the bottom of the 보기 dropdown (PD-1138). */
+export function renderShellOpenWindows(
+  panel: HTMLElement,
+  sep: HTMLElement | null,
+  windows: readonly ShellOpenWindow[],
+): void {
+  panel.replaceChildren();
+  const entries = windows.slice(0, MAX_OPEN_WINDOWS);
+  if (entries.length === 0) {
+    panel.hidden = true;
+    if (sep) sep.hidden = true;
+    return;
+  }
+  panel.hidden = false;
+  if (sep) sep.hidden = false;
+  entries.forEach((entry, index) => {
+    const item = document.createElement('div');
+    item.className = entry.active ? 'md-item active' : 'md-item';
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', entry.active ? 'true' : 'false');
+    item.dataset.shellCmd = 'focus-window';
+    item.dataset.shellId = entry.id;
+    item.title = entry.title;
+    const icon = document.createElement('span');
+    icon.className = 'md-icon';
+    const label = document.createElement('span');
+    label.className = 'md-label';
+    label.textContent = `${index + 1} ${entry.title}`;
+    item.append(icon, label);
+    panel.append(item);
+  });
+}
+
+/** Wires the 파일/보기 menu items (`data-shell-cmd`) to the relay and closes the menu after a click. */
 export function installShellMenu(
   menuBar: HTMLElement,
   relay: ReturnType<typeof createShellCommandRelay>,
@@ -254,6 +314,16 @@ export function installShellMenu(
     if (onCopilotToggle && target?.closest('#shell-copilot-toggle')) {
       onCopilotToggle();
       document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      return;
+    }
+    if (target?.closest('.menu-item[data-menu="view"] > .menu-title')) {
+      if (relay.hasListener()) {
+        relay.forward({
+          schemaVersion: 1,
+          reason: SHELL_COMMAND_REASON,
+          command: 'refresh-open-windows',
+        });
+      }
       return;
     }
     const item = target?.closest<HTMLElement>('[data-shell-cmd]');

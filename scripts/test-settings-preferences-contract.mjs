@@ -722,6 +722,7 @@ test("HWP preferences validate stored values and keep their documented keys and 
     sharedCanUndo: null,
     sharedCanRedo: null,
     displayFileName: null,
+    openWindows: null,
   });
   assert.ok(read("crates/consorsoffice-app/ui/shell-chrome.js").includes('const TOOLBAR_LABELS_KEY = "toolbar-labels";'));
   const hwpColorPicker = read("apps/hwp-studio/src/ui/color-picker.ts");

@@ -66,6 +66,7 @@ import {
   parseShellTheme,
   parseShellNativeMenu,
   parseShellToolbarLabels,
+  renderShellOpenWindows,
   renderShellRecents,
   SHELL_COMMAND_REASON,
   SHELL_TOOLBAR_LABELS_REASON,
@@ -1377,6 +1378,11 @@ installEmbedRuntime({
           if (detectPlatformKind() === 'mac') {
             applyMacShortcutPresentation(panel);
           }
+        }
+        const openWinPanel = document.getElementById('shell-open-windows-list');
+        const openWinSep = document.getElementById('shell-open-windows-sep');
+        if (context.openWindows && openWinPanel) {
+          renderShellOpenWindows(openWinPanel, openWinSep, context.openWindows);
         }
         // "PDF로 내보내기" is shown only when the shell says it can do it (desktop app).
         const pdfItem = document.querySelector<HTMLElement>('[data-shell-cmd="export-pdf"]');

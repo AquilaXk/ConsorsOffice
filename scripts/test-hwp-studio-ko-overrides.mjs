@@ -30,7 +30,7 @@ test("hwp-studio index.html carries PD-493 official Hangul labels", () => {
   assert.ok(html.includes('title="진하게 (Ctrl+B)"'), 'apps/hwp-studio/index.html should contain title="진하게 (Ctrl+B)"');
 });
 
-test("baked ko catalog leaves no 커맨드/토글 and keeps PD-493 wording and PD-542 HWP spec notice", () => {
+test("baked ko catalog leaves no 커맨드/토글 and keeps PD-493 wording without obsolete spec notice", () => {
   const out = fs.readFileSync(KO_CATALOG, "utf8");
   assert.equal(out.includes(OLD_TERM), false);
   assert.equal(out.includes("토글"), false);
@@ -40,7 +40,7 @@ test("baked ko catalog leaves no 커맨드/토글 and keeps PD-493 wording and P
   assert.ok(out.includes('"ui.sbMessage.filePages": "{p1} — {p2}쪽"'));
   assert.ok(out.includes('"ui.sbMessage.filePagesTimed": "{p1} — {p2}쪽 ({p3}ms)"'));
   assert.ok(out.includes('"ui.sbMessage.newDocPages": "새 문서.hwp — {p1}쪽"'));
-  assert.ok(out.includes("공개 문서를 참고하여 개발하였습니다"), "ko catalog keeps HWP spec notice");
+  assert.equal(out.includes("공개 문서를 참고하여 개발하였습니다"), false, "ko catalog carries no obsolete spec notice");
   for (const [key, expected] of Object.entries(PD493_LABELS)) {
     assert.ok(out.includes(`${JSON.stringify(key)}: ${JSON.stringify(expected)}`), `ko catalog missing ${key}`);
   }
@@ -59,5 +59,5 @@ test("built bundle shows 명령 검색… and PD-493 Hangul labels", { skip: !fs
   assert.equal(text.includes('title="굵게 (Ctrl+B)"'), false);
   assert.ok(text.includes("진하게 (Ctrl+B)"));
   assert.ok(text.includes("오려 두기 (Ctrl+X)"));
-  assert.ok(text.includes("공개 문서를 참고하여 개발하였습니다"), "built bundle retains HWP spec notice in about catalog");
+  assert.equal(text.includes("공개 문서를 참고하여 개발하였습니다"), false, "built bundle carries no obsolete spec notice");
 });

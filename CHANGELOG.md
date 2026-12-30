@@ -2,7 +2,7 @@
 
 사용자에게 보이는 변화만 날짜별로 적습니다. 최신 날짜가 위에 있습니다. 2026-11-14 이전은 [docs/policy-decisions.md](docs/policy-decisions.md)와 git 이력에 있고, 괄호의 PD 번호는 그 문서의 결정 항목입니다.
 
-## 2026-12-30 (v0.4.4)
+## 2026-12-30 (v0.4.5)
 
 - **앱 시작·창 열기 화면 깜박임 일괄 수정**:
   - `<head>` 동기 부트 가드(`theme.js`)와 토큰 기반 CSS 가드(`shell.css`, `home.css`)를 추가해 앱 시작 시 문서 편집 화면이 잠깐 보였다가 홈 화면으로 돌아가는 현상과 비-DOC 창(`SHEET`·`SLIDE`·`HWP`·`PAGES`·`BASE`·`BOARD`·`PDF`·`CONV`)의 DOC 잔상·리본 크롬 점프를 없앴습니다.

@@ -16,6 +16,46 @@
   const SCREENTIP_STYLES = new Set(["full", "name", "none"]);
   const SOUND_SCHEMES = new Set(["modern", "classic"]);
   const SHEET_FONT_SIZE_PRESETS = Object.freeze([8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]);
+  const QUICK_TOOLBAR_POSITIONS = new Set(["above", "below"]);
+  const QUICK_CMD_DEFS = Object.freeze([
+    ["new", "새로 만들기", "file-plus"],
+    ["open", "열기", "folder-open"],
+    ["save", "저장", "save"],
+    ["undo", "실행 취소", "undo"],
+    ["redo", "다시 실행", "redo"],
+    ["print", "인쇄", "printer"],
+    ["cut", "잘라내기", "cut"],
+    ["copy", "복사", "copy"],
+    ["paste", "붙여넣기", "paste"],
+    ["find", "찾기", "search"],
+    ["table", "표", "table"],
+    ["comment", "새 메모", "new-note"],
+  ]);
+  const ALL_QUICK_COMMANDS = Object.freeze(QUICK_CMD_DEFS.map(([key]) => key));
+  const DEFAULT_QUICK_COMMANDS = Object.freeze(["new", "open", "save", "undo", "redo", "print"]);
+  const QUICK_CMD_MAP = Object.freeze(Object.fromEntries(QUICK_CMD_DEFS.map(([key, label, icon]) => [key, { key, label, icon }])));
+
+  function cleanQuickList(value, allowed) {
+    if (!Array.isArray(value)) return [];
+    const out = [];
+    for (const item of value) {
+      if (typeof item === "string" && allowed.includes(item) && !out.includes(item)) out.push(item);
+      if (out.length >= allowed.length) break;
+    }
+    return out;
+  }
+
+  function normalizeQuickState(src) {
+    const hasCommands = Array.isArray(src.quickCommands);
+    const hidden = cleanQuickList(src.hiddenQuickCommands, DEFAULT_QUICK_COMMANDS);
+    const quickCommands = hasCommands
+      ? cleanQuickList(src.quickCommands, ALL_QUICK_COMMANDS)
+      : DEFAULT_QUICK_COMMANDS.filter((key) => !hidden.includes(key));
+    return {
+      quickCommands,
+      hiddenQuickCommands: DEFAULT_QUICK_COMMANDS.filter((key) => !quickCommands.includes(key)),
+    };
+  }
 
   const SHEET_DEFAULTS = Object.freeze({
     defaultFontSizePt: 11,
@@ -36,6 +76,11 @@
     screenTipStyle: "full",
     showFunctionScreenTips: true,
     showStartScreen: true,
+    // 빠른 실행 도구 모음 (PD-1149)
+    showQuickToolbar: true,
+    quickToolbarPosition: "above",
+    quickCommands: DEFAULT_QUICK_COMMANDS,
+    hiddenQuickCommands: Object.freeze([]),
     // 리본 사용자 지정 (PD-1148)
     ribbonCustomization: null,
   });
@@ -57,6 +102,11 @@
     screenTipStyle: "full",
     a11yScreenTipShortcuts: true,
     showStartScreen: true,
+    // 빠른 실행 도구 모음 (PD-1149)
+    showQuickToolbar: true,
+    quickToolbarPosition: "above",
+    quickCommands: DEFAULT_QUICK_COMMANDS,
+    hiddenQuickCommands: Object.freeze([]),
     // 리본 사용자 지정 (PD-1148)
     ribbonCustomization: null,
   });
@@ -81,6 +131,7 @@
 
   function normalizeSheetOptions(raw) {
     const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const quick = normalizeQuickState(src);
     return {
       defaultFontSizePt: inRangeInt(src.defaultFontSizePt, 1, 409, SHEET_DEFAULTS.defaultFontSizePt),
       newSheetCount: inRangeInt(src.newSheetCount, 1, 16, SHEET_DEFAULTS.newSheetCount),
@@ -99,6 +150,10 @@
       screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SHEET_DEFAULTS.screenTipStyle,
       showFunctionScreenTips: typeof src.showFunctionScreenTips === "boolean" ? src.showFunctionScreenTips : SHEET_DEFAULTS.showFunctionScreenTips,
       showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SHEET_DEFAULTS.showStartScreen,
+      showQuickToolbar: typeof src.showQuickToolbar === "boolean" ? src.showQuickToolbar : SHEET_DEFAULTS.showQuickToolbar,
+      quickToolbarPosition: QUICK_TOOLBAR_POSITIONS.has(src.quickToolbarPosition) ? src.quickToolbarPosition : SHEET_DEFAULTS.quickToolbarPosition,
+      quickCommands: quick.quickCommands,
+      hiddenQuickCommands: quick.hiddenQuickCommands,
       ribbonCustomization:
         host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__?.normalizeRibbonCustomization?.("SHEET", src.ribbonCustomization) ?? null,
     };
@@ -106,6 +161,7 @@
 
   function normalizeSlideOptions(raw) {
     const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const quick = normalizeQuickState(src);
     return {
       userName: cleanText(src.userName, 64),
       userInitials: cleanText(src.userInitials, 16),
@@ -122,6 +178,10 @@
       screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SLIDE_DEFAULTS.screenTipStyle,
       a11yScreenTipShortcuts: typeof src.a11yScreenTipShortcuts === "boolean" ? src.a11yScreenTipShortcuts : SLIDE_DEFAULTS.a11yScreenTipShortcuts,
       showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SLIDE_DEFAULTS.showStartScreen,
+      showQuickToolbar: typeof src.showQuickToolbar === "boolean" ? src.showQuickToolbar : SLIDE_DEFAULTS.showQuickToolbar,
+      quickToolbarPosition: QUICK_TOOLBAR_POSITIONS.has(src.quickToolbarPosition) ? src.quickToolbarPosition : SLIDE_DEFAULTS.quickToolbarPosition,
+      quickCommands: quick.quickCommands,
+      hiddenQuickCommands: quick.hiddenQuickCommands,
       ribbonCustomization:
         host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__?.normalizeRibbonCustomization?.("SLIDE", src.ribbonCustomization) ?? null,
     };
@@ -131,6 +191,8 @@
   let slideCached = null;
   let sheetRibbonCustomizer = null;
   let slideRibbonCustomizer = null;
+  let sheetQuickController = null;
+  let slideQuickController = null;
   let runtime = {};
   let fallbackAudioCtx = null;
   const boundDialogs = new WeakSet();
@@ -435,6 +497,134 @@
     kit.setChecked("slide-opt-a11y-start-screen", o.showStartScreen);
   }
 
+  function createQuickController(doc, ids) {
+    let draft = [...DEFAULT_QUICK_COMMANDS];
+    let selectedAvail = ALL_QUICK_COMMANDS[0];
+    let selectedActive = DEFAULT_QUICK_COMMANDS[0];
+    const byId = (id) => doc.getElementById(id);
+    const availableBox = byId(ids.available);
+    const activeBox = byId(ids.commands);
+    const showBox = byId(ids.show);
+    const aboveRadio = byId(ids.posAbove);
+    const belowRadio = byId(ids.posBelow);
+    const addBtn = byId(ids.add);
+    const removeBtn = byId(ids.remove);
+    const upBtn = byId(ids.up);
+    const downBtn = byId(ids.down);
+
+    const makeItem = (key, selected, onClick) => {
+      const meta = QUICK_CMD_MAP[key];
+      const item = doc.createElement("button");
+      item.type = "button";
+      item.className = "doc-opt-qat-item" + (selected ? " active" : "");
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", selected ? "true" : "false");
+      item.dataset.quickCmdKey = key;
+      const glyph = doc.createElement("span");
+      glyph.className = "doc-opt-cmd-glyph";
+      glyph.dataset.icon = meta?.icon || "file-plus";
+      glyph.setAttribute("aria-hidden", "true");
+      const text = doc.createElement("span");
+      text.textContent = meta?.label || key;
+      item.appendChild(glyph);
+      item.appendChild(text);
+      item.addEventListener("click", onClick);
+      return item;
+    };
+
+    const getState = () => {
+      const quickCommands = cleanQuickList(draft, ALL_QUICK_COMMANDS);
+      return {
+        quickCommands,
+        hiddenQuickCommands: DEFAULT_QUICK_COMMANDS.filter((key) => !quickCommands.includes(key)),
+        showQuickToolbar: showBox ? Boolean(showBox.checked) : true,
+        quickToolbarPosition: belowRadio?.checked ? "below" : "above",
+      };
+    };
+
+    const render = () => {
+      if (!availableBox || !activeBox) return;
+      if (!ALL_QUICK_COMMANDS.includes(selectedAvail)) selectedAvail = ALL_QUICK_COMMANDS[0];
+      if (draft.length > 0 && !draft.includes(selectedActive)) selectedActive = draft[0];
+      if (draft.length === 0) selectedActive = "";
+      availableBox.replaceChildren(
+        ...ALL_QUICK_COMMANDS.map((key) =>
+          makeItem(key, key === selectedAvail, () => {
+            selectedAvail = key;
+            render();
+          }),
+        ),
+      );
+      activeBox.replaceChildren(
+        ...draft.map((key) =>
+          makeItem(key, key === selectedActive, () => {
+            selectedActive = key;
+            render();
+          }),
+        ),
+      );
+      const activeIdx = draft.indexOf(selectedActive);
+      if (addBtn) addBtn.disabled = !selectedAvail || draft.includes(selectedAvail);
+      if (removeBtn) removeBtn.disabled = activeIdx < 0;
+      if (upBtn) upBtn.disabled = activeIdx <= 0;
+      if (downBtn) downBtn.disabled = activeIdx < 0 || activeIdx >= draft.length - 1;
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, availableBox);
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, activeBox);
+    };
+
+    addBtn?.addEventListener("click", () => {
+      if (!selectedAvail || draft.includes(selectedAvail)) return;
+      draft = [...draft, selectedAvail];
+      selectedActive = selectedAvail;
+      render();
+    });
+    removeBtn?.addEventListener("click", () => {
+      const idx = draft.indexOf(selectedActive);
+      if (idx < 0) return;
+      draft = draft.filter((key) => key !== selectedActive);
+      selectedActive = draft[Math.min(idx, draft.length - 1)] || "";
+      render();
+    });
+    upBtn?.addEventListener("click", () => {
+      const idx = draft.indexOf(selectedActive);
+      if (idx <= 0) return;
+      const copy = [...draft];
+      [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+      draft = copy;
+      render();
+    });
+    downBtn?.addEventListener("click", () => {
+      const idx = draft.indexOf(selectedActive);
+      if (idx < 0 || idx >= draft.length - 1) return;
+      const copy = [...draft];
+      [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+      draft = copy;
+      render();
+    });
+    byId(ids.reset)?.addEventListener("click", () => {
+      draft = [...DEFAULT_QUICK_COMMANDS];
+      selectedAvail = ALL_QUICK_COMMANDS[0];
+      selectedActive = DEFAULT_QUICK_COMMANDS[0];
+      if (showBox) showBox.checked = true;
+      if (aboveRadio) aboveRadio.checked = true;
+      if (belowRadio) belowRadio.checked = false;
+      render();
+    });
+
+    const load = (opts) => {
+      draft = cleanQuickList(opts?.quickCommands, ALL_QUICK_COMMANDS);
+      selectedActive = draft[0] || "";
+      selectedAvail = ALL_QUICK_COMMANDS.find((key) => !draft.includes(key)) || ALL_QUICK_COMMANDS[0];
+      if (showBox) showBox.checked = opts?.showQuickToolbar !== false;
+      const below = opts?.quickToolbarPosition === "below";
+      if (aboveRadio) aboveRadio.checked = !below;
+      if (belowRadio) belowRadio.checked = below;
+      render();
+    };
+
+    return { load, getState };
+  }
+
   function openSheetOptions(env) {
     const doc = env?.document || host.document;
     if (!doc) return false;
@@ -472,6 +662,7 @@
           screenTipStyle: kit.val("sheet-opt-a11y-screentip-style"),
           showFunctionScreenTips: kit.checked("sheet-opt-a11y-fn-screentips"),
           showStartScreen: kit.checked("sheet-opt-a11y-start-screen"),
+          ...(sheetQuickController?.getState?.() || {}),
           ribbonCustomization: sheetRibbonCustomizer ? sheetRibbonCustomizer.getCustomization() : prev.ribbonCustomization,
         });
         sheetCached = next;
@@ -492,6 +683,18 @@
           },
           kit: dlgKit,
         }) || null;
+        sheetQuickController = createQuickController(doc, {
+          available: "sheet-opt-quick-available",
+          commands: "sheet-opt-quick-commands",
+          show: "sheet-opt-quick-show",
+          posAbove: "sheet-opt-quick-pos-above",
+          posBelow: "sheet-opt-quick-pos-below",
+          add: "btn-sheet-opt-quick-add",
+          remove: "btn-sheet-opt-quick-remove",
+          up: "btn-sheet-opt-quick-up",
+          down: "btn-sheet-opt-quick-down",
+          reset: "btn-sheet-opt-quick-reset",
+        });
         dialog.addEventListener?.("close", () => sheetRibbonCustomizer?.closeMenus?.());
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
@@ -530,12 +733,15 @@
     );
     if (!activateTab) return false;
     syncSheetForm(doc, kit);
-    sheetRibbonCustomizer?.load?.(getSheetOptions().ribbonCustomization);
+    const savedSheetOpts = getSheetOptions();
+    sheetRibbonCustomizer?.load?.(savedSheetOpts.ribbonCustomization);
+    sheetQuickController?.load?.(savedSheetOpts);
     const initialTab = env?.tab || "general";
     activateTab(initialTab);
     kit.openDialog("sheet-options-dialog");
     host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, doc.getElementById("sheet-options-dialog"));
     if (initialTab === "ribbon") doc.getElementById("sheet-opt-ribbon-source")?.focus?.();
+    else if (initialTab === "quick") doc.getElementById("sheet-opt-quick-show")?.focus?.();
     else doc.getElementById("sheet-opt-font-size")?.focus?.();
     return true;
   }
@@ -568,6 +774,7 @@
           screenTipStyle: kit.val("slide-opt-a11y-screentip-style"),
           a11yScreenTipShortcuts: kit.checked("slide-opt-a11y-shortcuts"),
           showStartScreen: kit.checked("slide-opt-a11y-start-screen"),
+          ...(slideQuickController?.getState?.() || {}),
           ribbonCustomization: slideRibbonCustomizer ? slideRibbonCustomizer.getCustomization() : prev.ribbonCustomization,
         });
         slideCached = next;
@@ -588,6 +795,18 @@
           },
           kit: dlgKit,
         }) || null;
+        slideQuickController = createQuickController(doc, {
+          available: "slide-opt-quick-available",
+          commands: "slide-opt-quick-commands",
+          show: "slide-opt-quick-show",
+          posAbove: "slide-opt-quick-pos-above",
+          posBelow: "slide-opt-quick-pos-below",
+          add: "btn-slide-opt-quick-add",
+          remove: "btn-slide-opt-quick-remove",
+          up: "btn-slide-opt-quick-up",
+          down: "btn-slide-opt-quick-down",
+          reset: "btn-slide-opt-quick-reset",
+        });
         dialog.addEventListener?.("close", () => slideRibbonCustomizer?.closeMenus?.());
         doc.getElementById("slide-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "slide-opt-a11y-sound", "slide-opt-a11y-sound-scheme")
@@ -596,12 +815,15 @@
     );
     if (!activateTab) return false;
     syncSlideForm(doc, kit);
-    slideRibbonCustomizer?.load?.(getSlideOptions().ribbonCustomization);
+    const savedSlideOpts = getSlideOptions();
+    slideRibbonCustomizer?.load?.(savedSlideOpts.ribbonCustomization);
+    slideQuickController?.load?.(savedSlideOpts);
     const initialTab = env?.tab || "general";
     activateTab(initialTab);
     kit.openDialog("slide-options-dialog");
     host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, doc.getElementById("slide-options-dialog"));
     if (initialTab === "ribbon") doc.getElementById("slide-opt-ribbon-source")?.focus?.();
+    else if (initialTab === "quick") doc.getElementById("slide-opt-quick-show")?.focus?.();
     else doc.getElementById("slide-opt-user-name")?.focus?.();
     return true;
   }
@@ -685,6 +907,10 @@
     sheetScreenTipStyle: () => getSheetOptions().screenTipStyle,
     sheetShowFunctionScreenTips: () => getSheetOptions().showFunctionScreenTips,
     sheetShowStartScreen: () => getSheetOptions().showStartScreen,
+    sheetShowQuickToolbar: () => getSheetOptions().showQuickToolbar,
+    sheetQuickToolbarPosition: () => getSheetOptions().quickToolbarPosition,
+    sheetQuickCommands: () => [...getSheetOptions().quickCommands],
+    sheetHiddenQuickCommands: () => [...getSheetOptions().hiddenQuickCommands],
     sheetRibbonCustomization: () => getSheetOptions().ribbonCustomization,
     getSheetRibbonCustomizer: () => sheetRibbonCustomizer,
     playSheetFeedbackSound,
@@ -703,6 +929,10 @@
     slideScreenTipStyle: () => getSlideOptions().screenTipStyle,
     slideA11yScreenTipShortcuts: () => getSlideOptions().a11yScreenTipShortcuts,
     slideShowStartScreen: () => getSlideOptions().showStartScreen,
+    slideShowQuickToolbar: () => getSlideOptions().showQuickToolbar,
+    slideQuickToolbarPosition: () => getSlideOptions().quickToolbarPosition,
+    slideQuickCommands: () => [...getSlideOptions().quickCommands],
+    slideHiddenQuickCommands: () => [...getSlideOptions().hiddenQuickCommands],
     slideRibbonCustomization: () => getSlideOptions().ribbonCustomization,
     getSlideRibbonCustomizer: () => slideRibbonCustomizer,
     playSlideFeedbackSound,

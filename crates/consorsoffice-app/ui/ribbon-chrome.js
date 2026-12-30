@@ -714,7 +714,7 @@
   }
 
   function syncScreenTips() {
-    for (const btn of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn, #eo-titlebar [data-eo-quick]")) {
+    for (const btn of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn, #menu-bar [data-eo-quick], #eo-qat-below [data-eo-quick]")) {
       let base = btn.dataset.eoTipBase;
       let sc = btn.dataset.eoTipShortcut || "";
       if (!base) {
@@ -768,7 +768,7 @@
       ["redo", "다시 실행"],
       ["print", "인쇄"],
     ]) {
-      const btn = document.querySelector(`#eo-titlebar [data-eo-quick="${quick}"]`);
+      const btn = document.querySelector(`[data-eo-quick="${quick}"]`);
       if (!btn) continue;
       const oldTitle = btn.getAttribute("title") || "";
       const shortcut = btn.dataset.eoTipShortcut || oldTitle.match(/\(([^)]+)\)$/)?.[1] || "";
@@ -902,7 +902,7 @@
   }
 
   function bindQuickButtons() {
-    for (const btn of document.querySelectorAll("#eo-titlebar [data-eo-quick], #eo-quick-below [data-eo-quick]")) {
+    for (const btn of document.querySelectorAll("#eo-titlebar [data-eo-quick], #eo-quick-below [data-eo-quick], #menu-bar [data-eo-quick], #eo-qat-below [data-eo-quick]")) {
       if (btn.dataset.eoBound === "true") continue;
       btn.dataset.eoBound = "true";
       btn.addEventListener("click", () => invokeQuick(btn.dataset.eoQuick));
@@ -1032,7 +1032,123 @@
     }
   }
 
+  function quickOptions() {
+    const module = document.getElementById("app")?.dataset?.module;
+    const office = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+    if (module === "SHEET" && office) {
+      return {
+        showQuickToolbar: () => office.sheetShowQuickToolbar?.() !== false,
+        quickCommands: () => office.sheetQuickCommands?.() ?? null,
+        hiddenQuickCommands: () => office.sheetHiddenQuickCommands?.() || [],
+        quickToolbarPosition: () => office.sheetQuickToolbarPosition?.() || "above",
+      };
+    }
+    if (module === "SLIDE" && office) {
+      return {
+        showQuickToolbar: () => office.slideShowQuickToolbar?.() !== false,
+        quickCommands: () => office.slideQuickCommands?.() ?? null,
+        hiddenQuickCommands: () => office.slideHiddenQuickCommands?.() || [],
+        quickToolbarPosition: () => office.slideQuickToolbarPosition?.() || "above",
+      };
+    }
+    return host.__CONSORSOFFICE_DOC_OPTIONS__;
+  }
+
+  function placeQuickGroup(group, below) {
+    let strip = document.getElementById("eo-qat-below");
+    if (!below) {
+      if (group.closest(".eo-qat-below")) {
+        const titleBar = document.querySelector("#menu-bar > .eo-titlebar");
+        const titleNode = titleBar?.querySelector(":scope > .eo-titlebar-title");
+        if (titleBar) titleBar.insertBefore(group, titleNode || null);
+      }
+      strip?.remove();
+      return;
+    }
+    if (!strip) {
+      strip = el("div", "eo-qat-below");
+      strip.id = "eo-qat-below";
+    }
+    let anchor = document.getElementById("eo-ribbon-tab-body");
+    if (activeTab === "home") {
+      if (currentModule === "SLIDE") {
+        anchor = document.getElementById("slide-style-bar") || document.getElementById("slide-toolbar") || anchor;
+      } else if (currentModule === "SHEET" || currentModule === "DOC" || currentModule === "PAGES") {
+        anchor = document.getElementById("icon-toolbar") || anchor;
+      }
+    }
+    const parent = anchor?.parentElement;
+    if (parent) {
+      const kids = [...parent.children];
+      const anchorIndex = kids.indexOf(anchor);
+      const next = kids.slice(anchorIndex + 1).find((node) => node !== strip) || null;
+      if (kids[anchorIndex + 1] !== strip) parent.insertBefore(strip, next);
+    } else {
+      document.getElementById("app")?.appendChild?.(strip);
+    }
+    if (group.parentElement !== strip) strip.appendChild(group);
+  }
+
   function syncQuickVisibility() {
+    const module = document.getElementById("app")?.dataset?.module;
+    if (module === "SHEET" || module === "SLIDE") {
+      const opts = quickOptions();
+      const group = document.querySelector(".eo-titlebar-quick");
+      if (!group) return;
+      const shown = opts?.showQuickToolbar ? opts.showQuickToolbar() !== false : true;
+      const below = opts?.quickToolbarPosition?.() === "below";
+      placeQuickGroup(group, below);
+      group.hidden = !shown;
+      const strip = document.getElementById("eo-qat-below");
+      if (strip) strip.hidden = !shown;
+      const activeOrder = opts?.quickCommands ? opts.quickCommands() : null;
+      if (!Array.isArray(activeOrder)) {
+        const hidden = new Set(opts?.hiddenQuickCommands?.() || []);
+        for (const btn of group.querySelectorAll("[data-eo-quick]")) {
+          btn.hidden = hidden.has(btn.dataset.eoQuick);
+        }
+        return;
+      }
+      const activeSet = new Set(activeOrder);
+      const existing = new Map();
+      for (const btn of Array.from(group.querySelectorAll("[data-eo-quick]"))) {
+        existing.set(btn.dataset.eoQuick, btn);
+      }
+      for (const key of activeOrder) {
+        let btn = existing.get(key);
+        if (!btn && QUICK_EXTRA_META[key]) {
+          const meta = QUICK_EXTRA_META[key];
+          btn = el("button", "eo-quick-btn");
+          btn.type = "button";
+          btn.id = `eo-quick-${key}`;
+          btn.dataset.eoQuick = key;
+          btn.dataset.eoQuickDynamic = "1";
+          applyButtonScreenTip(btn, meta.label, "");
+          btn.setAttribute("aria-label", meta.label);
+          const icon = el("span", "eo-quick-icon");
+          icon.dataset.icon = meta.icon;
+          icon.setAttribute("aria-hidden", "true");
+          btn.appendChild(icon);
+          existing.set(key, btn);
+        }
+        if (btn) {
+          btn.hidden = false;
+          group.appendChild(btn);
+        }
+      }
+      for (const [key, btn] of existing.entries()) {
+        if (!activeSet.has(key)) {
+          if (btn.dataset.eoQuickDynamic === "1") btn.remove();
+          else btn.hidden = true;
+        }
+      }
+      bindQuickButtons();
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, group);
+      return;
+    }
+    if (document.querySelector("#eo-titlebar .eo-titlebar-quick")?.closest?.(".eo-qat-below")) {
+      placeQuickGroup(document.querySelector("#eo-titlebar .eo-titlebar-quick"), false);
+    }
     const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
     const group = document.querySelector("#eo-titlebar .eo-titlebar-quick");
     const below = document.getElementById("eo-quick-below");
@@ -1164,6 +1280,7 @@
     renderTabBody(module, key);
     host.__CONSORSOFFICE_RIBBON_HOME__?.apply?.(module, key);
     applyHomeRibbonCustomization(module, key);
+    syncQuickVisibility();
     host.__CONSORSOFFICE_RIBBON_TABS__?.sync?.(module, key);
     if (module === "DOC") syncDocHomeCustomGroups();
     if (options?.focusTab) list?.querySelector(`.eo-ribbon-tab[data-ribbon-tab="${key}"]`)?.focus?.();
@@ -1745,7 +1862,7 @@
     // WebKit on macOS does not focus a button clicked with a pointer: move focus to the pressed ribbon control
     // before its click handler runs so a dialog opened from it returns focus to that control when it closes.
     document.addEventListener?.("click", (ev) => {
-      const btn = ev.target?.closest?.("#eo-ribbon-tabs .eo-ribbon-tab, #eo-ribbon-tab-body button, #eo-titlebar button, #icon-toolbar button, #doc-style-bar button, #slide-toolbar button, #slide-style-bar button");
+      const btn = ev.target?.closest?.("#eo-ribbon-tabs .eo-ribbon-tab, #eo-ribbon-tab-body button, #eo-titlebar button, #eo-qat-below button, #icon-toolbar button, #doc-style-bar button, #slide-toolbar button, #slide-style-bar button");
       if (btn && !btn.disabled) btn.focus?.();
     }, true);
     syncTitle();

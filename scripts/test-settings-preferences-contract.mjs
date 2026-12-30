@@ -103,6 +103,10 @@ const SHEET_DEFAULTS = {
   screenTipStyle: "full",
   showFunctionScreenTips: true,
   showStartScreen: true,
+  showQuickToolbar: true,
+  quickToolbarPosition: "above",
+  quickCommands: ["new", "open", "save", "undo", "redo", "print"],
+  hiddenQuickCommands: [],
   ribbonCustomization: null,
 };
 
@@ -122,6 +126,10 @@ const SLIDE_DEFAULTS = {
   screenTipStyle: "full",
   a11yScreenTipShortcuts: true,
   showStartScreen: true,
+  showQuickToolbar: true,
+  quickToolbarPosition: "above",
+  quickCommands: ["new", "open", "save", "undo", "redo", "print"],
+  hiddenQuickCommands: [],
   ribbonCustomization: null,
 };
 
@@ -378,6 +386,10 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     screenTipStyle: "name",
     showFunctionScreenTips: false,
     showStartScreen: false,
+    showQuickToolbar: true,
+    quickToolbarPosition: "above",
+    quickCommands: ["new", "open", "save", "undo", "redo", "print"],
+    hiddenQuickCommands: [],
     ribbonCustomization: null,
   });
   assert.deepEqual(valid.api.getSlideOptions(), {
@@ -396,6 +408,10 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     screenTipStyle: "none",
     a11yScreenTipShortcuts: false,
     showStartScreen: false,
+    showQuickToolbar: true,
+    quickToolbarPosition: "above",
+    quickCommands: ["new", "open", "save", "undo", "redo", "print"],
+    hiddenQuickCommands: [],
     ribbonCustomization: null,
   });
 

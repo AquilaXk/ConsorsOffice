@@ -17133,3 +17133,15 @@
 - **Alternatives rejected** DOC의 1단 탭 순서 목록만 복제하기(참조 실캡처의 탭/그룹/명령 트리·새 탭·새 그룹·이름 바꾸기·가져오기/내보내기 누락), 실행 경로 없는 가짜 명령·상황별 `도구 탭` 껍데기 넣기(껍데기 UI 금지), `확인` 전 드래프트 변경을 즉시 저장소에 쓰기(취소 복원 위반).
 - **Verified by** `node --test scripts/test-webui-sheet-slide-options-ribbon-pd1148.mjs scripts/test-webui-sheet-slide-options-accessibility-pd1147.mjs scripts/test-webui-p1-pd493.mjs scripts/test-settings-preferences-contract.mjs scripts/test-policy-decisions-contract.mjs scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-webui-no-explanations.mjs`, hygiene·커밋 가드·전체 Node·전체 WebKit DOM·라이트/다크 2x 캡처 확대 육안 검수, 상세 보고서 `.scratch/report-sheet-slide-options-ribbon.md`.
 - **Revisit when** SHEET·SLIDE에 상황별 도구 탭이 도입되어 `도구 탭` 필터를 실배선할 수 있거나, `main` 통합 시 병렬 브랜치와 `PD-1148` 번호가 겹쳐 재번호가 필요할 때.
+
+## PD-1149: SHEET·SLIDE 옵션 빠른 실행 도구 모음 탭 실캡처 1:1 정렬·실시간 리본 배선 (2026-12-30)
+
+- **Decision (`PD-1149`)** SHEET(`#sheet-options-dialog`)와 SLIDE(`#slide-options-dialog`) 옵션 대화상자에 `빠른 실행 도구 모음` 탭을 추가하고, DOC 옵션의 2열 빠른 실행 도구 모음 편집기·실시간 제목 표시줄 리본 배선·fail-closed localStorage 영속화를 SHEET·SLIDE 공통 구조로 확장한다.
+  1. **좌측 탐색 1:1 배치**: SHEET 7탭(`일반`·`수식`·`저장`·`접근성`·`고급` | `리본 사용자 지정`·`빠른 실행 도구 모음`)과 SLIDE 6탭(`일반`·`저장`·`접근성`·`고급` | `리본 사용자 지정`·`빠른 실행 도구 모음`)으로 정렬하고, `빠른 실행 도구 모음` 탭은 `리본 사용자 지정` 바로 뒤에 둔다.
+  2. **2열 편집기 1:1 구조**: `명령 선택`·`빠른 실행 도구 모음` 2열 목록(아이콘+한국어 레이블), `추가`/`제거`, 위/아래 순서 이동, `빠른 실행 도구 모음 표시`, `빠른 실행 도구 모음 표시 위치`(`리본 위`/`리본 아래`), `원래대로`를 실배선한다. 기본 명령 순서는 DOC와 동일하게 `새로 만들기`·`열기`·`저장`·`실행 취소`·`다시 실행`·`인쇄`이며 `잘라내기`·`복사`·`붙여넣기`·`찾기`·`표`·`새 메모`를 추가할 수 있다.
+  3. **실시간 리본 배선 및 경계 검증 영속화**: `확인` 시 `consorsoffice.sheet-options` / `consorsoffice.slide-options`의 `showQuickToolbar`·`quickToolbarPosition`·`quickCommands`·`hiddenQuickCommands`에 저장하고 `ribbon-chrome.js`의 `syncQuickVisibility`가 현재 모듈의 설정을 읽어 제목 표시줄 빠른 실행 그룹의 표시/숨김·순서·`리본 위`/`리본 아래`(`#eo-qat-below`) 배치·화면 설명을 즉시 반영한다. 저장소·확인 입력은 허용 명령 목록·위치 값으로 fail-closed 정규화하고 `취소`는 드래프트를 버린다.
+- **Why** DOC에는 `PD-1119`의 빠른 실행 도구 모음 탭이 있었지만 SHEET·SLIDE에는 없어 사용자가 형식별 QAT 명령·표시 위치를 조정하거나 숨길 수 없었고, 두 모듈의 제목 표시줄 빠른 실행은 DOC 설정만 소비하고 있었다. 한국어 실캡처 기준의 2열 편집기와 리본 배선을 한 번들로 완결한다.
+- **Trade-offs** 참조 앱의 전체 내장 명령 목록과 자동 실행 매크로·상황별 탭 명령은 현재 SHEET·SLIDE 실행 카탈로그가 없으므로 DOC와 동일한 실행 가능 12개 공통 명령만 제공한다. `리본 아래` 배치는 기존 리본 골격 위에 별도 32px QAT 띠(`#eo-qat-below`)를 두며 홈 탭에서는 도구줄 아래, 그 외 탭에서는 리본 본문 아래에 배치한다.
+- **Alternatives rejected** 제목 표시줄 아이콘만 옵션으로 숨기고 순서 이동·리본 아래 배치를 빼기, 실행 경로 없는 참조 앱 전용 매크로 명령 껍데기 넣기(껍데기 UI 금지), `확인` 전 드래프트를 저장소에 즉시 쓰기(취소 복원 위반).
+- **Verified by** `node --test scripts/test-webui-sheet-slide-options-quick-pd1149.mjs scripts/test-webui-sheet-slide-options-ribbon-pd1148.mjs scripts/test-webui-sheet-slide-options-accessibility-pd1147.mjs scripts/test-settings-preferences-contract.mjs scripts/test-autocorrect-contract.mjs scripts/test-policy-decisions-contract.mjs scripts/test-webui-p1-pd493.mjs`, hygiene·커밋 가드·전체 Node·전체 WebKit DOM·라이트/다크 2x 캡처 확대 육안 검수, 상세 보고서 `.scratch/report-sheet-slide-options-qat.md`.
+- **Revisit when** SHEET·SLIDE 명령 카탈로그가 전체 내장 명령으로 확장되거나 `main` 통합 시 병렬 브랜치와 `PD-1149` 번호가 겹쳐 재번호가 필요할 때.

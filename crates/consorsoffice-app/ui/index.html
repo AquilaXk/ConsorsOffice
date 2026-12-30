@@ -5402,6 +5402,7 @@
           <button id="sheet-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-accessibility" data-sheet-opt-tab="accessibility" tabindex="-1">접근성</button>
           <button id="sheet-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-advanced" data-sheet-opt-tab="advanced" tabindex="-1">고급</button>
           <button id="sheet-opt-tab-ribbon" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-ribbon" data-sheet-opt-tab="ribbon" tabindex="-1">리본 사용자 지정</button>
+          <button id="sheet-opt-tab-quick" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-quick" data-sheet-opt-tab="quick" tabindex="-1">빠른 실행 도구 모음</button>
         </div>
         <div id="sheet-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-general" data-sheet-opt-panel="general">
           <fieldset class="dialog-group">
@@ -5515,6 +5516,38 @@
           </div>
           <div class="dialog-status-row"><span id="sheet-opt-ribbon-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
+        <div id="sheet-opt-panel-quick" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-quick" data-sheet-opt-panel="quick" hidden>
+          <fieldset class="dialog-group">
+            <legend>빠른 실행 도구 모음 사용자 지정</legend>
+            <div class="doc-opt-qat-dual">
+              <div class="doc-opt-qat-col">
+                <span class="dialog-label">명령 선택</span>
+                <div id="sheet-opt-quick-available" class="dialog-list" role="listbox" aria-label="명령 선택"></div>
+              </div>
+              <div class="doc-opt-qat-actions">
+                <button type="button" id="btn-sheet-opt-quick-add" class="dialog-btn">추가</button>
+                <button type="button" id="btn-sheet-opt-quick-remove" class="dialog-btn">제거</button>
+              </div>
+              <div class="doc-opt-qat-col">
+                <span class="dialog-label">빠른 실행 도구 모음</span>
+                <div id="sheet-opt-quick-commands" class="dialog-list" role="listbox" aria-label="빠른 실행 도구 모음"></div>
+              </div>
+              <div class="doc-opt-order-move">
+                <button type="button" id="btn-sheet-opt-quick-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
+                <button type="button" id="btn-sheet-opt-quick-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+              </div>
+            </div>
+            <div class="dialog-row doc-opt-footer-bar">
+              <label class="dialog-checkbox"><input id="sheet-opt-quick-show" type="checkbox" checked /><span>빠른 실행 도구 모음 표시</span></label>
+              <button type="button" id="btn-sheet-opt-quick-reset" class="dialog-btn">원래대로</button>
+            </div>
+            <div class="dialog-row">
+              <span class="dialog-label">빠른 실행 도구 모음 표시 위치</span>
+              <label class="dialog-checkbox"><input id="sheet-opt-quick-pos-above" type="radio" name="sheet-opt-quick-pos" value="above" checked /><span>리본 위</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-quick-pos-below" type="radio" name="sheet-opt-quick-pos" value="below" /><span>리본 아래</span></label>
+            </div>
+          </fieldset>
+        </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-sheet-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
@@ -5531,6 +5564,7 @@
           <button id="slide-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-accessibility" data-slide-opt-tab="accessibility" tabindex="-1">접근성</button>
           <button id="slide-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-advanced" data-slide-opt-tab="advanced" tabindex="-1">고급</button>
           <button id="slide-opt-tab-ribbon" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-ribbon" data-slide-opt-tab="ribbon" tabindex="-1">리본 사용자 지정</button>
+          <button id="slide-opt-tab-quick" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-quick" data-slide-opt-tab="quick" tabindex="-1">빠른 실행 도구 모음</button>
         </div>
         <div id="slide-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-general" data-slide-opt-panel="general">
           <fieldset class="dialog-group">
@@ -5625,6 +5659,38 @@
             </div>
           </div>
           <div class="dialog-status-row"><span id="slide-opt-ribbon-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div id="slide-opt-panel-quick" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-quick" data-slide-opt-panel="quick" hidden>
+          <fieldset class="dialog-group">
+            <legend>빠른 실행 도구 모음 사용자 지정</legend>
+            <div class="doc-opt-qat-dual">
+              <div class="doc-opt-qat-col">
+                <span class="dialog-label">명령 선택</span>
+                <div id="slide-opt-quick-available" class="dialog-list" role="listbox" aria-label="명령 선택"></div>
+              </div>
+              <div class="doc-opt-qat-actions">
+                <button type="button" id="btn-slide-opt-quick-add" class="dialog-btn">추가</button>
+                <button type="button" id="btn-slide-opt-quick-remove" class="dialog-btn">제거</button>
+              </div>
+              <div class="doc-opt-qat-col">
+                <span class="dialog-label">빠른 실행 도구 모음</span>
+                <div id="slide-opt-quick-commands" class="dialog-list" role="listbox" aria-label="빠른 실행 도구 모음"></div>
+              </div>
+              <div class="doc-opt-order-move">
+                <button type="button" id="btn-slide-opt-quick-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
+                <button type="button" id="btn-slide-opt-quick-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+              </div>
+            </div>
+            <div class="dialog-row doc-opt-footer-bar">
+              <label class="dialog-checkbox"><input id="slide-opt-quick-show" type="checkbox" checked /><span>빠른 실행 도구 모음 표시</span></label>
+              <button type="button" id="btn-slide-opt-quick-reset" class="dialog-btn">원래대로</button>
+            </div>
+            <div class="dialog-row">
+              <span class="dialog-label">빠른 실행 도구 모음 표시 위치</span>
+              <label class="dialog-checkbox"><input id="slide-opt-quick-pos-above" type="radio" name="slide-opt-quick-pos" value="above" checked /><span>리본 위</span></label>
+              <label class="dialog-checkbox"><input id="slide-opt-quick-pos-below" type="radio" name="slide-opt-quick-pos" value="below" /><span>리본 아래</span></label>
+            </div>
+          </fieldset>
         </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>

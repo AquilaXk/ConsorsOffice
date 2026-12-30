@@ -35,8 +35,8 @@ async function openOptions(h, mod, tab = "ribbon") {
 
 test("PD-1148 SHEET and SLIDE ribbon customization tabs match Korean real captures 1:1 with icons, controls, and 취소->확인 footer", async () => {
   for (const [mod, dialogId, prefix, expectedTabs] of [
-    ["SHEET", "sheet-options-dialog", "sheet-opt-ribbon", ["일반", "수식", "저장", "접근성", "고급", "리본 사용자 지정"]],
-    ["SLIDE", "slide-options-dialog", "slide-opt-ribbon", ["일반", "저장", "접근성", "고급", "리본 사용자 지정"]],
+    ["SHEET", "sheet-options-dialog", "sheet-opt-ribbon", ["일반", "수식", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"]],
+    ["SLIDE", "slide-options-dialog", "slide-opt-ribbon", ["일반", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"]],
   ]) {
     const h = await openMod(mod);
     await openOptions(h, mod, "ribbon");

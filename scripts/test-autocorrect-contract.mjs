@@ -99,6 +99,10 @@ const SHEET_DEFAULTS = {
   screenTipStyle: "full",
   showFunctionScreenTips: true,
   showStartScreen: true,
+  showQuickToolbar: true,
+  quickToolbarPosition: "above",
+  quickCommands: ["new", "open", "save", "undo", "redo", "print"],
+  hiddenQuickCommands: [],
   ribbonCustomization: null,
 };
 const SLIDE_DEFAULTS = {
@@ -117,6 +121,10 @@ const SLIDE_DEFAULTS = {
   screenTipStyle: "full",
   a11yScreenTipShortcuts: true,
   showStartScreen: true,
+  showQuickToolbar: true,
+  quickToolbarPosition: "above",
+  quickCommands: ["new", "open", "save", "undo", "redo", "print"],
+  hiddenQuickCommands: [],
   ribbonCustomization: null,
 };
 

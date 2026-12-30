@@ -385,6 +385,7 @@
   --ribbon-titlebar-height: 38px;
   --ribbon-tabs-height: 32px;
   --ribbon-body-height: 80px;
+  --ribbon-qat-below-height: 32px;
   --ribbon-doc-toolbar-height: 48px;
   --ribbon-doc-style-height: 32px;
   /* 단일 80px 리본 공용 큰 버튼: 참조 앱 실측(리본 80, 큰 버튼 74, 위/아래 여백 3, 아이콘 32, 라벨 12px/15px 2줄). */

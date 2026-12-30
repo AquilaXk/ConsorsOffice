@@ -1899,6 +1899,7 @@ pub fn call_local_mcp_tool(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::super::inspection::McpApprovalRecord;
     use super::*;
     #[cfg(unix)]

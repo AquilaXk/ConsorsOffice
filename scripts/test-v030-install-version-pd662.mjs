@@ -13,7 +13,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readText(path.join(ROOT, rel));
-const VERSION = "0.4.2";
+const VERSION = "0.4.3";
 const WORKSPACE_CRATES = ["consorsoffice-app", "consorsoffice-desktop", "consorsoffice-formats"];
 const ICON_OUTPUTS = [
   "crates/consorsoffice-desktop/icons/32x32.png",
@@ -44,7 +44,7 @@ function lockVersions(lock, names) {
   return found;
 }
 
-test("workspace, Quick Look, lock files, bundle config and release notes carry one 0.4.2 version (PD-662)", () => {
+test("workspace, Quick Look, lock files, bundle config and release notes carry one 0.4.3 version (PD-662)", () => {
   const version = workspaceVersion();
   assert.equal(version, VERSION);
   assert.equal(appVersion(""), VERSION, "Quick Look defaults to the workspace version");
@@ -57,7 +57,7 @@ test("workspace, Quick Look, lock files, bundle config and release notes carry o
   assert.deepEqual(Object.fromEntries(lock), Object.fromEntries(WORKSPACE_CRATES.map((name) => [name, VERSION])));
 
   const quicklook = read("apps/quicklook/rust/Cargo.toml");
-  assert.match(quicklook, /^version = "0\.4\.2"$/m);
+  assert.match(quicklook, /^version = "0\.4\.3"$/m);
   assert.deepEqual(
     Object.fromEntries(lockVersions(read("apps/quicklook/rust/Cargo.lock"), ["consorsoffice-formats", "consorsoffice-quicklook-ffi"])),
     { "consorsoffice-formats": VERSION, "consorsoffice-quicklook-ffi": VERSION },

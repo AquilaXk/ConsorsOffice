@@ -38,12 +38,12 @@ const workspaceVersion = () => {
 
 test("the CI and release Windows installer names are the current ConsorsOffice build names", () => {
   const version = workspaceVersion();
-  assert.equal(version, "0.4.2");
+  assert.equal(version, "0.4.3");
   const conf = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
   assert.equal(conf.productName, "ConsorsOffice");
   assert.equal(conf.mainBinaryName, "ConsorsOffice");
   const installer = `${conf.productName}_${version}_x64-setup.exe`;
-  assert.equal(installer, "ConsorsOffice_0.4.2_x64-setup.exe");
+  assert.equal(installer, "ConsorsOffice_0.4.3_x64-setup.exe");
   assert.match(installer, /^[A-Za-z0-9]+_(.+)_x64-setup\.exe$/);
 
   const ci = read(".github/workflows/ci-full.yml");
@@ -111,7 +111,7 @@ test("the v0.2.1 to v0.2.3 path and 24 hour cooldown are pinned", () => {
 
   const doc = read("docs/DEVELOPMENT.md");
   for (const token of [
-    "Windows 실기기 점검 절차(v0.4.2)",
+    "Windows 실기기 점검 절차(v0.4.3)",
     "%APPDATA%\\com.aquilaxk.consorsoffice\\update-check.json",
     "%APPDATA%\\com.aquilaxk.consorsoffice\\window-state.bin",
     "CHECK_INTERVAL_SECS = 86_400",
@@ -119,20 +119,20 @@ test("the v0.2.1 to v0.2.3 path and 24 hour cooldown are pinned", () => {
     "v0.2.3",
     "24시간",
     "/P /UPDATE /R",
-    "ConsorsOffice_0.4.2_x64-setup.exe",
+    "ConsorsOffice_0.4.3_x64-setup.exe",
     "ConsorsOffice-windows-x64-setup.exe",
     "consorsoffice-windows-installer-ci",
   ]) {
     assert.ok(doc.includes(token), `DEVELOPMENT.md mentions ${token}`);
   }
   const step1 = doc.indexOf("**v0.2.1 자동 업데이트(v0.2.3).**");
-  const step2 = doc.indexOf("**v0.4.2 설치본 교체.**");
+  const step2 = doc.indexOf("**v0.4.3 설치본 교체.**");
   const step3 = doc.indexOf("**확장자 연결.**");
   const last = doc.indexOf("**로그오프·종료 차단(PD-191).**");
   assert.ok(step1 > 0 && step1 < step2 && step2 < step3 && step3 < last, "the inspection steps stay in order");
   assert.ok(
     doc.includes("v0.2.1을 건너뛰면 v0.2.3을 최신으로 보는 조건도 사라진다"),
-    "the document explains why v0.2.1 runs before v0.4.2",
+    "the document explains why v0.2.1 runs before v0.4.3",
   );
 });
 

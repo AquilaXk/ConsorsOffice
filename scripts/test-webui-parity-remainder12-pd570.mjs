@@ -93,7 +93,7 @@ test("sheet and slide option rows split remaining tabs", () => {
   assert.equal(findRow(slide.rows, "옵션")[3], "같음");
   const slideMissing = findRow(slide.rows, "옵션 ▸ 나머지 세부 옵션 탭");
   assert.equal(slideMissing[3], "없음");
-  assert.match(slideMissing[5], /일반·저장·접근성·고급·리본 사용자 지정·빠른 실행 도구 모음 6탭/);
+  assert.match(slideMissing[5], /일반·언어 교정·저장·접근성·고급·리본 사용자 지정·빠른 실행 도구 모음 7탭/);
 });
 
 test("parity summary matches the tables", () => {

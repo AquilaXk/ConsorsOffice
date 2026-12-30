@@ -1,6 +1,6 @@
-// Clean-room Workbook & Presentation Options (`파일 ▸ 옵션…` for SHEET & SLIDE, PD-493, PD-1147):
+// Clean-room Workbook & Presentation Options (`파일 ▸ 옵션…` for SHEET & SLIDE, PD-493, PD-1147, PD-1155):
 // Fail-closed bounds validation, localStorage persistence, left-vertical category tabs,
-// reference-aligned Accessibility tabs, and live runtime synchronization.
+// reference-aligned Accessibility and SLIDE Proofing tabs, and live runtime synchronization.
 
 (function (host) {
   "use strict";
@@ -34,6 +34,49 @@
   const ALL_QUICK_COMMANDS = Object.freeze(QUICK_CMD_DEFS.map(([key]) => key));
   const DEFAULT_QUICK_COMMANDS = Object.freeze(["new", "open", "save", "undo", "redo", "print"]);
   const QUICK_CMD_MAP = Object.freeze(Object.fromEntries(QUICK_CMD_DEFS.map(([key, label, icon]) => [key, { key, label, icon }])));
+  const DEFAULT_REPLACEMENTS = Object.freeze([
+    Object.freeze({ from: "(c)", to: "\u00A9" }),
+    Object.freeze({ from: "(e)", to: "\u20AC" }),
+    Object.freeze({ from: "(ks)", to: "\u327F" }),
+    Object.freeze({ from: "(r)", to: "\u00AE" }),
+    Object.freeze({ from: "(tel)", to: "\u260E" }),
+  ]);
+  const SLIDE_PROOF_DOM = Object.freeze({
+    ignoreUppercase: "slide-opt-proof-ignore-uppercase",
+    ignoreNumbers: "slide-opt-proof-ignore-numbers",
+    ignoreAddresses: "slide-opt-proof-ignore-addresses",
+    flagRepeated: "slide-opt-proof-flag-repeated",
+    mainWordListOnly: "slide-opt-proof-main-wordlist",
+    checkTyping: "slide-opt-proof-check-typing",
+    hideErrors: "slide-opt-proof-hide-errors",
+    confusedWords: "slide-opt-proof-confused-words",
+    markGrammar: "slide-opt-proof-mark-grammar",
+  });
+  const AUTO_CORRECT_DEFAULTS = Object.freeze({
+    autoCorrectShowOptionsButton: true,
+    autoCorrectTwoCaps: true,
+    autoCorrectCap: true,
+    autoCorrectWeekdays: true,
+    autoCorrectCapsLock: true,
+    autoCorrectKoreanEnglish: false,
+    autoCorrectReplaceList: true,
+    autoCorrectReplacements: DEFAULT_REPLACEMENTS,
+    autoFormatHyperlinks: true,
+    autoFormatTableRows: true,
+    autoFormatCalcColumns: true,
+  });
+  const AC_FIELDS = Object.freeze([
+    ["show-button", "autoCorrectShowOptionsButton"],
+    ["two-caps", "autoCorrectTwoCaps"],
+    ["cap", "autoCorrectCap"],
+    ["weekdays", "autoCorrectWeekdays"],
+    ["korean-english", "autoCorrectKoreanEnglish"],
+    ["capslock", "autoCorrectCapsLock"],
+    ["list", "autoCorrectReplaceList"],
+    ["hyperlinks", "autoFormatHyperlinks"],
+    ["table-rows", "autoFormatTableRows"],
+    ["calc-columns", "autoFormatCalcColumns"],
+  ]);
 
   function cleanQuickList(value, allowed) {
     if (!Array.isArray(value)) return [];
@@ -120,6 +163,17 @@
     hiddenQuickCommands: Object.freeze([]),
     // 리본 사용자 지정 (PD-1148)
     ribbonCustomization: null,
+    // 언어 교정 (PD-1155)
+    ...AUTO_CORRECT_DEFAULTS,
+    proofIgnoreUppercase: true,
+    proofIgnoreNumbers: true,
+    proofIgnoreAddresses: true,
+    proofFlagRepeated: true,
+    proofMainWordListOnly: false,
+    proofCheckTyping: false,
+    proofHideErrors: true,
+    proofConfusedWords: false,
+    proofMarkGrammar: true,
   });
 
   function inRangeInt(val, min, max, fallback) {
@@ -138,6 +192,20 @@
     const cleaned = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
     const chars = [...cleaned];
     return chars.length > maxLen ? "" : chars.join("");
+  }
+
+  function cleanReplacements(raw) {
+    if (!Array.isArray(raw)) return DEFAULT_REPLACEMENTS.map((item) => ({ ...item }));
+    const out = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const from = cleanText(item.from, 32);
+      const to = typeof item.to === "string" ? item.to.replace(/[\u0000-\u001f\u007f-\u009f]/g, "") : "";
+      if (!from || !to || [...to].length > 32 || out.some((pair) => pair.from === from)) continue;
+      out.push({ from, to });
+      if (out.length >= 64) break;
+    }
+    return out;
   }
 
   function cleanColor(raw, fallback) {
@@ -220,6 +288,26 @@
       hiddenQuickCommands: quick.hiddenQuickCommands,
       ribbonCustomization:
         host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__?.normalizeRibbonCustomization?.("SLIDE", src.ribbonCustomization) ?? null,
+      autoCorrectShowOptionsButton: src.autoCorrectShowOptionsButton !== false,
+      autoCorrectTwoCaps: src.autoCorrectTwoCaps !== false,
+      autoCorrectCap: src.autoCorrectCap !== false,
+      autoCorrectWeekdays: src.autoCorrectWeekdays !== false,
+      autoCorrectCapsLock: src.autoCorrectCapsLock !== false,
+      autoCorrectKoreanEnglish: src.autoCorrectKoreanEnglish === true,
+      autoCorrectReplaceList: src.autoCorrectReplaceList !== false,
+      autoCorrectReplacements: cleanReplacements(src.autoCorrectReplacements),
+      autoFormatHyperlinks: src.autoFormatHyperlinks !== false,
+      autoFormatTableRows: src.autoFormatTableRows !== false,
+      autoFormatCalcColumns: src.autoFormatCalcColumns !== false,
+      proofIgnoreUppercase: src.proofIgnoreUppercase !== false,
+      proofIgnoreNumbers: src.proofIgnoreNumbers !== false,
+      proofIgnoreAddresses: src.proofIgnoreAddresses !== false,
+      proofFlagRepeated: src.proofFlagRepeated !== false,
+      proofMainWordListOnly: src.proofMainWordListOnly === true,
+      proofCheckTyping: src.proofCheckTyping === true,
+      proofHideErrors: src.proofHideErrors !== false,
+      proofConfusedWords: src.proofConfusedWords === true,
+      proofMarkGrammar: src.proofMarkGrammar !== false,
     };
   }
 
@@ -229,6 +317,7 @@
   let slideRibbonCustomizer = null;
   let sheetQuickController = null;
   let slideQuickController = null;
+  let slideProofingController = null;
   let runtime = {};
   let fallbackAudioCtx = null;
   const boundDialogs = new WeakSet();
@@ -320,6 +409,28 @@
     runtime = rt && typeof rt === "object" ? { ...runtime, ...rt } : runtime;
   }
 
+  function syncProofingDomOptions(root, o) {
+    root.dataset.eoAutoCorrectShowOptionsButton = String(o.autoCorrectShowOptionsButton);
+    root.dataset.eoAutoCorrectTwoCaps = String(o.autoCorrectTwoCaps);
+    root.dataset.eoAutoCorrectCap = String(o.autoCorrectCap);
+    root.dataset.eoAutoCorrectWeekdays = String(o.autoCorrectWeekdays);
+    root.dataset.eoAutoCorrectCapsLock = String(o.autoCorrectCapsLock);
+    root.dataset.eoAutoCorrectKoreanEnglish = String(o.autoCorrectKoreanEnglish);
+    root.dataset.eoAutoCorrectReplaceList = String(o.autoCorrectReplaceList);
+    root.dataset.eoAutoFormatHyperlinks = String(o.autoFormatHyperlinks);
+    root.dataset.eoAutoFormatTableRows = String(o.autoFormatTableRows);
+    root.dataset.eoAutoFormatCalcColumns = String(o.autoFormatCalcColumns);
+    root.dataset.eoProofIgnoreUppercase = String(o.proofIgnoreUppercase);
+    root.dataset.eoProofIgnoreNumbers = String(o.proofIgnoreNumbers);
+    root.dataset.eoProofIgnoreAddresses = String(o.proofIgnoreAddresses);
+    root.dataset.eoProofFlagRepeated = String(o.proofFlagRepeated);
+    root.dataset.eoProofMainWordListOnly = String(o.proofMainWordListOnly);
+    root.dataset.eoProofCheckTyping = String(o.proofCheckTyping);
+    root.dataset.eoProofHideErrors = String(o.proofHideErrors);
+    root.dataset.eoProofConfusedWords = String(o.proofConfusedWords);
+    root.dataset.eoProofMarkGrammar = String(o.proofMarkGrammar);
+  }
+
   function syncModuleDomOptions(moduleCode, document = host.document) {
     const root = document?.documentElement;
     if (!root) return;
@@ -341,6 +452,7 @@
       root.dataset.eoScreentipStyle = o.screenTipStyle;
       root.dataset.eoScreentipShortcuts = String(o.a11yScreenTipShortcuts);
       root.dataset.eoShowStartScreen = String(o.showStartScreen);
+      syncProofingDomOptions(root, o);
     }
   }
 
@@ -616,6 +728,324 @@
     kit.setSelect("slide-opt-a11y-screentip-style", o.screenTipStyle);
     kit.setChecked("slide-opt-a11y-shortcuts", o.a11yScreenTipShortcuts);
     kit.setChecked("slide-opt-a11y-start-screen", o.showStartScreen);
+  }
+
+  function syncSlideProofDependents(doc) {
+    const checkTyping = doc.getElementById(SLIDE_PROOF_DOM.checkTyping);
+    const hideErrors = doc.getElementById(SLIDE_PROOF_DOM.hideErrors);
+    if (hideErrors) hideErrors.disabled = !checkTyping?.checked;
+  }
+
+  function syncAutoCorrectCheckboxes(doc, o) {
+    const set = (slug, field) => {
+      const cb = doc.getElementById(`slide-opt-ac-${slug}`);
+      if (cb) cb.checked = o[field] !== false;
+    };
+    set("show-button", "autoCorrectShowOptionsButton");
+    set("two-caps", "autoCorrectTwoCaps");
+    set("cap", "autoCorrectCap");
+    set("weekdays", "autoCorrectWeekdays");
+    set("capslock", "autoCorrectCapsLock");
+    set("list", "autoCorrectReplaceList");
+    const ke = doc.getElementById("slide-opt-ac-korean-english");
+    if (ke) ke.checked = o.autoCorrectKoreanEnglish === true;
+    set("hyperlinks", "autoFormatHyperlinks");
+    set("table-rows", "autoFormatTableRows");
+    set("calc-columns", "autoFormatCalcColumns");
+  }
+
+  function syncProofingForm(doc, o) {
+    const ids = SLIDE_PROOF_DOM;
+    const set = (id, checked) => {
+      const cb = doc.getElementById(id);
+      if (cb) cb.checked = checked !== false;
+    };
+    set(ids.ignoreUppercase, o.proofIgnoreUppercase);
+    set(ids.ignoreNumbers, o.proofIgnoreNumbers);
+    set(ids.ignoreAddresses, o.proofIgnoreAddresses);
+    set(ids.flagRepeated, o.proofFlagRepeated);
+    const mainWord = doc.getElementById(ids.mainWordListOnly);
+    if (mainWord) mainWord.checked = o.proofMainWordListOnly === true;
+    const typing = doc.getElementById(ids.checkTyping);
+    if (typing) typing.checked = o.proofCheckTyping === true;
+    const hide = doc.getElementById(ids.hideErrors);
+    if (hide) hide.checked = o.proofHideErrors !== false;
+    const confused = doc.getElementById(ids.confusedWords);
+    if (confused) confused.checked = o.proofConfusedWords === true;
+    const grammar = doc.getElementById(ids.markGrammar);
+    if (grammar) grammar.checked = o.proofMarkGrammar === true;
+    syncSlideProofDependents(doc);
+    syncAutoCorrectCheckboxes(doc, o);
+  }
+
+  function readProofingForm(doc) {
+    const ids = SLIDE_PROOF_DOM;
+    const get = (id) => Boolean(doc.getElementById(id)?.checked);
+    return {
+      proofIgnoreUppercase: get(ids.ignoreUppercase),
+      proofIgnoreNumbers: get(ids.ignoreNumbers),
+      proofIgnoreAddresses: get(ids.ignoreAddresses),
+      proofFlagRepeated: get(ids.flagRepeated),
+      proofMainWordListOnly: get(ids.mainWordListOnly),
+      proofCheckTyping: get(ids.checkTyping),
+      proofHideErrors: get(ids.hideErrors),
+      proofConfusedWords: get(ids.confusedWords),
+      proofMarkGrammar: get(ids.markGrammar),
+    };
+  }
+
+  function createProofingController(doc, kit, initialOptions) {
+    const acId = (slug) => `slide-opt-ac-${slug}`;
+    const dialogId = "slide-opt-autocorrect-dialog";
+    const clonePairs = (list) =>
+      (Array.isArray(list) ? list : DEFAULT_REPLACEMENTS).map((pair) => ({ from: pair.from, to: pair.to }));
+    let draft = {};
+    let draftReplacements = [];
+    let selectedReplacement = 0;
+    let acDialog = null;
+    let acSnapshot = null;
+    let acOkPressed = false;
+
+    const pickFlag = (options, field) =>
+      typeof options?.[field] === "boolean" ? options[field] : Boolean(AUTO_CORRECT_DEFAULTS[field]);
+
+    const el = (tag, attrs = {}, ...children) => {
+      const node = doc.createElement(tag);
+      for (const [key, value] of Object.entries(attrs || {})) {
+        if (key === "text") node.textContent = value;
+        else if (key === "value") node.value = String(value);
+        else if (key === "checked") node.checked = Boolean(value);
+        else if (key === "disabled") node.disabled = Boolean(value);
+        else if (key === "type") node.type = value;
+        else if (value === true) node.setAttribute(key, "");
+        else if (value !== false && value != null) node.setAttribute(key, String(value));
+      }
+      const add = (child) => {
+        if (child == null || child === false) return;
+        if (Array.isArray(child)) child.forEach(add);
+        else if (typeof child === "string") node.appendChild(doc.createTextNode(child));
+        else node.appendChild(child);
+      };
+      children.forEach(add);
+      return node;
+    };
+
+    const acCheck = (slug, label, field) =>
+      el("div", { class: "dialog-row" },
+        el("label", { class: "dialog-checkbox" },
+          el("input", { id: acId(slug), type: "checkbox", checked: draft[field] !== false }),
+          el("span", { text: label })));
+
+    const renderReplacementList = () => {
+      const list = doc.getElementById("slide-opt-ac-replace-list");
+      if (!list) return;
+      list.replaceChildren();
+      draftReplacements.forEach((pair, index) => {
+        const row = el("div", {
+          class: "slide-opt-ac-replace-item" + (index === selectedReplacement ? " active" : ""),
+          role: "option",
+          "aria-selected": index === selectedReplacement ? "true" : "false",
+          text: pair.from + "  →  " + pair.to,
+        });
+        row.addEventListener("click", () => {
+          selectedReplacement = index;
+          renderReplacementList();
+        });
+        list.appendChild(row);
+      });
+      const removeBtn = doc.getElementById("btn-slide-opt-ac-remove");
+      if (removeBtn) removeBtn.disabled = draftReplacements.length === 0;
+    };
+
+    const syncDialogFromDraft = () => {
+      if (!acDialog) return;
+      for (const [slug, field] of AC_FIELDS) {
+        const cb = doc.getElementById(acId(slug));
+        if (cb) cb.checked = draft[field] !== false;
+      }
+      renderReplacementList();
+    };
+
+    const snapshotAc = () => ({
+      flags: Object.fromEntries(AC_FIELDS.map(([, field]) => [field, Boolean(draft[field])])),
+      replacements: clonePairs(draftReplacements),
+    });
+
+    const restoreAc = () => {
+      if (!acSnapshot) return;
+      draft = { ...draft, ...acSnapshot.flags };
+      draftReplacements = clonePairs(acSnapshot.replacements);
+      selectedReplacement = 0;
+      syncDialogFromDraft();
+    };
+
+    const ensureAutoCorrectDialog = () => {
+      if (acDialog) return acDialog;
+      const existing = doc.getElementById(dialogId);
+      if (existing) {
+        acDialog = existing;
+        return acDialog;
+      }
+      const dlg = el("dialog", { id: dialogId, class: "tool-dialog", "aria-labelledby": "slide-opt-ac-title" });
+      const wrap = el("div", { class: "dialog-wrap" });
+      const title = el("div", { class: "dialog-title" },
+        el("span", { id: "slide-opt-ac-title", text: "자동 고침" }),
+        el("button", { type: "button", class: "dialog-close", "data-dialog-close": true, "aria-label": "닫기", text: "×" }));
+      const tabBar = el("div", { class: "dialog-tabs", role: "tablist", "aria-label": "자동 고침" },
+        el("button", { type: "button", class: "dialog-tab active", role: "tab", "aria-selected": "true", "data-ac-tab": "autocorrect", text: "자동 고침" }),
+        el("button", { type: "button", class: "dialog-tab", role: "tab", "aria-selected": "false", "data-ac-tab": "autoformat", text: "입력할 때 자동 서식" }));
+      const quickTab = el("div", { class: "dialog-body", role: "tabpanel", "aria-label": "자동 고침", "data-ac-panel": "autocorrect" },
+        acCheck("show-button", "자동 고침 옵션 단추 표시(H)", "autoCorrectShowOptionsButton"),
+        el("div", { class: "dialog-row slide-opt-ac-inline-row" },
+          el("label", { class: "dialog-checkbox" },
+            el("input", { id: acId("two-caps"), type: "checkbox", checked: draft.autoCorrectTwoCaps !== false }),
+            el("span", { text: "처음 두 문자가 대문자인 경우 고침[THhe → The](O)" })),
+          el("button", { type: "button", id: "btn-slide-opt-ac-exceptions", class: "dialog-btn", disabled: true, text: "예외 항목(E)…" })),
+        acCheck("cap", "문장의 첫 글자를 대문자로[the → The](S)", "autoCorrectCap"),
+        el("div", { class: "dialog-row slide-opt-ac-inline-row" },
+          el("label", { class: "dialog-checkbox" },
+            el("input", { id: acId("weekdays"), type: "checkbox", checked: draft.autoCorrectWeekdays !== false }),
+            el("span", { text: "요일을 대문자로[monday → Monday](N)" })),
+          el("label", { class: "dialog-checkbox" },
+            el("input", { id: acId("korean-english"), type: "checkbox", checked: draft.autoCorrectKoreanEnglish === true }),
+            el("span", { text: "한/영 자동 고침(K)" }))),
+        acCheck("capslock", "<Caps Lock> 키 사용 오류 고침[THE → The](L)", "autoCorrectCapsLock"),
+        acCheck("list", "다음 목록에 있는 내용대로 자동으로 바꾸기(T)", "autoCorrectReplaceList"),
+        el("div", { class: "dialog-row" },
+          el("label", { class: "dialog-label", for: acId("replace-from"), text: "입력(R):" }),
+          el("input", { id: acId("replace-from"), class: "dialog-input", type: "text", maxlength: "32", autocomplete: "off" })),
+        el("div", { class: "dialog-row" },
+          el("label", { class: "dialog-label", for: acId("replace-to"), text: "결과(W):" }),
+          el("input", { id: acId("replace-to"), class: "dialog-input", type: "text", maxlength: "32", autocomplete: "off" })),
+        el("div", { id: "slide-opt-ac-replace-list", class: "dialog-list", role: "listbox", "aria-label": "자동 고침 목록", tabindex: "0" }),
+        el("div", { class: "dialog-row" },
+          el("button", { type: "button", id: "btn-slide-opt-ac-add", class: "dialog-btn", text: "추가(A)" }),
+          el("button", { type: "button", id: "btn-slide-opt-ac-remove", class: "dialog-btn", text: "삭제(D)" })));
+      const formatTab = el("div", { class: "dialog-body", role: "tabpanel", "aria-label": "입력할 때 자동 서식", "data-ac-panel": "autoformat", hidden: true },
+        el("fieldset", { class: "dialog-group" },
+          el("legend", { text: "입력할 때 자동으로 바꾸기" }),
+          acCheck("hyperlinks", "인터넷과 네트워크 경로를 하이퍼링크로 설정", "autoFormatHyperlinks")),
+        el("fieldset", { class: "dialog-group" },
+          el("legend", { text: "작업할 때 적용" }),
+          acCheck("table-rows", "표에 행 및 열 포함", "autoFormatTableRows")),
+        el("fieldset", { class: "dialog-group" },
+          el("legend", { text: "작업할 때 자동으로 서식 설정" }),
+          acCheck("calc-columns", "표에 수식을 채워 계산된 열 만들기", "autoFormatCalcColumns")));
+      const footer = el("div", { class: "dialog-footer" },
+        el("button", { type: "button", class: "dialog-btn", "data-dialog-close": true, text: "취소" }),
+        el("button", { type: "button", id: "btn-slide-opt-ac-ok", class: "dialog-btn dialog-btn-primary", text: "확인" }));
+      for (const child of [title, tabBar, quickTab, formatTab, footer]) wrap.appendChild(child);
+      dlg.appendChild(wrap);
+      doc.body.appendChild(dlg);
+
+      const acTabs = Array.from(dlg.querySelectorAll("[data-ac-tab]"));
+      const acPanels = Array.from(dlg.querySelectorAll("[data-ac-panel]"));
+      const activateAcTab = (name) => {
+        for (const tab of acTabs) {
+          const on = tab.dataset.acTab === name;
+          tab.classList.toggle("active", on);
+          tab.setAttribute("aria-selected", on ? "true" : "false");
+        }
+        for (const panel of acPanels) panel.hidden = panel.dataset.acPanel !== name;
+      };
+      for (const tab of acTabs) tab.addEventListener("click", () => activateAcTab(tab.dataset.acTab || "autocorrect"));
+
+      const closeAc = (ok) => {
+        acOkPressed = ok;
+        if (ok) {
+          for (const [slug, field] of AC_FIELDS) {
+            const cb = doc.getElementById(acId(slug));
+            if (cb) draft[field] = Boolean(cb.checked);
+          }
+        } else {
+          restoreAc();
+        }
+        kit.closeDialog(dialogId);
+      };
+      for (const closer of dlg.querySelectorAll("[data-dialog-close]")) closer.addEventListener("click", () => closeAc(false));
+      doc.getElementById("btn-slide-opt-ac-ok")?.addEventListener("click", () => closeAc(true));
+      dlg.addEventListener("cancel", (ev) => {
+        ev.preventDefault();
+        closeAc(false);
+      });
+      dlg.addEventListener("close", () => {
+        if (!acOkPressed) restoreAc();
+        acOkPressed = false;
+      });
+      doc.getElementById("btn-slide-opt-ac-add")?.addEventListener("click", () => {
+        const from = cleanText(doc.getElementById(acId("replace-from"))?.value || "", 32);
+        const toRaw = String(doc.getElementById(acId("replace-to"))?.value || "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+        if (!from || !toRaw || [...toRaw].length > 32 || draftReplacements.some((pair) => pair.from === from)) return;
+        draftReplacements.push({ from, to: toRaw });
+        selectedReplacement = draftReplacements.length - 1;
+        renderReplacementList();
+      });
+      doc.getElementById("btn-slide-opt-ac-remove")?.addEventListener("click", () => {
+        if (selectedReplacement < 0 || selectedReplacement >= draftReplacements.length) return;
+        draftReplacements.splice(selectedReplacement, 1);
+        selectedReplacement = Math.max(0, Math.min(selectedReplacement, draftReplacements.length - 1));
+        renderReplacementList();
+      });
+      acDialog = dlg;
+      return acDialog;
+    };
+
+    const load = (options = initialOptions) => {
+      const src = options || {};
+      draft = Object.fromEntries(AC_FIELDS.map(([, field]) => [field, pickFlag(src, field)]));
+      draftReplacements = clonePairs(Array.isArray(src.autoCorrectReplacements) ? src.autoCorrectReplacements : DEFAULT_REPLACEMENTS);
+      selectedReplacement = 0;
+      syncDialogFromDraft();
+    };
+
+    const readMainDomFlags = () => {
+      for (const [slug, field] of AC_FIELDS) {
+        const cb = doc.getElementById(acId(slug));
+        if (cb) draft[field] = Boolean(cb.checked);
+      }
+    };
+
+    const writeMainDomFlags = () => {
+      for (const [slug, field] of AC_FIELDS) {
+        const cb = doc.getElementById(acId(slug));
+        if (cb) cb.checked = draft[field] !== false;
+      }
+    };
+
+    const openAutoCorrect = () => {
+      ensureAutoCorrectDialog();
+      readMainDomFlags();
+      acSnapshot = snapshotAc();
+      acOkPressed = false;
+      syncDialogFromDraft();
+      const tabs = Array.from(acDialog.querySelectorAll("[data-ac-tab]"));
+      const panels = Array.from(acDialog.querySelectorAll("[data-ac-panel]"));
+      for (const tab of tabs) {
+        const on = tab.dataset.acTab === "autocorrect";
+        tab.classList.toggle("active", on);
+        tab.setAttribute("aria-selected", on ? "true" : "false");
+      }
+      for (const panel of panels) panel.hidden = panel.dataset.acPanel !== "autocorrect";
+      const onAcClose = () => {
+        acDialog?.removeEventListener("close", onAcClose);
+        writeMainDomFlags();
+      };
+      acDialog.addEventListener("close", onAcClose);
+      kit.openDialog(dialogId);
+    };
+
+    const getState = () => {
+      const out = {};
+      for (const [slug, field] of AC_FIELDS) {
+        const cb = doc.getElementById(acId(slug));
+        out[field] = cb ? Boolean(cb.checked) : Boolean(draft[field]);
+      }
+      out.autoCorrectReplacements = clonePairs(draftReplacements);
+      return out;
+    };
+
+    load(initialOptions);
+    return { load, openAutoCorrect, getState, syncDialogFromDraft };
   }
 
   function createQuickController(doc, ids) {
@@ -938,6 +1368,8 @@
           a11yScreenTipShortcuts: kit.checked("slide-opt-a11y-shortcuts"),
           showStartScreen: kit.checked("slide-opt-a11y-start-screen"),
           ...(slideQuickController?.getState?.() || {}),
+          ...readProofingForm(doc),
+          ...(slideProofingController?.getState?.() || {}),
           ribbonCustomization: slideRibbonCustomizer ? slideRibbonCustomizer.getCustomization() : prev.ribbonCustomization,
         });
         slideCached = next;
@@ -970,6 +1402,12 @@
           down: "btn-slide-opt-quick-down",
           reset: "btn-slide-opt-quick-reset",
         });
+        slideProofingController = createProofingController(doc, dlgKit, getSlideOptions());
+        doc.getElementById("btn-slide-opt-ac-open")?.addEventListener("click", () => slideProofingController?.openAutoCorrect?.());
+        doc.getElementById(SLIDE_PROOF_DOM.checkTyping)?.addEventListener("change", () => {
+          syncSlideProofDependents(doc);
+          slideProofingController?.syncDialogFromDraft?.();
+        });
         dialog.addEventListener?.("close", () => slideRibbonCustomizer?.closeMenus?.());
         doc.getElementById("slide-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "slide-opt-a11y-sound", "slide-opt-a11y-sound-scheme")
@@ -981,12 +1419,15 @@
     const savedSlideOpts = getSlideOptions();
     slideRibbonCustomizer?.load?.(savedSlideOpts.ribbonCustomization);
     slideQuickController?.load?.(savedSlideOpts);
+    slideProofingController?.load?.(savedSlideOpts);
+    syncProofingForm(doc, savedSlideOpts);
     const initialTab = env?.tab || "general";
     activateTab(initialTab);
     kit.openDialog("slide-options-dialog");
     host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, doc.getElementById("slide-options-dialog"));
     if (initialTab === "ribbon") doc.getElementById("slide-opt-ribbon-source")?.focus?.();
     else if (initialTab === "quick") doc.getElementById("slide-opt-quick-show")?.focus?.();
+    else if (initialTab === "proofing") doc.getElementById("btn-slide-opt-ac-open")?.focus?.();
     else doc.getElementById("slide-opt-user-name")?.focus?.();
     return true;
   }
@@ -1122,6 +1563,26 @@
     slideQuickCommands: () => [...getSlideOptions().quickCommands],
     slideHiddenQuickCommands: () => [...getSlideOptions().hiddenQuickCommands],
     slideRibbonCustomization: () => getSlideOptions().ribbonCustomization,
+    slideAutoCorrectShowOptionsButton: () => getSlideOptions().autoCorrectShowOptionsButton,
+    slideAutoCorrectTwoCaps: () => getSlideOptions().autoCorrectTwoCaps,
+    slideAutoCorrectCap: () => getSlideOptions().autoCorrectCap,
+    slideAutoCorrectWeekdays: () => getSlideOptions().autoCorrectWeekdays,
+    slideAutoCorrectCapsLock: () => getSlideOptions().autoCorrectCapsLock,
+    slideAutoCorrectKoreanEnglish: () => getSlideOptions().autoCorrectKoreanEnglish,
+    slideAutoCorrectReplaceList: () => getSlideOptions().autoCorrectReplaceList,
+    slideAutoCorrectReplacements: () => getSlideOptions().autoCorrectReplacements.map((pair) => ({ from: pair.from, to: pair.to })),
+    slideAutoFormatHyperlinks: () => getSlideOptions().autoFormatHyperlinks,
+    slideAutoFormatTableRows: () => getSlideOptions().autoFormatTableRows,
+    slideAutoFormatCalcColumns: () => getSlideOptions().autoFormatCalcColumns,
+    slideProofIgnoreUppercase: () => getSlideOptions().proofIgnoreUppercase,
+    slideProofIgnoreNumbers: () => getSlideOptions().proofIgnoreNumbers,
+    slideProofIgnoreAddresses: () => getSlideOptions().proofIgnoreAddresses,
+    slideProofFlagRepeated: () => getSlideOptions().proofFlagRepeated,
+    slideProofMainWordListOnly: () => getSlideOptions().proofMainWordListOnly,
+    slideProofCheckTyping: () => getSlideOptions().proofCheckTyping,
+    slideProofHideErrors: () => getSlideOptions().proofHideErrors,
+    slideProofConfusedWords: () => getSlideOptions().proofConfusedWords,
+    slideProofMarkGrammar: () => getSlideOptions().proofMarkGrammar,
     getSlideRibbonCustomizer: () => slideRibbonCustomizer,
     playSlideFeedbackSound,
     setSheetShowZeros,

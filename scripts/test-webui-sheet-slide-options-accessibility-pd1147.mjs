@@ -127,7 +127,7 @@ test("PD-1147 SLIDE accessibility tab matches reference captures 1:1 with left n
 
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent.trim()),
-    ["일반", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"],
+    ["일반", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"],
   );
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-footer button")].map((b) => b.textContent.trim()),

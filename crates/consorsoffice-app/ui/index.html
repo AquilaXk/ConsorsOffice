@@ -5654,6 +5654,7 @@
         <div class="dialog-title"><span id="slide-opt-title">옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-tabs" role="tablist" aria-label="옵션" aria-orientation="vertical">
           <button id="slide-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="slide-opt-panel-general" data-slide-opt-tab="general" tabindex="0">일반</button>
+          <button id="slide-opt-tab-proofing" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-proofing" data-slide-opt-tab="proofing" tabindex="-1">언어 교정</button>
           <button id="slide-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-save" data-slide-opt-tab="save" tabindex="-1">저장</button>
           <button id="slide-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-accessibility" data-slide-opt-tab="accessibility" tabindex="-1">접근성</button>
           <button id="slide-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-advanced" data-slide-opt-tab="advanced" tabindex="-1">고급</button>
@@ -5669,6 +5670,32 @@
           <fieldset class="dialog-group">
             <legend>새 프레젠테이션</legend>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-aspect">기본 슬라이드 크기</label><select id="slide-opt-aspect" class="sb-combo dialog-select"><option value="16:9">와이드스크린 (16:9)</option><option value="4:3">표준 (4:3)</option></select></div>
+          </fieldset>
+        </div>
+        <div id="slide-opt-panel-proofing" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-proofing" data-slide-opt-panel="proofing" hidden>
+          <fieldset class="dialog-group slide-opt-proof-section">
+            <legend>자동 고침 옵션</legend>
+            <div class="dialog-row slide-opt-proof-row">
+              <span class="slide-opt-proof-desc">프레젠테이션에서 텍스트를 수정하거나 서식을 지정하는 방법을 선택합니다.</span>
+              <button type="button" id="btn-slide-opt-ac-open" class="dialog-btn">자동 고침 옵션…</button>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group slide-opt-proof-section">
+            <legend>Microsoft Office 프로그램에서 맞춤법 검사</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-ignore-uppercase" type="checkbox" checked /><span>대문자로 된 단어 건너뛰기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-ignore-numbers" type="checkbox" checked /><span>숫자가 있는 단어 건너뛰기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-ignore-addresses" type="checkbox" checked /><span>인터넷 주소와 파일 경로 건너뛰기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-flag-repeated" type="checkbox" checked /><span>외국어: 반복되는 단어에 플래그 설정</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-main-wordlist" type="checkbox" /><span>기본 사전에 있는 단어로만 추천</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-slide-opt-custom-dictionary" class="dialog-btn" disabled>사용자 지정 사전…</button></div>
+          </fieldset>
+          <fieldset class="dialog-group slide-opt-proof-section">
+            <legend>PowerPoint에서 맞춤법 검사 및 문법 검사</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-check-typing" type="checkbox" /><span>입력할 때 자동으로 맞춤법 검사</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-hide-errors" type="checkbox" checked disabled /><span>맞춤법 및 문법 오류 숨기기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-confused-words" type="checkbox" /><span>혼동하기 쉬운 단어</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-mark-grammar" type="checkbox" checked /><span>입력할 때 문법 오류 표시</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-slide-opt-proof-check" class="dialog-btn">문서 다시 검사</button></div>
           </fieldset>
         </div>
         <div id="slide-opt-panel-save" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-save" data-slide-opt-panel="save" hidden>

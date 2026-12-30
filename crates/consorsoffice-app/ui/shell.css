@@ -5863,6 +5863,19 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 :is(#sheet-options-dialog, #slide-options-dialog) .doc-opt-qat-item:hover { background: var(--ui-hover); }
 :is(#sheet-options-dialog, #slide-options-dialog) .doc-opt-qat-item.active { background: var(--color-accent-bg); color: var(--color-text); font-weight: 600; }
 :is(#sheet-options-dialog, #slide-options-dialog) .doc-opt-footer-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: 0; }
+/* SLIDE 옵션 ▸ 언어 교정 (PD-1155): 섹션 구역·자동 고침 옵션 하위 대화상자 */
+#slide-options-dialog [data-slide-opt-panel="proofing"] > .dialog-group:last-child { margin-bottom: 0; }
+#slide-options-dialog .slide-opt-proof-row { display: flex; align-items: center; justify-content: space-between; gap: var(--label-control-gap); }
+#slide-options-dialog .slide-opt-proof-desc { flex: 1 1 auto; min-width: 0; color: var(--color-text); font-size: var(--font-size-sm); line-height: var(--control-height-sm); }
+#slide-options-dialog .slide-opt-proof-row > .dialog-btn { flex: 0 0 auto; white-space: nowrap; }
+#slide-opt-autocorrect-dialog { width: min(var(--options-ac-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#slide-opt-autocorrect-dialog .dialog-body { max-height: var(--options-body-max-height); overflow-y: auto; }
+#slide-opt-autocorrect-dialog .slide-opt-ac-inline-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--label-control-gap); }
+#slide-opt-autocorrect-dialog .dialog-input { flex: 1 1 auto; min-width: 0; }
+#slide-opt-autocorrect-dialog .dialog-list { box-sizing: border-box; min-height: var(--options-ac-replace-list-height); max-height: var(--options-ac-replace-list-height); margin-bottom: var(--space-2); padding: var(--space-1); overflow-y: auto; }
+#slide-opt-autocorrect-dialog .slide-opt-ac-replace-item { display: flex; align-items: center; min-height: var(--control-height-sm); padding: var(--space-1) var(--space-2); border-radius: var(--control-radius); font-size: var(--font-size-sm); cursor: pointer; white-space: nowrap; }
+#slide-opt-autocorrect-dialog .slide-opt-ac-replace-item:hover { background: var(--ui-hover); }
+#slide-opt-autocorrect-dialog .slide-opt-ac-replace-item.active { background: var(--color-accent-bg); color: var(--color-text); }
 #ribbon-rename-dialog { width: min(var(--options-ribbon-rename-width), calc(100vw - var(--dialog-viewport-inset))); }
 #ribbon-rename-dialog .ribbon-cust-rename-symbols { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--dialog-row-gap); }
 #ribbon-rename-dialog .ribbon-cust-rename-symbols[hidden] { display: none; }

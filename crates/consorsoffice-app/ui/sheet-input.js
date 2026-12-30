@@ -801,6 +801,11 @@
     function onKeydown(ev) {
       // Alt+Down opens the drop-down of an auto filter header (sheet-filter-ui.js): it moves nothing.
       if (ev.altKey && ev.key === "ArrowDown" && !ev.ctrlKey && !ev.metaKey) return;
+      if (ev.key === "F6" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && host.__CONSORSOFFICE_SHEET_SPLIT__?.isOpen?.()) {
+        ev.preventDefault();
+        host.__CONSORSOFFICE_SHEET_SPLIT__.cyclePane(ev.shiftKey ? -1 : 1);
+        return;
+      }
       const td = gridTdOf(ev.target) || tdAt(sel.ar, sel.ac);
       if (handleCompositionKey(ev, td)) return;
       if (point.key(ev)) return;

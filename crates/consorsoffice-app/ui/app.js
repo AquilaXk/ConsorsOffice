@@ -110,7 +110,7 @@
     setPdfRotationDeg: (next) => { pdfRotationDeg = next; },
     getPdfEdit: () => pdfEdit,
     enqueueWorkspaceHistoryOp,
-    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); if (mod !== "DOC") host.__CONSORSOFFICE_DOC_SPLIT__?.close?.({ silent: true }); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); findReplace?.onModuleChanged?.(); },
+    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); if (mod !== "DOC") host.__CONSORSOFFICE_DOC_SPLIT__?.close?.({ silent: true }); if (mod !== "SHEET") host.__CONSORSOFFICE_SHEET_SPLIT__?.onLeaveSheetModule?.(); workspaceSession?.applyModuleContext(mod); if (mod === "SHEET") host.__CONSORSOFFICE_SHEET_SPLIT__?.onEnterSheetModule?.(); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); findReplace?.onModuleChanged?.(); },
   });
 
   docIme = host.__CONSORSOFFICE_CREATE_DOC_IME__({
@@ -239,6 +239,15 @@
   });
   host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__ = pdfWindowSplit;
 
+  host.__CONSORSOFFICE_SHEET_SPLIT__ = host.__CONSORSOFFICE_CREATE_SHEET_WINDOW_SPLIT__?.({
+    document,
+    getActiveModule: () => activeModule,
+    getActiveSheetName: () => activeSheetName,
+    getSheetController: () => sheetController,
+    getWindowBridge: () => windowBridge,
+    setStatusFeedback: (text) => setStatusFeedback(text),
+  });
+
   docSharedBuffer = host.__CONSORSOFFICE_CREATE_DOC_SHARED_BUFFER__?.({
     document,
     env: host,
@@ -294,7 +303,7 @@
     onOpenRequest: () => windowBridge.requestOpenFile(),
     routeFile: (file) => windowBridge.routeFile(file),
     enqueueOp: enqueueWorkspaceHistoryOp, runExclusive: chainWorkspaceQueue,
-    onOpenedClean: () => { docSharedBuffer?.leave?.(); copilotUi?.onDocumentOpened?.(); workspacePanels?.resetOutlineState?.(); workspacePanels?.renderModuleOutline?.(activeModule); return windowBridge.isManaged() ? workspaceSession.markSaved() : undefined; },
+    onOpenedClean: () => { docSharedBuffer?.leave?.(); copilotUi?.onDocumentOpened?.(); workspacePanels?.resetOutlineState?.(); workspacePanels?.renderModuleOutline?.(activeModule); host.__CONSORSOFFICE_SHEET_SPLIT__?.onDocumentOpened?.(); return windowBridge.isManaged() ? workspaceSession.markSaved() : undefined; },
     captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
     pushRawUndoSnapshot: ribbonHistory.pushRawUndoSnapshot,
     restoreWorkspaceSnapshot: ribbonHistory.restoreWorkspaceSnapshot,

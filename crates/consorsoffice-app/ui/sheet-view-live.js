@@ -85,6 +85,7 @@
         sheetDataStore.Sheet1 = snapshotDomSheetCells();
       }
       capture();
+      host.__CONSORSOFFICE_SHEET_SPLIT__?.onBeforeSheetSwitch?.(getActiveSheetName());
       saveActiveSheetCellsToWorkbook();
       setActiveSheetName(target);
       if (!sheetDataStore[target]) sheetDataStore[target] = {};
@@ -92,6 +93,7 @@
       refreshFocusedSheetCellPendingSnapshot();
       host.__CONSORSOFFICE_SHEET_TAB_STRIP__?.syncSelection(document, [...new Set([...Object.keys(sheetDataStore), target])], target);
       restore(target);
+      host.__CONSORSOFFICE_SHEET_SPLIT__?.onSheetSwitched?.(target);
       afterSwitch(target);
       // Restore cell focus in the same synchronous turn as syncSelection so callers never observe activeElement === BODY.
       if (options?.restoreFocus) input.focusAnchor();

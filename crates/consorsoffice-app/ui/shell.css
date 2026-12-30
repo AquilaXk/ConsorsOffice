@@ -6465,3 +6465,211 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
   color: var(--ui-text-secondary);
   margin: 0;
 }
+
+/* SHEET 창 나누기(분할) 2분할·4분할 레이아웃·드래그 분할선·활성 창 선택 (PD-1142). */
+.sheet-split-pane[hidden],
+.sheet-split-divider[hidden],
+.sheet-split-divider-center[hidden] {
+  display: none;
+}
+.sheet-frame[data-sheet-split="true"] {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.sheet-frame[data-sheet-split="true"] > .sheet-viewport {
+  min-height: 0;
+  min-width: 0;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="horizontal"] {
+  grid-template-columns: var(--outline-w, 0px) minmax(0, 1fr);
+  grid-template-rows:
+    var(--outline-h, 0px)
+    minmax(60px, var(--sheet-split-y, 50fr))
+    var(--split-divider-size, 6px)
+    minmax(60px, var(--sheet-split-y-rest, 50fr));
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="horizontal"] > #sheet-viewport {
+  grid-column: 2;
+  grid-row: 2;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="horizontal"] > #sheet-split-bar-h {
+  grid-column: 2;
+  grid-row: 3;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="horizontal"] > #sheet-split-pane-bl {
+  grid-column: 2;
+  grid-row: 4;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="vertical"] {
+  grid-template-columns:
+    var(--outline-w, 0px)
+    minmax(80px, var(--sheet-split-x, 50fr))
+    var(--split-divider-size, 6px)
+    minmax(80px, var(--sheet-split-x-rest, 50fr));
+  grid-template-rows: var(--outline-h, 0px) minmax(0, 1fr);
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="vertical"] > #sheet-viewport {
+  grid-column: 2;
+  grid-row: 2;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="vertical"] > #sheet-split-bar-v {
+  grid-column: 3;
+  grid-row: 2;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="vertical"] > #sheet-split-pane-tr {
+  grid-column: 4;
+  grid-row: 2;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] {
+  grid-template-columns:
+    var(--outline-w, 0px)
+    minmax(80px, var(--sheet-split-x, 50fr))
+    var(--split-divider-size, 6px)
+    minmax(80px, var(--sheet-split-x-rest, 50fr));
+  grid-template-rows:
+    var(--outline-h, 0px)
+    minmax(60px, var(--sheet-split-y, 50fr))
+    var(--split-divider-size, 6px)
+    minmax(60px, var(--sheet-split-y-rest, 50fr));
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] > #sheet-viewport {
+  grid-column: 2;
+  grid-row: 2;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] > #sheet-split-pane-tr {
+  grid-column: 4;
+  grid-row: 2;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] > #sheet-split-pane-bl {
+  grid-column: 2;
+  grid-row: 4;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] > #sheet-split-pane-br {
+  grid-column: 4;
+  grid-row: 4;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] > #sheet-split-bar-h {
+  grid-column: 2 / 5;
+  grid-row: 3;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] > #sheet-split-bar-v {
+  grid-column: 3;
+  grid-row: 2 / 5;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-mode="quad"] > #sheet-split-bar-center {
+  grid-column: 3;
+  grid-row: 3;
+}
+.sheet-split-divider {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-surface-muted);
+  box-sizing: border-box;
+  user-select: none;
+  touch-action: none;
+}
+.sheet-split-divider-h {
+  height: var(--split-divider-size, 6px);
+  border-top: 1px solid var(--ui-border-strong);
+  border-bottom: 1px solid var(--ui-border-strong);
+  cursor: row-resize;
+}
+.sheet-split-divider-v {
+  width: var(--split-divider-size, 6px);
+  border-left: 1px solid var(--ui-border-strong);
+  border-right: 1px solid var(--ui-border-strong);
+  cursor: col-resize;
+}
+.sheet-split-divider:hover,
+.sheet-split-divider.dragging {
+  background: var(--ui-accent-bg);
+  border-color: var(--focus-ring);
+}
+.sheet-split-divider:focus-visible,
+.sheet-split-divider-center:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.sheet-split-divider-h > .sheet-split-divider-grip {
+  width: 32px;
+  height: 2px;
+  border-radius: var(--radius-xs, 1px);
+  background: var(--ui-border-strong);
+  pointer-events: none;
+}
+.sheet-split-divider-v > .sheet-split-divider-grip {
+  width: 2px;
+  height: 32px;
+  border-radius: var(--radius-xs, 1px);
+  background: var(--ui-border-strong);
+  pointer-events: none;
+}
+.sheet-split-divider:hover > .sheet-split-divider-grip,
+.sheet-split-divider.dragging > .sheet-split-divider-grip {
+  background: var(--accent-primary);
+}
+.sheet-split-divider-center {
+  position: relative;
+  z-index: 7;
+  width: var(--split-divider-size, 6px);
+  height: var(--split-divider-size, 6px);
+  background: var(--ui-border-strong);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.sheet-split-divider-center:hover,
+.sheet-split-divider-center.dragging {
+  background: var(--accent-primary);
+}
+body.sheet-split-resizing {
+  user-select: none;
+}
+.sheet-split-pane {
+  min-height: 0;
+  min-width: 0;
+}
+.sheet-split-table th.split-active-axis {
+  background: var(--accent-sheet-soft);
+  color: var(--accent-sheet-strong);
+  font-weight: 700;
+}
+.sheet-split-table td.split-in-range {
+  background: var(--table-selection-fill);
+}
+.sheet-split-table td.split-selected-cell {
+  outline: 2px solid var(--table-selection-stroke);
+  outline-offset: -2px;
+  background: var(--accent-sheet-soft);
+}
+.sheet-split-table td.split-in-range.split-selected-cell {
+  background: var(--accent-sheet-soft);
+}
+.sheet-split-table td[data-fill].split-selected-cell,
+.sheet-split-table td[data-fill].split-in-range.split-selected-cell {
+  background: var(--cell-fill, transparent);
+}
+.sheet-split-table td[data-ts-f].split-selected-cell,
+.sheet-split-table td[data-ts-f].split-in-range.split-selected-cell {
+  background: var(--ts-fill, transparent);
+}
+.sheet-frame[data-sheet-split="true"]:not([data-sheet-split-active="topLeft"]) #sheet-grid td.selected-cell {
+  outline: none;
+  background: transparent;
+}
+.sheet-frame[data-sheet-split="true"]:not([data-sheet-split-active="topLeft"]) #sheet-grid td.in-range {
+  background: transparent;
+}
+.sheet-frame[data-sheet-split="true"][data-sheet-split-active="topRight"] #sheet-grid thead th.active-axis,
+.sheet-frame[data-sheet-split="true"][data-sheet-split-active="bottomRight"] #sheet-grid thead th.active-axis,
+.sheet-frame[data-sheet-split="true"][data-sheet-split-active="bottomLeft"] #sheet-grid tbody th.active-axis,
+.sheet-frame[data-sheet-split="true"][data-sheet-split-active="bottomRight"] #sheet-grid tbody th.active-axis {
+  background: var(--ui-bg-light);
+  color: var(--ui-text-muted);
+  font-weight: 400;
+}

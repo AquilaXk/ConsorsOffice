@@ -12,6 +12,7 @@
     "view-arrange-cascade": "cascade",
     "view-minimize-all": "minimize-all",
     "view-doc-split": "doc-split",
+    "view-sheet-split": "sheet-split",
     "view-side-by-side": "side-by-side",
     "view-sync-scroll": "sync-scroll",
     "view-reset-window-pos": "reset-window-pos",
@@ -317,6 +318,7 @@
       else if (action === "pdf-split") return Boolean(host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.toggleSplit?.());
       else if (action === "pdf-spreadsheet-split") return Boolean(host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.toggleSpreadsheetSplit?.());
       else if (action === "pdf-remove-split") return Boolean(host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.removeSplit?.());
+      else if (action === "sheet-split") return Boolean(host.__CONSORSOFFICE_SHEET_SPLIT__?.toggle?.() !== undefined);
       else if (action === "side-by-side") void arrange("side-by-side", "나란히 배치했습니다");
       else if (action === "reset-window-pos") void arrange("side-by-side", "창 위치를 다시 정렬했습니다");
       else if (action === "switch-windows") void openSwitchWindowsMenu(null);

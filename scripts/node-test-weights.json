@@ -745,5 +745,6 @@
   "test-webui-hwp-window-list-pd1138.mjs": 2,
   "test-webui-base-board-new-window-shared-buffer-pd1139.mjs": 3,
   "test-webui-pdf-pages-new-window-shared-buffer-pd1140.mjs": 3,
-  "test-webui-pdf-split-view-pd1141.mjs": 2
+  "test-webui-pdf-split-view-pd1141.mjs": 2,
+  "test-webui-sheet-window-split-pd1142.mjs": 2
 }

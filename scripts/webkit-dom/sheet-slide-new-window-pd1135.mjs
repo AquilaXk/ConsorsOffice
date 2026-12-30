@@ -81,14 +81,17 @@ export const sheetNewWindowPd1135Steps = [
       assert.ok(menuCheck.items.some((i) => i.text === "분기_예산.xlsx:1"));
       assert.ok(menuCheck.items.some((i) => i.text === "분기_예산.xlsx:2" && i.checked === "true"));
 
-      // Split compare coexistence in page2.
+      // PD-1142 real SHEET split & view-split compare coexistence in page2.
       await page2.click('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="나누기"]');
+      await page2.waitForSelector('#sheet-frame[data-sheet-split="true"]');
+      await page2.evaluate(() => document.querySelector('.md-item[data-kinds*="SHEET"][data-studio-menu-cmd="view-split"]')?.click());
       await page2.waitForSelector(".split-compare-pane");
       await page.evaluate(async () => {
         await window.__CONSORSOFFICE_SHEET_CONTROLLER__.applyCellEdits([{ ref: "B1", value: "999", formula: "" }]);
       });
       await page2.waitForFunction(() =>
-        (document.querySelector(".split-compare-pane")?.textContent || "").includes("999")
+        (document.querySelector(".split-compare-pane")?.textContent || "").includes("999") &&
+        document.querySelector('#sheet-split-pane-tr td[data-split-cell="B1"], #sheet-viewport td[data-cell="B1"]')?.textContent === "999"
       );
 
       // Closing page2 drops `:1` on surviving page1.

@@ -3,9 +3,9 @@
   "generator": "scripts/build-ui-chunks.mjs",
   "totals": {
     "chunkCount": 5,
-    "bundledFileCount": 320,
-    "totalSourceBytes": 6480921,
-    "totalBundleBytes": 6499233,
+    "bundledFileCount": 321,
+    "totalSourceBytes": 6547348,
+    "totalBundleBytes": 6565731,
     "lazySourceBytes": 446628
   },
   "chunks": [
@@ -163,10 +163,10 @@
       "domain": "sheet",
       "lazy": false,
       "output": "chunks/sheet-workbench.bundle.js",
-      "fileCount": 143,
-      "sourceBytes": 2404881,
-      "bundleBytes": 2415032,
-      "sha256": "66e59eb1b8f6cb48b6a7089e70738ae343babe7030bc30966090b58b13d8f679",
+      "fileCount": 144,
+      "sourceBytes": 2471308,
+      "bundleBytes": 2481530,
+      "sha256": "1bc54baa266f1f6355d3ca951a92b3e0177a87a109e5c3f9405569caffbe9ea2",
       "files": [
         "sheet-pivot-model.js",
         "sheet-row-height.js",
@@ -247,6 +247,7 @@
         "sheet-sort-ui.js",
         "sheet-view-ui.js",
         "sheet-view-options.js",
+        "sheet-window-split.js",
         "sheet-zoom-selection.js",
         "sheet-trace.js",
         "sheet-trace-ui.js",

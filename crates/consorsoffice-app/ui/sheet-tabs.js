@@ -284,6 +284,7 @@
             next.sheetLayout = withoutKey(next.sheetLayout, s);
             next.sheetOrder = next.sheetOrder.filter((n) => n !== s);
             host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.deleteSheet?.(s);
+            host.__CONSORSOFFICE_SHEET_SPLIT__?.onSheetDeleted?.(s);
           }
         } catch (err) {
           if (savedNames) namesApi.replaceAll(savedNames, true);
@@ -322,6 +323,7 @@
         if (next.activeSheetName === sheet) next.activeSheetName = to;
         strip.renameInGroup(sheet, to);
         host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.renameSheet?.(sheet, to);
+        host.__CONSORSOFFICE_SHEET_SPLIT__?.onSheetRenamed?.(sheet, to);
         // The old name keeps its view for the undo that gives the name back.
         viewState.copy(sheet, to);
         return "시트 이름 바꿈: " + to;

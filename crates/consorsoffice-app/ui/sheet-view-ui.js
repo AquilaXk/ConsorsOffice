@@ -76,6 +76,8 @@
       }
       const before = scope();
       return step((name) => {
+        // Freeze Panes and Split Panes are mutually exclusive on the same sheet (PD-1142).
+        host.__CONSORSOFFICE_SHEET_SPLIT__?.closeForSheet?.(name, { silent: true });
         layoutApi.setFreeze(name, { rows, cols });
         return "틀 고정";
       }, before);

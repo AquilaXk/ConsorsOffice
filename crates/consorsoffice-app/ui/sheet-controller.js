@@ -152,7 +152,10 @@
       },
       hooks: {
         // The rows changed their height or went away: the pictures and charts stand on the rows as they are now (PD-299).
-        afterLayout: () => syncObjectLayers?.(),
+        afterLayout: () => {
+          syncObjectLayers?.();
+          host.__CONSORSOFFICE_SHEET_SPLIT__?.refresh?.(true);
+        },
         bindTd: (td) => input.bindTd(td),
         onRecycleTd: (td) => sheetCellFocusState.delete(td),
         beforeStructuralChange: () => {
@@ -312,6 +315,7 @@
         else if (document.activeElement === td) ensureSheetCellFocusEntry(td, getActiveSheetName());
       });
       chartUi?.syncLayer();
+      host.__CONSORSOFFICE_SHEET_SPLIT__?.refresh?.(true);
       structure?.refreshTrace?.();
     }
 
@@ -523,6 +527,7 @@
           if (updatedActiveRefs.length > 0) grid.markRowFitDirty?.(updatedActiveRefs);
           grid.syncRowFit?.();
           updateSheetSelectionAndAggregates(getActiveSheetCellRef() || "A1");
+          host.__CONSORSOFFICE_SHEET_SPLIT__?.refresh?.(true);
         }
         chartUi?.syncLayer();
         announceCircularReference(rpcRes?.circular);
@@ -933,6 +938,9 @@
 
     return {
       DEFAULT_SHEET_ROW_COUNT,
+      getGrid: () => grid,
+      getInput: () => input,
+      getEntry: entryAt,
       bumpSnapshotEpoch,
       getSnapshotEpoch,
       trackSheetAsyncWork,
@@ -1006,6 +1014,7 @@
         grid.layoutChanged?.();
         structure.refreshSheetChrome();
         updateSheetSelectionAndAggregates(input.activeCellRef?.() || getActiveSheetCellRef?.() || "A1");
+        host.__CONSORSOFFICE_SHEET_SPLIT__?.refresh?.(true);
       },
       getCanvasOverlay: () => grid.getCanvasOverlay(),
       getGrid: () => grid,

@@ -1009,3 +1009,29 @@ fn the_check_items_are_the_three_themes_toolbar_labels_and_the_update_switch_of_
     );
     assert_eq!(action_for("help:update-check"), Some("update-check"));
 }
+
+#[test]
+fn sheet_view_menu_exposes_native_sheet_split_only_for_sheet_pd1142() {
+    let sheet_view = lines_of(MenuKind::Sheet, "보기");
+    assert!(
+        sheet_view.contains(&"view:sheet-split"),
+        "SHEET 보기 menu must include view:sheet-split: {sheet_view:?}"
+    );
+    let split_spec = spec("view:sheet-split");
+    assert_eq!(split_spec.label, "나누기");
+    assert_eq!(split_spec.action, "studio-cmd:view-sheet-split");
+    for other in [
+        MenuKind::Doc,
+        MenuKind::Slide,
+        MenuKind::Hwp,
+        MenuKind::Pdf,
+        MenuKind::Base,
+        MenuKind::Board,
+        MenuKind::Pages,
+    ] {
+        assert!(
+            !lines_of(other, "보기").contains(&"view:sheet-split"),
+            "{other:?} must not expose view:sheet-split"
+        );
+    }
+}

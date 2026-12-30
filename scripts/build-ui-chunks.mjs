@@ -240,6 +240,7 @@ export const UI_CHUNKS = Object.freeze([
       "sheet-sort-ui.js",
       "sheet-view-ui.js",
       "sheet-view-options.js",
+      "sheet-window-split.js",
       "sheet-zoom-selection.js",
       "sheet-trace.js",
       "sheet-trace-ui.js",

@@ -243,6 +243,7 @@ const VIEW_SHEET: MenuSpec = menu(
         "view:outline",
         "view:doc-new-window",
         "view:doc-arrange-all",
+        "view:sheet-split",
         "view:doc-side-by-side",
         "view:doc-sync-scroll",
         "view:doc-reset-window-pos",

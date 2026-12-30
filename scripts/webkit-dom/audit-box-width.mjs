@@ -14,6 +14,7 @@ import { analyzeBoxWidths, boxWidthException, collectBoxWidths, summarizeBoxWidt
 import { analyzeButtonWidths, collectButtons, summarizeButtonWidths } from "./button-width.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
+import { keepEditorPort } from "./hwp.mjs";
 import { CONTROL_SELECTOR } from "./dialog-layout.mjs";
 import { BASE_DIALOGS, BOARD_DIALOGS, DOC_DIALOGS, PDF_DIALOGS, SHEET_DIALOGS, SLIDE_DIALOGS } from "./dialogs.mjs";
 import { CONTROL_GALLERY_HTML, layoutControlGallery } from "../test-support/control-gallery.mjs";
@@ -79,6 +80,44 @@ const groups = [
 ];
 const only = process.env.EO_AUDIT_ONLY ? new Set(process.env.EO_AUDIT_ONLY.split(",").filter(Boolean)) : null;
 
+const HWP_DIALOG_COMMANDS = [
+  ["HWP 글자 모양", "format:char-shape"],
+  ["HWP 문단 모양", "format:para-shape"],
+  ["HWP 스타일", "format:style-dialog"],
+  ["HWP 문단 번호 모양", "format:para-num-shape"],
+  ["HWP 개요 번호 모양", "format:outline-shape"],
+  ["HWP 편집 용지", "page:setup"],
+  ["HWP 다단 설정", "page:col-settings"],
+  ["HWP 쪽 테두리/배경", "page:page-border"],
+  ["HWP 쪽 번호 매기기", "page:page-number"],
+  ["HWP 새 번호로 시작", "page:new-page-num"],
+  ["HWP 구역 설정", "page:section-settings"],
+  ["HWP 표 만들기", "table:create"],
+  ["HWP 찾기", "edit:find"],
+  ["HWP 찾아가기", "edit:goto"],
+  ["HWP 화면 확대/축소", "view:zoom-dialog"],
+  ["HWP 격자 설정", "view:grid-settings"],
+  ["HWP 문자표", "insert:symbols"],
+  ["HWP 하이퍼링크", "insert:hyperlink"],
+  ["HWP 책갈피", "insert:bookmark"],
+  ["HWP 필드 입력", "insert:field"],
+  ["HWP 날짜/시간 형식", "insert:date-format"],
+  ["HWP 파일 이름 넣기", "insert:file-name"],
+  ["HWP 글자 겹치기", "insert:char-overlap"],
+  ["HWP 문서 정보", "file:document-info"],
+  ["HWP 대문자/소문자 바꾸기", "edit:change-case"],
+  ["HWP 전각/반각 바꾸기", "edit:change-width"],
+  ["HWP 일어 바꾸기", "edit:change-japanese"],
+  ["HWP 한자로 바꾸기", "edit:change-hanja"],
+  ["HWP 한글로 바꾸기", "edit:change-hangul"],
+  ["HWP 간체/번체 바꾸기", "edit:change-simplified-traditional"],
+  ["HWP 배포용 문서로 저장", "file:save-distribution-dialog"],
+  ["HWP 문서 암호 설정", "file:set-password"],
+  ["HWP 환경 설정", "tool:options"],
+  ["HWP 정렬", "tool:sort"],
+];
+const hwpBundleExists = fs.existsSync(path.join(uiDir, "hwp-studio/index.html"));
+
 const port = 25000 + Math.floor(Math.random() * 20000);
 const engine = spawn(app, ["--serve", String(port)], { stdio: "ignore" });
 for (let i = 0; i < 80; i += 1) {
@@ -89,7 +128,7 @@ const server = await startUiServer({ enginePort: port, port: port + 1, ui: uiDir
 const browser = await webkit.launch();
 const rows = [];
 const failures = [];
-const totalSteps = groups.reduce((sum, g) => sum + g.dialogs.length, 0) + 16;
+const totalSteps = groups.reduce((sum, g) => sum + g.dialogs.length, 0) + 16 + (hwpBundleExists ? HWP_DIALOG_COMMANDS.length + 7 : 0);
 let done = 0;
 
 const setTheme = async (page, theme) => {
@@ -119,13 +158,13 @@ const typeColumn = async (page) => {
   await page.click('#pane-sheet td[data-cell="A1"]');
 };
 
-const measure = async (page, scope, extra) => {
+const measure = async (target, scope, extra) => {
   const [boxItems, gaps, unitItems, widthItems, buttonItems] = await Promise.all([
-    page.evaluate(collectBoxInsets, [scope]),
-    page.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
-    page.evaluate(collectUnitSteppers, [scope]),
-    page.evaluate(collectBoxWidths, [scope, CONTROL_SELECTOR]),
-    page.evaluate(collectButtons, [scope]),
+    target.evaluate(collectBoxInsets, [scope]),
+    target.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
+    target.evaluate(collectUnitSteppers, [scope]),
+    target.evaluate(collectBoxWidths, [scope, CONTROL_SELECTOR]),
+    target.evaluate(collectButtons, [scope]),
   ]);
   const boxViolations = analyzeBoxInsets(scope, boxItems, insetTokens);
   const unitViolations = analyzeUnitSteppers(scope, unitItems, unitTokens);
@@ -297,6 +336,92 @@ try {
         await measure(page, "eo-control-gallery", { theme, kind: "surface", module: "GALLERY", screen: "컨트롤 갤러리", dialogId: "eo-control-gallery" });
       } catch (error) {
         failures.push({ theme, kind: "surface", module: "GALLERY", screen: "컨트롤 갤러리", error: String(error?.message ?? error).split("\n")[0] });
+      } finally {
+        await context.close();
+      }
+    }
+
+    if (hwpBundleExists && (!only || only.has("HWP") || [...only].some((key) => key.startsWith("HWP:")))) {
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const page = await context.newPage();
+      try {
+        page.setDefaultTimeout(20000);
+        await page.addInitScript(keepEditorPort);
+        await page.goto(`http://127.0.0.1:${server.address().port}/?module=HWP&win=webkit-audit-box`);
+        await setTheme(page, theme);
+        await page.waitForSelector("#hwp-frame");
+        await page.waitForFunction(() => document.querySelector(".hwp-host-status")?.hidden === true, undefined, { timeout: 40000 });
+        const hwpFrame = page.frames().find((f) => f.url().includes("hwp-studio"));
+        if (!hwpFrame) throw new Error("hwp-studio frame not found");
+        await page.waitForTimeout(300);
+        if (!only || only.has("HWP") || only.has("surface:HWP 도구줄·서식바")) {
+          await measure(hwpFrame, "body", { theme, kind: "surface", module: "HWP", screen: "HWP 도구줄·서식바", dialogId: null });
+        }
+        await page.evaluate(() => window.__eoCall("createBlankDocument", { skipUnsavedGuard: true }));
+        await page.evaluate(() => window.__eoCall("applyCopilotEdits", { steps: [{ kind: "append", texts: ["다람쥐", "가지", "나비"] }] }));
+        const hwpRead = await page.evaluate(() => window.__eoCall("readParagraphRange", { startIndex: 0, count: 20 }));
+        const firstParaIdx = hwpRead.paragraphs.findIndex((p) => p.text === "다람쥐");
+        const selectSortBlock = async () => {
+          if (firstParaIdx < 0) return;
+          await page.evaluate((p) => window.__eoCall("focusTarget", { target: { kind: "body_paragraph", section: 0, paragraph: p, charOffset: 0, length: 3 } }), firstParaIdx);
+          await page.keyboard.press("Home");
+          await page.keyboard.press("Shift+ArrowDown");
+          await page.keyboard.press("Shift+ArrowDown");
+          await page.keyboard.press("Shift+End");
+          await page.waitForTimeout(80);
+        };
+        for (const [screenName, cmdId] of HWP_DIALOG_COMMANDS) {
+          if (only && !only.has("HWP") && !only.has(`HWP:${cmdId}`)) continue;
+          try {
+            await hwpFrame.evaluate(() => {
+              for (const ov of document.querySelectorAll(".modal-overlay, .dialog-overlay, dialog[open]")) {
+                const close = ov.querySelector(".dialog-close, .dialog-btn:not(.dialog-btn-primary)");
+                if (close) close.click();
+              }
+            });
+            await page.waitForTimeout(100);
+            if (cmdId === "format:char-shape" || cmdId === "tool:sort" || cmdId.startsWith("edit:change-")) await selectSortBlock();
+            void page.evaluate((id) => window.__eoCall("automation.execute", { id, allowDialog: true }).catch(() => {}), cmdId);
+            await hwpFrame.waitForFunction(() => {
+              const wraps = [...document.querySelectorAll(".dialog-wrap, .find-dialog")];
+              return wraps.some((w) => {
+                const r = w.getBoundingClientRect();
+                return r.width > 0 && r.height > 0 && getComputedStyle(w).visibility !== "hidden" && !w.closest("[hidden]");
+              });
+            }, undefined, { timeout: 4000 });
+            await page.waitForTimeout(120);
+            if (cmdId === "format:char-shape") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["borderFill", "테두리/배경"]]) {
+                await hwpFrame.locator(`.cs-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` });
+              }
+            } else if (cmdId === "file:document-info") {
+              for (const [tabId, tabLabel] of [["general", "일반"], ["summary", "문서 요약"], ["statistics", "문서 통계"], ["fonts", "글꼴 정보"], ["images", "그림 정보"]]) {
+                await hwpFrame.locator(`.doc-info-tabs .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` });
+              }
+            } else {
+              await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` });
+            }
+            await hwpFrame.evaluate(() => {
+              const overlays = [...document.querySelectorAll(".modal-overlay, .dialog-overlay")];
+              const top = overlays.at(-1);
+              const close = top?.querySelector(".dialog-close, .dialog-btn:not(.dialog-btn-primary)") || document.querySelector(".find-dialog .dialog-close");
+              if (close) close.click();
+            });
+            await page.keyboard.press("Escape");
+            if (cmdId === "format:char-shape" || cmdId === "tool:sort") {
+              await page.keyboard.press("ArrowRight");
+            }
+            await page.waitForTimeout(100);
+          } catch (error) {
+            failures.push({ theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}`, error: String(error?.message ?? error).split("\n")[0] });
+          }
+        }
+      } catch (error) {
+        failures.push({ theme, kind: "surface", module: "HWP", screen: "HWP 초기화", error: String(error?.message ?? error).split("\n")[0] });
       } finally {
         await context.close();
       }

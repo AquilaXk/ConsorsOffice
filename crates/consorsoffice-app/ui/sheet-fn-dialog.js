@@ -308,6 +308,188 @@
     return name ? insertFunction(name) : false;
   }
 
+  // SHEET 옵션 ▸ 접근성 ▸ 함수 화면 설명 표시 (PD-1147): 수식 입력줄에서 함수 입력 중 구문과 현재 인수를 표시한다.
+  const FN_SIGNATURES = Object.freeze({
+    SUM: ["number1", "[number2]", "..."],
+    AVERAGE: ["number1", "[number2]", "..."],
+    COUNT: ["value1", "[value2]", "..."],
+    COUNTA: ["value1", "[value2]", "..."],
+    MAX: ["number1", "[number2]", "..."],
+    MIN: ["number1", "[number2]", "..."],
+    IF: ["logical_test", "[value_if_true]", "[value_if_false]"],
+    AND: ["logical1", "[logical2]", "..."],
+    OR: ["logical1", "[logical2]", "..."],
+    NOT: ["logical"],
+    XOR: ["logical1", "[logical2]", "..."],
+    IFERROR: ["value", "value_if_error"],
+    IFNA: ["value", "value_if_na"],
+    IFS: ["logical_test1", "value_if_true1", "..."],
+    SWITCH: ["expression", "value1", "result1", "..."],
+    VLOOKUP: ["lookup_value", "table_array", "col_index_num", "[range_lookup]"],
+    HLOOKUP: ["lookup_value", "table_array", "row_index_num", "[range_lookup]"],
+    XLOOKUP: ["lookup_value", "lookup_array", "return_array", "[if_not_found]"],
+    INDEX: ["array", "row_num", "[column_num]"],
+    MATCH: ["lookup_value", "lookup_array", "[match_type]"],
+    CHOOSE: ["index_num", "value1", "[value2]", "..."],
+    OFFSET: ["reference", "rows", "cols", "[height]", "[width]"],
+    INDIRECT: ["ref_text", "[a1]"],
+    ROW: ["[reference]"],
+    COLUMN: ["[reference]"],
+    TRANSPOSE: ["array"],
+    SUMIF: ["range", "criteria", "[sum_range]"],
+    SUMIFS: ["sum_range", "criteria_range1", "criteria1", "..."],
+    SUMPRODUCT: ["array1", "[array2]", "..."],
+    AVERAGEIF: ["range", "criteria", "[average_range]"],
+    COUNTIF: ["range", "criteria"],
+    COUNTIFS: ["criteria_range1", "criteria1", "..."],
+    ROUND: ["number", "num_digits"],
+    ROUNDUP: ["number", "num_digits"],
+    ROUNDDOWN: ["number", "num_digits"],
+    INT: ["number"],
+    ABS: ["number"],
+    MOD: ["number", "divisor"],
+    SQRT: ["number"],
+    POWER: ["number", "power"],
+    LEN: ["text"],
+    LEFT: ["text", "[num_chars]"],
+    RIGHT: ["text", "[num_chars]"],
+    MID: ["text", "start_num", "num_chars"],
+    TRIM: ["text"],
+    TEXT: ["value", "format_text"],
+    VALUE: ["text"],
+    CONCAT: ["text1", "[text2]", "..."],
+    CONCATENATE: ["text1", "[text2]", "..."],
+    SUBSTITUTE: ["text", "old_text", "new_text", "[instance_num]"],
+    UPPER: ["text"],
+    LOWER: ["text"],
+    FIND: ["find_text", "within_text", "[start_num]"],
+    TODAY: [],
+    NOW: [],
+    DATE: ["year", "month", "day"],
+    TIME: ["hour", "minute", "second"],
+    YEAR: ["serial_number"],
+    MONTH: ["serial_number"],
+    DAY: ["serial_number"],
+    HOUR: ["serial_number"],
+    MINUTE: ["serial_number"],
+    WEEKDAY: ["serial_number", "[return_type]"],
+    NETWORKDAYS: ["start_date", "end_date", "[holidays]"],
+    EDATE: ["start_date", "months"],
+    PMT: ["rate", "nper", "pv", "[fv]", "[type]"],
+    PV: ["rate", "nper", "pmt", "[fv]", "[type]"],
+    FV: ["rate", "nper", "pmt", "[pv]", "[type]"],
+    RATE: ["nper", "pmt", "pv", "[fv]", "[type]"],
+    NPER: ["rate", "pmt", "pv", "[fv]", "[type]"],
+    NPV: ["rate", "value1", "[value2]", "..."],
+    IRR: ["values", "[guess]"],
+    MEDIAN: ["number1", "[number2]", "..."],
+    ISBLANK: ["value"],
+    ISERROR: ["value"],
+    ISNUMBER: ["value"],
+    ISTEXT: ["value"],
+  });
+
+  const MAX_FORMULA_SCAN = 2048;
+
+  function parseActiveFunctionCall(formula, caret) {
+    if (typeof formula !== "string" || !formula.startsWith("=") || formula.length > MAX_FORMULA_SCAN) return null;
+    const end = Number.isInteger(caret) && caret >= 0 ? Math.min(caret, formula.length) : formula.length;
+    const stack = [];
+    let inQuote = false;
+    for (let i = 1; i < end; i += 1) {
+      const ch = formula[i];
+      if (ch === '"') {
+        inQuote = !inQuote;
+        continue;
+      }
+      if (inQuote) continue;
+      if (ch === "(") {
+        let s = i - 1;
+        while (s >= 1 && /[A-Za-z0-9._]/.test(formula[s])) s -= 1;
+        const name = formula.slice(s + 1, i).toUpperCase();
+        stack.push({ name: FUNCTION_NAME_RE.test(name) ? name : "", argIndex: 0 });
+      } else if (ch === ")" && stack.length > 0) {
+        stack.pop();
+      } else if (ch === "," && stack.length > 0) {
+        stack[stack.length - 1].argIndex += 1;
+      }
+    }
+    for (let j = stack.length - 1; j >= 0; j -= 1) {
+      const top = stack[j];
+      if (top.name && Object.prototype.hasOwnProperty.call(FN_SIGNATURES, top.name)) return top;
+      if (top.name && FUNCTIONS_BY_SLUG.has(fnSlug(top.name))) return top;
+    }
+    return null;
+  }
+
+  function syncFunctionScreenTip() {
+    const tip = document.getElementById("sheet-fn-screentip");
+    const input = document.getElementById("formula-input");
+    if (!tip || !input) return null;
+    const enabled = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetShowFunctionScreenTips?.() !== false;
+    if (!enabled) {
+      tip.hidden = true;
+      tip.replaceChildren();
+      return null;
+    }
+    const call = parseActiveFunctionCall(String(input.value || ""), input.selectionStart);
+    if (!call) {
+      tip.hidden = true;
+      tip.replaceChildren();
+      return null;
+    }
+    const params = FN_SIGNATURES[call.name] || ["..."];
+    tip.replaceChildren();
+    tip.appendChild(document.createTextNode(call.name + "("));
+    const highlightIdx = params.length > 0 ? Math.min(call.argIndex, params.length - 1) : -1;
+    params.forEach((param, idx) => {
+      if (idx > 0) tip.appendChild(document.createTextNode(", "));
+      if (idx === highlightIdx) {
+        const strong = document.createElement("strong");
+        strong.textContent = param;
+        tip.appendChild(strong);
+      } else {
+        tip.appendChild(document.createTextNode(param));
+      }
+    });
+    tip.appendChild(document.createTextNode(")"));
+    tip.hidden = false;
+    return { name: call.name, argIndex: call.argIndex, text: tip.textContent };
+  }
+
+  function bindFunctionScreenTip() {
+    const input = document.getElementById("formula-input");
+    if (!input || input.dataset?.eoFnTipBound === "1") return;
+    if (input.dataset) input.dataset.eoFnTipBound = "1";
+    const onUpdate = () => syncFunctionScreenTip();
+    input.addEventListener("input", onUpdate);
+    input.addEventListener("keyup", onUpdate);
+    input.addEventListener("click", onUpdate);
+    input.addEventListener("blur", () => {
+      const tip = document.getElementById("sheet-fn-screentip");
+      if (tip) tip.hidden = true;
+    });
+    document.addEventListener("eo-doc-options-change", () => {
+      if (host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetShowFunctionScreenTips?.() === false) {
+        const tip = document.getElementById("sheet-fn-screentip");
+        if (tip) tip.hidden = true;
+      } else if (document.activeElement === input) {
+        syncFunctionScreenTip();
+      }
+    });
+  }
+
   bind();
-  host.__CONSORSOFFICE_SHEET_FN_DIALOG__ = { CATEGORIES, LIBRARY_CATEGORIES, libraryFunctions, insertFunctionBySlug, open, insertFunction, functionsOf };
+  bindFunctionScreenTip();
+  host.__CONSORSOFFICE_SHEET_FN_DIALOG__ = {
+    CATEGORIES,
+    LIBRARY_CATEGORIES,
+    libraryFunctions,
+    insertFunctionBySlug,
+    open,
+    insertFunction,
+    functionsOf,
+    parseActiveFunctionCall,
+    syncFunctionScreenTip,
+  };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

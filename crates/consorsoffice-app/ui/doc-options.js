@@ -2325,9 +2325,9 @@
   }
 
   // 작업 완료 후 소리로 알림 (PD-1136): pure offline Web Audio tone (`modern`: soft sine chime, `classic`: crisp triangle beep).
+  // 작업 완료 후 소리로 알림 (PD-1136, PD-1147): pure offline Web Audio tone (`modern`: soft sine chime, `classic`: crisp triangle beep).
   let audioCtx = null;
-  function playFeedbackSound(kind = "complete") {
-    if (!options.a11ySound) return false;
+  function playFeedbackTone(kind = "complete", scheme = "modern") {
     const AudioCtor = host.AudioContext || host.webkitAudioContext;
     if (typeof AudioCtor !== "function") return true;
     try {
@@ -2336,7 +2336,7 @@
       const now = audioCtx.currentTime || 0;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
-      const isClassic = options.a11ySoundScheme === "classic";
+      const isClassic = scheme === "classic";
       osc.type = isClassic ? "triangle" : "sine";
       const baseFreq = kind === "warn" ? 392 : isClassic ? 880 : 523.25;
       osc.frequency.setValueAtTime(baseFreq, now);
@@ -2351,6 +2351,11 @@
     } catch {
       return false;
     }
+  }
+
+  function playFeedbackSound(kind = "complete") {
+    if (!options.a11ySound) return false;
+    return playFeedbackTone(kind, options.a11ySoundScheme);
   }
 
   function languageLabel(code) {
@@ -2440,6 +2445,7 @@
     showStartScreen: () => options.showStartScreen,
     a11yExpandHeadings: () => options.a11yExpandHeadings,
     playFeedbackSound,
+    playFeedbackTone,
     hiddenRibbonTabs: () => [...options.hiddenRibbonTabs],
     ribbonTabOrder: () => [...options.ribbonTabOrder],
     ribbonConfig: () => (rc() && options.ribbonConfig ? rc().cloneConfig(options.ribbonConfig) : null),

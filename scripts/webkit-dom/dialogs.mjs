@@ -363,8 +363,9 @@ export const SHEET_DIALOGS = [
   ["데이터 분석", "sheet-analysis-dialog", [typeColumn, click('[data-sheet-act="data-analysis"]')]],
   ["시트 옵션 일반", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]')]],
   ["시트 옵션 수식", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="formulas"]')]],
-  ["시트 옵션 고급", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="advanced"]')]],
   ["시트 옵션 저장", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="save"]')]],
+  ["시트 옵션 접근성", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="accessibility"]')]],
+  ["시트 옵션 고급", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="advanced"]')]],
   ["함수 삽입", "sheet-fn-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="data-fn-browser"]')]],
 ];
 
@@ -718,6 +719,7 @@ export const SLIDE_DIALOGS = [
   ["문서 속성", "doc-properties-dialog", [click('[data-studio-menu-cmd="doc-properties"]')]],
   ["슬라이드 옵션 일반", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]')]],
   ["슬라이드 옵션 저장", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="save"]')]],
+  ["슬라이드 옵션 접근성", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="accessibility"]')]],
   ["슬라이드 옵션 고급", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="advanced"]')]],
 ];
 

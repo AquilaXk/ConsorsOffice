@@ -17097,3 +17097,26 @@
 - **Alternatives rejected** 실캡처에 없는 `색상형` 테마 모드를 껍데기 값으로 추가하기(실행되지 않는 옵션 금지), 다중 디스플레이·드래그·로그인 옵션을 체크박스 껍데기로만 두고 저장하지 않기(영속화 누락), 개인 정보 설정 버튼을 별도 더미 대화상자로 열기(오프라인 경계 위반).
 - **Verified by** `node --test scripts/test-webui-doc-options-general-pd1146.mjs scripts/test-webui-doc-options-pd462.mjs scripts/test-webui-doc-window-options-pd1119.mjs scripts/test-settings-preferences-contract.mjs scripts/test-autocorrect-contract.mjs scripts/test-policy-decisions-contract.mjs`, hygiene·커밋 가드·전체 Node·전체 WebKit DOM·라이트/다크 2x 캡처 확대 육안 검수, 상세 보고서 `.scratch/report-doc-options-general.md`.
 - **Revisit when** 다중 모니터 창 배치·드래그 중 실시간 내용 갱신·로그인 세션을 도입하거나 통합 시 `main`의 PD 번호와 겹쳐 재번호가 필요할 때.
+
+## PD-1147: SHEET·SLIDE 옵션 접근성 탭 한국어 실캡처 1:1 정렬 및 실배선
+
+- **Status** Implemented (QA 요청 2026-12-30; 기준 HEAD `54e00f78d`; UI: `crates/consorsoffice-app/ui/{index.html,shell.css,styles.css,doc-options.js,office-options.js,a11y-check-ui.js,ribbon-chrome.js,workspace-history.js,window-bridge.js,sheet-fn-dialog.js}`, 시험: `scripts/{test-webui-sheet-slide-options-accessibility-pd1147.mjs,test-webui-p1-pd493.mjs,test-settings-preferences-contract.mjs,test-autocorrect-contract.mjs,test-policy-decisions-contract.mjs,node-test-weights.json,webkit-dom/dialogs.mjs,webkit-dom/p1-pd493.mjs}`, 문서: `docs/{parity/sheet.md,parity/slide.md,policy-decisions.md}`, 보고서: `.scratch/report-sheet-slide-options-accessibility.md`). 상태: **QA 승인 완료**(2026-12-30 통합 반영, 기존 PD-1123에서 순차 재번호).
+- **Context** `PD-1136`에서 DOC 옵션 `접근성` 탭을 한국어 실캡처 기준으로 정렬·배선했으나, SHEET(`#sheet-options-dialog`)와 SLIDE(`#slide-options-dialog`) 옵션 대화상자는 상단 가로 탭(SHEET 4탭 `일반·수식·고급·저장`, SLIDE 3탭 `일반·저장·고급`)과 구 푸터 순서(`확인`→`취소`)를 유지하고 있었고 `접근성` 탭이 빠져 있었다.
+- **Decision (`PD-1147`)**
+  1. **좌측 세로 카테고리 탐색·푸터 통일**: `#sheet-options-dialog`와 `#slide-options-dialog`를 `#doc-options-dialog`와 동일한 좌측 세로 카테고리 탐색(`--options-nav-width` 164px, `--options-dialog-width` 688px, `<fieldset class="dialog-group">`, 푸터 `취소`→`확인`, 수직/수평 화살표·Home/End 키보드 탐색)으로 통일했다. 좌측 탭 순서는 참조 앱 실캡처 순서에 맞춰 SHEET는 `일반·수식·저장·접근성·고급`, SLIDE는 `일반·저장·접근성·고급`으로 정렬했다.
+  2. **SHEET 옵션 ▸ 접근성 4구역 8컨트롤 실캡처 1:1 정렬 및 실배선**: 한국어 데스크톱 스프레드시트 참조 실캡처와 최신 영문 참조 실캡처를 교차 대조해 4구역 8컨트롤을 그대로 구현했다(구역 제목의 명령 어미 `하세요.`는 `PD-176` 규칙에 따라 제거).
+     - `다른 사람이 문서에 액세스할 수 있도록 설정`: `작업 중 접근성 검사 계속 실행`(기본 `false`, 켜면 SHEET 상태 표시줄 `#status-module-a11y-check`에 `접근성: 계속 진행 가능` / `접근성: 조사 필요`를 실시간 갱신하고 클릭 시 접근성 검사 창 열기)
+     - `피드백 옵션`: `작업 완료 후 소리로 알림`(기본 `false`), `소리 구성표`(`현대형`/`클래식`, 소리 알림 꺼짐 시 비활성, DOC 공용 오프라인 Web Audio `playFeedbackTone` 재사용), `작업 완료 후 애니메이션으로 알림`(기본 `true`, `html[data-eo-reduce-motion]` 반영)
+     - `응용 프로그램 표시 옵션`: `화면 설명 스타일`(`화면 설명에 기능 설명 표시` / `화면 설명에 기능 설명 표시 안 함` / `화면 설명 표시 안 함`, `ribbon-chrome.js` 리본·빠른 실행 툴팁 실시간 반영), `함수 화면 설명 표시`(기본 `true`, `sheet-fn-dialog.js` 수식 입력줄 `#sheet-fn-screentip` 함수 구문·현재 인수 강조 실시간 배선), `이 응용 프로그램을 시작할 때 시작 화면 표시`(기본 `true`, `window-bridge.js` 시작 화면 건너뛰기 배선)
+     - `문서 표시 옵션`: `글꼴 크기`(8~72pt 표준 목록, `일반` 탭의 `기본 글꼴 크기`와 양방향 동기화 및 `sheet-default-font.js` 실시간 반영)
+  3. **SLIDE 옵션 ▸ 접근성 3로컬 구역 6컨트롤 실캡처 1:1 정렬 및 실배선**: 한국어 프레젠테이션 옵션 좌측 탐색·접근성 검사·상태 표시줄 실캡처와 독립 영문 2종 실캡처를 교차 대조해 프레젠테이션 전용 구조(애니메이션 피드백·문서 표시 옵션 없음)로 구현했다.
+     - `다른 사람이 문서에 액세스할 수 있도록 설정`: `작업 중 접근성 검사 계속 실행`(기본 `false`, SLIDE 상태 표시줄 `#status-module-a11y-check` 실시간 갱신 및 클릭 시 접근성 검사 창 열기)
+     - `피드백 옵션`: `작업 완료 후 소리로 알림`(기본 `false`), `소리 구성표`(`현대형`/`클래식`, 소리 알림 꺼짐 시 비활성, 공용 `playFeedbackTone` 재사용)
+     - `응용 프로그램 표시 옵션`: `화면 설명 스타일`(리본·빠른 실행 툴팁 반영), `화면 설명에 바로 가기 키 표시`(기본 `true`, 리본·빠른 실행 `(단축키)` 접미사 제어), `이 응용 프로그램을 시작할 때 시작 화면 표시`(기본 `true`, `window-bridge.js` 시작 화면 건너뛰기 배선)
+     - **오프라인 경계 분리**: 참조 앱 프레젠테이션의 `자동 대체 텍스트`(`자동으로 대체 텍스트 생성`)는 클라우드 비전 AI 서비스에 의존하므로 가짜 체크박스를 만들지 않고 오프라인 경계(`일부`, QA 제외)로 명시 제외한다.
+  4. **공통 구조 재사용 및 디자인 통일**: `doc-options.js`의 `playFeedbackTone`, `a11y-check-ui.js`의 상태 표시줄 실시간 검사, `ribbon-chrome.js`의 화면 설명 포맷터, `workspace-history.js`의 실행 취소/다시 실행 효과음, `window-bridge.js`의 시작 화면 건너뛰기를 DOC·SHEET·SLIDE 공통으로 확장했다. 긴 콤보(`화면 설명 스타일`)는 `--control-width-full`을 써 크로스 OS 말줄임·잘림을 막았고 모든 신규 스타일은 `tokens.css` 토큰만 사용한다.
+- **Why** 스프레드시트(`함수 화면 설명 표시`·`글꼴 크기`)와 프레젠테이션(애니메이션 피드백·문서 표시 옵션 부재, `바로 가기 키 표시`, `자동 대체 텍스트` 클라우드 경계)은 워드프로세서와 접근성 탭 구성이 서로 다르므로, 실캡처 없이 복제하지 않고 앱별 실화면과 1:1로 맞춘 뒤 공통 오프라인 런타임에 배선해야 한다.
+- **Trade-offs** SLIDE의 `자동 대체 텍스트`는 클라우드 비전 AI 경계로 제외되어 SLIDE 접근성 탭 전체는 `일부`(로컬 3구역 6컨트롤 `동일`, 자동 대체 텍스트 `일부`)로 유지한다. `작업 중 접근성 검사 계속 실행` 기본값은 한국어 스프레드시트 실캡처 및 `PD-1136`와 동일하게 `false`로 두어 기본 상태 표시줄 회귀를 막았다.
+- **Alternatives rejected** DOC 접근성 탭을 SHEET·SLIDE에 그대로 복제하기(실캡처의 `함수 화면 설명 표시`·`글꼴 크기` 누락 및 SLIDE에 없는 애니메이션·제목 확장 오삽입), `자동 대체 텍스트` 껍데기 체크박스 넣기(껍데기 컨트롤 금지), `함수 화면 설명 표시`를 저장만 하고 수식 입력줄에 배선하지 않기(미배선 옵션 금지).
+- **Verified by** `node --test scripts/test-webui-sheet-slide-options-accessibility-pd1147.mjs scripts/test-webui-doc-options-accessibility-pd1136.mjs scripts/test-webui-p1-pd493.mjs scripts/test-settings-preferences-contract.mjs scripts/test-autocorrect-contract.mjs scripts/test-policy-decisions-contract.mjs scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-webui-no-explanations.mjs`, hygiene·커밋 가드·전체 Node·전체 WebKit DOM·라이트/다크 2x 캡처 확대 육안 검수, 상세 보고서 `.scratch/report-sheet-slide-options-accessibility.md`.
+- **Revisit when** 온디바이스 오프라인 이미지 설명 모델이 도입되어 SLIDE `자동 대체 텍스트`를 실제 구현할 수 있거나, `main` 통합 시 기존 `PD-1147` 이상 번호와 겹쳐 재번호가 필요할 때.

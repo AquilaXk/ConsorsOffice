@@ -96,6 +96,13 @@ const SHEET_DEFAULTS = {
   showZeros: true,
   autoRecoverMinutes: 10,
   defaultSaveFormat: "xlsx",
+  a11yLiveCheck: false,
+  a11ySound: false,
+  a11ySoundScheme: "modern",
+  a11yAnimation: true,
+  screenTipStyle: "full",
+  showFunctionScreenTips: true,
+  showStartScreen: true,
 };
 
 const SLIDE_DEFAULTS = {
@@ -108,6 +115,12 @@ const SLIDE_DEFAULTS = {
   maxUndoSteps: 100,
   snapToGuides: true,
   skipTransitionOnBack: false,
+  a11yLiveCheck: false,
+  a11ySound: false,
+  a11ySoundScheme: "modern",
+  screenTipStyle: "full",
+  a11yScreenTipShortcuts: true,
+  showStartScreen: true,
 };
 
 function fakeDocument() {
@@ -318,6 +331,13 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
       showZeros: false,
       autoRecoverMinutes: "120",
       defaultSaveFormat: "csv",
+      a11yLiveCheck: true,
+      a11ySound: true,
+      a11ySoundScheme: "classic",
+      a11yAnimation: false,
+      screenTipStyle: "name",
+      showFunctionScreenTips: false,
+      showStartScreen: false,
     }),
     [SLIDE_OPTIONS_KEY]: JSON.stringify({
       userName: "이순신",
@@ -329,6 +349,12 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
       maxUndoSteps: "150",
       snapToGuides: false,
       skipTransitionOnBack: true,
+      a11yLiveCheck: true,
+      a11ySound: true,
+      a11ySoundScheme: "classic",
+      screenTipStyle: "none",
+      a11yScreenTipShortcuts: false,
+      showStartScreen: false,
     }),
   });
   const valid = loadOfficeOptions(validStorage);
@@ -343,6 +369,13 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     showZeros: false,
     autoRecoverMinutes: 120,
     defaultSaveFormat: "csv",
+    a11yLiveCheck: true,
+    a11ySound: true,
+    a11ySoundScheme: "classic",
+    a11yAnimation: false,
+    screenTipStyle: "name",
+    showFunctionScreenTips: false,
+    showStartScreen: false,
   });
   assert.deepEqual(valid.api.getSlideOptions(), {
     userName: "이순신",
@@ -354,6 +387,12 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     maxUndoSteps: 150,
     snapToGuides: false,
     skipTransitionOnBack: true,
+    a11yLiveCheck: true,
+    a11ySound: true,
+    a11ySoundScheme: "classic",
+    screenTipStyle: "none",
+    a11yScreenTipShortcuts: false,
+    showStartScreen: false,
   });
 
   assert.equal(valid.api.setSheetShowZeros(true), true);

@@ -1,5 +1,6 @@
-// Clean-room Workbook & Presentation Options (`파일 ▸ 옵션…` for SHEET & SLIDE, PD-493):
-// Fail-closed bounds validation, localStorage persistence, and live runtime synchronization.
+// Clean-room Workbook & Presentation Options (`파일 ▸ 옵션…` for SHEET & SLIDE, PD-493, PD-1147):
+// Fail-closed bounds validation, localStorage persistence, left-vertical category tabs,
+// reference-aligned Accessibility tabs, and live runtime synchronization.
 
 (function (host) {
   "use strict";
@@ -12,6 +13,9 @@
   const SHEET_SAVE_FORMATS = new Set(["xlsx", "ods", "csv"]);
   const SLIDE_SAVE_FORMATS = new Set(["pptx", "odp"]);
   const SLIDE_ASPECTS = new Set(["16:9", "4:3"]);
+  const SCREENTIP_STYLES = new Set(["full", "name", "none"]);
+  const SOUND_SCHEMES = new Set(["modern", "classic"]);
+  const SHEET_FONT_SIZE_PRESETS = Object.freeze([8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]);
 
   const SHEET_DEFAULTS = Object.freeze({
     defaultFontSizePt: 11,
@@ -24,6 +28,14 @@
     showZeros: true,
     autoRecoverMinutes: 10,
     defaultSaveFormat: "xlsx",
+    // 접근성 (PD-1147)
+    a11yLiveCheck: false,
+    a11ySound: false,
+    a11ySoundScheme: "modern",
+    a11yAnimation: true,
+    screenTipStyle: "full",
+    showFunctionScreenTips: true,
+    showStartScreen: true,
   });
 
   const SLIDE_DEFAULTS = Object.freeze({
@@ -36,6 +48,13 @@
     maxUndoSteps: 100,
     snapToGuides: true,
     skipTransitionOnBack: false,
+    // 접근성 (PD-1147)
+    a11yLiveCheck: false,
+    a11ySound: false,
+    a11ySoundScheme: "modern",
+    screenTipStyle: "full",
+    a11yScreenTipShortcuts: true,
+    showStartScreen: true,
   });
 
   function inRangeInt(val, min, max, fallback) {
@@ -69,6 +88,13 @@
       showZeros: typeof src.showZeros === "boolean" ? src.showZeros : SHEET_DEFAULTS.showZeros,
       autoRecoverMinutes: inRangeInt(src.autoRecoverMinutes, 1, 120, SHEET_DEFAULTS.autoRecoverMinutes),
       defaultSaveFormat: SHEET_SAVE_FORMATS.has(src.defaultSaveFormat) ? src.defaultSaveFormat : SHEET_DEFAULTS.defaultSaveFormat,
+      a11yLiveCheck: typeof src.a11yLiveCheck === "boolean" ? src.a11yLiveCheck : SHEET_DEFAULTS.a11yLiveCheck,
+      a11ySound: typeof src.a11ySound === "boolean" ? src.a11ySound : SHEET_DEFAULTS.a11ySound,
+      a11ySoundScheme: SOUND_SCHEMES.has(src.a11ySoundScheme) ? src.a11ySoundScheme : SHEET_DEFAULTS.a11ySoundScheme,
+      a11yAnimation: typeof src.a11yAnimation === "boolean" ? src.a11yAnimation : SHEET_DEFAULTS.a11yAnimation,
+      screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SHEET_DEFAULTS.screenTipStyle,
+      showFunctionScreenTips: typeof src.showFunctionScreenTips === "boolean" ? src.showFunctionScreenTips : SHEET_DEFAULTS.showFunctionScreenTips,
+      showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SHEET_DEFAULTS.showStartScreen,
     };
   }
 
@@ -84,12 +110,19 @@
       maxUndoSteps: inRangeInt(src.maxUndoSteps, 10, 150, SLIDE_DEFAULTS.maxUndoSteps),
       snapToGuides: typeof src.snapToGuides === "boolean" ? src.snapToGuides : SLIDE_DEFAULTS.snapToGuides,
       skipTransitionOnBack: typeof src.skipTransitionOnBack === "boolean" ? src.skipTransitionOnBack : SLIDE_DEFAULTS.skipTransitionOnBack,
+      a11yLiveCheck: typeof src.a11yLiveCheck === "boolean" ? src.a11yLiveCheck : SLIDE_DEFAULTS.a11yLiveCheck,
+      a11ySound: typeof src.a11ySound === "boolean" ? src.a11ySound : SLIDE_DEFAULTS.a11ySound,
+      a11ySoundScheme: SOUND_SCHEMES.has(src.a11ySoundScheme) ? src.a11ySoundScheme : SLIDE_DEFAULTS.a11ySoundScheme,
+      screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SLIDE_DEFAULTS.screenTipStyle,
+      a11yScreenTipShortcuts: typeof src.a11yScreenTipShortcuts === "boolean" ? src.a11yScreenTipShortcuts : SLIDE_DEFAULTS.a11yScreenTipShortcuts,
+      showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SLIDE_DEFAULTS.showStartScreen,
     };
   }
 
   let sheetCached = null;
   let slideCached = null;
   let runtime = {};
+  let fallbackAudioCtx = null;
   const boundDialogs = new WeakSet();
 
   function resolveStorage() {
@@ -128,6 +161,46 @@
     return { ...slideCached };
   }
 
+  function playTone(kind, scheme) {
+    const shared = host.__CONSORSOFFICE_DOC_OPTIONS__?.playFeedbackTone;
+    if (typeof shared === "function") return shared(kind, scheme);
+    const AudioCtor = host.AudioContext || host.webkitAudioContext;
+    if (typeof AudioCtor !== "function") return true;
+    try {
+      fallbackAudioCtx ??= new AudioCtor();
+      if (fallbackAudioCtx.state === "suspended") void fallbackAudioCtx.resume?.();
+      const now = fallbackAudioCtx.currentTime || 0;
+      const osc = fallbackAudioCtx.createOscillator();
+      const gain = fallbackAudioCtx.createGain();
+      const isClassic = scheme === "classic";
+      osc.type = isClassic ? "triangle" : "sine";
+      const baseFreq = kind === "warn" ? 392 : isClassic ? 880 : 523.25;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      if (!isClassic && kind !== "warn") osc.frequency.setValueAtTime(659.25, now + 0.035);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + (isClassic ? 0.055 : 0.08));
+      osc.connect(gain);
+      gain.connect(fallbackAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + (isClassic ? 0.06 : 0.085));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function playSheetFeedbackSound(kind = "complete") {
+    const o = getSheetOptions();
+    if (!o.a11ySound) return false;
+    return playTone(kind, o.a11ySoundScheme);
+  }
+
+  function playSlideFeedbackSound(kind = "complete") {
+    const o = getSlideOptions();
+    if (!o.a11ySound) return false;
+    return playTone(kind, o.a11ySoundScheme);
+  }
+
   function emitChange(document) {
     const ev = typeof host.CustomEvent === "function"
       ? new host.CustomEvent("eo-doc-options-change")
@@ -137,6 +210,30 @@
 
   function registerRuntime(rt) {
     runtime = rt && typeof rt === "object" ? { ...runtime, ...rt } : runtime;
+  }
+
+  function syncModuleDomOptions(moduleCode, document = host.document) {
+    const root = document?.documentElement;
+    if (!root) return;
+    if (moduleCode === "SHEET") {
+      const o = getSheetOptions();
+      root.dataset.eoA11yLive = String(o.a11yLiveCheck);
+      root.dataset.eoA11ySound = String(o.a11ySound);
+      root.dataset.eoA11ySoundScheme = o.a11ySoundScheme;
+      root.dataset.eoReduceMotion = String(!o.a11yAnimation);
+      root.dataset.eoScreentipStyle = o.screenTipStyle;
+      root.dataset.eoFnScreenTips = String(o.showFunctionScreenTips);
+      root.dataset.eoShowStartScreen = String(o.showStartScreen);
+    } else if (moduleCode === "SLIDE") {
+      const o = getSlideOptions();
+      root.dataset.eoA11yLive = String(o.a11yLiveCheck);
+      root.dataset.eoA11ySound = String(o.a11ySound);
+      root.dataset.eoA11ySoundScheme = o.a11ySoundScheme;
+      root.dataset.eoReduceMotion = "false";
+      root.dataset.eoScreentipStyle = o.screenTipStyle;
+      root.dataset.eoScreentipShortcuts = String(o.a11yScreenTipShortcuts);
+      root.dataset.eoShowStartScreen = String(o.showStartScreen);
+    }
   }
 
   function applyBlankSheetCount(opts, document) {
@@ -181,9 +278,10 @@
     }
     applyBlankSheetCount(opts, document);
     runtime.getSheetController?.()?.refreshDisplayOptions?.();
+    syncModuleDomOptions("SHEET", document);
   }
 
-  function applySlideLive(opts) {
+  function applySlideLive(opts, document = host.document) {
     host.__CONSORSOFFICE_SLIDE_CANVAS__?.setSnapEnabled?.(opts.snapToGuides);
     runtime.getWorkspaceHistory?.()?.enforceStepCaps?.();
     const deck = runtime.getSlideDeckState?.();
@@ -194,6 +292,15 @@
         runtime.getSlideStudio?.()?.setDeckAspect?.(opts.defaultAspect, { recordUndo: false });
       }
     }
+    syncModuleDomOptions("SLIDE", document);
+  }
+
+  function syncSoundSchemeControl(document, cbId, selId) {
+    const cb = document.getElementById(cbId);
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    sel.disabled = !cb?.checked;
+    host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
   }
 
   function bindTabGroup(dialog, tabAttr, panelAttr) {
@@ -213,10 +320,14 @@
     tabs.forEach((tab, idx) => {
       tab.addEventListener("click", () => activate(tab.getAttribute(tabAttr)));
       tab.addEventListener("keydown", (ev) => {
-        if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+        let nextIdx = -1;
+        if (ev.key === "ArrowRight" || ev.key === "ArrowDown") nextIdx = (idx + 1) % tabs.length;
+        else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (ev.key === "Home") nextIdx = 0;
+        else if (ev.key === "End") nextIdx = tabs.length - 1;
+        else return;
         ev.preventDefault();
-        const dir = ev.key === "ArrowRight" ? 1 : -1;
-        const next = tabs[(idx + dir + tabs.length) % tabs.length];
+        const next = tabs[nextIdx];
         if (!next) return;
         activate(next.getAttribute(tabAttr));
         next.focus?.();
@@ -225,7 +336,7 @@
     return activate;
   }
 
-  function bindDialog(document, dialogId, tabAttr, panelAttr, okBtnId, onApply) {
+  function bindDialog(document, dialogId, tabAttr, panelAttr, okBtnId, onApply, onBindExtra) {
     const dialog = document.getElementById(dialogId);
     if (!dialog) return null;
     if (boundDialogs.has(dialog)) return dialog._eoActivateTab;
@@ -242,6 +353,8 @@
       });
     });
 
+    onBindExtra?.(dialog, kit);
+
     document.getElementById(okBtnId)?.addEventListener("click", () => {
       onApply();
       if (kit) kit.closeDialog(dialogId);
@@ -252,13 +365,27 @@
     return activateTab;
   }
 
+  function setSheetA11yFontSelect(document, kit, sizePt) {
+    const sel = document.getElementById("sheet-opt-a11y-font-size");
+    if (!sel) return;
+    const str = String(sizePt);
+    const hasOpt = Array.from(sel.querySelectorAll?.("option") || []).some((o) => o.value === str);
+    if (hasOpt) {
+      kit.setSelect("sheet-opt-a11y-font-size", str);
+    } else {
+      const closest = SHEET_FONT_SIZE_PRESETS.reduce((best, n) => (Math.abs(n - sizePt) < Math.abs(best - sizePt) ? n : best), 11);
+      kit.setSelect("sheet-opt-a11y-font-size", String(closest));
+    }
+  }
+
   function syncSheetForm(document, kit) {
     const o = getSheetOptions();
     const activeSheet = runtime.getActiveSheetName?.() || "Sheet1";
     const liveCalc = host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.mode?.() || o.calcMode;
     const liveGrid = host.__CONSORSOFFICE_SHEET_VIEW_STATE__?.gridShown?.(activeSheet);
     const liveFont = host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.get?.()?.size;
-    kit.setVal("sheet-opt-font-size", String(liveFont || o.defaultFontSizePt));
+    const fontSizePt = liveFont || o.defaultFontSizePt;
+    kit.setVal("sheet-opt-font-size", String(fontSizePt));
     kit.setVal("sheet-opt-sheet-count", String(o.newSheetCount));
     kit.setVal("sheet-opt-user-name", o.userName);
     kit.setSelect("sheet-opt-calc-mode", CALC_MODES.has(liveCalc) ? liveCalc : o.calcMode);
@@ -268,6 +395,15 @@
     kit.setChecked("sheet-opt-show-zeros", o.showZeros);
     kit.setVal("sheet-opt-autorecover-min", String(o.autoRecoverMinutes));
     kit.setSelect("sheet-opt-save-fmt", o.defaultSaveFormat);
+    kit.setChecked("sheet-opt-a11y-live", o.a11yLiveCheck);
+    kit.setChecked("sheet-opt-a11y-sound", o.a11ySound);
+    kit.setSelect("sheet-opt-a11y-sound-scheme", o.a11ySoundScheme);
+    syncSoundSchemeControl(document, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme");
+    kit.setChecked("sheet-opt-a11y-animation", o.a11yAnimation);
+    kit.setSelect("sheet-opt-a11y-screentip-style", o.screenTipStyle);
+    kit.setChecked("sheet-opt-a11y-fn-screentips", o.showFunctionScreenTips);
+    kit.setChecked("sheet-opt-a11y-start-screen", o.showStartScreen);
+    setSheetA11yFontSelect(document, kit, fontSizePt);
   }
 
   function syncSlideForm(document, kit) {
@@ -280,6 +416,13 @@
     kit.setChecked("slide-opt-end-black", o.endWithBlackSlide);
     kit.setVal("slide-opt-max-undo", String(o.maxUndoSteps));
     kit.setChecked("slide-opt-snap", o.snapToGuides);
+    kit.setChecked("slide-opt-a11y-live", o.a11yLiveCheck);
+    kit.setChecked("slide-opt-a11y-sound", o.a11ySound);
+    kit.setSelect("slide-opt-a11y-sound-scheme", o.a11ySoundScheme);
+    syncSoundSchemeControl(document, "slide-opt-a11y-sound", "slide-opt-a11y-sound-scheme");
+    kit.setSelect("slide-opt-a11y-screentip-style", o.screenTipStyle);
+    kit.setChecked("slide-opt-a11y-shortcuts", o.a11yScreenTipShortcuts);
+    kit.setChecked("slide-opt-a11y-start-screen", o.showStartScreen);
   }
 
   function openSheetOptions(env) {
@@ -287,24 +430,81 @@
     if (!doc) return false;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(doc);
     if (!kit) return false;
-    const activateTab = bindDialog(doc, "sheet-options-dialog", "data-sheet-opt-tab", "data-sheet-opt-panel", "btn-sheet-opt-ok", () => {
-      const next = normalizeSheetOptions({
-        defaultFontSizePt: kit.val("sheet-opt-font-size"),
-        newSheetCount: kit.val("sheet-opt-sheet-count"),
-        userName: kit.val("sheet-opt-user-name"),
-        calcMode: kit.val("sheet-opt-calc-mode"),
-        r1c1: kit.checked("sheet-opt-r1c1"),
-        enterMoveDir: kit.val("sheet-opt-enter-dir"),
-        showGridlines: kit.checked("sheet-opt-gridlines"),
-        showZeros: kit.checked("sheet-opt-show-zeros"),
-        autoRecoverMinutes: kit.val("sheet-opt-autorecover-min"),
-        defaultSaveFormat: kit.val("sheet-opt-save-fmt"),
-      });
-      sheetCached = next;
-      persistJson(SHEET_STORAGE_KEY, next);
-      applySheetLive(next, doc);
-      emitChange(doc);
-    });
+    const activateTab = bindDialog(
+      doc,
+      "sheet-options-dialog",
+      "data-sheet-opt-tab",
+      "data-sheet-opt-panel",
+      "btn-sheet-opt-ok",
+      () => {
+        const prev = getSheetOptions();
+        const genFontVal = kit.val("sheet-opt-font-size");
+        const a11yFontVal = kit.val("sheet-opt-a11y-font-size");
+        const rawFont =
+          genFontVal === String(prev.defaultFontSizePt) && a11yFontVal && a11yFontVal !== String(prev.defaultFontSizePt)
+            ? a11yFontVal
+            : genFontVal;
+        const next = normalizeSheetOptions({
+          defaultFontSizePt: rawFont,
+          newSheetCount: kit.val("sheet-opt-sheet-count"),
+          userName: kit.val("sheet-opt-user-name"),
+          calcMode: kit.val("sheet-opt-calc-mode"),
+          r1c1: kit.checked("sheet-opt-r1c1"),
+          enterMoveDir: kit.val("sheet-opt-enter-dir"),
+          showGridlines: kit.checked("sheet-opt-gridlines"),
+          showZeros: kit.checked("sheet-opt-show-zeros"),
+          autoRecoverMinutes: kit.val("sheet-opt-autorecover-min"),
+          defaultSaveFormat: kit.val("sheet-opt-save-fmt"),
+          a11yLiveCheck: kit.checked("sheet-opt-a11y-live"),
+          a11ySound: kit.checked("sheet-opt-a11y-sound"),
+          a11ySoundScheme: kit.val("sheet-opt-a11y-sound-scheme"),
+          a11yAnimation: kit.checked("sheet-opt-a11y-animation"),
+          screenTipStyle: kit.val("sheet-opt-a11y-screentip-style"),
+          showFunctionScreenTips: kit.checked("sheet-opt-a11y-fn-screentips"),
+          showStartScreen: kit.checked("sheet-opt-a11y-start-screen"),
+        });
+        sheetCached = next;
+        persistJson(SHEET_STORAGE_KEY, next);
+        applySheetLive(next, doc);
+        emitChange(doc);
+        if (next.a11ySound) playSheetFeedbackSound("confirm");
+      },
+      (_dialog, dlgKit) => {
+        doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
+          syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
+        );
+        let syncingFont = false;
+        doc.getElementById("sheet-opt-a11y-font-size")?.addEventListener("change", () => {
+          if (syncingFont) return;
+          const sel = doc.getElementById("sheet-opt-a11y-font-size");
+          const inp = doc.getElementById("sheet-opt-font-size");
+          if (!sel || !inp || inp.value === sel.value) return;
+          syncingFont = true;
+          try {
+            dlgKit?.setVal?.("sheet-opt-font-size", sel.value);
+          } finally {
+            syncingFont = false;
+          }
+        });
+        doc.getElementById("sheet-opt-font-size")?.addEventListener("change", () => {
+          if (syncingFont) return;
+          const inp = doc.getElementById("sheet-opt-font-size");
+          const sel = doc.getElementById("sheet-opt-a11y-font-size");
+          if (!inp || !sel) return;
+          const parsed = inRangeInt(inp.value, 1, 409, -1);
+          if (parsed < 0) return;
+          const str = String(parsed);
+          if (sel.value === str) return;
+          if (!Array.from(sel.querySelectorAll?.("option") || []).some((o) => o.value === str)) return;
+          syncingFont = true;
+          try {
+            dlgKit?.setSelect?.("sheet-opt-a11y-font-size", str);
+          } finally {
+            syncingFont = false;
+          }
+        });
+      },
+    );
     if (!activateTab) return false;
     syncSheetForm(doc, kit);
     activateTab("general");
@@ -318,22 +518,41 @@
     if (!doc) return false;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(doc);
     if (!kit) return false;
-    const activateTab = bindDialog(doc, "slide-options-dialog", "data-slide-opt-tab", "data-slide-opt-panel", "btn-slide-opt-ok", () => {
-      const next = normalizeSlideOptions({
-        userName: kit.val("slide-opt-user-name"),
-        userInitials: kit.val("slide-opt-user-initials"),
-        defaultAspect: kit.val("slide-opt-aspect"),
-        defaultSaveFormat: kit.val("slide-opt-save-fmt"),
-        autoRecoverMinutes: kit.val("slide-opt-autorecover-min"),
-        endWithBlackSlide: kit.checked("slide-opt-end-black"),
-        maxUndoSteps: kit.val("slide-opt-max-undo"),
-        snapToGuides: kit.checked("slide-opt-snap"),
-      });
-      slideCached = next;
-      persistJson(SLIDE_STORAGE_KEY, next);
-      applySlideLive(next);
-      emitChange(doc);
-    });
+    const activateTab = bindDialog(
+      doc,
+      "slide-options-dialog",
+      "data-slide-opt-tab",
+      "data-slide-opt-panel",
+      "btn-slide-opt-ok",
+      () => {
+        const next = normalizeSlideOptions({
+          userName: kit.val("slide-opt-user-name"),
+          userInitials: kit.val("slide-opt-user-initials"),
+          defaultAspect: kit.val("slide-opt-aspect"),
+          defaultSaveFormat: kit.val("slide-opt-save-fmt"),
+          autoRecoverMinutes: kit.val("slide-opt-autorecover-min"),
+          endWithBlackSlide: kit.checked("slide-opt-end-black"),
+          maxUndoSteps: kit.val("slide-opt-max-undo"),
+          snapToGuides: kit.checked("slide-opt-snap"),
+          a11yLiveCheck: kit.checked("slide-opt-a11y-live"),
+          a11ySound: kit.checked("slide-opt-a11y-sound"),
+          a11ySoundScheme: kit.val("slide-opt-a11y-sound-scheme"),
+          screenTipStyle: kit.val("slide-opt-a11y-screentip-style"),
+          a11yScreenTipShortcuts: kit.checked("slide-opt-a11y-shortcuts"),
+          showStartScreen: kit.checked("slide-opt-a11y-start-screen"),
+        });
+        slideCached = next;
+        persistJson(SLIDE_STORAGE_KEY, next);
+        applySlideLive(next, doc);
+        emitChange(doc);
+        if (next.a11ySound) playSlideFeedbackSound("confirm");
+      },
+      () => {
+        doc.getElementById("slide-opt-a11y-sound")?.addEventListener("change", () =>
+          syncSoundSchemeControl(doc, "slide-opt-a11y-sound", "slide-opt-a11y-sound-scheme")
+        );
+      },
+    );
     if (!activateTab) return false;
     syncSlideForm(doc, kit);
     activateTab("general");
@@ -387,8 +606,10 @@
     }
     const slideOpts = getSlideOptions();
     if (slideOpts.defaultAspect !== SLIDE_DEFAULTS.defaultAspect || !slideOpts.snapToGuides) {
-      applySlideLive(slideOpts);
+      applySlideLive(slideOpts, doc);
     }
+    const activeMod = doc.getElementById?.("app")?.dataset?.module;
+    if (activeMod === "SHEET" || activeMod === "SLIDE") syncModuleDomOptions(activeMod, doc);
   }
 
   host.__CONSORSOFFICE_OFFICE_OPTIONS__ = Object.freeze({
@@ -396,6 +617,7 @@
     SLIDE_STORAGE_KEY,
     registerRuntime,
     initBootDefaults,
+    syncModuleDomOptions,
     openSheetOptions,
     openSlideOptions,
     openForModule,
@@ -411,6 +633,14 @@
     sheetShowZeros: () => getSheetOptions().showZeros,
     sheetAutoRecoverMinutes: () => getSheetOptions().autoRecoverMinutes,
     sheetDefaultSaveFormat: () => getSheetOptions().defaultSaveFormat,
+    sheetA11yLiveCheck: () => getSheetOptions().a11yLiveCheck,
+    sheetA11ySound: () => getSheetOptions().a11ySound,
+    sheetA11ySoundScheme: () => getSheetOptions().a11ySoundScheme,
+    sheetA11yAnimation: () => getSheetOptions().a11yAnimation,
+    sheetScreenTipStyle: () => getSheetOptions().screenTipStyle,
+    sheetShowFunctionScreenTips: () => getSheetOptions().showFunctionScreenTips,
+    sheetShowStartScreen: () => getSheetOptions().showStartScreen,
+    playSheetFeedbackSound,
     slideUserName: () => getSlideOptions().userName,
     slideUserInitials: () => getSlideOptions().userInitials,
     slideDefaultAspect: () => getSlideOptions().defaultAspect,
@@ -420,6 +650,13 @@
     slideMaxUndoSteps: () => getSlideOptions().maxUndoSteps,
     slideSnapToGuides: () => getSlideOptions().snapToGuides,
     slideSkipTransitionOnBack: () => getSlideOptions().skipTransitionOnBack,
+    slideA11yLiveCheck: () => getSlideOptions().a11yLiveCheck,
+    slideA11ySound: () => getSlideOptions().a11ySound,
+    slideA11ySoundScheme: () => getSlideOptions().a11ySoundScheme,
+    slideScreenTipStyle: () => getSlideOptions().screenTipStyle,
+    slideA11yScreenTipShortcuts: () => getSlideOptions().a11yScreenTipShortcuts,
+    slideShowStartScreen: () => getSlideOptions().showStartScreen,
+    playSlideFeedbackSound,
     setSheetShowZeros,
     setSlideSkipTransitionOnBack,
   });

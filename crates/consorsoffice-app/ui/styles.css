@@ -28,7 +28,7 @@ select:focus-visible,
 }
 .app-shell { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
 .topbar { position: relative; z-index: 1000; display: flex; align-items: center; justify-content: space-between; height: 28px; flex-shrink: 0; padding: 0 8px; background: var(--ui-bg-light); border-bottom: 1px solid var(--ui-border-light); gap: 8px; }
-.eo-doc-style-bar[hidden], .statusbar-left-group[hidden], #status-sheet-agg[hidden], #status-sheet-mode[hidden], .sb-formula-colors[hidden], .eo-bootstrap-error[hidden] { display: none; }
+.eo-doc-style-bar[hidden], .statusbar-left-group[hidden], #status-sheet-agg[hidden], #status-sheet-mode[hidden], .sb-formula-colors[hidden], .sheet-fn-screentip[hidden], .eo-bootstrap-error[hidden] { display: none; }
 .eo-bootstrap-error { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: 6px 12px; font-size: 12px; background: var(--ui-danger-soft); color: var(--ui-danger); }
 .tb-btn:disabled { opacity: 0.4; cursor: default; }
 .tb-btn:disabled:hover { background: transparent; outline: none; color: inherit; }

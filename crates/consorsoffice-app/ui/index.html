@@ -2694,6 +2694,7 @@
                     aria-label="수식 입력줄"
                   />
                   <span id="sheet-formula-colors" class="sb-formula-colors" aria-hidden="true" hidden></span>
+                  <div id="sheet-fn-screentip" class="sheet-fn-screentip" role="tooltip" hidden></div>
                 </span>
               </div>
               <span id="sheet-eval-result" class="formula-result"></span>
@@ -3484,6 +3485,7 @@
           <span id="status-sheet-ready" class="statusbar-info">준비</span>
           <span id="status-slide-pos" class="statusbar-pos-metrics">슬라이드 1/1</span>
           <span id="status-slide-language" class="statusbar-info">한국어</span>
+          <button id="status-module-a11y-check" class="statusbar-mode-btn" type="button" title="접근성 확인" hidden>접근성: 계속 진행 가능</button>
         </span>
         <span class="statusbar-diag-group">
           <span id="status-sheet-mode" class="statusbar-sheet-mode" hidden></span>
@@ -5393,41 +5395,80 @@
     <dialog id="sheet-options-dialog" class="tool-dialog" aria-labelledby="sheet-opt-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-opt-title">옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-tabs" role="tablist" aria-label="옵션">
+        <div class="dialog-tabs" role="tablist" aria-label="옵션" aria-orientation="vertical">
           <button id="sheet-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="sheet-opt-panel-general" data-sheet-opt-tab="general" tabindex="0">일반</button>
           <button id="sheet-opt-tab-formulas" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-formulas" data-sheet-opt-tab="formulas" tabindex="-1">수식</button>
-          <button id="sheet-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-advanced" data-sheet-opt-tab="advanced" tabindex="-1">고급</button>
           <button id="sheet-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-save" data-sheet-opt-tab="save" tabindex="-1">저장</button>
+          <button id="sheet-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-accessibility" data-sheet-opt-tab="accessibility" tabindex="-1">접근성</button>
+          <button id="sheet-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-advanced" data-sheet-opt-tab="advanced" tabindex="-1">고급</button>
         </div>
         <div id="sheet-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-general" data-sheet-opt-panel="general">
-          <div class="dialog-stack">
+          <fieldset class="dialog-group">
+            <legend>새 통합 문서를 만들 때</legend>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-font-size">기본 글꼴 크기</label><input id="sheet-opt-font-size" class="dialog-input" type="number" min="1" max="409" step="1" /><span class="dialog-unit">pt</span></div>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-sheet-count">새 통합 문서 시트 수</label><input id="sheet-opt-sheet-count" class="dialog-input" type="number" min="1" max="16" step="1" /><span class="dialog-unit">개</span></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>개인 설정</legend>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-user-name">사용자 이름</label><input id="sheet-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
-          </div>
+          </fieldset>
         </div>
         <div id="sheet-opt-panel-formulas" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-formulas" data-sheet-opt-panel="formulas" hidden>
-          <div class="dialog-stack">
+          <fieldset class="dialog-group">
+            <legend>계산 옵션</legend>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-calc-mode">계산 옵션</label><select id="sheet-opt-calc-mode" class="sb-combo dialog-select"><option value="auto">자동</option><option value="autoNoTable">데이터 테이블을 제외한 자동</option><option value="manual">수동</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>수식 작업</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-r1c1" type="checkbox" /><span>R1C1 참조 스타일 사용</span></label></div>
-          </div>
-        </div>
-        <div id="sheet-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-advanced" data-sheet-opt-panel="advanced" hidden>
-          <div class="dialog-stack">
-            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-enter-dir">Enter 키를 누른 후 이동</label><select id="sheet-opt-enter-dir" class="sb-combo dialog-select"><option value="down">아래쪽</option><option value="right">오른쪽</option><option value="up">위쪽</option><option value="left">왼쪽</option><option value="none">이동 안 함</option></select></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-gridlines" type="checkbox" /><span>눈금선 표시</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-show-zeros" type="checkbox" /><span>0 값이 있는 셀에 0 표시</span></label></div>
-            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-autorecover-min">자동 복구 저장 간격</label><input id="sheet-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
-          </div>
+          </fieldset>
         </div>
         <div id="sheet-opt-panel-save" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-save" data-sheet-opt-panel="save" hidden>
-          <div class="dialog-stack">
+          <fieldset class="dialog-group">
+            <legend>통합 문서 저장</legend>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-save-fmt">다음 형식으로 파일 저장</label><select id="sheet-opt-save-fmt" class="sb-combo dialog-select"><option value="xlsx">통합 문서 (*.xlsx)</option><option value="ods">OpenDocument 스프레드시트 (*.ods)</option><option value="csv">CSV (쉼표로 구분) (*.csv)</option></select></div>
-          </div>
+          </fieldset>
+        </div>
+        <div id="sheet-opt-panel-accessibility" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-accessibility" data-sheet-opt-panel="accessibility" hidden>
+          <fieldset class="dialog-group">
+            <legend>다른 사람이 문서에 액세스할 수 있도록 설정</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a11y-live" type="checkbox" /><span>작업 중 접근성 검사 계속 실행</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>피드백 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a11y-sound" type="checkbox" /><span>작업 완료 후 소리로 알림</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-a11y-sound-scheme">소리 구성표</label><select id="sheet-opt-a11y-sound-scheme" class="sb-combo dialog-select" disabled><option value="modern">현대형</option><option value="classic">클래식</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a11y-animation" type="checkbox" checked /><span>작업 완료 후 애니메이션으로 알림</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>응용 프로그램 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-a11y-screentip-style">화면 설명 스타일</label><select id="sheet-opt-a11y-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a11y-fn-screentips" type="checkbox" checked /><span>함수 화면 설명 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a11y-start-screen" type="checkbox" checked /><span>이 응용 프로그램을 시작할 때 시작 화면 표시</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>문서 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-a11y-font-size">글꼴 크기</label><select id="sheet-opt-a11y-font-size" class="sb-combo dialog-select"><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11" selected>11</option><option value="12">12</option><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option><option value="22">22</option><option value="24">24</option><option value="26">26</option><option value="28">28</option><option value="36">36</option><option value="48">48</option><option value="72">72</option></select></div>
+          </fieldset>
+        </div>
+        <div id="sheet-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-advanced" data-sheet-opt-panel="advanced" hidden>
+          <fieldset class="dialog-group">
+            <legend>편집 옵션</legend>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-enter-dir">Enter 키를 누른 후 이동</label><select id="sheet-opt-enter-dir" class="sb-combo dialog-select"><option value="down">아래쪽</option><option value="right">오른쪽</option><option value="up">위쪽</option><option value="left">왼쪽</option><option value="none">이동 안 함</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>이 워크시트의 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-gridlines" type="checkbox" /><span>눈금선 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-show-zeros" type="checkbox" /><span>0 값이 있는 셀에 0 표시</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>자동 복구</legend>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-autorecover-min">자동 복구 저장 간격</label><input id="sheet-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
+          </fieldset>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -5435,34 +5476,61 @@
     <dialog id="slide-options-dialog" class="tool-dialog" aria-labelledby="slide-opt-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-opt-title">옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-tabs" role="tablist" aria-label="옵션">
+        <div class="dialog-tabs" role="tablist" aria-label="옵션" aria-orientation="vertical">
           <button id="slide-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="slide-opt-panel-general" data-slide-opt-tab="general" tabindex="0">일반</button>
           <button id="slide-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-save" data-slide-opt-tab="save" tabindex="-1">저장</button>
+          <button id="slide-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-accessibility" data-slide-opt-tab="accessibility" tabindex="-1">접근성</button>
           <button id="slide-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-advanced" data-slide-opt-tab="advanced" tabindex="-1">고급</button>
         </div>
         <div id="slide-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-general" data-slide-opt-panel="general">
-          <div class="dialog-stack">
+          <fieldset class="dialog-group">
+            <legend>개인 설정</legend>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-user-name">사용자 이름</label><input id="slide-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-user-initials">이니셜</label><input id="slide-opt-user-initials" class="dialog-input" type="text" maxlength="16" autocomplete="off" /></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>새 프레젠테이션</legend>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-aspect">기본 슬라이드 크기</label><select id="slide-opt-aspect" class="sb-combo dialog-select"><option value="16:9">와이드스크린 (16:9)</option><option value="4:3">표준 (4:3)</option></select></div>
-          </div>
+          </fieldset>
         </div>
         <div id="slide-opt-panel-save" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-save" data-slide-opt-panel="save" hidden>
-          <div class="dialog-stack">
+          <fieldset class="dialog-group">
+            <legend>프레젠테이션 저장</legend>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-save-fmt">다음 형식으로 파일 저장</label><select id="slide-opt-save-fmt" class="sb-combo dialog-select"><option value="pptx">프레젠테이션 (*.pptx)</option><option value="odp">OpenDocument 프레젠테이션 (*.odp)</option></select></div>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-autorecover-min">자동 복구 저장 간격</label><input id="slide-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
-          </div>
+          </fieldset>
+        </div>
+        <div id="slide-opt-panel-accessibility" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-accessibility" data-slide-opt-panel="accessibility" hidden>
+          <fieldset class="dialog-group">
+            <legend>다른 사람이 문서에 액세스할 수 있도록 설정</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-a11y-live" type="checkbox" /><span>작업 중 접근성 검사 계속 실행</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>피드백 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-a11y-sound" type="checkbox" /><span>작업 완료 후 소리로 알림</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-a11y-sound-scheme">소리 구성표</label><select id="slide-opt-a11y-sound-scheme" class="sb-combo dialog-select" disabled><option value="modern">현대형</option><option value="classic">클래식</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>응용 프로그램 표시 옵션</legend>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-a11y-screentip-style">화면 설명 스타일</label><select id="slide-opt-a11y-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-a11y-shortcuts" type="checkbox" checked /><span>화면 설명에 바로 가기 키 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-a11y-start-screen" type="checkbox" checked /><span>이 응용 프로그램을 시작할 때 시작 화면 표시</span></label></div>
+          </fieldset>
         </div>
         <div id="slide-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-advanced" data-slide-opt-panel="advanced" hidden>
-          <div class="dialog-stack">
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-end-black" type="checkbox" /><span>검은 슬라이드로 끝내기</span></label></div>
+          <fieldset class="dialog-group">
+            <legend>편집 옵션</legend>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-max-undo">실행 취소 최대 횟수</label><input id="slide-opt-max-undo" class="dialog-input" type="number" min="10" max="150" step="1" /><span class="dialog-unit">회</span></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-snap" type="checkbox" /><span>눈금 및 안내선에 개체 맞춤</span></label></div>
-          </div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>슬라이드 쇼</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-end-black" type="checkbox" /><span>검은 슬라이드로 끝내기</span></label></div>
+          </fieldset>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-slide-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

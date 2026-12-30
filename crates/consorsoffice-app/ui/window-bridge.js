@@ -628,14 +628,18 @@
     }
 
     // A window shows the one module chosen at launch (or the start screen); no module switcher exists.
-    // 옵션 ▸ 접근성 ▸ 이 응용 프로그램을 시작할 때 시작 화면 표시 (PD-1136): off skips the start screen into DOC.
+    // 옵션 ▸ 접근성 ▸ 이 응용 프로그램을 시작할 때 시작 화면 표시 (PD-1136, PD-1147):
+    // off skips the start screen into DOC, SHEET, or SLIDE.
     async function applyLaunch(activatePane) {
-      if (!isStart || host.__CONSORSOFFICE_DOC_OPTIONS__?.showStartScreen?.() === false) {
+      const skipDoc = host.__CONSORSOFFICE_DOC_OPTIONS__?.showStartScreen?.() === false;
+      const skipSheet = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetShowStartScreen?.() === false;
+      const skipSlide = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideShowStartScreen?.() === false;
+      if (!isStart || skipDoc || skipSheet || skipSlide) {
         if (launch.flavor === "pages" && module === "DOC") {
           const docEditor = document.getElementById("doc-editor");
           if (docEditor) docEditor.dataset.eoDocFlavor = "pages";
         }
-        const targetMod = isStart ? "DOC" : module;
+        const targetMod = isStart ? (skipDoc ? "DOC" : skipSheet ? "SHEET" : "SLIDE") : module;
         if (targetMod !== activeKind()) await activatePane(targetMod);
         return;
       }

@@ -92,6 +92,13 @@ const SHEET_DEFAULTS = {
   showZeros: true,
   autoRecoverMinutes: 10,
   defaultSaveFormat: "xlsx",
+  a11yLiveCheck: false,
+  a11ySound: false,
+  a11ySoundScheme: "modern",
+  a11yAnimation: true,
+  screenTipStyle: "full",
+  showFunctionScreenTips: true,
+  showStartScreen: true,
 };
 const SLIDE_DEFAULTS = {
   userName: "",
@@ -103,6 +110,12 @@ const SLIDE_DEFAULTS = {
   maxUndoSteps: 100,
   snapToGuides: true,
   skipTransitionOnBack: false,
+  a11yLiveCheck: false,
+  a11ySound: false,
+  a11ySoundScheme: "modern",
+  screenTipStyle: "full",
+  a11yScreenTipShortcuts: true,
+  showStartScreen: true,
 };
 
 function fakeDocument() {

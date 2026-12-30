@@ -31,6 +31,7 @@
   let observer = null;
   let liveTimer = null;
   let liveObserver = null;
+  let liveObservedModule = "";
   let moduleCode = "";
 
   function activeModule() {
@@ -65,28 +66,40 @@
     return runCheckFor(moduleCode);
   }
 
-  // 옵션 ▸ 접근성 ▸ 작업 중 접근성 검사 계속 실행 (PD-1136): 상태 표시줄 실시간 상태 갱신.
+  // 옵션 ▸ 접근성 ▸ 작업 중 접근성 검사 계속 실행 (PD-1136, PD-1147): DOC·SHEET·SLIDE 상태 표시줄 실시간 상태 갱신.
   const STATUS_GOOD = "접근성: 계속 진행 가능";
   const STATUS_INVESTIGATE = "접근성: 조사 필요";
 
+  function liveEnabledFor(mod) {
+    if (mod === "DOC") {
+      const editor = $("doc-editor");
+      return editor?.dataset?.eoDocFlavor !== "pages" && host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yLiveCheck?.() === true;
+    }
+    if (mod === "SHEET") return host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetA11yLiveCheck?.() === true;
+    if (mod === "SLIDE") return host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideA11yLiveCheck?.() === true;
+    return false;
+  }
+
   function syncStatusBar() {
-    const btn = $("status-a11y-check");
-    if (!btn) return null;
-    const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
-    const liveOn = opts?.a11yLiveCheck?.() === true;
-    const editor = $("doc-editor");
-    const isWordDoc = activeModule() === "DOC" && editor?.dataset?.eoDocFlavor !== "pages";
-    if (!liveOn || !isWordDoc) {
-      btn.hidden = true;
+    const docBtn = $("status-a11y-check");
+    const modBtn = $("status-module-a11y-check");
+    if (!docBtn && !modBtn) return null;
+    const mod = activeModule();
+    const liveOn = liveEnabledFor(mod);
+    const activeBtn = mod === "DOC" ? docBtn : (mod === "SHEET" || mod === "SLIDE") ? modBtn : null;
+    if (docBtn && docBtn !== activeBtn) docBtn.hidden = true;
+    if (modBtn && modBtn !== activeBtn) modBtn.hidden = true;
+    if (!liveOn || !activeBtn) {
+      if (activeBtn) activeBtn.hidden = true;
       unwatchLive();
       return null;
     }
-    const r = runCheckFor("DOC");
+    const r = runCheckFor(mod);
     const text = r && r.total > 0 ? STATUS_INVESTIGATE : STATUS_GOOD;
-    btn.textContent = text;
-    btn.hidden = false;
-    watchLive();
-    return { text, total: r ? r.total : 0 };
+    activeBtn.textContent = text;
+    activeBtn.hidden = false;
+    watchLive(mod);
+    return { text, total: r ? r.total : 0, module: mod };
   }
 
   function scheduleLiveStatus() {
@@ -97,18 +110,24 @@
     }, RECHECK_MS);
   }
 
-  function watchLive() {
-    if (liveObserver) return;
+  function watchLive(mod) {
+    if (liveObserver && liveObservedModule === mod) return;
+    unwatchLive();
     const MO = doc.defaultView?.MutationObserver || host.MutationObserver;
-    const editor = $("doc-editor");
-    if (!MO || !editor) return;
+    if (!MO) return;
+    const targets = (WATCHED[mod] ?? []).map((sel) => doc.querySelector(sel)).filter(Boolean);
+    if (targets.length === 0) return;
     liveObserver = new MO(scheduleLiveStatus);
-    liveObserver.observe(editor, { subtree: true, childList: true, characterData: true, attributes: true });
+    liveObservedModule = mod;
+    for (const el of targets) {
+      liveObserver.observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
+    }
   }
 
   function unwatchLive() {
     liveObserver?.disconnect();
     liveObserver = null;
+    liveObservedModule = "";
     if (liveTimer !== null) host.clearTimeout(liveTimer);
     liveTimer = null;
   }
@@ -256,11 +275,14 @@
       });
     }
     $("status-a11y-check")?.addEventListener("click", () => open());
+    $("status-module-a11y-check")?.addEventListener("click", () => open());
     doc.addEventListener("eo-doc-options-change", () => syncStatusBar());
     doc.addEventListener("input", (ev) => {
-      if (host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yLiveCheck?.() === true && ev?.target?.closest?.("#doc-editor")) {
-        scheduleLiveStatus();
-      }
+      const mod = activeModule();
+      if (!liveEnabledFor(mod)) return;
+      if (mod === "DOC" && ev?.target?.closest?.("#doc-editor")) scheduleLiveStatus();
+      else if (mod === "SHEET" && ev?.target?.closest?.("#pane-sheet")) scheduleLiveStatus();
+      else if (mod === "SLIDE" && ev?.target?.closest?.("#pane-slide")) scheduleLiveStatus();
     });
     syncStatusBar();
     const bindDialog = () => {
@@ -276,6 +298,7 @@
     else bindDialog();
     host.__CONSORSOFFICE_SHEET_LAYOUT__?.onChange(() => {
       if (dialog.open && moduleCode === "SHEET") schedule();
+      if (activeModule() === "SHEET" && liveEnabledFor("SHEET")) scheduleLiveStatus();
     });
   }
 

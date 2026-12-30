@@ -292,7 +292,10 @@
           done = Boolean(await (isUndo ? stacks.undo(apply) : stacks.redo(apply)));
           if (done) {
             say(isUndo ? "실행 취소" : "다시 실행");
-            host.__CONSORSOFFICE_DOC_OPTIONS__?.playFeedbackSound?.("complete");
+            const activeMod = host.document?.getElementById?.("app")?.dataset?.module || "DOC";
+            if (activeMod === "SHEET") host.__CONSORSOFFICE_OFFICE_OPTIONS__?.playSheetFeedbackSound?.("complete");
+            else if (activeMod === "SLIDE") host.__CONSORSOFFICE_OFFICE_OPTIONS__?.playSlideFeedbackSound?.("complete");
+            else host.__CONSORSOFFICE_DOC_OPTIONS__?.playFeedbackSound?.("complete");
             if (typeof onStepCompleted === "function") onStepCompleted(isUndo ? "undo" : "redo", preStepState);
           }
         } finally {

@@ -625,9 +625,22 @@
   }
 
   function formatScreenTip(baseLabel, shortcut) {
-    const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
-    if (opts?.screenTipStyle?.() === "none") return "";
-    if (!shortcut || opts?.a11yScreenTipShortcuts?.() === false) return baseLabel;
+    let style = "full";
+    let showShortcuts = true;
+    if (currentModule === "SHEET") {
+      const sheetOpts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+      style = sheetOpts?.sheetScreenTipStyle?.() || "full";
+    } else if (currentModule === "SLIDE") {
+      const slideOpts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+      style = slideOpts?.slideScreenTipStyle?.() || "full";
+      showShortcuts = slideOpts?.slideA11yScreenTipShortcuts?.() !== false;
+    } else {
+      const docOpts = host.__CONSORSOFFICE_DOC_OPTIONS__;
+      style = docOpts?.screenTipStyle?.() || "full";
+      showShortcuts = docOpts?.a11yScreenTipShortcuts?.() !== false;
+    }
+    if (style === "none") return "";
+    if (!shortcut || !showShortcuts) return baseLabel;
     return `${baseLabel} (${shortcut})`;
   }
 
@@ -1432,6 +1445,11 @@
     markDropdowns();
     selectTab(key, activeTab);
     syncTitle();
+    if (key === "SHEET" || key === "SLIDE") {
+      host.__CONSORSOFFICE_OFFICE_OPTIONS__?.syncModuleDomOptions?.(key, document);
+    }
+    host.__CONSORSOFFICE_A11Y_CHECK__?.syncStatusBar?.();
+    syncScreenTips();
   }
 
   host.__CONSORSOFFICE_RIBBON_CHROME__ = { apply, selectTab, syncTitle, TABS };

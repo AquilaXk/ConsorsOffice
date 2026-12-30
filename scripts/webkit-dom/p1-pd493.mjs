@@ -352,7 +352,7 @@ export const sheetP1Pd493Steps = [
       document.querySelector('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]').click();
     });
     await page.waitForSelector("#sheet-options-dialog[open]");
-    for (const tab of ["general", "formulas", "advanced", "save"]) {
+    for (const tab of ["general", "formulas", "save", "accessibility", "advanced"]) {
       if (tab !== "general") await page.click(`#sheet-options-dialog [data-sheet-opt-tab="${tab}"]`);
       const violations = analyzeDialog(await measureDialog(page, "sheet-options-dialog"));
       assert.deepEqual(violations.map((v) => v.message), [], `sheet-options-dialog (${tab}) layout guard`);
@@ -447,7 +447,7 @@ export const slideP1Pd493Steps = [
       document.querySelector('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]').click();
     });
     await page.waitForSelector("#slide-options-dialog[open]");
-    for (const tab of ["general", "save", "advanced"]) {
+    for (const tab of ["general", "save", "accessibility", "advanced"]) {
       if (tab !== "general") await page.click(`#slide-options-dialog [data-slide-opt-tab="${tab}"]`);
       const violations = analyzeDialog(await measureDialog(page, "slide-options-dialog"));
       assert.deepEqual(violations.map((v) => v.message), [], `slide-options-dialog (${tab}) layout guard`);

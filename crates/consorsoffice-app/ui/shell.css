@@ -91,16 +91,17 @@
 .statusbar-mode-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: var(--control-height-sm); padding: 0 var(--space-3); font-size: var(--font-size-sm); font-weight: 600; color: var(--ui-text-secondary); border-radius: 3px; }
 .statusbar-mode-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
 /* 5단계 C13: DOC의 새 상태 항목은 리본 크롬 문서 창에서만 보이고, 크롬에 겹치는 입력 모드·파일명은 숨긴다. */
-#status-char-count, #status-doc-language, #status-track-changes, #status-a11y-check { display: none; }
+#status-char-count, #status-doc-language, #status-track-changes, #status-a11y-check, #status-module-a11y-check { display: none; }
 #app[data-eo-ribbon-chrome="true"][data-module="DOC"] :is(#status-char-count, #status-doc-language, #status-track-changes) { display: inline-flex; align-items: center; }
 #app[data-eo-ribbon-chrome="true"][data-module="DOC"] #status-a11y-check:not([hidden]) { display: inline-flex; align-items: center; }
+#app[data-eo-ribbon-chrome="true"]:is([data-module="SHEET"], [data-module="SLIDE"]) #status-module-a11y-check:not([hidden]) { display: inline-flex; align-items: center; }
 #app[data-eo-ribbon-chrome="true"] :is(#status-insert-mode, #status-doc-filename) { display: none; }
 .app-shell[data-module="SHEET"] .statusbar-module-left,
 .app-shell[data-module="SLIDE"] .statusbar-module-left { display: inline-flex; }
 .app-shell:not([data-module="SHEET"]) #status-sheet-ready,
 .app-shell:not([data-module="SLIDE"]) #status-slide-pos,
 .app-shell:not([data-module="SLIDE"]) #status-slide-language { display: none; }
-/* 읽기 모드 (PD-465, PD-1121, doc-reading-mode.js): the editor itself, read only, with the editing tools hidden. The columns layout turns the editor
+/* 읽기 모드 (PD-465, PD-1130, doc-reading-mode.js): the editor itself, read only, with the editing tools hidden. The columns layout turns the editor
    into a block of columns the height of the window that is turned a window at a time; the paper layout keeps the pages as the print layout.
    Reuses #outline-dialog (left docked), #doc-review-pane (right docked, read-only), and #find-dialog (find-only). */
 .doc-reading-bar { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-2); height: var(--control-height-lg); padding: 0 10px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border-light); position: relative; z-index: 300; }
@@ -994,7 +995,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-columns-dialog .doc-col-ws-scroll { max-height: var(--modal-col-ws-scroll-height); overflow-y: auto; overflow-x: hidden; }
 #doc-col-ws-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--font-size-sm); }
 /* PD-1033: table header labels above the width/spacing controls keep the shared 10px above token.
-   PD-1122: trim the header line box end to the text edge so the 10px padding starts at the glyph bottom
+   PD-1136: trim the header line box end to the text edge so the 10px padding starts at the glyph bottom
    without offsetting the first row under the sticky header, which painted over its top border. */
 #doc-col-ws-table th { position: sticky; top: 0; z-index: 1; box-sizing: border-box; padding: 0 var(--space-4) var(--label-control-gap-above) 0; background: var(--color-surface-raised); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; text-align: left; white-space: nowrap; text-box-trim: trim-end; text-box-edge: text; }
 #doc-col-ws-table th.doc-col-ws-num-col { width: calc(var(--modal-col-ws-num-width) + var(--space-4)); }
@@ -1501,7 +1502,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-special-dialog .dialog-footer { position: absolute; right: var(--modal-sp-footer-right); bottom: var(--modal-sp-footer-bottom); padding: 0; gap: var(--modal-sp-button-gap); }
 #sheet-special-dialog .dialog-footer .dialog-btn { flex: 0 0 var(--modal-sp-button-width); width: var(--modal-sp-button-width); }
 #sheet-consolidate-list:empty::before { content: ""; padding: 0; }
-/* Citations (PD-457, PD-560, PD-1120 real-capture 1:1): 인용 삽입, 원본 만들기, 원본 관리자, 자리 표시자 이름, 인용 편집, 참고 문헌 갤러리. */
+/* Citations (PD-457, PD-560, PD-1128 real-capture 1:1): 인용 삽입, 원본 만들기, 원본 관리자, 자리 표시자 이름, 인용 편집, 참고 문헌 갤러리. */
 #doc-cite-dialog { width: min(var(--modal-cite-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #doc-cite-list:empty::before, #doc-sources-master-list:empty::before, #doc-sources-current-list:empty::before { content: ""; padding: 0; }
 #doc-cite-list { min-height: var(--control-height-sm); max-height: var(--modal-sources-list-height); }
@@ -5685,6 +5686,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="sheet-analysis-tool"],
 .custom-select[data-select-id="sheet-opt-calc-mode"],
 .custom-select[data-select-id="sheet-opt-save-fmt"],
+.custom-select[data-select-id="sheet-opt-a11y-screentip-style"],
 .custom-select[data-select-id="doc-design-fonts"],
 .custom-select[data-select-id="doc-restrict-edit"],
 .custom-select[data-select-id="doc-env-size"],
@@ -5713,7 +5715,8 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="slide-colors-bg"],
 .custom-select[data-select-id="slide-qs-preset"],
 .custom-select[data-select-id="slide-shape-type"],
-.custom-select[data-select-id="slide-opt-save-fmt"] { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
+.custom-select[data-select-id="slide-opt-save-fmt"],
+.custom-select[data-select-id="slide-opt-a11y-screentip-style"] { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
 /* PD-994: long-choice combos in wide dialogs and toolbars use --control-width-lg (200px) so values fit without stretching to full row width. */
 #sheet-numfmt-dialog .custom-select.dialog-select[data-select-id="sheet-font-family-select"],
 .tool-dialog .custom-select.dialog-select[data-select-id="sheet-shape-kind"],
@@ -5727,19 +5730,44 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog .dialog-row > .dialog-label:first-child { width: calc(var(--dialog-label-column) + var(--space-8)); min-width: calc(var(--dialog-label-column) + var(--space-8)); }
 #slide-fmt-dialog .dialog-row > .dialog-label:not(:first-child):not(.dialog-checkbox + .dialog-label),
 #slide-wa-dialog .dialog-row > .dialog-label:not(:first-child):not(.dialog-checkbox + .dialog-label) { flex: 0 0 calc(var(--space-12) + var(--space-10)); width: calc(var(--space-12) + var(--space-10)); min-width: calc(var(--space-12) + var(--space-10)); text-align: right; }
-/* PD-1119: DOC 옵션 10탭 왼쪽 세로 카테고리 탐색 및 콤보·라벨 규격. */
-#doc-options-dialog { width: min(var(--options-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
-#doc-options-dialog .dialog-wrap { display: grid; grid-template-columns: var(--options-nav-width) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-#doc-options-dialog .dialog-title { grid-column: 1 / -1; grid-row: 1; }
-#doc-options-dialog .dialog-tabs { grid-column: 1; grid-row: 2; flex-direction: column; align-items: stretch; border-bottom: 0; border-right: var(--control-border-width) solid var(--ui-border-strong); padding: var(--space-2) 0; overflow-y: auto; max-height: var(--options-body-max-height); }
-#doc-options-dialog .dialog-tab { justify-content: flex-start; text-align: left; white-space: nowrap; margin-bottom: 0; border: 0; border-left: var(--checkbox-border-width) solid transparent; border-radius: 0; padding: 0 var(--dialog-tab-padding-x); }
+/* PD-1119 / PD-1147: DOC·SHEET·SLIDE 옵션 왼쪽 세로 카테고리 탐색 및 콤보·라벨 규격 통일. */
+#doc-options-dialog,
+#sheet-options-dialog,
+#slide-options-dialog { width: min(var(--options-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#doc-options-dialog .dialog-wrap,
+#sheet-options-dialog .dialog-wrap,
+#slide-options-dialog .dialog-wrap { display: grid; grid-template-columns: var(--options-nav-width) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+#doc-options-dialog .dialog-title,
+#sheet-options-dialog .dialog-title,
+#slide-options-dialog .dialog-title { grid-column: 1 / -1; grid-row: 1; }
+#doc-options-dialog .dialog-tabs,
+#sheet-options-dialog .dialog-tabs,
+#slide-options-dialog .dialog-tabs { grid-column: 1; grid-row: 2; flex-direction: column; align-items: stretch; border-bottom: 0; border-right: var(--control-border-width) solid var(--ui-border-strong); padding: var(--space-2) 0; overflow-y: auto; max-height: var(--options-body-max-height); }
+#doc-options-dialog .dialog-tab,
+#sheet-options-dialog .dialog-tab,
+#slide-options-dialog .dialog-tab { justify-content: flex-start; text-align: left; white-space: nowrap; margin-bottom: 0; border: 0; border-left: var(--checkbox-border-width) solid transparent; border-radius: 0; padding: 0 var(--dialog-tab-padding-x); }
 #doc-options-dialog .dialog-tab[data-opt-tab="ribbon"],
 #doc-options-dialog .dialog-tab[data-opt-tab="trust"] { margin-top: var(--space-2); border-top: var(--control-border-width) solid var(--ui-border-light); }
-#doc-options-dialog .dialog-tab.active { background: var(--color-surface); color: var(--color-text); border-left-color: var(--accent-primary); font-weight: 600; }
-#doc-options-dialog .dialog-body { grid-column: 2; grid-row: 2; overflow-y: auto; max-height: var(--options-body-max-height); }
-#doc-options-dialog .dialog-body[hidden] { display: none; }
-#doc-options-dialog .dialog-footer { grid-column: 1 / -1; grid-row: 3; }
-#doc-options-dialog .dialog-row > .dialog-label { width: var(--options-label-width); min-width: var(--options-label-width); }
+#doc-options-dialog .dialog-tab.active,
+#sheet-options-dialog .dialog-tab.active,
+#slide-options-dialog .dialog-tab.active { background: var(--color-surface); color: var(--color-text); border-left-color: var(--accent-primary); font-weight: 600; }
+#doc-options-dialog .dialog-body,
+#sheet-options-dialog .dialog-body,
+#slide-options-dialog .dialog-body { grid-column: 2; grid-row: 2; overflow-y: auto; max-height: var(--options-body-max-height); }
+#doc-options-dialog .dialog-body[hidden],
+#sheet-options-dialog .dialog-body[hidden],
+#slide-options-dialog .dialog-body[hidden] { display: none; }
+#doc-options-dialog .dialog-footer,
+#sheet-options-dialog .dialog-footer,
+#slide-options-dialog .dialog-footer { grid-column: 1 / -1; grid-row: 3; }
+#doc-options-dialog .dialog-row > .dialog-label,
+#sheet-options-dialog .dialog-row > .dialog-label { width: var(--options-label-width); min-width: var(--options-label-width); }
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-sound-scheme"],
+#slide-options-dialog .custom-select[data-select-id="slide-opt-a11y-sound-scheme"] { width: var(--control-width-md); }
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-font-size"] { width: var(--control-width-sm); }
+/* SHEET 옵션 ▸ 접근성 ▸ 함수 화면 설명 표시 (PD-1147): 수식 입력줄 아래에 함수 구문과 현재 인수를 표시한다. */
+.sheet-fn-screentip { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 40; padding: var(--space-1) var(--space-3); background: var(--ui-surface); color: var(--ui-text); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-xs); font-size: var(--font-size-xs); line-height: 1.4; white-space: nowrap; pointer-events: none; }
+.sheet-fn-screentip strong { font-weight: 700; color: var(--ui-text); }
 #doc-options-dialog .doc-opt-mark-row > .dialog-checkbox { min-width: var(--options-mark-col-width); }
 /* PD-1146: 일반 탭 다중 디스플레이 하위 제목·라디오·개인 정보 설정 버튼과 테마 행 인라인 체크박스. */
 #doc-options-dialog .doc-opt-subhead-row { margin-bottom: var(--space-2); }

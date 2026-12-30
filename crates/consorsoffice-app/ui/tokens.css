@@ -1746,6 +1746,9 @@
   --options-lang-num-width: 20px;
   --options-lang-add-width: 360px;
   --options-lang-add-list-height: 240px;
+  /* PD-1150: DOC 옵션 언어 교정 ▸ 자동 고침 옵션 대화상자. */
+  --options-ac-dialog-width: 460px;
+  --options-ac-replace-list-height: 128px;
   /* PD-1146: Office 배경 `구름` 무늬 색. */
   --office-cloud-a: rgba(255, 255, 255, 0.55);
   --office-cloud-b: rgba(255, 255, 255, 0.32);

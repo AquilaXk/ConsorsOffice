@@ -7,7 +7,7 @@
 | 항목 | 현재 구현 | 근거 |
 | :--- | :--- | :--- |
 | 사전 로딩 | 없음. 사전 파일(`.dic`·`.aff`)과 사전 로더가 없다. | `crates/consorsoffice-app/ui/index.html`의 `#doc-editor`는 `spellcheck="false"`로 브라우저 기본 검사를 끈다. 허용 라이선스 한국어 사전이 없어 사전 기반 검사는 모든 모듈에서 범위 밖이다(PD-396). |
-| 사용자 사전 | 없음. 단어 추가·저장 경로와 저장 키가 없다. | 문서 옵션 저장 키는 `consorsoffice.doc-options` 하나이며 맞춤법 설정을 담지 않는다(`crates/consorsoffice-app/ui/doc-options.js`). |
+| 사용자 사전 | 없음. 단어 추가·저장 경로와 저장 키가 없다. | 문서 옵션 저장 키는 `consorsoffice.doc-options` 하나이며 자동 고침·검사 옵션만 담고 사전·단어 목록은 담지 않는다. `사용자 지정 사전(C)…` 버튼은 오프라인 경계로 비활성 표시한다(`crates/consorsoffice-app/ui/doc-options.js`, PD-1150). |
 | 언어 감지 | 없음. 규칙 검사는 문서 언어를 감지하지 않고 고정 규칙을 적용한다. | `crates/consorsoffice-app/ui/doc-ribbon-identical.js`의 `proofIssues`는 텍스트 노드만 훑는다. |
 | 밑줄 표시 | 없음. 맞춤법 오류 점선 밑줄이나 오류 범위 표시를 그리지 않는다. | 편집기 `spellcheck="false"`; 오류는 대화상자 목록으로만 보여 준다. 일반 텍스트 밑줄 서식(`home-underline`)과 무관하다. |
 | 제안·무시·추가 | 없음. 개별 제안 선택·무시·사전 추가가 없다. | 대화상자는 결과 목록과 `모두 바꾸기`·취소·닫기만 둔다(`doc-proof-dialog`). |
@@ -36,7 +36,7 @@
 
 ## 설정·문서 상호 참조
 
-- 문서 옵션의 `언어 교정` 탭은 자동 고침 세 가지(따옴표·기호/분수·문장 첫 글자)만 저장하며 규칙 검사 규칙 표와 별개다(`crates/consorsoffice-app/ui/doc-options.js`, `crates/consorsoffice-app/ui/index.html`).
+- 문서 옵션의 `언어 교정` 탭은 자동 고침 옵션(치환 목록·대소문자·요일·Caps Lock·서수·대시)과 검사 옵션(대문자·숫자·주소 무시, 반복 단어 플래그, 현재 문서 숨김 등)을 `consorsoffice.doc-options`에 저장해 규칙 검사 규칙 표에 반영하며, 사전 기반 검사·문법 제안 엔진은 여전히 범위 밖이다(`crates/consorsoffice-app/ui/doc-options.js`, `crates/consorsoffice-app/ui/index.html`, PD-1150).
 - 사전 기반 맞춤법 옵션은 `옵션 ▸ 언어` 등과 함께 `없음` 행으로 분리되어 있다(PD-570, `docs/parity/doc.md`).
 - 검토 탭의 오프라인 규칙 검사 대화상자는 PD-515·PD-517에서 실제 동작으로 연결했고, 홈 스트립 단추는 `doc.spell-check` 명령을 그대로 부른다.
 - 계약 시험은 `scripts/test-spellcheck-contract.mjs`다.

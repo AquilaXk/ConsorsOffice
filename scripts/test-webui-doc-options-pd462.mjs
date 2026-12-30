@@ -35,7 +35,7 @@ test("옵션 opens the 일반 tab first and switching to 표시 shows its offici
   h.userClick(dialog.querySelector('[data-opt-tab="display"]'));
   assert.deepEqual(
     Array.from(dialog.querySelectorAll("legend")).map((l) =>
-      l.textContent.replace(/^.+ Office 개인 설정$/, "Office 개인 설정")
+      l.textContent.replace(/^.+ (Office 개인 설정|Office 프로그램에서 맞춤법 검사)$/, "$1")
     ),
     [
       "페이지 표시 옵션",
@@ -45,7 +45,8 @@ test("옵션 opens the 일반 tab first and switching to 표시 shows its offici
       "Office 개인 설정",
       "개인 정보 설정",
       "자동 고침 옵션",
-      "문서에서 맞춤법 검사 및 문법 검사",
+      "Office 프로그램에서 맞춤법 검사",
+      "Word에서 맞춤법 검사 및 문법 검사",
       "문서 저장",
       "Office 표시 언어",
       "Office 작성 언어 및 교정",

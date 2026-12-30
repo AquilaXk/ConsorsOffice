@@ -5955,6 +5955,20 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-opt-kbd-dialog .doc-opt-kbd-col > .doc-opt-kbd-keys { min-height: var(--control-height-lg); max-height: var(--options-ribbon-sym-height); }
 #doc-opt-kbd-dialog .doc-opt-kbd-col > .dialog-text-input { width: var(--control-width-full); }
 #doc-opt-kbd-dialog .doc-opt-kbd-actions { gap: var(--space-3); justify-content: flex-start; margin-bottom: 0; }
+/* PD-1150: 언어 교정 탭 문장체·예외 항목 행과 자동 고침 옵션 대화상자. */
+#doc-options-dialog [data-opt-panel="proofing"] > .dialog-group:first-child { margin-top: 0; }
+#doc-options-dialog [data-opt-panel="proofing"] > .dialog-group:last-child { margin-bottom: 0; }
+#doc-options-dialog .doc-opt-proof-style-row { gap: var(--label-control-gap); align-items: center; }
+#doc-options-dialog .doc-opt-proof-style-row > .dialog-btn { flex: 0 0 auto; }
+#doc-options-dialog .doc-opt-proof-style-row > .custom-select,
+#doc-options-dialog .doc-opt-proof-exception-row > .custom-select { width: var(--control-width-md); min-width: 0; }
+#doc-opt-autocorrect-dialog { width: min(var(--options-ac-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#doc-opt-autocorrect-dialog .dialog-body { max-height: var(--options-body-max-height); overflow-y: auto; }
+#doc-opt-autocorrect-dialog .dialog-input { width: var(--control-width-md); }
+#doc-opt-autocorrect-dialog #doc-opt-ac-replace-list { box-sizing: border-box; min-height: var(--options-ac-replace-list-height); max-height: var(--options-ac-replace-list-height); margin-bottom: var(--space-2); padding: var(--space-1); overflow-y: auto; }
+#doc-opt-autocorrect-dialog .doc-opt-ac-replace-item { display: flex; align-items: center; min-height: var(--control-height-sm); padding: var(--space-1) var(--space-2); border-radius: var(--control-radius); font-size: var(--font-size-sm); cursor: pointer; white-space: nowrap; }
+#doc-opt-autocorrect-dialog .doc-opt-ac-replace-item:hover { background: var(--ui-hover); }
+#doc-opt-autocorrect-dialog .doc-opt-ac-replace-item.active { background: var(--color-accent-bg); color: var(--color-text); }
 #doc-options-dialog .doc-opt-lang-group .dialog-status-row { text-align: left; }
 #doc-options-dialog .doc-opt-lang-group .dialog-status-row:has(> :empty) { display: none; }
 #doc-options-dialog .doc-opt-lang-dual { display: grid; grid-template-columns: minmax(0, 1fr) var(--options-lang-action-width); gap: var(--space-3); align-items: stretch; }

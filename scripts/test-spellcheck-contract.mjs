@@ -56,9 +56,13 @@ test("spellcheck contract: dictionary spellcheck stays out of scope and options 
   assert.deepEqual(fs.readdirSync(uiDir).filter((name) => /\.(?:dic|aff)$|spell/i.test(name)), [], "no dictionary or spellcheck module in UI");
   const html = read("crates/consorsoffice-app/ui/index.html");
   assert.match(html, /<article\b[^>]*\bid="doc-editor"[^>]*\bspellcheck="false"[^>]*>/s);
-  const optionIds = [...html.matchAll(/id="(doc-opt-ac-[a-z]+)"/g)].map(([, id]) => id).sort((a, b) => a.localeCompare(b));
-  assert.deepEqual(optionIds, ["doc-opt-ac-arrows", "doc-opt-ac-cap", "doc-opt-ac-quotes"], "proofing options are auto-correct only");
+  const optionsSource = read("crates/consorsoffice-app/ui/doc-options.js");
+  const acOptionIds = [...optionsSource.matchAll(/"(doc-opt-ac-[a-z-]+)"/g)].map(([, id]) => id);
+  for (const id of ["doc-opt-ac-arrows", "doc-opt-ac-cap", "doc-opt-ac-quotes"]) {
+    assert.ok(acOptionIds.includes(id), `auto-correct dialog keeps ${id}`);
+  }
   assert.doesNotMatch(html, /doc-opt-(?:spell|dict)|사용자 사전/);
+  assert.match(html, /Word에서 맞춤법 검사 및 문법 검사/);
 
   const options = read("crates/consorsoffice-app/ui/doc-options.js");
   assert.match(options, /STORAGE_KEY = "consorsoffice\.doc-options"/);

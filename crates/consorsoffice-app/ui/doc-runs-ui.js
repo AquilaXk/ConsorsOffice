@@ -569,7 +569,10 @@
       const correctFn = opts?.autoCorrectAtCaret || opts?.autoCorrectText;
       if (typeof correctFn !== "function" || !root) return;
       const cfg = opts.getAll?.() || {};
-      if (!cfg.autoCorrectQuotes && !cfg.autoCorrectArrows && !cfg.autoCorrectCap) return;
+      const anyAutoCorrect = cfg.autoCorrectQuotes || cfg.autoCorrectArrows || cfg.autoCorrectCap
+        || cfg.autoCorrectTwoCaps || cfg.autoCorrectTableCaps || cfg.autoCorrectWeekdays
+        || cfg.autoCorrectCapsLock || cfg.autoCorrectReplaceList || cfg.autoCorrectOrdinals || cfg.autoCorrectDashes;
+      if (!anyAutoCorrect) return;
       const range = currentRange();
       const node = range?.collapsed ? range.startContainer : null;
       if (!node || node.nodeType !== 3 || !root.contains(node) || !isRootEditable(root) || isNonEditableNode(node, root)) return;
@@ -579,7 +582,9 @@
       const offset = rawOffset;
       const tailStart = Math.max(0, offset - MAX_AUTO_CORRECT_TAIL);
       const tail = curData.slice(tailStart, offset);
-      const next = correctFn(tail, tailStart === 0);
+      const next = correctFn(tail, tailStart === 0, {
+        inTable: Boolean(node.parentElement?.closest?.("td, th")),
+      });
       if (typeof next !== "string" || !next || next === tail) return;
       node.data = curData.slice(0, tailStart) + next + curData.slice(offset);
       const nextCaret = tailStart + next.length;

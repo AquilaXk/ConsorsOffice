@@ -24,6 +24,12 @@
   const SOUND_SCHEMES = ["modern", "classic"];
   const MULTI_DISPLAY_MODES = ["best", "compat"];
   const OFFICE_BACKGROUNDS = ["clouds", "none"];
+  const PROOF_WRITING_STYLES = ["suggestion", "grammar"];
+  const DEFAULT_REPLACEMENTS = Object.freeze([
+    Object.freeze({ from: "(c)", to: "\u00A9" }),
+    Object.freeze({ from: "(r)", to: "\u00AE" }),
+    Object.freeze({ from: "(tm)", to: "\u2122" }),
+  ]);
   const DOC_LANGUAGES = ["ko-KR", "en-US", "en-GB", "ja-JP", "zh-CN", "zh-TW"];
   const LANGUAGE_NAMES = Object.freeze({
     "ko-KR": "한국어", "en-US": "영어(미국)", "en-GB": "영어(영국)", "ja-JP": "일본어",
@@ -159,10 +165,33 @@
     autoHideRibbon: false,
     screenTipStyle: "full",
     keepPageColor: false,
-    // 언어 교정
+    // 언어 교정 (PD-1150)
     autoCorrectQuotes: false,
     autoCorrectArrows: false,
     autoCorrectCap: false,
+    autoCorrectShowOptionsButton: true,
+    autoCorrectTwoCaps: true,
+    autoCorrectTableCaps: true,
+    autoCorrectWeekdays: true,
+    autoCorrectCapsLock: true,
+    autoCorrectKoreanEnglish: true,
+    autoCorrectReplaceList: true,
+    autoCorrectReplacements: DEFAULT_REPLACEMENTS,
+    autoCorrectOrdinals: true,
+    autoCorrectDashes: true,
+    proofIgnoreUppercase: true,
+    proofIgnoreNumbers: true,
+    proofIgnoreAddresses: true,
+    proofFlagRepeated: true,
+    proofMainWordListOnly: false,
+    proofCheckTyping: true,
+    proofMarkGrammar: true,
+    proofConfusedWords: true,
+    proofEditorRefine: true,
+    proofReadability: false,
+    proofWritingStyle: "suggestion",
+    proofHideCurrentDoc: false,
+    proofExceptionDoc: "current",
     // 저장
     defaultSaveFormat: "docx",
     autoRecoverMinutes: 10,
@@ -290,6 +319,20 @@
     return s;
   }
 
+  function cleanReplacements(raw) {
+    if (!Array.isArray(raw)) return DEFAULT_REPLACEMENTS.map((item) => ({ ...item }));
+    const out = [];
+    for (const item of raw) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const from = cleanStr(item.from, 32, "");
+      const to = typeof item.to === "string" ? item.to.replace(/[\u0000-\u001f\u007f-\u009f]/g, "") : "";
+      if (!from || !to || [...to].length > 32 || out.some((pair) => pair.from === from)) continue;
+      out.push({ from, to });
+      if (out.length >= 64) break;
+    }
+    return out;
+  }
+
   function load() {
     try {
       const storage = host.localStorage;
@@ -354,6 +397,29 @@
         autoCorrectQuotes: raw.autoCorrectQuotes === true,
         autoCorrectArrows: raw.autoCorrectArrows === true,
         autoCorrectCap: raw.autoCorrectCap === true,
+        autoCorrectShowOptionsButton: raw.autoCorrectShowOptionsButton !== false,
+        autoCorrectTwoCaps: raw.autoCorrectTwoCaps !== false,
+        autoCorrectTableCaps: raw.autoCorrectTableCaps !== false,
+        autoCorrectWeekdays: raw.autoCorrectWeekdays !== false,
+        autoCorrectCapsLock: raw.autoCorrectCapsLock !== false,
+        autoCorrectKoreanEnglish: raw.autoCorrectKoreanEnglish !== false,
+        autoCorrectReplaceList: raw.autoCorrectReplaceList !== false,
+        autoCorrectReplacements: cleanReplacements(raw.autoCorrectReplacements),
+        autoCorrectOrdinals: raw.autoCorrectOrdinals !== false,
+        autoCorrectDashes: raw.autoCorrectDashes !== false,
+        proofIgnoreUppercase: raw.proofIgnoreUppercase !== false,
+        proofIgnoreNumbers: raw.proofIgnoreNumbers !== false,
+        proofIgnoreAddresses: raw.proofIgnoreAddresses !== false,
+        proofFlagRepeated: raw.proofFlagRepeated !== false,
+        proofMainWordListOnly: raw.proofMainWordListOnly === true,
+        proofCheckTyping: raw.proofCheckTyping !== false,
+        proofMarkGrammar: raw.proofMarkGrammar !== false,
+        proofConfusedWords: raw.proofConfusedWords !== false,
+        proofEditorRefine: raw.proofEditorRefine !== false,
+        proofReadability: raw.proofReadability === true,
+        proofWritingStyle: PROOF_WRITING_STYLES.includes(raw.proofWritingStyle) ? raw.proofWritingStyle : "suggestion",
+        proofHideCurrentDoc: raw.proofHideCurrentDoc === true,
+        proofExceptionDoc: cleanStr(raw.proofExceptionDoc, 64, "current") || "current",
         defaultSaveFormat: SAVE_FORMATS.includes(raw.defaultSaveFormat) ? raw.defaultSaveFormat : "docx",
         autoRecoverMinutes: clampInt(raw.autoRecoverMinutes, 1, 120, 10),
         defaultLanguage,
@@ -624,6 +690,58 @@
     [/(?<![0-9/])1\/4(?![0-9/])/g, "\u00BC"],
     [/(?<![0-9/])3\/4(?![0-9/])/g, "\u00BE"],
   ];
+  const WEEKDAY_NAMES = Object.freeze({
+    monday: "Monday", tuesday: "Tuesday", wednesday: "Wednesday", thursday: "Thursday",
+    friday: "Friday", saturday: "Saturday", sunday: "Sunday",
+  });
+  const ORDINAL_SUFFIX = Object.freeze({ st: "\u02E2\u1D57", nd: "\u207F\u1D48", rd: "\u02B3\u1D48", th: "\u1D57\u02B0" });
+
+  function applyReplacementPairs(out, atCaret) {
+    if (!options.autoCorrectReplaceList) return out;
+    const pairs = Array.isArray(options.autoCorrectReplacements) ? options.autoCorrectReplacements : [];
+    let value = out;
+    for (const pair of pairs) {
+      if (!pair || typeof pair.from !== "string" || !pair.from || typeof pair.to !== "string") continue;
+      if (atCaret) {
+        if (value.endsWith(pair.from)) return value.slice(0, -pair.from.length) + pair.to;
+      } else {
+        value = value.split(pair.from).join(pair.to);
+      }
+    }
+    return value;
+  }
+
+  function applyWordCaseRules(out, atCaret) {
+    let value = out;
+    if (options.autoCorrectTwoCaps) {
+      value = value.replace(/\b([A-Z])([A-Z])(?=[a-z])/g, (_, first, second) => first + second.toLowerCase());
+    }
+    if (options.autoCorrectCapsLock) {
+      value = value.replace(/\b([a-z])([A-Z]{2,})\b/g, (_, first, rest) => first.toUpperCase() + rest.toLowerCase());
+    }
+    if (options.autoCorrectWeekdays) {
+      if (atCaret) {
+        value = value.replace(/([A-Za-z]+)$/, (word) => WEEKDAY_NAMES[word.toLowerCase()] || word);
+      } else {
+        value = value.replace(/\b[A-Za-z]+\b/g, (word) => WEEKDAY_NAMES[word.toLowerCase()] || word);
+      }
+    }
+    return value;
+  }
+
+  function applyOrdinalAndDash(out, atCaret) {
+    let value = out;
+    if (options.autoCorrectOrdinals) {
+      const ordinal = atCaret ? /\b([0-9]+)(st|nd|rd|th)$/i : /\b([0-9]+)(st|nd|rd|th)\b/gi;
+      value = value.replace(ordinal, (_, num, suffix) => num + (ORDINAL_SUFFIX[suffix.toLowerCase()] || suffix));
+    }
+    if (options.autoCorrectDashes) {
+      value = atCaret
+        ? value.replace(/(?<![<\w])--$/, "\u2014")
+        : value.replace(/(?<![<\w])--(?![>\w])/g, "\u2014");
+    }
+    return value;
+  }
 
   function autoCorrectText(text) {
     if (typeof text !== "string") return "";
@@ -634,16 +752,21 @@
     }
     if (options.autoCorrectQuotes) {
       out = out
+        .replace(/(^|[\s(])"([^\s"\n][^"\n]*)"$/gm, "$1\u201C$2\u201D")
         .replace(/(^|[\s(])"([^\s"\n][^"\n]*)"/g, "$1\u201C$2\u201D")
+        .replace(/(^|[\s(])'([^\s'\n][^'\n]*)$/gm, "$1\u2018$2\u2019")
         .replace(/(^|[\s(])'([^\s'\n][^'\n]*)'/g, "$1\u2018$2\u2019");
     }
     if (options.autoCorrectCap) {
       out = out.replace(/(^|[.!?]\s+|\n\s*)([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
     }
+    out = applyWordCaseRules(out, false);
+    out = applyOrdinalAndDash(out, false);
+    out = applyReplacementPairs(out, false);
     return out;
   }
 
-  function autoCorrectAtCaret(prefix, atNodeStart = true) {
+  function autoCorrectAtCaret(prefix, atNodeStart = true, context = {}) {
     if (typeof prefix !== "string") return "";
     let out = prefix;
     if (options.autoCorrectArrows) {
@@ -654,13 +777,19 @@
     }
     if (options.autoCorrectQuotes) {
       const dqRe = atNodeStart ? /(^|[\s(])"([^\s"\n][^"\n]*)"$/ : /([\s(])"([^\s"\n][^"\n]*)"$/;
-      const sqRe = atNodeStart ? /(^|[\s(])'([^\s'\n][^'\n]*)'$/ : /([\s(])'([^\s'\n][^'\n]*)'$/;
+      const sqRe = atNodeStart ? /(^|[\s(])'([^\s'\n][^'\n]*)$/ : /([\s(])'([^\s'\n][^'\n]*)$/;
       out = out.replace(dqRe, "$1\u201C$2\u201D").replace(sqRe, "$1\u2018$2\u2019");
     }
     if (options.autoCorrectCap) {
       const capRe = atNodeStart ? /(^|[.!?]\s+|\n\s*)([a-z])$/ : /([.!?]\s+|\n\s*)([a-z])$/;
       out = out.replace(capRe, (_, pre, ch) => pre + ch.toUpperCase());
     }
+    if (options.autoCorrectTableCaps && context?.inTable && atNodeStart) {
+      out = out.replace(/^([a-z])/, (_, ch) => ch.toUpperCase());
+    }
+    out = applyWordCaseRules(out, true);
+    out = applyOrdinalAndDash(out, true);
+    out = applyReplacementPairs(out, true);
     return out;
   }
 
@@ -723,6 +852,167 @@
     for (const tab of tabs) {
       tab.addEventListener("click", () => activateTab(tab.dataset.optTab || "general"));
     }
+
+    // PD-1150: 언어 교정 탭 ▸ 자동 고침 옵션 대화상자(자동 고침 · 입력할 때 자동 서식).
+    let draftReplacements = (options.autoCorrectReplacements || []).map((pair) => ({ ...pair }));
+    let selectedReplacement = 0;
+    let acSnapshot = null;
+    let acOkPressed = false;
+    const acCheck = (id, label, checked = false) =>
+      acEl("div", { class: "dialog-row" },
+        acEl("label", { class: "dialog-checkbox" },
+          acEl("input", { id, type: "checkbox", checked }), acEl("span", { text: label })));
+    function acEl(tag, attrs = {}, ...children) {
+      const node = document.createElement(tag);
+      for (const [key, value] of Object.entries(attrs || {})) {
+        if (key === "text") node.textContent = value;
+        else if (key === "value") node.value = String(value);
+        else if (key === "checked") node.checked = Boolean(value);
+        else if (key === "disabled") node.disabled = Boolean(value);
+        else if (key === "type") node.type = value;
+        else if (value === true) node.setAttribute(key, "");
+        else if (value !== false && value != null) node.setAttribute(key, String(value));
+      }
+      const add = (child) => {
+        if (child == null || child === false) return;
+        if (Array.isArray(child)) child.forEach(add);
+        else if (typeof child === "string") node.appendChild(document.createTextNode(child));
+        else node.appendChild(child);
+      };
+      children.forEach(add);
+      return node;
+    }
+    const AC_CHECK_IDS = [
+      "doc-opt-ac-show-button", "doc-opt-ac-two-caps", "doc-opt-ac-cap", "doc-opt-ac-table-caps",
+      "doc-opt-ac-weekdays", "doc-opt-ac-capslock", "doc-opt-ac-korean-english", "doc-opt-ac-list",
+      "doc-opt-ac-quotes", "doc-opt-ac-arrows", "doc-opt-ac-ordinals", "doc-opt-ac-dashes",
+    ];
+    const ensureAutoCorrectDialog = () => {
+      let dlg = document.getElementById("doc-opt-autocorrect-dialog");
+      if (dlg) return dlg;
+      dlg = acEl("dialog", { id: "doc-opt-autocorrect-dialog", class: "tool-dialog", "aria-labelledby": "doc-opt-ac-title" });
+      const wrap = acEl("div", { class: "dialog-wrap" });
+      const title = acEl("div", { class: "dialog-title" },
+        acEl("span", { id: "doc-opt-ac-title", text: "자동 고침" }),
+        acEl("button", { type: "button", class: "dialog-close", "data-dialog-close": true, "aria-label": "닫기", text: "×" }));
+      const tabBar = acEl("div", { class: "dialog-tabs", role: "tablist", "aria-label": "자동 고침" },
+        acEl("button", { type: "button", class: "dialog-tab active", role: "tab", "aria-selected": "true", "data-ac-tab": "autocorrect", text: "자동 고침" }),
+        acEl("button", { type: "button", class: "dialog-tab", role: "tab", "aria-selected": "false", "data-ac-tab": "autoformat", text: "입력할 때 자동 서식" }));
+      const quickTab = acEl("div", { class: "dialog-body", role: "tabpanel", "aria-label": "자동 고침", "data-ac-panel": "autocorrect" },
+        acCheck("doc-opt-ac-show-button", "자동 고침 옵션 단추 표시(H)", true),
+        acCheck("doc-opt-ac-two-caps", "처음 두 문자가 대문자인 경우 고침[TH → The](O)", true),
+        acCheck("doc-opt-ac-cap", "문장의 첫 글자를 대문자로[the → The](S)", false),
+        acCheck("doc-opt-ac-table-caps", "표의 셀에 있는 첫 글자를 대문자로(C)", true),
+        acCheck("doc-opt-ac-weekdays", "요일을 대문자로[monday → Monday](N)", true),
+        acCheck("doc-opt-ac-capslock", "<Caps Lock> 키 사용 오류 고침(L)", true),
+        acCheck("doc-opt-ac-korean-english", "한/영 자동 고침(K)", true),
+        acCheck("doc-opt-ac-list", "다음 목록에 있는 내용대로 자동으로 바꾸기(T)", true),
+        acEl("div", { class: "dialog-row" },
+          acEl("label", { class: "dialog-label", for: "doc-opt-ac-replace-from", text: "입력(R):" }),
+          acEl("input", { id: "doc-opt-ac-replace-from", class: "dialog-input", type: "text", maxlength: "32", autocomplete: "off" })),
+        acEl("div", { class: "dialog-row" },
+          acEl("label", { class: "dialog-label", for: "doc-opt-ac-replace-to", text: "결과(W):" }),
+          acEl("input", { id: "doc-opt-ac-replace-to", class: "dialog-input", type: "text", maxlength: "32", autocomplete: "off" })),
+        acEl("div", { class: "dialog-row" },
+          acEl("label", { class: "dialog-checkbox" }, acEl("input", { type: "radio", name: "doc-opt-ac-replace-mode", id: "doc-opt-ac-replace-text", value: "text", checked: true }), acEl("span", { text: "텍스트만(P)" })),
+          acEl("label", { class: "dialog-checkbox" }, acEl("input", { type: "radio", name: "doc-opt-ac-replace-mode", id: "doc-opt-ac-replace-format", value: "format" }), acEl("span", { text: "서식 포함(F)" }))),
+        acEl("div", { id: "doc-opt-ac-replace-list", class: "dialog-list", role: "listbox", "aria-label": "자동 고침 목록", tabindex: "0" }),
+        acEl("div", { class: "dialog-row" },
+          acEl("button", { type: "button", id: "btn-doc-opt-ac-add", class: "dialog-btn", text: "추가(A)" }),
+          acEl("button", { type: "button", id: "btn-doc-opt-ac-remove", class: "dialog-btn", text: "삭제(D)" })));
+      const formatTab = acEl("div", { class: "dialog-body", role: "tabpanel", "aria-label": "입력할 때 자동 서식", "data-ac-panel": "autoformat", hidden: true },
+        acEl("fieldset", { class: "dialog-group" },
+          acEl("legend", { text: "입력할 때 자동으로 바꾸기" }),
+          acCheck("doc-opt-ac-quotes", '"곧은 따옴표"를 “둥근 따옴표”로', false),
+          acCheck("doc-opt-ac-arrows", "분수 기호 사용", false),
+          acCheck("doc-opt-ac-ordinals", "서수(1st)에 위 첨자 적용", true),
+          acCheck("doc-opt-ac-dashes", "하이픈(-)을 대시(—)로", true)));
+      const footer = acEl("div", { class: "dialog-footer" },
+        acEl("button", { type: "button", class: "dialog-btn", "data-dialog-close": true, text: "취소" }),
+        acEl("button", { type: "button", id: "btn-doc-opt-ac-ok", class: "dialog-btn dialog-btn-primary", text: "확인" }));
+      for (const child of [title, tabBar, quickTab, formatTab, footer]) wrap.appendChild(child);
+      dlg.appendChild(wrap);
+      document.body.appendChild(dlg);
+      const acTabs = Array.from(dlg.querySelectorAll("[data-ac-tab]"));
+      const acPanels = Array.from(dlg.querySelectorAll("[data-ac-panel]"));
+      const activateAcTab = (name) => {
+        for (const tab of acTabs) {
+          const on = tab.dataset.acTab === name;
+          tab.classList.toggle("active", on);
+          tab.setAttribute("aria-selected", on ? "true" : "false");
+        }
+        for (const panel of acPanels) panel.hidden = panel.dataset.acPanel !== name;
+      };
+      for (const tab of acTabs) tab.addEventListener("click", () => activateAcTab(tab.dataset.acTab || "autocorrect"));
+      const snapshotAc = () => ({
+        checked: Object.fromEntries(AC_CHECK_IDS.map((id) => [id, Boolean(document.getElementById(id)?.checked)])),
+        replacements: draftReplacements.map((pair) => ({ ...pair })),
+      });
+      const restoreAc = () => {
+        if (!acSnapshot) return;
+        for (const id of AC_CHECK_IDS) {
+          const el = document.getElementById(id);
+          if (el) el.checked = Boolean(acSnapshot.checked[id]);
+        }
+        draftReplacements = acSnapshot.replacements.map((pair) => ({ ...pair }));
+        selectedReplacement = 0;
+        renderReplacementList();
+      };
+      const closeAc = (ok) => {
+        acOkPressed = ok;
+        kit.closeDialog("doc-opt-autocorrect-dialog");
+        if (!ok) restoreAc();
+      };
+      for (const closer of dlg.querySelectorAll("[data-dialog-close]")) closer.addEventListener("click", () => closeAc(false));
+      document.getElementById("btn-doc-opt-ac-ok")?.addEventListener("click", () => closeAc(true));
+      dlg.addEventListener("close", () => { if (!acOkPressed) restoreAc(); acOkPressed = false; });
+      document.getElementById("btn-doc-opt-ac-add")?.addEventListener("click", () => {
+        const from = cleanStr(document.getElementById("doc-opt-ac-replace-from")?.value || "", 32, "");
+        const toRaw = String(document.getElementById("doc-opt-ac-replace-to")?.value || "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+        if (!from || !toRaw || [...toRaw].length > 32 || draftReplacements.some((pair) => pair.from === from)) return;
+        draftReplacements.push({ from, to: toRaw });
+        selectedReplacement = draftReplacements.length - 1;
+        renderReplacementList();
+      });
+      document.getElementById("btn-doc-opt-ac-remove")?.addEventListener("click", () => {
+        if (selectedReplacement < 0 || selectedReplacement >= draftReplacements.length) return;
+        draftReplacements.splice(selectedReplacement, 1);
+        selectedReplacement = Math.max(0, Math.min(selectedReplacement, draftReplacements.length - 1));
+        renderReplacementList();
+      });
+      const openAutoCorrectDialog = () => {
+        acSnapshot = snapshotAc();
+        acOkPressed = false;
+        activateAcTab("autocorrect");
+        renderReplacementList();
+        kit.openDialog("doc-opt-autocorrect-dialog");
+      };
+      dlg.__eoOpenAutoCorrect = openAutoCorrectDialog;
+      return dlg;
+    };
+    const renderReplacementList = () => {
+      const list = document.getElementById("doc-opt-ac-replace-list");
+      if (!list) return;
+      list.replaceChildren();
+      draftReplacements.forEach((pair, index) => {
+        const row = acEl("div", {
+          class: "doc-opt-ac-replace-item" + (index === selectedReplacement ? " active" : ""),
+          role: "option", "aria-selected": index === selectedReplacement ? "true" : "false",
+          text: pair.from + "  →  " + pair.to,
+        });
+        row.addEventListener("click", () => {
+          selectedReplacement = index;
+          renderReplacementList();
+        });
+        list.appendChild(row);
+      });
+      const removeBtn = document.getElementById("btn-doc-opt-ac-remove");
+      if (removeBtn) removeBtn.disabled = draftReplacements.length === 0;
+    };
+    const openAutoCorrectOptions = () => {
+      const dlg = ensureAutoCorrectDialog();
+      dlg.__eoOpenAutoCorrect?.();
+    };
 
     const setRibbonStatus = (msg) => {
       const el = document.getElementById("doc-opt-ribbon-status");
@@ -1496,6 +1786,9 @@
       return DOC_LANGUAGES.includes(lang) ? lang : options.defaultLanguage;
     };
 
+    document.getElementById("btn-doc-opt-ac-open")?.addEventListener("click", () => {
+      openAutoCorrectOptions();
+    });
     document.getElementById("btn-doc-opt-proof-check")?.addEventListener("click", () => {
       kit.closeDialog("doc-options-dialog");
       host.dispatchEvent?.(new host.CustomEvent("consorsoffice:doc-proof-open"));
@@ -2091,6 +2384,31 @@
         autoCorrectQuotes: kit.checked("doc-opt-ac-quotes"),
         autoCorrectArrows: kit.checked("doc-opt-ac-arrows"),
         autoCorrectCap: kit.checked("doc-opt-ac-cap"),
+        autoCorrectShowOptionsButton: kit.checked("doc-opt-ac-show-button"),
+        autoCorrectTwoCaps: kit.checked("doc-opt-ac-two-caps"),
+        autoCorrectTableCaps: kit.checked("doc-opt-ac-table-caps"),
+        autoCorrectWeekdays: kit.checked("doc-opt-ac-weekdays"),
+        autoCorrectCapsLock: kit.checked("doc-opt-ac-capslock"),
+        autoCorrectKoreanEnglish: kit.checked("doc-opt-ac-korean-english"),
+        autoCorrectReplaceList: kit.checked("doc-opt-ac-list"),
+        autoCorrectReplacements: cleanReplacements(draftReplacements),
+        autoCorrectOrdinals: kit.checked("doc-opt-ac-ordinals"),
+        autoCorrectDashes: kit.checked("doc-opt-ac-dashes"),
+        proofIgnoreUppercase: kit.checked("doc-opt-proof-ignore-uppercase"),
+        proofIgnoreNumbers: kit.checked("doc-opt-proof-ignore-numbers"),
+        proofIgnoreAddresses: kit.checked("doc-opt-proof-ignore-addresses"),
+        proofFlagRepeated: kit.checked("doc-opt-proof-flag-repeated"),
+        proofMainWordListOnly: kit.checked("doc-opt-proof-main-wordlist"),
+        proofCheckTyping: kit.checked("doc-opt-proof-check-typing"),
+        proofMarkGrammar: kit.checked("doc-opt-proof-mark-grammar"),
+        proofConfusedWords: kit.checked("doc-opt-proof-confused-words"),
+        proofEditorRefine: kit.checked("doc-opt-proof-editor-refine"),
+        proofReadability: kit.checked("doc-opt-proof-readability"),
+        proofWritingStyle: PROOF_WRITING_STYLES.includes(kit.val("doc-opt-proof-writing-style"))
+          ? kit.val("doc-opt-proof-writing-style")
+          : "suggestion",
+        proofHideCurrentDoc: kit.checked("doc-opt-proof-hide-current"),
+        proofExceptionDoc: cleanStr(kit.val("doc-opt-proof-exception-doc"), 64, "current") || "current",
         defaultSaveFormat: SAVE_FORMATS.includes(kit.val("doc-opt-save-fmt")) ? kit.val("doc-opt-save-fmt") : "docx",
         autoRecoverMinutes: clampInt(kit.val("doc-opt-autorecover-min"), 1, 120, 10),
         defaultLanguage: language,
@@ -2132,6 +2450,10 @@
 
     return (e, initialTab) => {
       env = e;
+      ensureAutoCorrectDialog();
+      draftReplacements = (options.autoCorrectReplacements || []).map((pair) => ({ ...pair }));
+      selectedReplacement = 0;
+      renderReplacementList();
       for (const [checkId, , key] of MARK_SWITCHES) kit.setChecked(checkId, e.editor?.dataset?.[key] === "true");
       kit.setChecked("doc-opt-tab-marks", options.tabMarks);
       kit.setChecked("doc-opt-show-spaces", options.showSpaces);
@@ -2164,6 +2486,28 @@
       kit.setChecked("doc-opt-ac-quotes", options.autoCorrectQuotes);
       kit.setChecked("doc-opt-ac-arrows", options.autoCorrectArrows);
       kit.setChecked("doc-opt-ac-cap", options.autoCorrectCap);
+      kit.setChecked("doc-opt-ac-show-button", options.autoCorrectShowOptionsButton);
+      kit.setChecked("doc-opt-ac-two-caps", options.autoCorrectTwoCaps);
+      kit.setChecked("doc-opt-ac-table-caps", options.autoCorrectTableCaps);
+      kit.setChecked("doc-opt-ac-weekdays", options.autoCorrectWeekdays);
+      kit.setChecked("doc-opt-ac-capslock", options.autoCorrectCapsLock);
+      kit.setChecked("doc-opt-ac-korean-english", options.autoCorrectKoreanEnglish);
+      kit.setChecked("doc-opt-ac-list", options.autoCorrectReplaceList);
+      kit.setChecked("doc-opt-ac-ordinals", options.autoCorrectOrdinals);
+      kit.setChecked("doc-opt-ac-dashes", options.autoCorrectDashes);
+      kit.setChecked("doc-opt-proof-ignore-uppercase", options.proofIgnoreUppercase);
+      kit.setChecked("doc-opt-proof-ignore-numbers", options.proofIgnoreNumbers);
+      kit.setChecked("doc-opt-proof-ignore-addresses", options.proofIgnoreAddresses);
+      kit.setChecked("doc-opt-proof-flag-repeated", options.proofFlagRepeated);
+      kit.setChecked("doc-opt-proof-main-wordlist", options.proofMainWordListOnly);
+      kit.setChecked("doc-opt-proof-check-typing", options.proofCheckTyping);
+      kit.setChecked("doc-opt-proof-mark-grammar", options.proofMarkGrammar);
+      kit.setChecked("doc-opt-proof-confused-words", options.proofConfusedWords);
+      kit.setChecked("doc-opt-proof-editor-refine", options.proofEditorRefine);
+      kit.setChecked("doc-opt-proof-readability", options.proofReadability);
+      kit.setSelect("doc-opt-proof-writing-style", options.proofWritingStyle);
+      kit.setChecked("doc-opt-proof-hide-current", options.proofHideCurrentDoc);
+      kit.setSelect("doc-opt-proof-exception-doc", options.proofExceptionDoc);
       kit.setSelect("doc-opt-save-fmt", options.defaultSaveFormat);
       kit.setVal("doc-opt-autorecover-min", String(options.autoRecoverMinutes));
       draftDisplay = [...options.displayLanguages];
@@ -2467,5 +2811,26 @@
     refreshInlineMarks: renderInlineMarksOverlay,
     autoCorrectText,
     autoCorrectAtCaret,
+    autoCorrectQuotes: () => options.autoCorrectQuotes,
+    autoCorrectArrows: () => options.autoCorrectArrows,
+    autoCorrectCap: () => options.autoCorrectCap,
+    autoCorrectTwoCaps: () => options.autoCorrectTwoCaps,
+    autoCorrectWeekdays: () => options.autoCorrectWeekdays,
+    autoCorrectCapsLock: () => options.autoCorrectCapsLock,
+    autoCorrectReplaceList: () => options.autoCorrectReplaceList,
+    autoCorrectReplacements: () => (options.autoCorrectReplacements || []).map((pair) => ({ ...pair })),
+    proofIgnoreUppercase: () => options.proofIgnoreUppercase,
+    proofIgnoreNumbers: () => options.proofIgnoreNumbers,
+    proofIgnoreAddresses: () => options.proofIgnoreAddresses,
+    proofFlagRepeated: () => options.proofFlagRepeated,
+    proofMainWordListOnly: () => options.proofMainWordListOnly,
+    proofCheckTyping: () => options.proofCheckTyping,
+    proofMarkGrammar: () => options.proofMarkGrammar,
+    proofConfusedWords: () => options.proofConfusedWords,
+    proofEditorRefine: () => options.proofEditorRefine,
+    proofReadability: () => options.proofReadability,
+    proofWritingStyle: () => options.proofWritingStyle,
+    proofHideCurrentDoc: () => options.proofHideCurrentDoc,
+    proofExceptionDoc: () => options.proofExceptionDoc,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

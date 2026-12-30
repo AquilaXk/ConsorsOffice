@@ -5043,13 +5043,30 @@
         <div class="dialog-body" role="tabpanel" aria-label="언어 교정" data-opt-panel="proofing" hidden>
           <fieldset class="dialog-group">
             <legend>자동 고침 옵션</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-quotes" type="checkbox" /><span>&quot;곧은 따옴표&quot;를 &#8220;둥근 따옴표&#8221;로</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-arrows" type="checkbox" /><span>분수 및 화살표 기호 자동 바꾸기</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ac-cap" type="checkbox" /><span>문장의 첫 글자를 대문자로</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-ac-open" class="dialog-btn">자동 고침 옵션(A)…</button></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>문서에서 맞춤법 검사 및 문법 검사</legend>
-            <div class="dialog-row"><button type="button" id="btn-doc-opt-proof-check" class="dialog-btn">문서 검사</button></div>
+            <legend>Microsoft Office 프로그램에서 맞춤법 검사</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-ignore-uppercase" type="checkbox" checked /><span>대문자로 된 단어 건너뛰기(U)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-ignore-numbers" type="checkbox" checked /><span>숫자가 있는 단어 건너뛰기(B)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-ignore-addresses" type="checkbox" checked /><span>인터넷 주소와 파일 경로 건너뛰기(F)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-flag-repeated" type="checkbox" checked /><span>외국어: 반복되는 단어에 플래그 설정(R)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-main-wordlist" type="checkbox" /><span>기본 사전에 있는 단어로만 추천(I)</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-custom-dictionary" class="dialog-btn" disabled>사용자 지정 사전(C)…</button></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>Word에서 맞춤법 검사 및 문법 검사</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-check-typing" type="checkbox" checked /><span>입력할 때 자동으로 맞춤법 검사(P)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-mark-grammar" type="checkbox" checked /><span>입력할 때 문법 오류 표시(M)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-confused-words" type="checkbox" checked /><span>혼동하기 쉬운 단어(N)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-editor-refine" type="checkbox" checked /><span>편집기에서 문법 및 구체화 확인</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-readability" type="checkbox" /><span>문장 길이 표시(L)</span></label></div>
+            <div class="dialog-row doc-opt-proof-style-row"><label class="dialog-label" for="doc-opt-proof-writing-style">문장체(W):</label><select id="doc-opt-proof-writing-style" class="sb-combo dialog-select"><option value="suggestion">문법 제안</option><option value="grammar">문법만</option></select><button type="button" id="btn-doc-opt-proof-settings" class="dialog-btn" disabled>설정(T)…</button></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-proof-check" class="dialog-btn">문서 검사(D)</button></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <div class="dialog-row doc-opt-proof-exception-row"><label class="dialog-label" for="doc-opt-proof-exception-doc">예외 항목(O):</label><select id="doc-opt-proof-exception-doc" class="sb-combo dialog-select"><option value="current">문서 1</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-hide-current" type="checkbox" /><span>현재 문서에서만 맞춤법 오류 숨기기(S)</span></label></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="저장" data-opt-panel="save" hidden>

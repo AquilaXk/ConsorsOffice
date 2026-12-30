@@ -619,6 +619,26 @@
     ["될수", "될 수"], ["몇일", "며칠"], ["웬지", "왠지"],
   ]);
   const SPACING_PATTERN = /([ \t]{2,}|[ \t]+[.,!?]|([A-Za-z]{2,})[ \t]+\2\b)/;
+  const SPACING_PATTERN_NO_REPEAT = /([ \t]{2,}|[ \t]+[.,!?])/;
+
+  function proofOptions() {
+    return host.__CONSORSOFFICE_DOC_OPTIONS__?.getAll?.() || {};
+  }
+
+  function proofProtectedRanges(text, opts = {}) {
+    const ranges = [];
+    const add = (re) => {
+      for (const m of text.matchAll(re)) ranges.push([m.index, m.index + m[0].length]);
+    };
+    if (opts.proofIgnoreAddresses !== false) add(/(?:https?:\/\/|www\.|mailto:)\S+|(?:[A-Za-z]:)?[^\s]*[\\/][^\s]*/gi);
+    if (opts.proofIgnoreNumbers !== false) add(/\S*\d\S*/g);
+    if (opts.proofIgnoreUppercase !== false) add(/\b[A-Z]{2,}\b/g);
+    return ranges;
+  }
+
+  function proofBlocked(ranges, at, length) {
+    return ranges.some(([start, end]) => at < end && at + length > start);
+  }
 
   // These strings also occur inside correct Korean words (할수록, 될수록, 안되다, 안되어).
   function spellReplacementAllowed(from, rest) {
@@ -627,7 +647,8 @@
     return true;
   }
 
-  function replaceSpellRule(text, from, to) {
+  function replaceSpellRule(text, from, to, opts = {}) {
+    const ranges = proofProtectedRanges(text, opts);
     let out = "";
     let cursor = 0;
     for (;;) {
@@ -635,16 +656,17 @@
       if (at < 0) return out + text.slice(cursor);
       out += text.slice(cursor, at);
       const rest = text.slice(at + from.length);
-      out += spellReplacementAllowed(from, rest) ? to : from;
+      const allowed = spellReplacementAllowed(from, rest) && !proofBlocked(ranges, at, from.length);
+      out += allowed ? to : from;
       cursor = at + from.length;
     }
   }
 
-  function applySpellRules(text, onIssue) {
+  function applySpellRules(text, onIssue, opts = {}) {
     let changed = String(text ?? "");
     for (const [from, to] of SPELL_FIXES) {
       if (from === to) continue;
-      const next = replaceSpellRule(changed, from, to);
+      const next = replaceSpellRule(changed, from, to, opts);
       if (next !== changed) {
         onIssue?.(from, to);
         changed = next;
@@ -653,7 +675,30 @@
     return changed;
   }
 
+  function applySpacingFixes(text, opts = {}) {
+    const value = String(text ?? "");
+    const source = (opts.proofFlagRepeated !== false ? SPACING_PATTERN : SPACING_PATTERN_NO_REPEAT).source;
+    const ranges = proofProtectedRanges(value, opts);
+    const matches = [...value.matchAll(new RegExp(source, "g"))];
+    let out = value;
+    for (let i = matches.length - 1; i >= 0; i -= 1) {
+      const match = matches[i];
+      if (proofBlocked(ranges, match.index, match[0].length)) continue;
+      const replacement = match[2]
+        ? match[2]
+        : match[0].replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
+      out = out.slice(0, match.index) + replacement + out.slice(match.index + match[0].length);
+    }
+    if (opts.proofFlagRepeated !== false) {
+      const repeat = /\b([A-Za-z]{2,})[ \t]+\1\b/g;
+      out = out.replace(repeat, (full, word, offset) => (proofBlocked(ranges, offset, full.length) ? full : word));
+    }
+    return out;
+  }
+
   function proofIssues(editor) {
+    const opts = proofOptions();
+    if (opts.proofHideCurrentDoc === true) return [];
     const issues = [];
     const textNodes = [];
     const collect = (node) => {
@@ -664,14 +709,20 @@
     };
     collect(editor);
     let block = 1;
+    const spacingPattern = opts.proofFlagRepeated !== false ? SPACING_PATTERN : SPACING_PATTERN_NO_REPEAT;
     for (const node of textNodes) {
       const text = String(node.nodeValue || "");
       if (!text.trim()) continue;
       const parent = node.parentElement;
       if (parent?.closest?.("footer, section[data-eo-hf], section[data-eo-notes], section[data-eo-comments]")) continue;
-      const changed = applySpellRules(text, (from, to) => issues.push({ node, from, to, block }));
-      const spaceMatch = SPACING_PATTERN.exec(changed);
-      if (spaceMatch) issues.push({ node, from: spaceMatch[0], to: "", block, regex: true });
+      const changed = applySpellRules(text, (from, to) => issues.push({ node, from, to, block }), opts);
+      const spaceMatch = spacingPattern.exec(changed);
+      if (spaceMatch) {
+        const ranges = proofProtectedRanges(changed, opts);
+        if (!proofBlocked(ranges, spaceMatch.index, spaceMatch[0].length)) {
+          issues.push({ node, from: spaceMatch[0], to: "", block, regex: true });
+        }
+      }
       block += 1;
     }
     return issues;
@@ -717,6 +768,7 @@
     cancel.addEventListener("click", () => dialog.close?.());
     apply.addEventListener("click", () => {
       const editor = byId("doc-editor");
+      const opts = proofOptions();
       const issues = editor ? proofIssues(editor) : [];
       if (editor && issues.length > 0) {
         withUndo(() => {
@@ -726,14 +778,11 @@
             if (issue.regex) {
               if (seenRegex.has(issue.node)) continue;
               seenRegex.add(issue.node);
-              let value = String(issue.node.nodeValue || "");
-              value = value.replace(/[ \t]+([.,!?])/g, "$1").replace(/[ \t]{2,}/g, " ");
-              value = value.replace(/\b([A-Za-z]{2,})[ \t]+\1\b/g, "$1");
-              issue.node.nodeValue = value;
+              issue.node.nodeValue = applySpacingFixes(issue.node.nodeValue, opts);
             } else {
               if (seenSpell.has(issue.node)) continue;
               seenSpell.add(issue.node);
-              issue.node.nodeValue = applySpellRules(issue.node.nodeValue);
+              issue.node.nodeValue = applySpellRules(issue.node.nodeValue, null, opts);
             }
           }
           return { changed: true };

@@ -16,6 +16,9 @@
     "view-sync-scroll": "sync-scroll",
     "view-reset-window-pos": "reset-window-pos",
     "view-cascade": "cascade",
+    "view-pdf-split": "pdf-split",
+    "view-pdf-spreadsheet-split": "pdf-spreadsheet-split",
+    "view-pdf-remove-split": "pdf-remove-split",
     "view-switch-windows": "switch-windows",
   });
   const SHARED_WINDOW_MODULES = new Set(["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"]);
@@ -311,6 +314,9 @@
       else if (action === "minimize-all") void arrange("minimize-all", "모두 아이콘으로 최소화했습니다");
       else if (action === "cascade") void arrange("cascade", "겹치게 배열했습니다");
       else if (action === "doc-split") return Boolean(host.__CONSORSOFFICE_DOC_SPLIT__?.toggle?.() !== undefined);
+      else if (action === "pdf-split") return Boolean(host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.toggleSplit?.());
+      else if (action === "pdf-spreadsheet-split") return Boolean(host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.toggleSpreadsheetSplit?.());
+      else if (action === "pdf-remove-split") return Boolean(host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.removeSplit?.());
       else if (action === "side-by-side") void arrange("side-by-side", "나란히 배치했습니다");
       else if (action === "reset-window-pos") void arrange("side-by-side", "창 위치를 다시 정렬했습니다");
       else if (action === "switch-windows") void openSwitchWindowsMenu(null);

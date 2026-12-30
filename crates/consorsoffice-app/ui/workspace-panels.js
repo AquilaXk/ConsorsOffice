@@ -368,13 +368,22 @@
     let pdfPages = [];
     let pdfCurrentPage = 1;
 
-    function goToPdfPage(pageNum) {
+    function goToPdfPage(pageNum, options = {}) {
       const total = Math.max(1, pdfPages.length);
       const next = Math.max(1, Math.min(total, Math.trunc(Number(pageNum) || 1)));
+      const pdfSplit = host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__;
+      if (options?.skipSplitSync !== true && pdfSplit?.isActive?.()) {
+        return pdfSplit.setActivePanePage(next);
+      }
       pdfCurrentPage = next;
       const badge = document.getElementById("pdf-page-indicator");
       if (badge) { badge.textContent = "페이지 " + next + " / " + total; badge.hidden = pdfPages.length === 0; }
       const card = document.getElementById("pdf-page-card"); if (card) card.dataset.activePage = String(next);
+      if (options?.skipSplitSync !== true) {
+        pdfSplit?.syncMirrors?.();
+      } else {
+        pdfSplit?.syncPageIndicatorAndNavButtons?.();
+      }
       return next;
     }
 
@@ -600,7 +609,7 @@
       const prevFormVisible = !document.getElementById("pdf-acroform-grid")?.hidden;
       pdfOutlines = Array.isArray(pdfStudio.outlines) ? pdfStudio.outlines.slice() : [];
       pdfPages = Array.isArray(pdfStudio.pages) ? pdfStudio.pages.slice() : [];
-      goToPdfPage(preserveView ? prevPage : (pdfStudio.currentPage || 1));
+      goToPdfPage(preserveView ? prevPage : (pdfStudio.currentPage || 1), { skipSplitSync: true });
       pdfExtractedFields = normalizePdfExtractedFields(pdfStudio.formFields);
       const prevFocusField = preserveView ? document.activeElement?.dataset?.pdfFormField : "";
       const prevFocusStart = preserveView && prevFocusField ? document.activeElement.selectionStart : null;
@@ -647,6 +656,7 @@
       const formStatus = document.getElementById("pdf-form-status");
       if (formStatus && pdfStudio.formStatus !== undefined) formStatus.textContent = pdfStudio.formStatus;
       syncPdfEmptyState();
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.onDocumentLoaded?.({ preserveView });
     }
 
     // The toolbar controls that act on an opened file (rhwp-studio disables its tools without a document).
@@ -665,6 +675,7 @@
         const control = document.getElementById(id);
         if (control) control.disabled = empty;
       }
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncControls?.();
     }
 
     // The highlight annotation lives in three hidden state fields (so snapshots, the PII scrub and the
@@ -698,6 +709,7 @@
       const card = document.getElementById("pdf-page-card");
       const kind = document.getElementById("pdf-highlight-kind")?.value;
       if (card) syncPdfCardBadge(card, { cls: "pdf-highlight-badge", dataKey: "pdfHighlight" }, clean.text ? tools.describePdfHighlight(clean.text, kind) : "");
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
     }
 
     function applyPdfStudioFormState() {
@@ -733,6 +745,7 @@
           formStatus.textContent = "적용 완료 · 회전: " + getPdfRotationDeg() + "°";
         }
       }
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
     }
 
     function syncSplitComparePane(stage) {
@@ -1061,6 +1074,9 @@
       capturePdfStudioState,
       restorePdfStudioState,
       applyPdfStudioFormState,
+      getPdfPages: () => pdfPages,
+      getPdfCurrentPage: () => pdfCurrentPage,
+      goToPdfPage,
       togglePdfFormPanel,
       openPdfHighlightDialog,
       applyPdfHighlight,

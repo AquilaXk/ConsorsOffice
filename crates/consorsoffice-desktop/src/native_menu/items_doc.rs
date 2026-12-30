@@ -59,6 +59,17 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "view-reset-window-pos"
     ),
     sc!("view:slide-cascade", "계단식 배열", "view-cascade"),
+    sc!("view:pdf-split", "분할", "view-pdf-split"),
+    sc!(
+        "view:pdf-spreadsheet-split",
+        "스프레드시트 분할",
+        "view-pdf-spreadsheet-split"
+    ),
+    sc!(
+        "view:pdf-remove-split",
+        "분할하지 않음",
+        "view-pdf-remove-split"
+    ),
     sc!("view:doc-switch-windows", "창 전환", "view-switch-windows"),
     sc!(
         "view:hwp-arrange-horizontal",

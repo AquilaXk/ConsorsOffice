@@ -677,11 +677,14 @@
 
     function computeFitZoom(editor, mode, fallback) {
       const mod = getActiveModule();
+      const pdfSplit = mod === "PDF" ? host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__ : null;
+      const pdfSplitPane = pdfSplit?.isActive?.() ? pdfSplit.getActivePaneElement?.() : null;
       const vpSel = {
         DOC: [".doc-canvas-scroll", ".doc-scroll-container"], HWP: [".doc-canvas-scroll", ".doc-scroll-container"],
-        SLIDE: [".slide-canvas-stage", ".slide-main-col", "#pane-slide"], PDF: ["#pane-pdf"], SHEET: ["#sheet-viewport", "#pane-sheet"], BASE: ["#pane-base"],
+        SLIDE: [".slide-canvas-stage", ".slide-main-col", "#pane-slide"], PDF: ["#pdf-split-pane-0", "#pane-pdf"], SHEET: ["#sheet-viewport", "#pane-sheet"], BASE: ["#pane-base"],
       }[mod] || [".canvas-stage"];
-      const vp = [...vpSel, ".canvas-stage"].map((s) => document.querySelector(s)).find((el) => el && !el.hidden && !el.closest?.("[hidden]") && Number(el.clientWidth) > 0);
+      const vp = (pdfSplitPane && !pdfSplitPane.hidden && Number(pdfSplitPane.clientWidth) > 0 ? pdfSplitPane : null)
+        || [...vpSel, ".canvas-stage"].map((s) => document.querySelector(s)).find((el) => el && !el.hidden && !el.closest?.("[hidden]") && Number(el.clientWidth) > 0);
       const cw = Number(vp?.clientWidth) || 0, ch = Number(vp?.clientHeight) || 0;
       if (cw <= 0 || (mode === "page" && ch <= 0)) return fallback;
       const surfaceSel = { DOC: "#doc-editor", HWP: "#doc-editor", SLIDE: "#slide-stage-box", PDF: "#pdf-page-card", SHEET: "#sheet-grid" }[mod];

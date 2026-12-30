@@ -86,8 +86,13 @@ test("the document, sheet and slide view menus show their window commands and ot
   assert.equal(shown(menuItem(pdf.document, "view-new-window")), true, "PDF shows view-new-window");
   assert.equal(shown(menuItem(pdf.document, "view-arrange-all")), true, "PDF shows view-arrange-all");
   assert.equal(shown(menuItem(pdf.document, "view-cascade")), true, "PDF shows view-cascade");
+  assert.equal(shown(menuItem(pdf.document, "view-pdf-split")), true, "PDF shows view-pdf-split");
+  assert.equal(shown(menuItem(pdf.document, "view-pdf-spreadsheet-split")), true, "PDF shows view-pdf-spreadsheet-split");
+  assert.equal(shown(menuItem(pdf.document, "view-pdf-remove-split")), true, "PDF shows view-pdf-remove-split");
   assert.equal(shown(menuItem(pdf.document, "view-switch-windows")), true, "PDF shows view-switch-windows");
   assert.equal(shown(menuItem(pdf.document, "view-side-by-side")), false, "PDF hides view-side-by-side");
+  assert.equal(shown(menuItem(doc.document, "view-pdf-split")), false, "DOC hides view-pdf-split");
+  assert.equal(shown(menuItem(sheet.document, "view-pdf-spreadsheet-split")), false, "SHEET hides view-pdf-spreadsheet-split");
   for (const mod of ["BASE", "BOARD"]) {
     const win = await openWindow(`?module=${mod}&win=w-doc-window-${mod}`);
     assert.equal(shown(menuItem(win.document, "view-new-window")), true, `${mod} shows view-new-window`);

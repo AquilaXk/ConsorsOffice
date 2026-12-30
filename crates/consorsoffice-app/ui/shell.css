@@ -6190,3 +6190,278 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .doc-split-editor:focus {
   outline: none;
 }
+
+/* PDF 창 내부 분할 보기(2분할·4분할 스프레드시트 분할, PD-1141): 독립/연동 스크롤·배율·쪽 탐색 및 드래그 구분선. */
+#pane-pdf:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+#pane-pdf > #pdf-toolbar {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+.pdf-split-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: var(--doc-workspace);
+  overflow: hidden;
+}
+.pdf-split-host[data-pdf-split-mode="split"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    minmax(var(--pdf-split-pane-min-height), var(--pdf-split-top, 50fr))
+    var(--split-divider-size)
+    minmax(var(--pdf-split-pane-min-height), var(--pdf-split-bottom, 50fr));
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] {
+  grid-template-columns:
+    minmax(var(--pdf-split-pane-min-width), var(--pdf-split-left, 50fr))
+    var(--split-divider-size)
+    minmax(var(--pdf-split-pane-min-width), var(--pdf-split-right, 50fr));
+  grid-template-rows:
+    minmax(var(--pdf-split-pane-min-height), var(--pdf-split-top, 50fr))
+    var(--split-divider-size)
+    minmax(var(--pdf-split-pane-min-height), var(--pdf-split-bottom, 50fr));
+}
+.pdf-split-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: var(--pdf-split-pane-padding);
+  background: var(--doc-workspace);
+  box-sizing: border-box;
+}
+.pdf-split-pane[hidden],
+.pdf-split-divider[hidden],
+.pdf-split-divider-cross[hidden],
+.pdf-split-top-handle[hidden],
+.pdf-pages-stream[hidden] {
+  display: none;
+}
+.pdf-split-host:not([data-pdf-split-mode="none"]) > .pdf-split-pane.is-active {
+  box-shadow: inset 0 0 0 1px var(--focus-ring);
+}
+.pdf-split-pane:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.pdf-split-host[data-pdf-split-mode="none"] > #pdf-split-pane-0 {
+  grid-column: 1;
+  grid-row: 1;
+}
+.pdf-split-host[data-pdf-split-mode="split"] > #pdf-split-pane-0 {
+  grid-column: 1;
+  grid-row: 1;
+}
+.pdf-split-host[data-pdf-split-mode="split"] > #pdf-split-divider-h {
+  grid-column: 1;
+  grid-row: 2;
+}
+.pdf-split-host[data-pdf-split-mode="split"] > #pdf-split-pane-1 {
+  grid-column: 1;
+  grid-row: 3;
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] > #pdf-split-pane-0 {
+  grid-column: 1;
+  grid-row: 1;
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] > #pdf-split-pane-1 {
+  grid-column: 3;
+  grid-row: 1;
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] > #pdf-split-pane-2 {
+  grid-column: 1;
+  grid-row: 3;
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] > #pdf-split-pane-3 {
+  grid-column: 3;
+  grid-row: 3;
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] > #pdf-split-divider-h {
+  grid-column: 1 / 4;
+  grid-row: 2;
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] > #pdf-split-divider-v {
+  grid-column: 2;
+  grid-row: 1 / 4;
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] > #pdf-split-divider-cross {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+  justify-self: center;
+}
+.pdf-split-divider {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-surface-muted);
+  box-sizing: border-box;
+  user-select: none;
+  touch-action: none;
+}
+.pdf-split-divider-h {
+  height: var(--split-divider-size);
+  border-top: 1px solid var(--ui-border-strong);
+  border-bottom: 1px solid var(--ui-border-strong);
+  cursor: row-resize;
+}
+.pdf-split-divider-v {
+  width: var(--split-divider-size);
+  border-left: 1px solid var(--ui-border-strong);
+  border-right: 1px solid var(--ui-border-strong);
+  cursor: col-resize;
+}
+.pdf-split-divider:hover,
+.pdf-split-divider[data-dragging="true"] {
+  background: var(--ui-accent-bg);
+  border-color: var(--focus-ring);
+}
+.pdf-split-divider:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.pdf-split-divider-pill {
+  border-radius: var(--radius-sm);
+  background: var(--ui-border-strong);
+  pointer-events: none;
+}
+.pdf-split-divider-h > .pdf-split-divider-pill {
+  width: var(--pdf-split-pill-width);
+  height: var(--pdf-split-pill-height);
+}
+.pdf-split-divider-v > .pdf-split-divider-pill {
+  width: var(--pdf-split-pill-height);
+  height: var(--pdf-split-pill-width);
+}
+.pdf-split-host[data-pdf-split-mode="spreadsheet"] .pdf-split-divider-pill {
+  display: none;
+}
+.pdf-split-divider:hover > .pdf-split-divider-pill,
+.pdf-split-divider[data-dragging="true"] > .pdf-split-divider-pill {
+  background: var(--accent-primary);
+}
+.pdf-split-divider-cross {
+  position: relative;
+  z-index: 6;
+  width: var(--pdf-split-cross-size);
+  height: var(--pdf-split-cross-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border-strong);
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.pdf-split-divider-cross:hover,
+.pdf-split-divider-cross[data-dragging="true"] {
+  background: var(--ui-accent-bg);
+  border-color: var(--focus-ring);
+}
+.pdf-split-divider-cross:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+.pdf-split-cross-icon {
+  position: relative;
+  width: var(--space-4);
+  height: var(--space-4);
+  pointer-events: none;
+}
+.pdf-split-cross-icon::before,
+.pdf-split-cross-icon::after {
+  content: "";
+  position: absolute;
+  background: var(--ui-text-secondary);
+  border-radius: var(--radius-xs);
+}
+.pdf-split-cross-icon::before {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--control-border-width);
+  transform: translateY(-50%);
+}
+.pdf-split-cross-icon::after {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--control-border-width);
+  transform: translateX(-50%);
+}
+.pdf-split-divider-cross:hover .pdf-split-cross-icon::before,
+.pdf-split-divider-cross:hover .pdf-split-cross-icon::after,
+.pdf-split-divider-cross[data-dragging="true"] .pdf-split-cross-icon::before,
+.pdf-split-divider-cross[data-dragging="true"] .pdf-split-cross-icon::after {
+  background: var(--accent-primary);
+}
+.pdf-split-top-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 5;
+  width: var(--pdf-split-top-handle-width);
+  height: var(--pdf-split-top-handle-height);
+  padding: 0;
+  border: 1px solid var(--ui-border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--ui-surface-muted);
+  cursor: row-resize;
+  touch-action: none;
+}
+.pdf-split-top-handle:hover,
+.pdf-split-top-handle:focus-visible {
+  background: var(--accent-primary);
+  border-color: var(--focus-ring);
+}
+.pdf-pane-scale-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pdf-split-page-gap);
+  min-width: max-content;
+}
+.pdf-pages-stream {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--pdf-split-page-gap);
+  width: 100%;
+}
+.pdf-page-sheet {
+  margin: 0 auto;
+}
+.pdf-page-sheet[data-pdf-active-sheet="true"] {
+  border-color: var(--focus-ring);
+}
+.pdf-page-sheet-num {
+  align-self: flex-end;
+  font-size: var(--font-size-xs);
+  color: var(--ui-text-muted);
+}
+.pdf-page-sheet-body {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.pdf-page-card-mirror .pdf-form-mirror-summary {
+  font-size: var(--font-size-xs);
+  color: var(--ui-text-secondary);
+  margin: 0;
+}

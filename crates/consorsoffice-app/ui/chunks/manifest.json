@@ -3,9 +3,9 @@
   "generator": "scripts/build-ui-chunks.mjs",
   "totals": {
     "chunkCount": 5,
-    "bundledFileCount": 319,
-    "totalSourceBytes": 6436718,
-    "totalBundleBytes": 6454963,
+    "bundledFileCount": 320,
+    "totalSourceBytes": 6480921,
+    "totalBundleBytes": 6499233,
     "lazySourceBytes": 446628
   },
   "chunks": [
@@ -41,10 +41,10 @@
       "domain": "doc",
       "lazy": false,
       "output": "chunks/doc-core.bundle.js",
-      "fileCount": 39,
-      "sourceBytes": 946505,
-      "bundleBytes": 949890,
-      "sha256": "11b6f881697b050c5583b74d88a95912b9c5a239f1ec528d3c078389ae15c899",
+      "fileCount": 40,
+      "sourceBytes": 990708,
+      "bundleBytes": 994160,
+      "sha256": "ce84928d831c344043d8ef1ee6c97434c834ba3c1e589b6b6620584fc5afb4fc",
       "files": [
         "doc-batch.js",
         "doc-open-type.js",
@@ -84,7 +84,8 @@
         "doc-page-frame.js",
         "doc-page-setup.js",
         "doc-page-overlays.js",
-        "doc-page-print.js"
+        "doc-page-print.js",
+        "pdf-window-split.js"
       ]
     },
     {

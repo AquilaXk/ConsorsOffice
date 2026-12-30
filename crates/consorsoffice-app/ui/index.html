@@ -301,6 +301,9 @@
               <div class="md-item" data-kinds="DOC PAGES SHEET" data-studio-menu-cmd="view-sync-scroll" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="md-icon"></span><span class="md-label">동시 스크롤</span></div>
               <div class="md-item" data-kinds="DOC PAGES SHEET" data-studio-menu-cmd="view-reset-window-pos" role="menuitem" tabindex="-1"><span class="md-label">창 위치 다시 정렬</span></div>
               <div class="md-item" data-kinds="SLIDE BASE BOARD PDF" data-studio-menu-cmd="view-cascade" role="menuitem" tabindex="-1"><span class="md-label">계단식 배열</span></div>
+              <div class="md-item" data-kinds="PDF" data-studio-menu-cmd="view-pdf-split" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">분할</span></div>
+              <div class="md-item" data-kinds="PDF" data-studio-menu-cmd="view-pdf-spreadsheet-split" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">스프레드시트 분할</span></div>
+              <div class="md-item" data-kinds="PDF" data-studio-menu-cmd="view-pdf-remove-split" role="menuitem" tabindex="-1"><span class="md-label">분할하지 않음</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="view-arrange-cascade" role="menuitem" tabindex="-1"><span class="md-label">겹치게 배열</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="view-minimize-all" role="menuitem" tabindex="-1"><span class="md-label">모두 아이콘으로</span></div>
               <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE HWP BASE BOARD PDF" data-studio-menu-cmd="view-switch-windows" role="menuitem" tabindex="-1"><span class="md-label">창 전환</span></div>
@@ -3123,7 +3126,7 @@
 
           <section id="pane-board" class="editor-pane board-pane" hidden aria-label="보드 편집기"></section>
 
-          <div id="pane-pdf" class="editor-pane" data-empty="true" hidden>
+          <div id="pane-pdf" class="editor-pane" data-empty="true" data-pdf-split-mode="none" hidden>
             <div id="pdf-toolbar" class="formula-bar pdf-toolbar eo-doc-style-bar" role="toolbar" aria-label="PDF 도구줄">
               <div class="tb-group">
                 <button id="btn-pdf-rotate" type="button" class="tb-btn" disabled title="90° 회전" aria-label="90° 회전"><span class="tb-icon-svg" data-icon="rotate-cw" aria-hidden="true"></span><span class="tb-label">오른쪽<br/>회전</span></button>
@@ -3154,31 +3157,68 @@
               </div>
               <span class="tb-sep" aria-hidden="true"></span>
               <div class="tb-group">
+                <button id="btn-pdf-prev-page" type="button" class="tb-btn" disabled title="이전 페이지" aria-label="이전 페이지"><span class="tb-icon-svg" data-icon="arrow-up" aria-hidden="true"></span><span class="tb-label">이전<br/>페이지</span></button>
+                <button id="btn-pdf-next-page" type="button" class="tb-btn" disabled title="다음 페이지" aria-label="다음 페이지"><span class="tb-icon-svg" data-icon="arrow-down" aria-hidden="true"></span><span class="tb-label">다음<br/>페이지</span></button>
+              </div>
+              <span class="tb-sep" aria-hidden="true"></span>
+              <div class="tb-group">
+                <button id="btn-pdf-split" type="button" class="tb-btn" title="분할" aria-label="분할" aria-pressed="false"><span class="tb-icon-svg" data-icon="doc-window-split" aria-hidden="true"></span><span class="tb-label">분할</span></button>
+                <button id="btn-pdf-spreadsheet-split" type="button" class="tb-btn" title="스프레드시트 분할" aria-label="스프레드시트 분할" aria-pressed="false"><span class="tb-icon-svg" data-icon="pdf-spreadsheet-split" aria-hidden="true"></span><span class="tb-label">스프레드시트<br/>분할</span></button>
+                <button id="btn-pdf-remove-split" type="button" class="tb-btn" disabled title="분할하지 않음" aria-label="분할하지 않음"><span class="tb-icon-svg" data-icon="pdf-remove-split" aria-hidden="true"></span><span class="tb-label">분할하지<br/>않음</span></button>
                 <button id="btn-pdf-new-window" type="button" class="tb-btn" title="새 창" aria-label="새 창"><span class="tb-icon-svg" data-icon="doc-window-new" aria-hidden="true"></span><span class="tb-label">새 창</span></button>
                 <button id="btn-pdf-switch-windows" type="button" class="tb-btn" title="창 전환" aria-label="창 전환" aria-haspopup="menu" aria-expanded="false"><span class="tb-icon-svg" data-icon="doc-window-switch" aria-hidden="true"></span><span class="tb-label">창<br/>전환</span></button>
               </div>
               <span id="pdf-rotation-badge" class="sb-size-unit">회전: 0°</span>
               <span id="pdf-page-indicator" class="sb-size-unit" hidden>페이지 1 / 1</span>
             </div>
-            <div class="pdf-page-card" id="pdf-page-card" hidden>
-              <div class="pdf-stamp" id="pdf-stamp-badge"></div>
-              <div class="pdf-watermark" id="pdf-watermark-layer"></div>
-              <h3></h3>
-              <div class="pdf-acroform-grid" id="pdf-acroform-grid" hidden>
-                <label>
-                  신청인 성명
-                  <input id="pdf-form-applicant" type="text" class="sb-select" />
-                </label>
-                <label>
-                  소속 부서명
-                  <input id="pdf-form-dept" type="text" class="sb-select" />
-                </label>
-                <div id="pdf-form-extracted" class="pdf-form-extracted" hidden></div>
+            <div id="pdf-split-host" class="pdf-split-host" data-pdf-split-mode="none">
+              <button id="pdf-split-top-handle" type="button" class="pdf-split-top-handle" title="분할" aria-label="분할" hidden></button>
+              <div id="pdf-split-pane-0" class="pdf-split-pane is-active" data-pdf-pane="0" tabindex="-1">
+                <div class="pdf-pane-scale-wrap" data-pdf-pane-scale="0">
+                  <div class="pdf-page-card" id="pdf-page-card" hidden>
+                    <div class="pdf-stamp" id="pdf-stamp-badge"></div>
+                    <div class="pdf-watermark" id="pdf-watermark-layer"></div>
+                    <h3></h3>
+                    <div class="pdf-acroform-grid" id="pdf-acroform-grid" hidden>
+                      <label>
+                        신청인 성명
+                        <input id="pdf-form-applicant" type="text" class="sb-select" />
+                      </label>
+                      <label>
+                        소속 부서명
+                        <input id="pdf-form-dept" type="text" class="sb-select" />
+                      </label>
+                      <div id="pdf-form-extracted" class="pdf-form-extracted" hidden></div>
+                    </div>
+                    <input id="pdf-highlight-input" type="hidden" />
+                    <input id="pdf-highlight-kind" type="hidden" value="highlight" />
+                    <input id="pdf-highlight-color" type="hidden" value="#FFFF00" />
+                    <p id="pdf-form-status" class="formula-result"></p>
+                  </div>
+                  <div id="pdf-pages-stream-0" class="pdf-pages-stream" data-pdf-pages-stream="0" hidden></div>
+                </div>
               </div>
-              <input id="pdf-highlight-input" type="hidden" />
-              <input id="pdf-highlight-kind" type="hidden" value="highlight" />
-              <input id="pdf-highlight-color" type="hidden" value="#FFFF00" />
-              <p id="pdf-form-status" class="formula-result"></p>
+              <div id="pdf-split-divider-h" class="pdf-split-divider pdf-split-divider-h" role="separator" aria-orientation="horizontal" aria-label="PDF 상하 분할 크기 조절" aria-valuemin="15" aria-valuemax="85" aria-valuenow="50" tabindex="0" hidden><span class="pdf-split-divider-pill" aria-hidden="true"></span></div>
+              <div id="pdf-split-divider-v" class="pdf-split-divider pdf-split-divider-v" role="separator" aria-orientation="vertical" aria-label="PDF 좌우 분할 크기 조절" aria-valuemin="15" aria-valuemax="85" aria-valuenow="50" tabindex="0" hidden><span class="pdf-split-divider-pill" aria-hidden="true"></span></div>
+              <div id="pdf-split-divider-cross" class="pdf-split-divider-cross" role="button" aria-label="PDF 4분할 교차 크기 조절" tabindex="0" hidden><span class="pdf-split-cross-icon" aria-hidden="true"></span></div>
+              <div id="pdf-split-pane-1" class="pdf-split-pane" data-pdf-pane="1" tabindex="-1" hidden>
+                <div class="pdf-pane-scale-wrap" data-pdf-pane-scale="1">
+                  <div class="pdf-page-card pdf-page-card-mirror" data-pdf-mirror-card="1" hidden></div>
+                  <div id="pdf-pages-stream-1" class="pdf-pages-stream" data-pdf-pages-stream="1" hidden></div>
+                </div>
+              </div>
+              <div id="pdf-split-pane-2" class="pdf-split-pane" data-pdf-pane="2" tabindex="-1" hidden>
+                <div class="pdf-pane-scale-wrap" data-pdf-pane-scale="2">
+                  <div class="pdf-page-card pdf-page-card-mirror" data-pdf-mirror-card="2" hidden></div>
+                  <div id="pdf-pages-stream-2" class="pdf-pages-stream" data-pdf-pages-stream="2" hidden></div>
+                </div>
+              </div>
+              <div id="pdf-split-pane-3" class="pdf-split-pane" data-pdf-pane="3" tabindex="-1" hidden>
+                <div class="pdf-pane-scale-wrap" data-pdf-pane-scale="3">
+                  <div class="pdf-page-card pdf-page-card-mirror" data-pdf-mirror-card="3" hidden></div>
+                  <div id="pdf-pages-stream-3" class="pdf-pages-stream" data-pdf-pages-stream="3" hidden></div>
+                </div>
+              </div>
             </div>
           </div>
 

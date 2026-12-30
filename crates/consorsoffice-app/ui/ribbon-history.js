@@ -287,6 +287,7 @@
         card.style.transform = "rotate(" + nextRot + "deg)";
         card.dataset.rotatedQuarter = nextRot % 180 !== 0 ? "true" : "false";
       }
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
     }
 
     // Draws the tabs again: sheets that are gone lose theirs, new ones get one, hidden ones none.
@@ -617,6 +618,7 @@
       badge.dataset[spec.dataKey] = "true";
       badge.textContent = execRes?.summary || spec.fallback;
       if (!existing) card.appendChild(badge);
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
     }
 
     async function applyRibbonDomSideEffects(cmdId, execRes, preparedEffect, options = {}) {
@@ -1287,6 +1289,10 @@
       const pane = document.getElementById("pane-pdf");
       const prevScrollTop = pane ? Number(pane.scrollTop || 0) : 0;
       const prevScrollLeft = pane ? Number(pane.scrollLeft || 0) : 0;
+      const splitScrolls = [0, 1, 2, 3].map((idx) => {
+        const el = document.getElementById(`pdf-split-pane-${idx}`);
+        return el ? { el, top: Number(el.scrollTop || 0), left: Number(el.scrollLeft || 0) } : null;
+      });
       const rot = typeof pdfState.pdfRotationDeg === "number" ? ((Math.round(pdfState.pdfRotationDeg) % 360) + 360) % 360 : 0;
       applyPdfRotationDom(rot);
       workspacePanels.restorePdfStudioState(pdfState.pdfStudio, { preserveView: true });
@@ -1297,6 +1303,12 @@
         pane.scrollTop = prevScrollTop;
         pane.scrollLeft = prevScrollLeft;
       }
+      for (const s of splitScrolls) {
+        if (!s) continue;
+        s.el.scrollTop = s.top;
+        s.el.scrollLeft = s.left;
+      }
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
       if (getPdfEdit?.()?.isActive?.()) {
         void getPdfEdit().syncFromUi().catch(() => {});
       }

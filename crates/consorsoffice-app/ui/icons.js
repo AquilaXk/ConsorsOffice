@@ -942,6 +942,22 @@
         ink2("M4.5 12H7.5 M9.5 12H14.5 M16.5 12H19.5", BLUE, 1.6),
       ],
     },
+    // PDF Spreadsheet Split (4-pane 2x2) & Remove Split icons (PD-1141, matched 1:1 from reference captures).
+    "pdf-spreadsheet-split": {
+      layers: [
+        shape("M4 4.5H20V19.5H4Z", PAL, INK, 1.4),
+        fill("M4 4.5H20V7.5H4Z", BLUE),
+        ink2("M4.5 13.5H19.5 M12 7.5V19.5", BLUE, 1.5),
+        fill("M10.8 12.3H13.2V14.7H10.8Z", BLUE),
+      ],
+    },
+    "pdf-remove-split": {
+      layers: [
+        shape("M4 4.5H20V19.5H4Z", PAL, INK, 1.4),
+        fill("M4 4.5H20V7.5H4Z", MUTED),
+        ink("M7.5 11H16.5 M7.5 14H16.5 M7.5 17H13.5", 1.3),
+      ],
+    },
     "doc-window-side-by-side": {
       layers: [
         shape("M3 5H10.5V19H3Z", PAL, INK, 1.4),

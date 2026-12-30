@@ -208,7 +208,7 @@
     onDirtyChange: (unsaved) => windowBridge.setDirty(unsaved),
     isCapturePaused: () => copilotUi?.isPerforming() === true, whenCaptureAllowed: () => copilotUi?.whenIdle() ?? Promise.resolve(),
     isDesktopShell: () => desktopBridge.isAvailable(),
-    onMenuContext: (commandModule) => shellChrome.pushMenuState(commandModule), onMenuItemsApplied: () => { docTable.syncMenu(); sheetController?.syncCfClearMenu?.(); },
+    onMenuContext: (commandModule) => shellChrome.pushMenuState(commandModule), onMenuItemsApplied: () => { docTable.syncMenu(); sheetController?.syncCfClearMenu?.(); host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncControls?.(); },
   });
 
   host.__CONSORSOFFICE_DOC_SPLIT__ = host.__CONSORSOFFICE_CREATE_DOC_WINDOW_SPLIT__?.({
@@ -222,6 +222,22 @@
     runRedo: () => void ribbonHistory.performWorkspaceRedo().catch(() => {}),
     setStatusFeedback: (text) => setStatusFeedback(text),
   });
+
+  const pdfWindowSplit = host.__CONSORSOFFICE_CREATE_PDF_WINDOW_SPLIT__?.({
+    document,
+    env: host,
+    getActiveModule: () => activeModule,
+    getWindowBridge: () => windowBridge,
+    getPdfPages: () => workspacePanels.getPdfPages(),
+    getPdfCurrentPage: () => workspacePanels.getPdfCurrentPage(),
+    getPdfRotationDeg: () => pdfRotationDeg,
+    setCanonicalPage: (pageNum, opts) => workspacePanels.goToPdfPage(pageNum, opts),
+    getHostZoom: () => Number(localRibbonState.zoomPercent || 100),
+    syncHostZoomDisplay: (pct) => syncExternalZoom(pct),
+    applyHostSingleZoom: (pct) => applyZoomPercent(pct),
+    setStatusFeedback: (text) => setStatusFeedback(text),
+  });
+  host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__ = pdfWindowSplit;
 
   docSharedBuffer = host.__CONSORSOFFICE_CREATE_DOC_SHARED_BUFFER__?.({
     document,
@@ -545,6 +561,11 @@
       host.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.()?.setZoom?.(nextZoom, { syncHost: false });
       return;
     }
+    if (activeModule === "PDF" && pdfWindowSplit?.isActive?.()) {
+      clearSlideScale(document.getElementById("slide-stage-box"));
+      pdfWindowSplit.applyZoom(nextZoom, fitMode);
+      return;
+    }
     applyZoomTarget(nextZoom, fitMode);
     docRunsUi?.syncRuler?.(nextZoom / 100); host.__CONSORSOFFICE_DOC_READING_MODE__?.sync?.();
   }
@@ -845,6 +866,21 @@
           .catch(() => {});
       });
     }
+    document.getElementById("btn-pdf-prev-page")?.addEventListener("click", () => {
+      pdfWindowSplit?.stepPage?.(-1);
+    });
+    document.getElementById("btn-pdf-next-page")?.addEventListener("click", () => {
+      pdfWindowSplit?.stepPage?.(1);
+    });
+    document.getElementById("btn-pdf-split")?.addEventListener("click", () => {
+      pdfWindowSplit?.toggleSplit?.();
+    });
+    document.getElementById("btn-pdf-spreadsheet-split")?.addEventListener("click", () => {
+      pdfWindowSplit?.toggleSpreadsheetSplit?.();
+    });
+    document.getElementById("btn-pdf-remove-split")?.addEventListener("click", () => {
+      pdfWindowSplit?.removeSplit?.();
+    });
     document.getElementById("btn-pdf-new-window")?.addEventListener("click", () => {
       host.__CONSORSOFFICE_DOC_WINDOW_ACTIONS__?.run?.("view-new-window");
     });

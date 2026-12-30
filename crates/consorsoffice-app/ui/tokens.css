@@ -79,6 +79,15 @@
   --ruler-marker: #4080c0;
   --ruler-size: 20px;
   --split-divider-size: 6px;
+  --pdf-split-pill-width: 36px;
+  --pdf-split-pill-height: 4px;
+  --pdf-split-cross-size: 18px;
+  --pdf-split-top-handle-width: 14px;
+  --pdf-split-top-handle-height: 8px;
+  --pdf-split-pane-min-height: 80px;
+  --pdf-split-pane-min-width: 120px;
+  --pdf-split-pane-padding: 16px;
+  --pdf-split-page-gap: 16px;
   --ruler-v-size: 24px;
   --ruler-tab-width: 17px;
   --ruler-tab-height: 16px;

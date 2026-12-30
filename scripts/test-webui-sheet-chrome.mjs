@@ -68,7 +68,7 @@ const CHARACTER_ICONS = ["icon-ctrl-mark", "icon-para-mark"];
 test("the toolbars are the reference toolbar format: the icon above a label, on the reference sprite", async () => {
   const { document } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-sheet-toolbar" });
   const buttons = [...document.querySelectorAll(TOOLBAR_BUTTONS)];
-  assert.equal(buttons.length, 30 + 11 + 22 + 10 + 4, "document groups (with the Pages 보기·확대/축소·삽입·포맷·문서 buttons, PD-474, PD-557, and the 수식 split button), the header and footer edit group, sheet groups (with the 서식복사 brush, PD-400, the 글꼴 크기 늘리기, 글꼴 크기 줄이기 and 쉼표 스타일 buttons, PD-448, 내어쓰기 and 들여쓰기, PD-483, and 회계 표시 형식, PD-487), slide row (with the 서식복사 brush, PD-398), PDF row (with 새 창 and 창 전환, PD-1140)");
+  assert.equal(buttons.length, 30 + 11 + 22 + 10 + 9, "document groups (with the Pages 보기·확대/축소·삽입·포맷·문서 buttons, PD-474, PD-557, and the 수식 split button), the header and footer edit group, sheet groups (with the 서식복사 brush, PD-400, the 글꼴 크기 늘리기, 글꼴 크기 줄이기 and 쉼표 스타일 buttons, PD-448, 내어쓰기 and 들여쓰기, PD-483, and 회계 표시 형식, PD-487), slide row (with the 서식복사 brush, PD-398), PDF row (with 새 창 and 창 전환 PD-1140, and 분할·스프레드시트 분할·분할하지 않음·이전/다음 페이지 PD-1141)");
   const css = read("toolbar.css");
   for (const button of buttons) {
     const name = button.getAttribute("title");

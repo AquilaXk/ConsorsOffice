@@ -1150,9 +1150,14 @@
           const rawLevel = typeof node?.level === "number" && Number.isFinite(node.level) ? Math.trunc(node.level) : 1;
           const level = Math.max(1, Math.min(16, rawLevel));
           const title = typeof node?.title === "string" ? node.title : "";
+          const pageNum = typeof node?.page === "number" && Number.isFinite(node.page) && node.page > 0 ? Math.trunc(node.page) : 0;
           return {
             label: "  ".repeat(level - 1) + title,
-            action: () => document.getElementById("pdf-page-card")?.focus?.(),
+            action: () => {
+              if (pageNum > 0) host.__CONSORSOFFICE_MODULE_FIND_HOOKS__?.goToPdfPage?.(pageNum);
+              const target = host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.getActivePaneElement?.() || document.getElementById("pdf-page-card");
+              target?.focus?.();
+            },
             active: idx === 0,
           };
         });

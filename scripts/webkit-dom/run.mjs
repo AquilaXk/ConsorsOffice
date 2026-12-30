@@ -28,6 +28,7 @@ import { hwpMemoPd1113Steps } from "./hwp-memo-pd1113.mjs";
 import { hwpMissingBundleSteps } from "./hwp-missing-bundle.mjs";
 import { hwpNewWindowPd1137Steps } from "./hwp-new-window-pd1137.mjs";
 import { pagesNewWindowPd1140Steps, pdfNewWindowPd1140Steps } from "./pdf-pages-new-window-pd1140.mjs";
+import { pdfSplitViewPd1141Steps } from "./pdf-split-view-pd1141.mjs";
 import { sheetSteps } from "./sheet.mjs";
 import { sheetPd448Steps } from "./sheet-pd448.mjs";
 import { sheetPd454Steps } from "./sheet-pd454.mjs";
@@ -76,7 +77,7 @@ const everything = [
   { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slideNewWindowPd1135Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...slidePhase5Steps, ...slidePhase6Steps, ...slideOfficialUxFixSteps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps, ...slideShapeFormatSteps] },
   { module: "BASE", steps: [...baseSteps, ...baseNewWindowPd1139Steps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps] },
   { module: "BOARD", steps: [...boardNewWindowPd1139Steps, ...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
-  { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps, ...pdfNewWindowPd1140Steps, ...copilotCursorPdfSteps] },
+  { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps, ...pdfNewWindowPd1140Steps, ...pdfSplitViewPd1141Steps, ...copilotCursorPdfSteps] },
 ];
 // EO_ONLY=zoom runs zoom steps alone; EO_ONLY=hwp runs all HWP steps alone; EO_ONLY=hwp-sort runs the 도구 ▸ 정렬 steps alone; EO_ONLY=gallery runs the control gallery snapshot and ARIA steps alone; EO_ONLY=prepush runs the pre-push WebKit regression steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps; EO_ONLY=cursorp2 runs the HWP, PDF, and Pages cursor P2 steps alone.
 const onlyNames =

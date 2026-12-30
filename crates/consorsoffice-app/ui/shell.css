@@ -2218,6 +2218,9 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 /* Floating sheet pictures and cell notes (PD-256). */
 #pane-sheet td[data-note="true"] { position: relative; }
 #pane-sheet td[data-note="true"]::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 6px solid var(--ui-danger); border-left: 6px solid transparent; pointer-events: none; }
+/* 오류 검사 표시 (PD-1154): the indicator colour follows SHEET 옵션 ▸ 수식 ▸ 오류 표시 색. */
+#pane-sheet td[data-error-check="true"] { position: relative; }
+#pane-sheet td[data-error-check="true"]::before { content: ""; position: absolute; top: 0; left: 0; width: 0; height: 0; border-top: 6px solid var(--cell-error-color, var(--sheet-error-indicator)); border-right: 6px solid transparent; pointer-events: none; }
 .sheet-image-layer, .sheet-shape-layer, .sheet-note-layer { grid-area: 2 / 2; position: relative; pointer-events: none; overflow: hidden; }
 .sheet-note-layer { z-index: 400; }
 .sheet-image-layer[hidden], .sheet-shape-layer[hidden], .sheet-note-layer[hidden] { display: none; }
@@ -5773,6 +5776,27 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-sound-scheme"],
 #slide-options-dialog .custom-select[data-select-id="slide-opt-a11y-sound-scheme"] { width: var(--control-width-md); }
 #sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-font-size"] { width: var(--control-width-sm); }
+/* SHEET 옵션 ▸ 수식 (PD-1154): 참조 실캡처의 4구역(계산 옵션·수식 작업·오류 검사·오류 검사 규칙)과 2열 규칙 목록. */
+#sheet-options-dialog .sheet-opt-section { margin-bottom: var(--space-4); }
+#sheet-options-dialog .sheet-opt-subhead { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text); }
+#sheet-options-dialog .sheet-opt-calc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4) var(--label-control-gap); align-items: start; }
+#sheet-options-dialog .sheet-opt-calc-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+#sheet-options-dialog .sheet-opt-calc-col > .dialog-row { margin-bottom: 0; }
+#sheet-options-dialog .sheet-opt-calc-col > .dialog-row > .dialog-label { width: auto; min-width: 0; flex: 0 0 auto; }
+#sheet-options-dialog .sheet-opt-calc-save { margin: var(--space-1) 0 0; }
+#sheet-options-dialog .sheet-opt-check-list { display: flex; flex-direction: column; gap: var(--space-2); }
+#sheet-options-dialog .sheet-opt-radio { white-space: nowrap; }
+#sheet-options-dialog .sheet-opt-number { width: var(--control-width-sm); flex: 0 0 auto; }
+#sheet-options-dialog .sheet-opt-error-row { margin: var(--space-2) 0 var(--space-3); }
+#sheet-options-dialog .sheet-opt-error-row > .dialog-label { width: auto; min-width: 0; flex: 0 0 auto; }
+#sheet-options-dialog #sheet-opt-error-indicator-color-host { flex: 0 0 auto; }
+#sheet-options-dialog #sheet-opt-error-indicator-color-host .dialog-swatch { width: auto; }
+#sheet-options-dialog #btn-sheet-opt-reset-ignored { margin-left: var(--space-4); white-space: nowrap; }
+#sheet-options-dialog .sheet-opt-rules-title { margin-top: var(--space-2); }
+#sheet-options-dialog .sheet-opt-rules-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2) var(--label-control-gap); align-items: start; }
+#sheet-options-dialog .sheet-opt-rule-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+#sheet-options-dialog .sheet-opt-rules-grid .dialog-checkbox { white-space: normal; align-items: flex-start; line-height: 1.35; }
+
 /* SHEET 옵션 ▸ 접근성 ▸ 함수 화면 설명 표시 (PD-1147): 수식 입력줄 아래에 함수 구문과 현재 인수를 표시한다. */
 /* SHEET·SLIDE 옵션 ▸ 리본 사용자 지정 (PD-1148): 2열 명령/트리 편집기·이름 바꾸기·드롭다운 메뉴·홈 사용자 지정 그룹 */
 #sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
@@ -5855,6 +5879,11 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .eo-ribbon-ctx-menu { position: fixed; z-index: 12000; }
 .sheet-fn-screentip { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 40; padding: var(--space-1) var(--space-3); background: var(--ui-surface); color: var(--ui-text); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-xs); font-size: var(--font-size-xs); line-height: 1.4; white-space: nowrap; pointer-events: none; }
 .sheet-fn-screentip strong { font-weight: 700; color: var(--ui-text); }
+.sheet-fn-autocomplete { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 45; min-width: var(--control-width-md); max-height: var(--options-lang-list-height); overflow-y: auto; padding: var(--space-1); background: var(--ui-surface); color: var(--ui-text); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); box-shadow: var(--shadow-dropdown); }
+.sheet-fn-autocomplete[hidden] { display: none; }
+.sheet-fn-autocomplete-item { display: flex; align-items: center; width: 100%; min-height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--color-text); font-size: var(--control-font-size); text-align: left; white-space: nowrap; cursor: pointer; }
+.sheet-fn-autocomplete-item:hover,
+.sheet-fn-autocomplete-item.active { background: var(--color-accent-bg); }
 #doc-options-dialog .doc-opt-mark-row > .dialog-checkbox { min-width: var(--options-mark-col-width); }
 /* PD-1146: 일반 탭 다중 디스플레이 하위 제목·라디오·개인 정보 설정 버튼과 테마 행 인라인 체크박스. */
 #doc-options-dialog .doc-opt-subhead-row { margin-bottom: var(--space-2); }

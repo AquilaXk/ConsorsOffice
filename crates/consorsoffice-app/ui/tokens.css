@@ -46,6 +46,7 @@
   --ui-danger: #b42b2b;
   --ui-danger-strong: #c42330;
   --ui-danger-soft: rgba(220, 53, 69, 0.2);
+  --sheet-error-indicator: #007c00;
   --ui-focus-soft: rgba(74, 144, 217, 0.2);
 
   /* 문서 영역 token: 앱 테마와 문서 렌더를 분리한다. */
@@ -1720,7 +1721,7 @@
   /* 옵션 대화상자 10탭 세로 탐색·서식 기호 열·2열 빠른 실행 도구 모음 및 문서 서식 창 폭 (PD-1119) */
   /* PD-1119 + PD-1143: DOC 옵션 대화상자 10탭 및 리본 사용자 지정(트리·이름 바꾸기·키보드) 치수. */
   --options-dialog-width: 760px;
-  --options-ribbon-dialog-width: 784px;
+  --options-ribbon-dialog-width: 820px;
   --options-nav-width: 164px;
   --options-body-max-height: 584px;
   --options-label-width: 168px;

@@ -333,6 +333,14 @@
       host.__CONSORSOFFICE_SHEET_LINK__?.paint(td, entry?.link, entry);
       if (layoutApi?.noteAtRef(getSheetName(), td.dataset.cell)) td.dataset.note = "true";
       else if (td.dataset.note !== undefined) delete td.dataset.note;
+      const errorColor = host.__CONSORSOFFICE_SHEET_ERROR_CHECK__?.indicatorOf?.(getSheetName(), td.dataset.cell, entry) || "";
+      if (errorColor) {
+        td.dataset.errorCheck = "true";
+        td.style.setProperty("--cell-error-color", errorColor);
+      } else {
+        if (td.dataset.errorCheck !== undefined) delete td.dataset.errorCheck;
+        td.style.removeProperty?.("--cell-error-color");
+      }
       const st = entry?.style;
       td.style.fontWeight = st?.fontWeight || "";
       td.style.fontStyle = st?.fontStyle || "";

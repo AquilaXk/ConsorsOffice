@@ -133,7 +133,17 @@ const SHEET_DEFAULTS = {
   newSheetCount: 1,
   userName: "",
   calcMode: "auto",
+  calcOnSave: true,
+  calcIterate: false,
+  calcIterateCount: 100,
+  calcIterateDelta: 0.001,
   r1c1: false,
+  formulaAutocomplete: true,
+  useTableNames: true,
+  useGetPivotData: true,
+  suggestLegacyFormulas: true,
+  backgroundErrorCheck: true,
+  errorIndicatorColor: "#007c00",
   enterMoveDir: "down",
   showGridlines: true,
   showZeros: true,
@@ -384,7 +394,17 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
       newSheetCount: true,
       userName: "가".repeat(65),
       calcMode: "bogus",
+      calcOnSave: "yes",
+      calcIterate: 1,
+      calcIterateCount: 0,
+      calcIterateDelta: -1,
       r1c1: "true",
+      formulaAutocomplete: 0,
+      useTableNames: "true",
+      useGetPivotData: null,
+      suggestLegacyFormulas: "false",
+      backgroundErrorCheck: 1,
+      errorIndicatorColor: "green",
       enterMoveDir: "diagonal",
       showGridlines: 0,
       showZeros: "false",
@@ -417,7 +437,17 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
       newSheetCount: 16,
       userName: " 홍길동 ",
       calcMode: "manual",
+      calcOnSave: false,
+      calcIterate: true,
+      calcIterateCount: "250",
+      calcIterateDelta: "0.0005",
       r1c1: true,
+      formulaAutocomplete: false,
+      useTableNames: false,
+      useGetPivotData: false,
+      suggestLegacyFormulas: false,
+      backgroundErrorCheck: false,
+      errorIndicatorColor: "#00AA11",
       enterMoveDir: "none",
       showGridlines: false,
       showZeros: false,
@@ -455,7 +485,17 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     newSheetCount: 16,
     userName: "홍길동",
     calcMode: "manual",
+    calcOnSave: false,
+    calcIterate: true,
+    calcIterateCount: 250,
+    calcIterateDelta: 0.0005,
     r1c1: true,
+    formulaAutocomplete: false,
+    useTableNames: false,
+    useGetPivotData: false,
+    suggestLegacyFormulas: false,
+    backgroundErrorCheck: false,
+    errorIndicatorColor: "#00aa11",
     enterMoveDir: "none",
     showGridlines: false,
     showZeros: false,
@@ -600,27 +640,35 @@ test("sheet auxiliary preferences reject corrupted lists, filter unknown values 
   const errorEnv = { localStorage: errorStorage };
   loadUi("sheet-error-check.js", errorEnv);
   const errorApi = errorEnv.__CONSORSOFFICE_SHEET_ERROR_CHECK__;
-  assert.deepEqual(errorApi.loadRules(), { evalError: true, inconsistent: false, numberAsText: true, omittedAdjacent: true });
-  assert.deepEqual(errorApi.saveRules({ evalError: false, inconsistent: "no", numberAsText: true, omittedAdjacent: false, extraRule: true }), {
-    evalError: false,
+  const RULE_DEFAULTS = {
+    evalError: true,
+    inconsistentTable: true,
+    twoDigitYears: true,
+    numberAsText: true,
     inconsistent: true,
+    unsupportedDataTypes: true,
+    omittedAdjacent: true,
+    unlockedFormula: true,
+    blankReferences: false,
+    dataValidationError: true,
+    misleadingNumberFormats: true,
+  };
+  assert.deepEqual(errorApi.loadRules(), { ...RULE_DEFAULTS, inconsistent: false });
+  assert.deepEqual(errorApi.saveRules({ evalError: false, inconsistent: "no", numberAsText: true, omittedAdjacent: false, extraRule: true }), {
+    ...RULE_DEFAULTS,
+    evalError: false,
     numberAsText: true,
     omittedAdjacent: false,
   });
   assert.deepEqual(JSON.parse(errorStorage.getItem("consorsoffice.sheet.error-check-rules")), {
+    ...RULE_DEFAULTS,
     evalError: false,
-    inconsistent: true,
     numberAsText: true,
     omittedAdjacent: false,
   });
   const badErrorEnv = { localStorage: createMemoryStorage({ "consorsoffice.sheet.error-check-rules": "[]" }) };
   loadUi("sheet-error-check.js", badErrorEnv);
-  assert.deepEqual(badErrorEnv.__CONSORSOFFICE_SHEET_ERROR_CHECK__.loadRules(), {
-    evalError: true,
-    inconsistent: true,
-    numberAsText: true,
-    omittedAdjacent: true,
-  });
+  assert.deepEqual(badErrorEnv.__CONSORSOFFICE_SHEET_ERROR_CHECK__.loadRules(), RULE_DEFAULTS);
 
   const aggEnv = { localStorage: createMemoryStorage(), __CONSORSOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (v) => String(v) } };
   loadUi("sheet-selection-chrome.js", aggEnv);

@@ -2696,6 +2696,7 @@
                   />
                   <span id="sheet-formula-colors" class="sb-formula-colors" aria-hidden="true" hidden></span>
                   <div id="sheet-fn-screentip" class="sheet-fn-screentip" role="tooltip" hidden></div>
+                  <div id="sheet-fn-autocomplete" class="sheet-fn-autocomplete" role="listbox" aria-label="수식 자동 완성" hidden></div>
                 </span>
               </div>
               <span id="sheet-eval-result" class="formula-result"></span>
@@ -5456,13 +5457,66 @@
           </fieldset>
         </div>
         <div id="sheet-opt-panel-formulas" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-formulas" data-sheet-opt-panel="formulas" hidden>
-          <fieldset class="dialog-group">
+          <fieldset class="dialog-group sheet-opt-section">
             <legend>계산 옵션</legend>
-            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-calc-mode">계산 옵션</label><select id="sheet-opt-calc-mode" class="sb-combo dialog-select"><option value="auto">자동</option><option value="autoNoTable">데이터 테이블을 제외한 자동</option><option value="manual">수동</option></select></div>
+            <div class="sheet-opt-calc-grid">
+              <div class="sheet-opt-calc-col">
+                <div class="sheet-opt-subhead">통합 문서 계산</div>
+                <label class="dialog-checkbox sheet-opt-radio"><input type="radio" name="sheet-opt-calc-mode-radio" id="sheet-opt-calc-auto" value="auto" checked /><span>자동</span></label>
+                <label class="dialog-checkbox sheet-opt-radio"><input type="radio" name="sheet-opt-calc-mode-radio" id="sheet-opt-calc-auto-no-table" value="autoNoTable" /><span>데이터 표만 수동</span></label>
+                <label class="dialog-checkbox sheet-opt-radio"><input type="radio" name="sheet-opt-calc-mode-radio" id="sheet-opt-calc-manual" value="manual" /><span>수동</span></label>
+                <label class="dialog-checkbox sheet-opt-calc-save"><input id="sheet-opt-calc-save" type="checkbox" /><span>통합 문서를 저장하기 전에 항상 다시 계산</span></label>
+                <select id="sheet-opt-calc-mode" class="sb-combo dialog-select" data-native-select="true" aria-label="계산 옵션" hidden><option value="auto">자동</option><option value="autoNoTable">데이터 테이블을 제외한 자동</option><option value="manual">수동</option></select>
+              </div>
+              <div class="sheet-opt-calc-col">
+                <label class="dialog-checkbox"><input id="sheet-opt-calc-iterate" type="checkbox" /><span>반복 계산 사용</span></label>
+                <div class="dialog-row"><label class="dialog-label" for="sheet-opt-calc-iterate-count">최대 반복 횟수</label><input id="sheet-opt-calc-iterate-count" class="dialog-input sheet-opt-number" type="number" min="1" max="32767" step="1" /></div>
+                <div class="dialog-row"><label class="dialog-label" for="sheet-opt-calc-iterate-delta">변화 한도값</label><input id="sheet-opt-calc-iterate-delta" class="dialog-input sheet-opt-number" type="number" min="0" max="1e100" step="any" /></div>
+              </div>
+            </div>
           </fieldset>
-          <fieldset class="dialog-group">
+          <fieldset class="dialog-group sheet-opt-section">
             <legend>수식 작업</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-r1c1" type="checkbox" /><span>R1C1 참조 스타일 사용</span></label></div>
+            <div class="sheet-opt-check-list">
+              <label class="dialog-checkbox"><input id="sheet-opt-r1c1" type="checkbox" /><span>R1C1 참조 스타일 사용</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-formula-autocomplete" type="checkbox" /><span>수식 자동 완성 사용</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-use-table-names" type="checkbox" /><span>수식에 표 이름 사용</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-use-getpivotdata" type="checkbox" /><span>피벗 테이블 참조에 GetPivotData 함수 사용</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-suggest-legacy" type="checkbox" /><span>이전 버전의 Excel에서 지원되는 수식 변형 제안</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group sheet-opt-section">
+            <legend>오류 검사</legend>
+            <div class="sheet-opt-check-list">
+              <label class="dialog-checkbox"><input id="sheet-opt-errcheck-background" type="checkbox" /><span>다른 작업을 수행하면서 오류 검사</span></label>
+            </div>
+            <div class="dialog-row sheet-opt-error-row">
+              <label class="dialog-label" for="sheet-opt-error-indicator-color">오류 표시 색</label>
+              <span id="sheet-opt-error-indicator-color-host" class="sb-color-host dialog-color-host">
+                <button type="button" class="dialog-swatch" data-color-toggle="true" aria-haspopup="true" aria-expanded="false" aria-label="오류 표시 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button>
+                <input id="sheet-opt-error-indicator-color" type="color" value="#007c00" aria-label="오류 표시 색" />
+                <div class="sb-hl-palette" hidden></div>
+              </span>
+              <button type="button" id="btn-sheet-opt-reset-ignored" class="dialog-btn">무시한 오류를 원래대로</button>
+            </div>
+            <div class="sheet-opt-subhead sheet-opt-rules-title" id="sheet-opt-rules-title">오류 검사 규칙</div>
+            <div class="sheet-opt-rules-grid" role="group" aria-labelledby="sheet-opt-rules-title">
+              <div class="sheet-opt-rule-col">
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-eval-error" type="checkbox" /><span>오류를 반환하는 수식이 있는 셀</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-inconsistent-table" type="checkbox" /><span>한 표에서 다른 계산된 열 수식이 사용된 셀 표시</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-two-digit-years" type="checkbox" /><span>2자리로 표시된 연도가 있는 셀</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-number-text" type="checkbox" /><span>앞에 아포스트로피가 있거나 텍스트로 서식이 지정된 숫자</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-inconsistent" type="checkbox" /><span>한 영역에서 다른 수식이 사용된 셀 표시</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-unsupported-types" type="checkbox" /><span>새로운 고칠 수 없는 데이터 형식이 있는 셀</span></label>
+              </div>
+              <div class="sheet-opt-rule-col">
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-omitted" type="checkbox" /><span>수식에 사용된 영역에 누락된 셀 있음 표시</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-unlocked-formula" type="checkbox" /><span>수식을 포함한 셀 잠그지 않음</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-blank-refs" type="checkbox" /><span>빈 셀을 참조하는 수식 사용</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-dv-error" type="checkbox" /><span>표 데이터 유효성 오류</span></label>
+                <label class="dialog-checkbox"><input id="sheet-opt-rule-misleading-formats" type="checkbox" /><span>잘못된 숫자 형식</span></label>
+              </div>
+            </div>
           </fieldset>
         </div>
         <div id="sheet-opt-panel-save" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-save" data-sheet-opt-panel="save" hidden>

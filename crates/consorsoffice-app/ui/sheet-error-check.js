@@ -1,15 +1,27 @@
 (function (host) {
   "use strict";
 
-  // 수식 > 수식 분석 > 오류 검사 (PD-454, PD-489): checks 11 formula error values plus 3 non-error rules
-  // (일관성 없는 수식, 텍스트로 저장된 숫자, 인접 셀을 생략하는 수식), with rule options persisted
-  // in localStorage and ignored errors synced to workbook sheet layout (`ignoredErrors`, XLSX/ODS roundtrip).
+  // 수식 > 수식 분석 > 오류 검사 (PD-454, PD-489, PD-1154): checks 11 formula error values plus the
+  // 11 SHEET 옵션 ▸ 수식 ▸ 오류 검사 규칙 (PD-1154), with rule options persisted in localStorage and ignored
+  // errors synced to workbook sheet layout (`ignoredErrors`, XLSX/ODS roundtrip).
 
   const MAX_SCANNED_CELLS = 400000;
   const MAX_LISTED = 1000;
   const MAX_IGNORED = 4096;
   const RULES_STORAGE_KEY = "consorsoffice.sheet.error-check-rules";
-  const DEFAULT_RULES = Object.freeze({ evalError: true, inconsistent: true, numberAsText: true, omittedAdjacent: true });
+  const DEFAULT_RULES = Object.freeze({
+    evalError: true,
+    inconsistentTable: true,
+    twoDigitYears: true,
+    numberAsText: true,
+    inconsistent: true,
+    unsupportedDataTypes: true,
+    omittedAdjacent: true,
+    unlockedFormula: true,
+    blankReferences: false,
+    dataValidationError: true,
+    misleadingNumberFormats: true,
+  });
   const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!|BLOCKED!|CONNECT!)$/;
   const NUM_LITERAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
   const ADJ_CALL_RE = /\b(?:SUM|AVERAGE|COUNT|MIN|MAX)\s*\(\s*(\$?[A-Za-z]{1,3}\$?[1-9][0-9]*)\s*:\s*(\$?[A-Za-z]{1,3}\$?[1-9][0-9]*)\s*\)/gi;
@@ -30,6 +42,13 @@
     "일관성 없는 수식": "이 셀의 수식이 같은 행 또는 열의 인접한 수식 구조와 다릅니다.",
     "텍스트로 저장된 숫자": "이 셀의 숫자가 텍스트로 서식이 지정되었거나 아포스트로피가 앞에 있습니다.",
     "인접 셀을 생략하는 수식": "이 수식은 인접한 숫자 셀을 계산 범위에서 누락합니다.",
+    "한 표에서 다른 계산된 열 수식이 사용된 셀 표시": "이 표의 계산된 열에서 다른 수식이 사용되었습니다.",
+    "2자리로 표시된 연도가 있는 셀": "연도가 두 자리로 표시되어 세기가 모호합니다.",
+    "새로운 고칠 수 없는 데이터 형식이 있는 셀": "이 셀에는 현재 고칠 수 없는 데이터 형식이 있습니다.",
+    "수식을 포함한 셀 잠그지 않음": "보호된 시트에서 수식이 있는 셀이 잠겨 있지 않습니다.",
+    "빈 셀을 참조하는 수식 사용": "이 수식은 빈 셀을 참조합니다.",
+    "표 데이터 유효성 오류": "이 셀의 값이 데이터 유효성 규칙에 맞지 않습니다.",
+    "잘못된 숫자 형식": "이 수식은 서식이 다른 셀을 참조합니다.",
   };
   const MESSAGES = {
     none: "오류 검사: 오류가 없음",
@@ -38,15 +57,15 @@
   };
 
   let sessionRules = { ...DEFAULT_RULES };
+  let sessionLoaded = false;
 
   function cleanRules(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...DEFAULT_RULES };
-    return {
-      evalError: typeof raw.evalError === "boolean" ? raw.evalError : DEFAULT_RULES.evalError,
-      inconsistent: typeof raw.inconsistent === "boolean" ? raw.inconsistent : DEFAULT_RULES.inconsistent,
-      numberAsText: typeof raw.numberAsText === "boolean" ? raw.numberAsText : DEFAULT_RULES.numberAsText,
-      omittedAdjacent: typeof raw.omittedAdjacent === "boolean" ? raw.omittedAdjacent : DEFAULT_RULES.omittedAdjacent,
-    };
+    const out = {};
+    for (const key of Object.keys(DEFAULT_RULES)) {
+      out[key] = typeof raw[key] === "boolean" ? raw[key] : DEFAULT_RULES[key];
+    }
+    return out;
   }
 
   function loadRules() {
@@ -56,16 +75,19 @@
       const raw = JSON.parse(stored ?? "null");
       if (raw && typeof raw === "object" && !Array.isArray(raw)) {
         sessionRules = cleanRules(raw);
+        sessionLoaded = true;
         return sessionRules;
       }
     } catch {
       // Blocked storage falls back to session memory.
     }
+    sessionLoaded = true;
     return { ...sessionRules };
   }
 
   function saveRules(rules) {
     sessionRules = cleanRules(rules);
+    sessionLoaded = true;
     try {
       host.localStorage?.setItem?.(RULES_STORAGE_KEY, JSON.stringify(sessionRules));
     } catch {
@@ -247,6 +269,158 @@
     return false;
   }
 
+  const REF_TOKEN_RE = /(\$?[A-Za-z]{1,3}\$?[1-9][0-9]*)(?![A-Za-z0-9_(])/g;
+  const SINGLE_REF_FORMULA_RE = /^=\s*(?:(?:'((?:[^']|'')+)'|([^'!]+))!)?\$?([A-Za-z]{1,3})\$?([1-9][0-9]*)\s*$/;
+  const KNOWN_CELL_TYPES = new Set(["n", "s", "b", "d", "e", "f", "str", "number", "string", "boolean", "date", "error"]);
+
+  function stripFormulaStrings(src) {
+    return String(src || "").replace(/"(?:[^"]|"")*"/g, '""');
+  }
+
+  function isBlankEntry(entry) {
+    if (!entry) return true;
+    if (entry.formula) return false;
+    const raw = entry.value;
+    return raw === undefined || raw === null || String(raw).trim() === "";
+  }
+
+  function formulaRefs(formula) {
+    const src = stripFormulaStrings(String(formula || "").replace(/^=/, ""));
+    const out = [];
+    REF_TOKEN_RE.lastIndex = 0;
+    let m;
+    while ((m = REF_TOKEN_RE.exec(src))) {
+      const start = m.index;
+      const prev = start > 0 ? src[start - 1] : "";
+      if (/[A-Za-z0-9_.$]/.test(prev) || prev === "!") continue;
+      out.push(m[1].replaceAll("$", "").toUpperCase());
+    }
+    return out;
+  }
+
+  function formulaRefsBlank(formula, map, parseRef) {
+    for (const ref of formulaRefs(formula)) {
+      const at = parseRef(ref);
+      if (!at) continue;
+      if (isBlankEntry(map[ref])) return true;
+    }
+    return false;
+  }
+
+  function formatBody(fmt) {
+    return String(fmt || "")
+      .replace(/\\./g, "")
+      .replace(/"[^"]*"/g, "")
+      .replace(/\[[^\]]*\]/g, "")
+      .replace(/[_*]./g, "");
+  }
+
+  function hasTwoDigitYearFormat(fmt) {
+    const body = formatBody(fmt);
+    if (!body || body.toLowerCase() === "general") return false;
+    let two = false;
+    const re = /y+/gi;
+    let m;
+    while ((m = re.exec(body))) {
+      if (m[0].length >= 4) return false;
+      if (m[0].length === 2) two = true;
+    }
+    return two;
+  }
+
+  function hasDateLikeValue(entry) {
+    const raw = entry?.value;
+    if (raw === undefined || raw === null || String(raw).trim() === "") return false;
+    if (entry.t === "d") return true;
+    if (typeof raw === "number") return Number.isFinite(raw);
+    const text = String(raw).trim();
+    return /^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}[./-]\d{1,2}[./-]\d{1,2})$/.test(text);
+  }
+
+  function hasUnsupportedDataType(entry) {
+    if (!entry) return false;
+    const t = typeof entry.t === "string" ? entry.t.toLowerCase() : "";
+    if (t && !KNOWN_CELL_TYPES.has(t)) return true;
+    const dt = typeof entry.dataType === "string" ? entry.dataType.toLowerCase() : "";
+    if (dt && !["text", "number", "date", "boolean", "string"].includes(dt)) return true;
+    const raw = String(entry.value ?? "").trim();
+    return /^#[A-Z][A-Z0-9_]*(?:!|_DATA)$/.test(raw) && !ERROR_RE.test(raw);
+  }
+
+  function dvNumberValue(dv, text, t) {
+    if (t === "textLength") return [...text].length;
+    if (!NUM_LITERAL_RE.test(text)) return null;
+    const n = Number(text);
+    if (!Number.isFinite(n)) return null;
+    if (t === "whole" && !Number.isInteger(n)) return null;
+    return n;
+  }
+
+  function dvCompare(op, x, a, b) {
+    if (op === "between") return x >= a && x <= b;
+    if (op === "notBetween") return x < a || x > b;
+    if (op === "equal") return x === a;
+    if (op === "notEqual") return x !== a;
+    if (op === "greaterThan") return x > a;
+    if (op === "greaterThanOrEqual") return x >= a;
+    if (op === "lessThan") return x < a;
+    if (op === "lessThanOrEqual") return x <= a;
+    return false;
+  }
+
+  function dvViolates(dv, entry, ctx) {
+    if (!dv || !entry) return false;
+    const text = String(entry.value ?? "").trim();
+    if (text === "") return dv.blank === false;
+    const t = dv.t || "whole";
+    if (t === "custom" || t === "date" || t === "time") return false;
+    if (t === "list" || t === "listMultiple") {
+      let items = [];
+      try {
+        items = ctx?.listItems?.(dv) || [];
+      } catch {
+        items = [];
+      }
+      if (!items.length && !String(dv.a || "").startsWith("=")) {
+        items = String(dv.a || "").split(",").map((s) => s.trim()).filter(Boolean);
+      }
+      if (!items.length) return false;
+      if (t === "listMultiple") {
+        const picked = text.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+        return picked.some((p) => !items.includes(p));
+      }
+      return !items.includes(text);
+    }
+    if (t === "checkbox") {
+      const on = String(dv.a || "TRUE").toLowerCase();
+      const off = String(dv.b || "FALSE").toLowerCase();
+      return ![on, off].includes(text.toLowerCase());
+    }
+    const x = dvNumberValue(dv, text, t);
+    if (x === null) return true;
+    const a = Number(dv.a);
+    const b = Number(dv.b);
+    const op = dv.op || "between";
+    if (!Number.isFinite(a)) return false;
+    if ((op === "between" || op === "notBetween") && !Number.isFinite(b)) return false;
+    return dvCompare(op, x, a, Number.isFinite(b) ? b : a);
+  }
+
+  function misleadingNumberFormat(entry, map, parseRef, ctx) {
+    if (!ctx) return false;
+    const m = SINGLE_REF_FORMULA_RE.exec(String(entry?.formula || ""));
+    if (!m) return false;
+    const sheet = (m[1] ? m[1].replaceAll("''", "'") : m[2] ? m[2].trim() : "").toLowerCase();
+    if (sheet && ctx.sheet && sheet !== String(ctx.sheet).toLowerCase()) return false;
+    const ref = (m[3] + m[4]).toUpperCase();
+    if (!parseRef(ref)) return false;
+    const source = map[ref];
+    if (!source) return false;
+    const srcFmt = String(source.style?.numFmt || "").trim().toLowerCase();
+    const dstFmt = String(entry.style?.numFmt || "").trim().toLowerCase();
+    return Boolean(srcFmt && srcFmt !== "general" && srcFmt !== dstFmt);
+  }
+
   function pushBucket(map, key, item) {
     const cur = map.get(key);
     if (cur === undefined) map.set(key, item);
@@ -310,10 +484,11 @@
 
   // Single-pass cell scan: avoids 400k-cell full sort, builds numeric indices lazily only when
   // aggregate range formulas exist, and scans formula consistency linearly per populated row/col.
-  function scan(map, parseRef, ignored, rulesOpt) {
+  function scan(map, parseRef, ignored, rulesOpt, context) {
     const refs = Object.keys(map || {});
     if (refs.length > MAX_SCANNED_CELLS) return { refused: "scan" };
     const rules = cleanRules(rulesOpt);
+    const ctx = context && typeof context === "object" ? context : null;
     const isIgnored = buildIgnoreMatcher(ignored, parseRef);
     const formulaByRow = rules.inconsistent ? new Map() : null;
     const formulaByCol = rules.inconsistent ? new Map() : null;
@@ -370,11 +545,74 @@
             adjCandidates.push({ ref, row: at.row, col: at.col, formula });
           }
         }
+        if (ctx && rules.blankReferences && formulaRefsBlank(formula, map, parseRef)) {
+          pushErr(ref, at.row, at.col, "빈 셀을 참조하는 수식 사용", "evalError", 4);
+        }
+        if (ctx && rules.misleadingNumberFormats && misleadingNumberFormat(entry, map, parseRef, ctx)) {
+          pushErr(ref, at.row, at.col, "잘못된 숫자 형식", "evalError", 5);
+        }
+        if (ctx && rules.unlockedFormula && ctx.protected === true && entry.style?.unlocked === true) {
+          pushErr(ref, at.row, at.col, "수식을 포함한 셀 잠그지 않음", "formula", 6);
+        }
       } else if (rules.numberAsText && entry.t === "s") {
         const value = String(entry.value ?? "").trim();
         if (value !== "" && NUM_LITERAL_RE.test(value) && Number.isFinite(Number(value))) {
           const at = parseRef(ref);
           if (at) pushErr(ref, at.row, at.col, "텍스트로 저장된 숫자", "numberStoredAsText", 2);
+        }
+      }
+      if (ctx) {
+        const at = parseRef(ref);
+        if (!at) continue;
+        if (rules.twoDigitYears && hasTwoDigitYearFormat(entry.style?.numFmt) && hasDateLikeValue(entry)) {
+          pushErr(ref, at.row, at.col, "2자리로 표시된 연도가 있는 셀", "numberStoredAsText", 7);
+        }
+        if (rules.unsupportedDataTypes && hasUnsupportedDataType(entry)) {
+          pushErr(ref, at.row, at.col, "새로운 고칠 수 없는 데이터 형식이 있는 셀", "evalError", 8);
+        }
+        if (rules.dataValidationError && typeof ctx.validationAt === "function") {
+          const dv = ctx.validationAt(ref);
+          if (dv && dvViolates(dv, entry, ctx)) {
+            pushErr(ref, at.row, at.col, "표 데이터 유효성 오류", "evalError", 9);
+          }
+        }
+      }
+    }
+
+    if (ctx && rules.inconsistentTable && Array.isArray(ctx.tables) && ctx.tables.length > 0 && typeof ctx.refOf === "function") {
+      const marked = new Set();
+      for (const table of ctx.tables) {
+        const box = ctx.tableBox ? ctx.tableBox(table) : null;
+        if (!box || box.r2 < box.r1) continue;
+        const firstRow = box.r1 + (table.header === false ? 0 : 1);
+        const lastRow = box.r2 - (table.totals === true ? 1 : 0);
+        if (lastRow - firstRow + 1 < 3) continue;
+        for (let c = box.c1; c <= box.c2; c += 1) {
+          const groups = new Map();
+          for (let r = firstRow; r <= lastRow; r += 1) {
+            const ref = ctx.refOf(r, c);
+            const entry = ref ? map[ref] : null;
+            if (!entry?.formula) continue;
+            const sig = r1c1Signature(entry.formula, r, c, parseRef);
+            let group = groups.get(sig);
+            if (!group) {
+              group = [];
+              groups.set(sig, group);
+            }
+            group.push({ ref, row: r, col: c });
+          }
+          if (groups.size < 2) continue;
+          let major = null;
+          for (const group of groups.values()) if (!major || group.length > major.length) major = group;
+          if (!major || major.length < 2) continue;
+          for (const group of groups.values()) {
+            if (group === major) continue;
+            for (const item of group) {
+              if (marked.has(item.ref)) continue;
+              marked.add(item.ref);
+              pushErr(item.ref, item.row, item.col, "한 표에서 다른 계산된 열 수식이 사용된 셀 표시", "formula", 10);
+            }
+          }
         }
       }
     }
@@ -422,11 +660,17 @@
     }
 
     errors.sort((a, b) => a.row - b.row || a.col - b.col || a._r - b._r);
-    if (errors.length > MAX_LISTED) {
-      errors.length = MAX_LISTED;
-      truncated = true;
+    const unique = [];
+    let lastRef = "";
+    let nextIdx = 0;
+    for (; nextIdx < errors.length && unique.length < MAX_LISTED; nextIdx += 1) {
+      const error = errors[nextIdx];
+      if (error.ref === lastRef) continue;
+      lastRef = error.ref;
+      unique.push(error);
     }
-    const out = errors.map(({ ref, row, col, error, flagKey }) => ({ ref, row, col, error, flagKey }));
+    if (nextIdx < errors.length) truncated = true;
+    const out = unique.map(({ ref, row, col, error, flagKey }) => ({ ref, row, col, error, flagKey }));
     return { errors: out, truncated };
   }
 
@@ -459,6 +703,21 @@
       const set = ignoredBySheet.get(sheet) ?? new Set();
       set.add(item.ref);
       ignoredBySheet.set(sheet, set);
+    }
+
+    function scanContext(sheet) {
+      const layout = layoutApi();
+      const rulesApi = host.__CONSORSOFFICE_SHEET_RULES__;
+      const refs = host.__CONSORSOFFICE_SHEET_REFS__;
+      return {
+        sheet,
+        tables: layout?.tablesOf?.(sheet) || [],
+        tableBox: (table) => layout?.tableBox?.(table) || null,
+        refOf: (row, col) => refs?.refOf?.(row, col) || "",
+        protected: layout?.protectOf?.(sheet)?.on === true,
+        validationAt: (ref) => rulesApi?.validationAt?.(sheet, ref) || null,
+        listItems: (dv) => rulesApi?.listItems?.(sheet, dv) || [],
+      };
     }
 
     function show() {
@@ -494,7 +753,8 @@
     }
 
     function refreshList() {
-      const result = scan(snapshotDomSheetCells(), grid.parseRef, getIgnored(getActiveSheetName()), loadRules());
+      const sheet = getActiveSheetName();
+      const result = scan(snapshotDomSheetCells(), grid.parseRef, getIgnored(sheet), loadRules(), scanContext(sheet));
       if (result.refused || result.errors.length === 0) {
         list = [];
         kit.closeDialog("sheet-errcheck-dialog");
@@ -522,7 +782,9 @@
         kit.openDialog("sheet-errcheck-opts-dialog");
       });
       $("btn-sheet-errcheck-opts-ok")?.addEventListener("click", () => {
+        loadRules();
         saveRules({
+          ...sessionRules,
           evalError: kit.checked("sheet-errcheck-opt-eval"),
           inconsistent: kit.checked("sheet-errcheck-opt-inconsistent"),
           numberAsText: kit.checked("sheet-errcheck-opt-number-text"),
@@ -538,7 +800,8 @@
 
     function open() {
       commitIfEditing();
-      const result = scan(snapshotDomSheetCells(), grid.parseRef, getIgnored(getActiveSheetName()), loadRules());
+      const sheet = getActiveSheetName();
+      const result = scan(snapshotDomSheetCells(), grid.parseRef, getIgnored(sheet), loadRules(), scanContext(sheet));
       if (result.refused) {
         say(MESSAGES[result.refused]);
         return false;
@@ -561,6 +824,26 @@
     return { open, actions: { "error-check": () => Promise.resolve(open()) } };
   }
 
-  host.__CONSORSOFFICE_SHEET_ERROR_CHECK__ = { MAX_SCANNED_CELLS, MAX_LISTED, MAX_IGNORED, EXPLAIN, MESSAGES, scan, loadRules, saveRules };
+  function indicatorOf(sheet, ref, entry) {
+    const opts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+    if (!opts || opts.sheetBackgroundErrorCheck?.() === false) return "";
+    const color = opts.sheetErrorIndicatorColor?.() || "";
+    if (!color || !entry) return "";
+    if (!sessionLoaded) loadRules();
+    const rules = sessionRules;
+    if (rules.evalError) {
+      const raw = String(entry.value ?? "").trim();
+      if (raw.charCodeAt(0) === 35 && ERROR_RE.test(raw)) return color;
+    }
+    if (rules.numberAsText && !entry.formula && entry.t === "s") {
+      const raw = String(entry.value ?? "").trim();
+      if (raw !== "" && NUM_LITERAL_RE.test(raw) && Number.isFinite(Number(raw))) return color;
+    }
+    if (rules.twoDigitYears && hasTwoDigitYearFormat(entry.style?.numFmt) && hasDateLikeValue(entry)) return color;
+    if (rules.unsupportedDataTypes && hasUnsupportedDataType(entry)) return color;
+    return "";
+  }
+
+  host.__CONSORSOFFICE_SHEET_ERROR_CHECK__ = { MAX_SCANNED_CELLS, MAX_LISTED, MAX_IGNORED, EXPLAIN, MESSAGES, scan, loadRules, saveRules, indicatorOf };
   host.__CONSORSOFFICE_CREATE_SHEET_ERROR_CHECK__ = createSheetErrorCheck;
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -383,6 +383,7 @@
 
     // `Table1[Column]` and its kin for cells of the one table of the sheet on show that hold them, else null.
     function structuredOf(rg) {
+      if (host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetUseTableNames?.() === false) return null;
       if (tabSpan && tabSpan.start.toLowerCase() !== tabSpan.end.toLowerCase()) return null;
       const sheet = deps.getSheetName();
       const tables = deps.tablesIn(sheet, rg.r1, rg.c1, rg.r2, rg.c2);

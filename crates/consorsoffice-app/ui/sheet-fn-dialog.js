@@ -479,8 +479,204 @@
     });
   }
 
+  const COMPATIBILITY_NAMES = new Set(CATEGORIES.find((c) => c.id === "compatibility")?.functions || []);
+
+  function allFunctionNames() {
+    const seen = new Set();
+    const out = [];
+    for (const category of CATEGORIES) {
+      if (category.id === "recent" || category.id === "auto") continue;
+      for (const name of category.functions) {
+        if (!seen.has(name)) {
+          seen.add(name);
+          out.push(name);
+        }
+      }
+    }
+    for (const name of CATEGORIES.find((c) => c.id === "auto")?.functions || []) {
+      if (!seen.has(name)) {
+        seen.add(name);
+        out.push(name);
+      }
+    }
+    return out;
+  }
+
+  function worksheetTableNames() {
+    const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    const out = [];
+    const add = (tables) => {
+      for (const table of Array.isArray(tables) ? tables : []) {
+        const name = typeof table?.name === "string" ? table.name.trim() : "";
+        if (name && !out.includes(name)) out.push(name);
+      }
+    };
+    const all = layout?.getAll?.();
+    if (Array.isArray(all)) {
+      for (const item of all) add(item?.tables);
+    } else if (all && typeof all === "object") {
+      if (Array.isArray(all.tables)) add(all.tables);
+      else for (const sheet of Object.values(all)) add(sheet?.tables);
+    }
+    return out.slice(0, 32);
+  }
+
+  function autocompleteContext() {
+    const input = document.getElementById("formula-input");
+    if (!input) return null;
+    const raw = String(input.value || "");
+    if (!raw.startsWith("=")) return null;
+    const caret = Number.isInteger(input.selectionStart) ? input.selectionStart : raw.length;
+    const before = raw.slice(0, caret);
+    let quotes = 0;
+    for (let i = 0; i < before.length; i += 1) {
+      if (before[i] === '"') quotes += 1;
+    }
+    if (quotes % 2 === 1) return null;
+    const m = /([A-Za-z][A-Za-z0-9._]*)$/.exec(before);
+    if (!m) return null;
+    const token = m[1];
+    const start = caret - token.length;
+    if (start > 0) {
+      const prev = before[start - 1];
+      if (prev === "!" || prev === ".") return null;
+    }
+    const lower = token.toLowerCase();
+    const opts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+    const allowLegacy = opts?.sheetSuggestLegacyFormulas?.() !== false;
+    const useTableNames = opts?.sheetUseTableNames?.() !== false;
+    const candidates = [];
+    if (useTableNames) {
+      for (const name of worksheetTableNames()) {
+        if (name.toLowerCase().startsWith(lower)) candidates.push({ value: name, kind: "table" });
+      }
+    }
+    for (const name of allFunctionNames()) {
+      if (!allowLegacy && COMPATIBILITY_NAMES.has(name)) continue;
+      if (name.toLowerCase().startsWith(lower)) candidates.push({ value: name, kind: "function" });
+    }
+    if (candidates.length === 0) return null;
+    return { input, raw, start, end: caret, token, items: candidates.slice(0, 8), index: 0 };
+  }
+
+  let autocompleteState = null;
+  let acceptingAutocomplete = false;
+
+  function hideFormulaAutocomplete() {
+    autocompleteState = null;
+    const box = document.getElementById("sheet-fn-autocomplete");
+    if (box) {
+      box.hidden = true;
+      box.replaceChildren();
+    }
+  }
+
+  function chooseFormulaAutocomplete(name) {
+    const input = document.getElementById("formula-input");
+    if (!input || !autocompleteState || !name) return false;
+    const raw = String(input.value || "");
+    const next = raw.slice(0, autocompleteState.start) + name + raw.slice(autocompleteState.end);
+    input.value = next;
+    const caret = autocompleteState.start + name.length;
+    try {
+      input.setSelectionRange?.(caret, caret);
+    } catch {}
+    hideFormulaAutocomplete();
+    const EventCtor = typeof host.Event === "function" ? host.Event : null;
+    acceptingAutocomplete = true;
+    try {
+      input.dispatchEvent(EventCtor ? new EventCtor("input", { bubbles: true }) : { type: "input", bubbles: true });
+    } finally {
+      acceptingAutocomplete = false;
+    }
+    hideFormulaAutocomplete();
+    input.focus?.();
+    return true;
+  }
+
+  function renderFormulaAutocomplete() {
+    const box = document.getElementById("sheet-fn-autocomplete");
+    if (!box) return;
+    if (!autocompleteState || !autocompleteState.items.length) {
+      hideFormulaAutocomplete();
+      return;
+    }
+    box.replaceChildren();
+    autocompleteState.items.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sheet-fn-autocomplete-item" + (idx === autocompleteState.index ? " active" : "");
+      btn.setAttribute("role", "option");
+      btn.setAttribute("aria-selected", idx === autocompleteState.index ? "true" : "false");
+      btn.dataset.fnSuggest = item.value;
+      btn.dataset.fnSuggestKind = item.kind;
+      btn.textContent = item.value;
+      btn.addEventListener("mousedown", (event) => event.preventDefault?.());
+      btn.addEventListener("click", () => chooseFormulaAutocomplete(item.value));
+      box.appendChild(btn);
+    });
+    box.hidden = false;
+  }
+
+  function syncFormulaAutocomplete() {
+    if (acceptingAutocomplete) return null;
+    const input = document.getElementById("formula-input");
+    if (!input) return null;
+    const enabled = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetFormulaAutocomplete?.() !== false;
+    if (!enabled) {
+      hideFormulaAutocomplete();
+      return null;
+    }
+    const next = autocompleteContext();
+    if (!next) {
+      hideFormulaAutocomplete();
+      return null;
+    }
+    const prevIndex = autocompleteState && autocompleteState.token === next.token ? autocompleteState.index : 0;
+    next.index = Math.min(prevIndex, next.items.length - 1);
+    autocompleteState = next;
+    renderFormulaAutocomplete();
+    return next;
+  }
+
+  function bindFormulaAutocomplete() {
+    const input = document.getElementById("formula-input");
+    if (!input || input.dataset?.eoAutocompleteBound === "1") return;
+    if (input.dataset) input.dataset.eoAutocompleteBound = "1";
+    input.addEventListener("input", () => syncFormulaAutocomplete());
+    input.addEventListener("keyup", (event) => {
+      if (["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) return;
+      syncFormulaAutocomplete();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (!autocompleteState) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault?.();
+        const count = autocompleteState.items.length;
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        autocompleteState.index = (autocompleteState.index + step + count) % count;
+        renderFormulaAutocomplete();
+      } else if (event.key === "Enter" || event.key === "Tab") {
+        const item = autocompleteState.items[autocompleteState.index];
+        if (item) {
+          event.preventDefault?.();
+          chooseFormulaAutocomplete(item.value);
+        }
+      } else if (event.key === "Escape") {
+        event.preventDefault?.();
+        hideFormulaAutocomplete();
+      }
+    });
+    input.addEventListener("blur", () => hideFormulaAutocomplete());
+    document.addEventListener("eo-doc-options-change", () => {
+      if (host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetFormulaAutocomplete?.() === false) hideFormulaAutocomplete();
+      else if (document.activeElement === input) syncFormulaAutocomplete();
+    });
+  }
+
   bind();
   bindFunctionScreenTip();
+  bindFormulaAutocomplete();
   host.__CONSORSOFFICE_SHEET_FN_DIALOG__ = {
     CATEGORIES,
     LIBRARY_CATEGORIES,
@@ -491,5 +687,7 @@
     functionsOf,
     parseActiveFunctionCall,
     syncFunctionScreenTip,
+    syncFormulaAutocomplete,
+    hideFormulaAutocomplete,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

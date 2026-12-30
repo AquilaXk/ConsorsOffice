@@ -97,6 +97,7 @@
     set,
     restore: (snap, doc) => set(snap, doc),
     get: () => (isDefault(state) ? null : { ...state }),
+    getAll: () => ({ ...state }),
     mode: () => state.mode,
     isManual: () => state.mode === "manual",
     setMode,

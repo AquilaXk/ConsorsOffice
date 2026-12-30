@@ -272,6 +272,7 @@ const SELECT_EXCEPTIONS = [
   { id: "doc-lbl-preset", className: "", reason: "hidden compatibility state holder backed by the Label Options sub-dialog" },
   { id: "sheet-link-sheet", className: "", reason: "hidden state holder for the current-document sheet list" },
   { id: "sheet-paste-kind-select", className: "", reason: "hidden state holder for the paste-kind radios" },
+  { id: "sheet-opt-calc-mode", className: "sb-combo dialog-select", reason: "hidden state holder for the calculation mode radios" },
   { id: "sheet-numfmt-kind-select", className: "", reason: "hidden state holder for the number-format category list" },
   { id: "sheet-numfmt-list-select", className: "sheet-fmt-format-list", reason: "visible multi-row native listbox (size >= 4) for format codes" },
   { id: "pdf-splitmerge-mode", className: "", reason: "hidden state holder for the PDF split/merge tabs" },

@@ -62,7 +62,18 @@
     newSheetCount: 1,
     userName: "",
     calcMode: "auto",
+    calcOnSave: true,
+    calcIterate: false,
+    calcIterateCount: 100,
+    calcIterateDelta: 0.001,
     r1c1: false,
+    // 수식 (PD-1154)
+    formulaAutocomplete: true,
+    useTableNames: true,
+    useGetPivotData: true,
+    suggestLegacyFormulas: true,
+    backgroundErrorCheck: true,
+    errorIndicatorColor: "#007c00",
     enterMoveDir: "down",
     showGridlines: true,
     showZeros: true,
@@ -129,6 +140,21 @@
     return chars.length > maxLen ? "" : chars.join("");
   }
 
+  function cleanColor(raw, fallback) {
+    if (typeof raw !== "string") return fallback;
+    const value = raw.trim();
+    return /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : fallback;
+  }
+
+  function cleanDelta(raw, fallback) {
+    if (typeof raw === "number") return Number.isFinite(raw) && raw >= 0 && raw <= 1e100 ? raw : fallback;
+    if (typeof raw !== "string") return fallback;
+    const value = raw.trim();
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)) return fallback;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 && n <= 1e100 ? n : fallback;
+  }
+
   function normalizeSheetOptions(raw) {
     const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     const quick = normalizeQuickState(src);
@@ -137,7 +163,17 @@
       newSheetCount: inRangeInt(src.newSheetCount, 1, 16, SHEET_DEFAULTS.newSheetCount),
       userName: cleanText(src.userName, 64),
       calcMode: CALC_MODES.has(src.calcMode) ? src.calcMode : SHEET_DEFAULTS.calcMode,
+      calcOnSave: typeof src.calcOnSave === "boolean" ? src.calcOnSave : SHEET_DEFAULTS.calcOnSave,
+      calcIterate: typeof src.calcIterate === "boolean" ? src.calcIterate : SHEET_DEFAULTS.calcIterate,
+      calcIterateCount: inRangeInt(src.calcIterateCount, 1, 32767, SHEET_DEFAULTS.calcIterateCount),
+      calcIterateDelta: cleanDelta(src.calcIterateDelta, SHEET_DEFAULTS.calcIterateDelta),
       r1c1: typeof src.r1c1 === "boolean" ? src.r1c1 : SHEET_DEFAULTS.r1c1,
+      formulaAutocomplete: typeof src.formulaAutocomplete === "boolean" ? src.formulaAutocomplete : SHEET_DEFAULTS.formulaAutocomplete,
+      useTableNames: typeof src.useTableNames === "boolean" ? src.useTableNames : SHEET_DEFAULTS.useTableNames,
+      useGetPivotData: typeof src.useGetPivotData === "boolean" ? src.useGetPivotData : SHEET_DEFAULTS.useGetPivotData,
+      suggestLegacyFormulas: typeof src.suggestLegacyFormulas === "boolean" ? src.suggestLegacyFormulas : SHEET_DEFAULTS.suggestLegacyFormulas,
+      backgroundErrorCheck: typeof src.backgroundErrorCheck === "boolean" ? src.backgroundErrorCheck : SHEET_DEFAULTS.backgroundErrorCheck,
+      errorIndicatorColor: cleanColor(src.errorIndicatorColor, SHEET_DEFAULTS.errorIndicatorColor),
       enterMoveDir: ENTER_DIRS.has(src.enterMoveDir) ? src.enterMoveDir : SHEET_DEFAULTS.enterMoveDir,
       showGridlines: typeof src.showGridlines === "boolean" ? src.showGridlines : SHEET_DEFAULTS.showGridlines,
       showZeros: typeof src.showZeros === "boolean" ? src.showZeros : SHEET_DEFAULTS.showZeros,
@@ -331,7 +367,23 @@
 
   function applySheetLive(opts, document, { syncCalc = true, syncGrid = true, syncFont = true } = {}) {
     if (syncCalc) {
-      host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.setMode?.(opts.calcMode, document);
+      const calc = host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__;
+      if (calc?.set) {
+        const current = { ...(calc.DEFAULT_OPTIONS || {}), ...(calc.get?.() || {}) };
+        calc.set(
+          {
+            ...current,
+            mode: opts.calcMode,
+            calcOnSave: opts.calcOnSave,
+            iterate: opts.calcIterate,
+            iterateCount: opts.calcIterateCount,
+            iterateDelta: opts.calcIterateDelta,
+          },
+          document,
+        );
+      } else {
+        calc?.setMode?.(opts.calcMode, document);
+      }
     }
     if (syncFont) {
       const df = host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
@@ -450,18 +502,87 @@
     }
   }
 
+  const SHEET_ERROR_RULE_FIELDS = Object.freeze([
+    ["sheet-opt-rule-eval-error", "evalError"],
+    ["sheet-opt-rule-inconsistent-table", "inconsistentTable"],
+    ["sheet-opt-rule-two-digit-years", "twoDigitYears"],
+    ["sheet-opt-rule-number-text", "numberAsText"],
+    ["sheet-opt-rule-inconsistent", "inconsistent"],
+    ["sheet-opt-rule-unsupported-types", "unsupportedDataTypes"],
+    ["sheet-opt-rule-omitted", "omittedAdjacent"],
+    ["sheet-opt-rule-unlocked-formula", "unlockedFormula"],
+    ["sheet-opt-rule-blank-refs", "blankReferences"],
+    ["sheet-opt-rule-dv-error", "dataValidationError"],
+    ["sheet-opt-rule-misleading-formats", "misleadingNumberFormats"],
+  ]);
+  const SHEET_ERROR_RULE_DEFAULTS = Object.freeze({
+    evalError: true,
+    inconsistentTable: true,
+    twoDigitYears: true,
+    numberAsText: true,
+    inconsistent: true,
+    unsupportedDataTypes: true,
+    omittedAdjacent: true,
+    unlockedFormula: true,
+    blankReferences: false,
+    dataValidationError: true,
+    misleadingNumberFormats: true,
+  });
+
+  function sheetErrorRulesNow() {
+    const loaded = host.__CONSORSOFFICE_SHEET_ERROR_CHECK__?.loadRules?.();
+    return loaded && typeof loaded === "object" ? { ...SHEET_ERROR_RULE_DEFAULTS, ...loaded } : { ...SHEET_ERROR_RULE_DEFAULTS };
+  }
+
+  function syncSheetErrorRules(kit, rules) {
+    for (const [id, key] of SHEET_ERROR_RULE_FIELDS) kit.setChecked(id, Boolean(rules[key]));
+  }
+
+  function syncSheetCalcModeControls(document, mode) {
+    const sel = document.getElementById("sheet-opt-calc-mode");
+    if (sel) sel.value = mode;
+    for (const [id, value] of [
+      ["sheet-opt-calc-auto", "auto"],
+      ["sheet-opt-calc-auto-no-table", "autoNoTable"],
+      ["sheet-opt-calc-manual", "manual"],
+    ]) {
+      const radio = document.getElementById(id);
+      if (radio) radio.checked = value === mode;
+    }
+    const save = document.getElementById("sheet-opt-calc-save");
+    if (save) save.disabled = mode !== "manual";
+  }
+
   function syncSheetForm(document, kit) {
     const o = getSheetOptions();
     const activeSheet = runtime.getActiveSheetName?.() || "Sheet1";
-    const liveCalc = host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.mode?.() || o.calcMode;
+    const calcApi = host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__;
+    const liveCalc = calcApi?.mode?.() || o.calcMode;
+    const calcState = { ...(calcApi?.DEFAULT_OPTIONS || {}), ...(calcApi?.get?.() || {}) };
+    const calcMode = CALC_MODES.has(liveCalc) ? liveCalc : o.calcMode;
     const liveGrid = host.__CONSORSOFFICE_SHEET_VIEW_STATE__?.gridShown?.(activeSheet);
     const liveFont = host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__?.get?.()?.size;
     const fontSizePt = liveFont || o.defaultFontSizePt;
     kit.setVal("sheet-opt-font-size", String(fontSizePt));
     kit.setVal("sheet-opt-sheet-count", String(o.newSheetCount));
     kit.setVal("sheet-opt-user-name", o.userName);
-    kit.setSelect("sheet-opt-calc-mode", CALC_MODES.has(liveCalc) ? liveCalc : o.calcMode);
+    syncSheetCalcModeControls(document, calcMode);
+    kit.setChecked("sheet-opt-calc-save", calcState.calcOnSave !== false);
+    kit.setChecked("sheet-opt-calc-iterate", calcState.iterate === true);
+    kit.setVal("sheet-opt-calc-iterate-count", String(calcState.iterateCount ?? 100));
+    kit.setVal("sheet-opt-calc-iterate-delta", String(calcState.iterateDelta ?? 0.001));
     kit.setChecked("sheet-opt-r1c1", o.r1c1);
+    kit.setChecked("sheet-opt-formula-autocomplete", o.formulaAutocomplete);
+    kit.setChecked("sheet-opt-use-table-names", o.useTableNames);
+    kit.setChecked("sheet-opt-use-getpivotdata", o.useGetPivotData);
+    kit.setChecked("sheet-opt-suggest-legacy", o.suggestLegacyFormulas);
+    kit.setChecked("sheet-opt-errcheck-background", o.backgroundErrorCheck);
+    kit.setVal("sheet-opt-error-indicator-color", o.errorIndicatorColor);
+    document
+      .getElementById("sheet-opt-error-indicator-color-host")
+      ?.querySelector?.(".dialog-swatch-chip")
+      ?.style?.setProperty?.("--dialog-swatch", o.errorIndicatorColor);
+    syncSheetErrorRules(kit, sheetErrorRulesNow());
     kit.setSelect("sheet-opt-enter-dir", o.enterMoveDir);
     kit.setChecked("sheet-opt-gridlines", liveGrid !== undefined ? Boolean(liveGrid) : o.showGridlines);
     kit.setChecked("sheet-opt-show-zeros", o.showZeros);
@@ -649,7 +770,17 @@
           newSheetCount: kit.val("sheet-opt-sheet-count"),
           userName: kit.val("sheet-opt-user-name"),
           calcMode: kit.val("sheet-opt-calc-mode"),
+          calcOnSave: kit.checked("sheet-opt-calc-save"),
+          calcIterate: kit.checked("sheet-opt-calc-iterate"),
+          calcIterateCount: kit.val("sheet-opt-calc-iterate-count"),
+          calcIterateDelta: kit.val("sheet-opt-calc-iterate-delta"),
           r1c1: kit.checked("sheet-opt-r1c1"),
+          formulaAutocomplete: kit.checked("sheet-opt-formula-autocomplete"),
+          useTableNames: kit.checked("sheet-opt-use-table-names"),
+          useGetPivotData: kit.checked("sheet-opt-use-getpivotdata"),
+          suggestLegacyFormulas: kit.checked("sheet-opt-suggest-legacy"),
+          backgroundErrorCheck: kit.checked("sheet-opt-errcheck-background"),
+          errorIndicatorColor: kit.val("sheet-opt-error-indicator-color"),
           enterMoveDir: kit.val("sheet-opt-enter-dir"),
           showGridlines: kit.checked("sheet-opt-gridlines"),
           showZeros: kit.checked("sheet-opt-show-zeros"),
@@ -667,6 +798,9 @@
         });
         sheetCached = next;
         persistJson(SHEET_STORAGE_KEY, next);
+        const rules = {};
+        for (const [id, key] of SHEET_ERROR_RULE_FIELDS) rules[key] = kit.checked(id);
+        host.__CONSORSOFFICE_SHEET_ERROR_CHECK__?.saveRules?.(rules);
         applySheetLive(next, doc);
         emitChange(doc);
         if (next.a11ySound) playSheetFeedbackSound("confirm");
@@ -699,6 +833,35 @@
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
         );
+        for (const radio of dialog.querySelectorAll('input[name="sheet-opt-calc-mode-radio"]')) {
+          radio.addEventListener("change", () => {
+            const mode = radio.value || radio.getAttribute?.("value") || "auto";
+            const sel = doc.getElementById("sheet-opt-calc-mode");
+            if (sel) sel.value = mode;
+            const save = doc.getElementById("sheet-opt-calc-save");
+            if (save) save.disabled = mode !== "manual";
+          });
+        }
+        const colorHost = doc.getElementById("sheet-opt-error-indicator-color-host");
+        const colorInput = doc.getElementById("sheet-opt-error-indicator-color");
+        if (host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker && colorHost && colorInput) {
+          host.__CONSORSOFFICE_COLOR_PICKER__.setupColorPicker(
+            colorHost,
+            (color) => {
+              if (color) colorInput.value = color;
+            },
+            { remember: true, recentKey: "consorsoffice.sheet.errorIndicatorColors" },
+          );
+        }
+        doc.getElementById("btn-sheet-opt-reset-ignored")?.addEventListener("click", () => {
+          const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+          const store = runtime.getSheetDataStore?.() || {};
+          const sheets = new Set([...Object.keys(store), runtime.getActiveSheetName?.() || "Sheet1"]);
+          for (const sheet of sheets) layout?.setIgnoredErrors?.(sheet, []);
+          runtime.getSheetController?.()?.refreshDisplayOptions?.();
+          const fb = doc.getElementById("status-command-feedback");
+          if (fb) fb.textContent = "무시한 오류를 원래대로 되돌렸습니다";
+        });
         let syncingFont = false;
         doc.getElementById("sheet-opt-a11y-font-size")?.addEventListener("change", () => {
           if (syncingFont) return;
@@ -861,12 +1024,27 @@
       sheetOpts.defaultFontSizePt !== SHEET_DEFAULTS.defaultFontSizePt ||
       sheetOpts.newSheetCount > 1 ||
       sheetOpts.calcMode !== SHEET_DEFAULTS.calcMode ||
+      sheetOpts.calcOnSave !== SHEET_DEFAULTS.calcOnSave ||
+      sheetOpts.calcIterate !== SHEET_DEFAULTS.calcIterate ||
+      sheetOpts.calcIterateCount !== SHEET_DEFAULTS.calcIterateCount ||
+      sheetOpts.calcIterateDelta !== SHEET_DEFAULTS.calcIterateDelta ||
       sheetOpts.showGridlines !== SHEET_DEFAULTS.showGridlines ||
       sheetOpts.r1c1 !== SHEET_DEFAULTS.r1c1 ||
-      sheetOpts.showZeros !== SHEET_DEFAULTS.showZeros;
+      sheetOpts.showZeros !== SHEET_DEFAULTS.showZeros ||
+      sheetOpts.formulaAutocomplete !== SHEET_DEFAULTS.formulaAutocomplete ||
+      sheetOpts.useTableNames !== SHEET_DEFAULTS.useTableNames ||
+      sheetOpts.useGetPivotData !== SHEET_DEFAULTS.useGetPivotData ||
+      sheetOpts.suggestLegacyFormulas !== SHEET_DEFAULTS.suggestLegacyFormulas ||
+      sheetOpts.backgroundErrorCheck !== SHEET_DEFAULTS.backgroundErrorCheck ||
+      sheetOpts.errorIndicatorColor !== SHEET_DEFAULTS.errorIndicatorColor;
     if (hasCustomSheet) {
       applySheetLive(sheetOpts, doc, {
-        syncCalc: sheetOpts.calcMode !== SHEET_DEFAULTS.calcMode,
+        syncCalc:
+          sheetOpts.calcMode !== SHEET_DEFAULTS.calcMode ||
+          sheetOpts.calcOnSave !== SHEET_DEFAULTS.calcOnSave ||
+          sheetOpts.calcIterate !== SHEET_DEFAULTS.calcIterate ||
+          sheetOpts.calcIterateCount !== SHEET_DEFAULTS.calcIterateCount ||
+          sheetOpts.calcIterateDelta !== SHEET_DEFAULTS.calcIterateDelta,
         syncGrid: sheetOpts.showGridlines !== SHEET_DEFAULTS.showGridlines,
         syncFont: sheetOpts.defaultFontSizePt !== SHEET_DEFAULTS.defaultFontSizePt,
       });
@@ -894,7 +1072,17 @@
     sheetNewSheetCount: () => getSheetOptions().newSheetCount,
     sheetUserName: () => getSheetOptions().userName,
     sheetCalcMode: () => getSheetOptions().calcMode,
+    sheetCalcOnSave: () => getSheetOptions().calcOnSave,
+    sheetCalcIterate: () => getSheetOptions().calcIterate,
+    sheetCalcIterateCount: () => getSheetOptions().calcIterateCount,
+    sheetCalcIterateDelta: () => getSheetOptions().calcIterateDelta,
     sheetR1C1: () => getSheetOptions().r1c1,
+    sheetFormulaAutocomplete: () => getSheetOptions().formulaAutocomplete,
+    sheetUseTableNames: () => getSheetOptions().useTableNames,
+    sheetUseGetPivotData: () => getSheetOptions().useGetPivotData,
+    sheetSuggestLegacyFormulas: () => getSheetOptions().suggestLegacyFormulas,
+    sheetBackgroundErrorCheck: () => getSheetOptions().backgroundErrorCheck,
+    sheetErrorIndicatorColor: () => getSheetOptions().errorIndicatorColor,
     sheetEnterDirection: () => getSheetOptions().enterMoveDir,
     sheetShowGridlines: () => getSheetOptions().showGridlines,
     sheetShowZeros: () => getSheetOptions().showZeros,

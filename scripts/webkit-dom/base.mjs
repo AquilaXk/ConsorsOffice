@@ -361,6 +361,10 @@ export const baseSteps = [
   ["the grid is one tab stop: Tab enters it, walks the cells, and leaves it after the last one", async (page) => {
     await load(page, 10000);
     await page.locator("#base-view-tabs button").last().focus();
+    await page.waitForFunction(() => {
+      const next = document.querySelector("#base-toolbar .tb-scroll-nav-next");
+      return !next || next.hidden || next.disabled;
+    });
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement.tagName), "TABLE");
     let at = await activeInfo(page);

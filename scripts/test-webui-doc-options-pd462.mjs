@@ -34,13 +34,16 @@ test("옵션 opens the 일반 tab first and switching to 표시 shows its offici
   assert.equal(dialog.querySelector(".dialog-tab.active")?.dataset?.optTab, "general");
   h.userClick(dialog.querySelector('[data-opt-tab="display"]'));
   assert.deepEqual(
-    Array.from(dialog.querySelectorAll("legend")).map((l) => l.textContent),
+    Array.from(dialog.querySelectorAll("legend")).map((l) =>
+      l.textContent.replace(/^.+ Office 개인 설정$/, "Office 개인 설정")
+    ),
     [
       "페이지 표시 옵션",
       "화면에 항상 표시할 서식 기호",
       "인쇄 옵션",
       "사용자 인터페이스 옵션",
-      "개인 설정",
+      "Office 개인 설정",
+      "개인 정보 설정",
       "자동 고침 옵션",
       "문서에서 맞춤법 검사 및 문법 검사",
       "문서 저장",

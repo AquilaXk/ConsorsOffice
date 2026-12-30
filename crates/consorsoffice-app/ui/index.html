@@ -5016,16 +5016,26 @@
         <div class="dialog-body" role="tabpanel" aria-label="일반" data-opt-panel="general">
           <fieldset class="dialog-group">
             <legend>사용자 인터페이스 옵션</legend>
+            <div class="dialog-row doc-opt-subhead-row"><span class="doc-opt-subhead">다중 디스플레이를 사용하는 경우</span></div>
+            <div class="dialog-row doc-opt-radio-row"><label class="dialog-checkbox"><input type="radio" name="doc-opt-multi-display" id="doc-opt-multi-display-best" value="best" checked /><span>가장 보기 좋은 모습으로 최적화</span></label></div>
+            <div class="dialog-row doc-opt-radio-row"><label class="dialog-checkbox"><input type="radio" name="doc-opt-multi-display" id="doc-opt-multi-display-compat" value="compat" /><span>호환성에 최적화(응용 프로그램 다시 시작 필요)</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-mini-toolbar" type="checkbox" /><span>선택 영역에 미니 도구 모음 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-live-preview" type="checkbox" checked /><span>실시간 미리 보기 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-drag-update" type="checkbox" checked /><span>끌어오는 동안 문서 내용 업데이트</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-auto-hide-ribbon" type="checkbox" /><span>자동으로 리본 축소</span></label></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-screentip-style">화면 설명 스타일</label><select id="doc-opt-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>개인 설정</legend>
+            <legend>Microsoft Office 개인 설정</legend>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-name">사용자 이름</label><input id="doc-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-initials">이니셜</label><input id="doc-opt-user-initials" class="dialog-input" type="text" maxlength="16" autocomplete="off" /></div>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-theme">테마</label><select id="doc-opt-theme" class="sb-combo dialog-select"><option value="system">시스템 설정</option><option value="light">밝게</option><option value="dark">어둡게</option></select></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-keep-page-color" type="checkbox" /><span>문서 페이지 색을 변경하지 않음</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-always-use-personal" type="checkbox" /><span>Office 로그인 여부에 상관없이 항상 이 값 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-office-background">Office 배경</label><select id="doc-opt-office-background" class="sb-combo dialog-select"><option value="clouds">구름</option><option value="none">없음</option></select></div>
+            <div class="dialog-row doc-opt-theme-row"><label class="dialog-label" for="doc-opt-theme">Office 테마</label><select id="doc-opt-theme" class="sb-combo dialog-select"><option value="system">시스템 설정 사용</option><option value="light">흰색</option><option value="dark">짙은 회색</option></select><label class="dialog-checkbox"><input id="doc-opt-keep-page-color" type="checkbox" /><span>문서 페이지 색을 변경하지 않음</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>개인 정보 설정</legend>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-general-privacy" class="dialog-btn">개인 정보 설정…</button></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="언어 교정" data-opt-panel="proofing" hidden>

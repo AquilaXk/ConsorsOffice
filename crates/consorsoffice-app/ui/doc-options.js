@@ -22,6 +22,8 @@
   const PASTE_MODES = ["keep", "merge", "text"];
   const SCREENTIP_STYLES = ["full", "name", "none"];
   const SOUND_SCHEMES = ["modern", "classic"];
+  const MULTI_DISPLAY_MODES = ["best", "compat"];
+  const OFFICE_BACKGROUNDS = ["clouds", "none"];
   const DOC_LANGUAGES = ["ko-KR", "en-US", "en-GB", "ja-JP", "zh-CN", "zh-TW"];
   const LANGUAGE_NAMES = Object.freeze({
     "ko-KR": "한국어", "en-US": "영어(미국)", "en-GB": "영어(영국)", "ja-JP": "일본어",
@@ -145,11 +147,16 @@
     printUpdateFields: false,
     printUpdateLinks: false,
     printDocProps: false,
-    // 일반
+    // 일반 (PD-1146)
+    multiDisplay: "best",
     userName: "작성자",
     userInitials: "",
+    alwaysUsePersonal: false,
+    officeBackground: "clouds",
     miniToolbar: true,
     livePreview: true,
+    dragUpdate: true,
+    autoHideRibbon: false,
     screenTipStyle: "full",
     keepPageColor: false,
     // 언어 교정
@@ -333,10 +340,15 @@
         printUpdateFields: raw.printUpdateFields === true,
         printUpdateLinks: raw.printUpdateLinks === true,
         printDocProps: raw.printDocProps === true,
+        multiDisplay: MULTI_DISPLAY_MODES.includes(raw.multiDisplay) ? raw.multiDisplay : "best",
         userName: cleanStr(raw.userName, 64, DEFAULTS.userName),
         userInitials: cleanStr(raw.userInitials, 16, ""),
+        alwaysUsePersonal: raw.alwaysUsePersonal === true,
+        officeBackground: OFFICE_BACKGROUNDS.includes(raw.officeBackground) ? raw.officeBackground : "clouds",
         miniToolbar: raw.miniToolbar !== false,
         livePreview: raw.livePreview !== false,
+        dragUpdate: raw.dragUpdate !== false,
+        autoHideRibbon: raw.autoHideRibbon === true,
         screenTipStyle: SCREENTIP_STYLES.includes(raw.screenTipStyle) ? raw.screenTipStyle : "full",
         keepPageColor: raw.keepPageColor === true,
         autoCorrectQuotes: raw.autoCorrectQuotes === true,
@@ -548,7 +560,12 @@
       root.dataset.eoShowAnchors = String(options.showAnchors);
       root.dataset.eoShowOptionalBreaks = String(options.showOptionalBreaks);
       root.dataset.eoDocTooltips = String(options.docTooltips);
+      root.dataset.eoMultiDisplay = options.multiDisplay;
       root.dataset.eoLivePreview = String(options.livePreview);
+      root.dataset.eoDragUpdate = String(options.dragUpdate);
+      root.dataset.eoAutoHideRibbon = String(options.autoHideRibbon);
+      root.dataset.eoAlwaysUsePersonal = String(options.alwaysUsePersonal);
+      root.dataset.eoOfficeBackground = options.officeBackground;
       root.dataset.eoScreentipStyle = options.screenTipStyle;
       root.dataset.eoKeepPageColor = String(options.keepPageColor);
       root.dataset.eoDefaultLanguage = options.defaultLanguage;
@@ -1767,6 +1784,21 @@
     document.getElementById("doc-opt-a11y-screentip-style")?.addEventListener("change", () =>
       syncScreenTipPair("doc-opt-a11y-screentip-style", "doc-opt-screentip-style"));
 
+    document.getElementById("btn-doc-opt-general-privacy")?.addEventListener("click", () => {
+      activateTab("trust");
+    });
+
+    // 자동으로 리본 축소 (PD-1146): 리본 명령을 실행하면 리본을 접는다. 옵션이 꺼져 있으면 기존 동작 그대로다.
+    document.addEventListener("click", (ev) => {
+      if (!options.autoHideRibbon) return;
+      const btn = ev?.target?.closest?.("#eo-ribbon-tab-body button, #icon-toolbar button");
+      if (!btn || btn.disabled) return;
+      if (btn.id === "btn-doc-home-ribbon-collapse" || btn.id === "btn-ribbon-expand") return;
+      const app = document.getElementById("app");
+      if (!app || app.dataset.eoRibbonCollapsed === "true") return;
+      host.__CONSORSOFFICE_COMMAND_REGISTRY__?.run?.("doc.view-ribbon");
+    });
+
     let draftDisplay = [...DEFAULTS.displayLanguages];
     let draftAuthoring = [...DEFAULTS.authoringLanguages];
     let selectedDisplay = draftDisplay[0];
@@ -2043,10 +2075,17 @@
         printUpdateFields: kit.checked("doc-opt-print-update-fields"),
         printUpdateLinks: kit.checked("doc-opt-print-update-links"),
         printDocProps: kit.checked("doc-opt-print-doc-props"),
+        multiDisplay: document.getElementById("doc-opt-multi-display-compat")?.checked ? "compat" : "best",
         userName: cleanStr(kit.val("doc-opt-user-name"), 64, DEFAULTS.userName),
         userInitials: cleanStr(kit.val("doc-opt-user-initials"), 16, ""),
+        alwaysUsePersonal: kit.checked("doc-opt-always-use-personal"),
+        officeBackground: OFFICE_BACKGROUNDS.includes(kit.val("doc-opt-office-background"))
+          ? kit.val("doc-opt-office-background")
+          : "clouds",
         miniToolbar: kit.checked("doc-opt-mini-toolbar"),
         livePreview: kit.checked("doc-opt-live-preview"),
+        dragUpdate: kit.checked("doc-opt-drag-update"),
+        autoHideRibbon: kit.checked("doc-opt-auto-hide-ribbon"),
         screenTipStyle: tipStyle,
         keepPageColor: kit.checked("doc-opt-keep-page-color"),
         autoCorrectQuotes: kit.checked("doc-opt-ac-quotes"),
@@ -2109,10 +2148,16 @@
       kit.setChecked("doc-opt-print-update-fields", options.printUpdateFields);
       kit.setChecked("doc-opt-print-update-links", options.printUpdateLinks);
       kit.setChecked("doc-opt-print-doc-props", options.printDocProps);
+      kit.setChecked("doc-opt-multi-display-best", options.multiDisplay !== "compat");
+      kit.setChecked("doc-opt-multi-display-compat", options.multiDisplay === "compat");
       kit.setVal("doc-opt-user-name", options.userName);
       kit.setVal("doc-opt-user-initials", options.userInitials);
+      kit.setChecked("doc-opt-always-use-personal", options.alwaysUsePersonal);
+      kit.setSelect("doc-opt-office-background", options.officeBackground);
       kit.setChecked("doc-opt-mini-toolbar", options.miniToolbar);
       kit.setChecked("doc-opt-live-preview", options.livePreview);
+      kit.setChecked("doc-opt-drag-update", options.dragUpdate);
+      kit.setChecked("doc-opt-auto-hide-ribbon", options.autoHideRibbon);
       kit.setSelect("doc-opt-screentip-style", options.screenTipStyle);
       kit.setSelect("doc-opt-theme", host.__CONSORSOFFICE_THEME__?.getMode?.() || "system");
       kit.setChecked("doc-opt-keep-page-color", options.keepPageColor);
@@ -2350,10 +2395,15 @@
     printBackground: () => options.printBackground,
     savePdfField: () => (options.printBackground ? { pdf: { printBackground: true } } : {}),
     getAll: () => ({ ...options }),
+    multiDisplay: () => options.multiDisplay,
     userName: () => options.userName,
     userInitials: () => options.userInitials,
+    alwaysUsePersonal: () => options.alwaysUsePersonal,
+    officeBackground: () => options.officeBackground,
     miniToolbar: () => options.miniToolbar,
     livePreview: () => options.livePreview,
+    dragUpdate: () => options.dragUpdate,
+    autoHideRibbon: () => options.autoHideRibbon,
     screenTipStyle: () => options.screenTipStyle,
     keepPageColor: () => options.keepPageColor,
     autoRecoverMinutes: () => options.autoRecoverMinutes,

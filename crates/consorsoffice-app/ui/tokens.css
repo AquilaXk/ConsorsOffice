@@ -1735,6 +1735,9 @@
   --options-lang-num-width: 20px;
   --options-lang-add-width: 360px;
   --options-lang-add-list-height: 240px;
+  /* PD-1146: Office 배경 `구름` 무늬 색. */
+  --office-cloud-a: rgba(255, 255, 255, 0.55);
+  --office-cloud-b: rgba(255, 255, 255, 0.32);
 
   /* 터치 타겟 (모바일) */
   --touch-target-min: 44px;
@@ -1763,6 +1766,8 @@
   --ui-text-on-accent: #ffffff;
   --ui-on-accent-overlay: rgba(255, 255, 255, 0.24);
   --ui-hover: #3b424d;
+  --office-cloud-a: rgba(255, 255, 255, 0.07);
+  --office-cloud-b: rgba(255, 255, 255, 0.04);
   --ui-hover-strong: #424b58;
   --ui-active: #4b5564;
   --ui-selected: #244b75;

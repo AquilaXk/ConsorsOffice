@@ -3194,6 +3194,14 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   height: var(--ribbon-titlebar-height);
   padding: 0 var(--ribbon-quick-padding-x);
 }
+/* PD-1146: Office 배경 `구름`을 제목 표시줄에 은은한 구름 무늬로 반영한다. */
+:root[data-eo-office-background="clouds"] #app[data-eo-ribbon-chrome="true"] > #menu-bar > .eo-titlebar {
+  background-image:
+    radial-gradient(ellipse 120px 44px at 12% 120%, var(--office-cloud-a) 0 60%, transparent 62%),
+    radial-gradient(ellipse 160px 52px at 42% 130%, var(--office-cloud-b) 0 60%, transparent 62%),
+    radial-gradient(ellipse 140px 46px at 78% 125%, var(--office-cloud-a) 0 60%, transparent 62%);
+  background-repeat: no-repeat;
+}
 .eo-titlebar-quick { display: flex; align-items: center; justify-self: start; gap: var(--ribbon-quick-gap); }
 .eo-titlebar-quick[hidden] { display: none; }
 .eo-quick-btn {
@@ -5733,6 +5741,12 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-options-dialog .dialog-footer { grid-column: 1 / -1; grid-row: 3; }
 #doc-options-dialog .dialog-row > .dialog-label { width: var(--options-label-width); min-width: var(--options-label-width); }
 #doc-options-dialog .doc-opt-mark-row > .dialog-checkbox { min-width: var(--options-mark-col-width); }
+/* PD-1146: 일반 탭 다중 디스플레이 하위 제목·라디오·개인 정보 설정 버튼과 테마 행 인라인 체크박스. */
+#doc-options-dialog .doc-opt-subhead-row { margin-bottom: var(--space-2); }
+#doc-options-dialog .doc-opt-subhead { font-size: var(--font-size-sm); color: var(--color-text); }
+#doc-options-dialog .doc-opt-radio-row { margin-bottom: var(--space-2); }
+#doc-options-dialog .doc-opt-theme-row { gap: var(--label-control-gap); }
+#doc-options-dialog .doc-opt-theme-row > .custom-select { width: var(--control-width-md); min-width: 0; }
 #doc-options-dialog .doc-opt-mark-glyph,
 #doc-options-dialog .doc-opt-cmd-glyph { display: inline-flex; align-items: center; justify-content: center; width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); flex-shrink: 0; color: var(--ui-text-secondary); }
 #doc-options-dialog .doc-opt-mark-glyph .eo-icon,
@@ -5862,10 +5876,11 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-screentip-style"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-save-fmt"] { width: var(--control-width-xl); }
 #doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-sound-scheme"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-theme"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-language"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-paste-mode"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-ruler-unit"] { width: var(--control-width-lg); }
+#doc-options-dialog .custom-select[data-select-id="doc-opt-theme"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-office-background"] { width: var(--control-width-md); }
 #doc-design-dialog { width: min(var(--modal-doc-design-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #doc-design-dialog .custom-select,
 #doc-design-dialog .custom-select[data-select-id="doc-design-fonts"] { flex: 0 0 var(--control-width-lg); width: var(--control-width-lg); }

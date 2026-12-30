@@ -1457,13 +1457,13 @@ mod tests {
             "index.html?module=SLIDE&win=slide-2&recover=r2&shared=g2"
         );
 
-        // Mismatched kinds or unsupported kinds (e.g., BASE) are rejected Fail-Closed.
+        // Mismatched kinds are rejected Fail-Closed while BASE joins its own shared group.
         reg.register("base-1", WindowKind::Base);
         reg.register("base-2", WindowKind::Base);
         assert!(reg
             .join_shared_group("sheet-1", "slide-1", "cross")
             .is_empty());
-        assert!(reg
+        assert!(!reg
             .join_shared_group("base-1", "base-2", "base-grp")
             .is_empty());
     }

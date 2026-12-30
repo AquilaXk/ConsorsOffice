@@ -28,7 +28,7 @@
     "chevron-right": ["M9 5.5L15.5 12L9 18.5"],
     "arrow-right": ["M4.5 12H19.5", "M13 6L19.5 12L13 18"],
     "arrow-left": ["M19.5 12H4.5", "M11 6L4.5 12L11 18"],
-    // Citation & bibliography 1:1 icons measured from reference captures (PD-1128 real-capture rework).
+    // Citation & bibliography 1:1 icons measured from reference captures (PD-1120 real-capture rework).
     "cite-check": ["M5 13L9.5 17.5L19 7"],
     "cite-placeholder": [
       "M9.2 8.2C9.4 6.6 10.6 5.6 12.2 5.6C13.9 5.6 15 6.6 15 8.1C15 9.5 13.8 10.3 12.7 11.3C12.1 11.9 11.9 12.6 11.9 13.8",

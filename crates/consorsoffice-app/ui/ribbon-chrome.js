@@ -1401,12 +1401,15 @@
       if (base && !existing.has(base)) existing.set(base, node);
     }
     const orderedNodes = [];
+    const knownLabels = new Set();
     for (const grp of tabDef.groups) {
       if (grp.custom) {
         orderedNodes.push(buildCustomGroupNode(module, grp, false));
         continue;
       }
-      const node = existing.get(grp.defaultLabel || grp.ariaLabel);
+      const label = grp.defaultLabel || grp.ariaLabel;
+      if (label) knownLabels.add(label);
+      const node = existing.get(label);
       if (!node) continue;
       if (grp.hidden) {
         node.dataset.eoRibbonCustomHidden = "true";
@@ -1415,6 +1418,9 @@
         node.title = grp.label;
         orderedNodes.push(node);
       }
+    }
+    for (const [label, node] of existing) {
+      if (label && !knownLabels.has(label)) orderedNodes.push(node);
     }
     for (const node of orderedNodes) body.appendChild(node);
   }

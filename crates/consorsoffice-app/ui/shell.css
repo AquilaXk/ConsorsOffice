@@ -101,7 +101,7 @@
 .app-shell:not([data-module="SHEET"]) #status-sheet-ready,
 .app-shell:not([data-module="SLIDE"]) #status-slide-pos,
 .app-shell:not([data-module="SLIDE"]) #status-slide-language { display: none; }
-/* 읽기 모드 (PD-465, PD-1130, doc-reading-mode.js): the editor itself, read only, with the editing tools hidden. The columns layout turns the editor
+/* 읽기 모드 (PD-465, PD-1121, doc-reading-mode.js): the editor itself, read only, with the editing tools hidden. The columns layout turns the editor
    into a block of columns the height of the window that is turned a window at a time; the paper layout keeps the pages as the print layout.
    Reuses #outline-dialog (left docked), #doc-review-pane (right docked, read-only), and #find-dialog (find-only). */
 .doc-reading-bar { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-2); height: var(--control-height-lg); padding: 0 10px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border-light); position: relative; z-index: 300; }
@@ -995,7 +995,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-columns-dialog .doc-col-ws-scroll { max-height: var(--modal-col-ws-scroll-height); overflow-y: auto; overflow-x: hidden; }
 #doc-col-ws-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: var(--font-size-sm); }
 /* PD-1033: table header labels above the width/spacing controls keep the shared 10px above token.
-   PD-1136: trim the header line box end to the text edge so the 10px padding starts at the glyph bottom
+   PD-1122: trim the header line box end to the text edge so the 10px padding starts at the glyph bottom
    without offsetting the first row under the sticky header, which painted over its top border. */
 #doc-col-ws-table th { position: sticky; top: 0; z-index: 1; box-sizing: border-box; padding: 0 var(--space-4) var(--label-control-gap-above) 0; background: var(--color-surface-raised); color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; line-height: normal; text-align: left; white-space: nowrap; text-box-trim: trim-end; text-box-edge: text; }
 #doc-col-ws-table th.doc-col-ws-num-col { width: calc(var(--modal-col-ws-num-width) + var(--space-4)); }
@@ -1502,7 +1502,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-special-dialog .dialog-footer { position: absolute; right: var(--modal-sp-footer-right); bottom: var(--modal-sp-footer-bottom); padding: 0; gap: var(--modal-sp-button-gap); }
 #sheet-special-dialog .dialog-footer .dialog-btn { flex: 0 0 var(--modal-sp-button-width); width: var(--modal-sp-button-width); }
 #sheet-consolidate-list:empty::before { content: ""; padding: 0; }
-/* Citations (PD-457, PD-560, PD-1128 real-capture 1:1): 인용 삽입, 원본 만들기, 원본 관리자, 자리 표시자 이름, 인용 편집, 참고 문헌 갤러리. */
+/* Citations (PD-457, PD-560, PD-1120 real-capture 1:1): 인용 삽입, 원본 만들기, 원본 관리자, 자리 표시자 이름, 인용 편집, 참고 문헌 갤러리. */
 #doc-cite-dialog { width: min(var(--modal-cite-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #doc-cite-list:empty::before, #doc-sources-master-list:empty::before, #doc-sources-current-list:empty::before { content: ""; padding: 0; }
 #doc-cite-list { min-height: var(--control-height-sm); max-height: var(--modal-sources-list-height); }

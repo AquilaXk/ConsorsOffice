@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // PD-1142: SHEET 창 분할(나누기) 실제 WebKit 검증 (2분할/4분할·축 연동 독립 스크롤·
 // 분할선 드래그/더블클릭 해제·보조 창 선택/편집/F6 순환·틀 고정 상호 배타·문서별 영속화·라이트/다크 테마).
 
-export const sheetWindowSplitPd1123Steps = [
+export const sheetWindowSplitPd1142Steps = [
   ["PD-1142 SHEET 창 분할(나누기): 2분할·4분할·독립 스크롤·보조 창 편집·분할선 드래그/더블클릭·틀 고정 상호 배타·영속화", async (page) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await page.waitForSelector('#pane-sheet td[data-cell="A1"]');
@@ -110,6 +110,7 @@ export const sheetWindowSplitPd1123Steps = [
     await page.keyboard.type("555");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_CONTROLLER__.getEntry("E7")?.value === "555");
+    await page.waitForFunction(() => document.getElementById("sheet-split-pane-br")?.contains(document.activeElement));
 
     // F6 cycles active pane.
     await page.keyboard.press("F6");

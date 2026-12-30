@@ -46,12 +46,12 @@ test("the sheet window-hide row stays 범위 밖 (PD-1106) while shared window c
   assert.match(read("docs/policy-decisions.md"), /^## PD-1106: SHEET 보기 ▸ 창 범위 밖 확정/m);
 });
 
-test("only DOC/SHEET/SLIDE expose shared window commands and window-hide remains absent", () => {
+test("shared window commands cover every shared module and window-hide remains absent", () => {
   const html = read("crates/consorsoffice-app/ui/index.html");
   const expectedKinds = {
-    "view-new-window": ["DOC", "SHEET", "SLIDE"],
-    "view-arrange-all": ["DOC", "SHEET", "SLIDE"],
-    "view-side-by-side": ["DOC", "SHEET"],
+    "view-new-window": ["DOC", "PAGES", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"],
+    "view-arrange-all": ["DOC", "PAGES", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
+    "view-side-by-side": ["DOC", "PAGES", "SHEET"],
   };
   for (const [cmd, expected] of Object.entries(expectedKinds)) {
     const tag = html.match(new RegExp(`<div class="md-item"[^>]*data-studio-menu-cmd="${cmd}"[^>]*>`));
@@ -63,8 +63,8 @@ test("only DOC/SHEET/SLIDE expose shared window commands and window-hide remains
   assert.equal(html.includes("window-unhide"), false);
 
   const session = read("crates/consorsoffice-app/ui/workspace-session.js");
-  assert.match(session, /"view-new-window": \["DOC", "SHEET", "SLIDE"\]/);
-  assert.match(session, /"view-arrange-all": \["DOC", "SHEET", "SLIDE"\]/);
+  assert.match(session, /"view-new-window": \["DOC", "SHEET", "SLIDE", "HWP", "BASE", "BOARD", "PDF"\]/);
+  assert.match(session, /"view-arrange-all": \["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"\]/);
   assert.match(session, /"view-side-by-side": \["DOC", "SHEET"\]/);
 
   const sheetItems = read("crates/consorsoffice-desktop/src/native_menu/items_sheet.rs");
@@ -86,7 +86,7 @@ test("only DOC/SHEET/SLIDE expose shared window commands and window-hide remains
   }
 });
 
-test("the window actions refuse non-shared modules (HWP, PDF, BASE, BOARD)", async () => {
+test("the window actions run for shared modules (HWP, PDF, BASE, BOARD)", async () => {
   const env = {};
   loadUiModule(ui("doc-window-actions.js"), env);
   const factory = env.__CONSORSOFFICE_CREATE_DOC_WINDOW_ACTIONS__;
@@ -119,7 +119,7 @@ test("the window actions refuse non-shared modules (HWP, PDF, BASE, BOARD)", asy
       assert.equal(actions.run(cmd), true, `${mod} knows ${cmd}`);
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    assert.deepEqual(calls, [], `${mod} runs no window command`);
+    assert.deepEqual(calls.slice(0, 2), ["duplicate", "tile"], `${mod} runs new-window and arrange-all`);
   }
   assert.equal(factory({ windowBridge: null, getActiveModule: () => "DOC" }).run("no-such-command"), false);
 });
@@ -139,7 +139,9 @@ test("the shell keeps one document per window and has no window-hide command", (
   assert.match(openFn, /create_new_window\(&app, kind\)/);
   assert.equal(/attach|session/i.test(openFn), false, "there is no attach-to-running-window path");
   const optionsFn = commands.slice(commands.indexOf("fn create_new_window_with_options"), commands.indexOf("fn remembered_geometry"));
-  assert.match(optionsFn, /WindowKind::Doc \| WindowKind::Sheet \| WindowKind::Slide/);
+  for (const kind of ["Doc", "Pages", "Sheet", "Slide", "Hwp", "Base", "Board", "Pdf"]) {
+    assert.match(optionsFn, new RegExp(`WindowKind::${kind}`), `shared group covers WindowKind::${kind}`);
+  }
   assert.match(optionsFn, /locked\(&state\.files\)\.clone_to\(src, &label\);/);
 
   const appCommands = read("crates/consorsoffice-desktop/src/app_commands.rs");

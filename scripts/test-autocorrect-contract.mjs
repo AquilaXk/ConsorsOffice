@@ -99,6 +99,7 @@ const SHEET_DEFAULTS = {
   screenTipStyle: "full",
   showFunctionScreenTips: true,
   showStartScreen: true,
+  ribbonCustomization: null,
 };
 const SLIDE_DEFAULTS = {
   userName: "",
@@ -116,6 +117,7 @@ const SLIDE_DEFAULTS = {
   screenTipStyle: "full",
   a11yScreenTipShortcuts: true,
   showStartScreen: true,
+  ribbonCustomization: null,
 };
 
 function fakeDocument() {

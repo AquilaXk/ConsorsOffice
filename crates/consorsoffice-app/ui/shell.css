@@ -5730,10 +5730,10 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog .dialog-row > .dialog-label:first-child { width: calc(var(--dialog-label-column) + var(--space-8)); min-width: calc(var(--dialog-label-column) + var(--space-8)); }
 #slide-fmt-dialog .dialog-row > .dialog-label:not(:first-child):not(.dialog-checkbox + .dialog-label),
 #slide-wa-dialog .dialog-row > .dialog-label:not(:first-child):not(.dialog-checkbox + .dialog-label) { flex: 0 0 calc(var(--space-12) + var(--space-10)); width: calc(var(--space-12) + var(--space-10)); min-width: calc(var(--space-12) + var(--space-10)); text-align: right; }
-/* PD-1119 / PD-1147: DOC·SHEET·SLIDE 옵션 왼쪽 세로 카테고리 탐색 및 콤보·라벨 규격 통일. */
-#doc-options-dialog,
+/* PD-1119 / PD-1147 / PD-1148: DOC·SHEET·SLIDE 옵션 왼쪽 세로 카테고리 탐색 및 콤보·라벨 규격 통일. */
+#doc-options-dialog { width: min(var(--options-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #sheet-options-dialog,
-#slide-options-dialog { width: min(var(--options-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#slide-options-dialog { width: min(var(--options-ribbon-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #doc-options-dialog .dialog-wrap,
 #sheet-options-dialog .dialog-wrap,
 #slide-options-dialog .dialog-wrap { display: grid; grid-template-columns: var(--options-nav-width) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
@@ -5747,7 +5747,9 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog .dialog-tab,
 #slide-options-dialog .dialog-tab { justify-content: flex-start; text-align: left; white-space: nowrap; margin-bottom: 0; border: 0; border-left: var(--checkbox-border-width) solid transparent; border-radius: 0; padding: 0 var(--dialog-tab-padding-x); }
 #doc-options-dialog .dialog-tab[data-opt-tab="ribbon"],
-#doc-options-dialog .dialog-tab[data-opt-tab="trust"] { margin-top: var(--space-2); border-top: var(--control-border-width) solid var(--ui-border-light); }
+#doc-options-dialog .dialog-tab[data-opt-tab="trust"],
+#sheet-options-dialog .dialog-tab[data-sheet-opt-tab="ribbon"],
+#slide-options-dialog .dialog-tab[data-slide-opt-tab="ribbon"] { margin-top: var(--space-2); border-top: var(--control-border-width) solid var(--ui-border-light); }
 #doc-options-dialog .dialog-tab.active,
 #sheet-options-dialog .dialog-tab.active,
 #slide-options-dialog .dialog-tab.active { background: var(--color-surface); color: var(--color-text); border-left-color: var(--accent-primary); font-weight: 600; }
@@ -5766,6 +5768,70 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #slide-options-dialog .custom-select[data-select-id="slide-opt-a11y-sound-scheme"] { width: var(--control-width-md); }
 #sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-font-size"] { width: var(--control-width-sm); }
 /* SHEET 옵션 ▸ 접근성 ▸ 함수 화면 설명 표시 (PD-1147): 수식 입력줄 아래에 함수 구문과 현재 인수를 표시한다. */
+/* SHEET·SLIDE 옵션 ▸ 리본 사용자 지정 (PD-1148): 2열 명령/트리 편집기·이름 바꾸기·드롭다운 메뉴·홈 사용자 지정 그룹 */
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-scope"],
+#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-source"],
+#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-scope"] { width: var(--control-width-full); min-width: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--options-ribbon-action-width) minmax(0, 1.15fr) var(--options-move-btn-size); gap: var(--label-control-gap); align-items: stretch; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-col { display: flex; flex-direction: column; min-width: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-col > .dialog-label { width: auto; min-width: 0; min-height: var(--icon-size-toolbar); display: inline-flex; align-items: center; text-align: left; justify-content: flex-start; line-height: 1.2; padding: 0; margin: 0 0 var(--label-control-gap); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-col-label { display: inline-flex; align-items: center; gap: var(--space-2); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-icon,
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-cmd-glyph,
+#ribbon-rename-dialog .ribbon-cust-cmd-glyph { display: inline-flex; align-items: center; justify-content: center; width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); flex-shrink: 0; color: var(--ui-text-secondary); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-icon .eo-icon,
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-cmd-glyph .eo-icon,
+#ribbon-rename-dialog .ribbon-cust-cmd-glyph .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-col > .dialog-list { margin: var(--space-3) 0 0; padding: var(--space-1); height: var(--options-ribbon-tree-height); min-height: var(--options-ribbon-tree-height); max-height: var(--options-ribbon-tree-height); overflow-y: auto; overflow-x: auto; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-col:first-child > .dialog-list { height: var(--options-ribbon-cmd-list-height); min-height: var(--options-ribbon-cmd-list-height); max-height: var(--options-ribbon-cmd-list-height); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-actions { display: flex; flex-direction: column; justify-content: center; gap: var(--space-3); align-self: center; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-actions > .dialog-btn { width: 100%; min-width: 0; padding: 0 var(--space-3); white-space: nowrap; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-move { display: flex; flex-direction: column; justify-content: center; gap: var(--space-3); align-self: center; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-move > .dialog-btn { width: var(--options-move-btn-size); min-width: var(--options-move-btn-size); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-width: max-content; padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--color-text); font-size: var(--control-font-size); line-height: 1.4; text-align: left; white-space: nowrap; cursor: pointer; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-item:hover,
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-tree-row:hover { background: var(--ui-hover); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-item.active,
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-tree-row.active { background: var(--color-accent-bg); color: var(--color-text); font-weight: 600; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-tree-head { padding: var(--space-1) var(--space-2); font-size: var(--control-font-size); font-weight: 600; color: var(--ui-text-secondary); background: var(--ui-surface-muted); border-radius: var(--control-radius); margin-bottom: var(--space-1); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-tree-row { display: flex; align-items: center; gap: var(--space-2); min-width: max-content; padding: var(--space-1) var(--space-2); border-radius: var(--control-radius); color: var(--color-text); font-size: var(--control-font-size); line-height: 1.4; white-space: nowrap; cursor: pointer; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-lvl-2 { padding-left: var(--options-ribbon-tree-indent-2); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-lvl-3 { padding-left: var(--options-ribbon-tree-indent-3); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-readonly { color: var(--ui-text-muted); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-disclosure { display: inline-flex; align-items: center; justify-content: center; width: var(--options-ribbon-disclosure-size); height: var(--options-ribbon-disclosure-size); padding: 0; border: 0; background: transparent; color: var(--ui-text-secondary); flex-shrink: 0; cursor: pointer; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-disclosure .eo-icon { width: var(--options-ribbon-disclosure-size); height: var(--options-ribbon-disclosure-size); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-disclosure-pad { display: inline-block; width: var(--options-ribbon-disclosure-size); height: var(--options-ribbon-disclosure-size); flex-shrink: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-check { flex-shrink: 0; margin: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-item-text { white-space: nowrap; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-subbar { margin: var(--space-3) 0 0; gap: var(--space-2); flex-wrap: nowrap; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-subbar > .dialog-btn { flex: 1 1 auto; min-width: 0; padding: 0 var(--space-3); white-space: nowrap; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-custom-bar { display: flex; align-items: flex-start; gap: var(--label-control-gap); margin-top: var(--space-3); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-custom-label { width: auto; min-width: 0; line-height: var(--control-height-sm); text-align: left; white-space: nowrap; flex-shrink: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-custom-stack { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-menu-host { position: relative; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-menu-trigger { display: inline-flex; align-items: center; gap: var(--picker-text-gap); white-space: nowrap; padding: 0 var(--space-3) 0 var(--button-padding-x); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-menu-trigger .eo-chevron { width: var(--chevron-glyph-sm); height: var(--chevron-glyph-sm); flex-shrink: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-popup { position: absolute; left: 0; bottom: calc(100% + var(--space-1)); z-index: 60; min-width: var(--options-ribbon-popup-min-width); padding: var(--space-1); background: var(--ui-surface); border: var(--control-border-width) solid var(--ui-border-strong); border-radius: var(--control-radius); box-shadow: var(--shadow-dropdown); display: flex; flex-direction: column; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-popup[hidden] { display: none; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-menu-entry { display: flex; align-items: center; width: 100%; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--color-text); font-size: var(--control-font-size); text-align: left; white-space: nowrap; cursor: pointer; }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-menu-entry:hover:not(:disabled) { background: var(--ui-hover); }
+:is(#sheet-options-dialog, #slide-options-dialog) .ribbon-cust-menu-entry:disabled { color: var(--ui-text-disabled); cursor: default; }
+:is(#sheet-options-dialog, #slide-options-dialog) [data-sheet-opt-panel="ribbon"] .dialog-status-row,
+:is(#sheet-options-dialog, #slide-options-dialog) [data-slide-opt-panel="ribbon"] .dialog-status-row { justify-content: flex-start; text-align: left; margin-top: var(--space-2); }
+#ribbon-rename-dialog { width: min(var(--options-ribbon-rename-width), calc(100vw - var(--dialog-viewport-inset))); }
+#ribbon-rename-dialog .ribbon-cust-rename-symbols { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--dialog-row-gap); }
+#ribbon-rename-dialog .ribbon-cust-rename-symbols[hidden] { display: none; }
+#ribbon-rename-dialog .ribbon-cust-rename-symbols > .dialog-label { width: auto; min-width: 0; text-align: left; }
+#ribbon-rename-dialog .ribbon-cust-symbol-rack { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); justify-items: center; gap: var(--space-1); padding: var(--space-2); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--color-surface); }
+#ribbon-rename-dialog .ribbon-cust-symbol-cell { display: inline-flex; align-items: center; justify-content: center; width: var(--options-ribbon-symbol-cell); height: var(--options-ribbon-symbol-cell); padding: 0; border: var(--control-border-width) solid transparent; border-radius: var(--control-radius); background: transparent; cursor: pointer; }
+#ribbon-rename-dialog .ribbon-cust-symbol-cell:hover { background: var(--ui-hover); }
+#ribbon-rename-dialog .ribbon-cust-symbol-cell.active { background: var(--color-accent-bg); border-color: var(--accent-primary); }
+#ribbon-rename-dialog .dialog-row > .dialog-label { width: auto; min-width: 0; white-space: nowrap; }
+#ribbon-rename-dialog .dialog-row > .dialog-text-input { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
+[data-eo-ribbon-custom-hidden="true"] { display: none !important; }
+.eo-ribbon-custom-home-group { display: inline-flex; align-items: center; }
+.eo-ribbon-ctx-menu { position: fixed; z-index: 12000; }
 .sheet-fn-screentip { position: absolute; top: calc(100% + var(--space-1)); left: 0; z-index: 40; padding: var(--space-1) var(--space-3); background: var(--ui-surface); color: var(--ui-text); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--radius-sm); box-shadow: var(--shadow-xs); font-size: var(--font-size-xs); line-height: 1.4; white-space: nowrap; pointer-events: none; }
 .sheet-fn-screentip strong { font-weight: 700; color: var(--ui-text); }
 #doc-options-dialog .doc-opt-mark-row > .dialog-checkbox { min-width: var(--options-mark-col-width); }

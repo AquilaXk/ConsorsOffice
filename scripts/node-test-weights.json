@@ -751,5 +751,6 @@
   "test-webui-doc-options-language-pd1144.mjs": 1,
   "test-webui-doc-options-quick-pd1145.mjs": 1,
   "test-webui-doc-options-general-pd1146.mjs": 1,
-  "test-webui-sheet-slide-options-accessibility-pd1147.mjs": 2
+  "test-webui-sheet-slide-options-accessibility-pd1147.mjs": 2,
+  "test-webui-sheet-slide-options-ribbon-pd1148.mjs": 2
 }

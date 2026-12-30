@@ -619,7 +619,7 @@
   --space-8: 16px;
   --space-10: 20px;
   --space-12: 24px;
-  /* 읽기 모드 열 레이아웃 (PD-465, PD-1121): the paper inset around the reading columns, matching the 40px top/bottom inset. */
+  /* 읽기 모드 열 레이아웃 (PD-465, PD-1130): the paper inset around the reading columns, matching the 40px top/bottom inset. */
   --reading-page-padding: 40px;
 
   /* 모서리 */
@@ -1711,12 +1711,22 @@
   /* 옵션 대화상자 10탭 세로 탐색·서식 기호 열·2열 빠른 실행 도구 모음 및 문서 서식 창 폭 (PD-1119) */
   /* PD-1119 + PD-1143: DOC 옵션 대화상자 10탭 및 리본 사용자 지정(트리·이름 바꾸기·키보드) 치수. */
   --options-dialog-width: 760px;
+  --options-ribbon-dialog-width: 784px;
   --options-nav-width: 164px;
   --options-body-max-height: 584px;
   --options-label-width: 168px;
   --options-mark-col-width: 164px;
   --options-checklist-height: 280px;
   --options-qat-action-width: 72px;
+  --options-ribbon-action-width: 84px;
+  --options-ribbon-tree-height: 300px;
+  --options-ribbon-cmd-list-height: 388px;
+  --options-ribbon-tree-indent-2: 20px;
+  --options-ribbon-tree-indent-3: 40px;
+  --options-ribbon-disclosure-size: 16px;
+  --options-ribbon-popup-min-width: 184px;
+  --options-ribbon-rename-width: 360px;
+  --options-ribbon-symbol-cell: 28px;
   --options-move-btn-size: 24px;
   --modal-doc-design-dialog-width: 500px;
   --options-ribbon-action-width: 60px;

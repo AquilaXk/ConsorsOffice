@@ -3,9 +3,9 @@
   "generator": "scripts/build-ui-chunks.mjs",
   "totals": {
     "chunkCount": 5,
-    "bundledFileCount": 322,
-    "totalSourceBytes": 6584124,
-    "totalBundleBytes": 6602576,
+    "bundledFileCount": 323,
+    "totalSourceBytes": 6655257,
+    "totalBundleBytes": 6673778,
     "lazySourceBytes": 446628
   },
   "chunks": [
@@ -94,10 +94,10 @@
       "domain": "slide",
       "lazy": false,
       "output": "chunks/slide.bundle.js",
-      "fileCount": 58,
-      "sourceBytes": 788169,
-      "bundleBytes": 791550,
-      "sha256": "333ab6f65f33fc7270116a5b863215bddf4a51b98dfdd25d77cd055dc835390b",
+      "fileCount": 59,
+      "sourceBytes": 859302,
+      "bundleBytes": 862752,
+      "sha256": "e5d9078cd7b4708c2af00b49de941094c2423c9ff740246a017e1e302dac1ff9",
       "files": [
         "slide-svg.js",
         "slide-snap.js",
@@ -156,7 +156,8 @@
         "slide-show-effects.js",
         "slide-text-body.js",
         "slide-text-cols.js",
-        "slide-view-color.js"
+        "slide-view-color.js",
+        "ribbon-customizer.js"
       ]
     },
     {

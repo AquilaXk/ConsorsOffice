@@ -366,6 +366,8 @@ export const SHEET_DIALOGS = [
   ["시트 옵션 저장", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="save"]')]],
   ["시트 옵션 접근성", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="accessibility"]')]],
   ["시트 옵션 고급", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="advanced"]')]],
+  ["시트 옵션 리본 사용자 지정", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="ribbon"]')]],
+  ["리본 이름 바꾸기", "ribbon-rename-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="ribbon"]'), click("#sheet-opt-ribbon-new-tab"), click("#sheet-opt-ribbon-rename")]],
   ["함수 삽입", "sheet-fn-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="data-fn-browser"]')]],
 ];
 
@@ -721,6 +723,7 @@ export const SLIDE_DIALOGS = [
   ["슬라이드 옵션 저장", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="save"]')]],
   ["슬라이드 옵션 접근성", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="accessibility"]')]],
   ["슬라이드 옵션 고급", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="advanced"]')]],
+  ["슬라이드 옵션 리본 사용자 지정", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="ribbon"]')]],
 ];
 
 export const PDF_DIALOGS = [

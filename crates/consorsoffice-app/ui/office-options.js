@@ -36,6 +36,8 @@
     screenTipStyle: "full",
     showFunctionScreenTips: true,
     showStartScreen: true,
+    // 리본 사용자 지정 (PD-1148)
+    ribbonCustomization: null,
   });
 
   const SLIDE_DEFAULTS = Object.freeze({
@@ -55,6 +57,8 @@
     screenTipStyle: "full",
     a11yScreenTipShortcuts: true,
     showStartScreen: true,
+    // 리본 사용자 지정 (PD-1148)
+    ribbonCustomization: null,
   });
 
   function inRangeInt(val, min, max, fallback) {
@@ -95,6 +99,8 @@
       screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SHEET_DEFAULTS.screenTipStyle,
       showFunctionScreenTips: typeof src.showFunctionScreenTips === "boolean" ? src.showFunctionScreenTips : SHEET_DEFAULTS.showFunctionScreenTips,
       showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SHEET_DEFAULTS.showStartScreen,
+      ribbonCustomization:
+        host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__?.normalizeRibbonCustomization?.("SHEET", src.ribbonCustomization) ?? null,
     };
   }
 
@@ -116,11 +122,15 @@
       screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SLIDE_DEFAULTS.screenTipStyle,
       a11yScreenTipShortcuts: typeof src.a11yScreenTipShortcuts === "boolean" ? src.a11yScreenTipShortcuts : SLIDE_DEFAULTS.a11yScreenTipShortcuts,
       showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SLIDE_DEFAULTS.showStartScreen,
+      ribbonCustomization:
+        host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__?.normalizeRibbonCustomization?.("SLIDE", src.ribbonCustomization) ?? null,
     };
   }
 
   let sheetCached = null;
   let slideCached = null;
+  let sheetRibbonCustomizer = null;
+  let slideRibbonCustomizer = null;
   let runtime = {};
   let fallbackAudioCtx = null;
   const boundDialogs = new WeakSet();
@@ -462,6 +472,7 @@
           screenTipStyle: kit.val("sheet-opt-a11y-screentip-style"),
           showFunctionScreenTips: kit.checked("sheet-opt-a11y-fn-screentips"),
           showStartScreen: kit.checked("sheet-opt-a11y-start-screen"),
+          ribbonCustomization: sheetRibbonCustomizer ? sheetRibbonCustomizer.getCustomization() : prev.ribbonCustomization,
         });
         sheetCached = next;
         persistJson(SHEET_STORAGE_KEY, next);
@@ -469,7 +480,19 @@
         emitChange(doc);
         if (next.a11ySound) playSheetFeedbackSound("confirm");
       },
-      (_dialog, dlgKit) => {
+      (dialog, dlgKit) => {
+        sheetRibbonCustomizer = host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__?.mount?.({
+          document: doc,
+          moduleCode: "SHEET",
+          prefix: "sheet-opt-ribbon",
+          ids: {
+            source: "sheet-opt-ribbon-source",
+            scope: "sheet-opt-ribbon-scope",
+            "import-file": "sheet-opt-ribbon-import-file",
+          },
+          kit: dlgKit,
+        }) || null;
+        dialog.addEventListener?.("close", () => sheetRibbonCustomizer?.closeMenus?.());
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
         );
@@ -507,9 +530,13 @@
     );
     if (!activateTab) return false;
     syncSheetForm(doc, kit);
-    activateTab("general");
+    sheetRibbonCustomizer?.load?.(getSheetOptions().ribbonCustomization);
+    const initialTab = env?.tab || "general";
+    activateTab(initialTab);
     kit.openDialog("sheet-options-dialog");
-    doc.getElementById("sheet-opt-font-size")?.focus?.();
+    host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, doc.getElementById("sheet-options-dialog"));
+    if (initialTab === "ribbon") doc.getElementById("sheet-opt-ribbon-source")?.focus?.();
+    else doc.getElementById("sheet-opt-font-size")?.focus?.();
     return true;
   }
 
@@ -525,6 +552,7 @@
       "data-slide-opt-panel",
       "btn-slide-opt-ok",
       () => {
+        const prev = getSlideOptions();
         const next = normalizeSlideOptions({
           userName: kit.val("slide-opt-user-name"),
           userInitials: kit.val("slide-opt-user-initials"),
@@ -540,6 +568,7 @@
           screenTipStyle: kit.val("slide-opt-a11y-screentip-style"),
           a11yScreenTipShortcuts: kit.checked("slide-opt-a11y-shortcuts"),
           showStartScreen: kit.checked("slide-opt-a11y-start-screen"),
+          ribbonCustomization: slideRibbonCustomizer ? slideRibbonCustomizer.getCustomization() : prev.ribbonCustomization,
         });
         slideCached = next;
         persistJson(SLIDE_STORAGE_KEY, next);
@@ -547,7 +576,19 @@
         emitChange(doc);
         if (next.a11ySound) playSlideFeedbackSound("confirm");
       },
-      () => {
+      (dialog, dlgKit) => {
+        slideRibbonCustomizer = host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__?.mount?.({
+          document: doc,
+          moduleCode: "SLIDE",
+          prefix: "slide-opt-ribbon",
+          ids: {
+            source: "slide-opt-ribbon-source",
+            scope: "slide-opt-ribbon-scope",
+            "import-file": "slide-opt-ribbon-import-file",
+          },
+          kit: dlgKit,
+        }) || null;
+        dialog.addEventListener?.("close", () => slideRibbonCustomizer?.closeMenus?.());
         doc.getElementById("slide-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "slide-opt-a11y-sound", "slide-opt-a11y-sound-scheme")
         );
@@ -555,9 +596,13 @@
     );
     if (!activateTab) return false;
     syncSlideForm(doc, kit);
-    activateTab("general");
+    slideRibbonCustomizer?.load?.(getSlideOptions().ribbonCustomization);
+    const initialTab = env?.tab || "general";
+    activateTab(initialTab);
     kit.openDialog("slide-options-dialog");
-    doc.getElementById("slide-opt-user-name")?.focus?.();
+    host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, doc.getElementById("slide-options-dialog"));
+    if (initialTab === "ribbon") doc.getElementById("slide-opt-ribbon-source")?.focus?.();
+    else doc.getElementById("slide-opt-user-name")?.focus?.();
     return true;
   }
 
@@ -640,6 +685,8 @@
     sheetScreenTipStyle: () => getSheetOptions().screenTipStyle,
     sheetShowFunctionScreenTips: () => getSheetOptions().showFunctionScreenTips,
     sheetShowStartScreen: () => getSheetOptions().showStartScreen,
+    sheetRibbonCustomization: () => getSheetOptions().ribbonCustomization,
+    getSheetRibbonCustomizer: () => sheetRibbonCustomizer,
     playSheetFeedbackSound,
     slideUserName: () => getSlideOptions().userName,
     slideUserInitials: () => getSlideOptions().userInitials,
@@ -656,6 +703,8 @@
     slideScreenTipStyle: () => getSlideOptions().screenTipStyle,
     slideA11yScreenTipShortcuts: () => getSlideOptions().a11yScreenTipShortcuts,
     slideShowStartScreen: () => getSlideOptions().showStartScreen,
+    slideRibbonCustomization: () => getSlideOptions().ribbonCustomization,
+    getSlideRibbonCustomizer: () => slideRibbonCustomizer,
     playSlideFeedbackSound,
     setSheetShowZeros,
     setSlideSkipTransitionOnBack,

@@ -884,18 +884,24 @@
       const sbGroups = [...styleTrack.querySelectorAll(":scope > .sb-group")];
       if (sbGroups.length >= 2) {
         const fontStack = el("div", "eo-home-slide-font-stack");
+        fontStack.setAttribute("role", "group");
+        fontStack.setAttribute("aria-label", "글꼴");
+        fontStack.title = "글꼴";
         fontStack.appendChild(sbGroups[0]);
         fontStack.appendChild(sbGroups[1]);
         styleTrack.insertBefore(fontStack, styleTrack.firstChild);
       }
       if (sbGroups.length >= 3) {
         const paraStack = el("div", "eo-home-slide-para-stack");
+        paraStack.setAttribute("role", "group");
+        paraStack.setAttribute("aria-label", "단락");
+        paraStack.title = "단락";
         paraStack.appendChild(sbGroups[2]);
         paraStack.appendChild(paraGroup);
         styleTrack.appendChild(paraStack);
       }
 
-      const shapeGroup = groupEl("eo-home-slide-shapes", "도형");
+      const shapeGroup = groupEl("eo-home-slide-shapes", "그리기");
       const grid = el("div", "eo-shape-gallery");
       grid.setAttribute("role", "group");
       grid.setAttribute("aria-label", "도형 갤러리");

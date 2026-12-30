@@ -28,7 +28,7 @@
     "chevron-right": ["M9 5.5L15.5 12L9 18.5"],
     "arrow-right": ["M4.5 12H19.5", "M13 6L19.5 12L13 18"],
     "arrow-left": ["M19.5 12H4.5", "M11 6L4.5 12L11 18"],
-    // Citation & bibliography 1:1 icons measured from reference captures (PD-1120 real-capture rework).
+    // Citation & bibliography 1:1 icons measured from reference captures (PD-1128 real-capture rework).
     "cite-check": ["M5 13L9.5 17.5L19 7"],
     "cite-placeholder": [
       "M9.2 8.2C9.4 6.6 10.6 5.6 12.2 5.6C13.9 5.6 15 6.6 15 8.1C15 9.5 13.8 10.3 12.7 11.3C12.1 11.9 11.9 12.6 11.9 13.8",
@@ -1099,6 +1099,28 @@
       layers: [
         shape("M12 3.5L19 6.5V12C19 16.2 15.8 19.4 12 20.8C8.2 19.4 5 16.2 5 12V6.5Z", PAL, ORANGE, 1.6),
         ink2("M9 12.2L11.2 14.4L15.4 9.8", ORANGE, 1.6),
+      ],
+    },
+    // SHEET/SLIDE Options > Customize Ribbon header icon and tree [+] / [-] glyphs
+    // (measured 1:1 from Korean desktop spreadsheet and presentation Customize Ribbon captures, PD-1148).
+    "opt-ribbon-custom": {
+      layers: [
+        shape("M4.5 3.5H14.5L18.5 7.5V18.5H4.5Z", PAL, INK, 1.4),
+        ink("M14 3.5V8H18.5 M7.5 9.5H15.5 M7.5 12.5H12", 1.3),
+        shape("M12.5 12.5H20.5V20.5H12.5Z", SKY, BLUE, 1.4),
+        ink2("M14.5 12.5V15.5H18.5V12.5 M14.8 18.2H18.2", BLUE, 1.2),
+      ],
+    },
+    "opt-tree-expand": {
+      layers: [
+        shape("M5 5H19V19H5Z", PAL, MUTED, 1.5),
+        ink("M8.5 12H15.5 M12 8.5V15.5", 1.6),
+      ],
+    },
+    "opt-tree-collapse": {
+      layers: [
+        shape("M5 5H19V19H5Z", PAL, MUTED, 1.5),
+        ink("M8.5 12H15.5", 1.6),
       ],
     },
   });

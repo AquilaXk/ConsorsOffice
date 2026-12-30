@@ -154,6 +154,7 @@ export const UI_CHUNKS = Object.freeze([
       "slide-text-body.js",
       "slide-text-cols.js",
       "slide-view-color.js",
+      "ribbon-customizer.js",
     ]),
   }),
   Object.freeze({

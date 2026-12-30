@@ -619,6 +619,57 @@
     return menuKind !== "HWP";
   }
 
+  function getModuleRibbonState(module) {
+    if (module !== "SHEET" && module !== "SLIDE") return null;
+    const customizer = host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__;
+    const officeOpts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+    if (!customizer || !officeOpts) return null;
+    const raw = module === "SHEET"
+      ? officeOpts.sheetRibbonCustomization?.()
+      : officeOpts.slideRibbonCustomization?.();
+    return customizer.resolveRibbonState(module, raw);
+  }
+
+  function hasModuleCustomRibbon(module) {
+    if (module !== "SHEET" && module !== "SLIDE") return false;
+    const officeOpts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+    if (!officeOpts) return false;
+    return Boolean(
+      module === "SHEET"
+        ? officeOpts.sheetRibbonCustomization?.()
+        : officeOpts.slideRibbonCustomization?.(),
+    );
+  }
+
+  function moduleTabEntries(module) {
+    if (module === "DOC") {
+      const hidden = hiddenDocTabs();
+      return orderedDocTabs().filter(([key]) => key === "file" || !hidden.has(key));
+    }
+    if (module === "SHEET" || module === "SLIDE") {
+      const resolved = getModuleRibbonState(module);
+      if (resolved) {
+        const out = [["file", "파일", false]];
+        for (const tab of resolved) {
+          if (!tab.hidden) out.push([tab.id, tab.label, Boolean(tab.custom)]);
+        }
+        return out;
+      }
+    }
+    return (TABS[module] || []).map(([k, lbl]) => [k, lbl, false]);
+  }
+
+  function fallbackVisibleTab(module) {
+    const entries = moduleTabEntries(module);
+    return entries.find(([k]) => k !== "file")?.[0] || "file";
+  }
+
+  function tabExistsInModule(module, key) {
+    if (TABS[module]?.some(([name]) => name === key)) return true;
+    const resolved = getModuleRibbonState(module);
+    return Boolean(resolved?.some((t) => t.id === key));
+  }
+
   function fallbackVisibleDocTab() {
     const hidden = hiddenDocTabs();
     return orderedDocTabs().find(([k]) => k !== "file" && !hidden.has(k))?.[0] || "file";
@@ -686,16 +737,29 @@
     document.addEventListener("eo-doc-options-change", () => {
       syncQuickVisibility();
       syncScreenTips();
-      if (currentModule !== "DOC") return;
-      const list = document.getElementById("eo-ribbon-tabs");
-      if (!list) return;
-      renderedTab = null;
-      buildTabs("DOC");
-      syncDocHomeCustomGroups();
-      const visibleKeys = new Set(orderedDocTabs().filter(([k]) => k === "file" || !hiddenDocTabs().has(k)).map(([k]) => k));
-      const next = activeTab !== "file" && visibleKeys.has(activeTab) ? activeTab : fallbackVisibleDocTab();
-      selectTab("DOC", next);
-      syncScreenTips();
+      if (currentModule === "DOC") {
+        const list = document.getElementById("eo-ribbon-tabs");
+        if (!list) return;
+        renderedTab = null;
+        buildTabs("DOC");
+        syncDocHomeCustomGroups();
+        const visibleKeys = new Set(orderedDocTabs().filter(([k]) => k === "file" || !hiddenDocTabs().has(k)).map(([k]) => k));
+        const next = activeTab !== "file" && visibleKeys.has(activeTab) ? activeTab : fallbackVisibleDocTab();
+        selectTab("DOC", next);
+        syncScreenTips();
+        return;
+      }
+      if (currentModule === "SHEET" || currentModule === "SLIDE") {
+        const list = document.getElementById("eo-ribbon-tabs");
+        if (!list) return;
+        renderedTab = null;
+        buildTabs(currentModule);
+        const visibleEntries = moduleTabEntries(currentModule);
+        const stillVisible = activeTab === "file" || visibleEntries.some(([k]) => k === activeTab);
+        const next = stillVisible ? activeTab : fallbackVisibleTab(currentModule);
+        selectTab(currentModule, next);
+        syncScreenTips();
+      }
     });
   }
 
@@ -1038,17 +1102,16 @@
     const list = document.getElementById("eo-ribbon-tabs");
     if (!list) return;
     while (list.firstChild) list.firstChild.remove();
-    const hidden = module === "DOC" ? hiddenDocTabs() : new Set();
-    const source = module === "DOC" ? orderedDocTabs() : (TABS[module] || []);
-    const tabs = source.filter(([key]) => key === "file" || !hidden.has(key));
+    const tabs = moduleTabEntries(module);
     const ariaName = module === "PAGES" ? "Pages 문서" : module === "DOC" ? "문서" : module === "SHEET" ? "스프레드시트" : "프레젠테이션";
     list.setAttribute("aria-label", `${ariaName} 리본 탭`);
-    for (const [key, label] of tabs) {
+    for (const [key, label, isCustom] of tabs) {
       const btn = el("button", "eo-ribbon-tab", label);
       btn.type = "button";
       btn.setAttribute("role", "tab");
       btn.id = `eo-ribbon-tab-${module.toLowerCase()}-${key}`;
       btn.dataset.ribbonTab = key;
+      if (isCustom) btn.dataset.ribbonCustomTab = "true";
       btn.setAttribute("aria-selected", key === activeTab ? "true" : "false");
       btn.setAttribute("aria-controls", "eo-ribbon-tab-body");
       btn.tabIndex = key === activeTab ? 0 : -1;
@@ -1083,8 +1146,12 @@
   }
 
   function selectTab(module, key, options) {
-    const validTabs = module === "DOC" ? orderedDocTabs() : (TABS[module] || []);
-    if (!validTabs.some(([name]) => name === key)) return;
+    if (module === "DOC") {
+      const validTabs = orderedDocTabs();
+      if (!validTabs.some(([name]) => name === key)) return;
+    } else if (!tabExistsInModule(module, key)) {
+      return;
+    }
     activeTab = key;
     const app = document.getElementById("app");
     if (app) app.dataset.eoRibbonTab = key;
@@ -1096,9 +1163,298 @@
     }
     renderTabBody(module, key);
     host.__CONSORSOFFICE_RIBBON_HOME__?.apply?.(module, key);
+    applyHomeRibbonCustomization(module, key);
     host.__CONSORSOFFICE_RIBBON_TABS__?.sync?.(module, key);
     if (module === "DOC") syncDocHomeCustomGroups();
     if (options?.focusTab) list?.querySelector(`.eo-ribbon-tab[data-ribbon-tab="${key}"]`)?.focus?.();
+  }
+
+  function buildRibbonButtonNode(item, compact) {
+    const classes = ["eo-ribbon-btn"];
+    if (compact) classes.push("eo-ribbon-btn-compact");
+    else if (String(item.label).includes("\n")) classes.push("eo-ribbon-btn-multiline");
+    const btn = el("button", classes.join(" "));
+    btn.type = "button";
+    const ariaLabel = item.label.replace(/\s+/g, " ").trim();
+    btn.setAttribute("aria-label", ariaLabel);
+    const shortcut = shortcutForTarget(item.target);
+    applyButtonScreenTip(btn, ariaLabel, shortcut);
+    btn.dataset.eoRibbonTarget = item.target;
+    btn.dataset.eoRibbonCommand = item.label;
+    if (item.customCommandId) btn.dataset.eoCustomCommandId = item.customCommandId;
+    if (item.needs) btn.dataset.eoRibbonNeeds = item.needs;
+    if (String(item.target || "").startsWith("command:")) btn.dataset.eoCommand = item.target.slice(8);
+    const icon = el("span", "eo-ribbon-btn-icon");
+    icon.dataset.icon = item.icon;
+    icon.setAttribute("aria-hidden", "true");
+    btn.appendChild(icon);
+    const label = el("span", "eo-ribbon-btn-label", item.label);
+    btn.appendChild(label);
+    if (item.dropdown) {
+      const caret = el("span", "eo-ribbon-btn-caret");
+      caret.setAttribute("aria-hidden", "true");
+      caret.appendChild(el("span", "eo-chevron"));
+      btn.appendChild(caret);
+      if (item.dropdownCommand) {
+        btn.dataset.eoRibbonMenu = item.dropdownCommand;
+        btn.setAttribute("aria-haspopup", "menu");
+        btn.setAttribute("aria-expanded", "false");
+      }
+    }
+    btn.addEventListener("click", (ev) => {
+      const targetSelector = btn.dataset.eoRibbonTarget;
+      const menuCommand = btn.dataset.eoRibbonMenu;
+      if (menuCommand && ev.target?.closest?.(".eo-ribbon-btn-caret")) {
+        host.__CONSORSOFFICE_COMMAND_REGISTRY__?.tryRun?.(menuCommand, { button: btn });
+        return;
+      }
+      if (String(targetSelector || "").startsWith("eo-action:")) {
+        host.__CONSORSOFFICE_RIBBON_TABS__?.runAction?.(targetSelector.slice(10), btn);
+        return;
+      }
+      if (String(targetSelector || "").startsWith("command:")) {
+        host.__CONSORSOFFICE_COMMAND_REGISTRY__?.tryRun?.(targetSelector.slice(8), { button: btn });
+        return;
+      }
+      const target = findTarget(targetSelector);
+      if (!targetUnavailable(target, pagesAllowsHiddenProxy(targetSelector))) target.click();
+    });
+    return btn;
+  }
+
+  function buildCustomGroupNode(module, grpDef, isHome) {
+    const customizer = host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__;
+    const groupEl = el(
+      "div",
+      isHome ? "tb-group eo-home-group eo-ribbon-custom-home-group" : "eo-ribbon-tab-group eo-ribbon-custom-group",
+    );
+    groupEl.setAttribute("role", "group");
+    groupEl.setAttribute("aria-label", grpDef.label);
+    groupEl.title = grpDef.label;
+    groupEl.dataset.ribbonCustomGroup = grpDef.id;
+    const row = el("div", "eo-ribbon-tab-group-row");
+    for (const cm of grpDef.commands || []) {
+      const meta = customizer?.getCommandById?.(module, cm.id);
+      if (!meta) continue;
+      row.appendChild(
+        buildRibbonButtonNode(
+          {
+            label: cm.label || meta.label,
+            icon: cm.icon || meta.icon,
+            target: meta.target,
+            dropdown: meta.dropdown,
+            dropdownCommand: meta.dropdownCommand,
+            customCommandId: cm.id,
+          },
+          false,
+        ),
+      );
+    }
+    groupEl.appendChild(row);
+    return groupEl;
+  }
+
+  function applyBodyGroupCustomization(module, key, body) {
+    if ((module !== "SHEET" && module !== "SLIDE") || key === "home") return;
+    for (const old of [...body.querySelectorAll(":scope > .eo-ribbon-custom-group")]) old.remove();
+    for (const node of [...body.querySelectorAll(":scope > .eo-ribbon-tab-group")]) {
+      node.removeAttribute?.("data-eo-ribbon-custom-hidden");
+      delete node.dataset.eoRibbonCustomHidden;
+      const base = node.dataset.eoRibbonGroupLabel || node.getAttribute("aria-label") || "";
+      if (base) {
+        node.dataset.eoRibbonGroupLabel = base;
+        node.setAttribute("aria-label", base);
+        node.title = base;
+      }
+    }
+    const resolved = getModuleRibbonState(module);
+    const tabDef = resolved?.find((t) => t.id === key);
+    if (!tabDef) return;
+
+    if (tabDef.custom) {
+      for (const grp of tabDef.groups) {
+        if (!grp.hidden) body.appendChild(buildCustomGroupNode(module, grp, false));
+      }
+      return;
+    }
+
+    const existing = new Map();
+    for (const node of [...body.querySelectorAll(":scope > .eo-ribbon-tab-group")]) {
+      const base = node.dataset.eoRibbonGroupLabel || node.getAttribute("aria-label") || "";
+      if (base && !existing.has(base)) existing.set(base, node);
+    }
+    const orderedNodes = [];
+    for (const grp of tabDef.groups) {
+      if (grp.custom) {
+        orderedNodes.push(buildCustomGroupNode(module, grp, false));
+        continue;
+      }
+      const node = existing.get(grp.defaultLabel || grp.ariaLabel);
+      if (!node) continue;
+      if (grp.hidden) {
+        node.dataset.eoRibbonCustomHidden = "true";
+      } else {
+        node.setAttribute("aria-label", grp.label);
+        node.title = grp.label;
+        orderedNodes.push(node);
+      }
+    }
+    for (const node of orderedNodes) body.appendChild(node);
+  }
+
+  function homeGroupTargets(module) {
+    const map = new Map();
+    if (module === "SHEET") {
+      const bar = document.getElementById("icon-toolbar");
+      if (!bar) return map;
+      const add = (key, selector) => {
+        const found = bar.querySelector(selector);
+        const node = found?.closest?.(".tb-group") || found;
+        if (node) map.set(key, [node]);
+      };
+      add("clipboard", "#btn-sheet-paste");
+      add("cells", "#btn-sheet-home-cells");
+      add("font", ".eo-home-sheet-font");
+      add("alignment", ".eo-home-sheet-align");
+      add("number", ".eo-home-sheet-numfmt");
+      add("conditional-format", ".eo-home-sheet-cfgroup");
+      add("calculations", ".eo-home-sheet-calc");
+      add("editing", ".eo-home-sheet-quick");
+      return map;
+    }
+    if (module === "SLIDE") {
+      const bar = document.getElementById("slide-toolbar");
+      if (!bar) return map;
+      const track = bar.querySelector(".tb-scroll-track") || bar;
+      const groups = [...track.querySelectorAll(".tb-group")];
+      const clipboard = groups.find((g) => g.querySelector('[data-studio-cmd^="clip-"]')) || groups[0];
+      const slide = groups.find((g) => g.querySelector("#btn-add-slide"));
+      const show = groups.find((g) => g.querySelector("#btn-slide-show"));
+      const styles = document.getElementById("slide-style-bar");
+      const shape = groups.find((g) => g.querySelector("#eo-home-slide-shapes")) || (styles ? [...styles.querySelectorAll(".tb-group")].find((g) => g.querySelector("#eo-home-slide-shapes")) : null);
+      const font = styles?.querySelector(".eo-home-slide-font-stack") || bar.querySelector(".eo-home-slide-font-stack");
+      const para = styles?.querySelector(".eo-home-slide-para-stack") || bar.querySelector(".eo-home-slide-para-stack");
+      const field = track.querySelector(":scope > .sb-field-grid") || bar.querySelector(".sb-field-grid");
+      if (clipboard) map.set("clipboard", [clipboard]);
+      if (slide || field) map.set("slides", [slide, field].filter(Boolean));
+      if (font) map.set("font", [font]);
+      if (para) map.set("paragraph", [para]);
+      if (shape) map.set("drawing", [shape]);
+      if (show) map.set("slideshow", [show]);
+      return map;
+    }
+    return map;
+  }
+
+  function reorderHomeGroups(module, bar, orderedItems, targets) {
+    if (!bar) return;
+    const track = module === "SLIDE" ? (bar.querySelector(".tb-scroll-track") || bar) : bar;
+    const styles = module === "SLIDE" ? (document.getElementById("slide-style-bar") || track.querySelector("#slide-style-bar")) : null;
+    if (module === "SHEET") {
+      const mapped = new Set();
+      for (const nodes of targets.values()) for (const n of nodes) mapped.add(n);
+      const mappedChildren = [...track.children].filter((c) => mapped.has(c));
+      const marker = mappedChildren.length ? mappedChildren[mappedChildren.length - 1].nextSibling : null;
+      for (const item of orderedItems) {
+        for (const node of item.nodes) track.insertBefore(node, marker);
+      }
+      return;
+    }
+    const stackNodes = [];
+    const trackNodes = [];
+    const seen = new Set();
+    const pushTrack = (node) => {
+      if (!node || seen.has(node)) return;
+      seen.add(node);
+      trackNodes.push(node);
+    };
+    for (const item of orderedItems) {
+      for (const node of item.nodes) {
+        if (styles && styles.contains(node) && node !== styles) {
+          stackNodes.push(node);
+          pushTrack(styles);
+        } else {
+          pushTrack(node);
+        }
+      }
+    }
+    if (styles) {
+      const children = [...styles.children];
+      const stackSet = new Set(stackNodes);
+      const last = [...children].reverse().find((c) => stackSet.has(c));
+      const marker = last ? last.nextSibling : null;
+      for (const node of stackNodes) styles.insertBefore(node, marker);
+    }
+    const meta = track.querySelector("#slide-meta-status");
+    for (const node of trackNodes) track.insertBefore(node, meta || null);
+  }
+
+  function applyHomeRibbonCustomization(module, key) {
+    for (const old of [...document.querySelectorAll(".eo-ribbon-custom-home-group")]) old.remove();
+    if ((module !== "SHEET" && module !== "SLIDE") || key !== "home") return;
+    const bar = module === "SHEET"
+      ? (document.querySelector("#icon-toolbar .tb-scroll-track") || document.getElementById("icon-toolbar"))
+      : document.getElementById("slide-toolbar");
+    if (!bar) return;
+    const targets = homeGroupTargets(module);
+    const customizer = host.__CONSORSOFFICE_RIBBON_CUSTOMIZER__;
+    const defaults = customizer?.getDefaultTree?.(module) || [];
+    const defaultLabels = new Map();
+    for (const grp of defaults.find((t) => t.id === "home")?.groups || []) {
+      defaultLabels.set(grp.id, grp.label);
+    }
+    for (const [id, nodes] of targets) {
+      const fallback = defaultLabels.get(id);
+      for (const node of nodes) {
+        node.removeAttribute?.("data-eo-ribbon-custom-hidden");
+        delete node.dataset.eoRibbonCustomHidden;
+        if (!node.dataset.eoRibbonGroupLabel && node.getAttribute("aria-label")) {
+          node.dataset.eoRibbonGroupLabel = node.getAttribute("aria-label");
+        }
+        if (fallback !== undefined) {
+          node.setAttribute("aria-label", fallback);
+          node.title = fallback;
+          node.setAttribute("role", "group");
+        }
+      }
+    }
+    if (host.__CONSORSOFFICE_RIBBON_HOME__?.decorateHome) {
+      host.__CONSORSOFFICE_RIBBON_HOME__.decorateHome(module);
+    }
+    if (!hasModuleCustomRibbon(module)) return;
+    const resolved = getModuleRibbonState(module);
+    const homeTab = resolved?.find((t) => t.id === "home");
+    if (!homeTab) return;
+
+    const orderedItems = [];
+    for (const grp of homeTab.groups) {
+      if (grp.hidden) {
+        for (const node of targets.get(grp.id) || []) {
+          node.dataset.eoRibbonCustomHidden = "true";
+        }
+        continue;
+      }
+      if (grp.custom) {
+        const customNode = buildCustomGroupNode(module, grp, true);
+        orderedItems.push({ nodes: [customNode] });
+        continue;
+      }
+      const nodes = targets.get(grp.id);
+      if (!nodes || !nodes.length) continue;
+      for (const node of nodes) {
+        node.setAttribute("aria-label", grp.label);
+        node.title = grp.label;
+      }
+      orderedItems.push({ nodes });
+    }
+    reorderHomeGroups(module, bar, orderedItems, targets);
+    for (const item of orderedItems) {
+      for (const node of item.nodes) {
+        if (node.classList?.contains("eo-ribbon-custom-home-group")) {
+          host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, node);
+        }
+      }
+    }
   }
 
   function renderTabBody(module, key) {
@@ -1121,65 +1477,15 @@
         groupEl.setAttribute("role", "group");
         groupEl.setAttribute("aria-label", groupDef.label);
         groupEl.title = groupDef.label;
-        const buildRibbonButton = (item, compact) => {
-          const classes = ["eo-ribbon-btn"];
-          if (compact) classes.push("eo-ribbon-btn-compact");
-          else if (String(item.label).includes("\n")) classes.push("eo-ribbon-btn-multiline");
-          const btn = el("button", classes.join(" "));
-          btn.type = "button";
-          const ariaLabel = item.label.replace(/\s+/g, " ").trim();
-          btn.setAttribute("aria-label", ariaLabel);
-          const shortcut = shortcutForTarget(item.target);
-          applyButtonScreenTip(btn, ariaLabel, shortcut);
-          btn.dataset.eoRibbonTarget = item.target;
-          btn.dataset.eoRibbonCommand = item.label;
-          if (item.needs) btn.dataset.eoRibbonNeeds = item.needs;
-          if (String(item.target || "").startsWith("command:")) btn.dataset.eoCommand = item.target.slice(8);
-          const icon = el("span", "eo-ribbon-btn-icon");
-          icon.dataset.icon = item.icon;
-          icon.setAttribute("aria-hidden", "true");
-          btn.appendChild(icon);
-          const label = el("span", "eo-ribbon-btn-label", item.label);
-          btn.appendChild(label);
-          if (item.dropdown) {
-            const caret = el("span", "eo-ribbon-btn-caret");
-            caret.setAttribute("aria-hidden", "true");
-            caret.appendChild(el("span", "eo-chevron"));
-            btn.appendChild(caret);
-            if (item.dropdownCommand) {
-              btn.dataset.eoRibbonMenu = item.dropdownCommand;
-              btn.setAttribute("aria-haspopup", "menu");
-              btn.setAttribute("aria-expanded", "false");
-            }
-          }
-          btn.addEventListener("click", (ev) => {
-            const targetSelector = btn.dataset.eoRibbonTarget;
-            const menuCommand = btn.dataset.eoRibbonMenu;
-            if (menuCommand && ev.target?.closest?.(".eo-ribbon-btn-caret")) {
-              host.__CONSORSOFFICE_COMMAND_REGISTRY__?.tryRun?.(menuCommand, { button: btn });
-              return;
-            }
-            if (String(targetSelector || "").startsWith("eo-action:")) {
-              host.__CONSORSOFFICE_RIBBON_TABS__?.runAction?.(targetSelector.slice(10), btn);
-              return;
-            }
-            if (String(targetSelector || "").startsWith("command:")) {
-              host.__CONSORSOFFICE_COMMAND_REGISTRY__?.tryRun?.(targetSelector.slice(8), { button: btn });
-              return;
-            }
-            const target = findTarget(targetSelector);
-            if (!targetUnavailable(target, pagesAllowsHiddenProxy(targetSelector))) target.click();
-          });
-          return btn;
-        };
+        groupEl.dataset.eoRibbonGroupLabel = groupDef.label;
         const row = el("div", "eo-ribbon-tab-group-row");
         for (const item of groupDef.items) {
           if (Array.isArray(item.stack)) {
             const col = el("div", "eo-ribbon-btn-stack");
-            for (const sub of item.stack) col.appendChild(buildRibbonButton(sub, true));
+            for (const sub of item.stack) col.appendChild(buildRibbonButtonNode(sub, true));
             row.appendChild(col);
           } else {
-            row.appendChild(buildRibbonButton(item, false));
+            row.appendChild(buildRibbonButtonNode(item, false));
           }
         }
         groupEl.appendChild(row);
@@ -1220,8 +1526,9 @@
           }
         }
       }
-      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, body);
-    }
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, body);    }
+    applyBodyGroupCustomization(module, key, body);
+    host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, body);
     const isHome = key === "home";
     body.hidden = isHome;
     syncRibbonCommands();
@@ -1298,21 +1605,31 @@
     const slideBar = document.getElementById("slide-toolbar");
     if (slideBar) {
       const groups = [...slideBar.querySelectorAll(".tb-group")];
-      groups.forEach((g, index) => {
-        const label = g.querySelector('[data-studio-cmd^="clip-"]')
-          ? GROUP_LABELS.clipboard
-          : index === 0 ? GROUP_LABELS.format : index === 1 ? GROUP_LABELS.slide : GROUP_LABELS.mode;
+      for (const g of groups) {
+        if (g.classList.contains("eo-home-group")) continue;
+        let label = g.getAttribute("aria-label") || GROUP_LABELS.mode;
+        if (g.querySelector('[data-studio-cmd^="clip-"], #btn-slide-format-painter')) label = GROUP_LABELS.clipboard;
+        else if (g.querySelector("#btn-add-slide")) label = GROUP_LABELS.slide;
+        else if (g.querySelector("#btn-slide-show")) label = "슬라이드 쇼";
         setGroupLabel(g, label);
-      });
+      }
       setGroupLabel(slideBar.querySelector(".sb-field-grid"), GROUP_LABELS.slide);
     }
     const slideStyleBar = document.getElementById("slide-style-bar");
     if (slideStyleBar) {
       const groups = [...slideStyleBar.querySelectorAll(".sb-group")];
       for (const g of groups) {
+        if (g.closest(".eo-home-group")) continue;
         let label = GROUP_LABELS.font;
-        if (g.querySelector('[data-icon="text-color"]')) label = GROUP_LABELS.color;
-        else if (g.querySelector('[data-icon="align-left"]')) label = GROUP_LABELS.align;
+        if (g.closest(".eo-home-slide-para-stack")) {
+          label = g.querySelector('[data-icon="align-left"], [data-studio-cmd*="align"]') ? GROUP_LABELS.align : GROUP_LABELS.paragraph;
+        } else if (g.closest(".eo-home-slide-font-stack")) {
+          label = GROUP_LABELS.font;
+        } else if (g.querySelector('[data-icon="text-color"]')) {
+          label = GROUP_LABELS.color;
+        } else if (g.querySelector('[data-icon="align-left"]')) {
+          label = GROUP_LABELS.align;
+        }
         setGroupLabel(g, label);
       }
     }
@@ -1359,18 +1676,62 @@
     }
   }
 
+  let ribbonCtxMenu = null;
+  function closeRibbonContextMenu() {
+    if (ribbonCtxMenu) ribbonCtxMenu.hidden = true;
+  }
+
+  function openRibbonContextMenu(ev) {
+    if (currentModule !== "SHEET" && currentModule !== "SLIDE") return;
+    ev.preventDefault?.();
+    if (!ribbonCtxMenu) {
+      ribbonCtxMenu = el("div", "context-menu eo-ribbon-ctx-menu");
+      ribbonCtxMenu.id = "eo-ribbon-context-menu";
+      ribbonCtxMenu.setAttribute("role", "menu");
+      ribbonCtxMenu.setAttribute("aria-label", "리본 메뉴");
+      const item = el("button", "md-item");
+      item.type = "button";
+      item.id = "eo-ribbon-ctx-customize";
+      item.setAttribute("role", "menuitem");
+      const lbl = el("span", "md-label", "리본 메뉴 사용자 지정…");
+      item.appendChild(lbl);
+      item.addEventListener("click", () => {
+        closeRibbonContextMenu();
+        const opts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+        if (currentModule === "SHEET") opts?.openSheetOptions?.({ document, tab: "ribbon" });
+        else if (currentModule === "SLIDE") opts?.openSlideOptions?.({ document, tab: "ribbon" });
+      });
+      ribbonCtxMenu.appendChild(item);
+      document.body?.appendChild?.(ribbonCtxMenu);
+      document.addEventListener("mousedown", (e) => {
+        if (!ribbonCtxMenu?.hidden && !ribbonCtxMenu.contains?.(e.target)) closeRibbonContextMenu();
+      }, true);
+      document.addEventListener("keydown", (e) => {
+        if (!ribbonCtxMenu?.hidden && e.key === "Escape") closeRibbonContextMenu();
+      });
+    }
+    const x = Math.max(0, Math.round(ev.clientX || 0));
+    const y = Math.max(0, Math.round(ev.clientY || 0));
+    ribbonCtxMenu.style.left = `${x}px`;
+    ribbonCtxMenu.style.top = `${y}px`;
+    ribbonCtxMenu.hidden = false;
+  }
+
   function bindTabs() {
     const list = document.getElementById("eo-ribbon-tabs");
     if (!list || list.dataset.eoBound === "true") return;
     list.dataset.eoBound = "true";
     list.addEventListener("keydown", (ev) => handleTabKeydown(ev, list, currentModule));
-    // PD-1143: right-clicking the DOC ribbon tab bar opens Options directly on the Customize Ribbon tab.
     list.addEventListener("contextmenu", (ev) => {
-      if (currentModule !== "DOC") return;
-      ev.preventDefault?.();
-      const editor = document.getElementById("doc-editor");
-      host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.run?.("doc-options-ribbon", { document, editor });
+      if (currentModule === "DOC") {
+        ev.preventDefault?.();
+        const editor = document.getElementById("doc-editor");
+        host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.run?.("doc-options-ribbon", { document, editor });
+        return;
+      }
+      openRibbonContextMenu(ev);
     });
+    document.getElementById("eo-ribbon-tab-body")?.addEventListener("contextmenu", openRibbonContextMenu);
   }
 
   function observeChrome() {
@@ -1433,6 +1794,10 @@
     currentModule = key;
     if (changed) activeTab = "home";
     if (key === "DOC" && activeTab !== "file" && hiddenDocTabs().has(activeTab)) activeTab = fallbackVisibleDocTab();
+    if ((key === "SHEET" || key === "SLIDE") && activeTab !== "file") {
+      const visibleEntries = moduleTabEntries(key);
+      if (!visibleEntries.some(([k]) => k === activeTab)) activeTab = fallbackVisibleTab(key);
+    }
     bindOptionChanges();
     app.dataset.eoRibbonChrome = "true";
     app.dataset.eoRibbonTab = activeTab;

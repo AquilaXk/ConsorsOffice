@@ -103,6 +103,7 @@ const SHEET_DEFAULTS = {
   screenTipStyle: "full",
   showFunctionScreenTips: true,
   showStartScreen: true,
+  ribbonCustomization: null,
 };
 
 const SLIDE_DEFAULTS = {
@@ -121,6 +122,7 @@ const SLIDE_DEFAULTS = {
   screenTipStyle: "full",
   a11yScreenTipShortcuts: true,
   showStartScreen: true,
+  ribbonCustomization: null,
 };
 
 function fakeDocument() {
@@ -376,6 +378,7 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     screenTipStyle: "name",
     showFunctionScreenTips: false,
     showStartScreen: false,
+    ribbonCustomization: null,
   });
   assert.deepEqual(valid.api.getSlideOptions(), {
     userName: "이순신",
@@ -393,6 +396,7 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     screenTipStyle: "none",
     a11yScreenTipShortcuts: false,
     showStartScreen: false,
+    ribbonCustomization: null,
   });
 
   assert.equal(valid.api.setSheetShowZeros(true), true);

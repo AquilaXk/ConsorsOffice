@@ -5401,6 +5401,7 @@
           <button id="sheet-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-save" data-sheet-opt-tab="save" tabindex="-1">저장</button>
           <button id="sheet-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-accessibility" data-sheet-opt-tab="accessibility" tabindex="-1">접근성</button>
           <button id="sheet-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-advanced" data-sheet-opt-tab="advanced" tabindex="-1">고급</button>
+          <button id="sheet-opt-tab-ribbon" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-ribbon" data-sheet-opt-tab="ribbon" tabindex="-1">리본 사용자 지정</button>
         </div>
         <div id="sheet-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-general" data-sheet-opt-panel="general">
           <fieldset class="dialog-group">
@@ -5466,6 +5467,54 @@
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-autorecover-min">자동 복구 저장 간격</label><input id="sheet-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
           </fieldset>
         </div>
+        <div id="sheet-opt-panel-ribbon" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-ribbon" data-sheet-opt-panel="ribbon" hidden>
+          <div class="ribbon-cust-layout">
+            <div class="ribbon-cust-col">
+              <label class="dialog-label" for="sheet-opt-ribbon-source">명령 선택</label>
+              <select id="sheet-opt-ribbon-source" class="sb-combo dialog-select"></select>
+              <div id="sheet-opt-ribbon-commands" class="dialog-list" role="listbox" aria-label="명령 선택"></div>
+            </div>
+            <div class="ribbon-cust-actions">
+              <button type="button" id="sheet-opt-ribbon-add" class="dialog-btn">추가 &gt;&gt;</button>
+              <button type="button" id="sheet-opt-ribbon-remove" class="dialog-btn">&lt;&lt; 제거</button>
+            </div>
+            <div class="ribbon-cust-col">
+              <label class="dialog-label ribbon-cust-col-label" for="sheet-opt-ribbon-scope"><span class="ribbon-cust-icon" data-icon="opt-ribbon-custom" aria-hidden="true"></span><span>리본 메뉴 사용자 지정</span></label>
+              <select id="sheet-opt-ribbon-scope" class="sb-combo dialog-select"><option value="main">기본 탭</option><option value="all">모든 탭</option></select>
+              <div id="sheet-opt-ribbon-tree" class="dialog-list" role="tree" aria-label="리본 메뉴 사용자 지정"></div>
+              <div class="dialog-row ribbon-cust-subbar">
+                <button type="button" id="sheet-opt-ribbon-new-tab" class="dialog-btn">새 탭</button>
+                <button type="button" id="sheet-opt-ribbon-new-group" class="dialog-btn">새 그룹</button>
+                <button type="button" id="sheet-opt-ribbon-rename" class="dialog-btn">이름 바꾸기…</button>
+              </div>
+              <div class="ribbon-cust-custom-bar">
+                <span class="dialog-label ribbon-cust-custom-label">사용자 지정</span>
+                <div class="ribbon-cust-custom-stack">
+                  <div class="ribbon-cust-menu-host">
+                    <button type="button" id="sheet-opt-ribbon-reset" class="dialog-btn ribbon-cust-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>원래대로</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                    <div id="sheet-opt-ribbon-reset-menu" class="ribbon-cust-popup" role="menu" aria-label="원래대로" hidden>
+                      <button type="button" id="sheet-opt-ribbon-reset-tab" class="ribbon-cust-menu-entry" role="menuitem">선택한 리본 탭만 원래대로</button>
+                      <button type="button" id="sheet-opt-ribbon-reset-all" class="ribbon-cust-menu-entry" role="menuitem">모든 사용자 지정 원래대로</button>
+                    </div>
+                  </div>
+                  <div class="ribbon-cust-menu-host">
+                    <button type="button" id="sheet-opt-ribbon-io" class="dialog-btn ribbon-cust-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>가져오기/내보내기</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                    <div id="sheet-opt-ribbon-io-menu" class="ribbon-cust-popup" role="menu" aria-label="가져오기/내보내기" hidden>
+                      <button type="button" id="sheet-opt-ribbon-import" class="ribbon-cust-menu-entry" role="menuitem">사용자 지정 파일 가져오기</button>
+                      <button type="button" id="sheet-opt-ribbon-export" class="ribbon-cust-menu-entry" role="menuitem">모든 사용자 지정 항목 내보내기</button>
+                    </div>
+                  </div>
+                  <input id="sheet-opt-ribbon-import-file" type="file" accept=".exportedUI,.json" aria-label="사용자 지정 파일 가져오기" hidden />
+                </div>
+              </div>
+            </div>
+            <div class="ribbon-cust-move">
+              <button type="button" id="sheet-opt-ribbon-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
+              <button type="button" id="sheet-opt-ribbon-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+            </div>
+          </div>
+          <div class="dialog-status-row"><span id="sheet-opt-ribbon-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-sheet-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
@@ -5481,6 +5530,7 @@
           <button id="slide-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-save" data-slide-opt-tab="save" tabindex="-1">저장</button>
           <button id="slide-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-accessibility" data-slide-opt-tab="accessibility" tabindex="-1">접근성</button>
           <button id="slide-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-advanced" data-slide-opt-tab="advanced" tabindex="-1">고급</button>
+          <button id="slide-opt-tab-ribbon" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-ribbon" data-slide-opt-tab="ribbon" tabindex="-1">리본 사용자 지정</button>
         </div>
         <div id="slide-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-general" data-slide-opt-panel="general">
           <fieldset class="dialog-group">
@@ -5528,9 +5578,74 @@
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-end-black" type="checkbox" /><span>검은 슬라이드로 끝내기</span></label></div>
           </fieldset>
         </div>
+        <div id="slide-opt-panel-ribbon" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-ribbon" data-slide-opt-panel="ribbon" hidden>
+          <div class="ribbon-cust-layout">
+            <div class="ribbon-cust-col">
+              <label class="dialog-label" for="slide-opt-ribbon-source">명령 선택</label>
+              <select id="slide-opt-ribbon-source" class="sb-combo dialog-select"></select>
+              <div id="slide-opt-ribbon-commands" class="dialog-list" role="listbox" aria-label="명령 선택"></div>
+            </div>
+            <div class="ribbon-cust-actions">
+              <button type="button" id="slide-opt-ribbon-add" class="dialog-btn">추가 &gt;&gt;</button>
+              <button type="button" id="slide-opt-ribbon-remove" class="dialog-btn">&lt;&lt; 제거</button>
+            </div>
+            <div class="ribbon-cust-col">
+              <label class="dialog-label ribbon-cust-col-label" for="slide-opt-ribbon-scope"><span class="ribbon-cust-icon" data-icon="opt-ribbon-custom" aria-hidden="true"></span><span>리본 메뉴 사용자 지정</span></label>
+              <select id="slide-opt-ribbon-scope" class="sb-combo dialog-select"><option value="main">기본 탭</option><option value="all">모든 탭</option></select>
+              <div id="slide-opt-ribbon-tree" class="dialog-list" role="tree" aria-label="리본 메뉴 사용자 지정"></div>
+              <div class="dialog-row ribbon-cust-subbar">
+                <button type="button" id="slide-opt-ribbon-new-tab" class="dialog-btn">새 탭</button>
+                <button type="button" id="slide-opt-ribbon-new-group" class="dialog-btn">새 그룹</button>
+                <button type="button" id="slide-opt-ribbon-rename" class="dialog-btn">이름 바꾸기…</button>
+              </div>
+              <div class="ribbon-cust-custom-bar">
+                <span class="dialog-label ribbon-cust-custom-label">사용자 지정</span>
+                <div class="ribbon-cust-custom-stack">
+                  <div class="ribbon-cust-menu-host">
+                    <button type="button" id="slide-opt-ribbon-reset" class="dialog-btn ribbon-cust-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>원래대로</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                    <div id="slide-opt-ribbon-reset-menu" class="ribbon-cust-popup" role="menu" aria-label="원래대로" hidden>
+                      <button type="button" id="slide-opt-ribbon-reset-tab" class="ribbon-cust-menu-entry" role="menuitem">선택한 리본 탭만 원래대로</button>
+                      <button type="button" id="slide-opt-ribbon-reset-all" class="ribbon-cust-menu-entry" role="menuitem">모든 사용자 지정 원래대로</button>
+                    </div>
+                  </div>
+                  <div class="ribbon-cust-menu-host">
+                    <button type="button" id="slide-opt-ribbon-io" class="dialog-btn ribbon-cust-menu-trigger" aria-haspopup="menu" aria-expanded="false"><span>가져오기/내보내기</span><span class="eo-chevron" aria-hidden="true"></span></button>
+                    <div id="slide-opt-ribbon-io-menu" class="ribbon-cust-popup" role="menu" aria-label="가져오기/내보내기" hidden>
+                      <button type="button" id="slide-opt-ribbon-import" class="ribbon-cust-menu-entry" role="menuitem">사용자 지정 파일 가져오기</button>
+                      <button type="button" id="slide-opt-ribbon-export" class="ribbon-cust-menu-entry" role="menuitem">모든 사용자 지정 항목 내보내기</button>
+                    </div>
+                  </div>
+                  <input id="slide-opt-ribbon-import-file" type="file" accept=".exportedUI,.json" aria-label="사용자 지정 파일 가져오기" hidden />
+                </div>
+              </div>
+            </div>
+            <div class="ribbon-cust-move">
+              <button type="button" id="slide-opt-ribbon-up" class="dialog-btn" aria-label="위로 이동" title="위로 이동"><span data-icon="chevron-up" aria-hidden="true"></span></button>
+              <button type="button" id="slide-opt-ribbon-down" class="dialog-btn" aria-label="아래로 이동" title="아래로 이동"><span data-icon="chevron-down" aria-hidden="true"></span></button>
+            </div>
+          </div>
+          <div class="dialog-status-row"><span id="slide-opt-ribbon-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-slide-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="ribbon-rename-dialog" class="tool-dialog" aria-labelledby="ribbon-rename-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="ribbon-rename-title">이름 바꾸기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div id="ribbon-rename-symbol-group" class="ribbon-cust-rename-symbols" hidden>
+            <span class="dialog-label">기호</span>
+            <div id="ribbon-rename-symbols" class="ribbon-cust-symbol-rack" role="group" aria-label="기호"></div>
+          </div>
+          <div class="dialog-row"><label class="dialog-label" for="ribbon-rename-name">표시 이름</label><input id="ribbon-rename-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-ribbon-rename-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>

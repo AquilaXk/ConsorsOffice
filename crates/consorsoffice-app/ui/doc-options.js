@@ -18,6 +18,8 @@
     ["doc-opt-ctrl-marks", "btn-toggle-ctrl-marks", "showCtrlMarks"],
   ];
   const SAVE_FORMATS = ["docx", "odt", "hwpx", "rtf"];
+  const SHARE_PRECISION_DOCS = ["current"];
+  const SAVE_PATH_MAX = 260;
   const RULER_UNITS = ["cm", "mm", "in", "pt"];
   const PASTE_MODES = ["keep", "merge", "text"];
   const SCREENTIP_STYLES = ["full", "name", "none"];
@@ -192,9 +194,25 @@
     proofWritingStyle: "suggestion",
     proofHideCurrentDoc: false,
     proofExceptionDoc: "current",
-    // 저장
+    // 저장 (PD-1151)
     defaultSaveFormat: "docx",
     autoRecoverMinutes: 10,
+    autoSaveCloud: true,
+    autoRecoverEnabled: true,
+    keepRecoveredVersion: true,
+    autoRecoverPath: "%APPDATA%\\ConsorsOffice\\AutoRecover\\",
+    backstageOffOnShortcut: false,
+    showAdditionalSaveLocations: true,
+    defaultSaveToComputer: false,
+    localFilePath: "%USERPROFILE%\\Documents\\",
+    templateFilePath: "",
+    serverDraftPath: "%LOCALAPPDATA%\\ConsorsOffice\\ServerDraft\\",
+    sharePrecisionDoc: "current",
+    embedFonts: false,
+    embedFontsUsedOnly: false,
+    embedFontsExcludeSystem: true,
+    cacheDays: 14,
+    cacheDeleteOnClose: false,
     // 언어 (PD-1119, PD-1144)
     defaultLanguage: "ko-KR",
     displayLanguages: Object.freeze([SYSTEM_DISPLAY, "ko-KR"]),
@@ -422,6 +440,22 @@
         proofExceptionDoc: cleanStr(raw.proofExceptionDoc, 64, "current") || "current",
         defaultSaveFormat: SAVE_FORMATS.includes(raw.defaultSaveFormat) ? raw.defaultSaveFormat : "docx",
         autoRecoverMinutes: clampInt(raw.autoRecoverMinutes, 1, 120, 10),
+        autoSaveCloud: raw.autoSaveCloud !== false,
+        autoRecoverEnabled: raw.autoRecoverEnabled !== false,
+        keepRecoveredVersion: raw.keepRecoveredVersion !== false,
+        autoRecoverPath: cleanStr(raw.autoRecoverPath, SAVE_PATH_MAX, DEFAULTS.autoRecoverPath),
+        backstageOffOnShortcut: raw.backstageOffOnShortcut === true,
+        showAdditionalSaveLocations: raw.showAdditionalSaveLocations !== false,
+        defaultSaveToComputer: raw.defaultSaveToComputer === true,
+        localFilePath: cleanStr(raw.localFilePath, SAVE_PATH_MAX, DEFAULTS.localFilePath),
+        templateFilePath: cleanStr(raw.templateFilePath, SAVE_PATH_MAX, ""),
+        serverDraftPath: cleanStr(raw.serverDraftPath, SAVE_PATH_MAX, DEFAULTS.serverDraftPath),
+        sharePrecisionDoc: SHARE_PRECISION_DOCS.includes(raw.sharePrecisionDoc) ? raw.sharePrecisionDoc : "current",
+        embedFonts: raw.embedFonts === true,
+        embedFontsUsedOnly: raw.embedFontsUsedOnly === true,
+        embedFontsExcludeSystem: raw.embedFontsExcludeSystem !== false,
+        cacheDays: clampInt(raw.cacheDays, 1, 365, 14),
+        cacheDeleteOnClose: raw.cacheDeleteOnClose === true,
         defaultLanguage,
         displayLanguages,
         authoringLanguages,
@@ -466,6 +500,36 @@
     } catch {
       // A blocked store keeps the choice for this session only.
     }
+  }
+
+  // 저장 ▸ 캐시된 파일 삭제(D): removes every browser recovery snapshot and its index (PD-1151).
+  function clearCachedRecoveries() {
+    const storage = host.localStorage;
+    if (!storage) return 0;
+    const recovery = host.__CONSORSOFFICE_WORKSPACE_RECOVERY__ || null;
+    let removed = 0;
+    try {
+      if (recovery) {
+        const list = recovery.listBrowserRecoveries?.(storage) || [];
+        for (const entry of list) {
+          if (recovery.removeBrowserRecord?.(storage, entry.id)) removed += 1;
+        }
+        try { storage.removeItem(recovery.RECOVERY_INDEX_KEY); } catch {}
+      }
+      const prefix = recovery?.AUTOSAVE_STORAGE_KEY || "consorsoffice.workspace.autosave.v1";
+      const keys = [];
+      for (let i = 0; i < Number(storage.length || 0); i += 1) {
+        const key = storage.key?.(i);
+        if (typeof key === "string" && (key === prefix || key.startsWith(prefix + "."))) keys.push(key);
+      }
+      for (const key of keys) {
+        storage.removeItem(key);
+        removed += 1;
+      }
+    } catch {
+      // A blocked store keeps whatever it already holds.
+    }
+    return removed;
   }
 
   // 문서 도구 설명 (PD-1119): hovering a comment, field or tracked revision shows its description when
@@ -652,6 +716,20 @@
       root.dataset.eoShowTextBounds = String(options.showTextBounds);
       root.dataset.eoQuickToolbarPosition = options.quickToolbarPosition === "below" ? "below" : "above";
       root.dataset.eoQuickShowLabels = String(options.quickShowLabels === true);
+      root.dataset.eoDefaultSaveFormat = options.defaultSaveFormat;
+      root.dataset.eoAutoRecoverMinutes = String(options.autoRecoverMinutes);
+      root.dataset.eoAutoRecoverEnabled = String(options.autoRecoverEnabled);
+      root.dataset.eoAutoSaveCloud = String(options.autoSaveCloud);
+      root.dataset.eoKeepRecoveredVersion = String(options.keepRecoveredVersion);
+      root.dataset.eoBackstageOffOnShortcut = String(options.backstageOffOnShortcut);
+      root.dataset.eoShowAdditionalSaveLocations = String(options.showAdditionalSaveLocations);
+      root.dataset.eoDefaultSaveToComputer = String(options.defaultSaveToComputer);
+      root.dataset.eoSharePrecisionDoc = options.sharePrecisionDoc;
+      root.dataset.eoEmbedFonts = String(options.embedFonts);
+      root.dataset.eoEmbedFontsUsedOnly = String(options.embedFontsUsedOnly);
+      root.dataset.eoEmbedFontsExcludeSystem = String(options.embedFontsExcludeSystem);
+      root.dataset.eoCacheDays = String(options.cacheDays);
+      root.dataset.eoCacheDeleteOnClose = String(options.cacheDeleteOnClose);
     }
     if (options.a11yExpandHeadings) {
       const editor = doc?.getElementById?.("doc-editor");
@@ -827,6 +905,15 @@
 
     const tabs = Array.from(document.querySelectorAll("#doc-options-dialog .dialog-tab"));
     const panels = Array.from(document.querySelectorAll("#doc-options-dialog [data-opt-panel]"));
+    const syncSaveEmbedFonts = () => {
+      const on = Boolean(document.getElementById("doc-opt-save-embed-fonts")?.checked);
+      for (const id of ["doc-opt-save-embed-used", "doc-opt-save-embed-no-system"]) {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !on;
+      }
+    };
+    document.getElementById("doc-opt-save-embed-fonts")?.addEventListener("change", syncSaveEmbedFonts);
+    document.getElementById("btn-doc-opt-save-cache-delete")?.addEventListener("click", () => { clearCachedRecoveries(); });
     const closeRibbonMenus = () => {
       for (const [btnId, menuId] of [
         ["btn-doc-opt-ribbon-reset", "doc-opt-ribbon-reset-menu"],
@@ -2411,6 +2498,22 @@
         proofExceptionDoc: cleanStr(kit.val("doc-opt-proof-exception-doc"), 64, "current") || "current",
         defaultSaveFormat: SAVE_FORMATS.includes(kit.val("doc-opt-save-fmt")) ? kit.val("doc-opt-save-fmt") : "docx",
         autoRecoverMinutes: clampInt(kit.val("doc-opt-autorecover-min"), 1, 120, 10),
+        autoSaveCloud: kit.checked("doc-opt-save-autosave-cloud"),
+        autoRecoverEnabled: kit.checked("doc-opt-save-autorecover-enabled"),
+        keepRecoveredVersion: kit.checked("doc-opt-save-keep-recovered"),
+        autoRecoverPath: cleanStr(kit.val("doc-opt-save-autorecover-path"), SAVE_PATH_MAX, DEFAULTS.autoRecoverPath),
+        backstageOffOnShortcut: kit.checked("doc-opt-save-backstage-off"),
+        showAdditionalSaveLocations: kit.checked("doc-opt-save-show-locations"),
+        defaultSaveToComputer: kit.checked("doc-opt-save-default-computer"),
+        localFilePath: cleanStr(kit.val("doc-opt-save-local-path"), SAVE_PATH_MAX, DEFAULTS.localFilePath),
+        templateFilePath: cleanStr(kit.val("doc-opt-save-template-path"), SAVE_PATH_MAX, ""),
+        serverDraftPath: cleanStr(kit.val("doc-opt-save-server-draft-path"), SAVE_PATH_MAX, DEFAULTS.serverDraftPath),
+        sharePrecisionDoc: SHARE_PRECISION_DOCS.includes(kit.val("doc-opt-save-share-precision")) ? kit.val("doc-opt-save-share-precision") : "current",
+        embedFonts: kit.checked("doc-opt-save-embed-fonts"),
+        embedFontsUsedOnly: kit.checked("doc-opt-save-embed-used"),
+        embedFontsExcludeSystem: kit.checked("doc-opt-save-embed-no-system"),
+        cacheDays: clampInt(kit.val("doc-opt-save-cache-days"), 1, 365, 14),
+        cacheDeleteOnClose: kit.checked("doc-opt-save-cache-delete-on-close"),
         defaultLanguage: language,
         displayLanguages,
         authoringLanguages,
@@ -2510,6 +2613,23 @@
       kit.setSelect("doc-opt-proof-exception-doc", options.proofExceptionDoc);
       kit.setSelect("doc-opt-save-fmt", options.defaultSaveFormat);
       kit.setVal("doc-opt-autorecover-min", String(options.autoRecoverMinutes));
+      kit.setChecked("doc-opt-save-autosave-cloud", options.autoSaveCloud);
+      kit.setChecked("doc-opt-save-autorecover-enabled", options.autoRecoverEnabled);
+      kit.setChecked("doc-opt-save-keep-recovered", options.keepRecoveredVersion);
+      kit.setVal("doc-opt-save-autorecover-path", options.autoRecoverPath);
+      kit.setChecked("doc-opt-save-backstage-off", options.backstageOffOnShortcut);
+      kit.setChecked("doc-opt-save-show-locations", options.showAdditionalSaveLocations);
+      kit.setChecked("doc-opt-save-default-computer", options.defaultSaveToComputer);
+      kit.setVal("doc-opt-save-local-path", options.localFilePath);
+      kit.setVal("doc-opt-save-template-path", options.templateFilePath);
+      kit.setVal("doc-opt-save-server-draft-path", options.serverDraftPath);
+      kit.setSelect("doc-opt-save-share-precision", options.sharePrecisionDoc);
+      kit.setChecked("doc-opt-save-embed-fonts", options.embedFonts);
+      kit.setChecked("doc-opt-save-embed-used", options.embedFontsUsedOnly);
+      kit.setChecked("doc-opt-save-embed-no-system", options.embedFontsExcludeSystem);
+      kit.setVal("doc-opt-save-cache-days", String(options.cacheDays));
+      kit.setChecked("doc-opt-save-cache-delete-on-close", options.cacheDeleteOnClose);
+      syncSaveEmbedFonts();
       draftDisplay = [...options.displayLanguages];
       draftAuthoring = [...options.authoringLanguages];
       selectedDisplay = draftDisplay[0] || SYSTEM_DISPLAY;
@@ -2757,6 +2877,23 @@
     keepPageColor: () => options.keepPageColor,
     autoRecoverMinutes: () => options.autoRecoverMinutes,
     defaultSaveFormat: () => options.defaultSaveFormat,
+    autoSaveCloud: () => options.autoSaveCloud,
+    autoRecoverEnabled: () => options.autoRecoverEnabled,
+    keepRecoveredVersion: () => options.keepRecoveredVersion,
+    autoRecoverPath: () => options.autoRecoverPath,
+    backstageOffOnShortcut: () => options.backstageOffOnShortcut,
+    showAdditionalSaveLocations: () => options.showAdditionalSaveLocations,
+    defaultSaveToComputer: () => options.defaultSaveToComputer,
+    localFilePath: () => options.localFilePath,
+    templateFilePath: () => options.templateFilePath,
+    serverDraftPath: () => options.serverDraftPath,
+    sharePrecisionDoc: () => options.sharePrecisionDoc,
+    embedFonts: () => options.embedFonts,
+    embedFontsUsedOnly: () => options.embedFontsUsedOnly,
+    embedFontsExcludeSystem: () => options.embedFontsExcludeSystem,
+    cacheDays: () => options.cacheDays,
+    cacheDeleteOnClose: () => options.cacheDeleteOnClose,
+    clearCachedFiles: clearCachedRecoveries,
     rulerUnit: () => options.rulerUnit,
     dragDropEdit: () => options.dragDropEdit,
     ctrlClickLink: () => options.ctrlClickLink,

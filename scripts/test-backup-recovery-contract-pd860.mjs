@@ -52,10 +52,15 @@ test("autosave periods, limits, and conditions stay aligned with options and doc
   assert.match(officeOptions, /slideAutoRecoverMinutes: \(\) => getSlideOptions\(\)\.autoRecoverMinutes/);
 
   const html = read("crates/consorsoffice-app/ui/index.html");
-  for (const id of ["doc-opt-autorecover-min", "sheet-opt-autorecover-min", "slide-opt-autorecover-min"]) {
+  for (const id of ["sheet-opt-autorecover-min", "slide-opt-autorecover-min"]) {
     const pattern = new RegExp(`for="${id}">자동 복구 저장 간격</label><input id="${id}"[^>]*min="1" max="120" step="1"[^>]*/><span class="dialog-unit">분</span>`);
     assert.match(html, pattern, `${id} label, bounds, and unit must match the option code`);
   }
+  assert.match(
+    html,
+    /<input id="doc-opt-save-autorecover-enabled"[^>]*\/><span>자동 복구 정보 저장 간격\(A\):<\/span><\/label><input id="doc-opt-autorecover-min"[^>]*min="1" max="120" step="1"[^>]*\/><span class="dialog-unit">분\(M\)<\/span>/,
+    "doc-opt-autorecover-min label, bounds, and unit must match the option code",
+  );
 
   const hwp = read("crates/consorsoffice-app/ui/hwp-session.js");
   assert.match(hwp, /const AUTOSAVE_IDLE_MS = 5000;/);

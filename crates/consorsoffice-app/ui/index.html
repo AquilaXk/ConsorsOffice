@@ -5072,8 +5072,30 @@
         <div class="dialog-body" role="tabpanel" aria-label="저장" data-opt-panel="save" hidden>
           <fieldset class="dialog-group">
             <legend>문서 저장</legend>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-fmt">다음 형식으로 파일 저장</label><select id="doc-opt-save-fmt" class="sb-combo dialog-select"><option value="docx">문서 (*.docx)</option><option value="odt">OpenDocument 텍스트 (*.odt)</option><option value="hwpx">HWPX 문서 (*.hwpx)</option><option value="rtf">서식 있는 텍스트 (*.rtf)</option></select></div>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-autorecover-min">자동 복구 저장 간격</label><input id="doc-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-autosave-cloud" type="checkbox" checked /><span>기본적으로 Word에서 클라우드에 저장된 파일 자동 저장</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-fmt">다음 형식으로 파일 저장(F):</label><select id="doc-opt-save-fmt" class="sb-combo dialog-select"><option value="docx">Word 문서 (*.docx)</option><option value="odt">OpenDocument 텍스트 (*.odt)</option><option value="hwpx">HWPX 문서 (*.hwpx)</option><option value="rtf">서식 있는 텍스트 (*.rtf)</option></select></div>
+            <div class="dialog-row doc-opt-save-autorecover-row"><label class="dialog-checkbox"><input id="doc-opt-save-autorecover-enabled" type="checkbox" checked /><span>자동 복구 정보 저장 간격(A):</span></label><input id="doc-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분(M)</span></div>
+            <div class="dialog-row doc-opt-save-subrow"><label class="dialog-checkbox"><input id="doc-opt-save-keep-recovered" type="checkbox" checked /><span>저장하지 않고 닫은 경우 마지막으로 자동 복구된 버전 유지(U)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-autorecover-path">자동 복구 파일 위치(R):</label><input id="doc-opt-save-autorecover-path" class="dialog-text-input" type="text" maxlength="260" autocomplete="off" /><button type="button" id="btn-doc-opt-save-autorecover-browse" class="dialog-btn" disabled>찾아보기(B)…</button></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-backstage-off" type="checkbox" /><span>바로 가기 키로 파일을 열거나 저장할 때 Backstage 표시 안 함(S)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-show-locations" type="checkbox" checked /><span>로그인 필요하더라도 추가 저장 위치 표시(S)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-default-computer" type="checkbox" /><span>기본적으로 컴퓨터에 저장(C)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-local-path">기본 로컬 파일 위치(I):</label><input id="doc-opt-save-local-path" class="dialog-text-input" type="text" maxlength="260" autocomplete="off" /><button type="button" id="btn-doc-opt-save-local-browse" class="dialog-btn" disabled>찾아보기(B)…</button></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-template-path">기본 개인 서식 파일 위치(T):</label><input id="doc-opt-save-template-path" class="dialog-text-input" type="text" maxlength="260" autocomplete="off" /></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>문서 관리 서버 파일에 대한 오프라인 편집 옵션</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-server-draft-path">서버 임시 보관 위치(V):</label><input id="doc-opt-save-server-draft-path" class="dialog-text-input" type="text" maxlength="260" autocomplete="off" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-share-precision">다음 문서를 공유할 때 정확도 유지(D):</label><select id="doc-opt-save-share-precision" class="sb-combo dialog-select"><option value="current">문서 1</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-embed-fonts" type="checkbox" /><span>파일의 글꼴 포함(E)</span></label></div>
+            <div class="dialog-row doc-opt-save-subrow"><label class="dialog-checkbox"><input id="doc-opt-save-embed-used" type="checkbox" disabled /><span>문서에 사용된 문자만 포함(파일 크기 줄어듦)(C)</span></label></div>
+            <div class="dialog-row doc-opt-save-subrow"><label class="dialog-checkbox"><input id="doc-opt-save-embed-no-system" type="checkbox" checked disabled /><span>시스템 글꼴 포함 안 함(N)</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>캐시 설정</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-cache-days">Office 문서 캐시 내 파일 보관 일수:</label><input id="doc-opt-save-cache-days" class="dialog-input" type="number" min="1" max="365" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-cache-delete-on-close" type="checkbox" /><span>파일을 닫을 때 Office 문서 캐시에서 파일 삭제(C)</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-save-cache-delete" class="dialog-btn">캐시된 파일 삭제(D)</button></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="언어" data-opt-panel="language" hidden>

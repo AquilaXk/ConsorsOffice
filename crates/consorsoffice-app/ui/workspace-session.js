@@ -569,6 +569,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
 
     function persistRecord(snap, options = {}) {
       if (discarded) return Promise.resolve(false);
+      if (autoRecoverDisabled()) return clearExistingRecovery();
       const docId = docIdOf();
       const desktopRec = desktopRecovery();
       const recHelper = recoveryMod();
@@ -738,6 +739,11 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       return mins * 60_000;
     }
 
+    // 저장 ▸ 자동 복구 정보 저장 간격(A): off disables recovery snapshots for DOC windows (PD-1151).
+    function autoRecoverDisabled() {
+      return getActiveModule() === "DOC" && host.__CONSORSOFFICE_DOC_OPTIONS__?.autoRecoverEnabled?.() === false;
+    }
+
     function clearAutoRecoverTimer() {
       if (autoRecoverTimer !== null) host.clearTimeout?.(autoRecoverTimer);
       autoRecoverTimer = null;
@@ -749,6 +755,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       if (restart) clearAutoRecoverTimer();
       else if (autoRecoverTimer !== null) return;
       if (discarded || deps.isCapturePaused?.()) return;
+      if (autoRecoverDisabled()) return;
       autoRecoverTimer = host.setTimeout?.(() => {
         autoRecoverTimer = null;
         const done = () => {

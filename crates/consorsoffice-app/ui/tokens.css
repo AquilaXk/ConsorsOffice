@@ -1749,6 +1749,9 @@
   /* PD-1150: DOC 옵션 언어 교정 ▸ 자동 고침 옵션 대화상자. */
   --options-ac-dialog-width: 460px;
   --options-ac-replace-list-height: 128px;
+  /* PD-1151: DOC 옵션 저장 탭 경로 행·하위 체크박스. */
+  --options-save-label-width: 192px;
+  --options-save-sub-indent: 21px;
   /* PD-1146: Office 배경 `구름` 무늬 색. */
   --office-cloud-a: rgba(255, 255, 255, 0.55);
   --office-cloud-b: rgba(255, 255, 255, 0.32);

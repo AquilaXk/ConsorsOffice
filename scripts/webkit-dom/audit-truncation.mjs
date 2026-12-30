@@ -12,7 +12,14 @@ import { analyzeBoxTruncations, collectBoxTruncations, summarizeBoxTruncations }
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
-import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
+import {
+  analyzeUnitBoundaries,
+  analyzeUnitSteppers,
+  collectUnitBoundaries,
+  collectUnitSteppers,
+  UNIT_BOUNDARY_MIN_CLEARANCE_PX,
+  UNIT_BOUNDARY_TOLERANCE_PX,
+} from "./unit-stepper.mjs";
 import { CONTROL_SELECTOR } from "./dialog-layout.mjs";
 import { BASE_DIALOGS, BOARD_DIALOGS, DOC_DIALOGS, PDF_DIALOGS, SHEET_DIALOGS, SLIDE_DIALOGS } from "./dialogs.mjs";
 import { keepEditorPort } from "./hwp.mjs";
@@ -40,6 +47,7 @@ const { webkit } = require("playwright-core");
 const tokenMap = readTokenMap(fs.readFileSync(path.join(DEFAULT_UI, "tokens.css"), "utf8"));
 const labelTokens = { beside: tokenPx(tokenMap, "--label-control-gap"), above: tokenPx(tokenMap, "--label-control-gap-above") };
 const unitTokens = { stepperWidth: tokenPx(tokenMap, "--stepper-width"), valueInsetMax: 14, chevronRightInsetMax: 8 };
+const unitBoundaryTokens = { minClearance: UNIT_BOUNDARY_MIN_CLEARANCE_PX, boundaryTolerance: UNIT_BOUNDARY_TOLERANCE_PX };
 const insetTokens = { sm: tokenPx(tokenMap, "--control-inset-sm"), md: tokenPx(tokenMap, "--control-inset-md"), lg: tokenPx(tokenMap, "--control-inset-lg") };
 const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), xl: tokenPx(tokenMap, "--control-width-xl"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
 
@@ -147,16 +155,19 @@ const measureScope = async (target, scope, extra, includeOtherGuards = true) => 
   let widthViolations = [];
   let insetViolations = [];
   let unitViolations = [];
+  let unitBoundaryViolations = [];
   let labelViolations = [];
   if (includeOtherGuards) {
-    const [boxItems, gaps, unitItems, widthItems] = await Promise.all([
+    const [boxItems, gaps, unitItems, unitBoundaryItems, widthItems] = await Promise.all([
       target.evaluate(collectBoxInsets, [scope]),
       target.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
       target.evaluate(collectUnitSteppers, [scope]),
+      target.evaluate(collectUnitBoundaries, [scope]),
       target.evaluate(collectBoxWidths, [scope, CONTROL_SELECTOR]),
     ]);
     insetViolations = analyzeBoxInsets(scope, boxItems, insetTokens);
     unitViolations = analyzeUnitSteppers(scope, unitItems, unitTokens);
+    unitBoundaryViolations = analyzeUnitBoundaries(scope, unitBoundaryItems, unitBoundaryTokens);
     labelViolations = analyzeLabelGaps(scope, gaps, labelTokens);
     widthViolations = analyzeBoxWidths(scope, widthItems, widthTokens);
   }
@@ -167,6 +178,7 @@ const measureScope = async (target, scope, extra, includeOtherGuards = true) => 
     widthViolations,
     insetViolations,
     unitViolations,
+    unitBoundaryViolations,
     labelViolations,
   });
 };
@@ -348,6 +360,7 @@ try {
         };
         const HWP_FULL_GUARD_CMDS = new Set([
           "format:char-shape",
+          "format:para-shape",
           "page:new-page-num",
           "tool:sort",
           "file:document-info",
@@ -386,6 +399,12 @@ try {
             if (cmdId === "format:char-shape") {
               for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["borderFill", "테두리/배경"]]) {
                 await hwpFrame.locator(`.cs-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measureScope(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, true);
+              }
+            } else if (cmdId === "format:para-shape") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["tabStops", "탭 설정"], ["borderFill", "테두리/배경"]]) {
+                await hwpFrame.locator(`.ps-dialog .dialog-tab[data-tab="${tabId}"]`).click();
                 await page.waitForTimeout(100);
                 await measureScope(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, true);
               }
@@ -431,6 +450,7 @@ const otherViolations = {
   boxWidth: rows.reduce((n, r) => n + r.widthViolations.length, 0),
   boxInset: rows.reduce((n, r) => n + r.insetViolations.length, 0),
   unitStepper: rows.reduce((n, r) => n + r.unitViolations.length, 0),
+  unitBoundary: rows.reduce((n, r) => n + r.unitBoundaryViolations.length, 0),
   labelGap: rows.reduce((n, r) => n + r.labelViolations.length, 0),
 };
 const report = {

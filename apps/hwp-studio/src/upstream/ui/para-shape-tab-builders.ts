@@ -123,7 +123,7 @@ export function buildTabSettingsTab(state: TabState): TabSettingsResult {
   fillLabel.className = 'dialog-label';
   fillLabel.textContent = i18nText('dialog.paraShapeTabBuilders.fillLabel.text');
   const tabFillSelect = document.createElement('select');
-  tabFillSelect.className = 'dialog-select';
+  tabFillSelect.className = 'dialog-select ps-fill-select';
   [
     { value: '0', label: i18nText('dialog.paraShapeTabBuilders.appendTableCell.label.x48f5ab') },
     { value: '1', label: i18nText('dialog.paraShapeTabBuilders.appendTableCell.label.x503c41') },
@@ -154,7 +154,6 @@ export function buildTabSettingsTab(state: TabState): TabSettingsResult {
   tabPositionInput.type = 'number';
   tabPositionInput.step = '0.1';
   tabPositionInput.value = '0.0';
-  tabPositionInput.style.width = '80px';
   const posUnit = document.createElement('span');
   posUnit.className = 'dialog-unit';
   posUnit.textContent = 'pt';
@@ -272,7 +271,7 @@ export function buildTabSettingsTab(state: TabState): TabSettingsResult {
   const defaultTabLabel = document.createElement('span');
   defaultTabLabel.textContent = '40.0 pt';
   const changeBtn = document.createElement('button');
-  changeBtn.className = 'dialog-btn';
+  changeBtn.className = 'dialog-btn ps-tab-change-btn';
   changeBtn.textContent = i18nText('dialog.paraShapeTabBuilders.changeBtn.text');
   changeBtn.disabled = true;
   defaultRow.appendChild(defaultLabel);
@@ -584,7 +583,7 @@ export function buildBorderTab(
     const cell = document.createElement('div');
     cell.className = 'ps-spacing-cell';
     cell.appendChild(label(labelText));
-    const inp = numberInput(0, 999, 0.01); inp.style.width = '55px';
+    const inp = numberInput(0, 999, 0.01);
     cell.appendChild(inp);
     cell.appendChild(unit('mm'));
     return [cell, inp];

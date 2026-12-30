@@ -1,7 +1,7 @@
-// ConsorsOffice: PD-992 unified unit/stepper and width-token enhancement for HWP CharShapeDialog (.cs-dialog).
-// Wraps `.cs-dialog input[type="number"]` (+ adjacent `.dialog-unit`) into the shared `.hwp-unit-field` /
-// `.hwp-stepper` form (PD-946/PD-952/PD-1093) and tags short/full combo wrappers (`langSelect` / `ulPosSelect` -> sm,
-// `fontSelect` -> full) via locale-independent DOM/option structure without modifying upstream sources.
+// ConsorsOffice: PD-992/PD-1162 unified unit/stepper and width-token enhancement for HWP dialogs.
+// Wraps `.cs-dialog` / `.ps-dialog` `input[type="number"]` (+ adjacent `.dialog-unit`) into the shared
+// `.hwp-unit-field` / `.hwp-stepper` form (PD-946/PD-952/PD-1093). Char-shape combos additionally get
+// short/full width tags (`langSelect` / `ulPosSelect` -> sm, `fontSelect` -> full) via locale-independent DOM/option structure.
 
 const ENHANCED_INPUTS = new WeakSet<HTMLInputElement>();
 const ENHANCED_DIALOGS = new WeakSet<Element>();
@@ -47,7 +47,7 @@ export function stepField(input: HTMLInputElement, direction: 1 | -1): boolean {
 function labelBefore(node: Element): string {
   let prev = node.previousElementSibling;
   while (prev) {
-    if (prev.classList.contains('dialog-label')) {
+    if (prev.classList.contains('dialog-label') || prev.classList.contains('ps-inline-label')) {
       return (prev.textContent || '').replace(/\s+/g, ' ').trim();
     }
     prev = prev.previousElementSibling;
@@ -221,21 +221,30 @@ export function classifyCharShapeCombos(dialog: Element): void {
   }
 }
 
-export function enhanceCharShapeDialog(dialog: Element): void {
+function enhanceUnitDialog(dialog: Element, classifyCombos: boolean): void {
   dialog.querySelectorAll<HTMLInputElement>('input[type="number"]').forEach(wrapNumberInput);
-  classifyCharShapeCombos(dialog);
+  if (classifyCombos) classifyCharShapeCombos(dialog);
   if (ENHANCED_DIALOGS.has(dialog)) return;
   ENHANCED_DIALOGS.add(dialog);
   // Custom-select MutationObserver may wrap selects right after the dialog mounts; re-run once children settle.
   const obs = new MutationObserver(() => {
     dialog.querySelectorAll<HTMLInputElement>('input[type="number"]').forEach(wrapNumberInput);
-    classifyCharShapeCombos(dialog);
+    if (classifyCombos) classifyCharShapeCombos(dialog);
   });
   obs.observe(dialog, { childList: true, subtree: true });
 }
 
+export function enhanceCharShapeDialog(dialog: Element): void {
+  enhanceUnitDialog(dialog, true);
+}
+
+export function enhanceParaShapeDialog(dialog: Element): void {
+  enhanceUnitDialog(dialog, false);
+}
+
 export function enhanceCharShapeDialogs(root: ParentNode = document): void {
   root.querySelectorAll('.cs-dialog').forEach(enhanceCharShapeDialog);
+  root.querySelectorAll('.ps-dialog').forEach(enhanceParaShapeDialog);
   const doc = root instanceof Document ? root : root.ownerDocument;
   const body = doc?.body;
   if (!body || OBSERVED_BODIES.has(body) || typeof MutationObserver !== 'function') return;
@@ -244,11 +253,12 @@ export function enhanceCharShapeDialogs(root: ParentNode = document): void {
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (!(node instanceof Element || node instanceof DocumentFragment)) continue;
-        if (node instanceof Element && node.classList.contains('cs-dialog')) {
-          enhanceCharShapeDialog(node);
-        } else {
-          node.querySelectorAll('.cs-dialog').forEach(enhanceCharShapeDialog);
+        if (node instanceof Element) {
+          if (node.classList.contains('cs-dialog')) enhanceCharShapeDialog(node);
+          if (node.classList.contains('ps-dialog')) enhanceParaShapeDialog(node);
         }
+        node.querySelectorAll('.cs-dialog').forEach(enhanceCharShapeDialog);
+        node.querySelectorAll('.ps-dialog').forEach(enhanceParaShapeDialog);
       }
     }
   });

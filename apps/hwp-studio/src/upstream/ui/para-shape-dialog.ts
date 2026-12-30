@@ -536,7 +536,6 @@ export class ParaShapeDialog {
     const vaLabel = document.createElement('label');
     vaLabel.className = 'dialog-label';
     vaLabel.textContent = i18nText('dialog.paraShape.vaLabel.text');
-    vaLabel.style.marginRight = '8px';
     this.verticalAlignSelect = document.createElement('select');
     this.verticalAlignSelect.className = 'dialog-select';
     const vaOptions: [string, string][] = [

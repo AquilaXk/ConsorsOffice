@@ -193,6 +193,7 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
       name: nameOf(el),
       text: el.textContent.replace(/\s+/g, " ").trim(),
       boxName: best.item.name,
+      boxIndex: items.indexOf(best.item),
       relation: beside ? "beside" : "above",
       gap: round(best.gap),
       left: bounds.left,
@@ -202,8 +203,8 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
     };
   }).filter(Boolean);
   for (const label of labels) {
-    const item = items.find((i) => i.name === label.boxName && !i.label);
-    if (item) item.label = { name: label.name, text: label.text, relation: label.relation, gap: label.gap, left: label.left, right: label.right };
+    const item = items[label.boxIndex];
+    if (item && !item.label) item.label = { name: label.name, text: label.text, relation: label.relation, gap: label.gap, left: label.left, right: label.right };
   }
   return items;
 }

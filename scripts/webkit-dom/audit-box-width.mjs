@@ -13,7 +13,14 @@ import { analyzeBoxInsets, boxInsetException, collectBoxInsets, summarizeBoxInse
 import { analyzeBoxWidths, boxWidthException, collectBoxWidths, summarizeBoxWidths } from "./box-width.mjs";
 import { analyzeButtonWidths, collectButtons, summarizeButtonWidths } from "./button-width.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
-import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
+import {
+  analyzeUnitBoundaries,
+  analyzeUnitSteppers,
+  collectUnitBoundaries,
+  collectUnitSteppers,
+  UNIT_BOUNDARY_MIN_CLEARANCE_PX,
+  UNIT_BOUNDARY_TOLERANCE_PX,
+} from "./unit-stepper.mjs";
 import { keepEditorPort } from "./hwp.mjs";
 import { CONTROL_SELECTOR } from "./dialog-layout.mjs";
 import { BASE_DIALOGS, BOARD_DIALOGS, DOC_DIALOGS, PDF_DIALOGS, SHEET_DIALOGS, SLIDE_DIALOGS } from "./dialogs.mjs";
@@ -48,6 +55,10 @@ const unitTokens = {
   stepperWidth: tokenPx(tokenMap, "--stepper-width"),
   valueInsetMax: 14,
   chevronRightInsetMax: 8,
+};
+const unitBoundaryTokens = {
+  minClearance: UNIT_BOUNDARY_MIN_CLEARANCE_PX,
+  boundaryTolerance: UNIT_BOUNDARY_TOLERANCE_PX,
 };
 const insetTokens = {
   sm: tokenPx(tokenMap, "--control-inset-sm"),
@@ -128,7 +139,7 @@ const server = await startUiServer({ enginePort: port, port: port + 1, ui: uiDir
 const browser = await webkit.launch();
 const rows = [];
 const failures = [];
-const totalSteps = groups.reduce((sum, g) => sum + g.dialogs.length, 0) + 16 + (hwpBundleExists ? HWP_DIALOG_COMMANDS.length + 7 : 0);
+const totalSteps = groups.reduce((sum, g) => sum + g.dialogs.length, 0) + 16 + (hwpBundleExists ? HWP_DIALOG_COMMANDS.length + 10 : 0);
 let done = 0;
 
 const setTheme = async (page, theme) => {
@@ -159,15 +170,17 @@ const typeColumn = async (page) => {
 };
 
 const measure = async (target, scope, extra) => {
-  const [boxItems, gaps, unitItems, widthItems, buttonItems] = await Promise.all([
+  const [boxItems, gaps, unitItems, unitBoundaryItems, widthItems, buttonItems] = await Promise.all([
     target.evaluate(collectBoxInsets, [scope]),
     target.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
     target.evaluate(collectUnitSteppers, [scope]),
+    target.evaluate(collectUnitBoundaries, [scope]),
     target.evaluate(collectBoxWidths, [scope, CONTROL_SELECTOR]),
     target.evaluate(collectButtons, [scope]),
   ]);
   const boxViolations = analyzeBoxInsets(scope, boxItems, insetTokens);
   const unitViolations = analyzeUnitSteppers(scope, unitItems, unitTokens);
+  const unitBoundaryViolations = analyzeUnitBoundaries(scope, unitBoundaryItems, unitBoundaryTokens);
   const labelViolations = analyzeLabelGaps(scope, gaps, labelTokens);
   const widthViolations = analyzeBoxWidths(scope, widthItems, widthTokens);
   const buttonViolations = analyzeButtonWidths(scope, buttonItems, buttonTokens);
@@ -186,11 +199,15 @@ const measure = async (target, scope, extra) => {
     buttonViolations,
     unitFields: unitItems.length,
     unitViolations,
+    unitLabels: unitBoundaryItems.length,
+    unitBoundaryItems,
+    unitBoundaryViolations,
     labelPairs: gaps.length,
     labelViolations,
     violations: [
       ...boxViolations.map((v) => ({ family: "box-inset", rule: v.rule, key: v.key, message: v.message })),
       ...unitViolations.map((v) => ({ family: "unit-stepper", rule: v.rule, key: v.key, message: v.message })),
+      ...unitBoundaryViolations.map((v) => ({ family: "unit-boundary", rule: v.rule, key: v.key, message: v.message })),
       ...labelViolations.map((v) => ({ family: "label-gap", rule: "label-gap", key: v.key, message: v.message })),
       ...widthViolations.map((v) => ({ family: "box-width", rule: v.rule, key: v.key, message: v.message })),
       ...buttonViolations.map((v) => ({ family: "button-width", rule: v.rule, key: v.key, message: v.message })),
@@ -396,6 +413,12 @@ try {
                 await page.waitForTimeout(100);
                 await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` });
               }
+            } else if (cmdId === "format:para-shape") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["tabStops", "탭 설정"], ["borderFill", "테두리/배경"]]) {
+                await hwpFrame.locator(`.ps-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` });
+              }
             } else if (cmdId === "file:document-info") {
               for (const [tabId, tabLabel] of [["general", "일반"], ["summary", "문서 요약"], ["statistics", "문서 통계"], ["fonts", "글꼴 정보"], ["images", "그림 정보"]]) {
                 await hwpFrame.locator(`.doc-info-tabs .dialog-tab[data-tab="${tabId}"]`).click();
@@ -453,7 +476,7 @@ const widthSummary = summarizeBoxWidths(rows.map((r) => ({
 const summary = {
   uiDir,
   themes,
-  tokens: { label: labelTokens, unit: unitTokens, inset: insetTokens, width: widthTokens, button: buttonTokens },
+  tokens: { label: labelTokens, unit: unitTokens, unitBoundary: unitBoundaryTokens, inset: insetTokens, width: widthTokens, button: buttonTokens },
   stepsMeasured: rows.length,
   stepsFailed: failures.length,
   failures,

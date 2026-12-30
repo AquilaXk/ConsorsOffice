@@ -1068,12 +1068,35 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   min-width: var(--button-width-md);
 }
 
-.ps-dialog .ps-spacing-row > .dialog-label,
+.ps-dialog .dialog-row > .dialog-label,
+.ps-dialog .ps-spacing-cell .dialog-label,
 .ps-dialog .ps-spacing-row-label {
   flex: 0 0 62px;
   width: 62px;
   min-width: 62px;
   text-align: right;
+  white-space: nowrap;
+}
+
+.ps-dialog .dialog-section {
+  padding: 10px 8px;
+}
+
+.ps-dialog .ps-spacing-cell {
+  gap: var(--label-control-gap);
+}
+
+.ps-dialog .ps-tab-change-btn {
+  width: var(--button-width-md);
+  min-width: var(--button-width-md);
+}
+
+.ps-dialog .custom-select.ps-fill-select {
+  width: var(--control-width-lg);
+}
+
+.ps-dialog .hwp-unit-field .hwp-unit-box > .dialog-unit {
+  font-size: var(--font-size-xs);
 }
 
 .ps-dialog .ps-inline-label {

@@ -1,9 +1,13 @@
-// Unit/stepper form measurement (PD-946): every unit/stepper field is one bordered box with the value and its
+// Unit/stepper form measurement (PD-946, PD-1162): every unit/stepper field is one bordered box with the value and its
 // attached unit together at the left and the up/down chevrons inside the right end, with no separate stepper box,
 // divider, right-edge unit or overlap/clipping. `collectUnitSteppers` runs in the page and returns plain geometry;
 // `analyzeUnitSteppers` judges it in Node with the same rules the static design guard enforces in CSS.
+// `collectUnitBoundaries`/`analyzeUnitBoundaries` additionally keep each unit label's glyph bounds inside its nearest
+// group/dialog border and any non-scrollable overflow clip chain.
 
 export const UNIT_STEPPER_TOLERANCE_PX = 0.5;
+export const UNIT_BOUNDARY_TOLERANCE_PX = 0.5;
+export const UNIT_BOUNDARY_MIN_CLEARANCE_PX = 1;
 
 /** Runs in the page: `[rootSelector]` in, one geometry entry per visible unit/stepper field out. */
 export function collectUnitSteppers([rootSelector]) {
@@ -150,6 +154,176 @@ export function collectUnitSteppers([rootSelector]) {
   return items;
 }
 
+/** Runs in the page: `[rootSelector]` in, one geometry entry per visible unit label and its nearest group/dialog box out. */
+export function collectUnitBoundaries([rootSelector]) {
+  const UNIT_BOUNDARY_WRAPPER_SELECTOR = ".eo-stepper, .sb-size-group, .sb-ls-group, .hwp-unit-field, .hwp-nn-field, .hwp-zoom-field, .hwp-rc-count-field";
+  const root = !rootSelector || rootSelector === "body" || rootSelector === "document"
+    ? document
+    : rootSelector === "__visible_hwp_dialog__"
+      ? ([...document.querySelectorAll(".modal-overlay .dialog-wrap, .dialog-overlay .dialog-wrap, .find-dialog")].reverse().find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]");
+        }) || null)
+      : (document.getElementById(rootSelector) || document.querySelector(rootSelector));
+  if (!root) return [];
+  const shown = (el) => {
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]") && !el.closest(".visually-hidden");
+  };
+  const round = (n) => Math.round(n * 100) / 100;
+  const boxOf = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: round(r.left), right: round(r.right), top: round(r.top), bottom: round(r.bottom), width: round(r.width), height: round(r.height) };
+  };
+  const nameOf = (el) => {
+    if (!el) return "?";
+    const id = el.id ? `#${el.id}` : "";
+    const cls = [...el.classList].slice(0, 2).map((c) => `.${c}`).join("");
+    return `${el.tagName.toLowerCase()}${id}${cls}`;
+  };
+  const textBounds = (el) => {
+    const rect = el.getBoundingClientRect();
+    let left = rect.left; let top = rect.top; let right = rect.right; let bottom = rect.bottom; let lines = 0; let found = false;
+    const tops = new Set();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const line of range.getClientRects()) {
+        if (line.width <= 1 || line.height <= 1) continue;
+        tops.add(Math.round(line.top * 2) / 2);
+        if (!found) { left = line.left; top = line.top; right = line.right; bottom = line.bottom; found = true; }
+        else { left = Math.min(left, line.left); top = Math.min(top, line.top); right = Math.max(right, line.right); bottom = Math.max(bottom, line.bottom); }
+      }
+    }
+    lines = tops.size;
+    return { left: round(left), top: round(top), right: round(right), bottom: round(bottom), width: round(right - left), height: round(bottom - top), found, lines };
+  };
+  const borderOf = (el) => {
+    const s = getComputedStyle(el);
+    return {
+      top: s.borderTopStyle === "none" || s.borderTopStyle === "hidden" ? 0 : Number.parseFloat(s.borderTopWidth) || 0,
+      right: s.borderRightStyle === "none" || s.borderRightStyle === "hidden" ? 0 : Number.parseFloat(s.borderRightWidth) || 0,
+      bottom: s.borderBottomStyle === "none" || s.borderBottomStyle === "hidden" ? 0 : Number.parseFloat(s.borderBottomWidth) || 0,
+      left: s.borderLeftStyle === "none" || s.borderLeftStyle === "hidden" ? 0 : Number.parseFloat(s.borderLeftWidth) || 0,
+    };
+  };
+  const findBoundary = (unit) => {
+    let el = unit.parentElement;
+    let fallbackDialog = null;
+    while (el && el !== document.documentElement && el !== document.body) {
+      const isDialog = el.tagName.toLowerCase() === "dialog" || el.classList.contains("dialog-wrap") || el.classList.contains("find-dialog");
+      if (isDialog && !fallbackDialog) fallbackDialog = el;
+      if (!el.matches(UNIT_BOUNDARY_WRAPPER_SELECTOR)) {
+        const border = borderOf(el);
+        const style = getComputedStyle(el);
+        const box = boxOf(el);
+        if (style.display !== "contents" && box.width > 0 && box.height > 0 && border.top > 0 && border.right > 0 && border.bottom > 0 && border.left > 0) {
+          const legend = el.querySelector(":scope > legend, :scope > .dialog-title");
+          const title = legend ? (legend.textContent || "").replace(/\s+/g, " ").trim() : "";
+          return {
+            name: nameOf(el),
+            kind: isDialog ? "dialog" : "group",
+            title,
+            box,
+            border,
+            inner: {
+              left: round(box.left + border.left),
+              right: round(box.right - border.right),
+              top: round(box.top + border.top),
+              bottom: round(box.bottom - border.bottom),
+            },
+          };
+        }
+      }
+      if (el === root) break;
+      el = el.parentElement;
+    }
+    if (fallbackDialog) {
+      const box = boxOf(fallbackDialog);
+      const border = borderOf(fallbackDialog);
+      const legend = fallbackDialog.querySelector(":scope > .dialog-title");
+      const title = legend ? (legend.textContent || "").replace(/\s+/g, " ").trim() : "";
+      return {
+        name: nameOf(fallbackDialog),
+        kind: "dialog",
+        title,
+        box,
+        border,
+        inner: {
+          left: round(box.left + border.left),
+          right: round(box.right - border.right),
+          top: round(box.top + border.top),
+          bottom: round(box.bottom - border.bottom),
+        },
+      };
+    }
+    return null;
+  };
+  const clipOf = (unit) => {
+    let clip = null;
+    const names = [];
+    let el = unit;
+    while (el && el !== document.documentElement && el !== document.body) {
+      const s = getComputedStyle(el);
+      const ox = s.overflowX;
+      const oy = s.overflowY;
+      const clipX = ox === "hidden" || ox === "clip";
+      const clipY = oy === "hidden" || oy === "clip";
+      if (clipX || clipY) {
+        const border = borderOf(el);
+        const box = boxOf(el);
+        const inner = {
+          left: clipX ? box.left + border.left : -Infinity,
+          right: clipX ? box.right - border.right : Infinity,
+          top: clipY ? box.top + border.top : -Infinity,
+          bottom: clipY ? box.bottom - border.bottom : Infinity,
+        };
+        clip = clip
+          ? { left: Math.max(clip.left, inner.left), right: Math.min(clip.right, inner.right), top: Math.max(clip.top, inner.top), bottom: Math.min(clip.bottom, inner.bottom) }
+          : inner;
+        names.push(`${nameOf(el)}[${ox}/${oy}]`);
+      }
+      if (el === root) break;
+      el = el.parentElement;
+    }
+    if (!clip || !Number.isFinite(clip.left) || !Number.isFinite(clip.top) || !Number.isFinite(clip.right) || !Number.isFinite(clip.bottom)) return null;
+    return { name: names.join(" > "), inner: { left: round(clip.left), right: round(clip.right), top: round(clip.top), bottom: round(clip.bottom) } };
+  };
+  const contextOf = (unit) => {
+    const row = unit.closest(".dialog-row, .ps-spacing-cell, .hwp-pb-row, .hwp-col-row");
+    const rowLabel = row?.querySelector(".dialog-label, .ps-inline-label, label");
+    const rowText = rowLabel ? (rowLabel.textContent || "").replace(/\s+/g, " ").trim() : "";
+    const fs = unit.closest("fieldset");
+    const legend = fs?.querySelector(":scope > legend");
+    const groupText = legend ? (legend.textContent || "").replace(/\s+/g, " ").trim() : "";
+    return { row: rowText, group: groupText };
+  };
+  const items = [];
+  for (const unit of root.querySelectorAll(".dialog-unit, .sb-size-unit, .hwp-zoom-unit")) {
+    if (!shown(unit)) continue;
+    const boundary = findBoundary(unit);
+    if (!boundary) continue;
+    const clip = clipOf(unit);
+    const unitRect = boxOf(unit);
+    const text = textBounds(unit);
+    const wrapper = unit.closest(UNIT_BOUNDARY_WRAPPER_SELECTOR);
+    items.push({
+      name: nameOf(unit),
+      text: (unit.textContent || "").replace(/\s+/g, " ").trim(),
+      context: contextOf(unit),
+      unit: unitRect,
+      unitText: text.found ? { left: text.left, right: text.right, top: text.top, bottom: text.bottom, width: text.width, height: text.height, lines: text.lines } : { ...unitRect, lines: 1 },
+      field: wrapper ? nameOf(wrapper) : null,
+      boundary,
+      clip,
+    });
+  }
+  return items;
+}
+
 const inside = (inner, outer, tolerance = UNIT_STEPPER_TOLERANCE_PX) =>
   inner.left >= outer.left - tolerance && inner.right <= outer.right + tolerance
   && inner.top >= outer.top - tolerance && inner.bottom <= outer.bottom + tolerance;
@@ -226,6 +400,55 @@ export function analyzeUnitSteppers(scopeId, items = [], tokens = {}) {
     }
     if (buttons && !inside(buttons, fieldBox)) push("control-overflow", item, "chevron column leaves the field box");
     if (item.glyphRects.some((g) => !inside(g, fieldBox))) push("control-overflow", item, "chevron leaves the field box");
+  }
+  return out;
+}
+
+/** Violations of one scoped unit-label boundary collection: unit labels must sit inside their nearest group/dialog box with clearance. */
+export function analyzeUnitBoundaries(scopeId, items = [], tokens = {}) {
+  const out = [];
+  const tol = tokens.boundaryTolerance ?? UNIT_BOUNDARY_TOLERANCE_PX;
+  const minClearance = tokens.minClearance ?? UNIT_BOUNDARY_MIN_CLEARANCE_PX;
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  const push = (rule, item, message) => out.push({
+    rule,
+    key: `${scopeId} unit-boundary-${rule} ${item.name} "${item.text}"${item.context?.row ? ` (${item.context.row})` : item.context?.group ? ` (${item.context.group})` : ""}`,
+    message: `#${scopeId} unit-boundary-${rule} ${item.name} "${item.text}"${item.context?.row ? ` (${item.context.row})` : item.context?.group ? ` (${item.context.group})` : ""}: ${message}`,
+  });
+  for (const item of items || []) {
+    if (!item.boundary || !item.unitText) continue;
+    const u = item.unitText;
+    const b = item.boundary.inner;
+    const overflow = {
+      right: u.right - b.right,
+      left: b.left - u.left,
+      top: b.top - u.top,
+      bottom: u.bottom - b.bottom,
+    };
+    const outside = Object.entries(overflow).filter(([, amount]) => amount > tol);
+    if (outside.length > 0) {
+      const description = outside.map(([side, amount]) => `${side} by ${fmt(amount)}px`).join(", ");
+      push("overflow", item, `label [${fmt(u.left)}..${fmt(u.right)}] x [${fmt(u.top)}..${fmt(u.bottom)}] crosses ${item.boundary.name}${item.boundary.title ? ` (${item.boundary.title})` : ""} inner box [${fmt(b.left)}..${fmt(b.right)}] x [${fmt(b.top)}..${fmt(b.bottom)}] ${description}`);
+      continue;
+    }
+    if (item.clip) {
+      const c = item.clip.inner;
+      const clipped = [
+        ["right", u.right - c.right],
+        ["left", c.left - u.left],
+        ["top", c.top - u.top],
+        ["bottom", u.bottom - c.bottom],
+      ].filter(([, amount]) => amount > tol);
+      if (clipped.length > 0) {
+        const description = clipped.map(([side, amount]) => `${side} by ${fmt(amount)}px`).join(", ");
+        push("clip", item, `label [${fmt(u.left)}..${fmt(u.right)}] x [${fmt(u.top)}..${fmt(u.bottom)}] is clipped by ${item.clip.name} inner box [${fmt(c.left)}..${fmt(c.right)}] x [${fmt(c.top)}..${fmt(c.bottom)}] (${description})`);
+        continue;
+      }
+    }
+    const clearance = Math.min(b.right - u.right, u.left - b.left, b.bottom - u.bottom, u.top - b.top);
+    if (clearance < minClearance - tol) {
+      push("touch", item, `label ends ${fmt(clearance)}px from ${item.boundary.name}${item.boundary.title ? ` (${item.boundary.title})` : ""} inner edge (at least ${fmt(minClearance)}px)`);
+    }
   }
   return out;
 }

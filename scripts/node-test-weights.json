@@ -763,5 +763,6 @@
   "test-enterprise-deployment-contract.mjs": 1,
   "test-generate-sbom.mjs": 1,
   "test-webui-forced-colors.mjs": 1,
-  "test-webui-button-width-token-pd1161.mjs": 1
+  "test-webui-button-width-token-pd1161.mjs": 1,
+  "test-webui-hwp-paragraph-unit-pd1162.mjs": 1
 }

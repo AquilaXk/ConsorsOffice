@@ -39,6 +39,8 @@
   const MSG_COLON = "주 항목과 하위 항목에는 콜론(:)을 쓸 수 없습니다";
   const MSG_NO_PLACE = "본문에서 삽입할 위치를 먼저 선택하세요";
   const MSG_CONTROL = "사용할 수 없는 문자가 있습니다";
+  const MSG_NO_CONCORDANCE = "자동 표시 항목 없음";
+  const MAX_CONCORDANCE_ENTRIES = 200;
 
   const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const bytes = (text) => (UTF8_ENCODER ? UTF8_ENCODER.encode(text).length : String(text).length * 3);
@@ -118,13 +120,10 @@
     return bytes(text) > MAX_TEXT_BYTES || bytes(code) > 256 ? { error: MSG_LONG } : { code };
   }
 
-  function markAllOccurrences(env, main, sub, opts = {}) {
-    const made = markCode(main, sub, opts);
-    if (made.error) return { error: made.error };
-    const needle = clean(main);
+  // Every occurrence of `needle` in the body text (case-sensitive, substring), as `{ node, end }` offsets.
+  function findOccurrences(env, needle) {
     const root = env?.editor;
     if (!root || !needle) return { error: MSG_EMPTY };
-    const doc = env.document;
     const textNodes = [];
     const walk = (node) => {
       for (const child of Array.from(node.childNodes || [])) {
@@ -146,40 +145,134 @@
         const idx = data.indexOf(needle, pos);
         if (idx < 0) break;
         hits.push({ node, end: idx + needle.length });
-        if (hits.length > MAX_MARK_ALL) return { error: `모두 표시 한도(${MAX_MARK_ALL}건)를 초과했습니다` };
         pos = idx + needle.length;
       }
     }
-    if (hits.length === 0) return { count: 0 };
-    // Insert from back to front per text node so earlier offsets stay valid.
+    return { hits };
+  }
+
+  // Inserts one mark after each occurrence, from back to front per text node so earlier offsets stay valid.
+  function insertMarks(doc, hits, code) {
     const byNode = new Map();
     for (const h of hits) {
       if (!byNode.has(h.node)) byNode.set(h.node, []);
       byNode.get(h.node).push(h.end);
     }
     let inserted = 0;
+    for (const [node, offsets] of byNode.entries()) {
+      for (const off of offsets.sort((a, b) => b - a)) {
+        const span = doc.createElement("span");
+        span.className = "eo-field-code";
+        span.dataset.eoFieldCode = code;
+        span.setAttribute("contenteditable", "false");
+        if (typeof node.splitText === "function") {
+          const tail = node.splitText(off);
+          node.parentNode?.insertBefore(span, tail);
+        } else {
+          const full = String(node.data ?? "");
+          node.data = full.slice(0, off);
+          const tail = doc.createTextNode(full.slice(off));
+          const parent = node.parentNode;
+          if (parent) {
+            parent.insertBefore(span, node.nextSibling);
+            parent.insertBefore(tail, span.nextSibling);
+          }
+        }
+        inserted += 1;
+      }
+    }
+    return inserted;
+  }
+
+  function markAllOccurrences(env, main, sub, opts = {}) {
+    const made = markCode(main, sub, opts);
+    if (made.error) return { error: made.error };
+    const needle = clean(main);
+    const root = env?.editor;
+    if (!root || !needle) return { error: MSG_EMPTY };
+    const doc = env.document;
+    const found = findOccurrences(env, needle);
+    if (found.error) return found;
+    if (found.hits.length > MAX_MARK_ALL) return { error: `모두 표시 한도(${MAX_MARK_ALL}건)를 초과했습니다` };
+    if (found.hits.length === 0) return { count: 0 };
+    let inserted = 0;
     const apply = () => {
-      for (const [node, offsets] of byNode.entries()) {
-        for (const off of offsets.sort((a, b) => b - a)) {
-          const span = doc.createElement("span");
-          span.className = "eo-field-code";
-          span.dataset.eoFieldCode = made.code;
-          span.setAttribute("contenteditable", "false");
-          if (typeof node.splitText === "function") {
-            const tail = node.splitText(off);
-            node.parentNode?.insertBefore(span, tail);
-          } else {
-            const full = String(node.data ?? "");
-            node.data = full.slice(0, off);
-            const tail = doc.createTextNode(full.slice(off));
-            const parent = node.parentNode;
-            if (parent) {
-              parent.insertBefore(span, node.nextSibling);
-              parent.insertBefore(tail, span.nextSibling);
+      inserted = insertMarks(doc, found.hits, made.code);
+      return { changed: inserted > 0 };
+    };
+    if (typeof env.runs?.withUndo === "function") env.runs.withUndo(apply);
+    else apply();
+    return { count: inserted };
+  }
+
+  // The entries of a concordance document: the two-column table's left column is the term to find and the right column the
+  // XE entry (`main` or `main:sub`). Blocks come from the engine's decode answer; empty rows and invalid entries are skipped.
+  function concordanceEntries(blocks) {
+    const tables = [];
+    const walk = (items) => {
+      for (const block of Array.isArray(items) ? items : []) {
+        if (!block || typeof block !== "object") continue;
+        if (block.type === "table") tables.push(block);
+        if (Array.isArray(block.blocks)) walk(block.blocks);
+        if (Array.isArray(block.rows)) {
+          for (const row of block.rows) {
+            for (const cell of Array.isArray(row) ? row : []) {
+              if (cell && Array.isArray(cell.blocks)) walk(cell.blocks);
             }
           }
-          inserted += 1;
         }
+      }
+    };
+    walk(blocks);
+    const cellText = (cell) => (typeof cell === "string" ? cell : String(cell?.text ?? "")).replaceAll(/\s+/g, " ").trim();
+    for (const table of tables) {
+      const entries = [];
+      for (const row of Array.isArray(table.rows) ? table.rows : []) {
+        if (!Array.isArray(row) || row.length < 2) continue;
+        const term = cellText(row[0]);
+        const entry = cellText(row[1]);
+        if (!term || !entry) continue;
+        const sep = entry.indexOf(LEVEL_SEPARATOR);
+        const made = markCode(sep < 0 ? entry : entry.slice(0, sep), sep < 0 ? "" : entry.slice(sep + 1));
+        if (made.error) continue;
+        entries.push({ term, code: made.code });
+        if (entries.length > MAX_CONCORDANCE_ENTRIES) return { error: `자동 표시 항목 한도(${MAX_CONCORDANCE_ENTRIES}건)를 초과했습니다` };
+      }
+      if (entries.length > 0) return { entries };
+    }
+    return { error: MSG_NO_CONCORDANCE };
+  }
+
+  // 자동 표시: every concordance term is marked at every occurrence (case-sensitive), each with its own XE entry, in one undo.
+  function autoMarkEntries(env, entries) {
+    const prepared = [];
+    const seen = new Set();
+    for (const item of Array.isArray(entries) ? entries : []) {
+      if (!item || typeof item.term !== "string" || typeof item.code !== "string") continue;
+      const term = item.term.replaceAll(/\s+/g, " ").trim();
+      if (!term || !item.code) continue;
+      const key = term + "\u0000" + item.code;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      prepared.push({ term, code: item.code });
+    }
+    if (prepared.length === 0) return { error: MSG_NO_CONCORDANCE };
+    const doc = env?.document;
+    if (!env?.editor || !doc) return { error: MSG_EMPTY };
+    let total = 0;
+    for (const { term } of prepared) {
+      const found = findOccurrences(env, term);
+      if (found.error) return found;
+      total += found.hits.length;
+      if (total > MAX_MARK_ALL) return { error: `자동 표시 한도(${MAX_MARK_ALL}건)를 초과했습니다` };
+    }
+    if (total === 0) return { count: 0 };
+    let inserted = 0;
+    const apply = () => {
+      for (const { term, code } of prepared) {
+        const found = findOccurrences(env, term);
+        if (found.error || found.hits.length === 0) continue;
+        inserted += insertMarks(doc, found.hits, code);
       }
       return { changed: inserted > 0 };
     };
@@ -462,5 +555,5 @@
     });
   }
 
-  host.__CONSORSOFFICE_DOC_INDEX__ = { groupOf, markCode, markAllOccurrences, collectMarks, entriesOf, linesOf, applyIndex, updateIndexes, indexOptionsOf };
+  host.__CONSORSOFFICE_DOC_INDEX__ = { groupOf, markCode, markAllOccurrences, concordanceEntries, autoMarkEntries, collectMarks, entriesOf, linesOf, applyIndex, updateIndexes, indexOptionsOf };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

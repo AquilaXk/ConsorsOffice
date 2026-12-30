@@ -678,3 +678,84 @@ test("the authorities tab reads numeric TA categories, groups repeated citations
   const casesNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
   assert.deepEqual(Array.from(casesNav.querySelectorAll("p[data-eo-toc]"), (p) => p.textContent), ["Baldwin v. Alberti"], "repeated citations of one entry make one line");
 });
+
+test("auto mark reads a two-column concordance table and marks every occurrence case-sensitively with its own entry", async () => {
+  const h = await createRunHarness([p("사과와 배, 사과잼"), p("API와 api")]);
+  const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
+  const parsed = api.concordanceEntries([
+    {
+      type: "table",
+      rows: [
+        [{ text: "사과" }, { text: "사과:빨강" }],
+        [{ text: "배" }, { text: "과일" }],
+        [{ text: "API" }, { text: "인터페이스" }],
+        [{ text: "없는말" }, { text: "없음" }],
+        [{ text: "무시" }, { text: "" }],
+      ],
+    },
+    { type: "paragraph", runs: [{ text: "메모" }] },
+  ]);
+  assert.deepEqual(parsed.entries.map((e) => [e.term, e.code]), [
+    ["사과", 'XE "사과:빨강"'],
+    ["배", 'XE "과일"'],
+    ["API", 'XE "인터페이스"'],
+    ["없는말", 'XE "없음"'],
+  ]);
+  let undone = 0;
+  const env = { document: h.document, editor: h.editor, runs: { withUndo: (fn) => { undone += 1; return fn(); } } };
+  assert.deepEqual(api.autoMarkEntries(env, parsed.entries), { count: 4 });
+  assert.equal(undone, 1, "one undo entry for the whole pass");
+  const marks = Array.from(h.editor.querySelectorAll('[data-eo-field-code^="XE"]'), (el) => el.dataset.eoFieldCode);
+  assert.deepEqual(marks, ['XE "사과:빨강"', 'XE "과일"', 'XE "사과:빨강"', 'XE "인터페이스"']);
+  assert.equal(h.blocks[0].textContent, "사과와 배, 사과잼", "the body text stays");
+  assert.equal(h.blocks[1].textContent, "API와 api", "the lowercase term is not marked");
+  assert.equal(api.concordanceEntries([{ type: "paragraph", runs: [{ text: "메모" }] }]).error, "자동 표시 항목 없음");
+  assert.equal(api.concordanceEntries([{ type: "table", rows: [[{ text: "한 칸" }]] }]).error, "자동 표시 항목 없음");
+});
+
+test("the index tab's 자동 표시 chooses a concordance document and marks its entries in the open document", async () => {
+  const h = await createWorkspaceHarness();
+  switchModule(h.document, "DOC");
+  await flushAsyncTurns(10);
+  const editor = byId(h, "doc-editor");
+  editor.replaceChildren();
+  const para = h.document.createElement("p");
+  para.textContent = "사과와 배, 사과잼";
+  editor.appendChild(para);
+  const dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="index"]'));
+  const input = byId(h, "doc-index-automark-file");
+  assert.ok(input);
+  assert.equal(input.getAttribute("accept"), ".docx,.doc,.odt,.rtf");
+  h.userClick(byId(h, "btn-doc-toc-index-automark"));
+  await flushAsyncTurns(3);
+  assert.equal(dialog.open, true, "the toc dialog stays open while the concordance file is chosen");
+  assert.equal(byId(h, "doc-xe-dialog").open, false, "auto mark does not open the single entry dialog");
+  const file = makeFixtureFile("색인어.docx", { blocks: [{ type: "table", rows: [[{ text: "사과" }, { text: "사과:빨강" }], [{ text: "배" }, { text: "과일" }]] }] });
+  input.files = [file];
+  input.dispatchEvent({ type: "change", target: input });
+  await flushAsyncTurns(40);
+  assert.equal(byId(h, "doc-toc-index-status").textContent, "색인 항목 3곳 자동 표시 완료");
+  const marks = Array.from(editor.querySelectorAll('[data-eo-field-code^="XE"]'), (el) => el.dataset.eoFieldCode);
+  assert.deepEqual(marks, ['XE "사과:빨강"', 'XE "과일"', 'XE "사과:빨강"']);
+  const bad = makeFixtureFile("표없음.docx", { blocks: [{ type: "paragraph", runs: [{ text: "메모" }] }] });
+  input.files = [bad];
+  input.dispatchEvent({ type: "change", target: input });
+  await flushAsyncTurns(40);
+  assert.equal(byId(h, "doc-toc-index-status").textContent, "자동 표시 항목 없음");
+  const brokenBytes = new TextEncoder().encode("not a document");
+  input.files = [{ name: "손상.docx", size: brokenBytes.length, arrayBuffer: async () => brokenBytes.buffer.slice(0) }];
+  input.dispatchEvent({ type: "change", target: input });
+  await flushAsyncTurns(40);
+  assert.equal(byId(h, "doc-toc-index-status").textContent, "자동 표시 파일을 읽지 못했습니다");
+  input.files = [makeFixtureFile("목록.txt", { blocks: [] })];
+  input.dispatchEvent({ type: "change", target: input });
+  await flushAsyncTurns(10);
+  assert.equal(byId(h, "doc-toc-index-status").textContent, "문서 파일을 선택하세요");
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  await flushAsyncTurns(10);
+  const nav = editor.querySelector('nav[data-eo-toc-source^="index:"]');
+  assert.ok(nav);
+  assert.ok(nav.textContent.includes("사과"));
+  assert.ok(nav.textContent.includes("과일"));
+});

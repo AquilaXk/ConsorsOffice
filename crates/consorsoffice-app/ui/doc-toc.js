@@ -32,6 +32,9 @@
   const MSG_TITLE_LONG = "제목 길이 초과";
   const MSG_NO_TOC = "목차 없음";
   const MSG_NO_EDITOR = "삽입 위치 없음";
+  const AUTOMARK_EXTS = new Set(["docx", "doc", "odt", "rtf"]);
+  const AUTOMARK_MAX_BYTES = 64 * 1024 * 1024;
+  const MSG_AUTOMARK_FILE = "자동 표시 파일을 읽지 못했습니다";
 
   const numericLevel = (value) => {
     if (typeof value === "number") return value;
@@ -1701,6 +1704,48 @@
       renderFiguresPreview();
     };
 
+    let autoMarkBusy = false;
+    const autoMarkFileInput = () => byId("doc-index-automark-file");
+    async function runAutoMarkFile(file) {
+      if (autoMarkBusy || !file) return;
+      const root = editor();
+      const api = indexApi();
+      if (!root || !api?.autoMarkEntries || !api?.concordanceEntries) return showPaneStatus("index", MSG_AUTOMARK_FILE);
+      const name = String(file.name || "");
+      const ext = (/\.([A-Za-z0-9]+)$/.exec(name)?.[1] || "").toLowerCase();
+      if (!AUTOMARK_EXTS.has(ext)) return showPaneStatus("index", "문서 파일을 선택하세요");
+      const size = Number(file.size);
+      if (!Number.isFinite(size) || size === 0) return showPaneStatus("index", "빈 파일은 열 수 없습니다");
+      if (size > AUTOMARK_MAX_BYTES) return showPaneStatus("index", "파일이 너무 큽니다");
+      const invoke = host.__CONSORSOFFICE_INVOKE_BACKEND__;
+      if (typeof invoke !== "function") return showPaneStatus("index", MSG_AUTOMARK_FILE);
+      autoMarkBusy = true;
+      showPaneStatus("index", "자동 표시 중…");
+      let result = null;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const base64 = host.__CONSORSOFFICE_SHEET_UTILS__?.bytesToBase64?.(bytes) || "";
+        if (!base64) return showPaneStatus("index", MSG_AUTOMARK_FILE);
+        const decoded = await invoke("convert_document_format", JSON.stringify({
+          action: "decode", fileName: name, sourceBase64: base64, maxRows: 1048576, maxCols: 16384,
+        }));
+        if (!decoded || decoded.status !== "OK") return showPaneStatus("index", MSG_AUTOMARK_FILE);
+        const parsed = api.concordanceEntries(decoded.blocks);
+        if (parsed.error) return showPaneStatus("index", parsed.error);
+        const env = cmdEnv();
+        result = api.autoMarkEntries(env, parsed.entries);
+      } catch {
+        return showPaneStatus("index", MSG_AUTOMARK_FILE);
+      } finally {
+        autoMarkBusy = false;
+      }
+      if (!result) return showPaneStatus("index", MSG_AUTOMARK_FILE);
+      if (result.error) return showPaneStatus("index", result.error);
+      if (result.count === 0) return showPaneStatus("index", "일치하는 항목 없음");
+      showPaneStatus("index", `색인 항목 ${result.count}곳 자동 표시 완료`);
+      renderIndexPreview();
+    }
+
     function bind() {
       const bindMain = () => {
         const els = ui();
@@ -1740,7 +1785,20 @@
           runWordCommand("index-mark");
         };
         byId("btn-doc-toc-index-mark")?.addEventListener("click", markFromIndex);
-        byId("btn-doc-toc-index-automark")?.addEventListener("click", markFromIndex);
+        byId("btn-doc-toc-index-automark")?.addEventListener("click", () => {
+          const input = autoMarkFileInput();
+          if (!input) return showPaneStatus("index", "자동 표시 파일을 선택할 수 없습니다");
+          input.value = "";
+          input.click?.();
+        });
+        const autoInput = autoMarkFileInput();
+        if (autoInput && autoInput.dataset.eoTocAutomarkBound !== "1") {
+          autoInput.dataset.eoTocAutomarkBound = "1";
+          autoInput.addEventListener("change", (ev) => {
+            const file = ev.target?.files?.[0] || autoInput.files?.[0] || null;
+            void runAutoMarkFile(file);
+          });
+        }
         for (const id of ["doc-toc-figures-pages", "doc-toc-figures-right"]) byId(id)?.addEventListener("change", syncFiguresControls);
         for (const id of ["doc-toc-figures-include-label", "doc-toc-figures-fill", "doc-toc-figures-format", "doc-toc-figures-hyperlinks"]) byId(id)?.addEventListener("change", renderFiguresPreview);
         byId("doc-toc-figures-label")?.addEventListener("change", renderFiguresPreview);

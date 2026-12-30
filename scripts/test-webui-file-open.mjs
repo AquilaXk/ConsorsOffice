@@ -125,7 +125,7 @@ test("the hidden input accepts exactly the supported extensions", async () => {
   const { SUPPORTED_EXTENSIONS: exts, PACKAGE_EXTENSIONS } = sandbox.__CONSORSOFFICE_FILE_OPEN_UTILS__;
   const allInputs = [...INDEX_HTML.matchAll(/<input\b[^>]*\bid="([^"]+)"[^>]*\baccept="([^"]+)"/g)];
   assert.deepEqual(allInputs.map((m) => m[1]), [
-    "file-open-input", "doc-image-input", "doc-pc-file-input", "doc-pc-texture-input", "sheet-image-file-input", "slide-image-file-input",
+    "file-open-input", "doc-index-automark-file", "doc-image-input", "doc-pc-file-input", "doc-pc-texture-input", "sheet-image-file-input", "slide-image-file-input",
     "slide-video-file-input", "slide-audio-file-input", "pages-insp-imgfill-file", "conv-source-file", "doc-wm-file", "doc-opt-ribbon-import-file", "sheet-opt-ribbon-import-file", "slide-opt-ribbon-import-file", "doc-design-file",
     "sp-hf-picture-file", "sheet-cellstyle-merge-file", "sheet-scenario-merge-file",
     "sheet-bg-file", "sheet-theme-file", "doc-hwp-pic-file-input", "doc-mailmerge-file-input", "doc-template-file-input", "slide-fmt-fill-pic", "slide-bg-file-input", "slide-trans-sound-file", "slide-theme-file",
@@ -144,6 +144,7 @@ test("the hidden input accepts exactly the supported extensions", async () => {
     ["sheet-cellstyle-merge-file", ".xlsx,.ods"],
     ["sheet-scenario-merge-file", ".xlsx,.ods"],
     ["sheet-theme-file", ".thmx"],
+    ["doc-index-automark-file", ".docx,.doc,.odt,.rtf"], // PD-1160: the index auto-mark concordance picker
     ["doc-hwp-pic-file-input", "image/*"], // PD-591: the HWP cell picture background picker takes any image the browser shows
     ["doc-mailmerge-file-input", ".csv,.tsv,.json,.xlsx"],
     ["doc-template-file-input", ".dotx,.docx,.template"],

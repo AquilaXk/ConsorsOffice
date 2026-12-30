@@ -38,6 +38,9 @@
 :root[data-theme-effective="dark"] .eo-icon [fill$="0E7490"] { fill: var(--icon-dark-cyan); }
 .icon-slot { display: inline-flex; align-items: center; }
 .ruler-pin .eo-icon { width: 10px; height: 10px; }
+/* Pre-paint boot guard: paint only the theme surface until initWorkspace() mounts the target view. */
+:root[data-boot-pending="true"] .app-shell { background: var(--ui-bg); }
+:root[data-boot-pending="true"] .app-shell > * { visibility: hidden; }
 /* ---- top bar ---------------------------------------------------------------------------------- */
 .topbar { height: 28px; padding: 0 8px 0 4px; gap: 8px; flex-wrap: nowrap; min-width: 0; background: var(--ui-bg-light); color: var(--ui-text); border-bottom: 1px solid var(--ui-border-light); }
 .topbar-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0; }

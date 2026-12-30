@@ -597,7 +597,6 @@ impl WindowRegistry {
         self.windows.get(label).is_some_and(|w| w.dirty)
     }
 
-    #[cfg(test)]
     pub fn kind(&self, label: &str) -> Option<WindowKind> {
         self.windows.get(label).map(|w| w.kind)
     }

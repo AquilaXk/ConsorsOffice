@@ -649,6 +649,7 @@
       const styleTrack = trackOf(styleBar);
       if (!toolbarTrack || !styleTrack) return null;
       host.__CONSORSOFFICE_RIBBON_TABS__?.ensureClipboard?.(toolbar, "SLIDE");
+      host.__CONSORSOFFICE_RIBBON_TABS__?.ensureClipboard?.(byId("icon-toolbar"), "DOC");
       const closeFixedMenus = [];
       const closeAllFixedMenus = () => {
         for (const fn of closeFixedMenus) fn(false);

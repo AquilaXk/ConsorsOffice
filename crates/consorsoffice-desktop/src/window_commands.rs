@@ -23,13 +23,15 @@ use crate::windows::{
     PromptState, WindowKind, WindowRegistry, PRIMARY_LABEL,
 };
 use serde::Serialize;
+use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 use tauri::webview::PageLoadEvent;
+use tauri::window::Color;
 use tauri::{
     AppHandle, DragDropEvent, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
@@ -41,6 +43,12 @@ const CLOSE_REQUEST_SCRIPT: &str =
     "window.__CONSORSOFFICE_CLOSE_REQUEST__ && window.__CONSORSOFFICE_CLOSE_REQUEST__();";
 const SMOKE_SECONDARY_SCRIPT: &str = "window.__CONSORSOFFICE_SMOKE__ = 'secondary';";
 const CASCADE_STEP: f64 = 28.0;
+/// Matches `tokens.css` `--ui-bg` in light mode (`#f0f0f0`).
+const LIGHT_WINDOW_BG: Color = Color(0xf0, 0xf0, 0xf0, 0xff);
+/// Matches `tokens.css` `--ui-bg` in dark mode (`#25292f`).
+const DARK_WINDOW_BG: Color = Color(0x25, 0x29, 0x2f, 0xff);
+/// Fail-safe ceiling before revealing a hidden window if `PageLoadEvent::Finished` is delayed.
+const REVEAL_FAILSAFE_TIMEOUT: Duration = Duration::from_millis(1500);
 
 /// Maximum files opened in a single batch.
 pub const MAX_OPEN_BATCH: usize = 16;
@@ -82,6 +90,7 @@ pub struct AppWindows {
     recents: Mutex<RecentList>,
     files: Mutex<TrackedFiles>,
     geometry: Mutex<Option<WindowGeometry>>,
+    suppressed_reveals: Mutex<HashSet<String>>,
     recents_dir: Option<PathBuf>,
     counter: AtomicU64,
 }
@@ -104,6 +113,7 @@ impl AppWindows {
             recents: Mutex::new(recents),
             files: Mutex::new(TrackedFiles::default()),
             geometry: Mutex::new(recents_dir.as_deref().and_then(WindowGeometry::load)),
+            suppressed_reveals: Mutex::new(HashSet::new()),
             recents_dir,
             counter: AtomicU64::new(1),
         }
@@ -122,6 +132,7 @@ impl AppWindows {
             recents: Mutex::new(recents),
             files: Mutex::new(TrackedFiles::default()),
             geometry: Mutex::new(None),
+            suppressed_reveals: Mutex::new(HashSet::new()),
             recents_dir,
             counter: AtomicU64::new(1),
         }
@@ -411,14 +422,115 @@ fn window_logical_work_area(window: &WebviewWindow) -> Option<WorkArea> {
     work_area_of(&monitor)
 }
 
+/// Native title assigned to a new window before first paint: `"ConsorsOffice"` for the start
+/// screen, or the formatted document title (`"제목 없음 — ConsorsOffice"` when unnamed).
+fn initial_window_title(kind: WindowKind, initial_name: Option<&str>) -> String {
+    if kind == WindowKind::Start {
+        "ConsorsOffice".to_string()
+    } else {
+        window_title(initial_name.unwrap_or(""), false)
+    }
+}
+
+/// Initial WebView background color matching `tokens.css` `--ui-bg` (`#f0f0f0` light, `#25292f`
+/// dark) so the surface does not flash stark white before the first CSS paint.
+fn window_background_color_for_dark_mode(prefers_dark: bool) -> Color {
+    if prefers_dark {
+        DARK_WINDOW_BG
+    } else {
+        LIGHT_WINDOW_BG
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn os_prefers_dark_mode() -> bool {
+    use objc2_foundation::{NSString, NSUserDefaults};
+    let key = NSString::from_str("AppleInterfaceStyle");
+    NSUserDefaults::standardUserDefaults()
+        .stringForKey(&key)
+        .is_some_and(|style| style.to_string().eq_ignore_ascii_case("dark"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn os_prefers_dark_mode() -> bool {
+    false
+}
+
+fn default_window_background_color() -> Color {
+    window_background_color_for_dark_mode(os_prefers_dark_mode())
+}
+
+/// Pure guard deciding whether a deferred-reveal window should be shown and focused now.
+fn should_reveal_window(already_revealed: bool, alive: bool, is_visible: bool) -> bool {
+    !already_revealed && alive && !is_visible
+}
+
+pub(crate) fn is_reveal_suppressed(app: &AppHandle, label: &str) -> bool {
+    app.try_state::<AppWindows>()
+        .is_some_and(|state| locked(&state.suppressed_reveals).contains(label))
+}
+
+fn is_window_alive_for_reveal(app: &AppHandle, label: &str) -> bool {
+    let state = app.state::<AppWindows>();
+    if locked(&state.suppressed_reveals).contains(label) {
+        return false;
+    }
+    if locked(&state.registry).kind(label).is_none() {
+        return false;
+    }
+    app.get_webview_window(label).is_some()
+}
+
+fn reveal_initial_window(
+    window: &WebviewWindow,
+    revealed: &AtomicBool,
+    activation_token: &Mutex<Option<String>>,
+) {
+    let already_revealed = revealed.swap(true, Ordering::AcqRel);
+    if already_revealed {
+        return;
+    }
+    let token = locked(activation_token).take();
+    let win = window.clone();
+    let _ = window.app_handle().run_on_main_thread(move || {
+        let alive = is_window_alive_for_reveal(win.app_handle(), win.label());
+        // Fail-Closed: treat an `Err` from `is_visible()` as hidden so we never strand a window.
+        let is_visible = win.is_visible().unwrap_or(false);
+        if !should_reveal_window(false, alive, is_visible) {
+            return;
+        }
+        focus::raise_window_now(&win, token.as_deref());
+    });
+}
+
+fn spawn_reveal_failsafe(
+    app: AppHandle,
+    label: String,
+    revealed: Arc<AtomicBool>,
+    activation_token: Arc<Mutex<Option<String>>>,
+) {
+    std::thread::spawn(move || {
+        std::thread::sleep(REVEAL_FAILSAFE_TIMEOUT);
+        if revealed.load(Ordering::Acquire) {
+            return;
+        }
+        if let Some(window) = app.get_webview_window(&label) {
+            reveal_initial_window(&window, &revealed, &activation_token);
+        }
+    });
+}
+
 fn build_window(
     app: &AppHandle,
     kind: WindowKind,
     label: &str,
-    smoke_secondary: bool,
     recover_id: Option<&str>,
     shared_group: Option<&str>,
+    initial_name: Option<&str>,
+    activation_token: Option<String>,
 ) -> Result<WebviewWindow, String> {
+    let smoke_mode = app.try_state::<SmokeProbe>().is_some();
+    let smoke_secondary = smoke_mode && label != PRIMARY_LABEL;
     let work_area = monitor_logical_work_area(app);
     let min = kind.min_inner_size();
     let remembered = remembered_geometry(app);
@@ -426,21 +538,29 @@ fn build_window(
     let size = work_area
         .map(|w| clamp_size(w.size, preferred, min))
         .unwrap_or(preferred);
-    let title = if kind == WindowKind::Start {
-        "ConsorsOffice".to_string()
-    } else {
-        window_title("", false)
-    };
+    let title = initial_window_title(kind, initial_name);
+    let revealed = Arc::new(AtomicBool::new(smoke_mode));
+    let reveal_token = Arc::new(Mutex::new(if smoke_mode { None } else { activation_token }));
+    let revealed_for_load = Arc::clone(&revealed);
+    let token_for_load = Arc::clone(&reveal_token);
     let mut builder = WebviewWindowBuilder::new(
         app,
         label,
         WebviewUrl::App(window_url_with_options(kind, label, recover_id, shared_group).into()),
     )
     .title(title)
+    .visible(smoke_mode)
+    .background_color(default_window_background_color())
     .inner_size(size.0, size.1)
     .min_inner_size(min.0, min.1)
     .on_navigation(crate::is_app_origin)
-    .on_page_load(page_load_ends_close_prompt)
+    .on_page_load(move |window, payload| {
+        let event = payload.event();
+        page_load_ends_close_prompt(&window, event);
+        if !smoke_mode && event == PageLoadEvent::Finished {
+            reveal_initial_window(&window, &revealed_for_load, &token_for_load);
+        }
+    })
     .initialization_script(shell_token_script(app, label)?)
     .on_web_resource_request(|request, response| {
         crate::studio_frame::harden_studio_response(&request, response);
@@ -459,7 +579,7 @@ fn build_window(
     }
     if smoke_secondary {
         builder = builder.initialization_script(SMOKE_SECONDARY_SCRIPT);
-    } else if label == PRIMARY_LABEL && app.try_state::<SmokeProbe>().is_some() {
+    } else if label == PRIMARY_LABEL && smoke_mode {
         builder = builder.initialization_script(crate::smoke::SMOKE_INIT_SCRIPT);
     }
     let window = builder.build().map_err(|err| {
@@ -469,16 +589,21 @@ fn build_window(
     attach_handlers(app, &window);
     #[cfg(windows)]
     crate::session_end_windows::attach(&window);
+    if !smoke_mode {
+        if is_reveal_suppressed(app, label) {
+            revealed.store(true, Ordering::Release);
+            let _ = window.close();
+        } else {
+            spawn_reveal_failsafe(app.clone(), label.to_string(), revealed, reveal_token);
+        }
+    }
     Ok(window)
 }
 
 /// A page that (re)loads has lost any save prompt it showed, so the shell forgets it too: a stale
 /// confirmation would keep the window open for a prompt nobody can see.
-fn page_load_ends_close_prompt(
-    window: WebviewWindow,
-    payload: tauri::webview::PageLoadPayload<'_>,
-) {
-    if payload.event() == PageLoadEvent::Started {
+fn page_load_ends_close_prompt(window: &WebviewWindow, event: PageLoadEvent) {
+    if event == PageLoadEvent::Started {
         let app = window.app_handle();
         locked(&app.state::<AppWindows>().registry).end_close_prompt(window.label());
     }
@@ -501,7 +626,7 @@ pub fn create_registered_window(
     kind: WindowKind,
     label: &str,
 ) -> Result<(), String> {
-    create_registered_window_with_options(app, kind, label, None, None)
+    create_registered_window_with_options(app, kind, label, None, None, None, None)
 }
 
 fn create_registered_window_with_options(
@@ -510,11 +635,33 @@ fn create_registered_window_with_options(
     label: &str,
     recover_id: Option<&str>,
     shared_group: Option<&str>,
+    initial_name: Option<&str>,
+    activation_token: Option<String>,
 ) -> Result<(), String> {
-    let secondary = app.try_state::<SmokeProbe>().is_some() && label != PRIMARY_LABEL;
-    build_window(app, kind, label, secondary, recover_id, shared_group).map(|window| {
-        let _ = window.set_focus();
-    })
+    let smoke_mode = app.try_state::<SmokeProbe>().is_some();
+    let smoke_token = if smoke_mode {
+        activation_token.clone()
+    } else {
+        None
+    };
+    let window = build_window(
+        app,
+        kind,
+        label,
+        recover_id,
+        shared_group,
+        initial_name,
+        activation_token,
+    )?;
+    if smoke_mode {
+        match smoke_token {
+            Some(token) => focus::raise_window(&window, Some(token)),
+            None => {
+                let _ = window.set_focus();
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The first window: the start screen, or the HWP window of `--smoke`. Uses the fixed primary label.
@@ -599,10 +746,17 @@ fn create_new_window_with_options(
             }
         }
     }
-    if let Err(err) =
-        create_registered_window_with_options(app, kind, &label, recover_id, shared_group)
-    {
+    if let Err(err) = create_registered_window_with_options(
+        app,
+        kind,
+        &label,
+        recover_id,
+        shared_group,
+        None,
+        None,
+    ) {
         let (_, refreshed) = locked(&state.registry).remove_and_refresh_titles(&label);
+        locked(&state.suppressed_reveals).remove(&label);
         locked(&state.files).untrack(&label);
         if kind == WindowKind::Pdf {
             app.state::<std::sync::Arc<crate::pdf_edit_job::PdfEdits>>()
@@ -740,6 +894,7 @@ fn attach_handlers(app: &AppHandle, window: &WebviewWindow) {
                 .forget(&label);
             let state = app.state::<AppWindows>();
             state.persist_geometry();
+            locked(&state.suppressed_reveals).remove(&label);
             let (_, refreshed_titles) = locked(&state.registry).remove_and_refresh_titles(&label);
             apply_native_titles(&app, &refreshed_titles);
             let untaken = locked(&state.pending).take(&label).is_some();
@@ -874,15 +1029,15 @@ fn open_path_with_token(
             path: canonical.to_string_lossy().into_owned(),
         },
     );
-    if let Err(err) = create_registered_window(app, kind, &label) {
+    if let Err(err) =
+        create_registered_window_with_options(app, kind, &label, None, None, Some(&name), token)
+    {
         locked(&state.registry).remove(&label);
+        locked(&state.suppressed_reveals).remove(&label);
         locked(&state.pending).discard(&label);
         locked(&state.files).untrack(&label);
         eprintln!("open: {err}");
         return Err(format!("문서 창을 만들지 못했습니다 ({name})"));
-    }
-    if token.is_some() {
-        focus::focus_window_with_token(app, &label, token);
     }
     state.remember(app, &shown);
     crate::os_recent::note_recent_document(app, &shown);
@@ -960,7 +1115,17 @@ fn open_failure(reason: &str, path: &Path, err: &std::io::Error) -> String {
 /// A document window exists now, so a start window with nothing in it has done its job (the page
 /// closes its own start window after the opens it starts; this covers the ones Rust starts).
 fn close_empty_start_windows(app: &AppHandle) {
-    let labels = locked(&app.state::<AppWindows>().registry).empty_start_labels();
+    let state = app.state::<AppWindows>();
+    let labels = locked(&state.registry).empty_start_labels();
+    if labels.is_empty() {
+        return;
+    }
+    {
+        let mut suppressed = locked(&state.suppressed_reveals);
+        for label in &labels {
+            suppressed.insert(label.clone());
+        }
+    }
     for window in labels
         .iter()
         .filter_map(|label| app.get_webview_window(label))
@@ -1410,3 +1575,107 @@ pub async fn open_recent_document(
 pub use launch::second_instance_files;
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod boot_flash_tests {
+    use super::*;
+
+    #[test]
+    fn initial_window_title_matches_kind_and_opened_filename() {
+        assert_eq!(
+            initial_window_title(WindowKind::Start, None),
+            "ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Start, Some("ignored.docx")),
+            "ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Doc, None),
+            "제목 없음 — ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Doc, Some("")),
+            "제목 없음 — ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Doc, Some("   ")),
+            "제목 없음 — ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Doc, Some("보고서.docx")),
+            "보고서.docx — ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Hwp, Some("공문.hwpx")),
+            "공문.hwpx — ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Sheet, Some("예산.xlsx")),
+            "예산.xlsx — ConsorsOffice"
+        );
+        assert_eq!(
+            initial_window_title(WindowKind::Pages, Some("안내문.pages")),
+            "안내문.pages — ConsorsOffice"
+        );
+    }
+
+    #[test]
+    fn window_background_color_matches_tokens_css_light_and_dark() {
+        let tokens = include_str!("../../consorsoffice-app/ui/tokens.css");
+        let parse_hex = |hex: &str| -> Color {
+            let h = hex.trim().trim_start_matches('#');
+            assert_eq!(h.len(), 6, "expected 6-digit hex color, got {hex}");
+            let r = u8::from_str_radix(&h[0..2], 16).unwrap();
+            let g = u8::from_str_radix(&h[2..4], 16).unwrap();
+            let b = u8::from_str_radix(&h[4..6], 16).unwrap();
+            Color(r, g, b, 0xff)
+        };
+        let mut ui_bgs = tokens.lines().filter_map(|line| {
+            let trimmed = line.trim();
+            let rest = trimmed.strip_prefix("--ui-bg:")?;
+            let value = rest.split(';').next()?.trim();
+            value.starts_with('#').then(|| parse_hex(value))
+        });
+        let light_token = ui_bgs.next().expect("light --ui-bg in tokens.css");
+        let dark_token = ui_bgs.next().expect("dark --ui-bg in tokens.css");
+        assert_eq!(window_background_color_for_dark_mode(false), light_token);
+        assert_eq!(window_background_color_for_dark_mode(true), dark_token);
+        let default_bg = default_window_background_color();
+        assert!(default_bg == LIGHT_WINDOW_BG || default_bg == DARK_WINDOW_BG);
+    }
+
+    #[test]
+    fn deferred_reveal_guard_requires_unrevealed_alive_and_hidden() {
+        assert!(should_reveal_window(false, true, false));
+        assert!(!should_reveal_window(true, true, false));
+        assert!(!should_reveal_window(false, false, false));
+        assert!(!should_reveal_window(false, true, true));
+        assert!(!should_reveal_window(true, false, true));
+    }
+
+    #[test]
+    fn build_window_wires_background_deferred_reveal_failsafe_and_smoke_bypass() {
+        let src = include_str!("window_commands.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let build = &src[src.find("fn build_window(").unwrap()..];
+        let build = &build[..build.find("\nfn page_load_ends_close_prompt(").unwrap()];
+        for required in [
+            "let smoke_mode = app.try_state::<SmokeProbe>().is_some();",
+            ".visible(smoke_mode)",
+            ".background_color(default_window_background_color())",
+            "page_load_ends_close_prompt(&window, event);",
+            "PageLoadEvent::Finished",
+            "reveal_initial_window(",
+            "spawn_reveal_failsafe(",
+        ] {
+            assert!(
+                build.contains(required),
+                "missing build_window invariant: {required}"
+            );
+        }
+        assert_eq!(REVEAL_FAILSAFE_TIMEOUT, Duration::from_millis(1500));
+    }
+}

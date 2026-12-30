@@ -456,7 +456,9 @@
     // Update notice: desktop app only (the shell does the checking).
     if (desktopBridge.isAvailable()) host.__CONSORSOFFICE_CREATE_UPDATE_NOTICE__({ document, bridge: desktopBridge, env: host }).bind();
 
-    ribbonHistory.applyModuleAccent(activeModule);
+    if (document.getElementById("app")?.dataset.windowKind !== "start") {
+      ribbonHistory.applyModuleAccent(activeModule);
+    }
     syncExternalZoom(localRibbonState.zoomPercent || 100);
 
     // Legacy single-page hosts seed the document name from the bootstrap payload; windows name themselves.
@@ -1082,65 +1084,81 @@
   });
 
   async function initWorkspace() {
-    icons.applyIcons(document);
-    host.__CONSORSOFFICE_CUSTOM_SELECT__.enhanceCustomSelects(document);
-    host.__CONSORSOFFICE_NUMBER_STEPPER__.enhanceNumberFields(document);
-    host.__CONSORSOFFICE_COLOR_PICKER__.enhanceDialogColorPickers(document);
-    void shellChrome.applyStoredTheme();
-    shellChrome.bind();
-    copilotUi.bind();
-    findReplace.bind();
-    workspacePanels.ensureDefaultDocTabStore();
-    sheetDataStore.Sheet1 = snapshotDomSheetCells();
-    sheetRowCounts.Sheet1 = sheetController.getSheetRowCount("Sheet1");
-    sheetRowCounts.Sheet2 = sheetController.getSheetRowCount("Sheet2");
-    setupStaticNavigationHandlers();
-    setupPanelAndThemeActions();
-    setupDocTableAndSheetTabHandlers();
-    docRunsUi.bind(); docLink.bind(); docPaste.bind(); docToc.bind(); docTable.bind(); docPageSetup.bind();
-    const docContextMenu = host.__CONSORSOFFICE_CREATE_DOC_CONTEXT_MENU__?.({
-      document, env: host, getActiveModule: () => activeModule,
-      getDocRuns: () => docRunsUi, getDocTable: () => docTable, getDocLink: () => docLink,
-      runClipboardCommand: (cmd, withUndo) => workspaceSession.runClipboardCommand(cmd, withUndo),
-      captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
-      commitDeferredUndoSnapshot: ribbonHistory.commitDeferredUndoSnapshot,
-      saveActiveDocTabState: () => workspacePanels.saveActiveDocTabState(),
-      setFeedback: (text) => setStatusFeedback(text),
-    });
-    docContextMenu?.bind?.();
-    host.__CONSORSOFFICE_COMMAND_REGISTRY__?.register?.("doc.text-direction", () => docContextMenu?.toggleTextDirection?.(), { label: "텍스트 방향" });
-    host.__CONSORSOFFICE_COMMAND_REGISTRY__?.register?.("doc.view-ribbon", () => ribbonHistory.executeTrackedRibbonCommand("document-view-ribbon"), { label: "리본 접기·펼치기" });
-    docPages.attach(document.getElementById("doc-editor")); docPageFrame.attach(document.getElementById("doc-editor"), docPages);
-    setupSheetAndConverterHandlers();
-    setupSlideAndPdfHandlers();
-    setupSmartAndSecurityHandlers();
-    setupCommandPaletteHandlers();
-    syncSlideStageMaxWidth();
-    host.addEventListener?.("resize", syncSlideStageMaxWidth);
-    if (typeof host.ResizeObserver === "function") {
-      const slideMain = document.querySelector(".slide-main-col");
-      if (slideMain) new host.ResizeObserver(syncSlideStageMaxWidth).observe(slideMain);
+    let isStartScreen = false;
+    try {
+      icons.applyIcons(document);
+      host.__CONSORSOFFICE_CUSTOM_SELECT__.enhanceCustomSelects(document);
+      host.__CONSORSOFFICE_NUMBER_STEPPER__.enhanceNumberFields(document);
+      host.__CONSORSOFFICE_COLOR_PICKER__.enhanceDialogColorPickers(document);
+      void shellChrome.applyStoredTheme();
+      shellChrome.bind();
+      copilotUi.bind();
+      findReplace.bind();
+      workspacePanels.ensureDefaultDocTabStore();
+      sheetDataStore.Sheet1 = snapshotDomSheetCells();
+      sheetRowCounts.Sheet1 = sheetController.getSheetRowCount("Sheet1");
+      sheetRowCounts.Sheet2 = sheetController.getSheetRowCount("Sheet2");
+      setupStaticNavigationHandlers();
+      setupPanelAndThemeActions();
+      setupDocTableAndSheetTabHandlers();
+      docRunsUi.bind(); docLink.bind(); docPaste.bind(); docToc.bind(); docTable.bind(); docPageSetup.bind();
+      const docContextMenu = host.__CONSORSOFFICE_CREATE_DOC_CONTEXT_MENU__?.({
+        document, env: host, getActiveModule: () => activeModule,
+        getDocRuns: () => docRunsUi, getDocTable: () => docTable, getDocLink: () => docLink,
+        runClipboardCommand: (cmd, withUndo) => workspaceSession.runClipboardCommand(cmd, withUndo),
+        captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
+        commitDeferredUndoSnapshot: ribbonHistory.commitDeferredUndoSnapshot,
+        saveActiveDocTabState: () => workspacePanels.saveActiveDocTabState(),
+        setFeedback: (text) => setStatusFeedback(text),
+      });
+      docContextMenu?.bind?.();
+      host.__CONSORSOFFICE_COMMAND_REGISTRY__?.register?.("doc.text-direction", () => docContextMenu?.toggleTextDirection?.(), { label: "텍스트 방향" });
+      host.__CONSORSOFFICE_COMMAND_REGISTRY__?.register?.("doc.view-ribbon", () => ribbonHistory.executeTrackedRibbonCommand("document-view-ribbon"), { label: "리본 접기·펼치기" });
+      docPages.attach(document.getElementById("doc-editor")); docPageFrame.attach(document.getElementById("doc-editor"), docPages);
+      setupSheetAndConverterHandlers();
+      setupSlideAndPdfHandlers();
+      setupSmartAndSecurityHandlers();
+      setupCommandPaletteHandlers();
+      syncSlideStageMaxWidth();
+      host.addEventListener?.("resize", syncSlideStageMaxWidth);
+      if (typeof host.ResizeObserver === "function") {
+        const slideMain = document.querySelector(".slide-main-col");
+        if (slideMain) new host.ResizeObserver(syncSlideStageMaxWidth).observe(slideMain);
+      }
+      workspacePanels.renderModuleOutline("DOC");
+      sheetController.updateSheetSelectionAndAggregates("A1");
+      slideStudio.bind();
+      host.__CONSORSOFFICE_PAGES_UI__ = host.__CONSORSOFFICE_CREATE_PAGES_UI__?.({ document, getDocRuns: () => docRunsUi, systemFonts: desktopBridge.isAvailable() ? desktopBridge.systemFonts : null });
+      host.__CONSORSOFFICE_PAGES_UI__?.bind?.();
+      host.__CONSORSOFFICE_DOC_RUNS_UI__ = docRunsUi;
+      host.__CONSORSOFFICE_BASE_BOARD_HOST__?.init({ document, env: host, invokeIpc, desktopBridge, shellChrome, defer: true, getActiveModule: () => activeModule, getWindowBridge: () => windowBridge, setFeedback: (t) => setStatusFeedback(t), recordUndo: () => ribbonHistory.pushUndoSnapshot(false), captureUndo: () => ribbonHistory.captureWorkspaceSnapshot(false), commitUndo: ribbonHistory.commitDeferredUndoSnapshot, noteActivity: () => { workspaceSession?.noteActivity(); docSharedBuffer?.notifyLocalMutation?.(); } });
+      workspacePanels.renderSlideDeck(0);
+      activeShortcutModifier = workspaceSession.applyPlatformChrome(
+        host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__.guessClientPlatform()
+      );
+      let launchActivated = false;
+      await windowBridge.applyLaunch((mod) => {
+        launchActivated = true;
+        return ribbonHistory.activatePane(mod);
+      });
+      isStartScreen = document.getElementById("app")?.dataset.windowKind === "start";
+      if (isStartScreen) {
+        // The start window has no document: gray the menu items that need one.
+        workspaceSession.applyModuleContext(activeModule);
+        copilotUi.onModuleChanged();
+      } else if (windowBridge.launch.flavor === "pages" && activeModule === "DOC") {
+        workspacePanels.saveActiveDocTabState();
+        workspaceSession.applyModuleContext("DOC");
+        copilotUi.onModuleChanged();
+      } else if (!launchActivated) {
+        workspaceSession.applyModuleContext(activeModule);
+      }
+    } finally {
+      host.__CONSORSOFFICE_THEME__?.finishBoot?.();
     }
-    workspacePanels.renderModuleOutline("DOC");
-    sheetController.updateSheetSelectionAndAggregates("A1");
-    slideStudio.bind();
-    host.__CONSORSOFFICE_PAGES_UI__ = host.__CONSORSOFFICE_CREATE_PAGES_UI__?.({ document, getDocRuns: () => docRunsUi, systemFonts: desktopBridge.isAvailable() ? desktopBridge.systemFonts : null });
-    host.__CONSORSOFFICE_PAGES_UI__?.bind?.();
-    host.__CONSORSOFFICE_DOC_RUNS_UI__ = docRunsUi;
-    host.__CONSORSOFFICE_BASE_BOARD_HOST__?.init({ document, env: host, invokeIpc, desktopBridge, shellChrome, defer: true, getActiveModule: () => activeModule, getWindowBridge: () => windowBridge, setFeedback: (t) => setStatusFeedback(t), recordUndo: () => ribbonHistory.pushUndoSnapshot(false), captureUndo: () => ribbonHistory.captureWorkspaceSnapshot(false), commitUndo: ribbonHistory.commitDeferredUndoSnapshot, noteActivity: () => { workspaceSession?.noteActivity(); docSharedBuffer?.notifyLocalMutation?.(); } });
-    workspacePanels.renderSlideDeck(0);
-    activeShortcutModifier = workspaceSession.applyPlatformChrome(
-      host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__.guessClientPlatform()
-    );
-    workspaceSession.applyModuleContext(activeModule);
-    await windowBridge.applyLaunch((mod) => ribbonHistory.activatePane(mod));
-    if (windowBridge.launch.flavor === "pages" && activeModule === "DOC") {
-      workspacePanels.saveActiveDocTabState();
-      workspaceSession.applyModuleContext("DOC");
-      copilotUi.onModuleChanged();
-    }
-    // The start window has no document: gray the menu items that need one.
-    if (windowBridge.isStart) { workspaceSession.applyModuleContext(activeModule); copilotUi.onModuleChanged(); }
+    const recentsPromise = isStartScreen
+      ? windowBridge.start().then((entries) => shellChrome.pushRecents(entries)).catch(() => {})
+      : null;
     windowBridge.bindStatusTooltips();
     hwpHost.onShortcut((combo) => handleForwardedShortcut(combo)); hwpHost.onCopilotToggle?.(() => copilotUi.toggle());
     hwpHost.onStatus?.((next) => {
@@ -1185,7 +1203,7 @@
     hwpSession.bindUi();
     await fileOpen.captureBaselines();
     await loadWorkspaceBootstrap();
-    void shellChrome.pushRecents(await windowBridge.start());
+    void (recentsPromise || windowBridge.start().then((entries) => shellChrome.pushRecents(entries)).catch(() => {}));
     await windowBridge.loadPending((name, bytes, options) => fileOpen.openDocumentFromBytes(name, bytes, options), () => workspaceSession.markSaved());
     if (!windowBridge.isStart && !isHwpHandoff && !(activeModule === "HWP" && windowBridge.launch.shared)) {
       void (activeModule === "HWP" ? hwpHost.whenSettled() : Promise.resolve()).then(() => hwpSession.restore()).catch(() => {});

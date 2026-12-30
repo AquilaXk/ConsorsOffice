@@ -182,7 +182,15 @@
     async function activatePaneInternal(mod, skipTabBufferSync, { source = "user" } = {}) {
       snapshotSourceOf(source);
       if (mod === "BASE" || mod === "BOARD") {
-        await host.__CONSORSOFFICE_BASE_BOARD_HOST__?.ensureLoaded?.();
+        const docPane = document.getElementById("pane-doc");
+        const restoreDocPane = Boolean(docPane && !docPane.hidden);
+        if (restoreDocPane) docPane.hidden = true;
+        try {
+          await host.__CONSORSOFFICE_BASE_BOARD_HOST__?.ensureLoaded?.();
+        } catch (err) {
+          if (restoreDocPane && docPane) docPane.hidden = false;
+          throw err;
+        }
       }
       const notifyModuleChange = source !== "internal-rollback";
       workspaceHistory.bumpEpoch();

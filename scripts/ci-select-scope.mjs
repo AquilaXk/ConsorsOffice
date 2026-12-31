@@ -450,6 +450,10 @@ export function classifyChangedPaths(changedPaths) {
       ) {
         hwpChanged = true;
       }
+      if (baseName === "test-webui-sheet-pivot-alt-xlsx-roundtrip-pd1177.mjs") {
+        // Drives the built consorsoffice-app engine through /api/ipc; hwp-bundle must build the binary.
+        webkitChanged = true;
+      }
       continue;
     }
 

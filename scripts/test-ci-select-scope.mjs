@@ -321,6 +321,14 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
   assert.equal(winGuiFixtureTestPlan.hwpChanged, true, "test-hwp-windows-gui-smoke-fixture.mjs requires the native HWP engine");
   assert.ok(winGuiFixtureTestPlan.selectedTests.includes("test-hwp-windows-gui-smoke-fixture.mjs"));
 
+  const engineRoundtripPlan = buildPushPlan({
+    changedPaths: ["scripts/test-webui-sheet-pivot-alt-xlsx-roundtrip-pd1177.mjs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(engineRoundtripPlan.webkitChanged, true, "the real-engine pivot XLSX roundtrip suite needs the built engine artifact");
+  assert.ok(engineRoundtripPlan.selectedTests.includes("test-webui-sheet-pivot-alt-xlsx-roundtrip-pd1177.mjs"));
+
   const desktopOnlyPlan = buildPushPlan({
     changedPaths: ["crates/consorsoffice-desktop/src/main.rs"],
     allTestNames: allTests,

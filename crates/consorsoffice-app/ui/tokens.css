@@ -1252,7 +1252,7 @@
   --modal-tr-target-width: 140px;
   --modal-tr-area-min-height: 84px;
   --modal-mm-dialog-width: 480px;
-  --modal-mm-key-width: 136px;
+  --modal-mm-key-width: 200px;
   --modal-mm-label-width: 64px;
   --modal-mm-rows-height: 116px;
   --modal-mm-preview-height: 120px;
@@ -1515,7 +1515,7 @@
   --modal-inspect-dialog-width: 420px;
   --modal-inspect-dialog-height: 480px;
   --modal-inspect-button-width: 72px;
-  --modal-inspect-privacy-height: 96px;
+  --modal-inspect-privacy-height: 136px;
   --modal-recent-dialog-width: 480px;
   --modal-recent-dialog-height: 420px;
   --modal-recent-head-height: 24px;

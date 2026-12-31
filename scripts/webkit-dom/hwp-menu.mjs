@@ -5,6 +5,7 @@ import { editorCall, openSampleWithPanel } from "./hwp.mjs";
 import { REPO } from "./support.mjs";
 import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
+import { analyzeButtonWidths, collectButtons } from "./button-width.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
@@ -915,6 +916,7 @@ export const hwpMenuSteps = [
     const unitTokens = { stepperWidth: tokenPx(tokenMap, "--stepper-width"), valueInsetMax: 14, chevronRightInsetMax: 8 };
     const insetTokens = { sm: tokenPx(tokenMap, "--control-inset-sm"), md: tokenPx(tokenMap, "--control-inset-md"), lg: tokenPx(tokenMap, "--control-inset-lg") };
     const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), xl: tokenPx(tokenMap, "--control-width-xl"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
+    const buttonTokens = { sm: tokenPx(tokenMap, "--button-width-sm"), md: tokenPx(tokenMap, "--button-width-md"), lg: tokenPx(tokenMap, "--button-width-lg"), xl: tokenPx(tokenMap, "--button-width-xl"), paddingX: tokenPx(tokenMap, "--button-padding-x"), borderWidth: tokenPx(tokenMap, "--button-border-width") };
 
     await editorCall(page, "createBlankDocument", { skipUnsavedGuard: true });
     await editorCall(page, "applyCopilotEdits", { steps: [{ kind: "append", texts: ["다람쥐", "가지", "나비"] }] });
@@ -943,8 +945,9 @@ export const hwpMenuSteps = [
     };
     const assertClean = async (scopeLabel, { expectSteppers = false, expectBoxes = true } = {}) => {
       const truncItems = await hwpFrame.evaluate(collectBoxTruncations, ["__visible_hwp_dialog__", { probeExpanded: true }]);
-      const [widthItems, insetItems, unitItems, labelPairs] = await Promise.all([
+      const [widthItems, buttonItems, insetItems, unitItems, labelPairs] = await Promise.all([
         hwpFrame.evaluate(collectBoxWidths, ["__visible_hwp_dialog__", CONTROL_SELECTOR]),
+        hwpFrame.evaluate(collectButtons, ["__visible_hwp_dialog__"]),
         hwpFrame.evaluate(collectBoxInsets, ["__visible_hwp_dialog__"]),
         hwpFrame.evaluate(collectUnitSteppers, ["__visible_hwp_dialog__"]),
         hwpFrame.evaluate(collectLabelGaps, ["__visible_hwp_dialog__", CONTROL_SELECTOR]),
@@ -957,6 +960,7 @@ export const hwpMenuSteps = [
       if (expectSteppers) assert.ok(unitItems.length >= 1, `${scopeLabel}: measured at least one unit/stepper field`);
       assert.deepEqual(analyzeBoxTruncations(scopeLabel, truncItems), [], `${scopeLabel}: zero truncation`);
       assert.deepEqual(analyzeBoxWidths(scopeLabel, widthItems, widthTokens), [], `${scopeLabel}: zero box-width violations`);
+      assert.deepEqual(analyzeButtonWidths(scopeLabel, buttonItems, buttonTokens), [], `${scopeLabel}: zero button-width violations`);
       assert.deepEqual(analyzeBoxInsets(scopeLabel, insetItems, insetTokens), [], `${scopeLabel}: zero box-inset violations`);
       assert.deepEqual(analyzeUnitSteppers(scopeLabel, unitItems, unitTokens), [], `${scopeLabel}: zero unit-stepper violations`);
       assert.deepEqual(analyzeLabelGaps(scopeLabel, labelPairs, labelTokens), [], `${scopeLabel}: zero label-gap violations`);
@@ -965,6 +969,17 @@ export const hwpMenuSteps = [
           assert.ok(pair.gap >= labelTokens.beside - 1, `${scopeLabel}: beside label "${pair.labelText}" must not overflow into the ${labelTokens.beside}px gap (got ${pair.gap}px)`);
         }
       }
+    };
+    const assertFooterCancelFirst = async (scopeLabel) => {
+      const order = await hwpFrame.evaluate(() => {
+        const wraps = [...document.querySelectorAll(".modal-overlay .dialog-wrap")];
+        const dlg = wraps.at(-1);
+        const btns = [...(dlg?.querySelectorAll(".dialog-footer .dialog-btn") ?? [])];
+        return btns.map((b) => ({ text: (b.textContent || "").trim(), primary: b.classList.contains("dialog-btn-primary") }));
+      });
+      assert.equal(order.length, 2, `${scopeLabel}: expected 2 footer buttons, got ${JSON.stringify(order)}`);
+      assert.equal(order[0].primary, false, `${scopeLabel}: left footer button must be cancel, got ${JSON.stringify(order)}`);
+      assert.equal(order[1].primary, true, `${scopeLabel}: right footer button must be primary confirm, got ${JSON.stringify(order)}`);
     };
 
     // 1. format:char-shape (all 3 tabs + stepper interaction + re-open idempotency)
@@ -1014,6 +1029,7 @@ export const hwpMenuSteps = [
     void editorCall(page, "automation.execute", { id: "page:new-page-num", allowDialog: true }).catch(() => {});
     await waitDialog();
     await assertClean("hwp:page:new-page-num", { expectSteppers: true });
+    await assertFooterCancelFirst("hwp:page:new-page-num");
     await closeDialog();
 
     // 3. tool:sort (default + symbol delimiter enabled)
@@ -1021,21 +1037,10 @@ export const hwpMenuSteps = [
     void editorCall(page, "automation.execute", { id: "tool:sort", allowDialog: true }).catch(() => {});
     await waitDialog();
     await assertClean("hwp:tool:sort");
+    await assertFooterCancelFirst("hwp:tool:sort");
     await hwpFrame.locator('.hwp-sort-dialog input[type="radio"][value="symbol"]').click();
     await assertClean("hwp:tool:sort:symbol");
     await closeDialog();
-
-    const assertFooterCancelFirst = async (scopeLabel) => {
-      const order = await hwpFrame.evaluate(() => {
-        const wraps = [...document.querySelectorAll(".modal-overlay .dialog-wrap")];
-        const dlg = wraps.at(-1);
-        const btns = [...(dlg?.querySelectorAll(".dialog-footer .dialog-btn") ?? [])];
-        return btns.map((b) => ({ text: (b.textContent || "").trim(), primary: b.classList.contains("dialog-btn-primary") }));
-      });
-      assert.equal(order.length, 2, `${scopeLabel}: expected 2 footer buttons, got ${JSON.stringify(order)}`);
-      assert.equal(order[0].primary, false, `${scopeLabel}: left footer button must be cancel, got ${JSON.stringify(order)}`);
-      assert.equal(order[1].primary, true, `${scopeLabel}: right footer button must be primary confirm, got ${JSON.stringify(order)}`);
-    };
 
     // 4. PD-1114: outline shape and its custom-shape dialog
     void editorCall(page, "automation.execute", { id: "format:outline-shape", allowDialog: true }).catch(() => {});

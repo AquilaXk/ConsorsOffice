@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { analyzeDialog, measureDialog } from "./dialog-layout.mjs";
-import { paste } from "./support.mjs";
+import { REPO, paste } from "./support.mjs";
 import { KNOWN_DIALOG_VIOLATIONS } from "./dialog-known.mjs";
 
 // The dialog layout steps of the WebKit suite (docs/design-system.md, "대화상자 부품 키트"): each step opens one dialog (or one
@@ -69,6 +71,81 @@ const chooseShown = (dialogId, selector, value, revealed) => async (page) => {
   }, [selector, value]);
   if (revealed) await shown(dialogId, revealed)(page);
 };
+/** Waits until the dialog holds `count` visible boxes matching `selector` (dynamic rows a choice rebuilds). */
+const shownCount = (dialogId, selector, count) => async (page) => {
+  await page.waitForSelector(`#${dialogId}[open]`);
+  await page.waitForFunction(([id, target, expected]) => {
+    const root = document.getElementById(id);
+    if (!root) return false;
+    const visible = [...root.querySelectorAll(target)].filter((el) => {
+      if (el.hidden || el.closest("[hidden]")) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    });
+    return visible.length === expected;
+  }, [dialogId, selector, count]);
+};
+/** Waits until a state attribute inside the open dialog has the switched value. */
+const attr = (dialogId, selector, name, value) => async (page) => {
+  await page.waitForFunction(([id, target, attrName, expected]) => {
+    const el = document.querySelector(target);
+    return Boolean(el && el.closest(`#${id}`) && !el.closest("[hidden]") && el.getAttribute(attrName) === expected);
+  }, [dialogId, selector, name, value]);
+};
+/**
+ * Installs the desktop shell mock the page expects for settings that come from the shell: the enterprise
+ * policy snapshot (`enterprise`), the local user template list (`template`), and the external MCP
+ * tools (`mcp`). It answers only the shell commands the dialog reads and lets the rest answer an empty ok.
+ */
+const shellMock = (kind) => (page) => page.evaluate((mockKind) => {
+  window.__CONSORSOFFICE_SHELL_TOKEN__ = "dialog-layout";
+  const enterpriseState = {
+    activeProvider: "openai",
+    activeModel: "corp-model",
+    reasoningEffort: "medium",
+    urlsByProvider: { openai: "https://gateway.corp.example/v1" },
+    modelsByProvider: { openai: "corp-model" },
+    fastModelsByProvider: {},
+    keysByProvider: {},
+    keyUrlsByProvider: {},
+    discoveredByProvider: {},
+    allowLanLocal: false,
+    useSystemProxy: true,
+    systemProxyDetected: false,
+    version: 1,
+    enterprise: {
+      managed: true,
+      provider: "openai",
+      baseUrl: "https://gateway.corp.example/v1",
+      model: "corp-model",
+      lockProvider: true,
+      proxyConfigured: true,
+      caBundleConfigured: true,
+      source: "file",
+    },
+  };
+  window.__TAURI_INTERNALS__ = {
+    invoke: async (cmd, args) => {
+      if (cmd === "get_copilot_shared_state" || cmd === "set_copilot_shared_state") return JSON.parse(JSON.stringify(enterpriseState));
+      if (cmd === "list_user_templates") return [{ id: "0123456789abcdef", name: "내 업무 양식", format: "docx", created_at: 1 }];
+      if (cmd === "delete_user_template") return { ok: true };
+      if (cmd === "get_mcp_registration_status") return { targets: [{ id: "user_mcp_config", label: "사용자 표준 MCP 설정", registered: false, exists: false }] };
+      if (cmd === "get_mcp_client_status") return { status: "ok", tools: [] };
+      if (cmd === "ipc_dispatch") {
+        let payload = {};
+        try { payload = JSON.parse(args?.payload || "{}"); } catch { payload = {}; }
+        if (payload.action === "copilot_mcp_info") {
+          return { status: "ok", serverName: "consorsoffice", protocolVersion: "2025-03-26", command: "consorsoffice-app", args: ["--mcp"], toolCount: 1, tools: [{ name: "inspect_document" }] };
+        }
+        if (payload.action === "copilot_mcp_list_tools") {
+          return { status: "ok", tools: [{ name: "mcp__0123456789ab__lookup", serverId: "0123456789ab", toolName: "lookup", inputSchema: { type: "object" } }] };
+        }
+        return { status: "ok" };
+      }
+      return mockKind === "mcp" ? { status: "ok" } : null;
+    },
+  };
+}, kind);
 
 /** Three numbers in A1:A3, so the sort dialog has rows to sort. */
 async function typeColumn(page) {
@@ -387,6 +464,27 @@ const DATA_VALIDATION = async (page) => {
   await click('[data-studio-menu-cmd="data-validation"]')(page);
   await page.waitForSelector("#sheet-dv-dialog[open]");
 };
+/** Every remaining 데이터 분석 tool and the row whose visibility proves the tool state is on. */
+const ANALYSIS_TOOL_STEPS = [
+  ["데이터 분석 기술 통계법", "descriptive", "#sheet-analysis-row-conf"],
+  ["데이터 분석 일원 배치법", "anovaSingle", "#sheet-analysis-row-group"],
+  ["데이터 분석 반복 있는 이원 배치법", "anovaTwoReplication", "#sheet-analysis-row-rps"],
+  ["데이터 분석 반복 없는 이원 배치법", "anovaTwoWithoutReplication", "#sheet-analysis-row-alpha"],
+  ["데이터 분석 상관 분석", "correlation", "#sheet-analysis-row-group"],
+  ["데이터 분석 공분산", "covariance", "#sheet-analysis-row-group"],
+  ["데이터 분석 지수 평활법", "exponentialSmoothing", "#sheet-analysis-row-damping"],
+  ["데이터 분석 F-검정", "fTest", "#sheet-analysis-row-input2"],
+  ["데이터 분석 푸리에", "fourier", "#sheet-analysis-row-inverse"],
+  ["데이터 분석 히스토그램", "histogram", "#sheet-analysis-row-input2"],
+  ["데이터 분석 이동 평균", "movingAverage", "#sheet-analysis-row-interval"],
+  ["데이터 분석 순위 및 백분율", "rankPercentile", "#sheet-analysis-row-group"],
+  ["데이터 분석 t-검정 쌍체 비교", "tTestPaired", "#sheet-analysis-row-meandiff"],
+  ["데이터 분석 t-검정 등분산 가정", "tTestEqual", "#sheet-analysis-row-meandiff"],
+  ["데이터 분석 t-검정 이분산 가정", "tTestUnequal", "#sheet-analysis-row-meandiff"],
+  ["데이터 분석 z-검정", "zTest", "#sheet-analysis-row-zvar1"],
+];
+/** A real two-sheet workbook fixture for the data import and mail-merge sheet chooser. */
+const MULTI_SHEET_XLSX = () => fs.readFileSync(path.join(REPO, "fixtures/real-corpus/xlsx/xlsx-037.xlsx"));
 export const SHEET_DIALOGS = [
   ["셀 서식 표시 형식", "sheet-numfmt-dialog", [CELL_FORMAT]],
   ["셀 서식 맞춤", "sheet-numfmt-dialog", [CELL_FORMAT, click('[data-fmt-tab="align"]')]],
@@ -396,10 +494,21 @@ export const SHEET_DIALOGS = [
   ["셀 서식 통화", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="currency"]'), shown("sheet-numfmt-dialog", '[data-numfmt-field="symbol"]')]],
   ["셀 서식 날짜", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="date"]'), shown("sheet-numfmt-dialog", "#sheet-numfmt-list-select")]],
   ["셀 서식 사용자 지정", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="custom"]'), shown("sheet-numfmt-dialog", "#sheet-numfmt-code")]],
+  ["셀 서식 일반", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="general"]'), selected("sheet-numfmt-dialog", '#sheet-numfmt-kind-list [data-kind="general"]')]],
+  ["셀 서식 숫자", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="number"]'), shown("sheet-numfmt-dialog", '[data-numfmt-field="thousands"]')]],
+  ["셀 서식 회계", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="accounting"]'), shown("sheet-numfmt-dialog", '[data-numfmt-field="symbol"]')]],
+  ["셀 서식 시간", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="time"]'), shown("sheet-numfmt-dialog", "#sheet-numfmt-list-select")]],
+  ["셀 서식 백분율", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="percent"]'), shown("sheet-numfmt-dialog", '[data-numfmt-field="decimals"]')]],
+  ["셀 서식 분수", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="fraction"]'), shown("sheet-numfmt-dialog", "#sheet-numfmt-list-select")]],
+  ["셀 서식 지수", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="scientific"]'), shown("sheet-numfmt-dialog", '[data-numfmt-field="decimals"]')]],
+  ["셀 서식 텍스트", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="text"]'), shown("sheet-numfmt-dialog", '[data-numfmt-field="code"]')]],
+  ["셀 서식 기타", "sheet-numfmt-dialog", [CELL_FORMAT, wait("#sheet-numfmt-dialog[open]"), click('#sheet-numfmt-kind-list [data-kind="special"]'), shown("sheet-numfmt-dialog", "#sheet-numfmt-list-select")]],
   ["데이터 유효성 검사 설정", "sheet-dv-dialog", [DATA_VALIDATION]],
   ["데이터 유효성 검사 설명 메시지", "sheet-dv-dialog", [DATA_VALIDATION, click('[data-dv-tab="prompt"]')]],
   ["데이터 유효성 검사 오류 메시지", "sheet-dv-dialog", [DATA_VALIDATION, click('[data-dv-tab="error"]')]],
   ["데이터 유효성 검사 오류 메시지 경고 아이콘", "sheet-dv-dialog", [DATA_VALIDATION, click('[data-dv-tab="error"]'), wait("#sheet-dv-dialog[open]"), chooseShown("sheet-dv-dialog", "#sheet-dv-alert-select", "warning", 'svg[data-dv-alert-icon="warning"]')]],
+  ["데이터 유효성 검사 오류 메시지 중지 아이콘", "sheet-dv-dialog", [DATA_VALIDATION, click('[data-dv-tab="error"]'), wait("#sheet-dv-dialog[open]"), chooseShown("sheet-dv-dialog", "#sheet-dv-alert-select", "stop", 'svg[data-dv-alert-icon="stop"]')]],
+  ["데이터 유효성 검사 오류 메시지 정보 아이콘", "sheet-dv-dialog", [DATA_VALIDATION, click('[data-dv-tab="error"]'), wait("#sheet-dv-dialog[open]"), chooseShown("sheet-dv-dialog", "#sheet-dv-alert-select", "information", 'svg[data-dv-alert-icon="information"]')]],
   ["조건부 서식", "sheet-cf-dialog", [click('[data-studio-menu-cmd="sheet-mod-condfmt"]')]],
   ["조건부 서식 새 규칙", "sheet-cf-dialog", [click('[data-studio-menu-cmd="sheet-mod-condfmt"]'), wait("#sheet-cf-dialog[open]"), click("#btn-sheet-cf-new"), shown("sheet-cf-dialog", "#sheet-cf-editor")]],
   ["조건부 서식 새 규칙 데이터 막대", "sheet-cf-dialog", [
@@ -436,6 +545,24 @@ export const SHEET_DIALOGS = [
     click("#btn-sheet-cf-new"),
     shown("sheet-cf-dialog", "#sheet-cf-editor"),
     chooseShown("sheet-cf-dialog", "#sheet-cf-type-select", "icons", "#sheet-cf-icon-th .dialog-row"),
+  ]],
+  ["조건부 서식 새 규칙 아이콘 집합 4단계", "sheet-cf-dialog", [
+    click('[data-studio-menu-cmd="sheet-mod-condfmt"]'),
+    wait("#sheet-cf-dialog[open]"),
+    click("#btn-sheet-cf-new"),
+    shown("sheet-cf-dialog", "#sheet-cf-editor"),
+    chooseShown("sheet-cf-dialog", "#sheet-cf-type-select", "icons", "#sheet-cf-icon-th .dialog-row"),
+    chooseShown("sheet-cf-dialog", "#sheet-cf-icon-set-select", "4Arrows", "#sheet-cf-icon-th .dialog-row"),
+    shownCount("sheet-cf-dialog", "#sheet-cf-icon-th .dialog-row", 3),
+  ]],
+  ["조건부 서식 새 규칙 아이콘 집합 5단계", "sheet-cf-dialog", [
+    click('[data-studio-menu-cmd="sheet-mod-condfmt"]'),
+    wait("#sheet-cf-dialog[open]"),
+    click("#btn-sheet-cf-new"),
+    shown("sheet-cf-dialog", "#sheet-cf-editor"),
+    chooseShown("sheet-cf-dialog", "#sheet-cf-type-select", "icons", "#sheet-cf-icon-th .dialog-row"),
+    chooseShown("sheet-cf-dialog", "#sheet-cf-icon-set-select", "5Arrows", "#sheet-cf-icon-th .dialog-row"),
+    shownCount("sheet-cf-dialog", "#sheet-cf-icon-th .dialog-row", 4),
   ]],
   ["조건부 서식 새 규칙 수식", "sheet-cf-dialog", [
     click('[data-studio-menu-cmd="sheet-mod-condfmt"]'),
@@ -514,6 +641,27 @@ export const SHEET_DIALOGS = [
   ["시나리오 값", "sheet-scenario-values-dialog", [typeColumn, scenarioEditFilled, click("#btn-sheet-scenario-edit-ok")]],
   ["시나리오 요약", "sheet-scenario-summary-dialog", [typeColumn, scenarioEditFilled, click("#btn-sheet-scenario-edit-ok"), click("#btn-sheet-scenario-values-ok"), click("#btn-sheet-scenario-summary")]],
   ["해 찾기 매개 변수", "sheet-solver-dialog", [typeColumn, click('[data-sheet-act="solver"]')]],
+  ["해 찾기 매개 변수 계산 중", "sheet-solver-dialog", [
+    typeColumn,
+    (page) => page.route("**/api/ipc", async (route) => {
+      const body = JSON.parse(route.request().postData() || "{}");
+      const payload = body.command === "run_smart_assistant" ? JSON.parse(body.payload || "{}") : {};
+      if (payload.sessionAction === "whatIf" && payload.op === "solve") {
+        await new Promise((resolve) => setTimeout(resolve, 15000));
+      }
+      return route.continue();
+    }),
+    click('[data-sheet-act="solver"]'),
+    wait("#sheet-solver-dialog[open]"),
+    (page) => page.evaluate(() => {
+      document.getElementById("sheet-solver-objective").value = "A1";
+      const max = document.getElementById("sheet-solver-goal-max");
+      if (max) max.checked = true;
+      document.getElementById("sheet-solver-vars").value = "A2";
+    }),
+    click("#btn-sheet-solver-ok"),
+    shown("sheet-solver-dialog", "#btn-sheet-solver-stop"),
+  ]],
   ["해 찾기 옵션", "sheet-solver-options-dialog", [typeColumn, click('[data-sheet-act="solver"]'), click("#btn-sheet-solver-options")]],
   ["해 찾기 결과", "sheet-solver-result-dialog", [openSolverResult]],
   ["수식 계산", "sheet-evalformula-dialog", [typeFormulaCell("2"), click('[data-sheet-act="formula-eval"]')]],
@@ -623,6 +771,13 @@ export const SHEET_DIALOGS = [
     (page) => page.fill("#sheet-cfq-text", "서울"),
     shown("sheet-cfq-dialog", "#btn-sheet-cfq-text-clear"),
   ]],
+  ["빠른 조건부 서식 보다 작음", "sheet-cfq-dialog", [typeColumn, click('[data-sheet-cf="quick-less"]'), wait("#sheet-cfq-dialog[open]"), shown("sheet-cfq-dialog", '[data-cfq-row="a"]')]],
+  ["빠른 조건부 서식 같음", "sheet-cfq-dialog", [typeColumn, click('[data-sheet-cf="quick-equal"]'), wait("#sheet-cfq-dialog[open]"), shown("sheet-cfq-dialog", '[data-cfq-row="a"]')]],
+  ["빠른 조건부 서식 상위 10%", "sheet-cfq-dialog", [typeColumn, click('[data-sheet-cf="quick-top-percent"]'), wait("#sheet-cfq-dialog[open]"), shown("sheet-cfq-dialog", '[data-cfq-row="n"]')]],
+  ["빠른 조건부 서식 하위 10개 항목", "sheet-cfq-dialog", [typeColumn, click('[data-sheet-cf="quick-bottom"]'), wait("#sheet-cfq-dialog[open]"), shown("sheet-cfq-dialog", '[data-cfq-row="n"]')]],
+  ["빠른 조건부 서식 하위 10%", "sheet-cfq-dialog", [typeColumn, click('[data-sheet-cf="quick-bottom-percent"]'), wait("#sheet-cfq-dialog[open]"), shown("sheet-cfq-dialog", '[data-cfq-row="n"]')]],
+  ["빠른 조건부 서식 평균 초과", "sheet-cfq-dialog", [typeColumn, click('[data-sheet-cf="quick-above"]'), wait("#sheet-cfq-dialog[open]"), attr("sheet-cfq-dialog", "#sheet-cfq-dialog", "data-cfq-kind", "above")]],
+  ["빠른 조건부 서식 평균 미만", "sheet-cfq-dialog", [typeColumn, click('[data-sheet-cf="quick-below"]'), wait("#sheet-cfq-dialog[open]"), attr("sheet-cfq-dialog", "#sheet-cfq-dialog", "data-cfq-kind", "below")]],
   ["데이터 유효성 오류 알림", "sheet-dv-alert-dialog", [openDvAlert]],
   ["시트 삭제 확인", "sheet-tab-delete-dialog", [typeColumn, click('[data-sheet-act="tab-insert"]'), click('.sheet-tab-btn[data-sheet-tab="Sheet1"]'), click('[data-sheet-act="tab-delete"]')]],
   ["이름 삭제 확인", "sheet-name-delete-dialog", [openNameDelete]],
@@ -651,6 +806,12 @@ export const SHEET_DIALOGS = [
   ["데이터 분석 표본 추출 난수", "sheet-analysis-dialog", [typeColumn, click('[data-sheet-act="data-analysis"]'), wait("#sheet-analysis-dialog[open]"), chooseShown("sheet-analysis-dialog", "#sheet-analysis-tool", "sampling", "#sheet-analysis-row-sample-method"), chooseShown("sheet-analysis-dialog", "#sheet-analysis-sample-method", "random", "#sheet-analysis-row-sample-count")]],
   ["데이터 분석 회귀", "sheet-analysis-dialog", [typeColumn, click('[data-sheet-act="data-analysis"]'), wait("#sheet-analysis-dialog[open]"), chooseShown("sheet-analysis-dialog", "#sheet-analysis-tool", "regression", "#sheet-analysis-row-input2")]],
   ["데이터 분석 출력 범위", "sheet-analysis-dialog", [typeColumn, click('[data-sheet-act="data-analysis"]'), wait("#sheet-analysis-dialog[open]"), chooseShown("sheet-analysis-dialog", "#sheet-analysis-output-mode", "range", "#sheet-analysis-row-outrange")]],
+  ...ANALYSIS_TOOL_STEPS.map(([name, tool, revealed]) => [name, "sheet-analysis-dialog", [
+    typeColumn,
+    click('[data-sheet-act="data-analysis"]'),
+    wait("#sheet-analysis-dialog[open]"),
+    chooseShown("sheet-analysis-dialog", "#sheet-analysis-tool", tool, revealed),
+  ]]),
   ["시트 옵션 일반", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]')]],
   ["시트 옵션 수식", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="formulas"]')]],
   ["시트 옵션 데이터", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="data"]')]],
@@ -810,6 +971,17 @@ export const DOC_DIALOGS = [
   ["단락 줄 및 페이지 나누기 탭", "doc-paragraph-dialog", [choose("#doc-linespacing-select", "options"), click("#doc-para-tab-breaks")]],
   ["편지 병합", "doc-mailmerge-dialog", [click('[data-studio-menu-cmd="doc-mod-mailmerge"]')]],
   ["편지 병합 데이터 원본", "doc-mailmerge-dialog", [loadMailMergeCsv, shown("doc-mailmerge-dialog", "#doc-mailmerge-recipients"), shown("doc-mailmerge-dialog", "#btn-doc-mailmerge-all"), shown("doc-mailmerge-dialog", "#doc-mm-finish-row")]],
+  ["편지 병합 데이터 원본 다중 시트", "doc-mailmerge-dialog", [
+    DOC_MENU("doc-mod-mailmerge"),
+    wait("#doc-mailmerge-dialog[open]"),
+    (page) => page.setInputFiles("#doc-mailmerge-file-input", {
+      name: "recipients.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: MULTI_SHEET_XLSX(),
+    }),
+    shown("doc-mailmerge-dialog", "#doc-mailmerge-sheet-row"),
+    shown("doc-mailmerge-dialog", "#doc-mailmerge-sheet"),
+  ]],
   ["편지 병합 결과 미리 보기", "doc-mailmerge-dialog", [loadMailMergeCsv, click("#btn-doc-mailmerge-preview"), shown("doc-mailmerge-dialog", "#doc-mailmerge-preview")]],
   ["새 문서로 병합", "doc-mailmerge-finish-dialog", [
     DOC_MENU("doc-mod-mailmerge"),
@@ -843,6 +1015,16 @@ export const DOC_DIALOGS = [
   ]],
   ["메모", "doc-comment-dialog", [click('[data-studio-menu-cmd="review-comment"]')]],
   ["차트", "doc-chart-dialog", [click('[data-studio-menu-cmd="insert-chart"]')]],
+  ["차트 편집", "doc-chart-dialog", [
+    click('[data-studio-menu-cmd="insert-chart"]'),
+    wait("#doc-chart-dialog[open]"),
+    click("#btn-doc-chart-ok"),
+    wait("#doc-chart-dialog[open]", { state: "hidden" }),
+    (page) => page.waitForSelector("#doc-editor figure.eo-doc-chart"),
+    (page) => page.evaluate(() => document.querySelector("#doc-editor figure.eo-doc-chart").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }))),
+    wait("#doc-chart-dialog[open]"),
+    shown("doc-chart-dialog", "#btn-doc-chart-delete"),
+  ]],
   ["하이퍼링크", "doc-link-dialog", [selectDocText, DOC_MENU("insert-link")]],
   ["하이퍼링크 현재 문서 탭", "doc-link-dialog", [selectDocText, DOC_MENU("insert-link"), click("#doc-link-tab-current")]],
   ["하이퍼링크 전자 메일 탭", "doc-link-dialog", [selectDocText, DOC_MENU("insert-link"), click("#doc-link-tab-email")]],
@@ -975,6 +1157,14 @@ export const DOC_DIALOGS = [
   ["회전", "doc-rotate-dialog", [pasteImageOnly, DOC_MENU("image-rotate-free")]],
   ["하이픈 넣기", "doc-hyphenation-dialog", [DOC_MENU("layout-hyphen-options")]],
   ["서식 파일로 새로 만들기", "doc-template-dialog", [DOC_MENU("doc-template-new")]],
+  ["서식 파일로 새로 만들기 나의 템플릿", "doc-template-dialog", [
+    shellMock("template"),
+    DOC_MENU("doc-template-new"),
+    wait("#doc-template-dialog[open]"),
+    shown("doc-template-dialog", '#doc-template-list .doc-template-card[data-template-id^="user:"]'),
+    click('#doc-template-list .doc-template-card[data-template-id^="user:"]'),
+    shown("doc-template-dialog", "#btn-doc-template-delete"),
+  ]],
   ["템플릿으로 별도 저장", "pages-template-dialog", [asPagesWindow, DOC_MENU("pages-template-save")]],
   ["양식 컨트롤", "doc-form-dialog", [selectDocText, DOC_MENU("insert-form-control")]],
   ["양식 컨트롤 드롭다운 목록 탭", "doc-form-dialog", [selectDocText, DOC_MENU("insert-form-control"), tab("doc-form-dialog", "#doc-form-tab-dropdown")]],
@@ -996,6 +1186,16 @@ export const DOC_DIALOGS = [
   ["텍스트 효과", "doc-textfx-dialog", [selectDocText, FONT_DIALOG, click("#btn-doc-font-effects")]],
   ["글꼴 기본값 설정", "doc-font-default-dialog", [selectDocText, FONT_DIALOG, click("#btn-doc-font-default")]],
   ["도형 삽입", "doc-shape-dialog", [DOC_MENU("insert-shape")]],
+  ["도형 편집", "doc-shape-dialog", [
+    DOC_MENU("insert-shape"),
+    wait("#doc-shape-dialog[open]"),
+    click("#btn-doc-shape-ok"),
+    wait("#doc-shape-dialog[open]", { state: "hidden" }),
+    (page) => page.waitForSelector("#doc-editor figure.eo-doc-shape"),
+    (page) => page.evaluate(() => document.querySelector("#doc-editor figure.eo-doc-shape").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }))),
+    wait("#doc-shape-dialog[open]"),
+    shown("doc-shape-dialog", "#btn-doc-shape-delete"),
+  ]],
   ["문서 개요", "outline-dialog", [DOC_MENU("view-outline"), wait("#outline-dialog[open]"), shown("outline-dialog", "#doc-nav-search-row"), shown("outline-dialog", "#doc-nav-tabs")]],
   ["문서 개요 검색 옵션", "outline-dialog", [
     DOC_MENU("view-outline"),
@@ -1017,8 +1217,45 @@ export const DOC_DIALOGS = [
     selected("outline-dialog", "#doc-nav-tab-results"),
     shown("outline-dialog", "#doc-nav-pane-results"),
   ]],
+  ["문서 개요 검색 결과 목록", "outline-dialog", [
+    async (page) => {
+      await page.click("#doc-editor");
+      await page.keyboard.type("가나다라마바사");
+    },
+    DOC_MENU("view-outline"),
+    wait("#outline-dialog[open]"),
+    (page) => page.fill("#doc-nav-search-input", "가"),
+    selected("outline-dialog", "#doc-nav-tab-results"),
+    shown("outline-dialog", "#doc-nav-pane-results"),
+    shown("outline-dialog", "#doc-nav-search-list .outline-item"),
+  ]],
   ["문서 검사", "doc-inspect-dialog", [click('[data-verify-act="doc-inspect"]')]],
+  ["문서 검사 개인 정보", "doc-inspect-dialog", [
+    DOC_MENU("layout-watermark"),
+    wait("#doc-watermark-dialog[open]"),
+    (page) => page.evaluate(() => {
+      const text = document.getElementById("doc-wm-text");
+      text.value = "대외비";
+      text.dispatchEvent(new Event("input", { bubbles: true }));
+    }),
+    click("#btn-doc-wm-ok"),
+    wait("#doc-watermark-dialog[open]", { state: "hidden" }),
+    click('[data-verify-act="doc-inspect"]'),
+    wait("#doc-inspect-dialog[open]"),
+    shown("doc-inspect-dialog", "#doc-inspect-privacy-section"),
+  ]],
   ["접근성 검사", "a11y-check-dialog", [click('[data-verify-act="a11y-check"]')]],
+  ["접근성 검사 빠른 수정", "a11y-check-dialog", [
+    click('[data-studio-menu-cmd="insert-form-control"]'),
+    wait("#doc-form-dialog[open]"),
+    click("#btn-doc-form-ok"),
+    wait("#doc-form-dialog[open]", { state: "hidden" }),
+    click('[data-verify-act="a11y-check"]'),
+    wait("#a11y-check-dialog[open]"),
+    shown("a11y-check-dialog", "#a11y-check-list .a11y-check-row"),
+    click("#a11y-check-list .a11y-check-row"),
+    shown("a11y-check-dialog", "#btn-a11y-check-fix"),
+  ]],
   ["문서 암호화", "office-password-dialog", [DOC_MENU("doc-encrypt")]],
   ["문서 암호화 기존 암호", "office-password-dialog", [
     DOC_MENU("doc-encrypt"),
@@ -1049,7 +1286,23 @@ export const DOC_DIALOGS = [
   ["문장 진단 및 요약", "smart-dialog", [DOC_MENU("smart-diagnose")]],
   ["문서 엔진 성능 진단", "bench-dialog", [paletteCommand("성능 진단", "문서 엔진 성능 진단")]],
   ["코파일럿 모델 설정", "copilot-model-dialog", [press("#btn-copilot-toggle"), press("#btn-copilot-more"), press("#btn-copilot-settings")]],
+  ["코파일럿 모델 설정 관리자 정책", "copilot-model-dialog", [
+    shellMock("enterprise"),
+    press("#btn-copilot-toggle"),
+    press("#btn-copilot-more"),
+    press("#btn-copilot-settings"),
+    wait("#copilot-model-dialog[open]"),
+    shown("copilot-model-dialog", "#copilot-enterprise-row"),
+  ]],
   ["코파일럿 MCP 연동", "copilot-mcp-dialog", [press("#btn-copilot-toggle"), press("#btn-copilot-more"), press("#btn-copilot-mcp")]],
+  ["코파일럿 MCP 연동 외부 도구 승인", "copilot-mcp-dialog", [
+    shellMock("mcp"),
+    press("#btn-copilot-toggle"),
+    press("#btn-copilot-more"),
+    press("#btn-copilot-mcp"),
+    wait("#copilot-mcp-dialog[open]"),
+    shown("copilot-mcp-dialog", "#copilot-mcp-approvals-row"),
+  ]],
 ];
 
 /** Violations the step may still have (`KNOWN_DIALOG_VIOLATIONS`), minus what the browser's fonts decide: a clipped box is listed but its absence is not an error. */
@@ -1183,6 +1436,22 @@ export const BASE_DIALOGS = [
   ["필드 추가 수식", "base-field-dialog", [press("#btn-base-add-field"), wait("#base-field-dialog[open]"), chooseShown("base-field-dialog", "#base-field-type", "formula", "#base-field-row-formula")]],
   ["필드 설정", "base-field-dialog", [press(".base-field-edit-btn")]],
   ["표 데이터 가져오기", "base-import-dialog", [press("#btn-base-import")]],
+  ["표 데이터 가져오기 다중 시트", "base-import-dialog", [
+    press("#btn-base-import"),
+    wait("#base-import-dialog[open]"),
+    (page) => page.setInputFiles("#base-import-file", {
+      name: "recipients.xlsx",
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: MULTI_SHEET_XLSX(),
+    }),
+    shown("base-import-dialog", "#base-import-sheet-row"),
+    shown("base-import-dialog", "#base-import-name-row"),
+  ]],
+  ["필드 추가 텍스트", "base-field-dialog", [press("#btn-base-add-field"), wait("#base-field-dialog[open]"), chooseShown("base-field-dialog", "#base-field-type", "text", "#base-field-row-maxlen")]],
+  ["필드 추가 다중 선택", "base-field-dialog", [press("#btn-base-add-field"), wait("#base-field-dialog[open]"), chooseShown("base-field-dialog", "#base-field-type", "multiSelect", "#base-field-row-options")]],
+  ["필드 추가 날짜", "base-field-dialog", [press("#btn-base-add-field"), wait("#base-field-dialog[open]"), chooseShown("base-field-dialog", "#base-field-type", "date", "#base-field-row-validation")]],
+  ["필드 추가 확인란", "base-field-dialog", [press("#btn-base-add-field"), wait("#base-field-dialog[open]"), chooseShown("base-field-dialog", "#base-field-type", "checkbox", "#base-field-row-validation")]],
+  ["필드 추가 웹 주소", "base-field-dialog", [press("#btn-base-add-field"), wait("#base-field-dialog[open]"), chooseShown("base-field-dialog", "#base-field-type", "url", "#base-field-row-maxlen")]],
 ];
 
 export const BOARD_DIALOGS = [

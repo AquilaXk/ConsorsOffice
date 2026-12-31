@@ -313,6 +313,42 @@ pre.dialog-pdf-import-json { margin: 0; max-height: 160px; overflow: auto; }
   padding: 0 var(--button-padding-x);
 }
 
+.dialog-btn[data-button-width="sm"] {
+  box-sizing: border-box;
+  flex: 0 0 var(--button-width-sm);
+  width: var(--button-width-sm);
+  min-width: var(--button-width-sm);
+  max-width: var(--button-width-sm);
+  padding: 0 var(--button-padding-x);
+}
+
+.dialog-btn[data-button-width="md"] {
+  box-sizing: border-box;
+  flex: 0 0 var(--button-width-md);
+  width: var(--button-width-md);
+  min-width: var(--button-width-md);
+  max-width: var(--button-width-md);
+  padding: 0 var(--button-padding-x);
+}
+
+.dialog-btn[data-button-width="lg"] {
+  box-sizing: border-box;
+  flex: 0 0 var(--button-width-lg);
+  width: var(--button-width-lg);
+  min-width: var(--button-width-lg);
+  max-width: var(--button-width-lg);
+  padding: 0 var(--button-padding-x);
+}
+
+.dialog-btn[data-button-width="xl"] {
+  box-sizing: border-box;
+  flex: 0 0 var(--button-width-xl);
+  width: var(--button-width-xl);
+  min-width: var(--button-width-xl);
+  max-width: var(--button-width-xl);
+  padding: 0 var(--button-padding-x);
+}
+
 .dialog-btn:hover {
   background: var(--color-accent-bg);
   border-color: var(--color-primary-subtle);

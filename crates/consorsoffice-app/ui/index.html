@@ -7047,7 +7047,7 @@
           <div id="a11y-check-detail" class="a11y-check-detail"></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-a11y-check-fix" type="button" class="dialog-btn" hidden>빠른 수정</button>
+          <button id="btn-a11y-check-fix" type="button" class="dialog-btn" data-button-width="md" hidden>빠른 수정</button>
           <button type="button" class="dialog-btn dialog-btn-primary" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -8168,7 +8168,7 @@
           <div class="dialog-status-row"><span id="copilot-mcp-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-copilot-mcp-copy" type="button" class="dialog-btn">설정 복사</button>
+          <button id="btn-copilot-mcp-copy" type="button" class="dialog-btn" data-button-width="md">설정 복사</button>
           <button id="btn-copilot-mcp-register" type="button" class="dialog-btn dialog-btn-primary" data-button-width="lg">자동 등록</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
@@ -9316,7 +9316,9 @@
             <input id="sheet-solver-c-lhs" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" aria-label="셀 참조" />
             <select id="sheet-solver-c-rel" class="sb-combo dialog-select" aria-label="관계"></select>
             <input id="sheet-solver-c-rhs" class="dialog-text-input" type="text" autocomplete="off" spellcheck="false" aria-label="제한 조건" />
-            <button id="btn-sheet-solver-c-add" type="button" class="dialog-btn">추가(A)</button>
+          </div>
+          <div class="dialog-row sheet-solver-constraint-actions">
+            <button id="btn-sheet-solver-c-add" type="button" class="dialog-btn" data-button-width="md">추가(A)</button>
             <button id="btn-sheet-solver-c-change" type="button" class="dialog-btn" data-button-width="md">변경(C)</button>
             <button id="btn-sheet-solver-c-delete" type="button" class="dialog-btn" data-button-width="md">삭제(D)</button>
           </div>
@@ -10553,8 +10555,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-shape-delete" type="button" class="dialog-btn" hidden>삭제</button>
-          <button id="btn-doc-shape-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-shape-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -10594,8 +10596,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-chart-delete" type="button" class="dialog-btn" hidden>삭제</button>
-          <button id="btn-doc-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -10610,8 +10612,8 @@
         <div class="dialog-footer">
           <button id="btn-doc-template-dotx" type="button" class="dialog-btn" data-button-width="md">파일 열기…</button>
           <button id="btn-doc-template-delete" type="button" class="dialog-btn" hidden>삭제</button>
-          <button id="btn-doc-template-ok" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-template-ok" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
         </div>
       </div>
     </template></dialog>

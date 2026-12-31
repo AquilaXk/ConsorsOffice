@@ -140,6 +140,8 @@ export const FULL_WIDTH_ALLOWLIST = [
   // HWP names, paths and long text.
   { id: "#hyperlink-text", reason: "표시할 문자열(긴 텍스트)" },
   { id: "#hyperlink-uri", reason: "연결할 주소(긴 텍스트)" },
+  { id: "aria:차트 항목", reason: "차트 항목 목록(긴 텍스트)" },
+  { id: "aria:차트 계열 값", reason: "차트 계열 값 목록(긴 텍스트)" },
   { id: "#doc-info-title", reason: "문서 제목" },
   { id: "#doc-info-subject", reason: "문서 주제" },
   { id: "#doc-info-keywords", reason: "문서 키워드(긴 텍스트)" },

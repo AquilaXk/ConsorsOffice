@@ -44,8 +44,8 @@ test("편집 용지 follows the 540×640 reference window with tabs, mm at the l
   assert.match(src, /hwp-step-down/);
   assert.match(CSS, /\.hwp-page-dialog \{\s*width: 540px;\s*height: 640px;\s*\}/);
   assert.match(CSS, /\.hwp-pg-tabs \{[^}]*left: 202px;[^}]*top: 10\.5px;[^}]*width: 136px;[^}]*height: var\(--control-height-sm\);/);
-  assert.match(CSS, /\.hwp-pg-pane \{[^}]*left: 23px;[^}]*top: 39px;[^}]*width: 494px;[^}]*height: 510px;/);
-  assert.match(CSS, /\.hwp-pg-page \{[^}]*left: 8\.5px;[^}]*top: 10\.5px;[^}]*width: 477px;[^}]*height: 489px;/);
+  assert.match(CSS, /\.hwp-pg-pane \{[^}]*left: 23px;[^}]*top: 39px;[^}]*width: 512px;[^}]*height: 510px;/);
+  assert.match(CSS, /\.hwp-pg-page \{[^}]*left: 8\.5px;[^}]*top: 10\.5px;[^}]*width: 495px;[^}]*height: 489px;/);
   assert.match(CSS, /\.hwp-pg-heading-page \{ left: 14px; top: 5px; \}/);
   assert.match(CSS, /\.hwp-pg-width-field \{ left: 377px; top: 87px; \}/);
   assert.match(CSS, /\.hwp-pg-left-field \{ left: 140px; top: 214\.5px; \}/);
@@ -72,7 +72,7 @@ test("편집 용지 follows the 540×640 reference window with tabs, mm at the l
   ]) {
     assert.match(CSS, new RegExp(`\\.hwp-pg-${label}-label \\{[^}]*width: ${width}px;[^}]*text-align: right;`), label);
   }
-  assert.match(CSS, /\.hwp-pg-gutter-pos-label \{ left: 260px; top: 279px; width: 109px; text-align: right; \}/);
+  assert.match(CSS, /\.hwp-pg-gutter-pos-label \{ left: 242px; top: 279px; width: 109px; text-align: right; \}/);
   assert.match(CSS, /\.hwp-pg-scope-label \{ left: 14px; top: 449px; width: 118px; text-align: right; \}/);
   assert.match(CSS, /\.hwp-pg-layout-section-label \{ left: 32px; top: 29px; width: 102px; text-align: right; \}/);
   assert.match(CSS, /\.hwp-pg-layout-header-label \{ left: 109\.5px; top: 139px; width: 64px; text-align: right; \}/);

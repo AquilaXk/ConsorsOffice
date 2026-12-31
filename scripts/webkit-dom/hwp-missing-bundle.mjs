@@ -6,6 +6,7 @@ import { REPO } from "./support.mjs";
 import { CONTROL_SELECTOR } from "./dialog-layout.mjs";
 import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
+import { analyzeButtonWidths, collectButtons } from "./button-width.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeLabelGaps, collectLabelGaps } from "./label-gap.mjs";
@@ -24,7 +25,8 @@ const tokenMap = readTokenMap(tokensCss);
 const labelTokens = { beside: tokenPx(tokenMap, "--label-control-gap"), above: tokenPx(tokenMap, "--label-control-gap-above") };
 const unitTokens = { stepperWidth: tokenPx(tokenMap, "--stepper-width"), valueInsetMax: 14, chevronRightInsetMax: 8 };
 const insetTokens = { sm: tokenPx(tokenMap, "--control-inset-sm"), md: tokenPx(tokenMap, "--control-inset-md"), lg: tokenPx(tokenMap, "--control-inset-lg") };
-const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
+const widthTokens = { sm: tokenPx(tokenMap, "--control-width-sm"), md: tokenPx(tokenMap, "--control-width-md"), lg: tokenPx(tokenMap, "--control-width-lg"), xl: tokenPx(tokenMap, "--control-width-xl"), full: String(tokenMap.get("--control-width-full") ?? "100%") };
+const buttonTokens = { sm: tokenPx(tokenMap, "--button-width-sm"), md: tokenPx(tokenMap, "--button-width-md"), lg: tokenPx(tokenMap, "--button-width-lg"), xl: tokenPx(tokenMap, "--button-width-xl"), paddingX: tokenPx(tokenMap, "--button-padding-x"), borderWidth: tokenPx(tokenMap, "--button-border-width") };
 
 function studioFrame(page) {
   const frame = page.frames().find((f) => f.url().includes("hwp-studio"));
@@ -89,9 +91,10 @@ async function measureVisibleDialog(frame, scopeLabel) {
     const cards = [...dialog.querySelectorAll(".doc-template-card")].map((card) => ({ name: card.textContent?.trim() ?? "", scrollWidth: card.scrollWidth, clientWidth: card.clientWidth, scrollHeight: card.scrollHeight, clientHeight: card.clientHeight }));
     return { buttons, rows, title, cards };
   }, DIALOG_ID);
-  const [truncItems, widthItems, insetItems, unitItems, labelPairs] = await Promise.all([
+  const [truncItems, widthItems, buttonItems, insetItems, unitItems, labelPairs] = await Promise.all([
     frame.evaluate(collectBoxTruncations, [DIALOG_ID, { probeExpanded: true }]),
     frame.evaluate(collectBoxWidths, [DIALOG_ID, CONTROL_SELECTOR]),
+    frame.evaluate(collectButtons, [DIALOG_ID]),
     frame.evaluate(collectBoxInsets, [DIALOG_ID]),
     frame.evaluate(collectUnitSteppers, [DIALOG_ID]),
     frame.evaluate(collectLabelGaps, [DIALOG_ID, CONTROL_SELECTOR]),
@@ -107,6 +110,7 @@ async function measureVisibleDialog(frame, scopeLabel) {
   }
   assert.deepEqual(analyzeBoxTruncations(scopeLabel, truncItems), [], `${scopeLabel}: zero truncation`);
   assert.deepEqual(analyzeBoxWidths(scopeLabel, widthItems, widthTokens), [], `${scopeLabel}: zero box-width violations`);
+  assert.deepEqual(analyzeButtonWidths(scopeLabel, buttonItems, buttonTokens), [], `${scopeLabel}: zero button-width violations`);
   assert.deepEqual(analyzeBoxInsets(scopeLabel, insetItems, insetTokens), [], `${scopeLabel}: zero box-inset violations`);
   assert.deepEqual(analyzeUnitSteppers(scopeLabel, unitItems, unitTokens), [], `${scopeLabel}: zero unit-stepper violations`);
   assert.deepEqual(analyzeLabelGaps(scopeLabel, labelPairs, labelTokens), [], `${scopeLabel}: zero label-gap violations`);

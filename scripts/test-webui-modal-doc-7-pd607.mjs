@@ -22,7 +22,7 @@ test("the three dialogs carry the reference size tokens and dialog rules", () =>
     ["--modal-tr-target-width", "140px"],
     ["--modal-tr-area-min-height", "84px"],
     ["--modal-mm-dialog-width", "480px"],
-    ["--modal-mm-key-width", "136px"],
+    ["--modal-mm-key-width", "200px"],
     ["--modal-mm-rows-height", "116px"],
   ]) {
     assert.match(tokens, new RegExp(`${token}:\\s*${value};`), token);

@@ -181,7 +181,48 @@ const typeColumn = async (page) => {
   await page.click('#pane-sheet td[data-cell="A1"]');
 };
 
-const measure = async (target, scope, extra) => {
+/** HWP 스튜디오 대화상자 푸터의 취소→주 동작 순서 위반(공통 안내: 취소·닫기·거부는 확인/주 동작보다 왼쪽). */
+const hwpFooterViolations = async (frame) => {
+  const buttons = await frame.evaluate(() => {
+    const wraps = [...document.querySelectorAll(".modal-overlay .dialog-wrap, .dialog-overlay .dialog-wrap, .find-dialog")].reverse().filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest("[hidden]");
+    });
+    const top = wraps.find((el) => el.querySelector(".dialog-footer")) || null;
+    const footer = top?.querySelector(".dialog-footer");
+    if (!footer) return [];
+    return [...footer.querySelectorAll(".dialog-btn")].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && !b.hidden && !b.closest("[hidden]");
+    }).map((b) => ({ id: b.id || "", text: (b.textContent || "").replace(/\s+/g, " ").trim(), primary: b.classList.contains("dialog-btn-primary") }));
+  });
+  const norm = (text) => String(text || "").replace(/\s+/g, " ").trim().replace(/\s*\([A-Z]\)$/i, "").trim();
+  const hasConfirmLabel = buttons.some((b) => norm(b.text) === "확인");
+  const isCancelLike = (b) => {
+    const label = norm(b.text);
+    return label === "취소" || label === "아니요" || label === "거부" || (label === "닫기" && !b.primary && hasConfirmLabel);
+  };
+  let confirmIndex = buttons.findIndex((b) => norm(b.text) === "확인");
+  if (confirmIndex < 0) confirmIndex = buttons.findIndex((b) => norm(b.text) === "예");
+  if (confirmIndex < 0) confirmIndex = buttons.findIndex((b) => b.primary);
+  if (confirmIndex < 0) return [];
+  const out = [];
+  for (let index = confirmIndex + 1; index < buttons.length; index += 1) {
+    const button = buttons[index];
+    if (!isCancelLike(button)) continue;
+    const confirm = buttons[confirmIndex];
+    const name = button.id || button.text || `#${index}`;
+    const key = `hwp footer-order ${name}`;
+    out.push({
+      family: "footer-order",
+      rule: "footer-order",
+      key,
+      message: `#hwp footer-order ${name}: ${button.text} at #${index} follows ${confirm.text || confirm.id || "confirm"} at #${confirmIndex}`,
+    });
+  }
+  return out;
+};
+const measure = async (target, scope, extra, extraViolations = []) => {
   const [boxItems, gaps, unitItems, unitBoundaryItems, widthItems, buttonItems] = await Promise.all([
     target.evaluate(collectBoxInsets, [scope]),
     target.evaluate(collectLabelGaps, [scope, CONTROL_SELECTOR]),
@@ -217,6 +258,7 @@ const measure = async (target, scope, extra) => {
     labelPairs: gaps.length,
     labelViolations,
     violations: [
+      ...extraViolations,
       ...boxViolations.map((v) => ({ family: "box-inset", rule: v.rule, key: v.key, message: v.message })),
       ...unitViolations.map((v) => ({ family: "unit-stepper", rule: v.rule, key: v.key, message: v.message })),
       ...unitBoundaryViolations.map((v) => ({ family: "unit-boundary", rule: v.rule, key: v.key, message: v.message })),
@@ -419,26 +461,27 @@ try {
               });
             }, undefined, { timeout: 4000 });
             await page.waitForTimeout(120);
+            const footerViolations = await hwpFooterViolations(hwpFrame);
             if (cmdId === "format:char-shape") {
               for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["borderFill", "테두리/배경"]]) {
                 await hwpFrame.locator(`.cs-dialog .dialog-tab[data-tab="${tabId}"]`).click();
                 await page.waitForTimeout(100);
-                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` });
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
               }
             } else if (cmdId === "format:para-shape") {
               for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["tabStops", "탭 설정"], ["borderFill", "테두리/배경"]]) {
                 await hwpFrame.locator(`.ps-dialog .dialog-tab[data-tab="${tabId}"]`).click();
                 await page.waitForTimeout(100);
-                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` });
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
               }
             } else if (cmdId === "file:document-info") {
               for (const [tabId, tabLabel] of [["general", "일반"], ["summary", "문서 요약"], ["statistics", "문서 통계"], ["fonts", "글꼴 정보"], ["images", "그림 정보"]]) {
                 await hwpFrame.locator(`.doc-info-tabs .dialog-tab[data-tab="${tabId}"]`).click();
                 await page.waitForTimeout(100);
-                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` });
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
               }
             } else {
-              await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` });
+              await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` }, footerViolations);
             }
             await hwpFrame.evaluate(() => {
               const overlays = [...document.querySelectorAll(".modal-overlay, .dialog-overlay")];

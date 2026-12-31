@@ -5471,7 +5471,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-mailmerge-dialog .doc-mm-cols { display: grid; grid-template-columns: var(--modal-mm-key-width) minmax(0, 1fr); gap: var(--label-control-gap); margin-bottom: var(--space-2); padding: 0 calc(var(--control-padding-x) + var(--control-border-width)); color: var(--color-text-secondary); font-size: var(--font-size-xs); line-height: normal; }
 #doc-mailmerge-dialog #doc-mailmerge-rows { gap: var(--space-3); max-height: var(--modal-mm-rows-height); overflow-y: auto; margin-bottom: var(--space-3); }
 #doc-mailmerge-dialog .doc-mailmerge-row { margin-bottom: 0; }
-#doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-key { width: var(--control-width-sm); flex: none; }
+#doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-key { width: var(--control-width-lg); flex: none; }
 #doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-val { flex: 1 1 auto; width: auto; min-width: 0; }
 #doc-mailmerge-dialog #doc-mailmerge-sheet-row .dialog-label { width: var(--modal-mm-label-width); min-width: var(--modal-mm-label-width); }
 #doc-mailmerge-dialog #doc-mailmerge-preview { max-height: var(--modal-mm-preview-height); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-3); }
@@ -7475,9 +7475,9 @@ body.sheet-split-resizing {
 #doc-st-shortcut-dialog #doc-st-sc-new,
 #doc-opt-kbd-dialog #doc-opt-kbd-new,
 #copilot-model-dialog #copilot-provider-model,
+#doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-val { flex: none; width: var(--control-width-lg); min-width: 0; }
 #copilot-model-dialog #copilot-skill-name,
-#copilot-model-dialog #copilot-skill-triggers,
-#doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-val { flex: none; width: var(--control-width-md); min-width: 0; }
+#copilot-model-dialog #copilot-skill-triggers { flex: none; width: var(--control-width-md); min-width: 0; }
 #doc-mailmerge-input-dialog #doc-mm-prompt-0,
 #copilot-model-dialog #copilot-provider-key,
 #find-dialog[data-find-layout] .find-row > #find-query,
@@ -7503,7 +7503,6 @@ body.sheet-split-resizing {
 #doc-color-select-dialog #doc-cs-r,
 #doc-color-select-dialog #doc-cs-g,
 #doc-color-select-dialog #doc-cs-b { flex: none; width: var(--control-width-sm); min-width: 0; }
-#sheet-solver-dialog .dialog-row:has(#sheet-solver-c-lhs) { flex-wrap: wrap; row-gap: var(--space-4); }
 #sheet-solver-dialog #sheet-solver-goal-amount,
 #sheet-solver-dialog #sheet-solver-c-lhs,
 #sheet-solver-dialog #sheet-solver-c-rhs,
@@ -7796,3 +7795,4 @@ dialog#doc-mail-rules-dialog[open] .dialog-wrap .custom-select[data-select-id="d
 /* PD-1187: the page-border apply-row column is 230px wide, so the longest apply-target choice keeps lg 200px. */
 dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-apply-to"] { flex: none; width: var(--control-width-lg); min-width: 0; }
 #sheet-solver-dialog .dialog-row:has(#sheet-solver-goal-amount) { flex-wrap: wrap; row-gap: var(--space-4); }
+#sheet-solver-dialog .dialog-row:has(#sheet-solver-goal-amount) #sheet-solver-goal-amount { margin-left: calc(var(--dialog-label-column) + var(--label-control-gap)); }

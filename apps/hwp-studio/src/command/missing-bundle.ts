@@ -152,7 +152,9 @@ export class DocWindowSettingsDialog extends ModalDialog {
     this.rows.type = 'number'; this.rows.min = '1'; this.rows.max = '8'; this.rows.step = '1';
     this.columns.value = String(view.pageArrangement.kind === 'multiple' ? view.pageArrangement.columns : 2);
     this.rows.value = String(view.pageArrangement.kind === 'multiple' ? view.pageArrangement.rows : 2);
-    this.multipleRow.append(this.columns, el('span', 'dialog-label', '×'), this.rows);
+    const factor = el('div', 'mb-page-factor');
+    factor.append(this.columns, el('span', 'mb-times', '×'), this.rows);
+    this.multipleRow.append(factor);
     body.appendChild(this.multipleRow);
 
     this.direction = el('select', 'dialog-select');
@@ -532,6 +534,7 @@ export class ChartInsertDialog extends ModalDialog {
   protected createBody(): HTMLElement {
     const body = el('div', 'mb-dialog-body');
     this.titleInput = el('input', 'dialog-text-input'); this.titleInput.value = '차트';
+    this.titleInput.dataset.widthToken = 'xl';
     body.appendChild(row('제목', this.titleInput));
     this.kindSelect = el('select', 'dialog-select');
     for (const [value, label] of [['column', '세로 막대'], ['bar', '가로 막대'], ['line', '꺾은선'], ['pie', '원형']] as const) {
@@ -539,10 +542,13 @@ export class ChartInsertDialog extends ModalDialog {
     }
     body.appendChild(row('종류', this.kindSelect));
     this.categoriesInput = el('input', 'dialog-text-input'); this.categoriesInput.value = 'A,B,C';
+    this.categoriesInput.setAttribute('aria-label', '차트 항목');
     body.appendChild(row('항목', this.categoriesInput));
     this.seriesNameInput = el('input', 'dialog-text-input'); this.seriesNameInput.value = '계열 1';
+    this.seriesNameInput.dataset.widthToken = 'xl';
     body.appendChild(row('계열 이름', this.seriesNameInput));
     this.valuesInput = el('input', 'dialog-text-input'); this.valuesInput.value = '10,20,30';
+    this.valuesInput.setAttribute('aria-label', '차트 계열 값');
     body.appendChild(row('값', this.valuesInput));
     this.widthInput = el('input', 'dialog-input'); this.widthInput.type = 'number'; this.widthInput.value = '110';
     body.appendChild(row('너비(mm)', this.widthInput));
@@ -637,13 +643,16 @@ export class ChartDataEditDialog extends ModalDialog {
     const body = el('div', 'mb-dialog-body');
     this.categoriesInput = el('input', 'dialog-text-input');
     this.categoriesInput.value = this.data.labels.join(',');
+    this.categoriesInput.setAttribute('aria-label', '차트 항목');
     body.appendChild(row('항목', this.categoriesInput));
     this.rows = el('div', 'mb-chart-series');
     for (const series of this.data.series) {
       const name = el('input', 'dialog-text-input');
       name.value = series.name;
+      name.dataset.widthToken = 'xl';
       const values = el('input', 'dialog-text-input');
       values.value = series.values.join(',');
+      values.setAttribute('aria-label', '차트 계열 값');
       this.inputs.push({ name, values });
       body.appendChild(row('계열 이름', name));
       body.appendChild(row('값', values));
@@ -749,8 +758,12 @@ export class CrossReferenceDialog extends ModalDialog {
     }
     body.appendChild(row('참조 대상', this.kindSelect));
     this.targetInput = el('input', 'dialog-text-input'); this.targetInput.placeholder = '책갈피 이름 또는 개체 이름';
+    this.targetInput.dataset.widthToken = 'lg';
+    this.targetInput.setAttribute('aria-label', '이름');
     body.appendChild(row('이름', this.targetInput));
     this.textInput = el('input', 'dialog-text-input'); this.textInput.placeholder = '문서에 표시할 문구';
+    this.textInput.dataset.widthToken = 'lg';
+    this.textInput.setAttribute('aria-label', '표시 문구');
     body.appendChild(row('표시 문구', this.textInput));
     this.errorEl = el('p', 'dialog-error mb-error'); this.errorEl.hidden = true;
     body.appendChild(this.errorEl);
@@ -830,19 +843,26 @@ export class TrackChangesDialog extends ModalDialog {
     }
     body.appendChild(row('종류', this.opSelect));
     this.authorInput = el('input', 'dialog-text-input'); this.authorInput.value = '작성자';
+    this.authorInput.dataset.widthToken = 'lg';
+    this.authorInput.setAttribute('aria-label', '작성자');
     body.appendChild(row('작성자', this.authorInput));
     this.textInput = el('input', 'dialog-text-input'); this.textInput.placeholder = '기록할 내용';
+    this.textInput.dataset.widthToken = 'xl';
+    this.textInput.setAttribute('aria-label', '내용');
     body.appendChild(row('내용', this.textInput));
 
     const actions = el('div', 'dialog-row');
     const add = el('button', 'dialog-btn', '기록 추가');
     add.type = 'button';
+    add.dataset.buttonWidth = 'md';
     add.addEventListener('click', () => void this.addChange());
     const acceptAll = el('button', 'dialog-btn', '모두 수락');
     acceptAll.type = 'button';
+    acceptAll.dataset.buttonWidth = 'md';
     acceptAll.addEventListener('click', () => void this.resolveAll(true));
     const rejectAll = el('button', 'dialog-btn', '모두 거부');
     rejectAll.type = 'button';
+    rejectAll.dataset.buttonWidth = 'md';
     rejectAll.addEventListener('click', () => void this.resolveAll(false));
     actions.append(add, acceptAll, rejectAll);
     body.appendChild(actions);

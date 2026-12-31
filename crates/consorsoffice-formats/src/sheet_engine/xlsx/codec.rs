@@ -728,6 +728,8 @@ fn apply_xlsx_workbook_meta(
             .collect();
         watches.retain(|watch| loaded_ci.contains(&watch.sheet.trim().to_lowercase()));
         first.watch_list = watches;
+        first.custom_lists =
+            crate::sheet_styling::xlsx_sheet_meta::read_workbook_custom_lists_ext(wb_xml)?;
         first.properties = crate::ooxml_shared_parts::read_core_properties(
             entry_by_path
                 .get("docProps/core.xml")

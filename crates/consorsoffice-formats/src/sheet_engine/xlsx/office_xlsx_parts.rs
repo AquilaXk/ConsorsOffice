@@ -96,7 +96,10 @@ pub(crate) fn build_workbook_parts(
     workbook_xml.push_str(&calc_xml);
     if let Some(first) = stylings.first() {
         workbook_xml.push_str(
-            &crate::sheet_styling::xlsx_sheet_meta::workbook_watch_ext_xml(&first.watch_list),
+            &crate::sheet_styling::xlsx_sheet_meta::workbook_meta_ext_xml(
+                &first.watch_list,
+                &first.custom_lists,
+            ),
         );
     }
     workbook_xml.push_str("</workbook>");

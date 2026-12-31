@@ -89,12 +89,29 @@
     Object.freeze(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]),
     Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]),
   ]);
-  const PIVOT_BLANK_ITEM_TEXTS = new Set(["", "(Blank)", "(빈 셀)"]);
+  // Blank item keys stay in the model and files as `(Blank)`; the Korean UI shows the display label.
+  const PIVOT_BLANK_KEY = "(Blank)";
+  const PIVOT_BLANK_DISPLAY = "(비어 있음)";
+  const PIVOT_BLANK_ITEM_TEXTS = new Set(["", PIVOT_BLANK_KEY, "(빈 셀)", PIVOT_BLANK_DISPLAY]);
   const MAX_CUSTOM_LISTS = 20;
   const MAX_CUSTOM_LIST_ITEMS = 255;
 
-  function userCustomLists() {
-    const raw = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetCustomLists?.();
+  function isPivotBlankText(value) {
+    return PIVOT_BLANK_ITEM_TEXTS.has(String(value ?? "").trim());
+  }
+
+  function canonicalPivotItem(value) {
+    const text = String(value ?? "");
+    const trimmed = text.trim();
+    return trimmed !== "" && PIVOT_BLANK_ITEM_TEXTS.has(trimmed) ? PIVOT_BLANK_KEY : text;
+  }
+
+  function pivotItemDisplay(value) {
+    const text = String(value ?? "");
+    return isPivotBlankText(text) && text.trim() !== "" ? PIVOT_BLANK_DISPLAY : text;
+  }
+
+  function cleanCustomListSource(raw) {
     if (!Array.isArray(raw)) return [];
     const out = [];
     for (const list of raw) {
@@ -107,6 +124,26 @@
         if (text) items.push(text);
       }
       if (items.length > 0) out.push(items);
+    }
+    return out;
+  }
+
+  // Sort list candidates in priority order: workbook lists, then global settings lists, then built-in.
+  function customListCandidates() {
+    const api = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+    const workbook = cleanCustomListSource(
+      typeof api?.sheetWorkbookCustomLists === "function" ? api.sheetWorkbookCustomLists() : []
+    );
+    const global = cleanCustomListSource(
+      typeof api?.sheetCustomLists === "function" ? api.sheetCustomLists() : []
+    );
+    const out = [];
+    const seen = new Set();
+    for (const list of [...workbook, ...global, ...PIVOT_CUSTOM_LISTS]) {
+      const key = list.map((item) => String(item).trim().toLowerCase()).join("\u001f");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(list.map((item) => String(item)));
     }
     return out;
   }
@@ -888,12 +925,10 @@
         }
       }
       if (!anyNonEmptyRow) continue;
-      if (spec.rowFields.length > 1) {
-        for (let i = 0; i < rTuple.length; i += 1) {
-          if (rTuple[i] === "") {
-            rTuple[i] = "(빈 셀)";
-            rCanons[i] = "(빈 셀)";
-          }
+      for (let i = 0; i < rTuple.length; i += 1) {
+        if (rTuple[i] === "") {
+          rTuple[i] = PIVOT_BLANK_KEY;
+          rCanons[i] = "(blank)";
         }
       }
 
@@ -902,7 +937,7 @@
       if (spec.colFields.length > 0) {
         for (let j = 0; j < spec.colFields.length; j += 1) {
           const pair = normalizePivotKeyPair(readCell(r0, box.col0 + spec.colFields[j]));
-          cTuple.push(pair.disp === "" ? "(Blank)" : pair.disp);
+          cTuple.push(pair.disp === "" ? PIVOT_BLANK_KEY : pair.disp);
           cCanons.push(pair.disp === "" ? "(blank)" : pair.canon);
         }
       }
@@ -1131,6 +1166,12 @@
       : Array.isArray(rawColTuples) && rawColTuples.length === columnKeys.length
         ? rawColTuples.map((t) => (Array.isArray(t) ? t.map(String) : splitFallbackTuple(t, colArity)))
         : columnKeys.map((k) => splitFallbackTuple(k, colArity));
+    for (const tuple of rowTuples) {
+      for (let i = 0; i < tuple.length; i += 1) tuple[i] = canonicalPivotItem(tuple[i]);
+    }
+    for (const tuple of columnTuples) {
+      for (let i = 0; i < tuple.length; i += 1) tuple[i] = canonicalPivotItem(tuple[i]);
+    }
 
     const rawValues = result.values || result.valueResults;
     let values;
@@ -1297,16 +1338,29 @@
     );
   }
 
+  // Priority: workbook lists, then global lists, then built-in lists. The first list with any
+  // matching item orders its matched items by list order; unmatched items (and blanks) follow in
+  // the existing source order.
   function customListRanks(values) {
-    const cleaned = values.filter((v) => !PIVOT_BLANK_ITEM_TEXTS.has(String(v).trim()));
-    if (cleaned.length < 2) return null;
-    for (const list of [...userCustomLists(), ...PIVOT_CUSTOM_LISTS]) {
-      const lower = new Map(list.map((item, i) => [item.toLowerCase(), i]));
-      if (!cleaned.every((v) => lower.has(String(v).trim().toLowerCase()))) continue;
+    const cleaned = values.map((v) => String(v ?? "").trim()).filter((v) => !isPivotBlankText(v));
+    if (cleaned.length === 0) return null;
+    for (const list of customListCandidates()) {
+      const lower = new Map();
+      for (let i = 0; i < list.length; i += 1) {
+        const key = list[i].trim().toLowerCase();
+        if (key && !lower.has(key)) lower.set(key, i);
+      }
+      if (!cleaned.some((v) => lower.has(v.toLowerCase()))) continue;
       const ranks = new Map();
       for (const v of values) {
         const key = String(v ?? "");
-        ranks.set(key, PIVOT_BLANK_ITEM_TEXTS.has(key.trim()) ? Number.POSITIVE_INFINITY : lower.get(key.trim().toLowerCase()));
+        const trimmed = key.trim();
+        ranks.set(
+          key,
+          isPivotBlankText(trimmed) || !lower.has(trimmed.toLowerCase())
+            ? Number.POSITIVE_INFINITY
+            : lower.get(trimmed.toLowerCase())
+        );
       }
       return ranks;
     }
@@ -1376,7 +1430,7 @@
       norm.availableFieldBlanks !== undefined
         ? pick(norm.availableFieldBlanks) === true
         : pick(norm.fieldBlanks) === true;
-    if (hasBlank) items.push("(Blank)");
+    if (hasBlank) items.push(PIVOT_BLANK_KEY);
     return items;
   }
 
@@ -1465,7 +1519,10 @@
 
   function formatFilterSummary(cond) {
     if (!cond) return "(모두)";
-    const parts = [...(cond.values || []), ...(cond.blank ? ["(빈 셀)"] : [])];
+    const parts = [
+      ...(cond.values || []).map(pivotItemDisplay),
+      ...(cond.blank ? [PIVOT_BLANK_DISPLAY] : []),
+    ];
     return parts.length === 0 ? "(없음)" : parts.join(", ");
   }
 
@@ -1694,7 +1751,7 @@
     const propText = (fields, tuple) =>
       fields
         .map((col, i) => {
-          const value = tuple?.[i] ?? "";
+          const value = pivotItemDisplay(tuple?.[i] ?? "");
           return value === "" ? "" : (fieldNames[col] || "열 " + (col + 1)) + ": " + value;
         })
         .filter(Boolean)
@@ -1734,8 +1791,13 @@
     const F = filterFields.length;
     const twoWay = colFields.length > 0 || (V === 1 && norm.columnKeys.length > 1);
     const colLabels = twoWay
-      ? (norm.columnKeys.length > 0 ? norm.columnKeys : ["(Blank)"])
+      ? (norm.columnKeys.length > 0 ? norm.columnKeys : [PIVOT_BLANK_KEY])
       : ["Total"];
+    const colLabel = (c) => {
+      const tuple = norm.columnTuples?.[c];
+      if (Array.isArray(tuple) && tuple.length > 0) return tuple.map(pivotItemDisplay).join(" / ");
+      return pivotItemDisplay(colLabels[c]);
+    };
     const C = colLabels.length;
 
     const filterArea = pivotFilterPositions(F, tableOptions);
@@ -1773,7 +1835,7 @@
     if (V === 0) {
       if (twoWay) {
         for (let c = 0; c < C; c += 1) {
-          const label = norm.columnTuples[c]?.length > 1 ? norm.columnTuples[c].join(" / ") : colLabels[c];
+          const label = colLabel(c);
           put(rowHeaderRow, anchorCol0 + L + c, label);
         }
         totalCols = L + C;
@@ -1792,14 +1854,14 @@
       totalCols = L + V;
     } else if (V === 1) {
       for (let c = 0; c < C; c += 1) {
-        const label = norm.columnTuples[c]?.length > 1 ? norm.columnTuples[c].join(" / ") : colLabels[c];
+        const label = colLabel(c);
         put(rowHeaderRow, anchorCol0 + L + c, label);
       }
       if (showRowTotals) put(rowHeaderRow, anchorCol0 + L + C, "합계");
       totalCols = L + C + (showRowTotals ? 1 : 0);
     } else {
       for (let c = 0; c < C; c += 1) {
-        const label = norm.columnTuples[c]?.length > 1 ? norm.columnTuples[c].join(" / ") : colLabels[c];
+        const label = colLabel(c);
         put(bodyStartRow, anchorCol0 + L + c * V, label);
         if (mergeLabels) mergeAndCenter(bodyStartRow, anchorCol0 + L + c * V, bodyStartRow, anchorCol0 + L + c * V + V - 1);
         if (tableOptions.showFieldCaptions) {
@@ -1954,21 +2016,21 @@
             let text = "";
             const indentStep = 2 * Math.max(0, tableOptions.indent);
             for (let rf = 0; rf < tuple.length; rf += 1) {
-              const label = tuple[rf] ?? "";
-              const show = repeatLabels || rf === 0 || label === "" || !prevTuple || prevTuple[rf] !== label;
-              if (show) text += (text ? " " : "") + " ".repeat(indentStep * rf) + label;
+              const raw = tuple[rf] ?? "";
+              const show = repeatLabels || rf === 0 || raw === "" || !prevTuple || prevTuple[rf] !== raw;
+              if (show) text += (text ? " " : "") + " ".repeat(indentStep * rf) + pivotItemDisplay(raw);
             }
             put(row0, anchorCol0, text);
           } else {
             for (let rf = 0; rf < tuple.length; rf += 1) {
-              const label = tuple[rf] ?? "";
+              const raw = tuple[rf] ?? "";
               if (mergeLabels && rf < R - 1) {
-                const sameRun = prevDetail && prevDetail.row0 === row0 - 1 && prevDetail.tuple[rf] === label && label !== "";
+                const sameRun = prevDetail && prevDetail.row0 === row0 - 1 && prevDetail.tuple[rf] === raw && raw !== "";
                 if (sameRun) continue;
-              } else if (outline && rf < R - 1 && !repeatLabels && prevTuple && prevTuple[rf] === label && label !== "") {
+              } else if (outline && rf < R - 1 && !repeatLabels && prevTuple && prevTuple[rf] === raw && raw !== "") {
                 continue;
               }
-              put(row0, anchorCol0 + rf, label);
+              put(row0, anchorCol0 + rf, pivotItemDisplay(raw));
             }
           }
         }
@@ -2011,7 +2073,7 @@
       } else {
         const labelTuple = displayRow.tuple || [];
         const lastLabel = labelTuple[labelTuple.length - 1] ?? "";
-        const labelText = lastLabel ? lastLabel + " 합계" : "합계";
+        const labelText = lastLabel ? pivotItemDisplay(lastLabel) + " 합계" : "합계";
         const labelCol = compact ? 0 : Math.min(displayRow.level, Math.max(0, L - 1));
         put(row0, anchorCol0 + labelCol, labelText);
         rowRecords.push({ kind: "subtotal", row0, tuple: [] });
@@ -2267,6 +2329,10 @@
     aggLabelOf,
     defaultValueFieldName,
     numberText,
+    PIVOT_BLANK_KEY,
+    PIVOT_BLANK_DISPLAY,
+    isPivotBlankText,
+    pivotItemDisplay,
     builtinCustomLists: () => PIVOT_CUSTOM_LISTS.map((list) => [...list]),
     parseSingleBox0,
     normalizeRangeA1,

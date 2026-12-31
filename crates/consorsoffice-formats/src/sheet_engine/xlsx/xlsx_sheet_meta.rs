@@ -1,5 +1,7 @@
-//! Per-sheet `<ignoredErrors>` (ECMA-376 §18.3.1.50) and workbook-level watch list
-//! (`watch_list` via XLSX `<extLst>` and ODS `settings.xml`), validated Fail-Closed (`PD-489`).
+//! Per-sheet `<ignoredErrors>` (ECMA-376 §18.3.1.50), workbook-level watch list
+//! (`watch_list` via XLSX `<extLst>` and ODS `settings.xml`, `PD-489`), and workbook custom
+//! sort lists (`custom_lists` via workbook `<extLst>` and ODS `settings.xml`, `PD-1181`),
+//! validated Fail-Closed.
 
 use std::fmt::Write;
 
@@ -9,7 +11,8 @@ use crate::sheet_protect::{
     MAX_PROTECTED_RANGES, MAX_PROTECT_TEXT_CHARS, MAX_RANGE_AREAS,
 };
 pub use crate::sheet_styling::sheet_meta::{
-    SheetIgnoredError, WorkbookWatchItem, MAX_IGNORED_ERRORS_PER_SHEET,
+    validate_custom_lists, SheetIgnoredError, WorkbookWatchItem, MAX_CUSTOM_LISTS,
+    MAX_CUSTOM_LIST_ITEMS, MAX_CUSTOM_LIST_ITEM_BYTES, MAX_IGNORED_ERRORS_PER_SHEET,
     MAX_IGNORED_ERRORS_WORKBOOK, MAX_WATCH_ITEMS,
 };
 use crate::xml_stream::{attr, local_name as loc, XmlEvent, XmlReader};
@@ -19,7 +22,9 @@ const MAX_SQREF_TOKENS: usize = 512;
 const MAX_SHEET_NAME_CHARS: usize = 128;
 const LAST_ROW: u32 = 1_048_575;
 const LAST_COL: u32 = 16_383;
+const WORKBOOK_META_NS: &str = "urn:consorsoffice:sheet:meta";
 const WATCH_EXT_URI: &str = "{E0B34890-0001-4B1E-9B01-000000004890}";
+const CUSTOM_LISTS_EXT_URI: &str = "{E0B34890-0002-4B1E-9B01-000000004890}";
 
 #[inline]
 fn invalid(msg: impl Into<String>) -> ConsorsOfficeError {
@@ -261,13 +266,12 @@ impl IgnoredErrorScan {
     }
 }
 
-pub(crate) fn workbook_watch_ext_xml(items: &[WorkbookWatchItem]) -> String {
+fn watch_items_ext_xml(items: &[WorkbookWatchItem]) -> String {
     if items.is_empty() {
         return String::new();
     }
-    let mut xml = format!(
-        "<extLst><ext uri=\"{WATCH_EXT_URI}\" xmlns:eo=\"urn:consorsoffice:sheet:meta\"><eo:watchItems>"
-    );
+    let mut xml =
+        format!("<ext uri=\"{WATCH_EXT_URI}\" xmlns:eo=\"{WORKBOOK_META_NS}\"><eo:watchItems>");
     for item in items {
         if let Some((r, c)) = parse_strict_cell_coord(&item.cell_ref, LAST_ROW, LAST_COL) {
             let _ = write!(
@@ -278,8 +282,97 @@ pub(crate) fn workbook_watch_ext_xml(items: &[WorkbookWatchItem]) -> String {
             );
         }
     }
-    xml.push_str("</eo:watchItems></ext></extLst>");
+    xml.push_str("</eo:watchItems></ext>");
     xml
+}
+
+fn custom_lists_ext_xml(lists: &[Vec<String>]) -> String {
+    if lists.is_empty() {
+        return String::new();
+    }
+    let mut xml = format!(
+        "<ext uri=\"{CUSTOM_LISTS_EXT_URI}\" xmlns:eo=\"{WORKBOOK_META_NS}\"><eo:customLists>"
+    );
+    for list in lists {
+        xml.push_str("<eo:list>");
+        for item in list {
+            let _ = write!(xml, "<eo:item>{}</eo:item>", XmlSanitizer::escape(item));
+        }
+        xml.push_str("</eo:list>");
+    }
+    xml.push_str("</eo:customLists></ext>");
+    xml
+}
+
+/// The single workbook `<extLst>` carrying the watch list and the custom sort lists.
+pub(crate) fn workbook_meta_ext_xml(items: &[WorkbookWatchItem], lists: &[Vec<String>]) -> String {
+    let watch = watch_items_ext_xml(items);
+    let custom = custom_lists_ext_xml(lists);
+    if watch.is_empty() && custom.is_empty() {
+        return String::new();
+    }
+    format!("<extLst>{watch}{custom}</extLst>")
+}
+
+pub(crate) fn read_workbook_custom_lists_ext(
+    wb_xml: &str,
+) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
+    let mut reader = XmlReader::unbounded(wb_xml);
+    let mut lists: Vec<Vec<String>> = Vec::new();
+    let mut in_custom = false;
+    let mut in_list = false;
+    let mut in_item = false;
+    let mut cur_list: Vec<String> = Vec::new();
+    let mut item_buf = String::new();
+    while let Some(ev) = reader.next_event()? {
+        match ev {
+            XmlEvent::Start { name, .. } => match loc(name) {
+                "customLists" => in_custom = true,
+                "list" if in_custom => {
+                    if lists.len() >= MAX_CUSTOM_LISTS {
+                        return Err(budget(format!(
+                            "사용자 지정 목록 수가 한도({MAX_CUSTOM_LISTS})를 초과했습니다."
+                        )));
+                    }
+                    in_list = true;
+                    cur_list.clear();
+                }
+                "item" if in_list => {
+                    if cur_list.len() >= MAX_CUSTOM_LIST_ITEMS {
+                        return Err(budget(format!(
+                            "사용자 지정 목록 항목 수가 한도({MAX_CUSTOM_LIST_ITEMS})를 초과했습니다."
+                        )));
+                    }
+                    in_item = true;
+                    item_buf.clear();
+                }
+                _ => {}
+            },
+            XmlEvent::Text(text) if in_item => {
+                if item_buf.len() + text.len() > MAX_CUSTOM_LIST_ITEM_BYTES {
+                    return Err(budget(
+                        "사용자 지정 목록 항목 길이가 허용 상한을 초과했습니다.",
+                    ));
+                }
+                item_buf.push_str(&text);
+            }
+            XmlEvent::End(name) => match loc(name) {
+                "item" if in_item => {
+                    in_item = false;
+                    cur_list.push(std::mem::take(&mut item_buf));
+                }
+                "list" if in_list => {
+                    in_list = false;
+                    lists.push(std::mem::take(&mut cur_list));
+                }
+                "customLists" if in_custom => in_custom = false,
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    validate_custom_lists(&lists)?;
+    Ok(lists)
 }
 
 pub(crate) fn read_workbook_watch_ext(
@@ -365,6 +458,26 @@ pub(crate) fn ods_meta_config_xml(sheets: &[&str], stylings: &[SheetStyling]) ->
         }
         xml.push_str("</config:config-item-map-indexed></config:config-item-set>");
     }
+    let lists = stylings.first().map_or(&[][..], |st| &st.custom_lists[..]);
+    if !lists.is_empty() {
+        xml.push_str(
+            "<config:config-item-set config:name=\"EoCustomLists\"><config:config-item-map-indexed config:name=\"Lists\">",
+        );
+        for list in lists {
+            xml.push_str(
+                "<config:config-item-map-entry><config:config-item-map-indexed config:name=\"Items\">",
+            );
+            for item in list {
+                let _ = write!(
+                    xml,
+                    "<config:config-item-map-entry><config:config-item config:name=\"Value\" config:type=\"string\">{}</config:config-item></config:config-item-map-entry>",
+                    XmlSanitizer::escape(item)
+                );
+            }
+            xml.push_str("</config:config-item-map-indexed></config:config-item-map-entry>");
+        }
+        xml.push_str("</config:config-item-map-indexed></config:config-item-set>");
+    }
     let ranged = stylings
         .iter()
         .any(|st| st.protect.as_ref().is_some_and(|p| !p.ranges.is_empty()));
@@ -427,7 +540,7 @@ pub(crate) fn read_ods_meta_config(
     max_col: u32,
 ) -> Result<(), ConsorsOfficeError> {
     let mut reader = XmlReader::unbounded(settings_xml);
-    let mut mode = 0u8; // 1 = EoIgnoredErrors, 2 = EoWatchList, 3 = EoProtectedRanges
+    let mut mode = 0u8; // 1 = EoIgnoredErrors, 2 = EoWatchList, 3 = EoProtectedRanges, 4 = EoCustomLists
     let mut cur_sheet: Option<String> = None;
     let mut in_entry = false;
     let mut item_name: Option<String> = None;
@@ -436,6 +549,10 @@ pub(crate) fn read_ods_meta_config(
     let mut flags_val: Option<u8> = None;
     let mut watch_sheet = String::new();
     let mut watch_ref = String::new();
+    let mut custom_lists: Vec<Vec<String>> = Vec::new();
+    let mut custom_list: Vec<String> = Vec::new();
+    let mut in_custom_list = false;
+    let mut custom_item_buf = String::new();
     let mut range_name = String::new();
     let mut range_sqref = String::new();
     let mut range_key: Option<String> = None;
@@ -465,8 +582,28 @@ pub(crate) fn read_ods_meta_config(
                         Some("EoIgnoredErrors") => 1,
                         Some("EoWatchList") => 2,
                         Some("EoProtectedRanges") => 3,
+                        Some("EoCustomLists") => 4,
                         _ => 0,
                     };
+                }
+                "config-item-map-entry" if mode == 4 => {
+                    if !in_custom_list {
+                        if custom_lists.len() >= MAX_CUSTOM_LISTS {
+                            return Err(budget(format!(
+                                "ODS 사용자 지정 목록 수가 한도({MAX_CUSTOM_LISTS})를 초과했습니다."
+                            )));
+                        }
+                        in_custom_list = true;
+                        custom_list.clear();
+                    } else {
+                        if custom_list.len() >= MAX_CUSTOM_LIST_ITEMS {
+                            return Err(budget(format!(
+                                "ODS 사용자 지정 목록 항목 수가 한도({MAX_CUSTOM_LIST_ITEMS})를 초과했습니다."
+                            )));
+                        }
+                        in_entry = true;
+                        custom_item_buf.clear();
+                    }
                 }
                 "config-item-map-entry" if mode == 1 => {
                     if cur_sheet.is_none() {
@@ -501,32 +638,44 @@ pub(crate) fn read_ods_meta_config(
                 _ => {}
             },
             XmlEvent::Text(text) if in_entry && item_name.is_some() => {
+                if mode == 4 && buf.len() + text.len() > MAX_CUSTOM_LIST_ITEM_BYTES {
+                    return Err(budget(
+                        "ODS 사용자 지정 목록 항목 길이가 허용 상한을 초과했습니다.",
+                    ));
+                }
                 buf.push_str(&text);
             }
             XmlEvent::End(name) => match loc(name) {
                 "config-item" if in_entry => {
                     if let Some(key) = item_name.take() {
-                        let v = buf.trim().to_string();
-                        if mode == 1 {
-                            if key == "Sqref" {
-                                sqref_buf = v;
-                            } else if key == "Flags" {
-                                flags_val = v.parse::<u8>().ok();
+                        if mode == 4 {
+                            if key == "Value" {
+                                custom_item_buf.clear();
+                                custom_item_buf.push_str(&buf);
                             }
-                        } else if mode == 2 {
-                            if key == "Sheet" {
-                                watch_sheet = v;
-                            } else if key == "Ref" {
-                                watch_ref = v;
-                            }
-                        } else if mode == 3 {
-                            match key.as_str() {
-                                "Name" => range_name = v,
-                                "Sqref" => range_sqref = v,
-                                "Key" => range_key = Some(v),
-                                "Algorithm" => range_alg = Some(v),
-                                "Descriptor" => range_desc = Some(v),
-                                _ => {}
+                        } else {
+                            let v = buf.trim().to_string();
+                            if mode == 1 {
+                                if key == "Sqref" {
+                                    sqref_buf = v;
+                                } else if key == "Flags" {
+                                    flags_val = v.parse::<u8>().ok();
+                                }
+                            } else if mode == 2 {
+                                if key == "Sheet" {
+                                    watch_sheet = v;
+                                } else if key == "Ref" {
+                                    watch_ref = v;
+                                }
+                            } else if mode == 3 {
+                                match key.as_str() {
+                                    "Name" => range_name = v,
+                                    "Sqref" => range_sqref = v,
+                                    "Key" => range_key = Some(v),
+                                    "Algorithm" => range_alg = Some(v),
+                                    "Descriptor" => range_desc = Some(v),
+                                    _ => {}
+                                }
                             }
                         }
                     }
@@ -630,6 +779,14 @@ pub(crate) fn read_ods_meta_config(
                                 protect.ranges.push(range);
                             }
                         }
+                    } else if mode == 4 {
+                        custom_list.push(std::mem::take(&mut custom_item_buf));
+                    }
+                }
+                "config-item-map-entry" if mode == 4 && !in_entry => {
+                    if in_custom_list {
+                        in_custom_list = false;
+                        custom_lists.push(std::mem::take(&mut custom_list));
                     }
                 }
                 "config-item-map-entry" if (mode == 1 || mode == 3) && !in_entry => {
@@ -639,14 +796,17 @@ pub(crate) fn read_ods_meta_config(
                     mode = 0;
                     cur_sheet = None;
                     in_entry = false;
+                    in_custom_list = false;
                 }
                 _ => {}
             },
             _ => {}
         }
     }
+    validate_custom_lists(&custom_lists)?;
     if let Some((_, first)) = stylings.first_mut() {
         first.watch_list = watches;
+        first.custom_lists = custom_lists;
     }
     Ok(())
 }

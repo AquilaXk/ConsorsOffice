@@ -101,6 +101,7 @@
         ...host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.saveField(),
         ...host.__CONSORSOFFICE_OFFICE_PROPS__?.sheetSaveField(),
         ...host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.saveField(),
+        ...host.__CONSORSOFFICE_OFFICE_OPTIONS__?.workbookCustomListsField?.(),
       };
     }
 

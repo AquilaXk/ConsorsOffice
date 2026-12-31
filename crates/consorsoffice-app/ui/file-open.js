@@ -297,6 +297,7 @@
         host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.set(res.calcOptions, document);
         next.calcOptions = host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__?.get() ?? null; host.__CONSORSOFFICE_OFFICE_PROPS__?.setSheet(res.properties); next.workbookProps = host.__CONSORSOFFICE_OFFICE_PROPS__?.getSheet() ?? null;
         host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__?.hydrate?.(res.watchList, order);
+        host.__CONSORSOFFICE_OFFICE_OPTIONS__?.hydrateWorkbookCustomLists?.(res.customLists);
         // The displays the page cached belong to the previous workbook's date system.
         host.__CONSORSOFFICE_SHEET_NUMFMT_DISPLAY__?.clear?.();
         host.__CONSORSOFFICE_SHEET_TABLE_STYLE__?.setTheme(res.workbookTheme ?? null);

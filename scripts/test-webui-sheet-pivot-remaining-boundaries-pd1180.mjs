@@ -313,8 +313,8 @@ test("PD-1180 showItemsNoDataRows adds an available blank row item with zero val
   await okOptions(h);
   const labels = rowLabels(h);
   const texts = labels.map(([, text]) => text);
-  assert.deepEqual(texts, ["지역", "서울", "부산", "대전", "광주", "(Blank)", "합계"]);
-  const blankRow = labels.find(([, text]) => text === "(Blank)");
+  assert.deepEqual(texts, ["지역", "서울", "부산", "대전", "광주", "(비어 있음)", "합계"]);
+  const blankRow = labels.find(([, text]) => text === "(비어 있음)");
   assert.ok(blankRow, "blank item row is rendered");
   const blankValueRef = "H" + blankRow[0].slice(1);
   assert.equal(cell(h.document, blankValueRef).textContent, "0");
@@ -351,7 +351,7 @@ test("PD-1180 showItemsNoDataColumns adds an available blank column item with ze
   await okOptions(h);
   assert.equal(cell(h.document, "H1").textContent, "7월");
   assert.equal(cell(h.document, "I1").textContent, "8월");
-  assert.equal(cell(h.document, "J1").textContent, "(Blank)");
+  assert.equal(cell(h.document, "J1").textContent, "(비어 있음)");
   assert.equal(cell(h.document, "K1").textContent, "합계");
   assert.equal(cell(h.document, "I2").textContent, "0");
   assert.equal(cell(h.document, "J2").textContent, "0");
@@ -393,8 +393,9 @@ test("PD-1180 normalizePivotResult keeps availableFieldBlanks for engine-shaped 
     options: { showItemsNoDataRows: true },
   });
   const texts = Object.values(built.cells).map((c) => c.value);
-  assert.ok(texts.includes("(Blank)"), texts.join(" | "));
+  assert.ok(texts.includes("(비어 있음)"), texts.join(" | "));
   assert.ok(texts.includes("부산"), texts.join(" | "));
+  assert.ok(built.rowTuples.some((tuple) => tuple[0] === "(Blank)"), "the blank item key stays (Blank) in the model");
 });
 
 test("PD-1180 default layout dialog applies to pivots on other sheets and to all pivots", async () => {

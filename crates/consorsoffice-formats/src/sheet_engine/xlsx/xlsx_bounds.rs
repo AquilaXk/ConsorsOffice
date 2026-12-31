@@ -117,6 +117,7 @@ impl OoxmlCodec {
         )?;
         let sheet_names: Vec<&str> = active_sheets.iter().map(|(n, _)| n.as_str()).collect();
         if let Some(first) = stylings.first() {
+            crate::validate_custom_lists(&first.custom_lists)?;
             crate::sheet_styling::xlsx_sheet_meta::validate_watch_items(
                 &first.watch_list,
                 &sheet_names,

@@ -1,9 +1,11 @@
-//! Structured JSON encoding and strict Fail-Closed parsing for sheet `ignoredErrors`
-//! and workbook `watchList`, plus workbook root tail serialization (`PD-489`).
+//! Structured JSON encoding and strict Fail-Closed parsing for sheet `ignoredErrors`,
+//! workbook `watchList` (`PD-489`), and workbook `customLists` (`PD-1181`), plus workbook
+//! root tail serialization.
 
 use consorsoffice_formats::sheet_engine::PackedCellCoordinate;
 use consorsoffice_formats::{
-    SheetIgnoredError, SheetStyling, StrictJsonValue, WorkbookWatchItem,
+    validate_custom_lists, SheetIgnoredError, SheetStyling, StrictJsonValue, WorkbookWatchItem,
+    MAX_CUSTOM_LISTS, MAX_CUSTOM_LIST_ITEMS, MAX_CUSTOM_LIST_ITEM_CHARS,
     MAX_IGNORED_ERRORS_PER_SHEET, MAX_WATCH_ITEMS,
 };
 use std::fmt::Write;
@@ -201,6 +203,40 @@ pub(crate) fn parse_watch_list(
     Ok(out)
 }
 
+/// Parses root-level `customLists` (lists of trimmed item strings) for workbook save requests and
+/// rejects malformed or over-budget lists Fail-Closed (`PD-1181`).
+pub(crate) fn parse_custom_lists(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
+    let Some(v) = StrictJsonValue::get_field(entries, "customLists")
+        .filter(|v| !matches!(v, StrictJsonValue::Null))
+    else {
+        return Ok(Vec::new());
+    };
+    let lists = v.as_array().ok_or_else(|| bad("customLists"))?;
+    if lists.len() > MAX_CUSTOM_LISTS {
+        return Err(over("customLists"));
+    }
+    let mut out = Vec::with_capacity(lists.len());
+    for list in lists {
+        let items = list.as_array().ok_or_else(|| bad("customLists"))?;
+        if items.len() > MAX_CUSTOM_LIST_ITEMS {
+            return Err(over("customLists"));
+        }
+        let mut row = Vec::with_capacity(items.len());
+        for item in items {
+            let text = item.as_str().ok_or_else(|| bad("customLists"))?;
+            if text.chars().count() > MAX_CUSTOM_LIST_ITEM_CHARS {
+                return Err(over("customLists"));
+            }
+            row.push(text.to_string());
+        }
+        out.push(row);
+    }
+    validate_custom_lists(&out)?;
+    Ok(out)
+}
+
 /// Emits workbook root-level metadata fields for decoded/open XLSX & ODS responses.
 pub(crate) fn write_workbook_meta_tail(out: &mut String, styling: &[(String, SheetStyling)]) {
     let names = styling
@@ -243,6 +279,23 @@ pub(crate) fn write_workbook_meta_tail(out: &mut String, styling: &[(String, She
                 let _ = write!(out, ",\"ref\":");
                 push_json_str(out, &item.cell_ref);
                 out.push('}');
+            }
+            out.push(']');
+        }
+        if !first.custom_lists.is_empty() {
+            out.push_str(",\"customLists\":[");
+            for (li, list) in first.custom_lists.iter().enumerate() {
+                if li > 0 {
+                    out.push(',');
+                }
+                out.push('[');
+                for (ii, item) in list.iter().enumerate() {
+                    if ii > 0 {
+                        out.push(',');
+                    }
+                    push_json_str(out, item);
+                }
+                out.push(']');
             }
             out.push(']');
         }

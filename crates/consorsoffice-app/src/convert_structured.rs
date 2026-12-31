@@ -359,6 +359,7 @@ pub(crate) fn parse_structured_content(
         let wb_properties = convert_structured_word::parse_properties(entries)?;
         let sheet_names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
         let watch_list = crate::sheet_meta_json::parse_watch_list(entries, &sheet_names)?;
+        let custom_lists = crate::sheet_meta_json::parse_custom_lists(entries)?;
         if let Some(first) = stylings.first_mut() {
             first.date1904 = opt_bool(entries, "date1904")?;
             if let Some(co) = calc_options {
@@ -366,6 +367,7 @@ pub(crate) fn parse_structured_content(
             }
             first.properties = wb_properties;
             first.watch_list = watch_list;
+            first.custom_lists = custom_lists;
         }
         return Ok(Some((
             StructuredContent::Workbook(sheets, stylings),

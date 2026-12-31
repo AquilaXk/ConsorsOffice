@@ -123,8 +123,10 @@ pub use sheet_look::{
 };
 pub use sheet_media_notes::*;
 pub use sheet_meta::{
-    SheetIgnoredError, WorkbookWatchItem, MAX_IGNORED_ERRORS_PER_SHEET,
-    MAX_IGNORED_ERRORS_WORKBOOK, MAX_WATCH_ITEMS,
+    validate_custom_lists, SheetIgnoredError, WorkbookWatchItem, MAX_CUSTOM_LISTS,
+    MAX_CUSTOM_LIST_ITEMS, MAX_CUSTOM_LIST_ITEM_BYTES, MAX_CUSTOM_LIST_ITEM_CHARS,
+    MAX_CUSTOM_LIST_TOTAL_BYTES, MAX_IGNORED_ERRORS_PER_SHEET, MAX_IGNORED_ERRORS_WORKBOOK,
+    MAX_WATCH_ITEMS,
 };
 pub use sheet_names::*;
 pub use sheet_numfmt::*;
@@ -312,6 +314,8 @@ pub struct SheetStyling {
     pub ignored_errors: Vec<SheetIgnoredError>,
     /// Workbook watch window target list, carried by the first sheet (`PD-489`).
     pub watch_list: Vec<WorkbookWatchItem>,
+    /// Workbook custom sort lists, carried by the first sheet like `watch_list` (`PD-1181`).
+    pub custom_lists: Vec<Vec<String>>,
 }
 
 /// Sorted, disjoint, zero-based inclusive runs of rows.
@@ -386,6 +390,7 @@ impl SheetStyling {
             && self.what_if.is_empty()
             && self.ignored_errors.is_empty()
             && self.watch_list.is_empty()
+            && self.custom_lists.is_empty()
     }
 
     /// Whether the frozen pane, the tab colour, the groups and the page setup are within the bounds of a sheet that

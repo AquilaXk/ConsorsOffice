@@ -1179,7 +1179,6 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-custom-lists-dialog .sheet-custom-actions { display: flex; align-items: center; gap: var(--space-2); }
 #sheet-custom-lists-dialog .sheet-custom-editor { box-sizing: border-box; flex: none; width: var(--control-width-full); max-width: var(--control-width-full); height: auto; min-height: var(--options-custom-lists-editor-min-height); padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: vertical; line-height: normal; }
 #sheet-custom-lists-dialog .sheet-custom-editor[readonly] { background: var(--ui-surface-muted); color: var(--color-text); }
-#sheet-custom-lists-dialog .sheet-custom-note { margin: 0; color: var(--color-text); font-size: var(--control-font-size); line-height: 1.5; word-break: keep-all; overflow-wrap: break-word; }
 #sheet-custom-lists-dialog .dialog-status-row:has(> :empty) { display: none; }
 /* PD-1178: SHEET 옵션 ▸ 데이터 ▸ 기본 레이아웃 편집 대화상자. 콤보는 가장 긴 부분합 선택지가 들어가는 --control-width-lg 200px를 쓴다. */
 #sheet-opt-default-layout-dialog { width: min(var(--options-layout-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }

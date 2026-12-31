@@ -343,6 +343,7 @@ const SHEET_DEFAULTS = {
   lotusHelpKeys: false,
   lotusTransitionEval: false,
   lotusTransitionEntry: false,
+  customLists: [],
 };
 
 const SLIDE_DEFAULTS = {
@@ -938,6 +939,7 @@ test("SHEET and SLIDE options validate bounds, reject corrupt values and stay wi
     lotusHelpKeys: false,
     lotusTransitionEval: false,
     lotusTransitionEntry: false,
+    customLists: [],
   });
   assert.deepEqual(valid.api.getSlideOptions(), {
     userName: "이순신",

@@ -20,9 +20,9 @@ use xlsx6::grid::{
 use crate::{
     merges_clear_of_tables, merges_overlap, merges_valid, normalize_runs,
     row_heights_within_bounds, run_total, spills_within_bounds, tables_within_bounds,
-    workbook_tables_within_bounds, AxisBound, CalcMode, CalcOptions, CellBox, CellPhonetic,
-    ConsorsOfficeError, Credential, CustomCondition, CustomOp, DateGroup, DateUnit,
-    DefaultColWidth, DefaultFont, DynamicDate, EmptyCells, FilterColumn, FilterCriteria,
+    validate_custom_lists, workbook_tables_within_bounds, AxisBound, CalcMode, CalcOptions,
+    CellBox, CellPhonetic, ConsorsOfficeError, Credential, CustomCondition, CustomOp, DateGroup,
+    DateUnit, DefaultColWidth, DefaultFont, DynamicDate, EmptyCells, FilterColumn, FilterCriteria,
     OdsUnpacked, PhoneticAlign, PhoneticKind, PhoneticRun, ProtectedRange, RowHeight, SheetChart,
     SheetFilter, SheetFloatingImage, SheetFloatingShape, SheetPivotTable, SheetProtection,
     SheetStyling, Sparkline, SparklineColors, SparklineGroup, SparklineKind, AUTO_FILTER,
@@ -238,6 +238,7 @@ pub(crate) fn validate_stylings_before_write(
                 }
             }
         }
+        validate_custom_lists(&st.custom_lists)?;
         for w in &st.watch_list {
             if w.sheet.trim().is_empty() {
                 return Err(ConsorsOfficeError::InvalidArgument(

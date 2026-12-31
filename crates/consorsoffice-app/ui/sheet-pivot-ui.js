@@ -788,7 +788,7 @@
 
     function isDetailBlank(value) {
       const text = String(value ?? "").trim();
-      return text === "" || text === "(빈 셀)" || text.toLowerCase() === "(blank)";
+      return text === "" || text === "(빈 셀)" || text === "(비어 있음)" || text.toLowerCase() === "(blank)";
     }
 
     async function showPivotDetails(pivotEntry, detail) {

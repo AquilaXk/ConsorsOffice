@@ -64,7 +64,8 @@
     pivotDefaultRepeatLabels: false,
     pivotDefaultBlankRows: false,
   });
-  // PD-1180: 사용자 지정 목록 상한과 기본값. 목록은 `consorsoffice.sheet-options`에 저장한다.
+  // PD-1180/PD-1181: 사용자 지정 목록 상한. 목록은 통합 문서에 저장하고, 전역
+  // `consorsoffice.sheet-options`에도 같은 값을 남겨 새 통합 문서의 기본 목록으로 쓴다.
   const CUSTOM_LISTS_LIMITS = Object.freeze({ lists: 20, items: 255, itemChars: 255 });
   const PROOF_DOM = Object.freeze({
     SHEET: Object.freeze({
@@ -651,6 +652,7 @@
   }
 
   let sheetCached = null;
+  let workbookCustomLists = [];
   let sheetFontSyncGuard = false;
   let slideCached = null;
   let sheetRibbonCustomizer = null;
@@ -2372,7 +2374,8 @@
     };
 
     const loadDraft = () => {
-      draft = getSheetOptions().customLists.map((list) => [...list]);
+      const source = workbookCustomLists.length > 0 ? workbookCustomLists : getSheetOptions().customLists;
+      draft = source.map((list) => [...list]);
       selected = { type: "builtin", index: 0 };
       statusText = "";
     };
@@ -2423,12 +2426,26 @@
 
   let sheetCustomListsController = null;
 
+  function hydrateWorkbookCustomLists(raw) {
+    workbookCustomLists = cleanCustomLists(raw);
+    return workbookCustomLists.map((list) => [...list]);
+  }
+
+  function sheetWorkbookCustomLists() {
+    return workbookCustomLists.map((list) => [...list]);
+  }
+
+  function workbookCustomListsField() {
+    return workbookCustomLists.length > 0 ? { customLists: sheetWorkbookCustomLists() } : {};
+  }
+
   function saveSheetCustomLists(lists, document = host.document) {
     const next = normalizeSheetOptions({ ...getSheetOptions(), customLists: lists });
     sheetCached = next;
     persistJson(SHEET_STORAGE_KEY, next);
+    workbookCustomLists = next.customLists.map((list) => [...list]);
     emitChange(document);
-    return next.customLists.map((list) => [...list]);
+    return workbookCustomLists.map((list) => [...list]);
   }
 
   function openSheetCustomListsDialog(env) {
@@ -2895,6 +2912,9 @@
     sheetDataPivotDefaultRepeatLabels: () => getSheetOptions().pivotDefaultRepeatLabels,
     sheetDataPivotDefaultBlankRows: () => getSheetOptions().pivotDefaultBlankRows,
     sheetCustomLists: () => getSheetOptions().customLists.map((list) => [...list]),
+    sheetWorkbookCustomLists,
+    hydrateWorkbookCustomLists,
+    workbookCustomListsField,
     saveSheetCustomLists,
     openSheetCustomListsDialog,
     sheetShowGridlines: () => getSheetOptions().showGridlines,

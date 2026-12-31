@@ -877,7 +877,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .doc-st-subdialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-toc-dialog { width: min(var(--modal-toc-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #doc-toc-dialog .doc-toc-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--modal-toc-padding-top) var(--modal-toc-padding-x) var(--modal-toc-padding-bottom); }
-#doc-toc-dialog .doc-toc-previews { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: var(--space-5); align-items: start; }
+#doc-toc-dialog .doc-toc-previews { display: grid; grid-template-columns: minmax(0, calc(var(--modal-toc-label-width) + var(--label-control-gap) + var(--control-width-md))) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
 #doc-toc-dialog .doc-toc-preview-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 #doc-toc-dialog .doc-toc-web-col { padding-left: var(--space-5); border-left: var(--control-border-width) solid var(--ui-border); }
 #doc-toc-dialog .doc-toc-pv-stack { display: flex; flex-direction: column; gap: var(--label-control-gap-above); min-width: 0; }
@@ -7300,7 +7300,7 @@ body.sheet-split-resizing {
 #doc-toc-dialog .doc-toc-pane[hidden] { display: none; }
 #doc-toc-dialog .doc-toc-actions { display: flex; justify-content: flex-end; gap: var(--modal-toc-action-gap); }
 #doc-toc-dialog .doc-toc-index-layout,
-#doc-toc-dialog .doc-toc-auth-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: var(--space-5); align-items: start; }
+#doc-toc-dialog .doc-toc-auth-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--modal-toc-label-width) + var(--label-control-gap) + var(--control-width-md))); gap: var(--space-5); align-items: start; }
 #doc-toc-dialog .doc-toc-index-opts-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 #doc-toc-dialog .doc-toc-index-preview { height: var(--modal-toc-index-preview-height); display: flex; flex-direction: column; gap: var(--space-1); }
 #doc-toc-dialog .doc-toc-idx-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

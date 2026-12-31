@@ -321,6 +321,7 @@
   "test-webui-doc-table.mjs": 9,
   "test-webui-doc-tasks-pd250.mjs": 7,
   "test-webui-doc-text-case-pd400.mjs": 39,
+  "test-webui-doc-toc-hidden-combo-width-pd1188.mjs": 1,
   "test-webui-doc-toc.mjs": 86,
   "test-webui-doc-window.mjs": 3,
   "test-webui-doc-word-fields.mjs": 55,

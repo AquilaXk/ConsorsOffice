@@ -17719,3 +17719,19 @@
 - **Alternatives rejected** 이름·제목을 토큰으로 유지하기, 콤보 lg/xl 예외를 실측 없이 두기, 비율 검사 없이 토큰 일치만 보기, 말줄임을 허용해 폭을 줄이기.
 - **Verified by** 런타임 박스 감사 라이트·다크 680단계·실패 0, `box-width` 가족 위반 0(`full-abuse`·`combo-width`·`combo-overwidth`·`combo-clip`·`combo-xl-exception`·`row-dominance`·`token`·`align-*` 모두 0; 기존 `button-width` 42건은 기준선 그대로), full 허용 112항목·테마별 127인스턴스(이전 67항목·테마별 72인스턴스), 정상 콤보 고유 md 246·lg 33·xl 12(예외 12항목)·테마별 인스턴스 md 309·lg 35·xl 12, 콤보 최대 비율 59.2%(`#slide-size-kind`, 상한 60%, 스테퍼 최대 44.4%), HWP 포함 감사와 대표 캡처(비HWP 48화면 96장·HWP 7화면 14장) 심층검사 0건, 영향 범위 Node 55파일과 가드 시험 통과, 디자인 가드·외부 이름 검사·hygiene·커밋 가드·UI 청크·HWP 번들 검사 통과, 상세 보고서 `.scratch/report-block-size-rework3.md`.
 - **Revisit when** 긴 입력·이름 기준이 바뀌거나, 콤보 선택지·대화상자 내용 너비가 바뀌어 비율 상수나 xl 예외 목록을 다시 측정해야 할 때.
+
+## PD-1188: DOC 목차 숨김 3탭 콤보 너비 수렴·미리보기 열 clip 해소와 전 모달 숨김 탭 감사 (2027-01-01)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `45e923fac`; UI: `crates/consorsoffice-app/ui/shell.css`, 가드·시험: `scripts/webkit-dom/dialogs.mjs`, `scripts/test-webui-doc-toc-hidden-combo-width-pd1188.mjs`, `scripts/test-policy-decisions-contract.mjs`, 문서: `docs/{design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-toc-hidden-combo-width.md`).
+- **Context** PD-1161 보고서의 남은 경계로 DOC 목차 대화상자의 숨김 3탭(색인·그림 목차·관련 근거 목차)을 `dialogs.mjs` 공통 레이아웃 단계에 넣지 못했다. 기본 탭 `.doc-toc-preview-col`은 204px 열에 220px 행(라벨 76px + 간격 8px + 콤보 136px)이 걸려 `clip` 2건이 났고, 색인 탭 오른쪽 열은 215.7px라 `doc-toc-index-lang`·`doc-toc-index-category` 콤보가 131.7px로 줄어 `full-abuse`·`class` 위반이 났다. 그림 목차 탭 `doc-toc-figures-fill`도 204px 열에서 120.3px로 줄었다.
+- **Decision (`PD-1188`)**
+  1. **목차 열 폭 토큰 합**: `.doc-toc-previews` 왼쪽 열과 `.doc-toc-index-layout`·`.doc-toc-auth-layout` 오른쪽 열을 `calc(var(--modal-toc-label-width) + var(--label-control-gap) + var(--control-width-md))` 220px로 잡는다. 기본·그림 탭 미리보기 왼쪽 열은 220px, 색인·관련 근거 왼쪽 열은 234px, 색인·관련 근거 오른쪽 열은 220px가 된다. `.doc-toc-type-row`는 줄바꿈을 허용하고 행 간격 `--space-1`을 둔다.
+  2. **숨김 3탭 콤보 실측**: 9개 콤보의 가장 긴 선택지 필요 폭은 58.3~127.3px이고 모두 `--control-width-md` 136px 안에 들어간다. 숨김 3탭 콤보는 전부 md 136px를 유지하고 말줄임 0, 화살표 1개다. `COMBO_XL_EXCEPTIONS`에 목차 콤보를 추가하지 않는다.
+  3. **공통 레이아웃 단계 편입**: `scripts/webkit-dom/dialogs.mjs` `DOC_DIALOGS`에 `목차 색인 탭`·`목차 그림 목차 탭`·`목차 관련 근거 목차 탭` 3단계를 넣어 `box-width`·`button-width`·`clip` 위반이 `dialog layout` 실패로 잡히게 한다. `dialog-known.mjs` 허용 목록은 빈 상태를 유지한다.
+  4. **전 모달 숨김 탭 재감사**: 탭이 있는 대화상자 25종을 대조했다. 기존 단계가 열지 않는 숨김 탭 6종(`find-dialog`, `doc-page-color-dialog`, `doc-form-dialog`, `slide-action-dialog`, `pdf-splitmerge-dialog`, `sheet-link-dialog`)을 런타임 측정했다. 숨김 탭 콤보 너비 이탈은 목차 3탭 외 0건이다. 같은 측정에서 드러난 숨김 탭의 기존 버튼 너비·full 입력 위반은 이번 콤보 범위 밖이라 남은 경계로 기록한다.
+  5. **회귀 가드**: `scripts/test-webui-doc-toc-hidden-combo-width-pd1188.mjs`가 220px 열 공식, 숨김 3탭 단계 등록, 허용 목록 0, 정책·가중치 등록을 검사한다.
+- **Why** 열 폭이 220px보다 좁으면 콤보가 flex 축소로 토큰 밖 폭이 되거나 행이 열 밖으로 넘쳐 `clip`이 난다. 숨김 탭을 공통 단계에서 빼 두면 같은 회귀가 다시 통과한다.
+- **Trade-offs** 기본·그림 탭의 인쇄/웹 미리보기 열 비율이 0.9:1.1에서 220px:나머지로 바뀌어 웹 미리보기 폭이 249.7px에서 234px로 15.7px 줄었다. 대화상자 폭 500px와 토큰 값은 그대로다.
+- **Alternatives rejected** 대화상자 폭 확대, 콤보 너비를 토큰 밖 calc 배수로 늘리기, 숨김 탭만 위해 `lg` 200px 적용, 허용 목록에 숨김 탭 위반을 기준선으로 추가, 말줄임으로 축소 숨기기.
+- **Verified by** 런타임 측정 4탭 위반 0(`clip`·`box-width`·`button-width`), `audit-box-width` 목차 4단계 라이트·다크 위반 0, 관련 Node 가드·계약 시험 통과, `check-repo-hygiene`·커밋 가드·외부 이름 검사 통과, 라이트 2x 캡처 4장과 심층 시각검사 0건, 상세 보고서 `.scratch/report-toc-hidden-combo-width.md`.
+- **Revisit when** 목차 대화상자 폭·라벨 폭·콤보 토큰이 바뀌거나, 숨김 탭 6종의 기존 위반을 공통 레이아웃 단계로 편입할 때.

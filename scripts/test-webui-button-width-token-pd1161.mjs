@@ -177,7 +177,7 @@ test("dialog layout runtime guard rejects button width violations with no baseli
     [],
     "button-width violations are never accepted as a known baseline",
   );
-  for (const name of ["목차 색인 탭", "목차 그림 탭", "목차 관련 근거 탭", "시트 옵션 빠른 실행 도구 모음", "슬라이드 옵션 빠른 실행 도구 모음"]) {
+  for (const name of ["목차 색인 탭", "목차 그림 목차 탭", "목차 관련 근거 목차 탭", "시트 옵션 빠른 실행 도구 모음", "슬라이드 옵션 빠른 실행 도구 모음"]) {
     assert.ok(dialogs.includes(`"${name}"`), `dialogs.mjs measures ${name}`);
   }
   const button = {

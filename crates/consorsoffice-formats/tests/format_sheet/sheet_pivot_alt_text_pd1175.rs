@@ -44,7 +44,10 @@ fn sample_pivot(name: &str) -> SheetPivotTable {
         }],
         filters: vec![],
         slicers: vec![],
+        layout: Default::default(),
         options: PivotTableOptions::default(),
+        item_cache: Vec::new(),
+        collapsed: Vec::new(),
     }
 }
 
@@ -80,6 +83,7 @@ fn alt_text_round_trips_through_xlsx_without_affecting_default_pivots() {
     pivot.options = PivotTableOptions {
         alt_title: "지역별 매출 & <요약> \"A\"".to_string(),
         alt_description: "첫째 줄\r\n둘째 줄\n& \"인용\"".to_string(),
+        ..PivotTableOptions::default()
     };
     let bytes = pack_pivot_xlsx(pivot);
 

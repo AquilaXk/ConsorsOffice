@@ -368,7 +368,10 @@ fn unified_sheet_with_chart_image_note_table_and_pivot_preserves_ooxml_order() {
             field_names: Vec::new(),
             has_header: true,
             slicers: Vec::new(),
+            layout: Default::default(),
             options: Default::default(),
+            item_cache: Vec::new(),
+            collapsed: Vec::new(),
         }],
         notes,
         ..Default::default()

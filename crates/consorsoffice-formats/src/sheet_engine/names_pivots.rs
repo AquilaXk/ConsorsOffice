@@ -248,6 +248,16 @@ pub struct DynamicPivotSpec {
     pub filter_fields: Vec<usize>,
     pub value_fields: Vec<(usize, PivotAggregation)>,
     pub filters: Vec<PivotFieldFilter>,
+    pub include_filtered: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DynamicPivotSubtotal {
+    pub tuple: Vec<String>,
+    pub matrix: Vec<Vec<f64>>,
+    pub matrix_present: Vec<Vec<bool>>,
+    pub totals: Vec<f64>,
+    pub totals_present: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -255,9 +265,14 @@ pub struct DynamicPivotSummary {
     pub row_tuples: Vec<Vec<String>>,
     pub col_tuples: Vec<Vec<String>>,
     pub values_matrix: Vec<Vec<Vec<f64>>>,
+    pub values_present: Vec<Vec<Vec<bool>>>,
     pub row_totals: Vec<Vec<f64>>,
+    pub row_totals_present: Vec<Vec<bool>>,
     pub col_totals: Vec<Vec<f64>>,
+    pub col_totals_present: Vec<Vec<bool>>,
     pub grand_totals: Vec<f64>,
+    pub grand_totals_present: Vec<bool>,
+    pub row_subtotals: Vec<Vec<DynamicPivotSubtotal>>,
     pub field_items: BTreeMap<usize, Vec<String>>,
     pub available_field_items: BTreeMap<usize, Vec<String>>,
     pub field_blanks: BTreeMap<usize, bool>,
@@ -343,6 +358,10 @@ impl Accum {
                 }
             }
         }
+    }
+
+    fn present(&self) -> bool {
+        self.count > 0 || self.err.is_some()
     }
 
     fn finish(&self, agg: PivotAggregation) -> f64 {
@@ -576,14 +595,24 @@ pub(crate) fn compute_dynamic_pivot(
         })
         .collect();
 
+    #[derive(Clone, Default)]
+    struct SubGroup {
+        tuple: Vec<String>,
+        totals: Vec<Accum>,
+        cells: HashMap<Vec<String>, Vec<Accum>>,
+    }
+
     let mut row_tuples: Vec<Vec<String>> = Vec::new();
+    let mut row_keys: Vec<Vec<String>> = Vec::new();
     let mut row_idx: HashMap<Vec<String>, usize> = HashMap::new();
     let mut col_tuples: Vec<Vec<String>> = Vec::new();
+    let mut col_keys: Vec<Vec<String>> = Vec::new();
     let mut col_idx: HashMap<Vec<String>, usize> = HashMap::new();
     let n_vals = spec.value_fields.len();
 
     if spec.col_fields.is_empty() {
         col_tuples.push(vec!["Total".to_string()]);
+        col_keys.push(vec!["total".to_string()]);
         col_idx.insert(vec!["total".to_string()], 0);
     }
 
@@ -591,6 +620,15 @@ pub(crate) fn compute_dynamic_pivot(
     let mut row_acc: Vec<Vec<Accum>> = Vec::new();
     let mut col_acc: Vec<Vec<Accum>> = vec![vec![Accum::default(); n_vals]; col_tuples.len()];
     let mut grand: Vec<Accum> = vec![Accum::default(); n_vals];
+    let sub_levels = spec.row_fields.len().saturating_sub(1);
+    let mut sub_maps: Vec<BTreeMap<Vec<String>, SubGroup>> =
+        (0..sub_levels).map(|_| BTreeMap::new()).collect();
+    let include_filtered = spec.include_filtered;
+    let mut all_row_acc: BTreeMap<Vec<String>, Vec<Accum>> = BTreeMap::new();
+    let mut all_col_acc: BTreeMap<Vec<String>, Vec<Accum>> = BTreeMap::new();
+    let mut all_grand: Vec<Accum> = vec![Accum::default(); n_vals];
+    let mut all_sub_maps: Vec<BTreeMap<Vec<String>, SubGroup>> =
+        (0..sub_levels).map(|_| BTreeMap::new()).collect();
 
     let first_data_r = if spec.header {
         min_r.saturating_add(1)
@@ -656,7 +694,8 @@ pub(crate) fn compute_dynamic_pivot(
                 }
             }
 
-            if !passes_except(None) {
+            let passes = passes_except(None);
+            if !passes && !include_filtered {
                 continue;
             }
 
@@ -671,36 +710,85 @@ pub(crate) fn compute_dynamic_pivot(
                     })
                     .unzip()
             };
+            let (c_disp, c_canon): (Vec<String>, Vec<String>) = if spec.col_fields.is_empty() {
+                (vec!["Total".to_string()], vec!["total".to_string()])
+            } else {
+                spec.col_fields
+                    .iter()
+                    .map(|c| {
+                        let (d, k, _) = &row_cache[c];
+                        (d.clone(), k.clone())
+                    })
+                    .unzip()
+            };
+
+            let mut row_values: Vec<EvaluatedCellValue> = Vec::with_capacity(n_vals);
+            for &(v_col, _) in &spec.value_fields {
+                row_values.push(wb.eval_cell_coord(sheet_name, r, min_c + v_col as u32));
+            }
+
+            if include_filtered {
+                let r_all = all_row_acc
+                    .entry(r_canon.clone())
+                    .or_insert_with(|| vec![Accum::default(); n_vals]);
+                for (vi, &(_, agg)) in spec.value_fields.iter().enumerate() {
+                    r_all[vi].push(&row_values[vi], agg);
+                }
+                let c_all = all_col_acc
+                    .entry(c_canon.clone())
+                    .or_insert_with(|| vec![Accum::default(); n_vals]);
+                for (vi, &(_, agg)) in spec.value_fields.iter().enumerate() {
+                    c_all[vi].push(&row_values[vi], agg);
+                }
+                for (vi, &(_, agg)) in spec.value_fields.iter().enumerate() {
+                    all_grand[vi].push(&row_values[vi], agg);
+                }
+                for l in 0..sub_levels {
+                    let prefix_disp = r_disp[..=l].to_vec();
+                    let prefix_canon = r_canon[..=l].to_vec();
+                    let group = all_sub_maps[l]
+                        .entry(prefix_canon)
+                        .or_insert_with(|| SubGroup {
+                            tuple: prefix_disp,
+                            totals: vec![Accum::default(); n_vals],
+                            cells: HashMap::new(),
+                        });
+                    let cell = group
+                        .cells
+                        .entry(c_canon.clone())
+                        .or_insert_with(|| vec![Accum::default(); n_vals]);
+                    for (vi, &(_, agg)) in spec.value_fields.iter().enumerate() {
+                        group.totals[vi].push(&row_values[vi], agg);
+                        cell[vi].push(&row_values[vi], agg);
+                    }
+                }
+            }
+            if !passes {
+                continue;
+            }
+
             let ri = if let Some(&i) = row_idx.get(&r_canon) {
                 i
             } else {
                 let i = row_tuples.len();
-                row_tuples.push(r_disp);
-                row_idx.insert(r_canon, i);
+                row_tuples.push(r_disp.clone());
+                row_keys.push(r_canon.clone());
+                row_idx.insert(r_canon.clone(), i);
                 row_acc.push(vec![Accum::default(); n_vals]);
                 i
             };
 
             let ci = if spec.col_fields.is_empty() {
                 0
+            } else if let Some(&i) = col_idx.get(&c_canon) {
+                i
             } else {
-                let (c_disp, c_canon): (Vec<String>, Vec<String>) = spec
-                    .col_fields
-                    .iter()
-                    .map(|c| {
-                        let (d, k, _) = &row_cache[c];
-                        (d.clone(), k.clone())
-                    })
-                    .unzip();
-                if let Some(&i) = col_idx.get(&c_canon) {
-                    i
-                } else {
-                    let i = col_tuples.len();
-                    col_tuples.push(c_disp);
-                    col_idx.insert(c_canon, i);
-                    col_acc.push(vec![Accum::default(); n_vals]);
-                    i
-                }
+                let i = col_tuples.len();
+                col_tuples.push(c_disp.clone());
+                col_keys.push(c_canon.clone());
+                col_idx.insert(c_canon.clone(), i);
+                col_acc.push(vec![Accum::default(); n_vals]);
+                i
             };
 
             if row_tuples
@@ -715,53 +803,126 @@ pub(crate) fn compute_dynamic_pivot(
             let cell_entry = cells
                 .entry((ri, ci))
                 .or_insert_with(|| vec![Accum::default(); n_vals]);
-            for (vi, &(v_col, agg)) in spec.value_fields.iter().enumerate() {
-                let vv = wb.eval_cell_coord(sheet_name, r, min_c + v_col as u32);
-                cell_entry[vi].push(&vv, agg);
-                row_acc[ri][vi].push(&vv, agg);
-                col_acc[ci][vi].push(&vv, agg);
-                grand[vi].push(&vv, agg);
+            for (vi, &(_, agg)) in spec.value_fields.iter().enumerate() {
+                let vv = &row_values[vi];
+                cell_entry[vi].push(vv, agg);
+                row_acc[ri][vi].push(vv, agg);
+                col_acc[ci][vi].push(vv, agg);
+                grand[vi].push(vv, agg);
+            }
+            if !include_filtered {
+                for l in 0..sub_levels {
+                    let prefix_disp = r_disp[..=l].to_vec();
+                    let prefix_canon = r_canon[..=l].to_vec();
+                    let group = sub_maps[l].entry(prefix_canon).or_insert_with(|| SubGroup {
+                        tuple: prefix_disp,
+                        totals: vec![Accum::default(); n_vals],
+                        cells: HashMap::new(),
+                    });
+                    let cell = group
+                        .cells
+                        .entry(c_canon.clone())
+                        .or_insert_with(|| vec![Accum::default(); n_vals]);
+                    for (vi, &(_, agg)) in spec.value_fields.iter().enumerate() {
+                        group.totals[vi].push(&row_values[vi], agg);
+                        cell[vi].push(&row_values[vi], agg);
+                    }
+                }
             }
         }
     }
 
     let mut values_matrix = vec![vec![vec![0.0; n_vals]; col_tuples.len()]; row_tuples.len()];
+    let mut values_present = vec![vec![vec![false; n_vals]; col_tuples.len()]; row_tuples.len()];
     for ((ri, ci), accs) in cells {
         for (vi, &(_, agg)) in spec.value_fields.iter().enumerate() {
             values_matrix[ri][ci][vi] = accs[vi].finish(agg);
+            values_present[ri][ci][vi] = accs[vi].present();
         }
     }
-    let row_totals = row_acc
-        .iter()
-        .map(|v| {
-            v.iter()
-                .zip(&spec.value_fields)
-                .map(|(a, &(_, agg))| a.finish(agg))
-                .collect()
+    let finish_accs = |accs: &[Accum]| -> Vec<f64> {
+        accs.iter()
+            .zip(&spec.value_fields)
+            .map(|(a, &(_, agg))| a.finish(agg))
+            .collect()
+    };
+    let present_accs = |accs: &[Accum]| -> Vec<bool> { accs.iter().map(Accum::present).collect() };
+    let row_pairs: Vec<(Vec<f64>, Vec<bool>)> = (0..row_tuples.len())
+        .map(|ri| {
+            if include_filtered {
+                all_row_acc
+                    .get(&row_keys[ri])
+                    .map(|accs| (finish_accs(accs), present_accs(accs)))
+                    .unwrap_or_else(|| (vec![0.0; n_vals], vec![false; n_vals]))
+            } else {
+                (finish_accs(&row_acc[ri]), present_accs(&row_acc[ri]))
+            }
         })
         .collect();
-    let col_totals = col_acc
-        .iter()
-        .map(|v| {
-            v.iter()
-                .zip(&spec.value_fields)
-                .map(|(a, &(_, agg))| a.finish(agg))
-                .collect()
+    let col_pairs: Vec<(Vec<f64>, Vec<bool>)> = (0..col_tuples.len())
+        .map(|ci| {
+            if include_filtered {
+                all_col_acc
+                    .get(&col_keys[ci])
+                    .map(|accs| (finish_accs(accs), present_accs(accs)))
+                    .unwrap_or_else(|| (vec![0.0; n_vals], vec![false; n_vals]))
+            } else {
+                (finish_accs(&col_acc[ci]), present_accs(&col_acc[ci]))
+            }
         })
         .collect();
-    let grand_totals = grand
-        .iter()
-        .zip(&spec.value_fields)
-        .map(|(a, &(_, agg))| a.finish(agg))
-        .collect();
+    let grand_src: &[Accum] = if include_filtered { &all_grand } else { &grand };
+    let grand_totals = finish_accs(grand_src);
+    let grand_totals_present = present_accs(grand_src);
+    let row_totals: Vec<Vec<f64>> = row_pairs.iter().map(|(v, _)| v.clone()).collect();
+    let row_totals_present: Vec<Vec<bool>> = row_pairs.iter().map(|(_, p)| p.clone()).collect();
+    let col_totals: Vec<Vec<f64>> = col_pairs.iter().map(|(v, _)| v.clone()).collect();
+    let col_totals_present: Vec<Vec<bool>> = col_pairs.iter().map(|(_, p)| p.clone()).collect();
+
+    let mut row_subtotals: Vec<Vec<DynamicPivotSubtotal>> = Vec::with_capacity(sub_levels);
+    for l in 0..sub_levels {
+        let maps = if include_filtered {
+            &all_sub_maps[l]
+        } else {
+            &sub_maps[l]
+        };
+        let groups: Vec<DynamicPivotSubtotal> = maps
+            .values()
+            .map(|group| {
+                let cells: Vec<(Vec<f64>, Vec<bool>)> = col_keys
+                    .iter()
+                    .map(|ck| {
+                        group
+                            .cells
+                            .get(ck)
+                            .map(|accs| (finish_accs(accs), present_accs(accs)))
+                            .unwrap_or_else(|| (vec![0.0; n_vals], vec![false; n_vals]))
+                    })
+                    .collect();
+                DynamicPivotSubtotal {
+                    tuple: group.tuple.clone(),
+                    matrix: cells.iter().map(|(v, _)| v.clone()).collect(),
+                    matrix_present: cells.iter().map(|(_, p)| p.clone()).collect(),
+                    totals: finish_accs(&group.totals),
+                    totals_present: present_accs(&group.totals),
+                }
+            })
+            .collect();
+        row_subtotals.push(groups);
+    }
 
     Ok(DynamicPivotSummary {
         row_tuples,
         col_tuples,
         values_matrix,
+        values_present,
         row_totals,
+        row_totals_present,
         col_totals,
+        col_totals_present,
         grand_totals,
+        grand_totals_present,
+        row_subtotals,
         field_items: all_items,
         available_field_items: avail_items,
         field_blanks,

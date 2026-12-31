@@ -9,10 +9,11 @@ use crate::sheet_names::fold_name;
 use crate::sheet_styling::sheet_chart::{parse_sheet_and_box, SheetCellIndex};
 use crate::sheet_styling::sheet_pivot::{
     resolve_pivot_source, validate_workbook_pivots, CacheCell, PivotAggKind, PivotFilterCriteria,
-    PivotSlicer, PivotTableOptions, PivotValueField, SharedItemsCol, SheetPivotTable,
-    MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS, MAX_PIVOT_FIELD_NAMES_BYTES, MAX_PIVOT_FILTERS,
-    MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
-    MAX_WORKBOOK_PIVOTS, MAX_WORKBOOK_PIVOT_FIELD_NAMES_BYTES,
+    PivotLayout, PivotSlicer, PivotTableOptions, PivotValueField, SharedItemsCol, SheetPivotTable,
+    MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS, MAX_PIVOT_COLLAPSED, MAX_PIVOT_FIELD_NAMES_BYTES,
+    MAX_PIVOT_FILTERS, MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_ITEM_CACHE, MAX_PIVOT_SLICERS,
+    MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS, MAX_WORKBOOK_PIVOTS,
+    MAX_WORKBOOK_PIVOT_FIELD_NAMES_BYTES,
 };
 use crate::sheet_styling::xlsx_parts::resolve_zip_target;
 use crate::sheet_styling::xlsx_slicers::{MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX, MIN_SLICER_DIM_PX};
@@ -92,6 +93,24 @@ impl PivotWriter {
         let (mut parts, mut content_types, mut wb_rels, mut wb_caches_inner) =
             (Vec::new(), String::new(), String::new(), String::new());
         let mut cache_ids: HashMap<CacheSourceKey, (u32, Arc<Vec<String>>)> = HashMap::new();
+        let mut cache_opts: HashMap<CacheSourceKey, (bool, bool)> = HashMap::new();
+        for (s_idx, (sheet_name, _)) in sheets.iter().enumerate() {
+            let Some(st) = stylings.get(s_idx) else {
+                continue;
+            };
+            for pivot in &st.pivots {
+                let (src_sheet, src_box) =
+                    resolve_pivot_source(pivot, sheet_name, sheets, stylings);
+                let key = CacheSourceKey {
+                    sheet: fold_name(&src_sheet),
+                    range: src_box.to_a1(),
+                    table: pivot.source_table.as_deref().map(fold_name),
+                };
+                let entry = cache_opts.entry(key).or_insert((false, false));
+                entry.0 |= pivot.options.save_source_data;
+                entry.1 |= pivot.options.refresh_on_open;
+            }
+        }
         let (mut next_cid, mut next_pid) = (1u32, 1usize);
 
         for (s_idx, (sheet_name, _)) in sheets.iter().enumerate() {
@@ -111,11 +130,15 @@ impl PivotWriter {
                 } else {
                     let cid = next_cid;
                     next_cid += 1;
+                    let (save_data, refresh_on_open) =
+                        cache_opts.get(&key).copied().unwrap_or((true, true));
                     let names = Arc::new(emit_cache_parts(
                         cid,
                         &src_sheet,
                         src_box,
                         pivot,
+                        save_data,
+                        refresh_on_open,
                         &cell_index,
                         caches,
                         sheets,
@@ -190,6 +213,8 @@ fn emit_cache_parts(
     src_sheet: &str,
     src_box: CellBox,
     pivot: &SheetPivotTable,
+    save_source_data: bool,
+    refresh_on_open: bool,
     cell_index: &SheetCellIndex<'_>,
     caches: &[XlsxFormulaCache],
     sheets: &[OdsUnpacked],
@@ -233,7 +258,7 @@ fn emit_cache_parts(
     let mut cols: Vec<SharedItemsCol> = (0..col_count).map(|_| SharedItemsCol::new()).collect();
     let mut records_xml = String::with_capacity(1024);
     let mut record_count = 0usize;
-    if data_row0 <= data_row1 {
+    if save_source_data && data_row0 <= data_row1 {
         for r in data_row0..=data_row1 {
             if record_count >= MAX_CACHE_RECORDS {
                 break;
@@ -264,11 +289,18 @@ fn emit_cache_parts(
     XmlSanitizer::validate_safe_xml(&full_records_xml)?;
 
     let mut def_xml = String::with_capacity(1024 + col_count * 128);
+    let records_rel = if save_source_data {
+        " r:id=\"rIdPCR1\""
+    } else {
+        ""
+    };
+    let refresh_flag = u8::from(refresh_on_open);
+    let save_flag = u8::from(save_source_data);
     let _ = write!(
         def_xml,
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
-         <pivotCacheDefinition xmlns=\"{SPREADSHEET_NS}\" xmlns:r=\"{REL_NS}\" r:id=\"rIdPCR1\" \
-         refreshOnLoad=\"1\" saveData=\"1\" createdVersion=\"3\" refreshedVersion=\"3\" \
+         <pivotCacheDefinition xmlns=\"{SPREADSHEET_NS}\" xmlns:r=\"{REL_NS}\"{records_rel} \
+         refreshOnLoad=\"{refresh_flag}\" saveData=\"{save_flag}\" createdVersion=\"3\" refreshedVersion=\"3\" \
          minRefreshableVersion=\"3\" recordCount=\"{record_count}\">\
          <cacheSource type=\"worksheet\"><worksheetSource ref=\"{}\" sheet=\"{}\"/></cacheSource>\
          <cacheFields count=\"{col_count}\">",
@@ -292,19 +324,26 @@ fn emit_cache_parts(
         format!("xl/pivotCache/pivotCacheDefinition{cid}.xml"),
         def_xml.into_bytes(),
     ));
-    parts.push((
-        format!("xl/pivotCache/_rels/pivotCacheDefinition{cid}.xml.rels"),
-        cache_rels.into_bytes(),
-    ));
-    parts.push((
-        format!("xl/pivotCache/pivotCacheRecords{cid}.xml"),
-        full_records_xml.into_bytes(),
-    ));
-    let _ = write!(
-        content_types,
-        "<Override PartName=\"/xl/pivotCache/pivotCacheDefinition{cid}.xml\" ContentType=\"{PIVOT_CACHE_DEF_CT}\"/>\
-         <Override PartName=\"/xl/pivotCache/pivotCacheRecords{cid}.xml\" ContentType=\"{PIVOT_CACHE_REC_CT}\"/>"
-    );
+    if save_source_data {
+        parts.push((
+            format!("xl/pivotCache/_rels/pivotCacheDefinition{cid}.xml.rels"),
+            cache_rels.into_bytes(),
+        ));
+        parts.push((
+            format!("xl/pivotCache/pivotCacheRecords{cid}.xml"),
+            full_records_xml.into_bytes(),
+        ));
+        let _ = write!(
+            content_types,
+            "<Override PartName=\"/xl/pivotCache/pivotCacheDefinition{cid}.xml\" ContentType=\"{PIVOT_CACHE_DEF_CT}\"/>\
+             <Override PartName=\"/xl/pivotCache/pivotCacheRecords{cid}.xml\" ContentType=\"{PIVOT_CACHE_REC_CT}\"/>"
+        );
+    } else {
+        let _ = write!(
+            content_types,
+            "<Override PartName=\"/xl/pivotCache/pivotCacheDefinition{cid}.xml\" ContentType=\"{PIVOT_CACHE_DEF_CT}\"/>"
+        );
+    }
     Ok(field_names)
 }
 
@@ -317,6 +356,199 @@ fn push_axis_fields(xml: &mut String, tag: &str, fields: &[u32]) {
         let _ = write!(xml, "<field x=\"{col}\"/>");
     }
     let _ = write!(xml, "</{tag}>");
+}
+
+fn eo_bool_attr(xml: &mut String, key: &str, value: bool, default: bool) {
+    if value != default {
+        let _ = write!(xml, " {key}=\"{}\"", u8::from(value));
+    }
+}
+
+fn eo_u32_attr(xml: &mut String, key: &str, value: u32, default: u32) {
+    if value != default {
+        let _ = write!(xml, " {key}=\"{value}\"");
+    }
+}
+
+fn eo_text_attr(xml: &mut String, key: &str, value: &str, default: &str) {
+    if value != default {
+        let _ = write!(xml, " {key}=\"{}\"", XmlSanitizer::escape(value));
+    }
+}
+
+fn eo_alt_attr(xml: &mut String, key: &str, value: &str, default: &str) {
+    if value != default {
+        let _ = write!(xml, " {key}=\"{}\"", escape_eo_attr(value));
+    }
+}
+
+fn push_eo_options_attrs(xml: &mut String, o: &PivotTableOptions) {
+    let d = PivotTableOptions::default();
+    eo_bool_attr(xml, "mergeLabels", o.merge_labels, d.merge_labels);
+    eo_u32_attr(xml, "indent", o.indent, d.indent);
+    eo_text_attr(
+        xml,
+        "filterAreaDisplay",
+        &o.filter_area_display,
+        &d.filter_area_display,
+    );
+    eo_u32_attr(
+        xml,
+        "filterFieldsPerColumn",
+        o.filter_fields_per_column,
+        d.filter_fields_per_column,
+    );
+    eo_bool_attr(
+        xml,
+        "showErrorValue",
+        o.show_error_value,
+        d.show_error_value,
+    );
+    eo_text_attr(xml, "errorValue", &o.error_value, &d.error_value);
+    eo_bool_attr(
+        xml,
+        "showBlankCells",
+        o.show_blank_cells,
+        d.show_blank_cells,
+    );
+    eo_text_attr(
+        xml,
+        "blankCellValue",
+        &o.blank_cell_value,
+        &d.blank_cell_value,
+    );
+    eo_bool_attr(
+        xml,
+        "autoFitColumns",
+        o.auto_fit_columns,
+        d.auto_fit_columns,
+    );
+    eo_bool_attr(
+        xml,
+        "preserveFormatting",
+        o.preserve_formatting,
+        d.preserve_formatting,
+    );
+    eo_bool_attr(
+        xml,
+        "showRowGrandTotals",
+        o.show_row_grand_totals,
+        d.show_row_grand_totals,
+    );
+    eo_bool_attr(
+        xml,
+        "showColumnGrandTotals",
+        o.show_column_grand_totals,
+        d.show_column_grand_totals,
+    );
+    eo_bool_attr(
+        xml,
+        "filterPageItemsSubtotals",
+        o.filter_page_items_subtotals,
+        d.filter_page_items_subtotals,
+    );
+    eo_bool_attr(
+        xml,
+        "allowMultipleFilters",
+        o.allow_multiple_filters,
+        d.allow_multiple_filters,
+    );
+    eo_bool_attr(
+        xml,
+        "useCustomLists",
+        o.use_custom_lists,
+        d.use_custom_lists,
+    );
+    eo_bool_attr(
+        xml,
+        "showExpandCollapse",
+        o.show_expand_collapse,
+        d.show_expand_collapse,
+    );
+    eo_bool_attr(
+        xml,
+        "showContextualTooltips",
+        o.show_contextual_tooltips,
+        d.show_contextual_tooltips,
+    );
+    eo_bool_attr(
+        xml,
+        "showPropertiesInTooltips",
+        o.show_properties_in_tooltips,
+        d.show_properties_in_tooltips,
+    );
+    eo_bool_attr(
+        xml,
+        "showFieldCaptions",
+        o.show_field_captions,
+        d.show_field_captions,
+    );
+    eo_bool_attr(xml, "classicLayout", o.classic_layout, d.classic_layout);
+    eo_bool_attr(
+        xml,
+        "showItemsNoDataRows",
+        o.show_items_no_data_rows,
+        d.show_items_no_data_rows,
+    );
+    eo_bool_attr(
+        xml,
+        "showItemsNoDataColumns",
+        o.show_items_no_data_columns,
+        d.show_items_no_data_columns,
+    );
+    eo_bool_attr(
+        xml,
+        "showLabelsNoField",
+        o.show_labels_no_field,
+        d.show_labels_no_field,
+    );
+    eo_text_attr(xml, "fieldListSort", &o.field_list_sort, &d.field_list_sort);
+    eo_bool_attr(
+        xml,
+        "printExpandCollapse",
+        o.print_expand_collapse,
+        d.print_expand_collapse,
+    );
+    eo_bool_attr(
+        xml,
+        "printRepeatRowLabels",
+        o.print_repeat_row_labels,
+        d.print_repeat_row_labels,
+    );
+    eo_bool_attr(xml, "printTitles", o.print_titles, d.print_titles);
+    eo_bool_attr(
+        xml,
+        "saveSourceData",
+        o.save_source_data,
+        d.save_source_data,
+    );
+    eo_bool_attr(
+        xml,
+        "enableShowDetails",
+        o.enable_show_details,
+        d.enable_show_details,
+    );
+    eo_bool_attr(xml, "refreshOnOpen", o.refresh_on_open, d.refresh_on_open);
+    eo_bool_attr(
+        xml,
+        "retainDeletedItems",
+        o.retain_deleted_items,
+        d.retain_deleted_items,
+    );
+    eo_text_attr(xml, "itemsToRetain", &o.items_to_retain, &d.items_to_retain);
+    eo_bool_attr(
+        xml,
+        "enableEditInValueArea",
+        o.enable_edit_in_value_area,
+        d.enable_edit_in_value_area,
+    );
+    eo_alt_attr(xml, "altTitle", &o.alt_title, &d.alt_title);
+    eo_alt_attr(
+        xml,
+        "altDescription",
+        &o.alt_description,
+        &d.alt_description,
+    );
 }
 
 fn emit_pivot_table_xml(
@@ -403,11 +635,15 @@ fn emit_pivot_table_xml(
          showRowStripes=\"0\" showColStripes=\"0\" showLastColumn=\"1\"/>",
     );
 
+    let layout_non_default = pivot.layout != PivotLayout::default();
     let options_non_default = pivot.options != PivotTableOptions::default();
     if pivot.source_table.is_some()
         || !pivot.has_header
         || !pivot.filters.is_empty()
         || !pivot.slicers.is_empty()
+        || !pivot.item_cache.is_empty()
+        || !pivot.collapsed.is_empty()
+        || layout_non_default
         || options_non_default
     {
         let _ = write!(
@@ -444,13 +680,44 @@ fn emit_pivot_table_xml(
                 u8::from(s.multi_select),
             );
         }
-        if options_non_default {
+        if layout_non_default {
             let _ = write!(
                 xml,
-                "<eo:options altTitle=\"{}\" altDescription=\"{}\"/>",
-                escape_eo_attr(&pivot.options.alt_title),
-                escape_eo_attr(&pivot.options.alt_description),
+                "<eo:layout subtotals=\"{}\" includeFiltered=\"{}\" grandTotals=\"{}\" reportLayout=\"{}\" repeatLabels=\"{}\" blankRows=\"{}\"/>",
+                pivot.layout.subtotals,
+                u8::from(pivot.layout.include_filtered),
+                pivot.layout.grand_totals,
+                pivot.layout.report_layout,
+                u8::from(pivot.layout.repeat_labels),
+                u8::from(pivot.layout.blank_rows),
             );
+        }
+        if options_non_default {
+            xml.push_str("<eo:options");
+            push_eo_options_attrs(&mut xml, &pivot.options);
+            xml.push_str("/>");
+        }
+        if !pivot.item_cache.is_empty() {
+            xml.push_str("<eo:itemCache>");
+            for tuple in &pivot.item_cache {
+                xml.push_str("<eo:tuple>");
+                for field in tuple {
+                    let _ = write!(xml, "<eo:val>{}</eo:val>", XmlSanitizer::escape(field));
+                }
+                xml.push_str("</eo:tuple>");
+            }
+            xml.push_str("</eo:itemCache>");
+        }
+        if !pivot.collapsed.is_empty() {
+            xml.push_str("<eo:collapsed>");
+            for key in &pivot.collapsed {
+                let _ = write!(
+                    xml,
+                    "<eo:collapse>{}</eo:collapse>",
+                    XmlSanitizer::escape(key)
+                );
+            }
+            xml.push_str("</eo:collapsed>");
         }
         xml.push_str("</eo:pivot></ext></extLst>");
     }
@@ -612,14 +879,89 @@ fn parse_cache_definition(xml: &str) -> Result<Option<ParsedCacheDef>, ConsorsOf
     Ok(saw_root.then_some(def))
 }
 
+fn parse_eo_layout_attrs(attrs: &Attrs<'_>) -> Option<PivotLayout> {
+    let b = |k: &str, d: bool| -> Option<bool> {
+        match attrs.get(k).as_deref() {
+            Some("1" | "true") => Some(true),
+            Some("0" | "false") => Some(false),
+            None => Some(d),
+            _ => None,
+        }
+    };
+    let t = |k: &str, d: &str| -> String {
+        attrs
+            .get(k)
+            .map_or_else(|| d.to_string(), |s| s.into_owned())
+    };
+    let d = PivotLayout::default();
+    let layout = PivotLayout {
+        subtotals: t("subtotals", &d.subtotals),
+        include_filtered: b("includeFiltered", d.include_filtered)?,
+        grand_totals: t("grandTotals", &d.grand_totals),
+        report_layout: t("reportLayout", &d.report_layout),
+        repeat_labels: b("repeatLabels", d.repeat_labels)?,
+        blank_rows: b("blankRows", d.blank_rows)?,
+    };
+    layout.valid().then_some(layout)
+}
+
 fn parse_eo_options_attrs(attrs: &Attrs<'_>) -> Option<PivotTableOptions> {
+    let b = |k: &str, d: bool| -> Option<bool> {
+        match attrs.get(k).as_deref() {
+            Some("1" | "true") => Some(true),
+            Some("0" | "false") => Some(false),
+            None => Some(d),
+            _ => None,
+        }
+    };
+    let u = |k: &str, d: u32| -> Option<u32> {
+        match attrs.get(k) {
+            Some(v) => v.trim().parse().ok(),
+            None => Some(d),
+        }
+    };
+    let t = |k: &str, d: &str| -> String {
+        attrs
+            .get(k)
+            .map_or_else(|| d.to_string(), |s| s.into_owned())
+    };
+    let d = PivotTableOptions::default();
     let o = PivotTableOptions {
-        alt_title: attrs
-            .get("altTitle")
-            .map_or_else(String::new, |s| s.into_owned()),
-        alt_description: attrs
-            .get("altDescription")
-            .map_or_else(String::new, |s| s.into_owned()),
+        merge_labels: b("mergeLabels", d.merge_labels)?,
+        indent: u("indent", d.indent)?,
+        filter_area_display: t("filterAreaDisplay", &d.filter_area_display),
+        filter_fields_per_column: u("filterFieldsPerColumn", d.filter_fields_per_column)?,
+        show_error_value: b("showErrorValue", d.show_error_value)?,
+        error_value: t("errorValue", &d.error_value),
+        show_blank_cells: b("showBlankCells", d.show_blank_cells)?,
+        blank_cell_value: t("blankCellValue", &d.blank_cell_value),
+        auto_fit_columns: b("autoFitColumns", d.auto_fit_columns)?,
+        preserve_formatting: b("preserveFormatting", d.preserve_formatting)?,
+        show_row_grand_totals: b("showRowGrandTotals", d.show_row_grand_totals)?,
+        show_column_grand_totals: b("showColumnGrandTotals", d.show_column_grand_totals)?,
+        filter_page_items_subtotals: b("filterPageItemsSubtotals", d.filter_page_items_subtotals)?,
+        allow_multiple_filters: b("allowMultipleFilters", d.allow_multiple_filters)?,
+        use_custom_lists: b("useCustomLists", d.use_custom_lists)?,
+        show_expand_collapse: b("showExpandCollapse", d.show_expand_collapse)?,
+        show_contextual_tooltips: b("showContextualTooltips", d.show_contextual_tooltips)?,
+        show_properties_in_tooltips: b("showPropertiesInTooltips", d.show_properties_in_tooltips)?,
+        show_field_captions: b("showFieldCaptions", d.show_field_captions)?,
+        classic_layout: b("classicLayout", d.classic_layout)?,
+        show_items_no_data_rows: b("showItemsNoDataRows", d.show_items_no_data_rows)?,
+        show_items_no_data_columns: b("showItemsNoDataColumns", d.show_items_no_data_columns)?,
+        show_labels_no_field: b("showLabelsNoField", d.show_labels_no_field)?,
+        field_list_sort: t("fieldListSort", &d.field_list_sort),
+        print_expand_collapse: b("printExpandCollapse", d.print_expand_collapse)?,
+        print_repeat_row_labels: b("printRepeatRowLabels", d.print_repeat_row_labels)?,
+        print_titles: b("printTitles", d.print_titles)?,
+        save_source_data: b("saveSourceData", d.save_source_data)?,
+        enable_show_details: b("enableShowDetails", d.enable_show_details)?,
+        refresh_on_open: b("refreshOnOpen", d.refresh_on_open)?,
+        retain_deleted_items: b("retainDeletedItems", d.retain_deleted_items)?,
+        items_to_retain: t("itemsToRetain", &d.items_to_retain),
+        enable_edit_in_value_area: b("enableEditInValueArea", d.enable_edit_in_value_area)?,
+        alt_title: t("altTitle", &d.alt_title),
+        alt_description: t("altDescription", &d.alt_description),
     };
     o.valid().then_some(o)
 }
@@ -655,8 +997,11 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
     let mut pt = SheetPivotTable::default();
     let (mut saw_root, mut saw_location, mut in_eo_pivot, mut in_eo_val) =
         (false, false, false, false);
+    let (mut in_eo_item_cache, mut in_eo_collapsed, mut in_eo_tuple, mut in_eo_collapse) =
+        (false, false, false, false);
     let mut axis_sec = AxisSection::None;
     let mut cur_filter: Option<PivotFilterCriteria> = None;
+    let mut cur_tuple: Vec<String> = Vec::new();
     let mut val_buf = String::new();
 
     while let Some(ev) = match reader.next_event() {
@@ -763,11 +1108,31 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                         pt.source_table = Some(tbl.into_owned());
                     }
                 }
+                "layout" if in_eo_pivot && name.starts_with("eo:") => {
+                    let Some(layout) = parse_eo_layout_attrs(&attrs) else {
+                        return Ok(None);
+                    };
+                    pt.layout = layout;
+                }
                 "options" if in_eo_pivot && name.starts_with("eo:") => {
                     let Some(options) = parse_eo_options_attrs(&attrs) else {
                         return Ok(None);
                     };
                     pt.options = options;
+                }
+                "itemCache" if in_eo_pivot && name.starts_with("eo:") => {
+                    in_eo_item_cache = true;
+                }
+                "collapsed" if in_eo_pivot && name.starts_with("eo:") => {
+                    in_eo_collapsed = true;
+                }
+                "tuple" if in_eo_item_cache && name.starts_with("eo:") => {
+                    in_eo_tuple = true;
+                    cur_tuple.clear();
+                }
+                "collapse" if in_eo_collapsed && name.starts_with("eo:") => {
+                    in_eo_collapse = true;
+                    val_buf.clear();
                 }
                 "filter" if in_eo_pivot && name.starts_with("eo:") => {
                     check_limit(
@@ -784,7 +1149,7 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                         blank: matches!(attrs.get("blank").as_deref(), Some("1" | "true")),
                     });
                 }
-                "val" if cur_filter.is_some() && name.starts_with("eo:") => {
+                "val" if (cur_filter.is_some() || in_eo_tuple) && name.starts_with("eo:") => {
                     in_eo_val = true;
                     val_buf.clear();
                 }
@@ -804,7 +1169,7 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                 }
                 _ => {}
             },
-            XmlEvent::Text(t) if in_eo_val => {
+            XmlEvent::Text(t) if in_eo_val || in_eo_collapse => {
                 check_limit(
                     val_buf.len() + t.len() <= MAX_PIVOT_TEXT_BYTES,
                     "피벗 필터 값이 상한을 초과했습니다.",
@@ -816,13 +1181,48 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                 "pivot" if in_eo_pivot && name.starts_with("eo:") => in_eo_pivot = false,
                 "val" if in_eo_val => {
                     in_eo_val = false;
-                    if let Some(f) = cur_filter.as_mut() {
+                    if in_eo_tuple {
+                        check_limit(
+                            cur_tuple.len() < MAX_PIVOT_AXIS_FIELDS,
+                            "피벗 보존 항목 필드 수가 상한을 초과했습니다.",
+                        )?;
+                        cur_tuple.push(std::mem::take(&mut val_buf));
+                    } else if let Some(f) = cur_filter.as_mut() {
                         check_limit(
                             f.values.len() < MAX_PIVOT_FILTER_VALUES,
                             "피벗 필터 항목 수가 상한을 초과했습니다.",
                         )?;
                         f.values.push(std::mem::take(&mut val_buf));
                     }
+                }
+                "tuple" if in_eo_tuple && name.starts_with("eo:") => {
+                    in_eo_tuple = false;
+                    if in_eo_item_cache {
+                        check_limit(
+                            pt.item_cache.len() < MAX_PIVOT_ITEM_CACHE,
+                            "피벗 보존 항목 수가 상한을 초과했습니다.",
+                        )?;
+                        let tuple = std::mem::take(&mut cur_tuple);
+                        check_limit(
+                            tuple.len() <= MAX_PIVOT_AXIS_FIELDS,
+                            "피벗 보존 항목 필드 수가 상한을 초과했습니다.",
+                        )?;
+                        pt.item_cache.push(tuple);
+                    }
+                }
+                "itemCache" if in_eo_item_cache && name.starts_with("eo:") => {
+                    in_eo_item_cache = false;
+                }
+                "collapse" if in_eo_collapse && name.starts_with("eo:") => {
+                    in_eo_collapse = false;
+                    check_limit(
+                        pt.collapsed.len() < MAX_PIVOT_COLLAPSED,
+                        "피벗 접기 상태 수가 상한을 초과했습니다.",
+                    )?;
+                    pt.collapsed.push(std::mem::take(&mut val_buf));
+                }
+                "collapsed" if in_eo_collapsed && name.starts_with("eo:") => {
+                    in_eo_collapsed = false;
                 }
                 "filter" if cur_filter.is_some() && name.starts_with("eo:") => {
                     if let Some(f) = cur_filter.take() {

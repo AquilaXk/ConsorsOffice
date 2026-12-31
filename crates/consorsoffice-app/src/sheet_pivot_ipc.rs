@@ -73,6 +73,28 @@ fn strings(out: &mut String, items: &[String]) {
     out.push(']');
 }
 
+fn bools(out: &mut String, items: &[bool]) {
+    out.push('[');
+    for (i, b) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(if *b { "true" } else { "false" });
+    }
+    out.push(']');
+}
+
+fn bools_matrix(out: &mut String, rows: &[Vec<bool>]) {
+    out.push('[');
+    for (r, row) in rows.iter().enumerate() {
+        if r > 0 {
+            out.push(',');
+        }
+        bools(out, row);
+    }
+    out.push(']');
+}
+
 fn numbers(out: &mut String, items: &[f64]) {
     out.push('[');
     for (i, n) in items.iter().enumerate() {
@@ -104,11 +126,22 @@ fn is_dynamic_request(entries: &[(String, StrictJsonValue)]) -> bool {
         "filterFields",
         "valueFields",
         "filters",
+        "includeFiltered",
     ]
     .iter()
     .any(|k| {
         StrictJsonValue::get_field(entries, k).is_some_and(|v| !matches!(v, StrictJsonValue::Null))
     })
+}
+
+fn parse_include_filtered(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<bool, ConsorsOfficeError> {
+    match StrictJsonValue::get_field(entries, "includeFiltered") {
+        None | Some(StrictJsonValue::Null) => Ok(false),
+        Some(StrictJsonValue::Bool(b)) => Ok(*b),
+        Some(_) => Err(invalid("includeFiltered는 불리언이어야 합니다.")),
+    }
 }
 
 fn parse_field_list(
@@ -376,6 +409,20 @@ fn format_dynamic_pivot_json(summary: &DynamicPivotSummary) -> String {
         }
         out.push(']');
     }
+    out.push_str("],\"valuesPresent\":[");
+    for (r, row) in summary.values_present.iter().enumerate() {
+        if r > 0 {
+            out.push(',');
+        }
+        out.push('[');
+        for (c, cell) in row.iter().enumerate() {
+            if c > 0 {
+                out.push(',');
+            }
+            bools(&mut out, cell);
+        }
+        out.push(']');
+    }
     out.push_str("],\"valueRowTotals\":[");
     for (r, rt) in summary.row_totals.iter().enumerate() {
         if r > 0 {
@@ -383,16 +430,56 @@ fn format_dynamic_pivot_json(summary: &DynamicPivotSummary) -> String {
         }
         numbers(&mut out, rt);
     }
-    out.push_str("],\"valueColumnTotals\":[");
+    out.push_str("],\"valueRowTotalsPresent\":");
+    bools_matrix(&mut out, &summary.row_totals_present);
+    out.push_str(",\"valueColumnTotals\":[");
     for (c, ct) in summary.col_totals.iter().enumerate() {
         if c > 0 {
             out.push(',');
         }
         numbers(&mut out, ct);
     }
-    out.push_str("],\"valueGrandTotals\":");
+    out.push_str("],\"valueColumnTotalsPresent\":");
+    bools_matrix(&mut out, &summary.col_totals_present);
+    out.push_str(",\"valueGrandTotals\":");
     numbers(&mut out, &summary.grand_totals);
-    out.push_str(",\"fieldItems\":");
+    out.push_str(",\"valueGrandTotalsPresent\":");
+    bools(&mut out, &summary.grand_totals_present);
+    out.push_str(",\"rowSubtotals\":[");
+    for (l, level) in summary.row_subtotals.iter().enumerate() {
+        if l > 0 {
+            out.push(',');
+        }
+        out.push('[');
+        for (g, group) in level.iter().enumerate() {
+            if g > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"tuple\":");
+            strings(&mut out, &group.tuple);
+            out.push_str(",\"matrix\":[");
+            for (c, cell) in group.matrix.iter().enumerate() {
+                if c > 0 {
+                    out.push(',');
+                }
+                numbers(&mut out, cell);
+            }
+            out.push_str("],\"matrixPresent\":[");
+            for (c, cell) in group.matrix_present.iter().enumerate() {
+                if c > 0 {
+                    out.push(',');
+                }
+                bools(&mut out, cell);
+            }
+            out.push_str("],\"totals\":");
+            numbers(&mut out, &group.totals);
+            out.push_str(",\"totalsPresent\":");
+            bools(&mut out, &group.totals_present);
+            out.push('}');
+        }
+        out.push(']');
+    }
+    out.push_str("],\"fieldItems\":");
     write_field_items_map(&mut out, &summary.field_items);
     out.push_str(",\"availableFieldItems\":");
     write_field_items_map(&mut out, &summary.available_field_items);
@@ -430,6 +517,7 @@ impl ConsorsOfficeIpcRouter {
                 filter_fields: parse_field_list(entries, "filterFields", width)?,
                 value_fields: parse_dynamic_values(entries, width)?,
                 filters: parse_dynamic_filters(entries, width)?,
+                include_filtered: parse_include_filtered(entries)?,
             };
             let summary = wb
                 .compute_dynamic_pivot_within(

@@ -19,6 +19,8 @@ pub const MAX_PIVOT_AXIS_FIELDS: usize = 16;
 pub const MAX_PIVOT_VALUE_FIELDS: usize = 16;
 pub const MAX_PIVOT_SLICERS: usize = 32;
 pub const MAX_PIVOT_FILTER_VALUES: usize = 2_000;
+pub const MAX_PIVOT_ITEM_CACHE: usize = 5_000;
+pub const MAX_PIVOT_COLLAPSED: usize = 1_000;
 pub const MAX_PIVOT_TEXT_BYTES: usize = 512;
 pub const MAX_PIVOT_ALT_TITLE_BYTES: usize = 1024;
 pub const MAX_PIVOT_ALT_DESCRIPTION_BYTES: usize = 16_384;
@@ -145,16 +147,140 @@ impl PivotSlicer {
     }
 }
 
-/// Pivot table alternative text options (`PD-1175`).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// Pivot table layout edited by the 기본 레이아웃 편집 dialog (`PD-1178`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PivotLayout {
+    pub subtotals: String,
+    pub include_filtered: bool,
+    pub grand_totals: String,
+    pub report_layout: String,
+    pub repeat_labels: bool,
+    pub blank_rows: bool,
+}
+
+impl Default for PivotLayout {
+    fn default() -> Self {
+        Self {
+            subtotals: "top".to_string(),
+            include_filtered: false,
+            grand_totals: "rowsAndColumns".to_string(),
+            report_layout: "compact".to_string(),
+            repeat_labels: false,
+            blank_rows: false,
+        }
+    }
+}
+
+impl PivotLayout {
+    pub fn valid(&self) -> bool {
+        matches!(self.subtotals.as_str(), "top" | "bottom" | "none")
+            && matches!(
+                self.grand_totals.as_str(),
+                "rowsAndColumns" | "rows" | "columns" | "off"
+            )
+            && matches!(
+                self.report_layout.as_str(),
+                "compact" | "outline" | "tabular"
+            )
+    }
+}
+
+/// Per-pivot options from the 피벗 테이블 옵션 dialog (`PD-1175`, `PD-1178`).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PivotTableOptions {
+    pub merge_labels: bool,
+    pub indent: u32,
+    pub filter_area_display: String,
+    pub filter_fields_per_column: u32,
+    pub show_error_value: bool,
+    pub error_value: String,
+    pub show_blank_cells: bool,
+    pub blank_cell_value: String,
+    pub auto_fit_columns: bool,
+    pub preserve_formatting: bool,
+    pub show_row_grand_totals: bool,
+    pub show_column_grand_totals: bool,
+    pub filter_page_items_subtotals: bool,
+    pub allow_multiple_filters: bool,
+    pub use_custom_lists: bool,
+    pub show_expand_collapse: bool,
+    pub show_contextual_tooltips: bool,
+    pub show_properties_in_tooltips: bool,
+    pub show_field_captions: bool,
+    pub classic_layout: bool,
+    pub show_items_no_data_rows: bool,
+    pub show_items_no_data_columns: bool,
+    pub show_labels_no_field: bool,
+    pub field_list_sort: String,
+    pub print_expand_collapse: bool,
+    pub print_repeat_row_labels: bool,
+    pub print_titles: bool,
+    pub save_source_data: bool,
+    pub enable_show_details: bool,
+    pub refresh_on_open: bool,
+    pub retain_deleted_items: bool,
+    pub items_to_retain: String,
+    pub enable_edit_in_value_area: bool,
     pub alt_title: String,
     pub alt_description: String,
 }
 
+impl Default for PivotTableOptions {
+    fn default() -> Self {
+        Self {
+            merge_labels: false,
+            indent: 1,
+            filter_area_display: "rowFirst".to_string(),
+            filter_fields_per_column: 0,
+            show_error_value: false,
+            error_value: String::new(),
+            show_blank_cells: true,
+            blank_cell_value: String::new(),
+            auto_fit_columns: false,
+            preserve_formatting: true,
+            show_row_grand_totals: true,
+            show_column_grand_totals: true,
+            filter_page_items_subtotals: false,
+            allow_multiple_filters: false,
+            use_custom_lists: true,
+            show_expand_collapse: true,
+            show_contextual_tooltips: true,
+            show_properties_in_tooltips: true,
+            show_field_captions: true,
+            classic_layout: false,
+            show_items_no_data_rows: false,
+            show_items_no_data_columns: false,
+            show_labels_no_field: true,
+            field_list_sort: "ascending".to_string(),
+            print_expand_collapse: false,
+            print_repeat_row_labels: false,
+            print_titles: false,
+            save_source_data: true,
+            enable_show_details: true,
+            refresh_on_open: true,
+            retain_deleted_items: false,
+            items_to_retain: "none".to_string(),
+            enable_edit_in_value_area: false,
+            alt_title: String::new(),
+            alt_description: String::new(),
+        }
+    }
+}
+
 impl PivotTableOptions {
     pub fn valid(&self) -> bool {
-        self.alt_title.len() <= MAX_PIVOT_ALT_TITLE_BYTES
+        matches!(
+            self.filter_area_display.as_str(),
+            "rowFirst" | "columnFirst"
+        ) && matches!(self.field_list_sort.as_str(), "ascending" | "dataSource")
+            && matches!(self.items_to_retain.as_str(), "none" | "automatic" | "max")
+            && self.indent <= 250
+            && self.filter_fields_per_column <= 1000
+            && self.error_value.len() <= MAX_PIVOT_TEXT_BYTES
+            && self.blank_cell_value.len() <= MAX_PIVOT_TEXT_BYTES
+            && !has_forbidden_pivot_control(&self.error_value)
+            && !has_forbidden_pivot_control(&self.blank_cell_value)
+            && self.alt_title.len() <= MAX_PIVOT_ALT_TITLE_BYTES
             && self.alt_description.len() <= MAX_PIVOT_ALT_DESCRIPTION_BYTES
             && !has_forbidden_pivot_control(&self.alt_title)
             && !has_forbidden_pivot_control(&self.alt_description)
@@ -178,7 +304,10 @@ pub struct SheetPivotTable {
     pub value_fields: Vec<PivotValueField>,
     pub filters: Vec<PivotFilterCriteria>,
     pub slicers: Vec<PivotSlicer>,
+    pub layout: PivotLayout,
     pub options: PivotTableOptions,
+    pub item_cache: Vec<Vec<String>>,
+    pub collapsed: Vec<String>,
 }
 
 impl Default for SheetPivotTable {
@@ -198,7 +327,10 @@ impl Default for SheetPivotTable {
             value_fields: Vec::new(),
             filters: Vec::new(),
             slicers: Vec::new(),
+            layout: PivotLayout::default(),
             options: PivotTableOptions::default(),
+            item_cache: Vec::new(),
+            collapsed: Vec::new(),
         }
     }
 }
@@ -315,6 +447,16 @@ impl SheetPivotTable {
             check_text_len("fieldName", fname)?;
         }
         check_text_limit_len(
+            "errorValue",
+            &self.options.error_value,
+            MAX_PIVOT_TEXT_BYTES,
+        )?;
+        check_text_limit_len(
+            "blankCellValue",
+            &self.options.blank_cell_value,
+            MAX_PIVOT_TEXT_BYTES,
+        )?;
+        check_text_limit_len(
             "altTitle",
             &self.options.alt_title,
             MAX_PIVOT_ALT_TITLE_BYTES,
@@ -324,6 +466,41 @@ impl SheetPivotTable {
             &self.options.alt_description,
             MAX_PIVOT_ALT_DESCRIPTION_BYTES,
         )?;
+        if !self.layout.valid() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "피벗 레이아웃 값이 올바르지 않습니다.".to_string(),
+            ));
+        }
+        if !self.options.valid() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "피벗 옵션 값이 올바르지 않습니다.".to_string(),
+            ));
+        }
+        if self.item_cache.len() > MAX_PIVOT_ITEM_CACHE {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "피벗 보존 항목 수({})가 허용 상한({MAX_PIVOT_ITEM_CACHE})을 초과했습니다.",
+                self.item_cache.len()
+            )));
+        }
+        for tuple in &self.item_cache {
+            if tuple.len() > MAX_PIVOT_AXIS_FIELDS {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "피벗 보존 항목 필드 수가 허용 상한({MAX_PIVOT_AXIS_FIELDS})을 초과했습니다."
+                )));
+            }
+            for field in tuple {
+                check_text_len("itemCache", field)?;
+            }
+        }
+        if self.collapsed.len() > MAX_PIVOT_COLLAPSED {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "피벗 접기 상태 수({})가 허용 상한({MAX_PIVOT_COLLAPSED})을 초과했습니다.",
+                self.collapsed.len()
+            )));
+        }
+        for key in &self.collapsed {
+            check_text_len("collapsed", key)?;
+        }
         if self.field_name_bytes() > MAX_PIVOT_FIELD_NAMES_BYTES {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 필드 이름 총 길이가 허용 상한({MAX_PIVOT_FIELD_NAMES_BYTES}B)을 초과했습니다."
@@ -662,7 +839,10 @@ mod tests {
             }],
             filters: vec![],
             slicers: vec![],
+            layout: PivotLayout::default(),
             options: PivotTableOptions::default(),
+            item_cache: Vec::new(),
+            collapsed: Vec::new(),
         };
         let slicer = |col: u32, caption: &str| PivotSlicer {
             col,

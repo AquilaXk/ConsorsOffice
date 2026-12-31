@@ -579,13 +579,42 @@
   // ---- dialog and navigation ------------------------------------------------------------------
 
   const TOC_AUTH_CATEGORIES = [
-    ["all", "모두"], ["cases", "판례"], ["statutes", "법령"], ["other", "기타 근거"],
-    ["rules", "규칙"], ["treatises", "조약"], ["regulations", "규정"], ["constitutional", "헌법"],
+    ["all", "모두"], ["cases", "판례"], ["statutes", "법령"], ["other", "기타 권한"],
+    ["rules", "규칙"], ["treatises", "규약"], ["regulations", "법규"], ["constitutional", "조항"],
   ];
   const AUTH_CATEGORY_NUMBER = { cases: 1, statutes: 2, other: 3, rules: 4, treatises: 5, regulations: 6, constitutional: 7 };
   const AUTH_CATEGORY_BY_NUMBER = { 1: "cases", 2: "statutes", 3: "other", 4: "rules", 5: "treatises", 6: "regulations", 7: "constitutional" };
   const AUTH_CATEGORY_BY_LABEL = Object.fromEntries(TOC_AUTH_CATEGORIES.map(([key, label]) => [label, key]));
-  const authCategoryOf = (raw) => AUTH_CATEGORY_BY_LABEL[raw] || (Object.hasOwn(AUTH_CATEGORY_NUMBER, raw) ? raw : raw === "all" ? "all" : raw);
+  // Labels written by earlier builds stay readable in saved TA instructions.
+  const AUTH_CATEGORY_ALIASES = { "기타 근거": "other", "조약": "treatises", "규정": "regulations", "헌법": "constitutional" };
+  const authCategoryOf = (raw) => AUTH_CATEGORY_BY_LABEL[raw] || AUTH_CATEGORY_ALIASES[raw] || (Object.hasOwn(AUTH_CATEGORY_NUMBER, raw) ? raw : raw === "all" ? "all" : raw);
+  const AUTH_FORMAT_PROPS = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "textDecoration", "color"];
+  const AUTH_FORMAT_TAGS = {
+    B: { fontWeight: "700" }, STRONG: { fontWeight: "700" },
+    I: { fontStyle: "italic" }, EM: { fontStyle: "italic" },
+    U: { textDecoration: "underline" },
+    S: { textDecoration: "line-through" }, STRIKE: { textDecoration: "line-through" },
+  };
+  // 원래 설정된 서식을 유지: the formatting of the citation's TA entry in the body, nearest style first.
+  function markFormatOf(span, root) {
+    const format = {};
+    for (let el = span; el && el !== root; el = el.parentElement) {
+      if (el.nodeType !== 1) break;
+      const tag = AUTH_FORMAT_TAGS[String(el.tagName || "").toUpperCase()];
+      if (tag) for (const [prop, value] of Object.entries(tag)) if (!format[prop]) format[prop] = value;
+      const style = el.style;
+      if (!style) continue;
+      for (const prop of AUTH_FORMAT_PROPS) {
+        if (!format[prop] && style[prop]) format[prop] = style[prop];
+      }
+    }
+    return format;
+  }
+  function applyMarkFormat(row, format) {
+    for (const prop of AUTH_FORMAT_PROPS) {
+      if (format && format[prop]) row.style[prop] = format[prop];
+    }
+  }
 
   function taFieldInfo(node) {
     const code = String(node?.dataset?.eoFieldCode ?? "").trim();
@@ -973,7 +1002,7 @@
       for (const span of Array.from(root.querySelectorAll?.('[data-eo-field-code^="TA"]') || [])) {
         if (span.closest?.("[data-eo-notes], [data-eo-comments], [data-eo-hf], nav.eo-doc-toc")) continue;
         const info = taFieldInfo(span);
-        if (info) marks.push({ span, ...info });
+        if (info) marks.push({ span, ...info, format: markFormatOf(span, root) });
       }
       return marks;
     };
@@ -983,15 +1012,18 @@
         const key = m.category + "\u0000" + m.text;
         let group = groups.get(key);
         if (!group) {
-          group = { text: m.text, pages: [] };
+          group = { text: m.text, pages: [], format: {} };
           groups.set(key, group);
+        }
+        for (const [prop, value] of Object.entries(m.format || {})) {
+          if (!group.format[prop] && value) group.format[prop] = value;
         }
         const page = genApi()?.pageOf?.(m.span);
         if (page !== undefined && !group.pages.includes(page)) group.pages.push(page);
       }
       return Array.from(groups.values()).map((group) => {
         const pageText = opts.passim && group.pages.length >= 5 ? "여러 곳에서 인용" : group.pages.join(", ");
-        return { level: 1, text: group.text + (pageText ? ", " + pageText : "") };
+        return { level: 1, text: group.text + (pageText ? ", " + pageText : ""), format: group.format };
       });
     };
     const renderAuthoritiesPreview = () => {
@@ -1004,11 +1036,12 @@
       if (marks.length > 0) lines = authorityEntries(marks, opts);
       else lines = [{ level: 1, text: "Baldwin v. Alberti, 58 Wn. 2d 243 (1961), 6" }, { level: 1, text: "사례 인용 2" }];
       box.dataset.tocFormat = opts.format;
-      box.replaceChildren(...lines.map(({ level, text }) => {
+      box.replaceChildren(...lines.map(({ level, text, format }) => {
         const row = document.createElement("div");
         row.className = "doc-toc-pv-row";
         row.dataset.level = String(level);
         paintPreviewRow(row, level, defs);
+        if (opts.keepFormat) applyMarkFormat(row, format);
         const span = document.createElement("span");
         span.className = "doc-toc-pv-title";
         span.textContent = text;
@@ -1268,7 +1301,6 @@
       }
       const styleDefs = { ...(draft.authorities.styleDefs || {}), ...(draft.authorities.styleDefs?.[1] ? {} : { 1: defaultStyleDef("목차", 1) }) };
       const old = root.querySelector('nav.eo-doc-toc[data-eo-toc-source="authorities"]') || null;
-      const oldEntries = opts.keepFormat && old ? Array.from(old.querySelectorAll("p[data-eo-toc]")) : [];
       const lines = authorityEntries(marks, opts);
       let nav = null;
       withUndo(() => {
@@ -1295,17 +1327,7 @@
           return p;
         });
         applyEntryStyles(nav, styleDefs);
-        if (oldEntries.length > 0) {
-          rows.forEach((p, i) => {
-            const src = oldEntries[i];
-            if (!src) return;
-            if (src.dataset.eoStyle) p.dataset.eoStyle = src.dataset.eoStyle;
-            else delete p.dataset.eoStyle;
-            for (const prop of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "textDecoration", "color", "textAlign"]) {
-              p.style[prop] = src.style[prop] || "";
-            }
-          });
-        }
+        if (opts.keepFormat) rows.forEach((p, i) => applyMarkFormat(p, lines[i].format));
         genApi()?.place?.(root, nav, old, getRange());
         return { changed: true };
       });
@@ -1818,7 +1840,7 @@
           renderAuthoritiesPreview();
           showPaneStatus("authorities", "인용 표시 완료");
         });
-        for (const id of ["doc-toc-auth-passim", "doc-toc-auth-leader", "doc-toc-auth-format"]) {
+        for (const id of ["doc-toc-auth-passim", "doc-toc-auth-keep", "doc-toc-auth-leader", "doc-toc-auth-format"]) {
           byId(id)?.addEventListener("change", renderAuthoritiesPreview);
         }
         byId("doc-toc-auth-categories")?.addEventListener("click", (ev) => {

@@ -6851,7 +6851,6 @@
                 </div>
                 <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-figures-pages" type="checkbox" checked />페이지 번호 표시(S)</label>
                 <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-figures-right" type="checkbox" checked />페이지 번호 오른쪽 맞춤(R)</label>
-                <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-figures-include-label" type="checkbox" checked />레이블과 번호 포함(I)</label>
                 <div class="dialog-row doc-toc-leader-row">
                   <label class="dialog-label" for="doc-toc-figures-fill">탭 채움선(B):</label>
                   <select id="doc-toc-figures-fill" class="sb-combo dialog-select">
@@ -6872,11 +6871,11 @@
             </div>
             <div class="dialog-section-title doc-toc-section">일반</div>
             <div class="dialog-row doc-toc-gen-row">
-              <label class="dialog-label" for="doc-toc-figures-format">서식(D):</label>
+              <label class="dialog-label" for="doc-toc-figures-format">서식(T):</label>
               <select id="doc-toc-figures-format" class="sb-combo dialog-select">
-                <option value="template" selected>서식 파일에서</option>
-                <option value="classic">기본</option>
-                <option value="distinctive">개성</option>
+                <option value="template" selected>사용자 지정 스타일</option>
+                <option value="classic">기본형</option>
+                <option value="distinctive">장식형</option>
                 <option value="centered">가운데</option>
                 <option value="formal">공식</option>
                 <option value="simple">단순</option>
@@ -6885,6 +6884,9 @@
             <div class="dialog-row doc-toc-gen-row">
               <label class="dialog-label" for="doc-toc-figures-label">캡션 레이블(L):</label>
               <select id="doc-toc-figures-label" class="sb-combo dialog-select"><option value="그림">그림</option></select>
+            </div>
+            <div class="dialog-row doc-toc-fig-check-row">
+              <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-figures-include-label" type="checkbox" checked />레이블/번호 포함(N)</label>
             </div>
             <div class="doc-toc-actions">
               <button id="btn-doc-toc-fig-options" type="button" class="dialog-btn doc-toc-action">옵션(O)…</button>
@@ -6912,12 +6914,12 @@
                   </select>
                 </div>
                 <div class="dialog-row doc-toc-gen-row">
-                  <label class="dialog-label" for="doc-toc-auth-format">서식(D):</label>
+                  <label class="dialog-label" for="doc-toc-auth-format">서식(T):</label>
                   <select id="doc-toc-auth-format" class="sb-combo dialog-select">
-                    <option value="template" selected>서식 파일에서</option>
-                    <option value="classic">기본</option>
-                    <option value="fancy">장식</option>
-                    <option value="modern">현대</option>
+                    <option value="template" selected>사용자 지정 스타일</option>
+                    <option value="classic">기본형</option>
+                    <option value="distinctive">장식형</option>
+                    <option value="centered">가운데</option>
                     <option value="formal">공식</option>
                     <option value="simple">단순</option>
                   </select>

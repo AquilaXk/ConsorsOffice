@@ -566,7 +566,14 @@ test("the options dialog adds TC entry fields and the index, figures and authori
 
   dialog = await openTocDialog(h);
   await clickIn(h, dialog.querySelector('[data-toc-tab="figures"]'));
-  assert.equal(dialog.querySelector('label[for="doc-toc-figures-format"]').textContent, "서식(D):");
+  assert.equal(dialog.querySelector('label[for="doc-toc-figures-format"]').textContent, "서식(T):");
+  assert.equal(byId(h, "doc-toc-figures-include-label").closest("label").textContent.trim(), "레이블/번호 포함(N)");
+  assert.deepEqual(Array.from(byId(h, "doc-toc-figures-format").querySelectorAll("option"), (o) => o.textContent), ["사용자 지정 스타일", "기본형", "장식형", "가운데", "공식", "단순"]);
+  const figPane = dialog.querySelector('[data-toc-pane="figures"]');
+  const figRows = Array.from(figPane.children);
+  const labelRow = byId(h, "doc-toc-figures-include-label").closest(".dialog-row");
+  assert.ok(figRows.indexOf(figPane.querySelector(".doc-toc-section")) < figRows.indexOf(labelRow), "the label checkbox sits in the general section");
+  assert.ok(figRows[figRows.indexOf(labelRow) - 1].textContent.includes("캡션 레이블(L):"), "the label checkbox follows the caption label row");
   await clickIn(h, byId(h, "btn-doc-toc-apply"));
   const figNav = h.editor.querySelector('nav[data-eo-toc-source="captions:그림"]');
   assert.equal(figNav.querySelector("p[data-eo-toc]").dataset.eoStyle, "목차 1");
@@ -574,7 +581,8 @@ test("the options dialog adds TC entry fields and the index, figures and authori
   dialog = await openTocDialog(h);
   await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
   assert.equal(byId(h, "doc-toc-auth-keep").closest("label").textContent.trim(), "원래 설정된 서식을 유지(B)");
-  assert.equal(dialog.querySelector('label[for="doc-toc-auth-format"]').textContent, "서식(D):");
+  assert.equal(dialog.querySelector('label[for="doc-toc-auth-format"]').textContent, "서식(T):");
+  assert.deepEqual(Array.from(byId(h, "doc-toc-auth-categories").children, (li) => li.textContent), ["모두", "판례", "법령", "기타 권한", "규칙", "규약", "법규", "조항"]);
   await clickIn(h, byId(h, "btn-doc-toc-apply"));
   const authNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
   assert.equal(authNav.textContent, "Baldwin v. Alberti");
@@ -664,6 +672,10 @@ test("the authorities tab reads numeric TA categories, groups repeated citations
   const dialog = await openTocDialog(h);
   await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
   assert.ok(Array.from(byId(h, "doc-toc-auth-categories").children).some((li) => li.dataset.value === "statutes" && li.textContent === "법령"));
+  assert.deepEqual(
+    Array.from(byId(h, "doc-toc-auth-categories").children, (li) => [li.dataset.value, li.textContent]),
+    [["all", "모두"], ["cases", "판례"], ["statutes", "법령"], ["other", "기타 권한"], ["rules", "규칙"], ["treatises", "규약"], ["regulations", "법규"], ["constitutional", "조항"]]
+  );
   await clickIn(h, byId(h, "doc-toc-auth-categories").querySelector('li[data-value="statutes"]'));
   await clickIn(h, byId(h, "btn-doc-toc-apply"));
   const authNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
@@ -677,6 +689,52 @@ test("the authorities tab reads numeric TA categories, groups repeated citations
   await clickIn(h, byId(h, "btn-doc-toc-apply"));
   const casesNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
   assert.deepEqual(Array.from(casesNav.querySelectorAll("p[data-eo-toc]"), (p) => p.textContent), ["Baldwin v. Alberti"], "repeated citations of one entry make one line");
+});
+
+test("the authorities tab keeps the citation formatting only while 원래 설정된 서식을 유지 is checked", async () => {
+  const h = await createRunHarness([p("본문 하나")]);
+  const doc = h.document;
+  const field = (code, italic) => {
+    const span = doc.createElement("span");
+    span.className = "eo-field-code";
+    span.setAttribute("contenteditable", "false");
+    span.dataset.eoFieldCode = code;
+    if (italic) span.style.fontStyle = "italic";
+    h.blocks[0].appendChild(span);
+    return span;
+  };
+  field('TA "Baldwin v. Alberti" \\c 1', true);
+  field('TA "Clean Air Act" \\c "기타 권한"');
+  field('TA "Treaty One" \\c "조약"');
+  let dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
+  const rows = () => Array.from(byId(h, "doc-toc-auth-preview").querySelectorAll(".doc-toc-pv-row"));
+  assert.equal(rows()[0].style.fontStyle || "", "italic", "the preview keeps the mark formatting");
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  let authNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
+  let lines = Array.from(authNav.querySelectorAll("p[data-eo-toc]"));
+  assert.deepEqual(lines.map((p) => p.textContent), ["Baldwin v. Alberti", "Clean Air Act", "Treaty One"]);
+  assert.equal(lines[0].style.fontStyle || "", "italic");
+  assert.equal(lines[1].style.fontStyle || "", "");
+  assert.equal(lines[2].style.fontStyle || "", "", "an unformatted mark stays plain");
+
+  dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
+  assert.ok(Array.from(byId(h, "doc-toc-auth-categories").children).some((li) => li.dataset.value === "other" && li.textContent === "기타 권한"));
+  await clickIn(h, byId(h, "doc-toc-auth-categories").querySelector('li[data-value="treatises"]'));
+  assert.deepEqual(rows().map((r) => r.textContent), ["Treaty One"], "an earlier label in a TA instruction still selects its category");
+  await clickIn(h, byId(h, "doc-toc-auth-categories").querySelector('li[data-value="cases"]'));
+  assert.equal(rows()[0].style.fontStyle || "", "italic");
+  const keep = byId(h, "doc-toc-auth-keep");
+  keep.checked = false;
+  keep.dispatchEvent({ type: "change", target: keep, bubbles: true });
+  assert.equal(rows()[0].style.fontStyle || "", "", "unchecking the box drops the mark formatting from the preview");
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  authNav = h.editor.querySelector('nav[data-eo-toc-source="authorities"]');
+  lines = Array.from(authNav.querySelectorAll("p[data-eo-toc]"));
+  assert.deepEqual(lines.map((p) => p.textContent), ["Baldwin v. Alberti"]);
+  assert.equal(lines[0].style.fontStyle || "", "", "unchecked keep formatting drops the mark formatting");
+  assert.equal(authNav.dataset.tocAuthKeep, "false");
 });
 
 test("auto mark reads a two-column concordance table and marks every occurrence case-sensitively with its own entry", async () => {
@@ -758,4 +816,36 @@ test("the index tab's 자동 표시 chooses a concordance document and marks its
   assert.ok(nav);
   assert.ok(nav.textContent.includes("사과"));
   assert.ok(nav.textContent.includes("과일"));
+});
+
+test("auto mark reports empty, oversized and over-limit concordance files and keeps the status when the picker is cancelled", async () => {
+  const h = await createWorkspaceHarness();
+  switchModule(h.document, "DOC");
+  await flushAsyncTurns(10);
+  const editor = byId(h, "doc-editor");
+  editor.replaceChildren();
+  const para = h.document.createElement("p");
+  para.textContent = "사과 ".repeat(501).trim();
+  editor.appendChild(para);
+  const dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="index"]'));
+  const input = byId(h, "doc-index-automark-file");
+  const status = () => byId(h, "doc-toc-index-status").textContent;
+  const pick = async (file) => {
+    input.files = file ? [file] : [];
+    input.dispatchEvent({ type: "change", target: input });
+    await flushAsyncTurns(40);
+  };
+  await pick(null);
+  assert.equal(status(), "", "cancelling the picker leaves the status as it was");
+  await pick({ name: "빈.docx", size: 0, arrayBuffer: async () => new ArrayBuffer(0) });
+  assert.equal(status(), "빈 파일은 열 수 없습니다");
+  await pick({ name: "큰.docx", size: 64 * 1024 * 1024 + 1, arrayBuffer: async () => new ArrayBuffer(0) });
+  assert.equal(status(), "파일이 너무 큽니다");
+  const rows = Array.from({ length: 201 }, (_, i) => [{ text: "용어" + i }, { text: "항목" + i }]);
+  await pick(makeFixtureFile("많음.docx", { blocks: [{ type: "table", rows }] }));
+  assert.equal(status(), "자동 표시 항목 한도(200건)를 초과했습니다");
+  await pick(makeFixtureFile("사과.docx", { blocks: [{ type: "table", rows: [[{ text: "사과" }, { text: "과일" }]] }] }));
+  assert.equal(status(), "자동 표시 한도(500건)를 초과했습니다");
+  assert.equal(editor.querySelectorAll('[data-eo-field-code^="XE"]').length, 0, "an over-limit pass inserts no mark");
 });

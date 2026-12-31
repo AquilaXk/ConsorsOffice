@@ -3974,8 +3974,8 @@
           </div>
           <div class="dialog-row doc-caption-exclude"><label class="dialog-checkbox"><input id="doc-cap-exclude" type="checkbox" />캡션에서 레이블 제외</label></div>
           <div class="dialog-row doc-caption-actions">
-            <button id="btn-doc-cap-new-label" type="button" class="dialog-btn" data-button-width="md">새 레이블…</button>
-            <button id="btn-doc-cap-delete-label" type="button" class="dialog-btn" data-button-width="md">레이블 삭제</button>
+            <button id="btn-doc-cap-new-label" type="button" class="dialog-btn" data-button-width="lg">새 레이블…</button>
+            <button id="btn-doc-cap-delete-label" type="button" class="dialog-btn" data-button-width="lg">레이블 삭제</button>
           </div>
           <div class="dialog-status-row"><span id="doc-cap-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
@@ -5328,7 +5328,7 @@
               <div class="doc-opt-ribbon-right-tools">
                 <div class="dialog-row doc-opt-ribbon-node-bar">
                   <button type="button" id="btn-doc-opt-ribbon-new-tab" class="dialog-btn">새 탭</button>
-                  <button type="button" id="btn-doc-opt-ribbon-new-group" class="dialog-btn">새 그룹</button>
+                  <button type="button" id="btn-doc-opt-ribbon-new-group" class="dialog-btn" data-button-width="md">새 그룹</button>
                   <button type="button" id="btn-doc-opt-ribbon-rename" class="dialog-btn" data-button-width="lg">이름 바꾸기…</button>
                 </div>
                 <div class="dialog-row doc-opt-ribbon-custom-bar">
@@ -5884,7 +5884,7 @@
               <div id="sheet-opt-ribbon-tree" class="dialog-list" role="tree" aria-label="리본 메뉴 사용자 지정"></div>
               <div class="dialog-row ribbon-cust-subbar">
                 <button type="button" id="sheet-opt-ribbon-new-tab" class="dialog-btn" data-button-width="sm">새 탭</button>
-                <button type="button" id="sheet-opt-ribbon-new-group" class="dialog-btn" data-button-width="sm">새 그룹</button>
+                <button type="button" id="sheet-opt-ribbon-new-group" class="dialog-btn" data-button-width="md">새 그룹</button>
                 <button type="button" id="sheet-opt-ribbon-rename" class="dialog-btn" data-button-width="lg">이름 바꾸기…</button>
               </div>
               <div class="ribbon-cust-custom-bar">
@@ -6157,7 +6157,7 @@
               <div id="slide-opt-ribbon-tree" class="dialog-list" role="tree" aria-label="리본 메뉴 사용자 지정"></div>
               <div class="dialog-row ribbon-cust-subbar">
                 <button type="button" id="slide-opt-ribbon-new-tab" class="dialog-btn" data-button-width="sm">새 탭</button>
-                <button type="button" id="slide-opt-ribbon-new-group" class="dialog-btn" data-button-width="sm">새 그룹</button>
+                <button type="button" id="slide-opt-ribbon-new-group" class="dialog-btn" data-button-width="md">새 그룹</button>
                 <button type="button" id="slide-opt-ribbon-rename" class="dialog-btn" data-button-width="lg">이름 바꾸기…</button>
               </div>
               <div class="ribbon-cust-custom-bar">
@@ -7631,7 +7631,7 @@
           <div class="dialog-status-row"><span id="doc-page-setup-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-ps-default" type="button" class="dialog-btn doc-ps-doc-only" hidden data-button-width="lg">기본값으로 설정(D)</button>
+          <button id="btn-doc-ps-default" type="button" class="dialog-btn doc-ps-doc-only" hidden data-button-width="xl">기본값으로 설정(D)</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-ps-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
@@ -8323,14 +8323,14 @@
           <div class="dialog-row sheet-dv-group" data-cf-kinds="list listMultiple"><label class="dialog-label" for="sheet-dv-list">원본</label><input id="sheet-dv-list" type="text" class="dialog-text-input" autocomplete="off" aria-label="목록 항목 또는 범위" /></div>
           <label class="dialog-checkbox sheet-dv-apply-all"><input id="sheet-dv-apply-all" type="checkbox" /> 변경 내용을 설정이 같은 모든 셀에 적용</label>
           <p id="sheet-dv-status" class="dialog-pdf-note" role="status"></p>
-          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear" type="button" class="dialog-btn" data-button-width="md">모두 지우기</button></div>
+          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear" type="button" class="dialog-btn" data-button-width="lg">모두 지우기</button></div>
         </div>
         <div class="dialog-body sheet-dv-pane" id="sheet-dv-pane-prompt" role="tabpanel" aria-labelledby="sheet-dv-tab-prompt" data-dv-pane="prompt" hidden>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-dv-show-prompt" type="checkbox" /> 셀을 선택하면 설명 메시지 표시</label></div>
           <div class="sheet-dv-heading"><span class="dialog-section-title">셀을 선택하면 나타낼 설명 메시지</span></div>
           <div class="dialog-row sheet-dv-group"><label class="dialog-label" for="sheet-dv-prompt-title">제목</label><input id="sheet-dv-prompt-title" type="text" class="dialog-text-input" autocomplete="off" maxlength="32" /></div>
           <div class="dialog-row sheet-dv-group sheet-dv-message-row"><label class="dialog-label" for="sheet-dv-prompt">설명 메시지</label><textarea id="sheet-dv-prompt" class="dialog-text-input sheet-dv-message" rows="6" maxlength="255" autocomplete="off"></textarea></div>
-          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-prompt" type="button" class="dialog-btn" data-button-width="md">모두 지우기</button></div>
+          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-prompt" type="button" class="dialog-btn" data-button-width="lg">모두 지우기</button></div>
         </div>
         <div class="dialog-body sheet-dv-pane" id="sheet-dv-pane-error" role="tabpanel" aria-labelledby="sheet-dv-tab-error" data-dv-pane="error" hidden>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-dv-show-error" type="checkbox" /> 유효하지 않은 데이터를 입력하면 오류 메시지 표시</label></div>
@@ -8347,7 +8347,7 @@
             </div>
             <div class="sheet-dv-group sheet-dv-error-message"><label class="dialog-label" for="sheet-dv-err">오류 메시지</label><textarea id="sheet-dv-err" class="dialog-text-input sheet-dv-message" rows="6" maxlength="255" autocomplete="off"></textarea></div>
           </div>
-          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-error" type="button" class="dialog-btn" data-button-width="md">모두 지우기</button></div>
+          <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-error" type="button" class="dialog-btn" data-button-width="lg">모두 지우기</button></div>
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-dv-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
@@ -9360,7 +9360,7 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-watch-add" type="button" class="dialog-btn" data-button-width="lg">조사식 추가…</button>
-          <button id="btn-sheet-watch-delete" type="button" class="dialog-btn" data-button-width="md">조사식 삭제</button>
+          <button id="btn-sheet-watch-delete" type="button" class="dialog-btn" data-button-width="lg">조사식 삭제</button>
           <button id="btn-sheet-watch-dock" type="button" class="dialog-btn" aria-pressed="false">도킹</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
@@ -11241,7 +11241,7 @@
         <div class="dialog-body">
           <div id="slide-shows-list-pane">
             <ul id="slide-shows-list" class="dialog-list" role="listbox" aria-label="사용자 지정 쇼 목록"></ul>
-            <div class="dialog-row"><button id="btn-slide-shows-new" type="button" class="dialog-btn" data-button-width="lg">새로 만들기…</button><button id="btn-slide-shows-edit" type="button" class="dialog-btn">편집…</button><button id="btn-slide-shows-copy" type="button" class="dialog-btn">복사</button><button id="btn-slide-shows-remove" type="button" class="dialog-btn">제거</button><button id="btn-slide-shows-play" type="button" class="dialog-btn">쇼 보기</button></div>
+            <div class="dialog-row"><button id="btn-slide-shows-new" type="button" class="dialog-btn" data-button-width="lg">새로 만들기…</button><button id="btn-slide-shows-edit" type="button" class="dialog-btn">편집…</button><button id="btn-slide-shows-copy" type="button" class="dialog-btn">복사</button><button id="btn-slide-shows-remove" type="button" class="dialog-btn">제거</button><button id="btn-slide-shows-play" type="button" class="dialog-btn" data-button-width="md">쇼 보기</button></div>
           </div>
           <div id="slide-shows-edit-pane" hidden>
             <div class="dialog-row"><label class="dialog-label" for="slide-shows-name">슬라이드 쇼 이름</label><input id="slide-shows-name" type="text" class="dialog-text-input" maxlength="64" autocomplete="off" /></div>

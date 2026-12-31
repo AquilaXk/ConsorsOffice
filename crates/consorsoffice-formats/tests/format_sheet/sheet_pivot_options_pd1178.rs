@@ -182,7 +182,7 @@ fn default_pivot_omits_extension_elements_and_alt_only_keeps_its_two_attributes(
     )
     .unwrap();
     assert!(
-        xml.contains(r#"<eo:options altTitle="제목" altDescription="설명"/>"#),
+        xml.contains(r#"<eo:options altTitle="제목" altDescription="설명" nativeSnapshot=""/>"#),
         "{xml}"
     );
 }

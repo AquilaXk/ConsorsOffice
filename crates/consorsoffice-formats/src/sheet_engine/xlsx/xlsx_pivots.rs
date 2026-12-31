@@ -834,6 +834,12 @@ fn emit_pivot_table_xml(
         if options_non_default {
             xml.push_str("<eo:options");
             push_eo_options_attrs(&mut xml, &pivot.options);
+            let snapshot = encode_native_snapshot(
+                &pivot.options,
+                !pivot.row_fields.is_empty(),
+                !pivot.col_fields.is_empty(),
+            );
+            let _ = write!(xml, " nativeSnapshot=\"{}\"", escape_eo_attr(&snapshot));
             xml.push_str("/>");
         }
         if !pivot.item_cache.is_empty() {
@@ -1163,19 +1169,327 @@ fn parse_native_pivot_attrs(attrs: &Attrs<'_>, o: &mut PivotTableOptions) -> Opt
     Some(())
 }
 
+// Native attributes seed the options. `eo:options` keeps the exact model round trip, and its
+// `nativeSnapshot` records the native-mapped values written alongside it. On read, a mapped key
+// whose current native value differs from that snapshot was changed by another editor, so the native
+// value wins; unchanged keys keep the eo value. Legacy files without `nativeSnapshot` keep eo priority.
+const MAX_NATIVE_SNAPSHOT_BYTES: usize = 4096;
+
+fn snapshot_hex_encode(text: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(text.len() * 2);
+    for &b in text.as_bytes() {
+        out.push(HEX[usize::from(b >> 4)] as char);
+        out.push(HEX[usize::from(b & 0x0f)] as char);
+    }
+    out
+}
+
+fn snapshot_hex_decode(hex: &str, max_bytes: usize) -> Option<String> {
+    if !hex.len().is_multiple_of(2) || hex.len() / 2 > max_bytes {
+        return None;
+    }
+    let bytes = hex.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    for pair in bytes.as_chunks::<2>().0 {
+        let hi = (pair[0] as char).to_digit(16)?;
+        let lo = (pair[1] as char).to_digit(16)?;
+        out.push(((hi << 4) | lo) as u8);
+    }
+    String::from_utf8(out).ok()
+}
+
+fn push_snapshot_flag(
+    out: &mut Vec<(&'static str, String)>,
+    key: &'static str,
+    value: bool,
+    default: bool,
+) {
+    if value != default {
+        out.push((
+            key,
+            if value {
+                "1".to_string()
+            } else {
+                "0".to_string()
+            },
+        ));
+    }
+}
+
+fn native_snapshot_entries(
+    o: &PivotTableOptions,
+    row_axis: bool,
+    col_axis: bool,
+) -> Vec<(&'static str, String)> {
+    let d = PivotTableOptions::default();
+    let mut out = Vec::new();
+    push_snapshot_flag(&mut out, "mergeLabels", o.merge_labels, d.merge_labels);
+    if o.indent != d.indent {
+        out.push(("indent", o.indent.to_string()));
+    }
+    if o.filter_area_display != d.filter_area_display {
+        out.push(("filterAreaDisplay", o.filter_area_display.clone()));
+    }
+    if o.filter_fields_per_column != d.filter_fields_per_column {
+        out.push((
+            "filterFieldsPerColumn",
+            o.filter_fields_per_column.to_string(),
+        ));
+    }
+    push_snapshot_flag(
+        &mut out,
+        "showErrorValue",
+        o.show_error_value,
+        d.show_error_value,
+    );
+    if o.error_value != d.error_value {
+        out.push(("errorValue", snapshot_hex_encode(&o.error_value)));
+    }
+    push_snapshot_flag(
+        &mut out,
+        "showBlankCells",
+        o.show_blank_cells,
+        d.show_blank_cells,
+    );
+    if o.blank_cell_value != d.blank_cell_value {
+        out.push(("blankCellValue", snapshot_hex_encode(&o.blank_cell_value)));
+    }
+    push_snapshot_flag(
+        &mut out,
+        "preserveFormatting",
+        o.preserve_formatting,
+        d.preserve_formatting,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "showRowGrandTotals",
+        o.show_row_grand_totals,
+        d.show_row_grand_totals,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "showColumnGrandTotals",
+        o.show_column_grand_totals,
+        d.show_column_grand_totals,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "filterPageItemsSubtotals",
+        o.filter_page_items_subtotals,
+        d.filter_page_items_subtotals,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "allowMultipleFilters",
+        o.allow_multiple_filters,
+        d.allow_multiple_filters,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "useCustomLists",
+        o.use_custom_lists,
+        d.use_custom_lists,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "showExpandCollapse",
+        o.show_expand_collapse,
+        d.show_expand_collapse,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "showContextualTooltips",
+        o.show_contextual_tooltips,
+        d.show_contextual_tooltips,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "showPropertiesInTooltips",
+        o.show_properties_in_tooltips,
+        d.show_properties_in_tooltips,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "showFieldCaptions",
+        o.show_field_captions,
+        d.show_field_captions,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "classicLayout",
+        o.classic_layout,
+        d.classic_layout,
+    );
+    if row_axis {
+        push_snapshot_flag(
+            &mut out,
+            "showItemsNoDataRows",
+            o.show_items_no_data_rows,
+            d.show_items_no_data_rows,
+        );
+    }
+    if col_axis {
+        push_snapshot_flag(
+            &mut out,
+            "showItemsNoDataColumns",
+            o.show_items_no_data_columns,
+            d.show_items_no_data_columns,
+        );
+    }
+    if o.field_list_sort != d.field_list_sort {
+        out.push(("fieldListSort", o.field_list_sort.clone()));
+    }
+    push_snapshot_flag(
+        &mut out,
+        "printExpandCollapse",
+        o.print_expand_collapse,
+        d.print_expand_collapse,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "printRepeatRowLabels",
+        o.print_repeat_row_labels,
+        d.print_repeat_row_labels,
+    );
+    push_snapshot_flag(&mut out, "printTitles", o.print_titles, d.print_titles);
+    push_snapshot_flag(
+        &mut out,
+        "enableShowDetails",
+        o.enable_show_details,
+        d.enable_show_details,
+    );
+    push_snapshot_flag(
+        &mut out,
+        "enableEditInValueArea",
+        o.enable_edit_in_value_area,
+        d.enable_edit_in_value_area,
+    );
+    out
+}
+
+fn encode_native_snapshot(o: &PivotTableOptions, row_axis: bool, col_axis: bool) -> String {
+    native_snapshot_entries(o, row_axis, col_axis)
+        .into_iter()
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+fn native_snapshot_map(
+    o: &PivotTableOptions,
+    row_axis: bool,
+    col_axis: bool,
+) -> HashMap<String, String> {
+    native_snapshot_entries(o, row_axis, col_axis)
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value))
+        .collect()
+}
+
+fn parse_native_snapshot(raw: &str) -> Option<HashMap<String, String>> {
+    if raw.len() > MAX_NATIVE_SNAPSHOT_BYTES {
+        return None;
+    }
+    let mut out = HashMap::new();
+    if raw.is_empty() {
+        return Some(out);
+    }
+    for part in raw.split(';') {
+        let (key, value) = part.split_once('=')?;
+        if out.contains_key(key) {
+            return None;
+        }
+        let normalized = match key {
+            "mergeLabels"
+            | "showErrorValue"
+            | "showBlankCells"
+            | "preserveFormatting"
+            | "showRowGrandTotals"
+            | "showColumnGrandTotals"
+            | "filterPageItemsSubtotals"
+            | "allowMultipleFilters"
+            | "useCustomLists"
+            | "showExpandCollapse"
+            | "showContextualTooltips"
+            | "showPropertiesInTooltips"
+            | "showFieldCaptions"
+            | "classicLayout"
+            | "showItemsNoDataRows"
+            | "showItemsNoDataColumns"
+            | "printExpandCollapse"
+            | "printRepeatRowLabels"
+            | "printTitles"
+            | "enableShowDetails"
+            | "enableEditInValueArea" => {
+                if !matches!(value, "0" | "1") {
+                    return None;
+                }
+                value.to_string()
+            }
+            "indent" | "filterFieldsPerColumn" => {
+                value.parse::<u32>().ok()?;
+                value.to_string()
+            }
+            "filterAreaDisplay" => {
+                if !matches!(value, "rowFirst" | "columnFirst") {
+                    return None;
+                }
+                value.to_string()
+            }
+            "fieldListSort" => {
+                if !matches!(value, "ascending" | "dataSource") {
+                    return None;
+                }
+                value.to_string()
+            }
+            "errorValue" | "blankCellValue" => {
+                snapshot_hex_decode(value, MAX_PIVOT_TEXT_BYTES)?;
+                value.to_ascii_uppercase()
+            }
+            _ => return None,
+        };
+        out.insert(key.to_string(), normalized);
+    }
+    Some(out)
+}
+
+struct EoOptionsState {
+    options: PivotTableOptions,
+    present: HashSet<String>,
+    snapshot: Option<HashMap<String, String>>,
+}
+
 // Native attributes seed the options; `eo:options` attributes present in the same part override
-// their counterpart, so our exact model survives while native values still import.
+// their counterpart unless `nativeSnapshot` shows that native value changed since we wrote it.
 fn merge_native_eo_options(
     native: &PivotTableOptions,
-    eo: Option<(PivotTableOptions, HashSet<String>)>,
+    eo: Option<EoOptionsState>,
+    row_axis: bool,
+    col_axis: bool,
 ) -> PivotTableOptions {
-    let Some((eo, present)) = eo else {
+    let Some(EoOptionsState {
+        options: eo,
+        present,
+        snapshot,
+    }) = eo
+    else {
         return native.clone();
     };
-    let b = |k: &str, e: bool, n: bool| if present.contains(k) { e } else { n };
-    let u = |k: &str, e: u32, n: u32| if present.contains(k) { e } else { n };
+    let current = native_snapshot_map(native, row_axis, col_axis);
+    let use_eo = |key: &str| -> bool {
+        if !present.contains(key) {
+            return false;
+        }
+        match snapshot.as_ref() {
+            None => true,
+            Some(snap) => snap.get(key) == current.get(key),
+        }
+    };
+    let b = |k: &str, e: bool, n: bool| if use_eo(k) { e } else { n };
+    let u = |k: &str, e: u32, n: u32| if use_eo(k) { e } else { n };
     let t = |k: &str, e: &str, n: &str| {
-        if present.contains(k) {
+        if use_eo(k) {
             e.to_string()
         } else {
             n.to_string()
@@ -1367,7 +1681,7 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
         (false, false, false, false);
     let mut axis_sec = AxisSection::None;
     let mut native_opts = PivotTableOptions::default();
-    let mut eo_opts_state: Option<(PivotTableOptions, HashSet<String>)> = None;
+    let mut eo_opts_state: Option<EoOptionsState> = None;
     let mut cur_filter: Option<PivotFilterCriteria> = None;
     let mut cur_tuple: Vec<String> = Vec::new();
     let mut val_buf = String::new();
@@ -1502,9 +1816,23 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                     let Some(options) = parse_eo_options_attrs(&attrs) else {
                         return Ok(None);
                     };
-                    let present: HashSet<String> =
-                        attrs.iter_raw().map(|(k, _)| k.to_string()).collect();
-                    eo_opts_state = Some((options, present));
+                    let snapshot = match attrs.get("nativeSnapshot") {
+                        Some(raw) => match parse_native_snapshot(&raw) {
+                            Some(map) => Some(map),
+                            None => return Ok(None),
+                        },
+                        None => None,
+                    };
+                    let present: HashSet<String> = attrs
+                        .iter_raw()
+                        .map(|(k, _)| k.to_string())
+                        .filter(|k| k != "nativeSnapshot")
+                        .collect();
+                    eo_opts_state = Some(EoOptionsState {
+                        options,
+                        present,
+                        snapshot,
+                    });
                 }
                 "itemCache" if in_eo_pivot && name.starts_with("eo:") => {
                     in_eo_item_cache = true;
@@ -1623,7 +1951,12 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
     if !(saw_root && saw_location) {
         return Ok(None);
     }
-    pt.options = merge_native_eo_options(&native_opts, eo_opts_state);
+    pt.options = merge_native_eo_options(
+        &native_opts,
+        eo_opts_state,
+        !pt.row_fields.is_empty(),
+        !pt.col_fields.is_empty(),
+    );
     if !pt.options.valid() {
         return Ok(None);
     }

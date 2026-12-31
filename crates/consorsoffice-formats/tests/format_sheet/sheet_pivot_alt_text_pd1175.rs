@@ -97,7 +97,7 @@ fn alt_text_round_trips_through_xlsx_without_affecting_default_pivots() {
     )
     .unwrap();
     assert!(xml.contains(
-        r#"<eo:options altTitle="지역별 매출 &amp; &lt;요약&gt; &quot;A&quot;" altDescription="첫째 줄&#10;둘째 줄&#10;&amp; &quot;인용&quot;"/>"#
+        r#"<eo:options altTitle="지역별 매출 &amp; &lt;요약&gt; &quot;A&quot;" altDescription="첫째 줄&#10;둘째 줄&#10;&amp; &quot;인용&quot;" nativeSnapshot=""/>"#
     ), "{xml}");
 
     let (_, out_st) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();

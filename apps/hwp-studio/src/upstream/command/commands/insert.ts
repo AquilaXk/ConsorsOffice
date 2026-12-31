@@ -415,28 +415,33 @@ export const insertCommands: CommandDef[] = [
     execute(services) {
       const ih = services.getInputHandler();
       if (!ih) return;
-      const ref = ih.getSelectedPictureRef();
-      if (!ref) return;
-      // [#4694] 선택 → 열거 대조 → 정본 주소(문서 순번). 대조 실패는 조용히 무시 —
-      // 메뉴 노출 판정(input-handler)과 같은 경로라 여기 도달하면 보통 성공한다.
-      const target = chartTargetFromSelection(ref);
-      if (!target) return;
-      let matched = null;
-      try {
-        matched = matchChartRef(services.wasm.listCharts(), target);
-      } catch {
-        return;
-      }
-      if (!matched) return;
-      if (!chartDataDialog) {
-        chartDataDialog = new ChartDataDialog(services.wasm, services.eventBus, services);
-      }
-      // 닫힘 후 편집기 포커스 복구 — 없으면 이어지는 Ctrl+Z 가 문서에 닿지 않는다
-      // (field:edit 의 onClose 복원과 동형).
-      chartDataDialog.afterClose = () => {
-        requestAnimationFrame(() => ih.focus());
-      };
-      chartDataDialog.open(matched);
+      void (async () => {
+        const ref = ih.getSelectedPictureRef();
+        if (!ref) return;
+        // [#4694] 선택 → 열거 대조 → 정본 주소(문서 순번). 열거는 네이티브 IPC 왕복이라
+        // 비동기 목록으로 대조하고, 실패는 조용히 무시한다(메뉴 노출 판정과 같은 경로).
+        const target = chartTargetFromSelection(ref);
+        if (!target) return;
+        let matched = null;
+        try {
+          matched = matchChartRef(await services.wasm.listChartsAsync(), target);
+        } catch {
+          return;
+        }
+        if (!matched) return;
+        if (!chartDataDialog) {
+          chartDataDialog = new ChartDataDialog(services.wasm, services.eventBus, services);
+        }
+        // 닫힘 후 편집기 포커스 복구 — 없으면 이어지는 Ctrl+Z 가 문서에 닿지 않는다
+        // (field:edit 의 onClose 복원과 동형).
+        chartDataDialog.afterClose = () => {
+          requestAnimationFrame(() => ih.focus());
+        };
+        const opened = await chartDataDialog.open(matched);
+        if (!opened) {
+          showToast({ message: t('dialog.chartData.showError.label.xc15233') });
+        }
+      })();
     },
   },
   {

@@ -35,18 +35,33 @@ test("the HWP editor input menu inserts charts and edits existing chart data", (
   for (const token of [
     "export class ChartInsertDialog",
     "insertChartAsync(spec)",
-    "export class ChartDataEditDialog",
-    "listChartsAsync()",
-    "setChartDataAsync(",
   ]) {
     assert.ok(bundle.includes(token), `missing-bundle has ${token}`);
   }
+  assert.ok(!bundle.includes("ChartDataEditDialog"), "the stopgap chart data dialog is not shadowing the rich one");
+  const dialog = read("apps/hwp-studio/src/upstream/ui/chart-data-dialog.ts");
+  for (const token of [
+    "export class ChartDataDialog",
+    "async open(chart: ChartRefJson): Promise<boolean>",
+    "getChartDataAsync(chart.index)",
+    "setChartDataAsync(chart.index, edits, true)",
+    "setChartDataByIndex(found.index, edits)",
+  ]) {
+    assert.ok(dialog.includes(token), `chart-data-dialog has ${token}`);
+  }
+  const insertCommand = read("apps/hwp-studio/src/upstream/command/commands/insert.ts");
+  for (const token of [
+    "id: 'insert:chart-data-edit'",
+    "matchChartRef(await services.wasm.listChartsAsync(), target)",
+    "await chartDataDialog.open(matched)",
+  ]) {
+    assert.ok(insertCommand.includes(token), `insert command has ${token}`);
+  }
   const main = read("apps/hwp-studio/src/main.ts");
   assert.ok(main.includes("chartInsertCommand"));
-  assert.ok(main.includes("chartDataEditCommand"));
   assert.match(main, /eventBus\.on\('chart-data-edit-request',\s*\(\)\s*=>\s*\{\s*dispatcher\.dispatch\('insert:chart-data-edit'\);\s*\}\);/);
   const bridge = read("apps/hwp-studio/src/core/wasm-bridge.ts");
-  for (const method of ["insertChartAsync", "listChartsAsync", "getChartDataAsync", "setChartDataAsync"]) {
+  for (const method of ["insertChartAsync", "listChartsAsync", "getChartDataAsync", "setChartDataAsync", "listCharts(): ChartRefJson[]", "getChartDataByIndex(index: number): ChartDataResult | null", "setChartDataByIndex(index: number, edits: ChartEditsInput): SetChartDataResult"]) {
     assert.ok(bridge.includes(method), `wasm-bridge has ${method}`);
   }
 });
@@ -59,16 +74,18 @@ test("the parity row records 차트 as 일부 with source evidence and the summa
   assert.equal(cells.length, 6);
   assert.deepEqual(cells.slice(0, 4), ["입력", "차트", "차트", "일부"]);
   for (const token of [
-    "PD-1116",
+    "PD-1194",
     "insert:chart",
     "ChartInsertDialog",
     "insertChart",
     "listCharts",
     "setChartDataByIndex",
     "insert:chart-data-edit",
+    "ChartDataDialog",
     "crates/consorsoffice-app/src/hwp_session.rs",
     "crates/consorsoffice-formats/src/hwp_engine/session.rs",
     "apps/hwp-studio/src/command/missing-bundle.ts",
+    "apps/hwp-studio/src/upstream/ui/chart-data-dialog.ts",
   ]) {
     assert.ok(cells.join(" | ").includes(token), `row names ${token}`);
   }

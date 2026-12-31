@@ -5,6 +5,7 @@
 //! Fail-Closed resource budgets and isolated host font registration.
 
 pub(crate) mod char_fx;
+pub(crate) mod chart;
 pub(crate) mod control_layout;
 pub mod copilot_ops;
 pub mod eqedit;

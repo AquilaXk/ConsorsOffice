@@ -2788,3 +2788,201 @@ fn control_layout_rpc_tracks_equation_selection_box_and_delete_roundtrip() {
     assert_eq!(bad_layout["ok"], false, "{bad_layout}");
     assert_eq!(bad_layout["code"], "invalid_argument");
 }
+
+#[test]
+fn chart_session_ops_list_edit_snapshot_delta_and_export_roundtrip() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-chart",
+        json!({ "op": "createBlank", "fileName": "chart.hwp", "initialLayerTreesMax": 0 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    assert_eq!(created["snapshot"]["charts"], json!([]));
+
+    let inserted = call(
+        &reg,
+        "win-chart",
+        json!({
+            "op": "insertChart",
+            "sessionId": sid,
+            "includeDirtyPagesMax": 0,
+            "includeCacheSync": true,
+            "spec": {
+                "section": 0,
+                "paragraph": 0,
+                "title": "실적",
+                "kind": "line",
+                "categories": ["1분기", "2분기"],
+                "series": [{ "name": "매출", "values": [10, 20] }],
+                "widthMm": 100,
+                "heightMm": 60
+            }
+        }),
+        now,
+    );
+    assert_eq!(inserted["ok"], true, "{inserted}");
+    assert_eq!(inserted["result"]["ok"], true, "{inserted}");
+    assert_eq!(
+        inserted["charts"],
+        json!([{ "index": 0, "section": 0, "paragraph": 0, "control": 0 }])
+    );
+
+    let listed = call(
+        &reg,
+        "win-chart",
+        json!({ "op": "listCharts", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(listed["ok"], true, "{listed}");
+    assert_eq!(listed["charts"], inserted["charts"]);
+
+    let read = call(
+        &reg,
+        "win-chart",
+        json!({ "op": "getChartDataByIndex", "sessionId": sid, "index": 0 }),
+        now,
+    );
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["plot"], "line");
+    assert_eq!(read["labels"], json!(["1분기", "2분기"]));
+    assert_eq!(read["series"][0]["name"], "매출");
+
+    let edits = json!({
+        "labels": ["1분기", "2분기", "3분기"],
+        "series": [{ "name": "매출", "values": ["11", "22", "33"] }],
+        "structure": true
+    });
+    let dry = call(
+        &reg,
+        "win-chart",
+        json!({
+            "op": "setChartDataByIndex",
+            "sessionId": sid,
+            "index": 0,
+            "edits": { "dryRun": true, "labels": edits["labels"], "series": edits["series"], "structure": true }
+        }),
+        now,
+    );
+    assert_eq!(dry["ok"], true, "{dry}");
+    assert_eq!(dry["result"]["ok"], true, "{dry}");
+    assert_eq!(dry["result"]["dryRun"], true);
+    assert!(dry["result"]["changedCount"].as_u64().unwrap_or(0) > 0);
+    let unchanged = call(
+        &reg,
+        "win-chart",
+        json!({ "op": "getChartDataByIndex", "sessionId": sid, "index": 0 }),
+        now,
+    );
+    assert_eq!(
+        unchanged["labels"],
+        json!(["1분기", "2분기"]),
+        "dryRun keeps data"
+    );
+
+    let written = call(
+        &reg,
+        "win-chart",
+        json!({
+            "op": "setChartDataByIndex",
+            "sessionId": sid,
+            "index": 0,
+            "includeDirtyPagesMax": 0,
+            "includeCacheSync": true,
+            "edits": edits
+        }),
+        now,
+    );
+    assert_eq!(written["ok"], true, "{written}");
+    assert_eq!(written["result"]["ok"], true, "{written}");
+    assert!(written["result"]["changedCount"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(written["charts"], inserted["charts"]);
+    let edited = call(
+        &reg,
+        "win-chart",
+        json!({ "op": "getChartDataByIndex", "sessionId": sid, "index": 0 }),
+        now,
+    );
+    assert_eq!(edited["labels"], json!(["1분기", "2분기", "3분기"]));
+    assert_eq!(edited["series"][0]["values"], json!(["11", "22", "33"]));
+
+    let refused = call(
+        &reg,
+        "win-chart",
+        json!({
+            "op": "setChartDataByIndex",
+            "sessionId": sid,
+            "index": 0,
+            "edits": { "kind": "pie", "labels": ["a", "b", "c"], "series": [{ "values": ["1", "2", "3"] }], "structure": true }
+        }),
+        now,
+    );
+    assert_eq!(refused["ok"], true, "{refused}");
+    assert_eq!(refused["result"]["ok"], false, "{refused}");
+    assert_eq!(
+        refused["result"]["invalid"][0]["reason"],
+        "kindNotSupported"
+    );
+
+    for (export_op, expected_fmt) in [("exportHwpx", "hwpx"), ("exportHwp", "hwp")] {
+        let exported = call(
+            &reg,
+            "win-chart",
+            json!({ "op": export_op, "sessionId": sid }),
+            now,
+        );
+        assert_eq!(exported["ok"], true, "{exported}");
+        assert_eq!(exported["format"], expected_fmt);
+        let b64 = exported["bytesBase64"].as_str().expect("bytesBase64");
+        let reopened = call(
+            &reg,
+            "win-chart",
+            json!({ "op": "openBytes", "bytesBase64": b64, "fileName": format!("chart-reopened.{expected_fmt}"), "initialLayerTreesMax": 0 }),
+            now,
+        );
+        assert_eq!(reopened["ok"], true, "{reopened}");
+        assert_eq!(
+            reopened["snapshot"]["charts"],
+            json!([{ "index": 0, "section": 0, "paragraph": 0, "control": 0 }]),
+            "{expected_fmt}: reopened snapshot lists the chart"
+        );
+        let reopened_id = reopened["sessionId"].as_str().expect("reopened sid");
+        let reopened_data = call(
+            &reg,
+            "win-chart",
+            json!({ "op": "getChartDataByIndex", "sessionId": reopened_id, "index": 0 }),
+            now,
+        );
+        assert_eq!(reopened_data["ok"], true, "{expected_fmt}: {reopened_data}");
+        assert_eq!(
+            reopened_data["labels"], edited["labels"],
+            "{expected_fmt} labels"
+        );
+        assert_eq!(
+            reopened_data["series"], edited["series"],
+            "{expected_fmt} series"
+        );
+        assert_eq!(reopened_data["plot"], "line", "{expected_fmt} plot");
+        let closed = call(
+            &reg,
+            "win-chart",
+            json!({ "op": "close", "sessionId": reopened_id }),
+            now,
+        );
+        assert_eq!(closed["closed"], true);
+    }
+
+    let closed = call(
+        &reg,
+        "win-chart",
+        json!({ "op": "close", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(closed["closed"], true);
+}

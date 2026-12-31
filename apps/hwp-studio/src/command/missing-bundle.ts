@@ -7,7 +7,6 @@ import { CENTER_ZOOM_ANCHOR } from '@/view/zoom-anchor';
 import type { CommandDef, CommandServices } from '@/command/types';
 import type { PageArrangement } from '@/view/page-arrangement.ts';
 import type { PageMovementSettings } from '@/view/page-movement.ts';
-import { chartTargetFromSelection, matchChartRef } from '@/core/chart-data-target';
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
@@ -613,115 +612,6 @@ export const chartInsertCommand: CommandDef = {
   },
 };
 
-
-// ── 입력 > 차트 데이터 편집 (기존 차트 진입) ────────────────────────────────
-
-interface EditableChartData {
-  labels: string[];
-  series: Array<{ name: string; values: string[] }>;
-}
-
-export class ChartDataEditDialog extends ModalDialog {
-  private categoriesInput!: HTMLInputElement;
-  private rows!: HTMLDivElement;
-  private inputs: Array<{ name: HTMLInputElement; values: HTMLInputElement }> = [];
-
-  constructor(
-    private readonly services: CommandServices,
-    private readonly chartIndex: number,
-    private readonly data: EditableChartData,
-  ) {
-    super('차트 데이터 편집', 480);
-  }
-
-  override show(): void {
-    super.show();
-    orderDialogFooter(this.dialog);
-  }
-
-  protected createBody(): HTMLElement {
-    const body = el('div', 'mb-dialog-body');
-    this.categoriesInput = el('input', 'dialog-text-input');
-    this.categoriesInput.value = this.data.labels.join(',');
-    this.categoriesInput.setAttribute('aria-label', '차트 항목');
-    body.appendChild(row('항목', this.categoriesInput));
-    this.rows = el('div', 'mb-chart-series');
-    for (const series of this.data.series) {
-      const name = el('input', 'dialog-text-input');
-      name.value = series.name;
-      name.dataset.widthToken = 'xl';
-      const values = el('input', 'dialog-text-input');
-      values.value = series.values.join(',');
-      values.setAttribute('aria-label', '차트 계열 값');
-      this.inputs.push({ name, values });
-      body.appendChild(row('계열 이름', name));
-      body.appendChild(row('값', values));
-    }
-    body.appendChild(this.rows);
-    return body;
-  }
-
-  protected onConfirm(): boolean {
-    const labels = this.categoriesInput.value.split(',').map((v) => v.trim()).filter(Boolean);
-    const series = this.inputs.map((input) => {
-      const values = input.values.value.split(',').map((v) => v.trim()).filter(Boolean);
-      return { name: input.name.value.trim() || '계열 1', values: values.map(Number) };
-    });
-    if (labels.length === 0 || series.length === 0 || series.some((s) => s.values.length === 0 || s.values.some((v) => !Number.isFinite(v)))) {
-      showToast({ message: '항목과 계열 값에는 쉼표로 구분한 숫자가 필요합니다.' });
-      return false;
-    }
-    void this.services.wasm.setChartDataAsync(this.chartIndex, { labels, series }).then(() => {
-      this.services.refreshDocumentStatus();
-      this.services.eventBus.emit('document-changed', 'edit-chart-data');
-      showToast({ message: '차트 데이터를 고쳤습니다.' });
-    }).catch((err) => {
-      showToast({ message: `차트 데이터를 고치지 못했습니다: ${err instanceof Error ? err.message : String(err)}` });
-    });
-    return true;
-  }
-}
-
-export const chartDataEditCommand: CommandDef = {
-  id: 'insert:chart-data-edit',
-  label: '차트 데이터 편집…',
-  opensDialog: true,
-  canExecute: (ctx) => ctx.inPictureObjectSelection,
-  execute(services) {
-    void (async () => {
-      const ih = services.getInputHandler();
-      if (!ih) return;
-      const ref = ih.getSelectedPictureRef();
-      if (!ref) return;
-      const target = chartTargetFromSelection(ref);
-      if (!target) return;
-      try {
-        const charts = await services.wasm.listChartsAsync();
-        const matched = matchChartRef(charts, target);
-        if (!matched) {
-          showToast({ message: '선택한 개체에 해당하는 차트를 찾지 못했습니다.' });
-          return;
-        }
-        const info = await services.wasm.getChartDataAsync(matched.index);
-        if (info.ok !== true || !Array.isArray(info.series)) {
-          showToast({ message: '차트 데이터를 읽지 못했습니다.' });
-          return;
-        }
-        const labels = Array.isArray(info.labels) ? info.labels.map((v) => String(v)) : [];
-        const series = info.series.map((raw) => {
-          const rec = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
-          return {
-            name: typeof rec.name === 'string' ? rec.name : '',
-            values: Array.isArray(rec.values) ? rec.values.map((v) => String(v)) : [],
-          };
-        });
-        new ChartDataEditDialog(services, matched.index, { labels, series }).show();
-      } catch (err) {
-        showToast({ message: `차트 데이터를 읽지 못했습니다: ${err instanceof Error ? err.message : String(err)}` });
-      }
-    })();
-  },
-};
 
 // ── 입력 > 상호 참조 ────────────────────────────────────────────────────────
 

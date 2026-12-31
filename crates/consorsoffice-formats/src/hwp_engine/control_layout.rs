@@ -17,10 +17,17 @@
 //!   get individual bodies in the v1 layer tree, and `EditCommand` cannot address equations in
 //!   cells or notes (`UpdateEquation`/`DeleteEquation` look up `doc.sections[sec].paragraphs[para]`
 //!   only). They are omitted and reported as fail-closed boundaries instead of guessing a ref.
+//! - PD-1194 refinements: equations above 36pt scale the 48px-clamped preview box by the v1
+//!   font-size ratio; auto-height text boxes (<20px) use the rendered border rectangle when the
+//!   page tree has one unambiguous match and otherwise mirror v1's pad/line-height formula;
+//!   split-paragraph equations emit once on the page fragment that drew their glyphs or caret.
 
 use std::collections::{HashMap, HashSet};
 
-use hwp2x::model::{Alignment, Document, InlineControl, Paragraph, ShapeKind, TextWrapMode};
+use hwp2x::model::{
+    Alignment, Document, InlineControl, LineSpacingKind, Paragraph, ShapeKind, TextBoxObject,
+    TextWrapMode,
+};
 use hwp2x::EditorSession;
 use serde::Serialize;
 use serde_json::Value;
@@ -172,6 +179,108 @@ fn is_floating_wrap(mode: TextWrapMode) -> bool {
     !matches!(mode, TextWrapMode::TopAndBottom)
 }
 
+/// Rendered v1 page evidence used only where the public model cannot give the exact box.
+#[derive(Debug, Default)]
+struct RenderedPage {
+    /// Closed `strokePath` rectangles (text box borders, shapes) in absolute page coordinates.
+    rects: Vec<Anchor>,
+    /// `textRun` insertion points, used to tell a text box border from an empty shape outline.
+    text_points: Vec<(f64, f64)>,
+    /// Math glyph runs (`Latin Modern Math`) as `(x, baseline_y, width)`.
+    math_glyphs: Vec<(f64, f64, f64)>,
+}
+
+fn parse_rendered_page(tree: &Value) -> RenderedPage {
+    let mut page = RenderedPage::default();
+    let Some(layers) = tree.get("layers").and_then(Value::as_array) else {
+        return page;
+    };
+    for layer in layers {
+        let Some(ops) = layer.get("ops").and_then(Value::as_array) else {
+            continue;
+        };
+        for op in ops {
+            match op.get("op").and_then(Value::as_str) {
+                Some("textRun") => {
+                    let Some(x) = finite(op.get("x")) else {
+                        continue;
+                    };
+                    let Some(y) = finite(op.get("y")) else {
+                        continue;
+                    };
+                    page.text_points.push((x, y));
+                    let is_math = op
+                        .get("font_family")
+                        .and_then(Value::as_str)
+                        .is_some_and(|family| family.contains("Latin Modern Math"));
+                    if is_math {
+                        if let Some(w) = finite(op.get("width_px")) {
+                            page.math_glyphs.push((x, y, w));
+                        }
+                    }
+                }
+                Some("strokePath") => {
+                    let Some(cmds) = op.get("cmds").and_then(Value::as_array) else {
+                        continue;
+                    };
+                    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+                    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+                    for cmd in cmds {
+                        if let (Some(x), Some(y)) = (finite(cmd.get("x")), finite(cmd.get("y"))) {
+                            min_x = min_x.min(x);
+                            min_y = min_y.min(y);
+                            max_x = max_x.max(x);
+                            max_y = max_y.max(y);
+                        }
+                    }
+                    if min_x.is_finite() && min_y.is_finite() && max_x > min_x && max_y > min_y {
+                        page.rects.push(Anchor {
+                            x: min_x,
+                            y: min_y,
+                            w: max_x - min_x,
+                            h: max_y - min_y,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    page
+}
+
+impl RenderedPage {
+    /// Border rectangle a text box drew on this page, when exactly one matches geometry and
+    /// contains text glyphs. Returns `None` for borderless boxes and ambiguous matches.
+    fn textbox_border(&self, x: f64, w: f64, anchor: &Anchor) -> Option<Anchor> {
+        let hits: Vec<Anchor> = self
+            .rects
+            .iter()
+            .copied()
+            .filter(|rect| {
+                (rect.x - x).abs() <= 0.6
+                    && (rect.w - w).abs() <= 0.6
+                    && rect.h >= 28.0
+                    && rect.y >= anchor.y - 2.0
+                    && rect.y <= anchor.y + anchor.h + 2.0
+                    && self.text_points.iter().any(|&(px, py)| {
+                        px >= rect.x - 1.0
+                            && px <= rect.x + rect.w + 1.0
+                            && py >= rect.y - 2.0
+                            && py <= rect.y + rect.h + 2.0
+                    })
+            })
+            .collect();
+        (hits.len() == 1).then(|| hits[0])
+    }
+
+    fn has_math_glyph_within(&self, x: f64, y: f64, w: f64, h: f64) -> bool {
+        self.math_glyphs.iter().any(|&(gx, gy, _)| {
+            gx >= x - 2.0 && gx <= x + w + 2.0 && gy >= y - 2.0 && gy <= y + h + 4.0
+        })
+    }
+}
+
 fn equation_size(
     script: &str,
     font_size_hu: i32,
@@ -179,26 +288,205 @@ fn equation_size(
     cache: &mut HashMap<(String, i32, u32), (f64, f64)>,
 ) -> (f64, f64) {
     if script.trim().is_empty() {
-        let fs = (font_size_hu.max(100) as f64 / 75.0).clamp(10.0, 48.0);
+        let fs = (font_size_hu.max(100) as f64 / 75.0).max(10.0);
         return (fs.max(12.0), fs);
     }
     let key = (script.to_string(), font_size_hu, color_bgr);
     if let Some(hit) = cache.get(&key) {
         return *hit;
     }
-    let mut size = {
-        let fs = (font_size_hu.max(100) as f64 / 75.0).clamp(10.0, 48.0);
-        ((script.chars().count() as f64 * 0.52 * fs).max(12.0), fs)
-    };
+    let true_fs_px = (font_size_hu.max(100) as f64 / 75.0).max(10.0);
+    let clamped_fs_px = true_fs_px.clamp(10.0, 48.0);
+    let mut size = (
+        (script.chars().count() as f64 * 0.52 * true_fs_px).max(12.0),
+        true_fs_px,
+    );
     if (100..=12_700).contains(&font_size_hu) && color_bgr <= 0x00ff_ffff {
         if let Ok(svg) = render_equation_preview_svg(script, font_size_hu, color_bgr) {
             if let Some((w, h)) = parse_svg_size(&svg) {
-                size = ((w - 4.0).max(0.0), (h - 4.0).max(0.0));
+                // The semantic preview clamps the font size to 48px (36pt), while v1 layout uses
+                // `base_size.to_px().max(10.0)`. Equation layout is homogeneous in font size for
+                // fs >= 10px, so scaling the clamped preview by true/clamped recovers the v1 box
+                // for sizes above 36pt instead of under-reporting it.
+                let scale = true_fs_px / clamped_fs_px;
+                size = (
+                    ((w - 4.0).max(0.0) * scale).max(12.0 * scale),
+                    ((h - 4.0).max(0.0) * scale).max(true_fs_px),
+                );
             }
         }
     }
     cache.insert(key, size);
     size
+}
+
+fn compute_line_height_compat(font_size_px: f64, ps: &hwp2x::model::ParaShape) -> f64 {
+    match ps.line_spacing_kind {
+        LineSpacingKind::Percent => {
+            font_size_px * (f64::from(ps.line_spacing_value.max(50)) / 100.0)
+        }
+        LineSpacingKind::Fixed => (f64::from(ps.line_spacing_value) / 75.0).max(4.0),
+        LineSpacingKind::BetweenLines => {
+            font_size_px + (f64::from(ps.line_spacing_value) / 75.0).max(0.0)
+        }
+        LineSpacingKind::AtLeast => (f64::from(ps.line_spacing_value) / 75.0).max(font_size_px),
+    }
+}
+
+#[inline]
+fn approx_char_width_em(ch: char) -> f64 {
+    match ch {
+        ' ' => 0.30,
+        '\t' => 2.00,
+        'i' | 'l' | 'j' | 'I' | '!' | '|' | '\'' | '.' | ',' | ':' | ';' => 0.34,
+        'f' | 'r' | 't' => 0.40,
+        'm' | 'w' => 0.76,
+        'M' | 'W' => 0.84,
+        '0'..='9' => 0.52,
+        'a'..='z' => 0.53,
+        'A'..='Z' => 0.65,
+        '\u{3000}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{AC00}'..='\u{D7AF}' => 1.0,
+        _ => 0.60,
+    }
+}
+
+fn estimate_paragraph_height(doc: &Document, paragraph: &Paragraph, inner_w: f64) -> f64 {
+    let ps = doc.doc_info.para_shape(paragraph.para_shape_id);
+    let avail = (inner_w - ps.margin_left.to_px() - ps.margin_right.to_px()).max(24.0);
+    let first_avail = (avail - ps.indent.to_px().max(0.0)).max(24.0);
+    let mut max_fs = doc.doc_info.char_shape(0).base_size.to_px().max(10.0);
+    let mut lines = 1usize;
+    let mut line_w = 0.0f64;
+    let mut has_content = false;
+    let push_text = |text: &str,
+                     fs: f64,
+                     max_fs: &mut f64,
+                     lines: &mut usize,
+                     line_w: &mut f64,
+                     has_content: &mut bool| {
+        *max_fs = max_fs.max(fs);
+        for ch in text.chars() {
+            if ch == '\n' {
+                *lines += 1;
+                *line_w = 0.0;
+                *has_content = false;
+                continue;
+            }
+            let adv = approx_char_width_em(ch) * fs;
+            let cap = if *lines == 1 { first_avail } else { avail };
+            if *has_content && *line_w + adv > cap {
+                *lines += 1;
+                *line_w = 0.0;
+                *has_content = false;
+            }
+            *line_w += adv;
+            *has_content = true;
+        }
+    };
+    for run in &paragraph.runs {
+        let fs = doc
+            .doc_info
+            .char_shape(run.char_shape_id)
+            .base_size
+            .to_px()
+            .max(6.0);
+        if !run.text.is_empty() {
+            push_text(
+                &run.text,
+                fs,
+                &mut max_fs,
+                &mut lines,
+                &mut line_w,
+                &mut has_content,
+            );
+        }
+        match &run.control {
+            Some(InlineControl::Field(field)) => {
+                let text = if !field.text.is_empty() {
+                    field.text.as_str()
+                } else {
+                    field.instruction.as_str()
+                };
+                push_text(
+                    text,
+                    fs,
+                    &mut max_fs,
+                    &mut lines,
+                    &mut line_w,
+                    &mut has_content,
+                );
+            }
+            Some(InlineControl::LineBreak) => {
+                lines += 1;
+                line_w = 0.0;
+                has_content = false;
+            }
+            Some(InlineControl::Tab) => {
+                let adv = approx_char_width_em('\t') * fs;
+                let cap = if lines == 1 { first_avail } else { avail };
+                if has_content && line_w + adv > cap {
+                    lines += 1;
+                    line_w = 0.0;
+                }
+                line_w += adv;
+                has_content = true;
+            }
+            _ => {}
+        }
+    }
+    let line_h = compute_line_height_compat(max_fs, &ps);
+    ps.space_before.to_px() + lines as f64 * line_h + ps.space_after.to_px()
+}
+
+/// Source-based estimate of a text box's auto height (`height < 20px`, or explicit `0`).
+/// Mirrors v1 `renderer/layout.rs` (`pad = 8`, `inner_w = w - 16`, `content_h.max(28)`) with
+/// text advances approximated from the run font sizes; the rendered border rectangle is used
+/// when the page tree exposes an unambiguous match.
+fn estimate_textbox_height(doc: &Document, text_box: &TextBoxObject, w: f64) -> f64 {
+    const PAD: f64 = 8.0;
+    let inner_w = (w - PAD * 2.0).max(20.0);
+    let content_h = PAD * 2.0
+        + text_box
+            .paragraphs
+            .iter()
+            .map(|paragraph| estimate_paragraph_height(doc, paragraph, inner_w))
+            .sum::<f64>();
+    content_h.max(28.0)
+}
+
+fn paragraph_debug_present_on_other_page(
+    session: &EditorSession,
+    sec: usize,
+    para: usize,
+    page_index: usize,
+) -> bool {
+    let pages = session.page_count();
+    if pages <= 1 {
+        return false;
+    }
+    for page in 0..pages {
+        if page == page_index {
+            continue;
+        }
+        let Ok(raw) = session.get_page_layer_tree_json(page) else {
+            continue;
+        };
+        let Ok(tree) = serde_json::from_str::<Value>(&raw) else {
+            continue;
+        };
+        let Some(ops) = tree.get("debugOps").and_then(Value::as_array) else {
+            continue;
+        };
+        if ops.iter().any(|op| {
+            op.get("label")
+                .and_then(Value::as_str)
+                .and_then(parse_debug_label)
+                .is_some_and(|(s, p, _)| s == sec && p == para)
+        }) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Reads the `width`/`height` attributes the semantic renderer writes for an equation SVG.
@@ -270,6 +558,8 @@ struct Prepared {
     placement: Placement,
     line: Option<[(f64, f64); 2]>,
     missing: Option<bool>,
+    /// Non-empty block equations only emit on the page fragment whose v1 tree drew their glyphs.
+    require_glyph: bool,
 }
 
 fn map_line_points(
@@ -404,6 +694,21 @@ fn caret_rect(
     Some(CaretPoint { x, y })
 }
 
+fn caret_geometry_any_page(
+    session: &EditorSession,
+    sec: usize,
+    para: usize,
+    offset: usize,
+) -> Option<(Option<usize>, f64, f64)> {
+    let raw = session.caret_geometry_json(sec, para, offset)?;
+    let value: Value = serde_json::from_str(&raw).ok()?;
+    let page = value
+        .get("pageIdx")
+        .and_then(Value::as_u64)
+        .and_then(|v| usize::try_from(v).ok());
+    Some((page, finite(value.get("x"))?, finite(value.get("y"))?))
+}
+
 fn equation_caret_box(
     session: &EditorSession,
     sec: usize,
@@ -440,6 +745,7 @@ fn prepare_controls(
     paragraph: &Paragraph,
     anchor: &Anchor,
     eq_cache: &mut EquationCache,
+    rendered: &RenderedPage,
 ) -> (Vec<Prepared>, f64, bool) {
     let ps = doc.doc_info.para_shape(paragraph.para_shape_id);
     let left_margin = ps.margin_left.to_px();
@@ -494,6 +800,7 @@ fn prepare_controls(
                         placement,
                         line: None,
                         missing: None,
+                        require_glyph: false,
                     });
                 } else {
                     let align_extra = match ps.alignment {
@@ -517,6 +824,7 @@ fn prepare_controls(
                         },
                         line: None,
                         missing: None,
+                        require_glyph: !eq.script.trim().is_empty(),
                     });
                 }
             }
@@ -559,6 +867,7 @@ fn prepare_controls(
                     placement,
                     line: None,
                     missing: Some(!has_bin_item(doc, pic.bin_item_id)),
+                    require_glyph: false,
                 });
             }
             InlineControl::TextBox(tb) => {
@@ -568,13 +877,13 @@ fn prepare_controls(
                 let h = if explicit_h >= 20.0 {
                     explicit_h
                 } else {
-                    let lines = tb
-                        .paragraphs
-                        .iter()
-                        .map(|p| p.plain_text().chars().count().div_ceil(40).max(1))
-                        .sum::<usize>()
-                        .max(1);
-                    (16.0 + lines as f64 * 18.0).max(28.0)
+                    // Auto-height (<20px) boxes: prefer the exact border v1 drew when the page
+                    // tree has one unambiguous matching rectangle, else mirror v1's
+                    // `content_h.max(28)` layout formula with approximated text advances.
+                    let estimated = estimate_textbox_height(doc, tb, w);
+                    rendered
+                        .textbox_border(anchor.x + left_margin, w, anchor)
+                        .map_or(estimated, |rect| rect.h)
                 };
                 let idx = textbox_ord;
                 textbox_ord += 1;
@@ -606,6 +915,7 @@ fn prepare_controls(
                     placement,
                     line: None,
                     missing: None,
+                    require_glyph: false,
                 });
             }
             InlineControl::Shape(shape) => {
@@ -664,6 +974,7 @@ fn prepare_controls(
                     placement,
                     line,
                     missing: None,
+                    require_glyph: false,
                 });
             }
             InlineControl::Chart(chart) => {
@@ -687,6 +998,7 @@ fn prepare_controls(
                     },
                     line: None,
                     missing: None,
+                    require_glyph: false,
                 });
             }
             InlineControl::Emf(emf_obj) => {
@@ -710,6 +1022,7 @@ fn prepare_controls(
                     },
                     line: None,
                     missing: Some(!has_bin_item(doc, emf_obj.bin_item_id)),
+                    require_glyph: false,
                 });
             }
         }
@@ -730,6 +1043,7 @@ fn emit_paragraph_controls(
     anchor: &Anchor,
     page_index: usize,
     eq_cache: &mut EquationCache,
+    rendered: &RenderedPage,
     out: &mut Vec<HwpControlLayoutItem>,
 ) {
     let Some(paragraph) = doc
@@ -744,7 +1058,7 @@ fn emit_paragraph_controls(
     let space_after = ps.space_after.to_px();
     let left_margin = ps.margin_left.to_px();
     let (prepared, deferred_total, has_line_content) =
-        prepare_controls(doc, paragraph, anchor, eq_cache);
+        prepare_controls(doc, paragraph, anchor, eq_cache, rendered);
     if prepared.is_empty() {
         return;
     }
@@ -755,6 +1069,7 @@ fn emit_paragraph_controls(
     };
     let mut deferred_cursor = anchor.y + space_before + lines_h;
     for item in prepared {
+        let require_glyph = item.require_glyph;
         let (x, y, w, h) = match item.placement {
             Placement::InlineEquation {
                 plain_start,
@@ -767,10 +1082,18 @@ fn emit_paragraph_controls(
                 {
                     (cx, cy, w, h)
                 } else if script_chars == 0 {
-                    (anchor.x + left_margin, anchor.y + space_before + 2.0, w, h)
+                    match caret_geometry_any_page(session, sec, para, plain_start) {
+                        Some((Some(other), _, _)) if other != page_index => continue,
+                        Some((_, cx, cy)) => (cx, cy, w, h),
+                        None => (anchor.x + left_margin, anchor.y + space_before + 2.0, w, h),
+                    }
+                } else if paragraph_debug_present_on_other_page(session, sec, para, page_index) {
+                    // The paragraph fragment on this page does not hold the equation; fail
+                    // closed instead of duplicating its box on every page fragment.
+                    continue;
                 } else {
-                    // The paragraph fragment on this page does not hold the equation (for example
-                    // a paragraph split across pages); fail closed instead of duplicating a box.
+                    // Caret geometry did not map any offset of a single-page equation; omit
+                    // rather than guessing a rectangle from unrelated glyphs.
                     continue;
                 }
             }
@@ -790,6 +1113,14 @@ fn emit_paragraph_controls(
             }
             Placement::Fixed { x, y, w, h } => (x, y, w, h),
         };
+        if require_glyph
+            && !rendered.has_math_glyph_within(x, y, w, h)
+            && paragraph_debug_present_on_other_page(session, sec, para, page_index)
+        {
+            // A block equation is laid out only on the page fragment that drew its glyphs;
+            // skip the other fragments of a paragraph split across pages.
+            continue;
+        }
         if ![x, y, w, h].iter().all(|v| v.is_finite()) {
             continue;
         }
@@ -827,6 +1158,7 @@ pub(crate) fn compute_page_control_layout(
 ) -> Result<Vec<HwpControlLayoutItem>, ConsorsOfficeError> {
     let doc = session.document();
     let (paragraph_anchors, table_anchors) = parse_debug_ops(tree);
+    let rendered = parse_rendered_page(tree);
     let mut out = Vec::new();
     let mut eq_cache = EquationCache::new();
 
@@ -881,6 +1213,7 @@ pub(crate) fn compute_page_control_layout(
             &anchor,
             page_index,
             &mut eq_cache,
+            &rendered,
             &mut out,
         );
     }

@@ -794,5 +794,6 @@
   "test-webui-conditional-state-pd1190.mjs": 1,
   "test-webui-conditional-remaining-pd1191.mjs": 1,
   "test-webui-conditional-final-pd1192.mjs": 1,
-  "test-hwp-control-layout-pd1193.mjs": 1
+  "test-hwp-control-layout-pd1193.mjs": 1,
+  "test-hwp-chart-data-pd1194.mjs": 1
 }

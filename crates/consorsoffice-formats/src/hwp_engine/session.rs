@@ -16,6 +16,10 @@ pub type HwpTablePageBreak = TablePageBreak;
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 
+use super::chart::{
+    collect_charts_in_render_order, format_chart_number, patch_hwp5_chart_records,
+    patch_hwpx_chart_parts,
+};
 use super::control_layout::{compute_page_control_layout, HwpControlLayoutItem};
 use super::memo::{
     collect_memo_anchors, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
@@ -724,6 +728,8 @@ pub struct HwpEditTurnDelta {
     pub dirty_layer_trees: Option<BTreeMap<usize, Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dirty_control_layouts: Option<BTreeMap<usize, Vec<HwpControlLayoutItem>>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub charts: Option<Vec<HwpChartRef>>,
     pub para_counts: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caret_rect: Option<Value>,
@@ -764,10 +770,22 @@ pub struct HwpSessionSnapshot {
     pub outline: Value,
     pub initial_layer_trees: BTreeMap<usize, Value>,
     pub initial_control_layouts: BTreeMap<usize, Vec<HwpControlLayoutItem>>,
+    pub charts: Vec<HwpChartRef>,
     pub editor_cache: HwpEditorCache,
     pub memos: Vec<HwpMemo>,
     pub memo_shapes: Vec<HwpMemoShape>,
     pub next_memo_id: u32,
+}
+
+/// Document-order chart address matching the studio selection reference `(section, paragraph,
+/// control)`. `control` is the ordinal among every inline control in the body paragraph.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpChartRef {
+    pub index: usize,
+    pub section: usize,
+    pub paragraph: usize,
+    pub control: usize,
 }
 
 #[derive(Clone)]
@@ -1266,11 +1284,17 @@ impl HwpEditorSession {
         }
     }
 
-    /// Exports HWP 5.0 bytes.
+    /// Exports HWP 5.0 bytes with chart records rewritten to the OOXML form the parser reads.
     pub fn export_hwp(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
-        self.inner
+        let raw = self
+            .inner
             .export_hwp()
-            .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
+            .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))?;
+        if document_has_chart(self.inner.document()) {
+            patch_hwp5_chart_records(&raw)
+        } else {
+            Ok(raw)
+        }
     }
 
     /// Exports HWP 5.0 distribution (view-only, `/ViewText` encrypted) bytes.
@@ -1425,6 +1449,12 @@ impl HwpEditorSession {
             .inner
             .export_hwpx()
             .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwpx))?;
+        let charts = collect_charts_in_render_order(self.inner.document());
+        let raw = if charts.is_empty() {
+            raw
+        } else {
+            patch_hwpx_chart_parts(&raw, &charts)?
+        };
         if self.memos.is_empty() && !self.memo_shapes_explicit {
             return repack_hwpx_with_ratio_guard(&raw);
         }
@@ -1834,6 +1864,7 @@ impl HwpEditorSession {
             outline,
             initial_layer_trees,
             initial_control_layouts,
+            charts: self.list_chart_refs(),
             editor_cache,
             memos: self.memos_with_pages(),
             memo_shapes: self.memo_shapes.clone(),
@@ -1841,8 +1872,12 @@ impl HwpEditorSession {
         })
     }
 
-    /// Returns every chart in document order with its body address coordinates.
-    pub fn list_charts_json(&self) -> String {
+    /// Lists body-paragraph charts in document order with their selection address.
+    ///
+    /// `hwp2x` 0.5.8 `EditCommand::UpdateChart` resolves `get_para_mut(doc, section, paragraph)`
+    /// only for top-level body paragraphs, so charts nested in table cells, text boxes, notes or
+    /// headers are intentionally not enumerated.
+    pub fn list_chart_refs(&self) -> Vec<HwpChartRef> {
         let mut charts = Vec::new();
         let mut index = 0usize;
         for (section_idx, section) in self.inner.document().sections.iter().enumerate() {
@@ -1853,18 +1888,24 @@ impl HwpEditorSession {
                         continue;
                     };
                     if matches!(control, InlineControl::Chart(_)) {
-                        charts.push(serde_json::json!({
-                            "index": index,
-                            "section": section_idx,
-                            "paragraph": para_idx,
-                            "control": control_ord,
-                        }));
+                        charts.push(HwpChartRef {
+                            index,
+                            section: section_idx,
+                            paragraph: para_idx,
+                            control: control_ord,
+                        });
                         index += 1;
                     }
                     control_ord += 1;
                 }
             }
         }
+        charts
+    }
+
+    /// Returns every chart in document order with its body address coordinates.
+    pub fn list_charts_json(&self) -> String {
+        let charts = self.list_chart_refs();
         serde_json::json!({ "ok": true, "charts": charts }).to_string()
     }
 
@@ -1937,6 +1978,31 @@ impl HwpEditorSession {
             })
             .to_string()
         };
+        // `hwp2x` 0.5.8 `EditCommand::UpdateChart` carries only title/categories/series, so a
+        // chart-kind change has no public editing command; reject it instead of silently ignoring.
+        if let Some(kind_value) = edits.get("kind") {
+            let requested = match kind_value.as_str() {
+                Some(raw) => match raw.to_ascii_lowercase().as_str() {
+                    "column" | "col" => Some(hwp2x::model::ChartKind::Column),
+                    "bar" => Some(hwp2x::model::ChartKind::Bar),
+                    "line" => Some(hwp2x::model::ChartKind::Line),
+                    "pie" => Some(hwp2x::model::ChartKind::Pie),
+                    _ => None,
+                },
+                None => None,
+            };
+            match requested {
+                Some(kind) if kind == chart.kind => {}
+                Some(_) => {
+                    return Ok(invalid(
+                        "kindNotSupported",
+                        "chart kind cannot be changed by the engine editing API",
+                    ));
+                }
+                None => return Ok(invalid("invalidKind", "unsupported chart kind")),
+            }
+        }
+        let labels_provided = matches!(edits.get("labels"), Some(Value::Array(_)));
         let raw_series = edits
             .get("series")
             .and_then(Value::as_array)
@@ -2042,6 +2108,17 @@ impl HwpEditorSession {
                 .any(|s| s.values.len() != chart.series[0].values.len())
         {
             return Ok(invalid("valueCountMismatch", "value count does not match"));
+        }
+        if structure
+            && labels_provided
+            && new_series
+                .iter()
+                .any(|s| s.values.len() != categories.len())
+        {
+            return Ok(invalid(
+                "valueCountMismatch",
+                "value count does not match label count",
+            ));
         }
         if dry_run || changed_count == 0 {
             return Ok(serde_json::json!({
@@ -2613,6 +2690,7 @@ impl HwpEditorSession {
             source_format: self.inner.source_format(),
             dirty_layer_trees,
             dirty_control_layouts,
+            charts: include_cache_sync.then(|| self.list_chart_refs()),
             para_counts: self.para_counts(),
             caret_rect,
             page_infos,
@@ -3371,24 +3449,8 @@ impl HwpEditorSession {
     }
 }
 
-fn format_chart_number(value: f64) -> String {
-    if !value.is_finite() {
-        return "0".to_string();
-    }
-    if value.fract() == 0.0 && value.abs() < 1e15 {
-        format!("{}", value as i64)
-    } else {
-        let mut text = format!("{value}");
-        if text.contains('.') {
-            while text.ends_with('0') {
-                text.pop();
-            }
-            if text.ends_with('.') {
-                text.pop();
-            }
-        }
-        text
-    }
+fn document_has_chart(doc: &Document) -> bool {
+    !collect_charts_in_render_order(doc).is_empty()
 }
 
 fn unsafe_chart_text(text: &str) -> bool {

@@ -28,6 +28,7 @@ import {
   unsafeTextIssue,
   type ChartContainerRefJson,
   type ChartDataResult,
+  type ChartEditsInput,
   type ChartInvalidEntry,
   type ChartRefJson,
 } from '@/core/chart-data-target';
@@ -86,6 +87,7 @@ export class ChartDataDialog extends ModalDialog {
   private gridWrap!: HTMLDivElement;
   private errorEl!: HTMLDivElement;
   private menu = new LocalContextMenu();
+  private busy = false;
 
   constructor(wasm: WasmBridge, eventBus: EventBus, services?: CommandServices) {
     super(t('dialog.chartData.sameChartAddress.title'), 560, false);
@@ -98,12 +100,18 @@ export class ChartDataDialog extends ModalDialog {
    * 열거 항목(matchChartRef 의 결과)으로 연다. 데이터를 읽지 못하면 열지 않고
    * false — 호출부(커맨드)가 안내를 맡는다.
    */
-  open(chart: ChartRefJson): boolean {
-    const data = this.wasm.getChartDataByIndex(chart.index);
-    if (!data.ok || !data.series || data.series.length === 0) return false;
+  async open(chart: ChartRefJson): Promise<boolean> {
+    let data: ChartDataResult;
+    try {
+      data = await this.wasm.getChartDataAsync(chart.index);
+    } catch {
+      return false;
+    }
+    if (!data || data.ok !== true || !data.series || data.series.length === 0) return false;
     this.chart = chart;
     this.data = data;
     this.model = gridFromChartData(data);
+    this.busy = false;
     this.show();
     this.renderGrid();
     return true;
@@ -389,6 +397,7 @@ export class ChartDataDialog extends ModalDialog {
   }
 
   protected onConfirm(): void | boolean {
+    if (this.busy) return false;
     const chart = this.chart;
     const data = this.data;
     const model = this.model;
@@ -411,61 +420,80 @@ export class ChartDataDialog extends ModalDialog {
     const structure = needsStructure(data, values, labels, names);
     const edits = buildChartEdits(data, values, labels, structure ? { structure, names } : undefined);
 
-    // 코어 검증기가 단일 진실 — dryRun 거부면 닫지 않고 사유를 보여준다.
-    const probe = this.wasm.setChartDataByIndex(chart.index, { ...edits, dryRun: true });
-    if (!probe.ok) {
-      this.showInvalid(probe.invalid);
-      return false;
-    }
-    if ((probe.changedCount ?? 0) === 0) return;
-
-    const ih = this.services?.getInputHandler();
-    if (!ih) {
-      const res = this.wasm.setChartDataByIndex(chart.index, edits);
-      if (!res.ok) {
-        this.showInvalid(res.invalid);
-        return false;
-      }
-      this.eventBus.emit('document-changed');
-      return;
-    }
-
-    // null 반환은 무기록 신호인데 사유가 셋이라 결과로 구분한다 — 뭉개면
-    // "쓰기 시점 이미 같은 값"(무해)에 오안내를 내보내게 된다.
-    // (객체 홀더인 이유: 클로저 안 대입을 CFA 가 못 봐 유니온 let 은 협착된다.)
-    const result: {
-      outcome: 'applied' | 'noop' | 'refused' | 'notFound';
-      invalid?: ChartInvalidEntry[];
-    } = { outcome: 'notFound' };
-    ih.executeOperation({
-      kind: 'snapshot',
-      operationType: 'objectProps',
-      operation: () => {
-        // 다이얼로그가 열린 사이 문서가 바뀌었을 수 있다 — 주소로 다시 찾는다.
-        const found = this.wasm.listCharts().find((c) => sameChartAddress(c, chart));
-        if (!found) return null;
-        const res = this.wasm.setChartDataByIndex(found.index, edits);
-        if (!res.ok) {
-          result.outcome = 'refused';
-          result.invalid = res.invalid ?? [];
-          return null;
-        }
-        if ((res.changedCount ?? 0) === 0) {
-          result.outcome = 'noop';
-          return null;
-        }
-        result.outcome = 'applied';
-        return ih.getCursorPosition();
-      },
+    // dryRun 은 네이티브 IPC 왕복이라 비동기다. 확인 버튼을 진행 중으로 잠그고, 코어
+    // 검증기가 거부하면 대화상자를 열어 둔 채 사유를 보여준다.
+    this.busy = true;
+    void this.confirmAsync(chart, edits).finally(() => {
+      this.busy = false;
     });
-    if (result.outcome === 'refused') {
-      this.showInvalid(result.invalid);
-      return false;
+    return false;
+  }
+
+  private async confirmAsync(chart: ChartRefJson, edits: ChartEditsInput): Promise<void> {
+    try {
+      const probe = await this.wasm.setChartDataAsync(chart.index, edits, true);
+      if (!this.overlay?.isConnected) return;
+      if (!probe.ok) {
+        this.showInvalid(probe.invalid);
+        return;
+      }
+      if ((probe.changedCount ?? 0) === 0) {
+        this.hide();
+        return;
+      }
+
+      const ih = this.services?.getInputHandler();
+      if (!ih) {
+        const res = await this.wasm.setChartDataAsync(chart.index, edits);
+        if (!res.ok) {
+          this.showInvalid(res.invalid);
+          return;
+        }
+        this.eventBus.emit('document-changed');
+        this.hide();
+        return;
+      }
+
+      // null 반환은 무기록 신호인데 사유가 셋이라 결과로 구분한다 — 뭉개면
+      // "쓰기 시점 이미 같은 값"(무해)에 오안내를 내보내게 된다.
+      // (객체 홀더인 이유: 클로저 안 대입을 CFA 가 못 봐 유니온 let 은 협착된다.)
+      const result: {
+        outcome: 'applied' | 'noop' | 'refused' | 'notFound';
+        invalid?: ChartInvalidEntry[];
+      } = { outcome: 'notFound' };
+      ih.executeOperation({
+        kind: 'snapshot',
+        operationType: 'objectProps',
+        operation: () => {
+          // 다이얼로그가 열린 사이 문서가 바뀌었을 수 있다 — 주소로 다시 찾는다.
+          const found = this.wasm.listCharts().find((c) => sameChartAddress(c, chart));
+          if (!found) return null;
+          const res = this.wasm.setChartDataByIndex(found.index, edits);
+          if (!res.ok) {
+            result.outcome = 'refused';
+            result.invalid = res.invalid ?? [];
+            return null;
+          }
+          if ((res.changedCount ?? 0) === 0) {
+            result.outcome = 'noop';
+            return null;
+          }
+          result.outcome = 'applied';
+          return ih.getCursorPosition();
+        },
+      });
+      if (result.outcome === 'refused') {
+        this.showInvalid(result.invalid);
+        return;
+      }
+      if (result.outcome === 'notFound') {
+        this.showError(t('dialog.chartData.showError.label.xc15233'));
+        return;
+      }
+      // applied·noop(쓰기 시점 이미 같은 값) 모두 닫는다.
+      this.hide();
+    } catch (err) {
+      this.showError(err instanceof Error ? err.message : t('dialog.chartData.showError.label'));
     }
-    if (result.outcome === 'notFound') {
-      this.showError(t('dialog.chartData.showError.label.xc15233'));
-      return false;
-    }
-    // applied·noop(쓰기 시점 이미 같은 값) 모두 닫는다.
   }
 }

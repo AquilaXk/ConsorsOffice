@@ -47,6 +47,12 @@ import type { HyperlinkContext, HyperlinkTarget } from '@/core/hyperlink';
 import type { LinkDestination } from '@/core/link-navigation';
 import type { MemoAnchor } from '@/core/memo';
 import type { MemoInfo } from '@/core/memo-editor';
+import type {
+  ChartDataResult,
+  ChartEditsInput,
+  ChartRefJson,
+  SetChartDataResult,
+} from '@/core/chart-data-target';
 import type { BodyParagraphAddress } from '@/core/canvas-metric-session';
 import type { EmbedFontDecisionTraceV1 } from '@/core/font-decision-trace';
 import type { LocalBodyTextReplaceResult } from '@/core/local-text-replace-result';
@@ -576,6 +582,8 @@ export class WasmBridge {
   private _outline: unknown[] = [];
   private readonly pageTreeCache = new Map<number, Hwp2xLayerTree>();
   private readonly controlLayoutCache = new Map<number, ControlLayoutItem[]>();
+  private _charts: ChartRefJson[] = [];
+  private readonly chartDataCache = new Map<number, ChartDataResult>();
   private readonly pageTreeRevisions = new Map<number, number>();
   private readonly inFlightPageTrees = new Set<number>();
   private readonly inFlightPageTreeEpochs = new Map<number, number>();
@@ -874,6 +882,73 @@ export class WasmBridge {
     this._pageInfos = list;
   }
 
+  private hydrateCharts(raw: unknown): void {
+    if (!Array.isArray(raw)) {
+      this._charts = [];
+      return;
+    }
+    const charts: ChartRefJson[] = [];
+    for (const item of raw) {
+      if (!isRecord(item)) continue;
+      const index = numOr(item.index, -1);
+      const section = numOr(item.section, -1);
+      const paragraph = numOr(item.paragraph, -1);
+      const control = numOr(item.control, -1);
+      if (index < 0 || section < 0 || paragraph < 0 || control < 0) continue;
+      const ref: ChartRefJson = { index, section, paragraph, control };
+      if (Array.isArray(item.container)) {
+        ref.container = item.container as ChartRefJson['container'];
+      }
+      if (typeof item.zipPart === 'number') ref.zipPart = item.zipPart;
+      if (typeof item.nestedCopy === 'number') ref.nestedCopy = item.nestedCopy;
+      charts.push(ref);
+    }
+    this._charts = charts;
+  }
+
+  /** Counts changed series/values/labels between cached chart data and an edit payload. */
+  private chartChangedCount(data: ChartDataResult | undefined, edits: ChartEditsInput): number {
+    if (!data) return 1;
+    let changed = 0;
+    const series = data.series ?? [];
+    edits.series.forEach((incoming, i) => {
+      const old = series[i];
+      if (!old) {
+        changed += 1;
+        return;
+      }
+      if (incoming.name !== undefined && incoming.name !== (old.name ?? '')) changed += 1;
+      if (incoming.values.length !== old.values.length
+        || incoming.values.some((value, j) => String(value) !== old.values[j])) {
+        changed += 1;
+      }
+    });
+    if (edits.labels) {
+      const old = data.labels ?? [];
+      if (edits.labels.length !== old.length
+        || edits.labels.some((label, i) => label !== old[i])) {
+        changed += 1;
+      }
+    }
+    return changed;
+  }
+
+  /** Applies an already-validated edit payload to the cached chart data for sync reads. */
+  private applyChartEditsToCache(index: number, edits: ChartEditsInput): void {
+    const data = this.chartDataCache.get(index);
+    if (!data || data.ok !== true) return;
+    const next: ChartDataResult = { ...data };
+    if (edits.labels) next.labels = edits.labels.map(String);
+    next.series = edits.series.map((incoming, i) => {
+      const old = data.series?.[i];
+      return {
+        name: incoming.name !== undefined ? incoming.name : (old?.name ?? null),
+        values: incoming.values.map(String),
+      };
+    });
+    this.chartDataCache.set(index, next);
+  }
+
   private storeControlLayout(pageIndex: number, raw: unknown): void {
     if (!Array.isArray(raw)) return;
     const controls: ControlLayoutItem[] = [];
@@ -1152,6 +1227,8 @@ export class WasmBridge {
     this.hydratePageInfos(snapshot.pageInfos, this._pageCount);
     this.pageTreeCache.clear();
     this.controlLayoutCache.clear();
+    this.chartDataCache.clear();
+    this.hydrateCharts(snapshot.charts);
     this.inFlightPageTrees.clear();
     this.caretRectCache.clear();
     this.selectionRectCache.clear();
@@ -1240,6 +1317,10 @@ export class WasmBridge {
     }
     this.tailParaCache.clear();
     this.inFlightTailParas.clear();
+    this.chartDataCache.clear();
+    if (Array.isArray(delta.charts)) {
+      this.hydrateCharts(delta.charts);
+    }
     if (isRecord(delta.dirtyLayerTrees)) {
       for (const [k, v] of Object.entries(delta.dirtyLayerTrees)) {
         const idx = Number(k);
@@ -1292,6 +1373,8 @@ export class WasmBridge {
     this.pageCacheEpoch += 1;
     this.pageTreeRevisions.clear();
     this.controlLayoutCache.clear();
+    this._charts = [];
+    this.chartDataCache.clear();
     this.inFlightPageTreeEpochs.clear();
     this.tailParaCache.clear();
     this.inFlightTailParas.clear();
@@ -4495,9 +4578,36 @@ export class WasmBridge {
     });
   }
 
-  listCharts(): unknown[] { return []; }
-  getChartDataByIndex(): null { return null; }
-  setChartDataByIndex(): string { return UNSUPPORTED_JSON; }
+  /** Cached body-chart enumeration, hydrated from snapshot/delta `charts` and `listChartsAsync`. */
+  listCharts(): ChartRefJson[] { return this._charts.map((chart) => ({ ...chart })); }
+
+  /** Cached chart data from the last `getChartDataAsync` / queued edit for this chart index. */
+  getChartDataByIndex(index: number): ChartDataResult | null {
+    const cached = this.chartDataCache.get(index);
+    return cached ? { ...cached, series: cached.series?.map((s) => ({ ...s, values: [...s.values] })) } : null;
+  }
+
+  /**
+   * Synchronous write path for snapshot-based editing: validates the payload shape, queues
+   * `setChartDataByIndex` on the native FIFO queue, and returns the optimistic result the
+   * dialog expects. Semantic rejection still comes from the Rust dryRun (`setChartDataAsync`).
+   */
+  setChartDataByIndex(index: number, edits: ChartEditsInput): SetChartDataResult {
+    this.requireSessionId();
+    if (!isRecord(edits) || !Array.isArray(edits.series)
+      || !edits.series.every((series) => isRecord(series) && Array.isArray(series.values))) {
+      return { ok: false, invalid: [{ reason: 'invalidEdits', message: 'chart edits must carry series values' }] };
+    }
+    const cached = this.chartDataCache.get(index);
+    const changedCount = this.chartChangedCount(cached, edits);
+    this.enqueueMutationOp('setChartDataByIndex', { index, edits }, true);
+    this.applyChartEditsToCache(index, edits);
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+    this.selectionRectCache.clear();
+    return { ok: true, chart: index + 1, changedCount, wrote: ['nestedCopy'] };
+  }
 
   getMemos(): MemoInfo[] {
     return this._memos.map((memo) => ({ ...memo }));
@@ -4851,22 +4961,27 @@ export class WasmBridge {
 
   // ── Native chart / cross-reference / track-change operations ─────────────
 
-  async listChartsAsync(): Promise<Array<{ index: number; section: number; paragraph: number; control: number }>> {
+  async listChartsAsync(): Promise<ChartRefJson[]> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
     const { response } = await this.invokeRaw({ op: 'listCharts', sessionId: sid });
-    if (response.ok !== true || !Array.isArray(response.charts)) return [];
-    return response.charts as Array<{ index: number; section: number; paragraph: number; control: number }>;
+    if (response.ok === true && Array.isArray(response.charts)) {
+      this.hydrateCharts(response.charts);
+      return this.listCharts();
+    }
+    return [];
   }
 
-  async getChartDataAsync(index: number): Promise<Record<string, unknown>> {
+  async getChartDataAsync(index: number): Promise<ChartDataResult> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
     const { response } = await this.invokeRaw({ op: 'getChartDataByIndex', sessionId: sid, index });
-    return response;
+    const data = response as ChartDataResult;
+    if (data.ok === true) this.chartDataCache.set(index, data);
+    return data;
   }
 
-  async setChartDataAsync(index: number, edits: Record<string, unknown>, dryRun = false): Promise<Record<string, unknown>> {
+  async setChartDataAsync(index: number, edits: ChartEditsInput, dryRun = false): Promise<SetChartDataResult> {
     await this.flushPendingOps();
     const sid = this.requireSessionId();
     if (dryRun) {
@@ -4877,7 +4992,7 @@ export class WasmBridge {
         edits: { ...edits, dryRun: true },
       });
       const result = response.result;
-      return (isRecord(result) ? result : response);
+      return (isRecord(result) ? result : response) as SetChartDataResult;
     }
     this.enqueueMutationOp('setChartDataByIndex', { index, edits }, true);
     await this.flushPendingOps();

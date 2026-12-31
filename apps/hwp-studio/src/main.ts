@@ -121,7 +121,6 @@ import { skinSettingsCommand } from './command/skin-settings.ts';
 import { documentSecurityCommand, privacyProtectionCommand } from './command/security-settings.ts';
 import { horizontalRulerCommand, initRulers, verticalRulerCommand } from './ui/rulers.ts';
 import {
-  chartDataEditCommand,
   chartInsertCommand,
   crossReferenceCommand,
   docTabsCommand,
@@ -450,7 +449,7 @@ registry.registerAll([horizontalRulerCommand, verticalRulerCommand]);
 // 보기 > 문서 창, 파일 > 새 탭·문서마당, 입력 > 차트·상호 참조, 검토 > 변경 내용 추적, 도움말 > 도움말 (PD-1116).
 registry.registerAll([
   docTabsCommand, statusLineCommand, scrollBarsCommand, pageOutlineCommand, docWindowSettingsCommand,
-  newTabCommand, templateGalleryCommand, chartInsertCommand, chartDataEditCommand, crossReferenceCommand,
+  newTabCommand, templateGalleryCommand, chartInsertCommand, crossReferenceCommand,
   trackChangesToggleCommand, trackChangesDialogCommand, trackAcceptAllCommand, trackRejectAllCommand,
   helpCommand,
 ]);

@@ -12,9 +12,11 @@ mod image_fixture;
 #[path = "../pages_fixture/mod.rs"]
 mod pages_fixture;
 
+mod hwp_chart_data_pd1194;
 mod hwp_control_layout_pd1193;
 mod hwp_defaults_pd311;
 mod hwp_hwp2x_integration;
+mod hwp_layout_boundaries_pd1194;
 mod hwp_memo_pd1113;
 mod hwp_reader_boundary_pd269;
 mod hwpx_char_fx_pd379;

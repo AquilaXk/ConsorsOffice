@@ -44,13 +44,18 @@
 }
 
 .chart-data-input {
-  width: 84px;
-  border: 1px solid transparent;
-  padding: 2px 4px;
-  font: inherit;
+  width: var(--control-width-sm);
+  height: var(--control-height-sm);
+  box-sizing: border-box;
+  border: var(--control-border-width) solid transparent;
+  border-radius: var(--control-radius);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  font-family: inherit;
+  font-size: var(--control-font-size);
+  font-variant-numeric: tabular-nums;
   color: var(--ui-text);
   background: var(--ui-surface);
-  text-align: right;
+  text-align: left;
 }
 
 .chart-data-input:focus {
@@ -63,8 +68,9 @@
   cursor: not-allowed;
 }
 
-/* [#6053] 계열명·카테고리 라벨은 수치가 아니라 텍스트다. */
+/* [#6053] 계열명·카테고리 라벨은 수치가 아니라 텍스트다 — md 136px 토큰을 쓴다. */
 .chart-data-input.chart-data-text {
+  width: var(--control-width-md);
   text-align: left;
 }
 

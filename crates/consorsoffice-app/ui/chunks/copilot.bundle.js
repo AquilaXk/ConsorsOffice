@@ -22586,21 +22586,22 @@
             if (kind === "pdf.redact_region") {
               const page = Math.max(1, Number(op.page) || 1);
               const pdfEdit = typeof getPdfEdit === "function" ? getPdfEdit() : null;
-              if (typeof pdfEdit?.addRedactionRegion === "function") {
-                const width = Number(op.width ?? op.w) || 0;
-                const height = Number(op.height ?? op.h) || 0;
-                pdfEdit.addRedactionRegion({
-                  page,
-                  x: Number(op.x) || 0,
-                  y: Number(op.y) || 0,
-                  w: width,
-                  h: height,
-                  width,
-                  height,
-                  verifyZeroResidual: op.verifyZeroResidual !== false,
-                  text: String(op.text || ""),
-                });
+              if (typeof pdfEdit?.addRedactionRegion !== "function") {
+                throw new Error("PDF 영구 가리기 기능은 현재 지원하지 않습니다.");
               }
+              const width = Number(op.width ?? op.w) || 0;
+              const height = Number(op.height ?? op.h) || 0;
+              pdfEdit.addRedactionRegion({
+                page,
+                x: Number(op.x) || 0,
+                y: Number(op.y) || 0,
+                w: width,
+                h: height,
+                width,
+                height,
+                verifyZeroResidual: op.verifyZeroResidual !== false,
+                text: String(op.text || ""),
+              });
               derivedLocations.push({ module: "PDF", page, label: `${page}쪽 영구 가리기` });
               continue;
             }
@@ -22608,9 +22609,10 @@
               const fieldName = String(op.fieldName || "").trim();
               if (!fieldName) throw new Error("PDF 양식 필드 이름이 비어 있습니다.");
               const pdfEdit = typeof getPdfEdit === "function" ? getPdfEdit() : null;
-              if (typeof pdfEdit?.setFormFieldValue === "function") {
-                pdfEdit.setFormFieldValue(fieldName, String(op.value ?? ""));
+              if (typeof pdfEdit?.setFormFieldValue !== "function") {
+                throw new Error("PDF 양식 필드 채우기 기능은 현재 지원하지 않습니다.");
               }
+              pdfEdit.setFormFieldValue(fieldName, String(op.value ?? ""));
               derivedLocations.push({ module: "PDF", label: `양식 필드: ${fieldName}` });
               continue;
             }

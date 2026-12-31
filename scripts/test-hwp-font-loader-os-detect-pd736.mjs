@@ -203,13 +203,13 @@ test("detectOSFonts measures all candidates in one DocumentFragment batch with o
     assert.equal(dom.fragmentsCreated, 1);
     assert.equal(dom.bodyInsertions.length, 1);
     assert.equal(dom.bodyInsertions[0].constructor.name, "FakeDocumentFragment");
-    // 19 OS candidates + 3 custom document names + 2 critical bundled aliases = 24 eligible.
-    assert.equal(dom.insertedChildCounts[0], 3 + 24 * 3);
+    // 23 OS candidates + 3 custom document names + 2 critical bundled aliases = 28 eligible.
+    assert.equal(dom.insertedChildCounts[0], 3 + 28 * 3);
     assert.equal(dom.forcedLayouts, 1);
     assert.equal(dom.dirty, true, "removing the probes marks the tree dirty after the single layout");
     assert.equal(dom.fontChecks.length, 0);
     assert.equal(dom.body.children.length, 0);
-    assert.equal(dom.probeFamilies.length, 3 + 24 * 3);
+    assert.equal(dom.probeFamilies.length, 3 + 28 * 3);
     assert.ok(!dom.probeFamilies.some((family) => family.includes("HY견고딕")));
   } finally {
     globalThis.document = previousDocument;
@@ -224,12 +224,12 @@ test("a second detection pass skips already detected families and still uses one
     const loader = await importLoader("twice");
     await loader.loadWebFonts([]);
     assert.equal(dom.forcedLayouts, 1);
-    assert.equal(dom.insertedChildCounts[0], 3 + 21 * 3);
+    assert.equal(dom.insertedChildCounts[0], 3 + 25 * 3);
     assert.deepEqual(sortedFamilies(loader.getDetectedOSFonts()), sortedFamilies(["맑은 고딕", "함초롬바탕"]));
 
     await loader.loadWebFonts([]);
     assert.equal(dom.forcedLayouts, 2);
-    assert.equal(dom.insertedChildCounts[1], 3 + 19 * 3);
+    assert.equal(dom.insertedChildCounts[1], 3 + 23 * 3);
     assert.equal(dom.fragmentsCreated, 2);
     assert.deepEqual(sortedFamilies(loader.getDetectedOSFonts()), sortedFamilies(["맑은 고딕", "함초롬바탕"]));
   } finally {
@@ -247,7 +247,7 @@ test("without a body the loader falls back to document.fonts.check for every can
     assert.deepEqual([...loader.getDetectedOSFonts()], ["바탕"]);
     assert.equal(dom.fragmentsCreated, 0);
     assert.equal(dom.forcedLayouts, 0);
-    assert.equal(dom.fontChecks.length, 21);
+    assert.equal(dom.fontChecks.length, 25);
   } finally {
     globalThis.document = previousDocument;
   }
@@ -262,7 +262,7 @@ test("a failed batch measurement cleans up probes and falls back to document.fon
     await loader.loadWebFonts([]);
     assert.deepEqual([...loader.getDetectedOSFonts()], ["돋움"]);
     assert.equal(dom.body.children.length, 0);
-    assert.equal(dom.fontChecks.length, 21);
+    assert.equal(dom.fontChecks.length, 25);
     assert.equal(dom.fragmentsCreated, 1);
   } finally {
     globalThis.document = previousDocument;

@@ -75,7 +75,16 @@ const BIT_NOTO_SANS: u64 = 1u64 << 37;
 const BIT_NOTO_SERIF: u64 = 1u64 << 38;
 const BIT_SANS_SERIF: u64 = 1u64 << 39;
 const BIT_SERIF: u64 = 1u64 << 40;
+const BIT_NANUM_MYEONGJO: u64 = 1u64 << 41;
+const BIT_UN_BATANG: u64 = 1u64 << 42;
+const BIT_BAEKMUK_BATANG: u64 = 1u64 << 43;
+const BIT_NANUM_GOTHIC: u64 = 1u64 << 44;
+const BIT_UN_DOTUM: u64 = 1u64 << 45;
+const BIT_BAEKMUK_DOTUM: u64 = 1u64 << 46;
+const BIT_NANUM_MYEONGJO_SPACED: u64 = 1u64 << 47;
+const BIT_NANUM_GOTHIC_SPACED: u64 = 1u64 << 48;
 
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 const SERIF_BITS_WINDOWS: &[(&str, u64)] = &[
     ("바탕", BIT_BATANG),
     ("Noto Serif KR", BIT_NOTO_SERIF),
@@ -83,22 +92,43 @@ const SERIF_BITS_WINDOWS: &[(&str, u64)] = &[
     ("맑은 고딕", BIT_MALGUN),
     ("serif", BIT_SERIF),
 ];
+#[cfg(target_os = "macos")]
 const SERIF_BITS_MACOS: &[(&str, u64)] = &[
     ("AppleMyungjo", BIT_APPLE_MYEONGJO),
     ("바탕", BIT_BATANG),
     ("Noto Serif KR", BIT_NOTO_SERIF),
     ("serif", BIT_SERIF),
 ];
+#[cfg(any(target_os = "linux", test))]
+const SERIF_BITS_LINUX: &[(&str, u64)] = &[
+    ("Noto Serif KR", BIT_NOTO_SERIF),
+    ("NanumMyeongjo", BIT_NANUM_MYEONGJO),
+    ("Nanum Myeongjo", BIT_NANUM_MYEONGJO_SPACED),
+    ("UnBatang", BIT_UN_BATANG),
+    ("Baekmuk Batang", BIT_BAEKMUK_BATANG),
+    ("serif", BIT_SERIF),
+];
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 const SANS_BITS_WINDOWS: &[(&str, u64)] = &[
     ("맑은 고딕", BIT_MALGUN),
     ("Noto Sans KR", BIT_NOTO_SANS),
     ("Apple SD Gothic Neo", BIT_APPLE_GOTHIC),
     ("sans-serif", BIT_SANS_SERIF),
 ];
+#[cfg(target_os = "macos")]
 const SANS_BITS_MACOS: &[(&str, u64)] = &[
     ("Apple SD Gothic Neo", BIT_APPLE_GOTHIC),
     ("맑은 고딕", BIT_MALGUN),
     ("Noto Sans KR", BIT_NOTO_SANS),
+    ("sans-serif", BIT_SANS_SERIF),
+];
+#[cfg(any(target_os = "linux", test))]
+const SANS_BITS_LINUX: &[(&str, u64)] = &[
+    ("Noto Sans KR", BIT_NOTO_SANS),
+    ("NanumGothic", BIT_NANUM_GOTHIC),
+    ("Nanum Gothic", BIT_NANUM_GOTHIC_SPACED),
+    ("UnDotum", BIT_UN_DOTUM),
+    ("Baekmuk Dotum", BIT_BAEKMUK_DOTUM),
     ("sans-serif", BIT_SANS_SERIF),
 ];
 
@@ -131,10 +161,18 @@ fn lookup_family(name: &str) -> (u64, Option<FontClass>) {
     let bit = match stripped.as_bytes()[0] | 0x20 {
         b'a' if stripped.eq_ignore_ascii_case("Apple SD Gothic Neo") => BIT_APPLE_GOTHIC,
         b'a' if stripped.eq_ignore_ascii_case("AppleMyungjo") => BIT_APPLE_MYEONGJO,
+        b'b' if stripped.eq_ignore_ascii_case("Baekmuk Batang") => BIT_BAEKMUK_BATANG,
+        b'b' if stripped.eq_ignore_ascii_case("Baekmuk Dotum") => BIT_BAEKMUK_DOTUM,
+        b'n' if stripped.eq_ignore_ascii_case("Nanum Gothic") => BIT_NANUM_GOTHIC_SPACED,
+        b'n' if stripped.eq_ignore_ascii_case("Nanum Myeongjo") => BIT_NANUM_MYEONGJO_SPACED,
+        b'n' if stripped.eq_ignore_ascii_case("NanumGothic") => BIT_NANUM_GOTHIC,
+        b'n' if stripped.eq_ignore_ascii_case("NanumMyeongjo") => BIT_NANUM_MYEONGJO,
         b'n' if stripped.eq_ignore_ascii_case("Noto Sans KR") => BIT_NOTO_SANS,
         b'n' if stripped.eq_ignore_ascii_case("Noto Serif KR") => BIT_NOTO_SERIF,
         b's' if stripped.eq_ignore_ascii_case("sans-serif") => BIT_SANS_SERIF,
         b's' if stripped.eq_ignore_ascii_case("serif") => BIT_SERIF,
+        b'u' if stripped.eq_ignore_ascii_case("UnBatang") => BIT_UN_BATANG,
+        b'u' if stripped.eq_ignore_ascii_case("UnDotum") => BIT_UN_DOTUM,
         _ => 0,
     };
     (bit, None)
@@ -153,14 +191,30 @@ pub fn chain(class: FontClass) -> Vec<&'static str> {
     chain_bits(class).iter().map(|&(name, _)| name).collect()
 }
 
+#[cfg(target_os = "macos")]
 #[inline]
 fn chain_bits(class: FontClass) -> &'static [(&'static str, u64)] {
-    let macos = cfg!(target_os = "macos");
-    match (class, macos) {
-        (Serif, false) => SERIF_BITS_WINDOWS,
-        (Serif, true) => SERIF_BITS_MACOS,
-        (Sans, false) => SANS_BITS_WINDOWS,
-        (Sans, true) => SANS_BITS_MACOS,
+    match class {
+        Serif => SERIF_BITS_MACOS,
+        Sans => SANS_BITS_MACOS,
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[inline]
+fn chain_bits(class: FontClass) -> &'static [(&'static str, u64)] {
+    match class {
+        Serif => SERIF_BITS_LINUX,
+        Sans => SANS_BITS_LINUX,
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[inline]
+fn chain_bits(class: FontClass) -> &'static [(&'static str, u64)] {
+    match class {
+        Serif => SERIF_BITS_WINDOWS,
+        Sans => SANS_BITS_WINDOWS,
     }
 }
 
@@ -494,5 +548,41 @@ mod tests {
             assert!(["serif", "sans-serif"].contains(list.last().unwrap()));
             assert!(list.len() >= 3);
         }
+    }
+
+    #[test]
+    fn linux_chains_prioritize_open_source_korean_fonts_without_proprietary_os_faces() {
+        let serif: Vec<&str> = SERIF_BITS_LINUX.iter().map(|&(n, _)| n).collect();
+        assert_eq!(
+            serif,
+            vec![
+                "Noto Serif KR",
+                "NanumMyeongjo",
+                "Nanum Myeongjo",
+                "UnBatang",
+                "Baekmuk Batang",
+                "serif",
+            ]
+        );
+        let sans: Vec<&str> = SANS_BITS_LINUX.iter().map(|&(n, _)| n).collect();
+        assert_eq!(
+            sans,
+            vec![
+                "Noto Sans KR",
+                "NanumGothic",
+                "Nanum Gothic",
+                "UnDotum",
+                "Baekmuk Dotum",
+                "sans-serif",
+            ]
+        );
+        assert_eq!(lookup_family("NanumMyeongjo").0, BIT_NANUM_MYEONGJO);
+        assert_eq!(lookup_family("Nanum Myeongjo").0, BIT_NANUM_MYEONGJO_SPACED);
+        assert_eq!(lookup_family("UnBatang").0, BIT_UN_BATANG);
+        assert_eq!(lookup_family("Baekmuk Batang").0, BIT_BAEKMUK_BATANG);
+        assert_eq!(lookup_family("NanumGothic").0, BIT_NANUM_GOTHIC);
+        assert_eq!(lookup_family("Nanum Gothic").0, BIT_NANUM_GOTHIC_SPACED);
+        assert_eq!(lookup_family("UnDotum").0, BIT_UN_DOTUM);
+        assert_eq!(lookup_family("Baekmuk Dotum").0, BIT_BAEKMUK_DOTUM);
     }
 }

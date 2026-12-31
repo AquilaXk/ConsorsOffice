@@ -24,7 +24,13 @@
     Object.freeze({ names: ["trebuchet ms"], unitsPerEm: 2048, ascent: 1923, descent: 455, lineGap: 0, widestDigit: 1074 }),
     Object.freeze({ names: ["apple sd gothic neo"], unitsPerEm: 1000, ascent: 900, descent: 300, lineGap: 0 }),
     Object.freeze({ names: ["noto sans kr"], unitsPerEm: 1000, ascent: 1160, descent: 288, lineGap: 0 }),
+    // Decoded directly from bundled assets/fonts/*.woff2 (OFL-1.1) via ttf-parser.
+    Object.freeze({ names: ["noto serif kr", "noto serif kr extralight"], unitsPerEm: 1000, ascent: 1151, descent: 286, lineGap: 0 }),
+    Object.freeze({ names: ["nanum myeongjo", "nanummyeongjo", "나눔명조"], unitsPerEm: 1024, ascent: 819, descent: 205, lineGap: 256 }),
+    Object.freeze({ names: ["nanum gothic", "nanumgothic", "나눔고딕"], unitsPerEm: 1000, ascent: 856, descent: 144, lineGap: 250 }),
     Object.freeze({ names: ["helvetica neue"], unitsPerEm: 1000, ascent: 952, descent: 213, lineGap: 28 }),
+    Object.freeze({ names: ["함초롬바탕", "hcr batang"], unitsPerEm: 1000, ascent: 1070, descent: 230, lineGap: 0 }),
+    Object.freeze({ names: ["함초롬돋움", "hcr dotum"], unitsPerEm: 1000, ascent: 1070, descent: 230, lineGap: 0 }),
     Object.freeze({ names: ["바탕", "batang"], unitsPerEm: 1024, ascent: 1024, descent: 145, lineGap: 0 }),
     Object.freeze({ names: ["굴림", "gulim"], unitsPerEm: 1024, ascent: 1024, descent: 145, lineGap: 0 }),
     Object.freeze({ names: ["돋움", "dotum"], unitsPerEm: 1024, ascent: 1024, descent: 145, lineGap: 0 }),

@@ -256,3 +256,95 @@ fn the_registered_face_is_shared_by_the_database_and_recognised_in_it() {
         Source::Binary(_)
     ));
 }
+
+fn serif_woff2_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts/NotoSerifKR-Regular.woff2")
+}
+
+fn serif_bold_woff2_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts/NotoSerifKR-Bold.woff2")
+}
+
+fn shipped_serif_woff2() -> Vec<u8> {
+    std::fs::read(serif_woff2_path()).expect("assets/fonts/NotoSerifKR-Regular.woff2 is tracked")
+}
+
+fn shipped_serif_bold_woff2() -> Vec<u8> {
+    std::fs::read(serif_bold_woff2_path()).expect("assets/fonts/NotoSerifKR-Bold.woff2 is tracked")
+}
+
+#[test]
+fn the_bundled_serif_face_registers_independently_and_maps_serif_in_embedded_assets() {
+    assert!(register_serif(b"wOF2 not a font").is_err());
+    assert!(register_serif_bold(b"wOF2 not a font").is_err());
+
+    let serif_woff2 = shipped_serif_woff2();
+    let serif_bold_woff2 = shipped_serif_bold_woff2();
+    register_serif(&serif_woff2).expect("register_serif");
+    register_serif(&serif_woff2).expect("register_serif again");
+    register_serif_bold(&serif_bold_woff2).expect("register_serif_bold");
+
+    let mut db = Database::new();
+    db.load_font_source(serif_source().expect("serif_source"));
+    let id = db
+        .query(&usvg::fontdb::Query {
+            families: &[
+                usvg::fontdb::Family::Name("Noto Serif KR"),
+                usvg::fontdb::Family::Name("Noto Serif KR ExtraLight"),
+            ],
+            ..usvg::fontdb::Query::default()
+        })
+        .expect("bundled serif face");
+    let face_info = db.face(id).expect("face");
+    assert_eq!(face_info.weight.0, 400);
+    assert!(matches!(face_info.source, Source::Binary(_)));
+
+    let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+    let serif_key = tauri::utils::assets::AssetKey::from(SERIF_FACE_ASSET);
+    assert_eq!(
+        serif_key.as_ref(),
+        "/hwp-studio/fonts/NotoSerifKR-Regular.woff2"
+    );
+    assert_eq!(
+        &*context.assets().get(&serif_key).expect("serif asset"),
+        serif_woff2.as_slice()
+    );
+
+    let serif_bold_key = tauri::utils::assets::AssetKey::from(SERIF_BOLD_FACE_ASSET);
+    assert_eq!(
+        serif_bold_key.as_ref(),
+        "/hwp-studio/fonts/NotoSerifKR-Bold.woff2"
+    );
+    assert_eq!(
+        &*context
+            .assets()
+            .get(&serif_bold_key)
+            .expect("serif bold asset"),
+        serif_bold_woff2.as_slice()
+    );
+
+    // Every HWP sans/serif alias resolves to the single shared backing Arc buffer (zero duplication).
+    register(&shipped_woff2()).expect("register sans");
+    let env = consorsoffice_formats::hwp_engine::host_hwp_font_env();
+    let (sans_bytes, _, _) = env
+        .resolve_font_bytes("Noto Sans KR", false, false)
+        .expect("Noto Sans KR");
+    let (serif_bytes, _, _) = env
+        .resolve_font_bytes("Noto Serif KR", false, false)
+        .expect("Noto Serif KR");
+    assert!(!Arc::ptr_eq(&sans_bytes, &serif_bytes));
+    for alias in SANS_HWP_ALIASES {
+        let (resolved, _, _) = env.resolve_font_bytes(alias, false, false).expect(alias);
+        assert!(
+            Arc::ptr_eq(&resolved, &sans_bytes),
+            "{alias} must share Noto Sans KR buffer"
+        );
+    }
+    for alias in SERIF_HWP_ALIASES {
+        let (resolved, _, _) = env.resolve_font_bytes(alias, false, false).expect(alias);
+        assert!(
+            Arc::ptr_eq(&resolved, &serif_bytes),
+            "{alias} must share Noto Serif KR buffer"
+        );
+    }
+}

@@ -241,3 +241,81 @@ test("PDF 질문 모드는 편집 연산을 적용하지 않는다", async () =>
   assert.equal(valueOf(h.document, "pdf-highlight-input"), "");
   assert.equal(h.appliedOps().length, 0);
 });
+
+test("pdf.redact_region과 pdf.fill_form_field는 편집기 메서드가 없으면 Fail-Closed 거부하고 목업 메서드가 있으면 동작한다", async () => {
+  const { createWorkspaceHarness } = await import("./webui-dom-harness.mjs");
+  const { document, host } = await createWorkspaceHarness({ search: "?module=PDF&win=w-pdf-fail-closed" });
+  const makeActions = (pdfEdit) => {
+    const restored = [];
+    const actions = host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+      document,
+      sheetDataStore: {},
+      sheetRowCounts: {},
+      slideDeckState: [],
+      getActiveModule: () => "PDF",
+      getActiveSheetName: () => "Sheet1",
+      getActiveSlideIndex: () => 0,
+      getSheetController: () => null,
+      getWorkspacePanels: () => ({}),
+      getPdfEdit: () => pdfEdit,
+      activatePane: async () => {},
+      captureWorkspaceSnapshot: () => ({ mark: "orig" }),
+      restoreWorkspaceSnapshot: async (snap) => { restored.push(snap); },
+      commitDeferredUndoSnapshot: () => {},
+      performWorkspaceUndo: async () => {},
+      getHistoryMutationEpoch: () => 1,
+      beginHistoryGroup: () => {},
+      endHistoryGroup: () => {},
+      noteActivity: () => {},
+      extractEditableDocumentText: () => "",
+    });
+    return { actions, restored };
+  };
+
+  // Production reality: pdfEdit lacks addRedactionRegion and setFormFieldValue.
+  const prod = makeActions({ pageCount: () => 2, isActive: () => true });
+  await assert.rejects(
+    () => prod.actions.applyOperations("PDF", "edit", [
+      { kind: "pdf.redact_region", page: 1, x: 10, y: 20, width: 100, height: 30 },
+    ], "t-redact-fail"),
+    /PDF 영구 가리기 기능은 현재 지원하지 않습니다\./,
+  );
+  assert.equal(prod.restored.length, 1, "rollback runs on Fail-Closed redact error");
+
+  const prodForm = makeActions({});
+  await assert.rejects(
+    () => prodForm.actions.applyOperations("PDF", "edit", [
+      { kind: "pdf.fill_form_field", fieldName: "applicant", value: "홍길동" },
+    ], "t-form-fail"),
+    /PDF 양식 필드 채우기 기능은 현재 지원하지 않습니다\./,
+  );
+  assert.equal(prodForm.restored.length, 1, "rollback runs on Fail-Closed form error");
+
+  const prodNull = makeActions(null);
+  await assert.rejects(
+    () => prodNull.actions.applyOperations("PDF", "edit", [
+      { kind: "pdf.redact_region", page: 2, x: 0, y: 0, width: 50, height: 20 },
+    ], "t-redact-null"),
+    /PDF 영구 가리기 기능은 현재 지원하지 않습니다\./,
+  );
+
+  // Unit-test mock path: when methods exist, both operations run and emit locations.
+  const redactions = [];
+  const fields = [];
+  const mocked = makeActions({
+    addRedactionRegion: (payload) => redactions.push(payload),
+    setFormFieldValue: (name, value) => fields.push({ name, value }),
+  });
+  const res = await mocked.actions.applyOperations("PDF", "edit", [
+    { kind: "pdf.redact_region", page: 2, x: 5, y: 10, width: 80, height: 24 },
+    { kind: "pdf.fill_form_field", fieldName: "dept", value: "총무과" },
+  ], "t-mock-ok");
+  assert.equal(res.applied, true);
+  assert.equal(redactions.length, 1);
+  assert.equal(redactions[0].page, 2);
+  assert.deepEqual(fields, [{ name: "dept", value: "총무과" }]);
+  assert.deepEqual(res.locations, [
+    { module: "PDF", page: 2, label: "2쪽 영구 가리기" },
+    { module: "PDF", label: "양식 필드: dept" },
+  ]);
+});

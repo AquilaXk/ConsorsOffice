@@ -1,7 +1,7 @@
 //! `hwp2x` layout, SVG, PNG, and PDF 1.7 rendering helpers with isolated host font injection.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use hwp2x::model::{HeadingKind, Run};
 use hwp2x::{
@@ -34,10 +34,15 @@ struct UserHostFontTracker {
 }
 
 static HOST_HWP_FONT_DB: OnceLock<SharedFontDb> = OnceLock::new();
+static HOST_HWP_FONT_ALIASES: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
 static USER_HOST_FONT_TRACKER: OnceLock<Mutex<UserHostFontTracker>> = OnceLock::new();
 
 fn host_font_db() -> SharedFontDb {
     HOST_HWP_FONT_DB.get_or_init(SharedFontDb::new).clone()
+}
+
+fn host_font_aliases() -> &'static Mutex<HashMap<String, String>> {
+    HOST_HWP_FONT_ALIASES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 fn user_host_font_tracker() -> &'static Mutex<UserHostFontTracker> {
@@ -115,9 +120,49 @@ pub fn register_user_host_hwp_font(
     Ok(())
 }
 
+/// Registers a canonical bundled TrueType/OpenType font once into the isolated `hwp2x`
+/// [`SharedFontDb`] and maps `aliases` via `FontEnvironment::add_substitution` so every alias
+/// resolves to the single backing `Arc<Vec<u8>>` buffer without duplicating font bytes.
+pub fn register_host_hwp_font_shared(
+    family: &str,
+    aliases: &[&str],
+    bold: bool,
+    italic: bool,
+    sfnt_bytes: Arc<[u8]>,
+) {
+    if sfnt_bytes.len() < 12 {
+        return;
+    }
+    let db = host_font_db();
+    if db.lookup_family(family, bold, italic).is_none() {
+        let _ = db.register_font_bytes(family, bold, italic, sfnt_bytes.to_vec());
+    }
+    let mut map = host_font_aliases()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for alias in aliases {
+        if *alias != family {
+            map.insert((*alias).to_string(), family.to_string());
+        }
+    }
+}
+
 /// Returns an isolated [`FontEnvironment`] backed by the registered host [`SharedFontDb`].
 pub fn host_hwp_font_env() -> FontEnvironment {
-    FontEnvironment::isolated().with_shared_font_db(host_font_db())
+    let db = host_font_db();
+    let mut env = FontEnvironment::isolated().with_shared_font_db(db.clone());
+    if let Some(aliases) = HOST_HWP_FONT_ALIASES.get() {
+        let map = aliases
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (alias, target) in map.iter() {
+            if is_protected_builtin_family(alias) || db.lookup_family(alias, false, false).is_none()
+            {
+                env.add_substitution(alias.as_str(), target.as_str());
+            }
+        }
+    }
+    env
 }
 
 /// Builds an isolated [`FontEnvironment`] populated with `ttf_bytes` across all font categories.

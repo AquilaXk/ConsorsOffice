@@ -171,6 +171,8 @@ const OS_FONT_CANDIDATES = [
   'Apple SD Gothic Neo', 'AppleMyungjo', 'AppleGothic',
   // Android
   'Noto Sans KR', 'Noto Serif KR',
+  // Linux / open OS
+  'UnBatang', 'UnDotum', 'NanumMyeongjo', 'NanumGothic',
 ];
 const detectedOSFonts = new Set<string>();
 const detectedOSFontFamilies = new Set<string>();

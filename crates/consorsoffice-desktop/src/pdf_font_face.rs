@@ -20,6 +20,10 @@ use usvg::fontdb::{Database, Source};
 pub const FACE_ASSET: &str = "hwp-studio/fonts/NotoSansKR-Regular.woff2";
 /// Where the editor bundle keeps the bold face, as an embedded asset key.
 pub const BOLD_FACE_ASSET: &str = "hwp-studio/fonts/NotoSansKR-Bold.woff2";
+/// Where the editor bundle keeps the regular serif face, as an embedded asset key.
+pub const SERIF_FACE_ASSET: &str = "hwp-studio/fonts/NotoSerifKR-Regular.woff2";
+/// Where the editor bundle keeps the bold serif face, as an embedded asset key.
+pub const SERIF_BOLD_FACE_ASSET: &str = "hwp-studio/fonts/NotoSerifKR-Bold.woff2";
 /// The shipped file is 0.56 MB.
 pub const MAX_WOFF2_BYTES: usize = 4 * 1024 * 1024;
 /// The decoded font is 2.5 MB.
@@ -27,9 +31,23 @@ pub const MAX_FONT_BYTES: usize = 16 * 1024 * 1024;
 /// `totalSfntSize` of the WOFF2 header (W3C WOFF2 5.1): signature, flavor, length, numTables, reserved.
 const SFNT_SIZE_AT: usize = 16;
 const SIGNATURE: &[u8; 4] = b"wOF2";
+const SANS_HWP_ALIASES: [&str; 4] = ["맑은 고딕", "함초롬돋움", "Arial", "Helvetica"];
+const SERIF_CANONICAL_FAMILY: &str = "Noto Serif KR";
+const SERIF_HWP_ALIASES: [&str; 6] = [
+    "함초롬바탕",
+    "바탕",
+    "신명조",
+    "휴먼명조",
+    "Times New Roman",
+    "Times",
+];
+const SERIF_SLIDE_FAMILIES: [&str; 5] =
+    ["Noto Serif KR", "함초롬바탕", "바탕", "신명조", "휴먼명조"];
 
 static BUNDLED: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
 static BUNDLED_BOLD: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
+static BUNDLED_SERIF: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
+static BUNDLED_SERIF_BOLD: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
 
 /// The sfnt font inside a woff2 file, or why it is refused.
 pub fn decode_woff2(woff2: &[u8]) -> Result<Vec<u8>, String> {
@@ -58,16 +76,48 @@ pub fn decode_woff2(woff2: &[u8]) -> Result<Vec<u8>, String> {
     Ok(font)
 }
 
+fn decode_verified_face(woff2: &[u8], label: &str) -> Result<Arc<Vec<u8>>, String> {
+    let font = decode_woff2(woff2)?;
+    let face = ttf_parser::Face::parse(&font, 0)
+        .map_err(|err| format!("{label}을 읽지 못했습니다: {err}"))?;
+    if ['A', '한'].iter().any(|c| face.glyph_index(*c).is_none()) {
+        return Err(format!("{label}에 영문 또는 한글 글자가 없습니다."));
+    }
+    Ok(Arc::new(font))
+}
+
+fn register_serif_into(
+    slot: &OnceLock<Arc<Vec<u8>>>,
+    woff2: &[u8],
+    bold: bool,
+    label: &str,
+) -> Result<(), String> {
+    let shared = decode_verified_face(woff2, label)?;
+    if slot.set(Arc::clone(&shared)).is_ok() {
+        let slice_arc: Arc<[u8]> = Arc::from(shared.as_slice());
+        for family in SERIF_SLIDE_FAMILIES {
+            consorsoffice_formats::slide_engine::register_host_slide_font(
+                family,
+                bold,
+                false,
+                Arc::clone(&slice_arc),
+            );
+        }
+        consorsoffice_formats::hwp_engine::register_host_hwp_font_shared(
+            SERIF_CANONICAL_FAMILY,
+            &SERIF_HWP_ALIASES,
+            bold,
+            false,
+            slice_arc,
+        );
+    }
+    Ok(())
+}
+
 /// Decodes `woff2` and keeps it as the bundled face of every font database built afterwards. The
 /// first registration wins; the font must parse and hold Latin letters and Hangul syllables.
 pub fn register(woff2: &[u8]) -> Result<(), String> {
-    let font = decode_woff2(woff2)?;
-    let face = ttf_parser::Face::parse(&font, 0)
-        .map_err(|err| format!("번들 글꼴을 읽지 못했습니다: {err}"))?;
-    if ['A', '한'].iter().any(|c| face.glyph_index(*c).is_none()) {
-        return Err("번들 글꼴에 영문 또는 한글 글자가 없습니다.".to_string());
-    }
-    let shared = Arc::new(font);
+    let shared = decode_verified_face(woff2, "번들 글꼴")?;
     if BUNDLED.set(Arc::clone(&shared)).is_ok() {
         let slice_arc: Arc<[u8]> = Arc::from(shared.as_slice());
         consorsoffice_formats::slide_engine::register_host_slide_font(
@@ -82,23 +132,12 @@ pub fn register(woff2: &[u8]) -> Result<(), String> {
             false,
             Arc::clone(&slice_arc),
         );
-        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+        consorsoffice_formats::hwp_engine::register_host_hwp_font_shared(
             "Noto Sans KR",
+            &SANS_HWP_ALIASES,
             false,
             false,
-            shared.as_slice(),
-        );
-        consorsoffice_formats::hwp_engine::register_host_hwp_font(
-            "함초롬바탕",
-            false,
-            false,
-            shared.as_slice(),
-        );
-        consorsoffice_formats::hwp_engine::register_host_hwp_font(
-            "맑은 고딕",
-            false,
-            false,
-            shared.as_slice(),
+            Arc::clone(&slice_arc),
         );
         consorsoffice_formats::sheet_engine::register_host_sheet_font(slice_arc);
     }
@@ -107,46 +146,46 @@ pub fn register(woff2: &[u8]) -> Result<(), String> {
 
 /// Decodes bold `woff2` and keeps it as the bundled bold Korean face for direct PDF engines.
 pub fn register_bold(woff2: &[u8]) -> Result<(), String> {
-    let font = decode_woff2(woff2)?;
-    let face = ttf_parser::Face::parse(&font, 0)
-        .map_err(|err| format!("번들 굵은 글꼴을 읽지 못했습니다: {err}"))?;
-    if ['A', '한'].iter().any(|c| face.glyph_index(*c).is_none()) {
-        return Err("번들 굵은 글꼴에 영문 또는 한글 글자가 없습니다.".to_string());
-    }
-    let shared = Arc::new(font);
+    let shared = decode_verified_face(woff2, "번들 굵은 글꼴")?;
     if BUNDLED_BOLD.set(Arc::clone(&shared)).is_ok() {
         let slice_arc: Arc<[u8]> = Arc::from(shared.as_slice());
         consorsoffice_formats::slide_engine::register_host_slide_font(
             "Noto Sans KR",
             true,
             false,
-            slice_arc,
+            Arc::clone(&slice_arc),
         );
-        consorsoffice_formats::hwp_engine::register_host_hwp_font(
+        consorsoffice_formats::hwp_engine::register_host_hwp_font_shared(
             "Noto Sans KR",
+            &SANS_HWP_ALIASES,
             true,
             false,
-            shared.as_slice(),
-        );
-        consorsoffice_formats::hwp_engine::register_host_hwp_font(
-            "함초롬바탕",
-            true,
-            false,
-            shared.as_slice(),
-        );
-        consorsoffice_formats::hwp_engine::register_host_hwp_font(
-            "맑은 고딕",
-            true,
-            false,
-            shared.as_slice(),
+            slice_arc,
         );
     }
     Ok(())
 }
 
+/// Decodes regular serif `woff2` and registers Korean serif families (`Noto Serif KR`, `함초롬바탕`,
+/// `바탕`, `신명조`, `휴먼명조`) without aliasing them to the sans-serif face.
+pub fn register_serif(woff2: &[u8]) -> Result<(), String> {
+    register_serif_into(&BUNDLED_SERIF, woff2, false, "번들 바탕 글꼴")
+}
+
+/// Decodes bold serif `woff2` and registers bold Korean serif families for direct PDF engines.
+pub fn register_serif_bold(woff2: &[u8]) -> Result<(), String> {
+    register_serif_into(&BUNDLED_SERIF_BOLD, woff2, true, "번들 굵은 바탕 글꼴")
+}
+
 /// The registered face as a font database source (shared, not copied), if there is one.
 pub(crate) fn source() -> Option<Source> {
     let data: Arc<dyn AsRef<[u8]> + Send + Sync> = BUNDLED.get()?.clone();
+    Some(Source::Binary(data))
+}
+
+/// The registered serif face as a font database source (shared, not copied), if there is one.
+pub(crate) fn serif_source() -> Option<Source> {
+    let data: Arc<dyn AsRef<[u8]> + Send + Sync> = BUNDLED_SERIF.get()?.clone();
     Some(Source::Binary(data))
 }
 

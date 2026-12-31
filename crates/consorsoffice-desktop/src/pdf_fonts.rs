@@ -17,8 +17,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use usvg::fontdb::{Database, Source, ID};
 
-/// Family the generic `serif`/`sans-serif`/`monospace` names resolve to (the bundled face).
+/// Family the generic `sans-serif`/`monospace` (and fallback `serif`) names resolve to (the bundled face).
 const FALLBACK_FAMILY: &str = "Noto Sans KR";
+/// Families tried in order for generic `serif`: prefer an installed `Noto Serif KR`, otherwise
+/// match the bundled `NotoSerifKR-Regular.woff2` whose internal name table ID 1 is
+/// `Noto Serif KR ExtraLight` (weight 400).
+const SERIF_FALLBACK_FAMILIES: [&str; 2] = ["Noto Serif KR", "Noto Serif KR ExtraLight"];
 
 /// Most distinct characters the fallback index remembers. A document with more distinct fallback
 /// characters is unusual enough that the stock selector is safer than an index that keeps growing.
@@ -42,6 +46,9 @@ fn build_font_db(font_dirs: &[PathBuf]) -> Database {
     let mut db = Database::new();
     if let Some(bundled) = crate::pdf_font_face::source() {
         db.load_font_source(bundled);
+    }
+    if let Some(bundled_serif) = crate::pdf_font_face::serif_source() {
+        db.load_font_source(bundled_serif);
     }
     for dir in font_dirs {
         db.load_fonts_dir(dir);
@@ -104,6 +111,13 @@ fn has_char(db: &Database, id: ID, c: char) -> bool {
 /// unresolved generic family points to an installed face so `usvg` never resolves `serif` /
 /// `sans-serif` / `monospace` to a missing font name.
 pub fn set_generic_families(db: &mut Database) {
+    let serif_family = SERIF_FALLBACK_FAMILIES.iter().copied().find(|name| {
+        db.query(&usvg::fontdb::Query {
+            families: &[usvg::fontdb::Family::Name(name)],
+            ..usvg::fontdb::Query::default()
+        })
+        .is_some()
+    });
     let has_fallback = db
         .query(&usvg::fontdb::Query {
             families: &[usvg::fontdb::Family::Name(FALLBACK_FAMILY)],
@@ -111,10 +125,13 @@ pub fn set_generic_families(db: &mut Database) {
         })
         .is_some();
     if has_fallback {
-        db.set_serif_family(FALLBACK_FAMILY);
+        db.set_serif_family(serif_family.unwrap_or(FALLBACK_FAMILY));
         db.set_sans_serif_family(FALLBACK_FAMILY);
         db.set_monospace_family(FALLBACK_FAMILY);
         return;
+    }
+    if let Some(name) = serif_family {
+        db.set_serif_family(name);
     }
     let fallback_name = db
         .faces()
@@ -404,5 +421,58 @@ pub(crate) mod tests {
         }
         assert!(index.disabled);
         assert!(index.by_char.is_empty(), "the index lets go of its memory");
+    }
+
+    #[test]
+    fn serif_generic_family_resolves_to_noto_serif_kr_when_both_bundled_faces_are_loaded() {
+        let Some(sans_ttf) = bundled_font_bytes() else {
+            return;
+        };
+        let serif_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../assets/fonts/NotoSerifKR-Regular.woff2");
+        let Ok(serif_woff2) = std::fs::read(serif_path) else {
+            return;
+        };
+        let serif_ttf = crate::pdf_font_face::decode_woff2(&serif_woff2).expect("decode serif");
+        let mut db = Database::new();
+        db.load_font_data(sans_ttf);
+        db.load_font_data(serif_ttf);
+        set_generic_families(&mut db);
+
+        let sans_id = db
+            .query(&usvg::fontdb::Query {
+                families: &[usvg::fontdb::Family::Name(FALLBACK_FAMILY)],
+                ..usvg::fontdb::Query::default()
+            })
+            .expect("sans face");
+        let serif_id = SERIF_FALLBACK_FAMILIES
+            .iter()
+            .find_map(|name| {
+                db.query(&usvg::fontdb::Query {
+                    families: &[usvg::fontdb::Family::Name(name)],
+                    ..usvg::fontdb::Query::default()
+                })
+            })
+            .expect("serif face");
+        assert_ne!(sans_id, serif_id);
+        assert_eq!(
+            db.query(&usvg::fontdb::Query {
+                families: &[usvg::fontdb::Family::Serif],
+                ..usvg::fontdb::Query::default()
+            }),
+            Some(serif_id)
+        );
+        for family in [
+            usvg::fontdb::Family::SansSerif,
+            usvg::fontdb::Family::Monospace,
+        ] {
+            assert_eq!(
+                db.query(&usvg::fontdb::Query {
+                    families: &[family],
+                    ..usvg::fontdb::Query::default()
+                }),
+                Some(sans_id)
+            );
+        }
     }
 }

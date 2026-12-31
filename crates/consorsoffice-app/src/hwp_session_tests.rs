@@ -953,20 +953,30 @@ fn document_summary_edits_roundtrip_and_distribution_export_reopens_pd1117() {
     assert!(details["sourceFormat"].is_string());
     assert!(details["images"].is_array());
 
-    let short_pw = call(
-        &reg,
-        "win-1",
+    for bad_req in [
         json!({ "op": "exportHwpDistribution", "sessionId": sid, "writePassword": "1234" }),
-        now,
-    );
-    assert_eq!(
-        short_pw["ok"], false,
-        "write password under 5 chars fails closed"
-    );
-    assert!(
-        !short_pw.to_string().contains("1234"),
-        "password never echoed"
-    );
+        json!({ "op": "exportHwpDistribution", "sessionId": sid, "writePassword": "secret-pass", "printProtect": true, "copyProtect": true }),
+        json!({ "op": "exportHwpDistribution", "sessionId": sid, "writePassword": "   " }),
+        json!({ "op": "exportHwpDistribution", "sessionId": sid, "writePassword": "", "write_password": "secret-pass" }),
+        json!({ "op": "exportHwpDistribution", "sessionId": sid, "writePassword": 12345 }),
+    ] {
+        let rejected = call(&reg, "win-1", bad_req, now);
+        assert_eq!(
+            rejected["ok"], false,
+            "non-empty or invalid distribution writePassword must fail closed: {rejected}"
+        );
+        assert!(
+            rejected["error"]
+                .as_str()
+                .is_some_and(|msg| msg.contains("배포용 문서 쓰기 암호는 현재 지원하지 않습니다")),
+            "expected explicit Korean rejection message: {rejected}"
+        );
+        let serialized = rejected.to_string();
+        assert!(
+            !serialized.contains("1234") && !serialized.contains("secret-pass"),
+            "password never echoed: {serialized}"
+        );
+    }
 
     let protected_dist = call(
         &reg,
@@ -974,16 +984,16 @@ fn document_summary_edits_roundtrip_and_distribution_export_reopens_pd1117() {
         json!({
             "op": "exportHwpDistribution",
             "sessionId": sid,
-            "writePassword": "secret-pass",
+            "writePassword": "",
             "printProtect": true,
             "copyProtect": true,
         }),
         now,
     );
     assert_eq!(protected_dist["ok"], true, "{protected_dist}");
+    assert_eq!(protected_dist["distribution"], true);
     assert_eq!(protected_dist["printProtect"], true);
     assert_eq!(protected_dist["copyProtect"], true);
-    assert!(!protected_dist.to_string().contains("secret-pass"));
 }
 
 #[test]

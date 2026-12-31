@@ -31,9 +31,9 @@ use consorsoffice_formats::hwp_engine::{
     HwpParagraphCursorRequest, HwpSecurityLevel, HwpSetTablePropertiesRequest, HwpTablePageBreak,
     HwpTableRowPatch, HwpTableRowsPatchRequest, HwpTableRowsReadRequest, ZeroizingSecret,
     MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS, MAX_ENHANCED_OUTLINE_BYTES,
-    MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
-    MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
-    MAX_TABLE_READ_BYTES, MAX_TABLE_READ_ROWS,
+    MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN,
+    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES, MAX_TABLE_READ_BYTES,
+    MAX_TABLE_READ_ROWS,
 };
 use consorsoffice_formats::ConsorsOfficeError;
 use serde_json::{json, Map, Value};
@@ -987,7 +987,8 @@ fn parse_raw_json_value(raw: &str) -> Result<Value, ConsorsOfficeError> {
 }
 
 const MAX_DOCUMENT_SUMMARY_CHARS: usize = 2000;
-const MIN_DISTRIBUTION_PASSWORD_CHARS: usize = 5;
+const DISTRIBUTION_WRITE_PASSWORD_UNSUPPORTED: &str =
+    "배포용 문서 쓰기 암호는 현재 지원하지 않습니다. 암호 보호가 필요하면 문서 암호 설정을 사용하세요.";
 
 fn validate_summary_field(
     key: &str,
@@ -1009,26 +1010,6 @@ fn validate_summary_field(
         )));
     }
     Ok(trimmed.to_string())
-}
-
-fn validate_distribution_write_password(raw: &str) -> Result<(), ConsorsOfficeError> {
-    let len = raw.chars().count();
-    if len < MIN_DISTRIBUTION_PASSWORD_CHARS {
-        return Err(ConsorsOfficeError::InvalidArgument(
-            "쓰기 암호는 5자 이상 입력하세요.".to_string(),
-        ));
-    }
-    if len > MAX_HWP_SAVE_PASSWORD_CHARS {
-        return Err(ConsorsOfficeError::InvalidArgument(
-            "쓰기 암호는 44자까지 입력할 수 있습니다.".to_string(),
-        ));
-    }
-    if raw.chars().any(char::is_control) {
-        return Err(ConsorsOfficeError::InvalidArgument(
-            "암호에 제어 문자를 포함할 수 없습니다.".to_string(),
-        ));
-    }
-    Ok(())
 }
 
 fn dispatch_session_op(
@@ -1258,13 +1239,17 @@ fn try_dispatch_password_or_export(
         "exportHwpDistribution" => {
             let print_protect = get_bool(obj, &["printProtect", "print_protect"]).unwrap_or(false);
             let copy_protect = get_bool(obj, &["copyProtect", "copy_protect"]).unwrap_or(false);
-            if let Some(pw) = obj
-                .get("writePassword")
-                .or_else(|| obj.get("write_password"))
-                .and_then(Value::as_str)
-            {
-                if let Err(err) = validate_distribution_write_password(pw) {
-                    return Some(error_json(&err));
+            // Fail closed instead of silently discarding a requested write password: the pinned
+            // serializer emits /ViewText distribution streams without password encryption.
+            for key in ["writePassword", "write_password"] {
+                match obj.get(key) {
+                    None | Some(Value::Null) => {}
+                    Some(Value::String(pw)) if pw.is_empty() => {}
+                    Some(_) => {
+                        return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                            DISTRIBUTION_WRITE_PASSWORD_UNSUPPORTED.to_string(),
+                        )));
+                    }
                 }
             }
             let dist_opts = consorsoffice_formats::hwp_engine::HwpDistributionOptions {

@@ -80,6 +80,7 @@ const DEFAULT_SUBSTITUTIONS: readonly ProjectedSubstitutionEntry[] = Object.free
   Object.freeze(['HY신명조', 2, 'Nanum Myeongjo', 2, 'local.subst.hy-sm']),
   Object.freeze(['HY중고딕', 2, 'Nanum Gothic', 2, 'local.subst.hy-jg']),
   Object.freeze(['HY견고딕', 2, 'Nanum Gothic', 2, 'local.subst.hy-gg']),
+  Object.freeze(['HY헤드라인M', 2, 'Noto Sans KR', 2, 'local.subst.hy-headline-m']),
   Object.freeze(['나눔고딕', 2, 'Nanum Gothic', 2, 'local.subst.nanum-gothic']),
   Object.freeze(['나눔명조', 2, 'Nanum Myeongjo', 2, 'local.subst.nanum-myeongjo']),
   Object.freeze(['나눔고딕코딩', 2, 'Nanum Gothic Coding', 2, 'local.subst.nanum-coding']),

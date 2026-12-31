@@ -1336,7 +1336,7 @@
   --modal-slink-doc-height: 244px;
   --modal-slink-email-height: 266px;
   --modal-slink-new-height: 266px;
-  --modal-slink-new-change-width: 73px;
+  --modal-slink-new-change-width: var(--button-width-md);
   --modal-slink-new-edit-top: 208px;
   --modal-slink-option-height: 18px;
   --modal-slink-option-gap: 2px;
@@ -1361,7 +1361,7 @@
   --modal-slink-list-height: 97px;
   --modal-slink-recent-height: 58px;
   --modal-slink-row-height: 17px;
-  --modal-slink-tip-width: 88px;
+  --modal-slink-tip-width: var(--button-width-lg);
   --modal-slink-tip-gap: 6px;
   --modal-slink-tip-dialog-width: 280px;
   --modal-slink-bookmark-dialog-width: 280px;

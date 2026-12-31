@@ -551,7 +551,7 @@ test("PD-1071 layout tokens, markup, policy, parity, design system and weights s
   assert.equal(tokens.has("--modal-slink-pages-top"), false);
   assert.equal(tokens.has("--modal-slink-files-top"), false);
   assert.equal(tokens.has("--modal-slink-web-recent-height"), false);
-  assert.equal(tokenPx(tokens, "--modal-slink-tip-width"), 88);
+  assert.equal(tokenPx(tokens, "--modal-slink-tip-width"), 120);
   assert.equal(tokenPx(tokens, "--modal-slink-tip-gap"), 6);
   assert.equal(tokenPx(tokens, "--modal-slink-tip-dialog-width"), 280);
   assert.match(SHELL_CSS, /#sheet-link-dialog #btn-sheet-link-tip-email \{[^}]*width:\s*var\(--modal-slink-tip-width\);/);

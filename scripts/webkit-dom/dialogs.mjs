@@ -11,6 +11,19 @@ import { KNOWN_DIALOG_VIOLATIONS } from "./dialog-known.mjs";
 // The slide, PDF, base and board windows have their own lists, covering every `<dialog>` element in index.html.
 
 const click = (selector) => (page) => page.evaluate((target) => document.querySelector(target).click(), selector);
+/**
+ * Clicks a tab only after its dialog is open and hydrated, then wait for `aria-selected="true"`.
+ * A click sent before the opener finishes (or before lazy hydration) silently leaves the default tab
+ * showing, which used to let the hidden-tab layout steps measure the wrong pane and pass.
+ */
+const tab = (dialogId, selector) => async (page) => {
+  await page.waitForSelector(`#${dialogId}[open]`);
+  await page.evaluate((target) => document.querySelector(target).click(), selector);
+  await page.waitForFunction(([id, target]) => {
+    const el = document.querySelector(target);
+    return Boolean(el && el.closest(`#${id}`) && el.getAttribute("aria-selected") === "true");
+  }, [dialogId, selector]);
+};
 const paletteCommand = (query, title) => async (page) => {
   await page.click("#btn-command-palette");
   await page.fill("#cmd-search-input", query);
@@ -341,6 +354,7 @@ export const SHEET_DIALOGS = [
   ["페이지 설정 머리글 텍스트 서식", "sheet-hf-text-format-dialog", [HF_TEXT_FORMAT]],
   ["페이지 설정 시트", "sheet-page-dialog", [PAGE_SETUP, click('[data-sp-tab="sheet"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
+  ["찾기 및 바꾸기 바꾸기 탭", "find-dialog", [click('[data-studio-menu-cmd="replace"]'), tab("find-dialog", "#find-tab-replace")]],
   ["행 높이", "sheet-size-dialog", [click('[data-sheet-act="row-height"]')]],
   ["열 너비", "sheet-size-dialog", [click('[data-sheet-act="col-width"]')]],
   ["시트 보호", "sheet-protect-dialog", [click('[data-sheet-act="sheet-protect"]')]],
@@ -399,7 +413,12 @@ export const SHEET_DIALOGS = [
   ["하이퍼링크", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]')]],
   ["하이퍼링크 화면 설명", "sheet-link-tip-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#btn-sheet-link-tip-web")]],
   ["하이퍼링크 책갈피", "sheet-link-bookmark-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#btn-sheet-link-bookmark")]],
-  ["하이퍼링크 새 문서", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#sheet-link-tab-new")]],
+  ["하이퍼링크 현재 문서 탭", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), tab("sheet-link-dialog", "#sheet-link-tab-doc")]],
+  ["하이퍼링크 새 문서", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), tab("sheet-link-dialog", "#sheet-link-tab-new")]],
+  ["하이퍼링크 전자 메일 탭", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), tab("sheet-link-dialog", "#sheet-link-tab-email")]],
+  ["하이퍼링크 장소 현재 폴더 탭", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), tab("sheet-link-dialog", "#sheet-link-place-folder")]],
+  ["하이퍼링크 장소 열어 본 웹 페이지 탭", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), tab("sheet-link-dialog", "#sheet-link-place-pages")]],
+  ["하이퍼링크 장소 최근에 사용한 파일 탭", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]'), tab("sheet-link-dialog", "#sheet-link-place-files")]],
   ["메모", "sheet-note-dialog", [click('[data-sheet-act="note-insert"]')]],
   ["이름 정의", "sheet-name-edit-dialog", [click('[data-sheet-act="name-define"]')]],
   ["선택 영역에서 이름 만들기", "sheet-name-create-dialog", [typeColumn, (page) => page.click('#pane-sheet td[data-cell="A3"]', { modifiers: ["Shift"] }), click('[data-sheet-act="name-create"]')]],
@@ -534,6 +553,7 @@ export const DOC_DIALOGS = [
   ["레이아웃 설정", "doc-layout-settings-dialog", [click('.eo-ribbon-tab[data-ribbon-tab="layout"]'), click('.eo-ribbon-btn[aria-label="레이아웃 설정"]')]],
   ["클립아트", "doc-clipart-dialog", [click('.eo-ribbon-tab[data-ribbon-tab="insert"]'), click('.eo-ribbon-btn[aria-label="클립아트"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
+  ["찾기 및 바꾸기 바꾸기 탭", "find-dialog", [click('[data-studio-menu-cmd="replace"]'), tab("find-dialog", "#find-tab-replace")]],
   ["목차", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]')]],
   ["목차 색인 탭", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click('#doc-toc-tab-index')]],
   ["목차 그림 목차 탭", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click('#doc-toc-tab-figures')]],
@@ -625,6 +645,10 @@ export const DOC_DIALOGS = [
   ["테두리 옵션", "doc-para-option-dialog", [selectDocText, DOC_MENU("format-borders"), click("#doc-pb-options-toggle")]],
   ["페이지 테두리 옵션", "doc-page-border-option-dialog", [DOC_MENU("layout-page-border"), click("#doc-pg-options-toggle")]],
   ["페이지 색", "doc-page-color-dialog", [DOC_MENU("layout-page-color")]],
+  ["페이지 색 그림 탭", "doc-page-color-dialog", [DOC_MENU("layout-page-color"), tab("doc-page-color-dialog", "#doc-pc-tab-picture")]],
+  ["페이지 색 그라데이션 탭", "doc-page-color-dialog", [DOC_MENU("layout-page-color"), tab("doc-page-color-dialog", "#doc-pc-tab-gradient")]],
+  ["페이지 색 질감 탭", "doc-page-color-dialog", [DOC_MENU("layout-page-color"), tab("doc-page-color-dialog", "#doc-pc-tab-texture")]],
+  ["페이지 색 패턴 탭", "doc-page-color-dialog", [DOC_MENU("layout-page-color"), tab("doc-page-color-dialog", "#doc-pc-tab-pattern")]],
   ["색 선택", "doc-color-select-dialog", [DOC_MENU("layout-page-color"), click("#doc-pc-color-host [data-color-toggle]"), (page) => page.evaluate(() => [...document.querySelectorAll("#doc-pc-color-palette .sb-hl-palette-actions button")].find((b) => b.textContent === "다른 색…")?.click())]],
   ["옵션 일반 탭", "doc-options-dialog", [DOC_MENU("doc-options")]],
   ["옵션 표시 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="display"]')]],
@@ -699,6 +723,8 @@ export const DOC_DIALOGS = [
   ["서식 파일로 새로 만들기", "doc-template-dialog", [DOC_MENU("doc-template-new")]],
   ["템플릿으로 별도 저장", "pages-template-dialog", [asPagesWindow, DOC_MENU("pages-template-save")]],
   ["양식 컨트롤", "doc-form-dialog", [selectDocText, DOC_MENU("insert-form-control")]],
+  ["양식 컨트롤 드롭다운 목록 탭", "doc-form-dialog", [selectDocText, DOC_MENU("insert-form-control"), tab("doc-form-dialog", "#doc-form-tab-dropdown")]],
+  ["양식 컨트롤 텍스트 입력 탭", "doc-form-dialog", [selectDocText, DOC_MENU("insert-form-control"), tab("doc-form-dialog", "#doc-form-tab-text")]],
   ["텍스트 효과", "doc-textfx-dialog", [selectDocText, FONT_DIALOG, click("#btn-doc-font-effects")]],
   ["글꼴 기본값 설정", "doc-font-default-dialog", [selectDocText, FONT_DIALOG, click("#btn-doc-font-default")]],
   ["도형 삽입", "doc-shape-dialog", [DOC_MENU("insert-shape")]],
@@ -772,6 +798,7 @@ export const SLIDE_DIALOGS = [
   ["열", "slide-cols-dialog", [slideAct("text-cols:more", { withElement: true })]],
   ["사용자 지정 쇼", "slide-shows-dialog", [slideAct("custom-shows")]],
   ["실행 설정", "slide-action-dialog", [slideAct("action-dialog", { withElement: true })]],
+  ["실행 설정 마우스를 위에 놓았을 때 탭", "slide-action-dialog", [slideAct("action-dialog", { withElement: true }), tab("slide-action-dialog", "#slide-action-tab-hover")]],
   ["메모", "slide-comments-dialog", [slideAct("comments-show")]],
   ["색 구성표", "slide-colors-dialog", [slideAct("color-scheme")]],
   ["빠른 스타일", "slide-quick-styles-dialog", [slideAct("quick-styles", { withElement: true })]],
@@ -805,6 +832,11 @@ export const SLIDE_DIALOGS = [
 export const PDF_DIALOGS = [
   ["형광펜·밑줄 주석", "pdf-highlight-dialog", [click('[data-studio-menu-cmd="pdf-mod-highlight"]')]],
   ["페이지 분할·병합", "pdf-splitmerge-dialog", [(page) => page.evaluate(() => document.getElementById("pdf-splitmerge-dialog").showModal())]],
+  ["페이지 분할·병합 PDF 나누기 탭", "pdf-splitmerge-dialog", [(page) => page.evaluate(() => {
+    // Open through the dialog's own opener so its tabs are bound; the pending choice promise is left to the closed page.
+    const edit = window.__CONSORSOFFICE_CREATE_PDF_EDIT__({ document, desktopBridge: window.__CONSORSOFFICE_DESKTOP_BRIDGE__ });
+    void edit.splitMerge();
+  }), tab("pdf-splitmerge-dialog", "#pdf-sm-tab-split")]],
   ["문서 구조", "outline-dialog", [click('[data-studio-menu-cmd="view-outline"]')]],
   ["개인정보 지우기", "pii-dialog", [click('[data-studio-menu-cmd="scrub-pii"]')]],
   ["문서 보안 검사", "security-dialog", [click('[data-studio-menu-cmd="review-verify"]')]],

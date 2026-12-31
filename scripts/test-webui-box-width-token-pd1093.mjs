@@ -154,7 +154,7 @@ test("PD-1187: full width is allowed for long text, paths, URLs and name/title f
   for (const restored of ["#doc-opt-user-name", "#sheet-opt-user-name", "#slide-opt-user-name", "#doc-prop-title", "#doc-prop-subject", "#doc-prop-author", "#doc-prop-keywords", "#doc-bm-name", "#doc-st-name", "#doc-info-title", "#doc-info-subject", "#base-field-name", "#board-chart-title", "aria:파일 이름", "aria:파일 이름만 미리 보기", "input.bm-name-input", "input.field-edit-input"]) {
     assert.ok(ids.has(restored), `${restored} is an allowlisted name/title field that spans the field column`);
   }
-  assert.equal(FULL_WIDTH_ALLOWLIST.length, 112, "the reference-measured allowlist carries 112 name, title and long-text entries");
+  assert.equal(FULL_WIDTH_ALLOWLIST.length, 119, "the reference-measured allowlist carries 119 name, title and long-text entries");
   const tokens = { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" };
   const userName = box({ name: "input#doc-opt-user-name.dialog-text-input", controlId: "#doc-opt-user-name", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 300, right: 400 }, fillGap: 0, leftInset: 0 });
   assert.deepEqual(analyzeBoxWidths("dialog", [userName], tokens), [], "user name spans the field column like the reference capture");

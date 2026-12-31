@@ -90,5 +90,5 @@ test("PD-1188 policy, design note and test weight are registered", () => {
   assert.match(POLICY, /scripts\/test-webui-doc-toc-hidden-combo-width-pd1188\.mjs/);
   assert.match(DESIGN_SYSTEM, /PD-1188/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-doc-toc-hidden-combo-width-pd1188.mjs"]) && WEIGHTS["test-webui-doc-toc-hidden-combo-width-pd1188.mjs"] >= 1);
-  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1166), false, "PD-1188 is used, not vacant");
+  assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1188), false, "PD-1188 is used, not vacant");
 });

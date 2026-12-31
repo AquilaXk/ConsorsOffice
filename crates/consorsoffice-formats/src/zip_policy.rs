@@ -13,6 +13,15 @@ const BINARY_SLOT: usize = 1;
 
 const MIB: u64 = 1024 * 1024;
 
+/// Formats a byte ceiling for user-facing errors: whole MiB values read as `512 MiB`.
+pub(crate) fn byte_limit_label(bytes: u64) -> String {
+    if bytes >= MIB && bytes.is_multiple_of(MIB) {
+        format!("{} MiB", bytes / MIB)
+    } else {
+        format!("{bytes} bytes")
+    }
+}
+
 /// Per-entry limit of a picture or font part in the Hangul editor's HWPX reader (rhwp
 /// `MAX_BINDATA_SIZE`, `src/parser/hwpx/reader.rs:58`). A picture the editor accepts is never
 /// refused on save (PD-112).
@@ -231,17 +240,27 @@ impl ZipSecurityGuard {
         let slot = policy.slot(&entry.path);
         let (max_single, max_total) = policy.limits(slot);
         if entry.uncompressed_size > max_single {
-            return Err(bomb(
-                entry.uncompressed_size as f64 / (entry.compressed_size.max(1) as f64),
-            ));
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "ZIP 엔트리('{}') 해제 크기({} bytes)가 항목당 허용 한도({})를 초과했습니다.",
+                entry.path,
+                entry.uncompressed_size,
+                byte_limit_label(max_single)
+            )));
         }
-        totals[slot] = totals[slot]
+        let total = totals[slot]
             .checked_add(entry.uncompressed_size)
-            .ok_or_else(|| bomb(f64::INFINITY))?;
-        if totals[slot] > max_total {
-            return Err(bomb(
-                totals[slot] as f64 / (entry.compressed_size.max(1) as f64),
-            ));
+            .ok_or_else(|| {
+                ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "ZIP 컨테이너의 누적 해제 크기가 허용 한도({})를 초과했습니다.",
+                    byte_limit_label(max_total)
+                ))
+            })?;
+        totals[slot] = total;
+        if total > max_total {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "ZIP 컨테이너의 누적 해제 크기({total} bytes)가 허용 한도({})를 초과했습니다.",
+                byte_limit_label(max_total)
+            )));
         }
         if entry.compressed_size == 0 && entry.uncompressed_size > 0 {
             return Err(bomb(f64::INFINITY));

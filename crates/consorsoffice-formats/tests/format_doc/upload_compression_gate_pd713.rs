@@ -171,10 +171,11 @@ fn gate_rejects_too_many_entries_and_oversized_entries() {
         max_archive_ratio: f64::INFINITY,
         ..IngestGatePolicy::for_open()
     };
-    assert!(matches!(
-        check_upload_compression_gate(&large, &single_policy),
-        Err(ConsorsOfficeError::DecompressionBombDetected { .. })
-    ));
+    let err = check_upload_compression_gate(&large, &single_policy).unwrap_err();
+    assert!(
+        matches!(&err, ConsorsOfficeError::ResourceBudgetExceeded(msg) if msg.contains("a.bin") && msg.contains("2048 bytes")),
+        "oversized entry must name the entry limit: {err:?}"
+    );
 
     let two = ZipArchiveCodec::pack(&[
         ("a.bin".to_string(), vec![b'a'; 2_600]),
@@ -188,10 +189,11 @@ fn gate_rejects_too_many_entries_and_oversized_entries() {
         max_archive_ratio: f64::INFINITY,
         ..IngestGatePolicy::for_open()
     };
-    assert!(matches!(
-        check_upload_compression_gate(&two, &total_policy),
-        Err(ConsorsOfficeError::DecompressionBombDetected { .. })
-    ));
+    let err = check_upload_compression_gate(&two, &total_policy).unwrap_err();
+    assert!(
+        matches!(&err, ConsorsOfficeError::ResourceBudgetExceeded(msg) if msg.contains("ZIP 컨테이너") && msg.contains("5000 bytes")),
+        "aggregate size overrun must name the container limit: {err:?}"
+    );
 }
 
 #[test]

@@ -27,6 +27,7 @@ mod sheet_date1904_pd263;
 mod sheet_default_col_width_payload_pd303;
 mod sheet_default_font_payload_pd306;
 mod sheet_defaults_formats_ipc_pd308;
+mod sheet_encrypted_limit_messages_pd1185;
 mod sheet_filter_kinds_roundtrip;
 mod sheet_filter_roundtrip;
 mod sheet_getpivotdata_payload;

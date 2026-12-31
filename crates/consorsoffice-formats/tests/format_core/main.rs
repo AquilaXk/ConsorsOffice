@@ -21,6 +21,7 @@ mod decode_budget_ole2;
 mod decode_budget_xlsx;
 mod deflate_and_cross_engine_parity;
 mod encrypted_containers_pd321;
+mod encrypted_limits_pd1185;
 mod font_east_asia_pd376;
 mod font_face_pd368;
 mod layout_lint_pd258;

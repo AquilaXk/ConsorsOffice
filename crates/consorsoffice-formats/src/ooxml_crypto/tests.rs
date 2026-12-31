@@ -634,3 +634,48 @@ fn standard_header_flags_mismatch_overflow_and_excessive_package_padding_fail_cl
         );
     }
 }
+
+#[test]
+fn encrypted_container_and_plaintext_size_boundaries_reject_with_cause_and_limit() {
+    let mib = 1024 * 1024;
+    assert_eq!(MAX_ENCRYPTED_CONTAINER_BYTES, 512 * mib);
+    assert_eq!(MAX_ENCRYPTED_PLAINTEXT_BYTES, 256 * mib);
+
+    validate_encrypted_container_len(MAX_ENCRYPTED_CONTAINER_BYTES)
+        .expect("container exactly at the 512 MiB limit passes");
+    let err = validate_encrypted_container_len(MAX_ENCRYPTED_CONTAINER_BYTES + 1).unwrap_err();
+    let text = err.to_string();
+    assert!(text.contains("암호화된 OOXML 컨테이너"), "{text}");
+    assert!(text.contains("512 MiB"), "{text}");
+    assert!(
+        text.contains(&(MAX_ENCRYPTED_CONTAINER_BYTES + 1).to_string()),
+        "{text}"
+    );
+
+    validate_encrypted_plaintext_len(MAX_ENCRYPTED_PLAINTEXT_BYTES as u64)
+        .expect("plaintext exactly at the 256 MiB limit passes");
+    let over_plaintext = MAX_ENCRYPTED_PLAINTEXT_BYTES as u64 + 1;
+    let err = validate_encrypted_plaintext_len(over_plaintext).unwrap_err();
+    let text = err.to_string();
+    assert!(text.contains("암호화된 OOXML 평문 패키지"), "{text}");
+    assert!(text.contains("256 MiB"), "{text}");
+    assert!(text.contains(&over_plaintext.to_string()), "{text}");
+
+    // EncryptedPackage header boundary: one byte over is refused by the size limit; exactly at
+    // the limit clears the size check and fails only the length/alignment check.
+    let mut pkg = vec![0u8; 8 + 16];
+    pkg[..8].copy_from_slice(&over_plaintext.to_le_bytes());
+    let err = validate_encrypted_package_header(&pkg, 16).unwrap_err();
+    assert!(
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+        "{err:?}"
+    );
+    assert!(err.to_string().contains("256 MiB"), "{err}");
+    pkg[..8].copy_from_slice(&(MAX_ENCRYPTED_PLAINTEXT_BYTES as u64).to_le_bytes());
+    let err = validate_encrypted_package_header(&pkg, 16).unwrap_err();
+    assert!(
+        matches!(err, ConsorsOfficeError::CorruptedContainer(_)),
+        "{err:?}"
+    );
+    assert!(!err.to_string().contains("256 MiB"), "{err}");
+}

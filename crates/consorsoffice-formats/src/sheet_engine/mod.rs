@@ -117,9 +117,11 @@ pub fn consorsoffice_ooxml_limits() -> OoxmlSecurityLimits {
         .with_max_sheets(MAX_WORKBOOK_SHEETS)
 }
 
-/// Returns `xlsx6` [`AgileCryptoLimits`] clamped to ConsorsOffice PD-262 budgets (`spinCount <= 1_000_000`).
+/// Returns `xlsx6` [`AgileCryptoLimits`] clamped to ConsorsOffice PD-262 budgets (`spinCount <= 1_000_000`, plaintext package <= 256 MiB).
 pub fn consorsoffice_agile_crypto_limits() -> AgileCryptoLimits {
-    AgileCryptoLimits::strict().with_max_spin_count(MAX_SHEET_SPIN_COUNT)
+    AgileCryptoLimits::strict()
+        .with_max_spin_count(MAX_SHEET_SPIN_COUNT)
+        .with_max_plaintext_bytes(crate::ooxml_crypto::MAX_ENCRYPTED_PLAINTEXT_BYTES)
 }
 
 /// Returns the canonical slice of all built-in worksheet functions supported by `xlsx6`.
@@ -149,7 +151,7 @@ pub fn map_ooxml_error(err: OoxmlError) -> ConsorsOfficeError {
         ),
         OoxmlError::ZipLimitExceeded(_) | OoxmlError::SecurityLimitExceeded(_) => {
             ConsorsOfficeError::ResourceBudgetExceeded(
-                "스프레드시트 파일이 허용된 보안·자원 상한을 초과했습니다.".to_string(),
+                "스프레드시트 파일이 허용 한도(엔트리 4,096개, 압축비 100:1, 항목당 128 MiB, 합계 512 MiB, 복원 256 MiB)를 초과했습니다.".to_string(),
             )
         }
         OoxmlError::LegacyBiffXlsContainer
@@ -172,7 +174,7 @@ pub fn map_crypto_error(err: CryptoError) -> ConsorsOfficeError {
     match err {
         CryptoError::WrongPassword => ConsorsOfficeError::WrongPassword,
         CryptoError::SecurityLimitExceeded(_) => ConsorsOfficeError::ResourceBudgetExceeded(
-            "암호화 키 반복 횟수 또는 컨테이너 크기가 허용 보안 상한을 초과했습니다.".to_string(),
+            "암호화된 스프레드시트가 허용 한도(spinCount 1,000,000회, EncryptionInfo 256 KiB, 평문 패키지 256 MiB)를 초과했습니다.".to_string(),
         ),
         CryptoError::IntegrityCheckFailed => ConsorsOfficeError::CorruptedContainer(
             "암호화된 스프레드시트의 무결성 검증에 실패했습니다.".to_string(),

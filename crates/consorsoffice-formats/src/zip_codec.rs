@@ -72,6 +72,26 @@ impl AsZipEntry for (&str, Vec<u8>) {
     }
 }
 
+/// Bytes of a ZIP package that this process freshly produced and has not accepted from a caller.
+/// Passing it to [`ZipArchiveCodec::replace_entry`] certifies that copied Deflate entries need no
+/// inflate+CRC pass at replacement time; packages from any other source use
+/// [`ZipArchiveCodec::replace_entry_verified`] instead.
+pub(crate) struct FreshZipPackage(Vec<u8>);
+
+impl FreshZipPackage {
+    pub(crate) fn from_writer(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.0
+    }
+}
+
 /// Standard PKZIP (`0x04034b50` / `0x02014b50` / `0x06054b50`) container packer and unpacker.
 pub struct ZipArchiveCodec;
 
@@ -532,21 +552,48 @@ impl ZipArchiveCodec {
         Self::collect_records(bytes, policy).map(|_| ())
     }
 
-    /// Replaces one entry's uncompressed payload, recompressing only that entry. Every other
-    /// entry's local header and compressed payload is copied verbatim and only its central
-    /// directory offset is patched. Fails closed when the target is missing or duplicated, when
-    /// the archive layout is invalid, or when the new payload exceeds the policy budget.
+    /// Replaces one entry's uncompressed payload in a package this process freshly wrote,
+    /// recompressing only that entry. Every other entry's local header and compressed payload is
+    /// copied verbatim and only its central directory offset is patched. Fails closed when the
+    /// target is missing or duplicated, when the archive layout is invalid, or when the new
+    /// payload exceeds the policy budget.
     ///
     /// Integrity of copied entries: stored entries are CRC-checked here without decompressing;
-    /// deflate entries are not inflated here because that would defeat the partial recompression,
-    /// so their compressed bytes are copied as-is and their CRC/inflate integrity is enforced
-    /// fail-closed whenever the result is read through [`Self::verify`] or [`Self::unpack`]. The
-    /// only caller passes a freshly encoded `xlsx6` package.
+    /// deflate entries are not inflated here because the input is [`FreshZipPackage`] (built in
+    /// this process by the `xlsx6` writer and never taken from a caller), so their compressed
+    /// bytes are copied as-is and their CRC/inflate integrity is still enforced fail-closed
+    /// whenever the result is read through [`Self::verify`] or [`Self::unpack`]. Untrusted
+    /// packages must use [`Self::replace_entry_verified`].
     pub(crate) fn replace_entry(
+        package: FreshZipPackage,
+        target: &str,
+        new_data: &[u8],
+        policy: &ZipSecurityPolicy,
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        Self::replace_entry_impl(&package.0, target, new_data, policy, false)
+    }
+
+    /// Like [`Self::replace_entry`] for a package from an untrusted source: every copied Deflate
+    /// entry is inflated within the entry budget and CRC-32 checked before the result is built.
+    #[allow(
+        dead_code,
+        reason = "verified mode for future untrusted ZIP inputs; pinned by its tamper unit test"
+    )]
+    pub(crate) fn replace_entry_verified(
         bytes: &[u8],
         target: &str,
         new_data: &[u8],
         policy: &ZipSecurityPolicy,
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        Self::replace_entry_impl(bytes, target, new_data, policy, true)
+    }
+
+    fn replace_entry_impl(
+        bytes: &[u8],
+        target: &str,
+        new_data: &[u8],
+        policy: &ZipSecurityPolicy,
+        verify_copied_entries: bool,
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let records = Self::collect_records(bytes, policy)?;
         let matches: Vec<usize> = records
@@ -671,6 +718,8 @@ impl ZipArchiveCodec {
                             record.path, record.expected_crc, actual_crc
                         )));
                     }
+                } else if verify_copied_entries {
+                    Self::verify_copied_deflate_entry(record, payload, policy)?;
                 }
                 let mut local = bytes[record.local_offset..header_end].to_vec();
                 let flags = record.local_flags & !0x0008;
@@ -711,6 +760,33 @@ impl ZipArchiveCodec {
         out.extend_from_slice(&0u16.to_le_bytes());
         debug_assert!(Self::verify_structure(&out, policy).is_ok());
         Ok(out)
+    }
+
+    fn verify_copied_deflate_entry(
+        record: &CentralRecord,
+        payload: &[u8],
+        policy: &ZipSecurityPolicy,
+    ) -> Result<(), ConsorsOfficeError> {
+        let (max_single, _) = policy.limits(policy.slot(&record.path));
+        let max_output = usize::try_from(max_single).unwrap_or(usize::MAX);
+        let decompressed =
+            crate::deflate::inflate_raw_sized(payload, max_output, record.uncomp_size)?;
+        if decompressed.len() != record.uncomp_size {
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                "Deflate 엔트리({}) 복원 크기 불일치 (expected: {}, actual: {})",
+                record.path,
+                record.uncomp_size,
+                decompressed.len()
+            )));
+        }
+        let actual_crc = Self::crc32(&decompressed);
+        if actual_crc != record.expected_crc {
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                "ZIP 엔트리({}) CRC-32 체크섬 불일치 (expected: {:#010x}, actual: {:#010x})",
+                record.path, record.expected_crc, actual_crc
+            )));
+        }
+        Ok(())
     }
 
     fn unpack_each_selected(
@@ -754,8 +830,9 @@ impl ZipArchiveCodec {
             totals[slot] = totals[slot].saturating_add(payload.len() as u64);
             if totals[slot] > max_total {
                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                    "ZIP 누적 복원 크기({})가 한도({max_total})를 초과했습니다.",
-                    totals[slot]
+                    "ZIP 컨테이너의 누적 해제 크기({} bytes)가 허용 한도({})를 초과했습니다.",
+                    totals[slot],
+                    crate::zip_policy::byte_limit_label(max_total)
                 )));
             }
 

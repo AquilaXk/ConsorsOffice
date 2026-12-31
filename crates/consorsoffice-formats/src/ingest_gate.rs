@@ -132,9 +132,9 @@ pub fn check_upload_compression_gate(
     }
     if bytes.len() > policy.max_input_bytes {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-            "입력 크기({}바이트)가 허용 상한({}바이트)을 초과했습니다.",
+            "입력 크기({} bytes)가 허용 한도({})를 초과했습니다.",
             bytes.len(),
-            policy.max_input_bytes
+            crate::zip_policy::byte_limit_label(policy.max_input_bytes as u64)
         )));
     }
     if bytes.len() >= 4 && (bytes[..4] == ZIP_MAGIC || bytes[..4] == ZIP_EMPTY_MAGIC) {
@@ -235,10 +235,10 @@ fn check_zip_compression_gate(
         }
 
         if uncompressed > policy.max_single_entry_bytes {
-            return Err(ConsorsOfficeError::DecompressionBombDetected {
-                ratio: uncompressed as f64 / (compressed.max(1) as f64),
-                max_ratio: policy.max_entry_ratio,
-            });
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "ZIP 엔트리('{name}') 해제 크기({uncompressed} bytes)가 항목당 허용 한도({})를 초과했습니다.",
+                crate::zip_policy::byte_limit_label(policy.max_single_entry_bytes)
+            )));
         }
         if compressed == 0 && uncompressed > 0 {
             return Err(ConsorsOfficeError::DecompressionBombDetected {
@@ -260,17 +260,19 @@ fn check_zip_compression_gate(
         }
 
         total_compressed = total_compressed.saturating_add(compressed);
-        total_uncompressed = total_uncompressed.checked_add(uncompressed).ok_or(
-            ConsorsOfficeError::DecompressionBombDetected {
-                ratio: f64::INFINITY,
-                max_ratio: policy.max_archive_ratio,
-            },
-        )?;
+        total_uncompressed = total_uncompressed
+            .checked_add(uncompressed)
+            .ok_or_else(|| {
+                ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "ZIP 컨테이너의 누적 해제 크기가 허용 한도({})를 초과했습니다.",
+                    crate::zip_policy::byte_limit_label(policy.max_total_uncompressed_bytes)
+                ))
+            })?;
         if total_uncompressed > policy.max_total_uncompressed_bytes {
-            return Err(ConsorsOfficeError::DecompressionBombDetected {
-                ratio: total_uncompressed as f64 / (total_compressed.max(1) as f64),
-                max_ratio: policy.max_archive_ratio,
-            });
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "ZIP 컨테이너의 누적 해제 크기({total_uncompressed} bytes)가 허용 한도({})를 초과했습니다.",
+                crate::zip_policy::byte_limit_label(policy.max_total_uncompressed_bytes)
+            )));
         }
     }
 

@@ -42,7 +42,8 @@ impl fmt::Display for ConsorsOfficeError {
             }
             Self::PayloadTooLarge { actual, max } => write!(
                 f,
-                "파일 크기({actual} bytes)가 최대 허용 한도({max} bytes)를 초과했습니다."
+                "파일 크기({actual} bytes)가 최대 허용 한도({max} bytes, {:.1} MiB)를 초과했습니다.",
+                *max as f64 / (1024.0 * 1024.0)
             ),
             Self::UnsupportedExtension(ext) => write!(f, "지원하지 않는 확장자입니다: {ext}"),
             Self::SignatureMismatch { expected, detail } => write!(

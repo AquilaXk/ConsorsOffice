@@ -315,8 +315,13 @@ fn replace_entry_recompresses_only_the_target_and_keeps_other_payloads() {
     let policy = ZipSecurityPolicy::default();
     let before = ZipArchiveCodec::collect_records(&archive, &policy).unwrap();
     let replacement = b"<workbook><sheets><sheet name=\"A\"/></sheets><extLst/></workbook>";
-    let updated =
-        ZipArchiveCodec::replace_entry(&archive, "xl/workbook.xml", replacement, &policy).unwrap();
+    let updated = ZipArchiveCodec::replace_entry(
+        FreshZipPackage::from_writer(archive.clone()),
+        "xl/workbook.xml",
+        replacement,
+        &policy,
+    )
+    .unwrap();
     ZipArchiveCodec::verify_structure(&updated, &policy).unwrap();
     let unpacked = ZipArchiveCodec::unpack(&updated, &policy).unwrap();
     assert_eq!(unpacked[0].path, "xl/workbook.xml");
@@ -341,7 +346,13 @@ fn replace_entry_recompresses_only_the_target_and_keeps_other_payloads() {
             "{path} compressed bytes must be copied verbatim"
         );
     }
-    assert!(ZipArchiveCodec::replace_entry(&archive, "missing.xml", b"x", &policy).is_err());
+    assert!(ZipArchiveCodec::replace_entry(
+        FreshZipPackage::from_writer(archive),
+        "missing.xml",
+        b"x",
+        &policy
+    )
+    .is_err());
 }
 
 #[test]
@@ -367,7 +378,7 @@ fn replace_entry_rejects_tampered_stored_entry_crc() {
     let mut tampered = archive.clone();
     tampered[record.data_start] ^= 0xFF;
     let err = ZipArchiveCodec::replace_entry(
-        &tampered,
+        FreshZipPackage::from_writer(tampered),
         "xl/workbook.xml",
         b"<workbook><sheets><sheet name=\"A\"/></sheets></workbook>",
         &policy,
@@ -411,7 +422,7 @@ fn replace_entry_preserves_tampered_deflate_entry_and_read_rejects_it() {
     ZipArchiveCodec::verify_structure(&tampered, &policy).unwrap();
 
     let updated = ZipArchiveCodec::replace_entry(
-        &tampered,
+        FreshZipPackage::from_writer(tampered.clone()),
         "xl/workbook.xml",
         b"<workbook><sheets><sheet name=\"A\"/></sheets></workbook>",
         &policy,
@@ -431,5 +442,63 @@ fn replace_entry_preserves_tampered_deflate_entry_and_read_rejects_it() {
     assert_eq!(
         &updated[updated_record.data_start..updated_record.data_start + updated_record.comp_size],
         &tampered[record.data_start..record.data_start + record.comp_size]
+    );
+}
+
+#[test]
+fn replace_entry_verified_inflates_and_crc_checks_copied_deflate_entries() {
+    let entries = vec![
+        (
+            "xl/workbook.xml".to_string(),
+            b"<workbook><sheets/></workbook>".to_vec(),
+        ),
+        (
+            "xl/worksheets/sheet1.xml".to_string(),
+            b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>123</v></c></row></sheetData></worksheet>"
+                .repeat(30),
+        ),
+    ];
+    let archive = ZipArchiveCodec::pack_compressed(&entries).unwrap();
+    let policy = ZipSecurityPolicy::default();
+    let record = ZipArchiveCodec::collect_records(&archive, &policy)
+        .unwrap()
+        .into_iter()
+        .find(|record| record.path == "xl/worksheets/sheet1.xml")
+        .unwrap();
+    assert_eq!(record.method, ZipArchiveCodec::METHOD_DEFLATE);
+    // Consistent CRC metadata tamper: verified mode inflates the copied entry and rejects the
+    // wrong CRC even though structure validation accepted the archive.
+    let mut tampered = archive.clone();
+    let wrong_crc = record.expected_crc ^ 0xFFFF_FFFF;
+    tampered[record.local_offset + 14..record.local_offset + 18]
+        .copy_from_slice(&wrong_crc.to_le_bytes());
+    tampered[record.central_start + 16..record.central_start + 20]
+        .copy_from_slice(&wrong_crc.to_le_bytes());
+    ZipArchiveCodec::verify_structure(&tampered, &policy).unwrap();
+    let err = ZipArchiveCodec::replace_entry_verified(
+        &tampered,
+        "xl/workbook.xml",
+        b"<workbook><sheets><sheet name=\"A\"/></sheets></workbook>",
+        &policy,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(&err, crate::ConsorsOfficeError::CorruptedContainer(msg) if msg.contains("CRC-32")),
+        "verified mode must reject copied deflate CRC tamper: {err:?}"
+    );
+
+    // A corrupted compressed payload cannot be inflated and is also rejected.
+    let mut bad_payload = archive.clone();
+    bad_payload[record.data_start] ^= 0xFF;
+    let err = ZipArchiveCodec::replace_entry_verified(
+        &bad_payload,
+        "xl/workbook.xml",
+        b"<workbook><sheets><sheet name=\"A\"/></sheets></workbook>",
+        &policy,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, crate::ConsorsOfficeError::CorruptedContainer(_)),
+        "verified mode must reject a corrupted copied deflate payload: {err:?}"
     );
 }

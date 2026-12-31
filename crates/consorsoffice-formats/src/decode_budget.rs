@@ -64,7 +64,7 @@ impl DecodeBudget {
                 Ok(())
             }
             None => Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                "{what}: 문서 전체 복원 크기가 예산({} MiB)을 넘었습니다.",
+                "{what}: 문서 전체 복원 크기가 허용 한도({} MiB)를 초과했습니다.",
                 self.limit / MIB
             ))),
         }
@@ -111,6 +111,19 @@ mod tests {
             budget.charge(1, "a"),
             Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
+    }
+
+    #[test]
+    fn the_plaintext_budget_accepts_the_limit_and_rejects_one_byte_more() {
+        let mut budget = DecodeBudget::new();
+        budget
+            .charge(MAX_DECODED_DOCUMENT_BYTES, "평문 셀")
+            .unwrap();
+        let err = budget.charge(1, "평문 셀").unwrap_err();
+        let text = err.to_string();
+        assert!(text.contains("평문 셀"), "{text}");
+        assert!(text.contains("256 MiB"), "{text}");
+        assert!(text.contains("허용 한도"), "{text}");
     }
 
     #[test]

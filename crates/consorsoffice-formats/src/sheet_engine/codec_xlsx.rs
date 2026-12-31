@@ -1,8 +1,9 @@
 //! OOXML `.xlsx` / `.xlsm` / `.xltx` and Agile-encrypted `.xlsx` adapter backed by `xlsx6`.
 //!
 //! Enforces ConsorsOffice PD-262 Fail-Closed security budgets (`OoxmlSecurityLimits::strict()`
-//! clamped to 4,096 entries / 100:1 ratio / 64 MiB per entry / 256 MiB total and
-//! `AgileCryptoLimits::strict()` clamped to `spinCount <= 1_000_000`).
+//! clamped to 4,096 entries / 100:1 ratio / 128 MiB per entry / 512 MiB total, 256 MiB
+//! reconstructed content, and `AgileCryptoLimits::strict()` clamped to `spinCount <= 1_000_000`
+//! with a 256 MiB plaintext package cap).
 
 use std::sync::Arc;
 
@@ -993,8 +994,13 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
     let eng = build_xlsx6_workbook(sheets, caches, stylings)?;
     let plain = ensure_openable_zip_ratio(eng.to_xlsx_bytes())?;
+    crate::ooxml_crypto::validate_encrypted_plaintext_len(plain.len() as u64)?;
     let lists = stylings.first().map_or(&[][..], |st| &st.custom_lists[..]);
-    let plain = insert_custom_lists_into_xlsx_zip(plain, lists)?;
+    let plain = insert_custom_lists_into_xlsx_zip(
+        crate::zip_codec::FreshZipPackage::from_writer(plain),
+        lists,
+    )?;
+    crate::ooxml_crypto::validate_encrypted_plaintext_len(plain.len() as u64)?;
     let mut salt = [0u8; 16];
     let mut verifier_input = [0u8; 16];
     let mut key_val = [0u8; 32];
@@ -1038,18 +1044,18 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
 /// Injects `eo:customLists` into `xl/workbook.xml`, inflating and recompressing only that entry;
 /// the other package parts are copied with their existing compressed bytes.
 fn insert_custom_lists_into_xlsx_zip(
-    bytes: Vec<u8>,
+    package: crate::zip_codec::FreshZipPackage,
     lists: &[Vec<String>],
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
     if lists.is_empty() {
-        return Ok(bytes);
+        return Ok(package.into_bytes());
     }
     crate::validate_custom_lists(lists)?;
     let relaxed = crate::ZipSecurityPolicy {
         max_compression_ratio: 10_000.0,
         ..crate::ZipSecurityPolicy::default()
     };
-    let target = crate::ZipArchiveCodec::unpack_selected(&bytes, &relaxed, |path| {
+    let target = crate::ZipArchiveCodec::unpack_selected(package.as_bytes(), &relaxed, |path| {
         path == "xl/workbook.xml"
     })?;
     let entry = target.into_iter().next().ok_or_else(|| {
@@ -1061,7 +1067,7 @@ fn insert_custom_lists_into_xlsx_zip(
         .map_err(|_| ConsorsOfficeError::InvalidUtf8("xl/workbook.xml UTF-8 오류".to_string()))?;
     let patched = super::xlsx::xlsx_sheet_meta::insert_custom_lists_ext(workbook_xml, lists)?;
     crate::XmlSanitizer::validate_safe_xml(&patched)?;
-    crate::ZipArchiveCodec::replace_entry(&bytes, "xl/workbook.xml", patched.as_bytes(), &relaxed)
+    crate::ZipArchiveCodec::replace_entry(package, "xl/workbook.xml", patched.as_bytes(), &relaxed)
 }
 
 /// Qualifies modern spreadsheet functions with ECMA-376 `_xlfn.` / `_xlws.` / `_xlpm.` / `_xleta.`

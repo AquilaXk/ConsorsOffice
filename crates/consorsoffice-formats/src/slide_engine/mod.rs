@@ -266,7 +266,7 @@ pub(crate) fn map_opc_error(err: OpcError) -> ConsorsOfficeError {
                 )
             } else {
                 ConsorsOfficeError::ResourceBudgetExceeded(
-                    "프레젠테이션 파일이 허용된 엔트리 수 또는 크기 상한을 초과했습니다."
+                    "프레젠테이션 컨테이너가 허용 한도(엔트리 4,096개, 항목당 64 MiB, 합계 256 MiB)를 초과했습니다."
                         .to_string(),
                 )
             }

@@ -4,7 +4,9 @@
 //! Security invariants (Fail-Closed):
 //! - Reuses [`Ole2ContainerCodec`] and [`Ole2SecurityGuard`] for FAT loop and sector bounds.
 //! - Caps `spinCount` at [`MAX_SPIN_COUNT`] (1,000,000), `EncryptionInfo` at 64 KiB, XML events at 2,048,
-//!   password length at 1,024 UTF-8 bytes, and package size at [`FormatDetector::MAX_PAYLOAD_BYTES`].
+//!   password length at 1,024 UTF-8 bytes, the encrypted OLE2 container at
+//!   [`MAX_ENCRYPTED_CONTAINER_BYTES`] (512 MiB), and the decrypted plaintext package at
+//!   [`MAX_ENCRYPTED_PLAINTEXT_BYTES`] (256 MiB).
 //! - Rejects DTD/XXE via [`XmlSanitizer::validate_safe_xml`], compares password verifiers and HMACs
 //!   in constant time via `subtle::ConstantTimeEq`, and zeroes sensitive key buffers on drop.
 
@@ -30,6 +32,11 @@ pub const MIN_SPIN_COUNT: u32 = 1;
 pub const MAX_SPIN_COUNT: u32 = 1_000_000;
 const AGILE_DEFAULT_SPIN_COUNT: u32 = 100_000;
 const MAX_ENCRYPTION_INFO_BYTES: usize = 64 * 1024;
+/// PD-262 maximum encrypted `[MS-OFFCRYPTO]` OLE2 container input accepted for opening (512 MiB).
+pub const MAX_ENCRYPTED_CONTAINER_BYTES: usize = FormatDetector::MAX_PAYLOAD_BYTES;
+/// PD-262 maximum decrypted OOXML plaintext package size accepted after decryption (256 MiB).
+pub const MAX_ENCRYPTED_PLAINTEXT_BYTES: usize = 256 * 1024 * 1024;
+const MIB: usize = 1024 * 1024;
 pub(crate) const MAX_ENCRYPTION_XML_EVENTS: usize = 2_048;
 pub(crate) const MAX_SALT_BYTES: usize = 64;
 pub(crate) const AES_BLOCK_SIZE: usize = 16;
@@ -315,6 +322,29 @@ fn aes_cbc_encrypt(key: &[u8], iv: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, C
     Ok(buf)
 }
 
+/// Rejects an encrypted OLE2 container above the PD-262 512 MiB input ceiling before parsing.
+pub(crate) fn validate_encrypted_container_len(len: usize) -> Result<(), ConsorsOfficeError> {
+    if len > MAX_ENCRYPTED_CONTAINER_BYTES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "암호화된 OOXML 컨테이너 크기({len} bytes)가 허용 한도({} MiB)를 초과했습니다.",
+            MAX_ENCRYPTED_CONTAINER_BYTES / MIB
+        )));
+    }
+    Ok(())
+}
+
+/// Rejects an `EncryptedPackage` that declares a decrypted plaintext package above the PD-262
+/// 256 MiB ceiling.
+pub(crate) fn validate_encrypted_plaintext_len(len: u64) -> Result<(), ConsorsOfficeError> {
+    if len > MAX_ENCRYPTED_PLAINTEXT_BYTES as u64 {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "암호화된 OOXML 평문 패키지 크기({len} bytes)가 허용 한도({} MiB)를 초과했습니다.",
+            MAX_ENCRYPTED_PLAINTEXT_BYTES / MIB
+        )));
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_encrypted_package_header(
     enc_pkg: &[u8],
     block_size: usize,
@@ -325,17 +355,13 @@ pub(crate) fn validate_encrypted_package_header(
         ));
     }
     let declared_u64 = u64::from_le_bytes(enc_pkg[..8].try_into().expect("8-byte size"));
-    let plain_len =
-        usize::try_from(declared_u64).map_err(|_| ConsorsOfficeError::PayloadTooLarge {
-            actual: usize::MAX,
-            max: FormatDetector::MAX_PAYLOAD_BYTES,
-        })?;
-    if plain_len > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(ConsorsOfficeError::PayloadTooLarge {
-            actual: plain_len,
-            max: FormatDetector::MAX_PAYLOAD_BYTES,
-        });
-    }
+    validate_encrypted_plaintext_len(declared_u64)?;
+    let plain_len = usize::try_from(declared_u64).map_err(|_| {
+        ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "암호화된 OOXML 평문 패키지 크기({declared_u64} bytes)가 허용 한도({} MiB)를 초과했습니다.",
+            MAX_ENCRYPTED_PLAINTEXT_BYTES / MIB
+        ))
+    })?;
     let ciphertext = &enc_pkg[8..];
     if plain_len < FormatDetector::ZIP_MAGIC.len()
         || plain_len > ciphertext.len()
@@ -465,12 +491,7 @@ pub(crate) fn unpack_offcrypto_streams(
     if ole2_bytes.is_empty() {
         return Err(ConsorsOfficeError::EmptyPayload);
     }
-    if ole2_bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(ConsorsOfficeError::PayloadTooLarge {
-            actual: ole2_bytes.len(),
-            max: FormatDetector::MAX_PAYLOAD_BYTES,
-        });
-    }
+    validate_encrypted_container_len(ole2_bytes.len())?;
     let streams = Ole2ContainerCodec::unpack(ole2_bytes)?;
     let mut enc_info: Option<Vec<u8>> = None;
     let mut enc_pkg: Option<Vec<u8>> = None;
@@ -501,12 +522,7 @@ pub(crate) fn unpack_offcrypto_streams(
             enc_info.len()
         )));
     }
-    if enc_pkg.len() > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(ConsorsOfficeError::PayloadTooLarge {
-            actual: enc_pkg.len(),
-            max: FormatDetector::MAX_PAYLOAD_BYTES,
-        });
-    }
+    validate_encrypted_container_len(enc_pkg.len())?;
     let ver_major = u16::from_le_bytes([enc_info[0], enc_info[1]]);
     let ver_minor = u16::from_le_bytes([enc_info[2], enc_info[3]]);
     Ok(OffcryptoStreams {
@@ -614,12 +630,7 @@ fn encrypt_ooxml_agile_inner(
     if zip_bytes.is_empty() {
         return Err(ConsorsOfficeError::EmptyPayload);
     }
-    if zip_bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(ConsorsOfficeError::PayloadTooLarge {
-            actual: zip_bytes.len(),
-            max: FormatDetector::MAX_PAYLOAD_BYTES,
-        });
-    }
+    validate_encrypted_plaintext_len(zip_bytes.len() as u64)?;
     if !zip_bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
         return Err(ConsorsOfficeError::InvalidArgument(
             "OOXML 암호화 입력은 ZIP 컨테이너여야 합니다.".to_string(),

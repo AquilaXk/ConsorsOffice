@@ -354,6 +354,7 @@ export class StyleEditDialog extends ModalDialog {
     const confirmBtn = this.dialog.querySelector('.dialog-btn-primary');
     if (confirmBtn) {
       confirmBtn.textContent = this.addMode ? t('dialog.styleEdit.confirmBtn.text') : t('dialog.styleEdit.confirmBtn.text.x595d2a');
+      confirmBtn.dataset.buttonWidth = 'md';
     }
   }
 

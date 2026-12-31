@@ -134,7 +134,9 @@ test("계산식 follows the 331×268 reference window with four 230px rows and 6
   for (const [row, top] of [["formula", 26], ["function", 57], ["range", 86], ["format", 115], ["comma", 153]]) {
     assert.match(CSS, new RegExp(`\\.formula-row-${row} \\{[^}]*top: ${top}px;`), row);
   }
-  assert.match(CSS, /\.hwp-formula-dialog \.formula-input,\s*\.hwp-formula-dialog \.formula-select \{[^}]*left: 81px;[^}]*width: 230px;[^}]*height: var\(--control-height-sm\);/);
+  assert.match(CSS, /\.hwp-formula-dialog \.formula-input,\s*\.hwp-formula-dialog \.formula-select \{[^}]*left: 81px;[^}]*height: var\(--control-height-sm\);/);
+  assert.match(CSS, /\.hwp-formula-dialog \.formula-input \{[^}]*width: var\(--control-width-lg\);/);
+  assert.match(CSS, /\.hwp-formula-dialog \.formula-select \{[^}]*width: var\(--control-width-md\);/);
   assert.match(CSS, /\.hwp-formula-dialog \.formula-row > label \{[^}]*left: 18px;[^}]*width: 55px;[^}]*text-align: right;/);
   assert.doesNotMatch(CSS, /\.hwp-formula-dialog \.formula-row-(?:formula|function|range|format) > label/);
   assert.match(CSS, /\.hwp-formula-dialog \.dialog-footer \{ bottom: 20px; gap: 12px; \}/);

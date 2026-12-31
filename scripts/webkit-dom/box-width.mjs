@@ -152,6 +152,7 @@ export const FULL_WIDTH_ALLOWLIST = [
   { id: "aria:경로 포함 미리 보기", reason: "파일 경로 미리 보기" },
   { id: "input.bm-name-input", reason: "책갈피 이름" },
   { id: "input.field-edit-input", reason: "필드 이름·안내 문구" },
+  { id: "#hwp-memo-text", reason: "여러 줄 긴 메모 내용" },
   { id: "textarea.field-edit-textarea", reason: "여러 줄 긴 텍스트" },
 ];
 

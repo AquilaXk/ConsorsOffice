@@ -126,7 +126,7 @@
 .fse-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--label-control-gap);
   padding: 4px 0;
 }
 
@@ -138,12 +138,20 @@
 }
 
 .fse-name-input {
-  flex: 1;
+  flex: none;
+  width: var(--control-width-lg);
+  height: var(--control-height-sm);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
+  border: var(--control-border-width) solid var(--color-border-input);
+  border-radius: var(--control-radius);
+  font-size: var(--control-font-size);
+  box-sizing: border-box;
 }
 
 .fse-select {
-  flex: 1;
-  font-size: var(--font-size-md);
+  flex: none;
+  width: var(--control-width-lg);
+  font-size: var(--control-font-size);
 }
 
 .fse-sep {

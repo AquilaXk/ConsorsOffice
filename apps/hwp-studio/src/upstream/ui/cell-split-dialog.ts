@@ -104,7 +104,7 @@ export class CellSplitDialog {
     this.rowInput = document.createElement('input');
     this.rowInput.type = 'number';
     this.rowInput.className = 'dialog-input';
-    this.rowInput.style.width = '50px';
+    this.rowInput.style.width = 'var(--control-width-sm)';
     this.rowInput.min = '1';
     this.rowInput.max = '256';
     this.rowInput.value = '2';
@@ -132,7 +132,7 @@ export class CellSplitDialog {
     this.colInput = document.createElement('input');
     this.colInput.type = 'number';
     this.colInput.className = 'dialog-input';
-    this.colInput.style.width = '50px';
+    this.colInput.style.width = 'var(--control-width-sm)';
     this.colInput.min = '1';
     this.colInput.max = '256';
     this.colInput.value = '2';
@@ -192,13 +192,15 @@ export class CellSplitDialog {
     const applyBtn = document.createElement('button');
     applyBtn.className = 'dialog-btn dialog-btn-primary';
     applyBtn.textContent = t('dialog.cellSplit.applyBtn.text');
-    applyBtn.style.minWidth = '80px';
+    applyBtn.style.width = 'var(--button-width-md)';
+    applyBtn.style.minWidth = 'var(--button-width-md)';
     applyBtn.addEventListener('click', () => this.doApply());
 
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'dialog-btn';
     cancelBtn.textContent = t('dialog.cellSplit.cancelBtn.text');
-    cancelBtn.style.minWidth = '80px';
+    cancelBtn.style.width = 'var(--button-width-md)';
+    cancelBtn.style.minWidth = 'var(--button-width-md)';
     cancelBtn.addEventListener('click', () => this.hide());
 
     rightPanel.appendChild(applyBtn);

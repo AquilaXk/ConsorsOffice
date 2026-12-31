@@ -194,21 +194,23 @@
 
 .hwp-memo-input,
 .hwp-memo-textarea {
-  width: var(--control-width-full);
   box-sizing: border-box;
   text-align: left;
   font: inherit;
   font-size: var(--font-size-base);
 }
 
+/* Author is a one-line name; the memo body stays full-width as a long multiline field. */
 .hwp-memo-input {
+  width: var(--control-width-xl);
   height: var(--control-height-sm);
-  padding: 0 var(--control-inset-sm);
+  padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));
 }
 
 .hwp-memo-textarea {
+  width: var(--control-width-full);
   min-height: 7rem;
-  padding: var(--space-1) var(--control-inset-sm);
+  padding: var(--space-1) var(--control-padding-x) var(--space-1) calc(var(--control-inset-sm) - var(--control-border-width));
   border: var(--control-border-width) solid var(--color-border-input);
   border-radius: var(--control-radius);
   background: var(--color-surface);
@@ -265,10 +267,17 @@
   text-align: right;
 }
 
-.hwp-memo-shape-row > .dialog-select {
+.hwp-memo-shape-row > select.dialog-select {
   height: var(--control-height-sm);
   width: var(--control-width-md);
   padding: 0 var(--control-inset-sm);
+}
+
+.hwp-memo-shape-row .custom-select {
+  flex: none;
+  justify-self: start;
+  width: var(--control-width-md);
+  padding: 0;
 }
 
 .hwp-memo-color-input {

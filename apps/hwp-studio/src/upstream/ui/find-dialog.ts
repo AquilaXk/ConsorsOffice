@@ -279,6 +279,7 @@ export class FindDialog {
     this.replaceButtonRow.className = 'find-dialog-buttons';
     const replaceBtn = this.createButton(t('dialog.find.createButton.label.x51f3cf'), () => this.doReplace());
     const replaceAllBtn = this.createButton(t('dialog.find.createButton.label.x8e3a35'), () => this.doReplaceAll());
+    replaceAllBtn.dataset.buttonWidth = 'md';
     this.replaceButtonRow.appendChild(replaceBtn);
     this.replaceButtonRow.appendChild(replaceAllBtn);
     this.wrap.appendChild(this.replaceButtonRow);

@@ -116,9 +116,11 @@ export class HwpMemoDialog extends ModalDialog {
     const actions = el('div', 'hwp-memo-actions');
     this.goToButton = el('button', 'dialog-btn hwp-memo-action', '메모 위치로 이동');
     this.goToButton.type = 'button';
+    this.goToButton.dataset.buttonWidth = 'lg';
     this.goToButton.addEventListener('click', () => this.goToSelected());
     this.deleteButton = el('button', 'dialog-btn hwp-memo-action', '메모 지우기');
     this.deleteButton.type = 'button';
+    this.deleteButton.dataset.buttonWidth = 'md';
     this.deleteButton.addEventListener('click', () => this.deleteSelected());
     actions.append(this.goToButton, this.deleteButton);
 

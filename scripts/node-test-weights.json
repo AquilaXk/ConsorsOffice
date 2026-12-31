@@ -790,5 +790,6 @@
   "test-xlsx6-container-api-guard-pd1185.mjs": 2,
   "test-webui-hidden-tab-noncombo-pd1189.mjs": 1,
   "test-webui-conditional-state-pd1190.mjs": 1,
-  "test-webui-conditional-remaining-pd1191.mjs": 1
+  "test-webui-conditional-remaining-pd1191.mjs": 1,
+  "test-webui-conditional-final-pd1192.mjs": 1
 }

@@ -444,7 +444,7 @@ export class EndnoteShapeDialog extends ModalDialog {
     input.type = 'text';
     input.maxLength = 1;
     input.className = 'dialog-input';
-    input.style.width = '44px';
+    input.style.width = 'var(--control-width-sm)';
     return input;
   }
 
@@ -456,7 +456,7 @@ export class EndnoteShapeDialog extends ModalDialog {
     input.step = String(step);
     input.value = String(value);
     input.className = 'dialog-input';
-    input.style.width = '72px';
+    input.style.width = 'var(--control-width-sm)';
     return input;
   }
 

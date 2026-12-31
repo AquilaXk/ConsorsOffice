@@ -91,8 +91,14 @@ const groups = [
 ];
 const only = process.env.EO_AUDIT_ONLY ? new Set(process.env.EO_AUDIT_ONLY.split(",").filter(Boolean)) : null;
 
+/**
+ * Every HWP dialog reachable from a command or a parent dialog. The optional third field says how
+ * to reach the state: `select` selects a text block, `table`/`table-multi` resets the document and
+ * inserts a table, `password` sets a save password first, and the named `*-dialog` modes click
+ * through the parent dialog to the child window.
+ */
 const HWP_DIALOG_COMMANDS = [
-  ["HWP 글자 모양", "format:char-shape"],
+  ["HWP 글자 모양", "format:char-shape", "select"],
   ["HWP 문단 모양", "format:para-shape"],
   ["HWP 스타일", "format:style-dialog"],
   ["HWP 문단 번호 모양", "format:para-num-shape"],
@@ -116,16 +122,45 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 파일 이름 넣기", "insert:file-name"],
   ["HWP 글자 겹치기", "insert:char-overlap"],
   ["HWP 문서 정보", "file:document-info"],
-  ["HWP 대문자/소문자 바꾸기", "edit:change-case"],
-  ["HWP 전각/반각 바꾸기", "edit:change-width"],
-  ["HWP 일어 바꾸기", "edit:change-japanese"],
-  ["HWP 한자로 바꾸기", "edit:change-hanja"],
-  ["HWP 한글로 바꾸기", "edit:change-hangul"],
-  ["HWP 간체/번체 바꾸기", "edit:change-simplified-traditional"],
+  ["HWP 대문자/소문자 바꾸기", "edit:change-case", "select"],
+  ["HWP 전각/반각 바꾸기", "edit:change-width", "select"],
+  ["HWP 일어 바꾸기", "edit:change-japanese", "select"],
+  ["HWP 한자로 바꾸기", "edit:change-hanja", "select"],
+  ["HWP 한글로 바꾸기", "edit:change-hangul", "select"],
+  ["HWP 간체/번체 바꾸기", "edit:change-simplified-traditional", "select"],
   ["HWP 배포용 문서로 저장", "file:save-distribution-dialog"],
   ["HWP 문서 암호 설정", "file:set-password"],
   ["HWP 환경 설정", "tool:options"],
-  ["HWP 정렬", "tool:sort"],
+  ["HWP 정렬", "tool:sort", "select"],
+  ["HWP 찾아 바꾸기", "edit:find-replace"],
+  ["HWP 변경 내용 추적", "edit:track-changes"],
+  ["HWP 제품 정보", "file:about"],
+  ["HWP 문서마당", "file:document-madang"],
+  ["HWP 도움말", "help:help"],
+  ["HWP 차트", "insert:chart"],
+  ["HWP 메모", "insert:comment"],
+  ["HWP 메모 내용 보기", "view:memo-list"],
+  ["HWP 메모 모양", "insert:memo-shape"],
+  ["HWP 상호 참조", "insert:cross-reference"],
+  ["HWP 미주 모양", "insert:endnote-shape"],
+  ["HWP 문서 창 모양 설정", "view:doc-window-settings"],
+  ["HWP 스킨 설정", "tool:skin-settings"],
+  ["HWP 개인 정보 보호", "tool:privacy-protection"],
+  ["HWP 문서 보안 설정", "tool:document-security"],
+  ["HWP 문서 암호 변경 및 해제", "file:change-password", "password"],
+  ["HWP 표/셀 속성", "table:cell-props", "table"],
+  ["HWP 셀 테두리/배경(각 셀)", "table:border-each", "table"],
+  ["HWP 셀 테두리/배경(하나로)", "table:border-one", "table-multi"],
+  ["HWP 줄/칸 추가", "table:insert-row-col", "table"],
+  ["HWP 줄/칸 지우기", "table:delete-row-col", "table"],
+  ["HWP 셀 나누기", "table:cell-split", "table"],
+  ["HWP 계산식", "table:formula", "table"],
+  ["HWP 스타일 추가", "format:style-dialog:add", "style-add"],
+  ["HWP 대표 글꼴 등록", "tool:options:font-set", "font-set"],
+  ["HWP 대표 글꼴 추가", "tool:options:font-set-edit", "font-set-edit"],
+  ["HWP 로컬 글꼴 목록", "tool:options:local-font-list", "local-font-list"],
+  ["HWP 인쇄 옵션", "page:setup:option", "page-option"],
+  ["HWP 문서 암호", "file:open-password-prompt", "password-open"],
 ];
 const hwpBundleExists = fs.existsSync(path.join(uiDir, "hwp-studio/index.html"));
 
@@ -441,26 +476,122 @@ try {
           await page.keyboard.press("Shift+End");
           await page.waitForTimeout(80);
         };
-        for (const [screenName, cmdId] of HWP_DIALOG_COMMANDS) {
+        const waitHwpDialogCount = async (count = 1) => {
+          await hwpFrame.waitForFunction((wanted) => {
+            const visible = [...document.querySelectorAll(".modal-overlay .dialog-wrap, .dialog-overlay .dialog-wrap, .find-dialog")].filter((w) => {
+              const r = w.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && getComputedStyle(w).visibility !== "hidden" && !w.closest("[hidden]");
+            });
+            return visible.length >= wanted;
+          }, count, { timeout: 4000 });
+        };
+        const closeHwpDialogs = async () => {
+          await hwpFrame.evaluate(() => {
+            for (const ov of document.querySelectorAll(".modal-overlay, .dialog-overlay, dialog[open], .find-dialog")) {
+              const close = ov.querySelector(".dialog-close, .dialog-btn:not(.dialog-btn-primary)");
+              if (close) close.click();
+            }
+          });
+          await page.waitForTimeout(100);
+        };
+        const resetHwpDocument = async () => {
+          await page.evaluate(() => window.__eoCall("createBlankDocument", { skipUnsavedGuard: true }));
+          await page.evaluate(() => window.__eoCall("applyCopilotEdits", { steps: [{ kind: "append", texts: ["다람쥐", "가지", "나비"] }] }));
+          await page.waitForTimeout(120);
+        };
+        const fireHwpCommand = (id, params) => {
+          void page.evaluate(([cmd, p]) => window.__eoCall("automation.execute", { id: cmd, allowDialog: true, ...(p === null ? {} : { params: p }) }).catch(() => {}), [id, params ?? null]);
+        };
+        const awaitHwpCommand = async (id) => {
+          await page.evaluate((cmd) => window.__eoCall("automation.execute", { id: cmd, allowDialog: true }).catch(() => {}), id);
+        };
+        const prepareTable = async (multi) => {
+          await resetHwpDocument();
+          fireHwpCommand("table:create");
+          await hwpFrame.waitForSelector(".modal-overlay .dialog-wrap .dialog-btn-primary");
+          await hwpFrame.locator(".modal-overlay .dialog-wrap .dialog-btn-primary").last().click();
+          await page.waitForTimeout(250);
+          if (!multi) return;
+          await awaitHwpCommand("table:cell-selection-enter");
+          await page.waitForTimeout(100);
+          await page.keyboard.press("Shift+ArrowRight");
+          await page.keyboard.press("Shift+ArrowRight");
+          await page.keyboard.press("ArrowRight");
+          await page.waitForTimeout(100);
+        };
+        const preparePassword = async () => {
+          await resetHwpDocument();
+          fireHwpCommand("file:set-password");
+          await hwpFrame.waitForSelector(".modal-overlay input[type=password]");
+          const inputs = hwpFrame.locator(".modal-overlay input[type=password]");
+          await inputs.nth(0).fill("secret-1234");
+          await inputs.nth(1).fill("secret-1234");
+          await hwpFrame.locator(".modal-overlay .dialog-btn-primary").last().click();
+          await page.waitForTimeout(350);
+        };
+        const openParent = async (id, count = 1) => {
+          fireHwpCommand(id);
+          await waitHwpDialogCount(count);
+          await page.waitForTimeout(120);
+        };
+        const openPasswordPrompt = async () => {
+          await resetHwpDocument();
+          fireHwpCommand("file:set-password");
+          await hwpFrame.waitForSelector(".modal-overlay input[type=password]");
+          const inputs = hwpFrame.locator(".modal-overlay input[type=password]");
+          await inputs.nth(0).fill("secret-1234");
+          await inputs.nth(1).fill("secret-1234");
+          await hwpFrame.locator(".modal-overlay .dialog-btn-primary").last().click();
+          await page.waitForTimeout(350);
+          const bytes = await page.evaluate(async () => Array.from(new Uint8Array(await window.__eoCall("exportHwpProtected", {}))));
+          void page.evaluate((data) => window.__eoCall("loadFile", { data: new Uint8Array(data), fileName: "protected.hwp", skipUnsavedGuard: true }).catch(() => {}), bytes);
+          await waitHwpDialogCount(1);
+          await page.waitForTimeout(150);
+        };
+        const openSubdialog = async (mode) => {
+          if (mode === "password-open") {
+            await openPasswordPrompt();
+          } else if (mode === "style-add") {
+            await openParent("format:style-dialog");
+            await hwpFrame.locator(".sd-icon-btn").first().click();
+            await waitHwpDialogCount(2);
+          } else if (mode === "font-set") {
+            await openParent("tool:options");
+            await hwpFrame.locator(".opt-fontset-btn").filter({ hasText: "대표 글꼴 등록하기" }).first().click();
+            await waitHwpDialogCount(2);
+          } else if (mode === "font-set-edit") {
+            await openParent("tool:options");
+            await hwpFrame.locator(".opt-fontset-btn").filter({ hasText: "대표 글꼴 등록하기" }).first().click();
+            await waitHwpDialogCount(2);
+            await hwpFrame.locator(".fs-icon-btn").first().click();
+            await waitHwpDialogCount(3);
+          } else if (mode === "local-font-list") {
+            await openParent("tool:options");
+            await hwpFrame.locator(".opt-fontset-btn").filter({ hasText: "로컬 글꼴 목록" }).first().click();
+            await waitHwpDialogCount(2);
+          } else if (mode === "page-option") {
+            await openParent("page:setup");
+            await hwpFrame.locator(".hwp-pg-print-options").click();
+            await waitHwpDialogCount(2);
+          }
+          await page.waitForTimeout(120);
+        };
+        const SUBDIALOG_MODES = new Set(["style-add", "font-set", "font-set-edit", "local-font-list", "page-option", "password-open"]);
+        for (const [screenName, cmdId, prep] of HWP_DIALOG_COMMANDS) {
           if (only && !only.has("HWP") && !only.has(`HWP:${cmdId}`)) continue;
           try {
-            await hwpFrame.evaluate(() => {
-              for (const ov of document.querySelectorAll(".modal-overlay, .dialog-overlay, dialog[open]")) {
-                const close = ov.querySelector(".dialog-close, .dialog-btn:not(.dialog-btn-primary)");
-                if (close) close.click();
-              }
-            });
-            await page.waitForTimeout(100);
-            if (cmdId === "format:char-shape" || cmdId === "tool:sort" || cmdId.startsWith("edit:change-")) await selectSortBlock();
-            void page.evaluate((id) => window.__eoCall("automation.execute", { id, allowDialog: true }).catch(() => {}), cmdId);
-            await hwpFrame.waitForFunction(() => {
-              const wraps = [...document.querySelectorAll(".dialog-wrap, .find-dialog")];
-              return wraps.some((w) => {
-                const r = w.getBoundingClientRect();
-                return r.width > 0 && r.height > 0 && getComputedStyle(w).visibility !== "hidden" && !w.closest("[hidden]");
-              });
-            }, undefined, { timeout: 4000 });
-            await page.waitForTimeout(120);
+            await closeHwpDialogs();
+            if (prep && SUBDIALOG_MODES.has(prep)) {
+              await openSubdialog(prep);
+            } else {
+              if (prep === "select" || cmdId === "format:char-shape" || cmdId === "tool:sort" || cmdId.startsWith("edit:change-")) await selectSortBlock();
+              if (prep === "table") await prepareTable(false);
+              else if (prep === "table-multi") await prepareTable(true);
+              else if (prep === "password") await preparePassword();
+              fireHwpCommand(cmdId);
+              await waitHwpDialogCount(1);
+              await page.waitForTimeout(120);
+            }
             const footerViolations = await hwpFooterViolations(hwpFrame);
             if (cmdId === "format:char-shape") {
               for (const [tabId, tabLabel] of [["basic", "기본"], ["extended", "확장"], ["borderFill", "테두리/배경"]]) {
@@ -480,15 +611,27 @@ try {
                 await page.waitForTimeout(100);
                 await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
               }
+            } else if (cmdId === "table:cell-props") {
+              for (const [tabId, tabLabel] of [["cell", "셀"], ["basic", "기본"], ["margin", "여백"], ["table", "표"]]) {
+                await hwpFrame.locator(`.tcp-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
+              }
+            } else if (cmdId === "table:border-each") {
+              for (const [tabId, tabLabel] of [["border", "테두리"], ["background", "배경"], ["diagonal", "대각선"]]) {
+                await hwpFrame.locator(`.tcp-border-bg-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
+              }
+            } else if (cmdId === "tool:options") {
+              await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` }, footerViolations);
+              await hwpFrame.locator('.dialog-wrap .dialog-tab[data-tab="file"]').click();
+              await page.waitForTimeout(100);
+              await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (파일)`, dialogId: `hwp:${cmdId}:file` }, footerViolations);
             } else {
               await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` }, footerViolations);
             }
-            await hwpFrame.evaluate(() => {
-              const overlays = [...document.querySelectorAll(".modal-overlay, .dialog-overlay")];
-              const top = overlays.at(-1);
-              const close = top?.querySelector(".dialog-close, .dialog-btn:not(.dialog-btn-primary)") || document.querySelector(".find-dialog .dialog-close");
-              if (close) close.click();
-            });
+            await closeHwpDialogs();
             await page.keyboard.press("Escape");
             if (cmdId === "format:char-shape" || cmdId === "tool:sort") {
               await page.keyboard.press("ArrowRight");

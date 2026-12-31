@@ -22,6 +22,32 @@
   const SAVE_PATH_MAX = 260;
   const RULER_UNITS = ["cm", "mm", "in", "pt"];
   const PASTE_MODES = ["keep", "merge", "text"];
+  // 고급 탭 선택 목록 (PD-1165): 실캡처에 보이는 선택지만 둔다.
+  const ADV_UPDATE_STYLE_MATCHES = ["keepBullets"];
+  const ADV_DEFAULT_PARAGRAPH_STYLES = ["normal"];
+  const ADV_PASTE_SAME_DOC = ["keepSource"];
+  const ADV_PASTE_CROSS_DOC = ["keepSource"];
+  const ADV_PASTE_STYLE_CONFLICTS = ["useDestination"];
+  const ADV_PICTURE_FORMATS = ["inline"];
+  const ADV_DOC_SCOPES = ["current"];
+  const ADV_IMAGE_RESOLUTIONS = ["220"];
+  const ADV_FIELD_SHADINGS = ["never", "selected"];
+  const ADV_DRAFT_FONT_NAMES = ["dotum"];
+  const ADV_DRAFT_FONT_SIZES = ["10"];
+  const ADV_DEFAULT_TRAYS = ["printerSetting"];
+  const ADV_MAIL_ADDRESS_MAX = 260;
+  const ADV_MIRROR_PAIRS = Object.freeze([
+    ["doc-opt-a11y-expand-headings", "doc-opt-adv-expand-headings"],
+    ["doc-opt-a11y-sound", "doc-opt-adv-notify-sound"],
+    ["doc-opt-a11y-animation", "doc-opt-adv-notify-animation"],
+    ["doc-opt-a11y-shortcuts", "doc-opt-adv-shortcut-keys"],
+  ]);
+  const ADV_SUB_CONTROLS = Object.freeze([
+    ["doc-opt-adv-overtype-control", Object.freeze(["doc-opt-adv-overtype-mode"])],
+    ["doc-opt-adv-track-formatting", Object.freeze(["doc-opt-adv-track-formatting-errors"])],
+    ["doc-opt-adv-use-draft-font", Object.freeze(["doc-opt-adv-draft-font-name", "doc-opt-adv-draft-font-size"])],
+    ["doc-opt-adv-quick-recent", Object.freeze(["doc-opt-adv-quick-recent-count"])],
+  ]);
   const SOUND_SCHEMES = ["modern", "classic"];
   const OFFICE_BACKGROUNDS = ["clouds", "none"];
   const PROOF_WRITING_STYLES = ["suggestion", "grammar"];
@@ -219,13 +245,104 @@
     a11yScreenTipShortcuts: true,
     showStartScreen: true,
     a11yExpandHeadings: false,
-    // 고급
+    // 고급 (PD-1165)
     rulerUnit: "cm",
     dragDropEdit: true,
     ctrlClickLink: true,
     defaultPasteMode: "keep",
     showBookmarks: false,
     showTextBounds: false,
+    advTypingReplaces: true,
+    advSelectWord: true,
+    advDrawingCanvas: false,
+    advSmartParagraph: true,
+    advSmartCursor: true,
+    advOvertypeControl: false,
+    advOvertypeMode: false,
+    advPromptUpdateStyle: false,
+    advStandardListStyle: false,
+    advTrackFormatting: false,
+    advTrackFormattingErrors: false,
+    advUpdateStyleMatch: "keepBullets",
+    advClickAndType: true,
+    advDefaultParagraphStyle: "normal",
+    advAutoComplete: true,
+    advNoScreenshotHyperlink: false,
+    advPasteSameDoc: "keepSource",
+    advPasteCrossDoc: "keepSource",
+    advPasteStyleConflict: "useDestination",
+    advPictureFormat: "inline",
+    advKeepBullets: true,
+    advPasteInsertKey: false,
+    advShowPasteOptions: true,
+    advAutoAdjustFormatting: true,
+    advImageScope: "current",
+    advDiscardEditData: false,
+    advNoCompress: false,
+    advImageResolution: "220",
+    advChartScope: "current",
+    advChartProperties: true,
+    advShowBgPrintLayout: false,
+    advShowTextWrapped: false,
+    advPicturePlaceholders: false,
+    advShowDrawings: true,
+    advShowTextAnimation: true,
+    advShowSmartTags: true,
+    advShowCropMarks: true,
+    advShowFieldCodes: false,
+    advFieldShading: "never",
+    advUseDraftFont: false,
+    advDraftFontName: "dotum",
+    advDraftFontSize: "10",
+    advPrinterFonts: false,
+    advRecentDocs: 25,
+    advQuickRecent: false,
+    advQuickRecentCount: 4,
+    advPinnedFolders: 5,
+    advStyleAreaWidth: 0,
+    advPixelUnit: false,
+    advHScrollbar: true,
+    advVScrollbar: true,
+    advVRuler: true,
+    advOptimizeCharPosition: false,
+    advDisableHwAccel: false,
+    advDragUpdate: true,
+    advSubpixel: true,
+    advPrintDraft: false,
+    advPrintBackground: true,
+    advPrintReverse: false,
+    advPrintXmlTags: false,
+    advPrintFieldCodes: false,
+    advPrintUpdateTracked: true,
+    advPrintFrontDuplex: false,
+    advPrintBackDuplex: false,
+    advScalePaper: true,
+    advDefaultTray: "printerSetting",
+    advPrintDocScope: "current",
+    advPrintPostscript: false,
+    advPrintFormData: false,
+    advConfirmSaveTemplate: false,
+    advAlwaysBackup: false,
+    advRemoteCopyUpdate: false,
+    advBackgroundSave: true,
+    advFidelityScope: "current",
+    advSaveFormText: false,
+    advIncludeLanguage: true,
+    advConfirmFormatConvert: false,
+    advUpdateLinksOpen: true,
+    advAllowOpenDraft: false,
+    advBackgroundRepaginate: true,
+    advShowAddinErrors: false,
+    advMailAddress: "",
+    advLayoutScope: "current",
+    advLayoutSpaceUnderline: false,
+    advLayoutTableLine: false,
+    advLayoutBalanceSbcs: false,
+    advLayoutBackslashYen: false,
+    advLayoutExactLineCenter: false,
+    advLayoutShiftReturnSpacing: false,
+    advLayoutTrailingSpaceUnderline: false,
+    advLayoutLineBreakRules: false,
     // 리본 사용자 지정 / 빠른 실행 도구 모음 (PD-1119, PD-1143)
     hiddenRibbonTabs: Object.freeze([]),
     ribbonTabOrder: RIBBON_TABS,
@@ -329,6 +446,10 @@
     const s = v.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
     if (!s || [...s].length > maxLen) return fallback;
     return s;
+  }
+
+  function pick(value, allowed, fallback) {
+    return allowed.includes(value) ? value : fallback;
   }
 
   function cleanReplacements(raw) {
@@ -462,6 +583,97 @@
         defaultPasteMode: PASTE_MODES.includes(raw.defaultPasteMode) ? raw.defaultPasteMode : "keep",
         showBookmarks: raw.showBookmarks === true,
         showTextBounds: raw.showTextBounds === true,
+        advTypingReplaces: raw.advTypingReplaces !== false,
+        advSelectWord: raw.advSelectWord !== false,
+        advDrawingCanvas: raw.advDrawingCanvas === true,
+        advSmartParagraph: raw.advSmartParagraph !== false,
+        advSmartCursor: raw.advSmartCursor !== false,
+        advOvertypeControl: raw.advOvertypeControl === true,
+        advOvertypeMode: raw.advOvertypeMode === true,
+        advPromptUpdateStyle: raw.advPromptUpdateStyle === true,
+        advStandardListStyle: raw.advStandardListStyle === true,
+        advTrackFormatting: raw.advTrackFormatting === true,
+        advTrackFormattingErrors: raw.advTrackFormattingErrors === true,
+        advUpdateStyleMatch: pick(raw.advUpdateStyleMatch, ADV_UPDATE_STYLE_MATCHES, "keepBullets"),
+        advClickAndType: raw.advClickAndType !== false,
+        advDefaultParagraphStyle: pick(raw.advDefaultParagraphStyle, ADV_DEFAULT_PARAGRAPH_STYLES, "normal"),
+        advAutoComplete: raw.advAutoComplete !== false,
+        advNoScreenshotHyperlink: raw.advNoScreenshotHyperlink === true,
+        advPasteSameDoc: pick(raw.advPasteSameDoc, ADV_PASTE_SAME_DOC, "keepSource"),
+        advPasteCrossDoc: pick(raw.advPasteCrossDoc, ADV_PASTE_CROSS_DOC, "keepSource"),
+        advPasteStyleConflict: pick(raw.advPasteStyleConflict, ADV_PASTE_STYLE_CONFLICTS, "useDestination"),
+        advPictureFormat: pick(raw.advPictureFormat, ADV_PICTURE_FORMATS, "inline"),
+        advKeepBullets: raw.advKeepBullets !== false,
+        advPasteInsertKey: raw.advPasteInsertKey === true,
+        advShowPasteOptions: raw.advShowPasteOptions !== false,
+        advAutoAdjustFormatting: raw.advAutoAdjustFormatting !== false,
+        advImageScope: pick(raw.advImageScope, ADV_DOC_SCOPES, "current"),
+        advDiscardEditData: raw.advDiscardEditData === true,
+        advNoCompress: raw.advNoCompress === true,
+        advImageResolution: pick(raw.advImageResolution, ADV_IMAGE_RESOLUTIONS, "220"),
+        advChartScope: pick(raw.advChartScope, ADV_DOC_SCOPES, "current"),
+        advChartProperties: raw.advChartProperties !== false,
+        advShowBgPrintLayout: raw.advShowBgPrintLayout === true,
+        advShowTextWrapped: raw.advShowTextWrapped === true,
+        advPicturePlaceholders: raw.advPicturePlaceholders === true,
+        advShowDrawings: raw.advShowDrawings !== false,
+        advShowTextAnimation: raw.advShowTextAnimation !== false,
+        advShowSmartTags: raw.advShowSmartTags !== false,
+        advShowCropMarks: raw.advShowCropMarks !== false,
+        advShowFieldCodes: raw.advShowFieldCodes === true,
+        advFieldShading: pick(raw.advFieldShading, ADV_FIELD_SHADINGS, "never"),
+        advUseDraftFont: raw.advUseDraftFont === true,
+        advDraftFontName: pick(raw.advDraftFontName, ADV_DRAFT_FONT_NAMES, "dotum"),
+        advDraftFontSize: pick(raw.advDraftFontSize, ADV_DRAFT_FONT_SIZES, "10"),
+        advPrinterFonts: raw.advPrinterFonts === true,
+        advRecentDocs: clampInt(raw.advRecentDocs, 0, 50, 25),
+        advQuickRecent: raw.advQuickRecent === true,
+        advQuickRecentCount: clampInt(raw.advQuickRecentCount, 0, 50, 4),
+        advPinnedFolders: clampInt(raw.advPinnedFolders, 0, 50, 5),
+        advStyleAreaWidth: clampInt(raw.advStyleAreaWidth, 0, 10, 0),
+        advPixelUnit: raw.advPixelUnit === true,
+        advHScrollbar: raw.advHScrollbar !== false,
+        advVScrollbar: raw.advVScrollbar !== false,
+        advVRuler: raw.advVRuler !== false,
+        advOptimizeCharPosition: raw.advOptimizeCharPosition === true,
+        advDisableHwAccel: raw.advDisableHwAccel === true,
+        advDragUpdate: raw.advDragUpdate !== false,
+        advSubpixel: raw.advSubpixel !== false,
+        advPrintDraft: raw.advPrintDraft === true,
+        advPrintBackground: raw.advPrintBackground !== false,
+        advPrintReverse: raw.advPrintReverse === true,
+        advPrintXmlTags: raw.advPrintXmlTags === true,
+        advPrintFieldCodes: raw.advPrintFieldCodes === true,
+        advPrintUpdateTracked: raw.advPrintUpdateTracked !== false,
+        advPrintFrontDuplex: raw.advPrintFrontDuplex === true,
+        advPrintBackDuplex: raw.advPrintBackDuplex === true,
+        advScalePaper: raw.advScalePaper !== false,
+        advDefaultTray: pick(raw.advDefaultTray, ADV_DEFAULT_TRAYS, "printerSetting"),
+        advPrintDocScope: pick(raw.advPrintDocScope, ADV_DOC_SCOPES, "current"),
+        advPrintPostscript: raw.advPrintPostscript === true,
+        advPrintFormData: raw.advPrintFormData === true,
+        advConfirmSaveTemplate: raw.advConfirmSaveTemplate === true,
+        advAlwaysBackup: raw.advAlwaysBackup === true,
+        advRemoteCopyUpdate: raw.advRemoteCopyUpdate === true,
+        advBackgroundSave: raw.advBackgroundSave !== false,
+        advFidelityScope: pick(raw.advFidelityScope, ADV_DOC_SCOPES, "current"),
+        advSaveFormText: raw.advSaveFormText === true,
+        advIncludeLanguage: raw.advIncludeLanguage !== false,
+        advConfirmFormatConvert: raw.advConfirmFormatConvert === true,
+        advUpdateLinksOpen: raw.advUpdateLinksOpen !== false,
+        advAllowOpenDraft: raw.advAllowOpenDraft === true,
+        advBackgroundRepaginate: raw.advBackgroundRepaginate !== false,
+        advShowAddinErrors: raw.advShowAddinErrors === true,
+        advMailAddress: cleanStr(raw.advMailAddress, ADV_MAIL_ADDRESS_MAX, ""),
+        advLayoutScope: pick(raw.advLayoutScope, ADV_DOC_SCOPES, "current"),
+        advLayoutSpaceUnderline: raw.advLayoutSpaceUnderline === true,
+        advLayoutTableLine: raw.advLayoutTableLine === true,
+        advLayoutBalanceSbcs: raw.advLayoutBalanceSbcs === true,
+        advLayoutBackslashYen: raw.advLayoutBackslashYen === true,
+        advLayoutExactLineCenter: raw.advLayoutExactLineCenter === true,
+        advLayoutShiftReturnSpacing: raw.advLayoutShiftReturnSpacing === true,
+        advLayoutTrailingSpaceUnderline: raw.advLayoutTrailingSpaceUnderline === true,
+        advLayoutLineBreakRules: raw.advLayoutLineBreakRules === true,
         hiddenRibbonTabs: derivedHiddenTabs,
         ribbonTabOrder: derivedTabOrder,
         ribbonConfig,
@@ -700,6 +912,97 @@
       root.dataset.eoCtrlClickLink = String(options.ctrlClickLink);
       root.dataset.eoShowBookmarks = String(options.showBookmarks);
       root.dataset.eoShowTextBounds = String(options.showTextBounds);
+      root.dataset.eoAdvTypingReplaces = String(options.advTypingReplaces);
+      root.dataset.eoAdvSelectWord = String(options.advSelectWord);
+      root.dataset.eoAdvDrawingCanvas = String(options.advDrawingCanvas);
+      root.dataset.eoAdvSmartParagraph = String(options.advSmartParagraph);
+      root.dataset.eoAdvSmartCursor = String(options.advSmartCursor);
+      root.dataset.eoAdvOvertypeControl = String(options.advOvertypeControl);
+      root.dataset.eoAdvOvertypeMode = String(options.advOvertypeMode);
+      root.dataset.eoAdvPromptUpdateStyle = String(options.advPromptUpdateStyle);
+      root.dataset.eoAdvStandardListStyle = String(options.advStandardListStyle);
+      root.dataset.eoAdvTrackFormatting = String(options.advTrackFormatting);
+      root.dataset.eoAdvTrackFormattingErrors = String(options.advTrackFormattingErrors);
+      root.dataset.eoAdvUpdateStyleMatch = String(options.advUpdateStyleMatch);
+      root.dataset.eoAdvClickAndType = String(options.advClickAndType);
+      root.dataset.eoAdvDefaultParagraphStyle = String(options.advDefaultParagraphStyle);
+      root.dataset.eoAdvAutoComplete = String(options.advAutoComplete);
+      root.dataset.eoAdvNoScreenshotHyperlink = String(options.advNoScreenshotHyperlink);
+      root.dataset.eoAdvPasteSameDoc = String(options.advPasteSameDoc);
+      root.dataset.eoAdvPasteCrossDoc = String(options.advPasteCrossDoc);
+      root.dataset.eoAdvPasteStyleConflict = String(options.advPasteStyleConflict);
+      root.dataset.eoAdvPictureFormat = String(options.advPictureFormat);
+      root.dataset.eoAdvKeepBullets = String(options.advKeepBullets);
+      root.dataset.eoAdvPasteInsertKey = String(options.advPasteInsertKey);
+      root.dataset.eoAdvShowPasteOptions = String(options.advShowPasteOptions);
+      root.dataset.eoAdvAutoAdjustFormatting = String(options.advAutoAdjustFormatting);
+      root.dataset.eoAdvImageScope = String(options.advImageScope);
+      root.dataset.eoAdvDiscardEditData = String(options.advDiscardEditData);
+      root.dataset.eoAdvNoCompress = String(options.advNoCompress);
+      root.dataset.eoAdvImageResolution = String(options.advImageResolution);
+      root.dataset.eoAdvChartScope = String(options.advChartScope);
+      root.dataset.eoAdvChartProperties = String(options.advChartProperties);
+      root.dataset.eoAdvShowBgPrintLayout = String(options.advShowBgPrintLayout);
+      root.dataset.eoAdvShowTextWrapped = String(options.advShowTextWrapped);
+      root.dataset.eoAdvPicturePlaceholders = String(options.advPicturePlaceholders);
+      root.dataset.eoAdvShowDrawings = String(options.advShowDrawings);
+      root.dataset.eoAdvShowTextAnimation = String(options.advShowTextAnimation);
+      root.dataset.eoAdvShowSmartTags = String(options.advShowSmartTags);
+      root.dataset.eoAdvShowCropMarks = String(options.advShowCropMarks);
+      root.dataset.eoAdvShowFieldCodes = String(options.advShowFieldCodes);
+      root.dataset.eoAdvFieldShading = String(options.advFieldShading);
+      root.dataset.eoAdvUseDraftFont = String(options.advUseDraftFont);
+      root.dataset.eoAdvDraftFontName = String(options.advDraftFontName);
+      root.dataset.eoAdvDraftFontSize = String(options.advDraftFontSize);
+      root.dataset.eoAdvPrinterFonts = String(options.advPrinterFonts);
+      root.dataset.eoAdvRecentDocs = String(options.advRecentDocs);
+      root.dataset.eoAdvQuickRecent = String(options.advQuickRecent);
+      root.dataset.eoAdvQuickRecentCount = String(options.advQuickRecentCount);
+      root.dataset.eoAdvPinnedFolders = String(options.advPinnedFolders);
+      root.dataset.eoAdvStyleAreaWidth = String(options.advStyleAreaWidth);
+      root.dataset.eoAdvPixelUnit = String(options.advPixelUnit);
+      root.dataset.eoAdvHScrollbar = String(options.advHScrollbar);
+      root.dataset.eoAdvVScrollbar = String(options.advVScrollbar);
+      root.dataset.eoAdvVRuler = String(options.advVRuler);
+      root.dataset.eoAdvOptimizeCharPosition = String(options.advOptimizeCharPosition);
+      root.dataset.eoAdvDisableHwAccel = String(options.advDisableHwAccel);
+      root.dataset.eoAdvDragUpdate = String(options.advDragUpdate);
+      root.dataset.eoAdvSubpixel = String(options.advSubpixel);
+      root.dataset.eoAdvPrintDraft = String(options.advPrintDraft);
+      root.dataset.eoAdvPrintBackground = String(options.advPrintBackground);
+      root.dataset.eoAdvPrintReverse = String(options.advPrintReverse);
+      root.dataset.eoAdvPrintXmlTags = String(options.advPrintXmlTags);
+      root.dataset.eoAdvPrintFieldCodes = String(options.advPrintFieldCodes);
+      root.dataset.eoAdvPrintUpdateTracked = String(options.advPrintUpdateTracked);
+      root.dataset.eoAdvPrintFrontDuplex = String(options.advPrintFrontDuplex);
+      root.dataset.eoAdvPrintBackDuplex = String(options.advPrintBackDuplex);
+      root.dataset.eoAdvScalePaper = String(options.advScalePaper);
+      root.dataset.eoAdvDefaultTray = String(options.advDefaultTray);
+      root.dataset.eoAdvPrintDocScope = String(options.advPrintDocScope);
+      root.dataset.eoAdvPrintPostscript = String(options.advPrintPostscript);
+      root.dataset.eoAdvPrintFormData = String(options.advPrintFormData);
+      root.dataset.eoAdvConfirmSaveTemplate = String(options.advConfirmSaveTemplate);
+      root.dataset.eoAdvAlwaysBackup = String(options.advAlwaysBackup);
+      root.dataset.eoAdvRemoteCopyUpdate = String(options.advRemoteCopyUpdate);
+      root.dataset.eoAdvBackgroundSave = String(options.advBackgroundSave);
+      root.dataset.eoAdvFidelityScope = String(options.advFidelityScope);
+      root.dataset.eoAdvSaveFormText = String(options.advSaveFormText);
+      root.dataset.eoAdvIncludeLanguage = String(options.advIncludeLanguage);
+      root.dataset.eoAdvConfirmFormatConvert = String(options.advConfirmFormatConvert);
+      root.dataset.eoAdvUpdateLinksOpen = String(options.advUpdateLinksOpen);
+      root.dataset.eoAdvAllowOpenDraft = String(options.advAllowOpenDraft);
+      root.dataset.eoAdvBackgroundRepaginate = String(options.advBackgroundRepaginate);
+      root.dataset.eoAdvShowAddinErrors = String(options.advShowAddinErrors);
+      root.dataset.eoAdvMailAddress = String(options.advMailAddress);
+      root.dataset.eoAdvLayoutScope = String(options.advLayoutScope);
+      root.dataset.eoAdvLayoutSpaceUnderline = String(options.advLayoutSpaceUnderline);
+      root.dataset.eoAdvLayoutTableLine = String(options.advLayoutTableLine);
+      root.dataset.eoAdvLayoutBalanceSbcs = String(options.advLayoutBalanceSbcs);
+      root.dataset.eoAdvLayoutBackslashYen = String(options.advLayoutBackslashYen);
+      root.dataset.eoAdvLayoutExactLineCenter = String(options.advLayoutExactLineCenter);
+      root.dataset.eoAdvLayoutShiftReturnSpacing = String(options.advLayoutShiftReturnSpacing);
+      root.dataset.eoAdvLayoutTrailingSpaceUnderline = String(options.advLayoutTrailingSpaceUnderline);
+      root.dataset.eoAdvLayoutLineBreakRules = String(options.advLayoutLineBreakRules);
       root.dataset.eoQuickToolbarPosition = options.quickToolbarPosition === "below" ? "below" : "above";
       root.dataset.eoQuickShowLabels = String(options.quickShowLabels === true);
       root.dataset.eoDefaultSaveFormat = options.defaultSaveFormat;
@@ -2130,6 +2433,41 @@
     };
     document.getElementById("doc-opt-a11y-sound")?.addEventListener("change", syncSoundSchemeDisabled);
 
+    const syncAdvSubControls = () => {
+      for (const [parentId, childIds] of ADV_SUB_CONTROLS) {
+        const parent = document.getElementById(parentId);
+        for (const childId of childIds) {
+          const child = document.getElementById(childId);
+          if (child) child.disabled = !parent?.checked;
+        }
+      }
+    };
+    for (const [parentId] of ADV_SUB_CONTROLS) {
+      document.getElementById(parentId)?.addEventListener("change", syncAdvSubControls);
+    }
+
+    let syncingAdvMirror = false;
+    const syncAdvMirror = (sourceId, targetId) => {
+      if (syncingAdvMirror) return;
+      const src = document.getElementById(sourceId);
+      const dst = document.getElementById(targetId);
+      if (!src || !dst || dst.checked === src.checked) return;
+      syncingAdvMirror = true;
+      try {
+        kit.setChecked(targetId, src.checked);
+      } finally {
+        syncingAdvMirror = false;
+      }
+    };
+    for (const [firstId, secondId] of ADV_MIRROR_PAIRS) {
+      document.getElementById(firstId)?.addEventListener("change", () => syncAdvMirror(firstId, secondId));
+      document.getElementById(secondId)?.addEventListener("change", () => syncAdvMirror(secondId, firstId));
+    }
+    const syncAdvMirrors = () => {
+      for (const [firstId, secondId] of ADV_MIRROR_PAIRS) syncAdvMirror(firstId, secondId);
+      syncAdvSubControls();
+    };
+
     document.getElementById("btn-doc-opt-general-privacy")?.addEventListener("click", () => {
       activateTab("trust");
     });
@@ -2476,6 +2814,97 @@
         defaultPasteMode: PASTE_MODES.includes(kit.val("doc-opt-paste-mode")) ? kit.val("doc-opt-paste-mode") : "keep",
         showBookmarks: kit.checked("doc-opt-show-bookmarks"),
         showTextBounds: kit.checked("doc-opt-show-text-bounds"),
+        advTypingReplaces: kit.checked("doc-opt-adv-typing-replaces"),
+        advSelectWord: kit.checked("doc-opt-adv-select-word"),
+        advDrawingCanvas: kit.checked("doc-opt-adv-drawing-canvas"),
+        advSmartParagraph: kit.checked("doc-opt-adv-smart-paragraph"),
+        advSmartCursor: kit.checked("doc-opt-adv-smart-cursor"),
+        advOvertypeControl: kit.checked("doc-opt-adv-overtype-control"),
+        advOvertypeMode: kit.checked("doc-opt-adv-overtype-mode"),
+        advPromptUpdateStyle: kit.checked("doc-opt-adv-prompt-update-style"),
+        advStandardListStyle: kit.checked("doc-opt-adv-standard-list-style"),
+        advTrackFormatting: kit.checked("doc-opt-adv-track-formatting"),
+        advTrackFormattingErrors: kit.checked("doc-opt-adv-track-formatting-errors"),
+        advUpdateStyleMatch: pick(kit.val("doc-opt-adv-update-style-match"), ADV_UPDATE_STYLE_MATCHES, DEFAULTS.advUpdateStyleMatch),
+        advClickAndType: kit.checked("doc-opt-adv-click-and-type"),
+        advDefaultParagraphStyle: pick(kit.val("doc-opt-adv-default-paragraph-style"), ADV_DEFAULT_PARAGRAPH_STYLES, DEFAULTS.advDefaultParagraphStyle),
+        advAutoComplete: kit.checked("doc-opt-adv-auto-complete"),
+        advNoScreenshotHyperlink: kit.checked("doc-opt-adv-no-screenshot-hyperlink"),
+        advPasteSameDoc: pick(kit.val("doc-opt-adv-paste-same-doc"), ADV_PASTE_SAME_DOC, DEFAULTS.advPasteSameDoc),
+        advPasteCrossDoc: pick(kit.val("doc-opt-adv-paste-cross-doc"), ADV_PASTE_CROSS_DOC, DEFAULTS.advPasteCrossDoc),
+        advPasteStyleConflict: pick(kit.val("doc-opt-adv-paste-style-conflict"), ADV_PASTE_STYLE_CONFLICTS, DEFAULTS.advPasteStyleConflict),
+        advPictureFormat: pick(kit.val("doc-opt-adv-picture-format"), ADV_PICTURE_FORMATS, DEFAULTS.advPictureFormat),
+        advKeepBullets: kit.checked("doc-opt-adv-keep-bullets"),
+        advPasteInsertKey: kit.checked("doc-opt-adv-paste-insert-key"),
+        advShowPasteOptions: kit.checked("doc-opt-adv-show-paste-options"),
+        advAutoAdjustFormatting: kit.checked("doc-opt-adv-auto-adjust-formatting"),
+        advImageScope: pick(kit.val("doc-opt-adv-image-scope"), ADV_DOC_SCOPES, DEFAULTS.advImageScope),
+        advDiscardEditData: kit.checked("doc-opt-adv-discard-edit-data"),
+        advNoCompress: kit.checked("doc-opt-adv-no-compress"),
+        advImageResolution: pick(kit.val("doc-opt-adv-image-resolution"), ADV_IMAGE_RESOLUTIONS, DEFAULTS.advImageResolution),
+        advChartScope: pick(kit.val("doc-opt-adv-chart-scope"), ADV_DOC_SCOPES, DEFAULTS.advChartScope),
+        advChartProperties: kit.checked("doc-opt-adv-chart-properties"),
+        advShowBgPrintLayout: kit.checked("doc-opt-adv-show-bg-print-layout"),
+        advShowTextWrapped: kit.checked("doc-opt-adv-show-text-wrapped"),
+        advPicturePlaceholders: kit.checked("doc-opt-adv-picture-placeholders"),
+        advShowDrawings: kit.checked("doc-opt-adv-show-drawings"),
+        advShowTextAnimation: kit.checked("doc-opt-adv-show-text-animation"),
+        advShowSmartTags: kit.checked("doc-opt-adv-show-smart-tags"),
+        advShowCropMarks: kit.checked("doc-opt-adv-show-crop-marks"),
+        advShowFieldCodes: kit.checked("doc-opt-adv-show-field-codes"),
+        advFieldShading: pick(kit.val("doc-opt-adv-field-shading"), ADV_FIELD_SHADINGS, DEFAULTS.advFieldShading),
+        advUseDraftFont: kit.checked("doc-opt-adv-use-draft-font"),
+        advDraftFontName: pick(kit.val("doc-opt-adv-draft-font-name"), ADV_DRAFT_FONT_NAMES, DEFAULTS.advDraftFontName),
+        advDraftFontSize: pick(kit.val("doc-opt-adv-draft-font-size"), ADV_DRAFT_FONT_SIZES, DEFAULTS.advDraftFontSize),
+        advPrinterFonts: kit.checked("doc-opt-adv-printer-fonts"),
+        advRecentDocs: clampInt(kit.val("doc-opt-adv-recent-docs"), 0, 50, 25),
+        advQuickRecent: kit.checked("doc-opt-adv-quick-recent"),
+        advQuickRecentCount: clampInt(kit.val("doc-opt-adv-quick-recent-count"), 0, 50, 4),
+        advPinnedFolders: clampInt(kit.val("doc-opt-adv-pinned-folders"), 0, 50, 5),
+        advStyleAreaWidth: clampInt(kit.val("doc-opt-adv-style-area-width"), 0, 10, 0),
+        advPixelUnit: kit.checked("doc-opt-adv-pixel-unit"),
+        advHScrollbar: kit.checked("doc-opt-adv-h-scrollbar"),
+        advVScrollbar: kit.checked("doc-opt-adv-v-scrollbar"),
+        advVRuler: kit.checked("doc-opt-adv-v-ruler"),
+        advOptimizeCharPosition: kit.checked("doc-opt-adv-optimize-char-position"),
+        advDisableHwAccel: kit.checked("doc-opt-adv-disable-hw-accel"),
+        advDragUpdate: kit.checked("doc-opt-adv-drag-update"),
+        advSubpixel: kit.checked("doc-opt-adv-subpixel"),
+        advPrintDraft: kit.checked("doc-opt-adv-print-draft"),
+        advPrintBackground: kit.checked("doc-opt-adv-print-background"),
+        advPrintReverse: kit.checked("doc-opt-adv-print-reverse"),
+        advPrintXmlTags: kit.checked("doc-opt-adv-print-xml-tags"),
+        advPrintFieldCodes: kit.checked("doc-opt-adv-print-field-codes"),
+        advPrintUpdateTracked: kit.checked("doc-opt-adv-print-update-tracked"),
+        advPrintFrontDuplex: kit.checked("doc-opt-adv-print-front-duplex"),
+        advPrintBackDuplex: kit.checked("doc-opt-adv-print-back-duplex"),
+        advScalePaper: kit.checked("doc-opt-adv-scale-paper"),
+        advDefaultTray: pick(kit.val("doc-opt-adv-default-tray"), ADV_DEFAULT_TRAYS, DEFAULTS.advDefaultTray),
+        advPrintDocScope: pick(kit.val("doc-opt-adv-print-doc-scope"), ADV_DOC_SCOPES, DEFAULTS.advPrintDocScope),
+        advPrintPostscript: kit.checked("doc-opt-adv-print-postscript"),
+        advPrintFormData: kit.checked("doc-opt-adv-print-form-data"),
+        advConfirmSaveTemplate: kit.checked("doc-opt-adv-confirm-save-template"),
+        advAlwaysBackup: kit.checked("doc-opt-adv-always-backup"),
+        advRemoteCopyUpdate: kit.checked("doc-opt-adv-remote-copy-update"),
+        advBackgroundSave: kit.checked("doc-opt-adv-background-save"),
+        advFidelityScope: pick(kit.val("doc-opt-adv-fidelity-scope"), ADV_DOC_SCOPES, DEFAULTS.advFidelityScope),
+        advSaveFormText: kit.checked("doc-opt-adv-save-form-text"),
+        advIncludeLanguage: kit.checked("doc-opt-adv-include-language"),
+        advConfirmFormatConvert: kit.checked("doc-opt-adv-confirm-format-convert"),
+        advUpdateLinksOpen: kit.checked("doc-opt-adv-update-links-open"),
+        advAllowOpenDraft: kit.checked("doc-opt-adv-allow-open-draft"),
+        advBackgroundRepaginate: kit.checked("doc-opt-adv-background-repaginate"),
+        advShowAddinErrors: kit.checked("doc-opt-adv-show-addin-errors"),
+        advMailAddress: cleanStr(kit.val("doc-opt-adv-mail-address"), ADV_MAIL_ADDRESS_MAX, ""),
+        advLayoutScope: pick(kit.val("doc-opt-adv-layout-scope"), ADV_DOC_SCOPES, DEFAULTS.advLayoutScope),
+        advLayoutSpaceUnderline: kit.checked("doc-opt-adv-layout-space-underline"),
+        advLayoutTableLine: kit.checked("doc-opt-adv-layout-table-line"),
+        advLayoutBalanceSbcs: kit.checked("doc-opt-adv-layout-balance-sbcs"),
+        advLayoutBackslashYen: kit.checked("doc-opt-adv-layout-backslash-yen"),
+        advLayoutExactLineCenter: kit.checked("doc-opt-adv-layout-exact-line-center"),
+        advLayoutShiftReturnSpacing: kit.checked("doc-opt-adv-layout-shift-return-spacing"),
+        advLayoutTrailingSpaceUnderline: kit.checked("doc-opt-adv-layout-trailing-space-underline"),
+        advLayoutLineBreakRules: kit.checked("doc-opt-adv-layout-line-break-rules"),
         hiddenRibbonTabs: nextHiddenRibbon,
         ribbonTabOrder: nextRibbonOrder,
         ribbonConfig: nextRibbonConfig,
@@ -2591,6 +3020,97 @@
       kit.setSelect("doc-opt-paste-mode", options.defaultPasteMode);
       kit.setChecked("doc-opt-show-bookmarks", options.showBookmarks);
       kit.setChecked("doc-opt-show-text-bounds", options.showTextBounds);
+      kit.setChecked("doc-opt-adv-typing-replaces", options.advTypingReplaces);
+      kit.setChecked("doc-opt-adv-select-word", options.advSelectWord);
+      kit.setChecked("doc-opt-adv-drawing-canvas", options.advDrawingCanvas);
+      kit.setChecked("doc-opt-adv-smart-paragraph", options.advSmartParagraph);
+      kit.setChecked("doc-opt-adv-smart-cursor", options.advSmartCursor);
+      kit.setChecked("doc-opt-adv-overtype-control", options.advOvertypeControl);
+      kit.setChecked("doc-opt-adv-overtype-mode", options.advOvertypeMode);
+      kit.setChecked("doc-opt-adv-prompt-update-style", options.advPromptUpdateStyle);
+      kit.setChecked("doc-opt-adv-standard-list-style", options.advStandardListStyle);
+      kit.setChecked("doc-opt-adv-track-formatting", options.advTrackFormatting);
+      kit.setChecked("doc-opt-adv-track-formatting-errors", options.advTrackFormattingErrors);
+      kit.setSelect("doc-opt-adv-update-style-match", options.advUpdateStyleMatch);
+      kit.setChecked("doc-opt-adv-click-and-type", options.advClickAndType);
+      kit.setSelect("doc-opt-adv-default-paragraph-style", options.advDefaultParagraphStyle);
+      kit.setChecked("doc-opt-adv-auto-complete", options.advAutoComplete);
+      kit.setChecked("doc-opt-adv-no-screenshot-hyperlink", options.advNoScreenshotHyperlink);
+      kit.setSelect("doc-opt-adv-paste-same-doc", options.advPasteSameDoc);
+      kit.setSelect("doc-opt-adv-paste-cross-doc", options.advPasteCrossDoc);
+      kit.setSelect("doc-opt-adv-paste-style-conflict", options.advPasteStyleConflict);
+      kit.setSelect("doc-opt-adv-picture-format", options.advPictureFormat);
+      kit.setChecked("doc-opt-adv-keep-bullets", options.advKeepBullets);
+      kit.setChecked("doc-opt-adv-paste-insert-key", options.advPasteInsertKey);
+      kit.setChecked("doc-opt-adv-show-paste-options", options.advShowPasteOptions);
+      kit.setChecked("doc-opt-adv-auto-adjust-formatting", options.advAutoAdjustFormatting);
+      kit.setSelect("doc-opt-adv-image-scope", options.advImageScope);
+      kit.setChecked("doc-opt-adv-discard-edit-data", options.advDiscardEditData);
+      kit.setChecked("doc-opt-adv-no-compress", options.advNoCompress);
+      kit.setSelect("doc-opt-adv-image-resolution", options.advImageResolution);
+      kit.setSelect("doc-opt-adv-chart-scope", options.advChartScope);
+      kit.setChecked("doc-opt-adv-chart-properties", options.advChartProperties);
+      kit.setChecked("doc-opt-adv-show-bg-print-layout", options.advShowBgPrintLayout);
+      kit.setChecked("doc-opt-adv-show-text-wrapped", options.advShowTextWrapped);
+      kit.setChecked("doc-opt-adv-picture-placeholders", options.advPicturePlaceholders);
+      kit.setChecked("doc-opt-adv-show-drawings", options.advShowDrawings);
+      kit.setChecked("doc-opt-adv-show-text-animation", options.advShowTextAnimation);
+      kit.setChecked("doc-opt-adv-show-smart-tags", options.advShowSmartTags);
+      kit.setChecked("doc-opt-adv-show-crop-marks", options.advShowCropMarks);
+      kit.setChecked("doc-opt-adv-show-field-codes", options.advShowFieldCodes);
+      kit.setSelect("doc-opt-adv-field-shading", options.advFieldShading);
+      kit.setChecked("doc-opt-adv-use-draft-font", options.advUseDraftFont);
+      kit.setSelect("doc-opt-adv-draft-font-name", options.advDraftFontName);
+      kit.setSelect("doc-opt-adv-draft-font-size", options.advDraftFontSize);
+      kit.setChecked("doc-opt-adv-printer-fonts", options.advPrinterFonts);
+      kit.setVal("doc-opt-adv-recent-docs", String(options.advRecentDocs));
+      kit.setChecked("doc-opt-adv-quick-recent", options.advQuickRecent);
+      kit.setVal("doc-opt-adv-quick-recent-count", String(options.advQuickRecentCount));
+      kit.setVal("doc-opt-adv-pinned-folders", String(options.advPinnedFolders));
+      kit.setVal("doc-opt-adv-style-area-width", String(options.advStyleAreaWidth));
+      kit.setChecked("doc-opt-adv-pixel-unit", options.advPixelUnit);
+      kit.setChecked("doc-opt-adv-h-scrollbar", options.advHScrollbar);
+      kit.setChecked("doc-opt-adv-v-scrollbar", options.advVScrollbar);
+      kit.setChecked("doc-opt-adv-v-ruler", options.advVRuler);
+      kit.setChecked("doc-opt-adv-optimize-char-position", options.advOptimizeCharPosition);
+      kit.setChecked("doc-opt-adv-disable-hw-accel", options.advDisableHwAccel);
+      kit.setChecked("doc-opt-adv-drag-update", options.advDragUpdate);
+      kit.setChecked("doc-opt-adv-subpixel", options.advSubpixel);
+      kit.setChecked("doc-opt-adv-print-draft", options.advPrintDraft);
+      kit.setChecked("doc-opt-adv-print-background", options.advPrintBackground);
+      kit.setChecked("doc-opt-adv-print-reverse", options.advPrintReverse);
+      kit.setChecked("doc-opt-adv-print-xml-tags", options.advPrintXmlTags);
+      kit.setChecked("doc-opt-adv-print-field-codes", options.advPrintFieldCodes);
+      kit.setChecked("doc-opt-adv-print-update-tracked", options.advPrintUpdateTracked);
+      kit.setChecked("doc-opt-adv-print-front-duplex", options.advPrintFrontDuplex);
+      kit.setChecked("doc-opt-adv-print-back-duplex", options.advPrintBackDuplex);
+      kit.setChecked("doc-opt-adv-scale-paper", options.advScalePaper);
+      kit.setSelect("doc-opt-adv-default-tray", options.advDefaultTray);
+      kit.setSelect("doc-opt-adv-print-doc-scope", options.advPrintDocScope);
+      kit.setChecked("doc-opt-adv-print-postscript", options.advPrintPostscript);
+      kit.setChecked("doc-opt-adv-print-form-data", options.advPrintFormData);
+      kit.setChecked("doc-opt-adv-confirm-save-template", options.advConfirmSaveTemplate);
+      kit.setChecked("doc-opt-adv-always-backup", options.advAlwaysBackup);
+      kit.setChecked("doc-opt-adv-remote-copy-update", options.advRemoteCopyUpdate);
+      kit.setChecked("doc-opt-adv-background-save", options.advBackgroundSave);
+      kit.setSelect("doc-opt-adv-fidelity-scope", options.advFidelityScope);
+      kit.setChecked("doc-opt-adv-save-form-text", options.advSaveFormText);
+      kit.setChecked("doc-opt-adv-include-language", options.advIncludeLanguage);
+      kit.setChecked("doc-opt-adv-confirm-format-convert", options.advConfirmFormatConvert);
+      kit.setChecked("doc-opt-adv-update-links-open", options.advUpdateLinksOpen);
+      kit.setChecked("doc-opt-adv-allow-open-draft", options.advAllowOpenDraft);
+      kit.setChecked("doc-opt-adv-background-repaginate", options.advBackgroundRepaginate);
+      kit.setChecked("doc-opt-adv-show-addin-errors", options.advShowAddinErrors);
+      kit.setVal("doc-opt-adv-mail-address", options.advMailAddress);
+      kit.setSelect("doc-opt-adv-layout-scope", options.advLayoutScope);
+      kit.setChecked("doc-opt-adv-layout-space-underline", options.advLayoutSpaceUnderline);
+      kit.setChecked("doc-opt-adv-layout-table-line", options.advLayoutTableLine);
+      kit.setChecked("doc-opt-adv-layout-balance-sbcs", options.advLayoutBalanceSbcs);
+      kit.setChecked("doc-opt-adv-layout-backslash-yen", options.advLayoutBackslashYen);
+      kit.setChecked("doc-opt-adv-layout-exact-line-center", options.advLayoutExactLineCenter);
+      kit.setChecked("doc-opt-adv-layout-shift-return-spacing", options.advLayoutShiftReturnSpacing);
+      kit.setChecked("doc-opt-adv-layout-trailing-space-underline", options.advLayoutTrailingSpaceUnderline);
+      kit.setChecked("doc-opt-adv-layout-line-break-rules", options.advLayoutLineBreakRules);
       const ribbonApi = rc();
       draftRibbonConfig = ribbonApi
         ? ribbonApi.cloneConfig(options.ribbonConfig || ribbonApi.normalizeConfig(null, options.ribbonTabOrder, options.hiddenRibbonTabs))
@@ -2617,6 +3137,7 @@
       renderQuickDual();
       kit.setChecked("doc-opt-privacy-warn-review", options.privacyWarnReview);
       kit.setChecked("doc-opt-privacy-remove-save", options.privacyRemoveOnSave);
+      syncAdvMirrors();
       activateTab(initialTab || "general");
       kit.openDialog("doc-options-dialog");
       renderLanguageLists();
@@ -2836,6 +3357,97 @@
     defaultPasteMode: () => options.defaultPasteMode,
     showBookmarks: () => options.showBookmarks,
     showTextBounds: () => options.showTextBounds,
+    advTypingReplaces: () => options.advTypingReplaces,
+    advSelectWord: () => options.advSelectWord,
+    advDrawingCanvas: () => options.advDrawingCanvas,
+    advSmartParagraph: () => options.advSmartParagraph,
+    advSmartCursor: () => options.advSmartCursor,
+    advOvertypeControl: () => options.advOvertypeControl,
+    advOvertypeMode: () => options.advOvertypeMode,
+    advPromptUpdateStyle: () => options.advPromptUpdateStyle,
+    advStandardListStyle: () => options.advStandardListStyle,
+    advTrackFormatting: () => options.advTrackFormatting,
+    advTrackFormattingErrors: () => options.advTrackFormattingErrors,
+    advUpdateStyleMatch: () => options.advUpdateStyleMatch,
+    advClickAndType: () => options.advClickAndType,
+    advDefaultParagraphStyle: () => options.advDefaultParagraphStyle,
+    advAutoComplete: () => options.advAutoComplete,
+    advNoScreenshotHyperlink: () => options.advNoScreenshotHyperlink,
+    advPasteSameDoc: () => options.advPasteSameDoc,
+    advPasteCrossDoc: () => options.advPasteCrossDoc,
+    advPasteStyleConflict: () => options.advPasteStyleConflict,
+    advPictureFormat: () => options.advPictureFormat,
+    advKeepBullets: () => options.advKeepBullets,
+    advPasteInsertKey: () => options.advPasteInsertKey,
+    advShowPasteOptions: () => options.advShowPasteOptions,
+    advAutoAdjustFormatting: () => options.advAutoAdjustFormatting,
+    advImageScope: () => options.advImageScope,
+    advDiscardEditData: () => options.advDiscardEditData,
+    advNoCompress: () => options.advNoCompress,
+    advImageResolution: () => options.advImageResolution,
+    advChartScope: () => options.advChartScope,
+    advChartProperties: () => options.advChartProperties,
+    advShowBgPrintLayout: () => options.advShowBgPrintLayout,
+    advShowTextWrapped: () => options.advShowTextWrapped,
+    advPicturePlaceholders: () => options.advPicturePlaceholders,
+    advShowDrawings: () => options.advShowDrawings,
+    advShowTextAnimation: () => options.advShowTextAnimation,
+    advShowSmartTags: () => options.advShowSmartTags,
+    advShowCropMarks: () => options.advShowCropMarks,
+    advShowFieldCodes: () => options.advShowFieldCodes,
+    advFieldShading: () => options.advFieldShading,
+    advUseDraftFont: () => options.advUseDraftFont,
+    advDraftFontName: () => options.advDraftFontName,
+    advDraftFontSize: () => options.advDraftFontSize,
+    advPrinterFonts: () => options.advPrinterFonts,
+    advRecentDocs: () => options.advRecentDocs,
+    advQuickRecent: () => options.advQuickRecent,
+    advQuickRecentCount: () => options.advQuickRecentCount,
+    advPinnedFolders: () => options.advPinnedFolders,
+    advStyleAreaWidth: () => options.advStyleAreaWidth,
+    advPixelUnit: () => options.advPixelUnit,
+    advHScrollbar: () => options.advHScrollbar,
+    advVScrollbar: () => options.advVScrollbar,
+    advVRuler: () => options.advVRuler,
+    advOptimizeCharPosition: () => options.advOptimizeCharPosition,
+    advDisableHwAccel: () => options.advDisableHwAccel,
+    advDragUpdate: () => options.advDragUpdate,
+    advSubpixel: () => options.advSubpixel,
+    advPrintDraft: () => options.advPrintDraft,
+    advPrintBackground: () => options.advPrintBackground,
+    advPrintReverse: () => options.advPrintReverse,
+    advPrintXmlTags: () => options.advPrintXmlTags,
+    advPrintFieldCodes: () => options.advPrintFieldCodes,
+    advPrintUpdateTracked: () => options.advPrintUpdateTracked,
+    advPrintFrontDuplex: () => options.advPrintFrontDuplex,
+    advPrintBackDuplex: () => options.advPrintBackDuplex,
+    advScalePaper: () => options.advScalePaper,
+    advDefaultTray: () => options.advDefaultTray,
+    advPrintDocScope: () => options.advPrintDocScope,
+    advPrintPostscript: () => options.advPrintPostscript,
+    advPrintFormData: () => options.advPrintFormData,
+    advConfirmSaveTemplate: () => options.advConfirmSaveTemplate,
+    advAlwaysBackup: () => options.advAlwaysBackup,
+    advRemoteCopyUpdate: () => options.advRemoteCopyUpdate,
+    advBackgroundSave: () => options.advBackgroundSave,
+    advFidelityScope: () => options.advFidelityScope,
+    advSaveFormText: () => options.advSaveFormText,
+    advIncludeLanguage: () => options.advIncludeLanguage,
+    advConfirmFormatConvert: () => options.advConfirmFormatConvert,
+    advUpdateLinksOpen: () => options.advUpdateLinksOpen,
+    advAllowOpenDraft: () => options.advAllowOpenDraft,
+    advBackgroundRepaginate: () => options.advBackgroundRepaginate,
+    advShowAddinErrors: () => options.advShowAddinErrors,
+    advMailAddress: () => options.advMailAddress,
+    advLayoutScope: () => options.advLayoutScope,
+    advLayoutSpaceUnderline: () => options.advLayoutSpaceUnderline,
+    advLayoutTableLine: () => options.advLayoutTableLine,
+    advLayoutBalanceSbcs: () => options.advLayoutBalanceSbcs,
+    advLayoutBackslashYen: () => options.advLayoutBackslashYen,
+    advLayoutExactLineCenter: () => options.advLayoutExactLineCenter,
+    advLayoutShiftReturnSpacing: () => options.advLayoutShiftReturnSpacing,
+    advLayoutTrailingSpaceUnderline: () => options.advLayoutTrailingSpaceUnderline,
+    advLayoutLineBreakRules: () => options.advLayoutLineBreakRules,
     tabMarks: () => options.tabMarks,
     showSpaces: () => options.showSpaces,
     showHighlight: () => options.showHighlight,

@@ -10,6 +10,17 @@
 
   const CALC_MODES = new Set(["auto", "autoNoTable", "manual"]);
   const ENTER_DIRS = new Set(["down", "right", "up", "left", "none"]);
+  const CURSOR_MOVES = new Set(["logical", "visible"]);
+  const SHEET_RULER_UNITS = new Set(["in", "cm", "mm", "pt"]);
+  const COMMENTS_MODES = new Set(["none", "indicator", "all"]);
+  const GRIDLINE_COLORS = new Set(["auto", "black", "blue", "green", "red", "gray"]);
+  const OBJECTS_MODES = new Set(["all", "hide"]);
+  const SLIDE_PASTE_OPTIONS = new Set(["targetTheme", "sourceTheme", "textOnly"]);
+  const SLIDE_OPEN_WITH = new Set(["desktop", "browser"]);
+  const SLIDE_IMAGE_QUALITIES = new Set(["presentation", "print", "email", "document"]);
+  const SLIDE_IMAGE_RESOLUTIONS = new Set(["high"]);
+  const SLIDE_OPEN_VIEWS = new Set(["saved", "normal", "slideSorter", "notes"]);
+  const ADV_CURRENT_SCOPE = new Set(["current"]);
   const SHEET_SAVE_FORMATS = new Set(["xlsx", "ods", "csv"]);
   const SLIDE_SAVE_FORMATS = new Set(["pptx", "odp"]);
   const SLIDE_ASPECTS = new Set(["16:9", "4:3"]);
@@ -110,6 +121,95 @@
     };
   }
 
+  const SHEET_ADV_DEFAULTS = Object.freeze({
+    enterMoveEnabled: true,
+    autoInsertDecimal: false,
+    autoInsertDecimalPlaces: 2,
+    fillHandleEnabled: true,
+    overwriteAlert: true,
+    allowDirectEdit: true,
+    expandFormat: true,
+    autoPercentEntry: true,
+    autoCompleteEnabled: true,
+    flashFillEnabled: true,
+    intellimouseZoom: false,
+    longOperationAlert: true,
+    longOperationCellThreshold: 33554,
+    useSystemSeparators: true,
+    decimalSeparator: ".",
+    thousandsSeparator: ",",
+    cursorMovement: "logical",
+    screenshotNoHyperlink: false,
+    chartElementNameOnHover: true,
+    chartDataValueOnHover: true,
+    chartPropsNewWorkbook: true,
+    chartScope: "current",
+    chartPropsCurrentWorkbook: false,
+    recentDocsShown: 25,
+    quickRecentEnabled: false,
+    quickRecentCount: 4,
+    recentFoldersShown: 20,
+    rulerUnit: "mm",
+    showFormulaBar: true,
+    disableHardwareAccel: false,
+    commentsMode: "all",
+    scrollBarsBetweenSheets: true,
+    showSheetTabs: true,
+    groupDatesInAutoFilter: true,
+    objectsMode: "all",
+    showRowColumnHeaders: true,
+    showFormulas: false,
+    sheetRightToLeft: false,
+    showPageBreaks: false,
+    outlineSymbols: true,
+    gridlineColor: "auto",
+    multiThreadCalc: true,
+    calcThreads: 6,
+    ignoreDde: false,
+    updateLinks: true,
+    a4Scale: false,
+    use1904Date: false,
+    saveExternalLinkValues: true,
+    lotusMenuKeys: false,
+    lotusHelpKeys: false,
+    lotusTransitionEval: false,
+    lotusTransitionEntry: false,
+  });
+
+  const SLIDE_ADV_DEFAULTS = Object.freeze({
+    selectWordOnSelect: true,
+    allowTextDragDrop: true,
+    screenshotNoHyperlink: false,
+    disableSmartArtUi: false,
+    smartGuideFeedback: true,
+    pasteAdjustFormat: true,
+    showPasteOptionsButton: true,
+    slidePasteOption: "targetTheme",
+    openWith: "desktop",
+    penSelectsContent: false,
+    inkGesture: true,
+    imageQuality: "presentation",
+    imageResolution: "high",
+    discardEditingData: false,
+    noCompressImages: false,
+    chartPropsAllNewPresentations: true,
+    chartScope: "current",
+    chartPropsCurrentPresentation: true,
+    showVerticalRuler: false,
+    disableHardwareAccel: false,
+    disableSlideshowHwAccel: false,
+    autoExtendDisplay: true,
+    openView: "saved",
+    showRightClickMenu: true,
+    showPopupToolbar: true,
+    promptKeepInk: true,
+    printWhileWorking: true,
+    printTrueTypeAsGraphics: false,
+    printInsertedObjects: false,
+    printHighQuality: false,
+    printTransparentGraphics: false,
+  });
+
   const SHEET_DEFAULTS = Object.freeze({
     defaultFontSizePt: 11,
     newSheetCount: 1,
@@ -158,6 +258,8 @@
     proofFlagRepeated: true,
     proofMainWordListOnly: false,
     proofLanguage: "ko-KR",
+    // 고급 (PD-1165)
+    ...SHEET_ADV_DEFAULTS,
   });
 
   const SLIDE_DEFAULTS = Object.freeze({
@@ -197,6 +299,8 @@
     proofHideErrors: true,
     proofConfusedWords: false,
     proofMarkGrammar: true,
+    // 고급 (PD-1165)
+    ...SLIDE_ADV_DEFAULTS,
   });
 
   function inRangeInt(val, min, max, fallback) {
@@ -229,6 +333,109 @@
       if (out.length >= 64) break;
     }
     return out;
+  }
+
+  function pickBool(src, key, fallback) {
+    return typeof src[key] === "boolean" ? src[key] : fallback;
+  }
+
+  function pickEnum(src, key, allowed, fallback) {
+    return allowed.has(src[key]) ? src[key] : fallback;
+  }
+
+  function normalizeSheetAdvanced(src) {
+    const d = SHEET_ADV_DEFAULTS;
+    return {
+      enterMoveEnabled: pickBool(src, "enterMoveEnabled", d.enterMoveEnabled),
+      autoInsertDecimal: pickBool(src, "autoInsertDecimal", d.autoInsertDecimal),
+      autoInsertDecimalPlaces: inRangeInt(src.autoInsertDecimalPlaces, 0, 30, d.autoInsertDecimalPlaces),
+      fillHandleEnabled: pickBool(src, "fillHandleEnabled", d.fillHandleEnabled),
+      overwriteAlert: pickBool(src, "overwriteAlert", d.overwriteAlert),
+      allowDirectEdit: pickBool(src, "allowDirectEdit", d.allowDirectEdit),
+      expandFormat: pickBool(src, "expandFormat", d.expandFormat),
+      autoPercentEntry: pickBool(src, "autoPercentEntry", d.autoPercentEntry),
+      autoCompleteEnabled: pickBool(src, "autoCompleteEnabled", d.autoCompleteEnabled),
+      flashFillEnabled: pickBool(src, "flashFillEnabled", d.flashFillEnabled),
+      intellimouseZoom: pickBool(src, "intellimouseZoom", d.intellimouseZoom),
+      longOperationAlert: pickBool(src, "longOperationAlert", d.longOperationAlert),
+      longOperationCellThreshold: inRangeInt(src.longOperationCellThreshold, 1, 1000000, d.longOperationCellThreshold),
+      useSystemSeparators: pickBool(src, "useSystemSeparators", d.useSystemSeparators),
+      decimalSeparator: cleanText(src.decimalSeparator, 3) || d.decimalSeparator,
+      thousandsSeparator: cleanText(src.thousandsSeparator, 3) || d.thousandsSeparator,
+      cursorMovement: pickEnum(src, "cursorMovement", CURSOR_MOVES, d.cursorMovement),
+      screenshotNoHyperlink: pickBool(src, "screenshotNoHyperlink", d.screenshotNoHyperlink),
+      chartElementNameOnHover: pickBool(src, "chartElementNameOnHover", d.chartElementNameOnHover),
+      chartDataValueOnHover: pickBool(src, "chartDataValueOnHover", d.chartDataValueOnHover),
+      chartPropsNewWorkbook: pickBool(src, "chartPropsNewWorkbook", d.chartPropsNewWorkbook),
+      chartScope: pickEnum(src, "chartScope", ADV_CURRENT_SCOPE, d.chartScope),
+      chartPropsCurrentWorkbook: pickBool(src, "chartPropsCurrentWorkbook", d.chartPropsCurrentWorkbook),
+      recentDocsShown: inRangeInt(src.recentDocsShown, 0, 50, d.recentDocsShown),
+      quickRecentEnabled: pickBool(src, "quickRecentEnabled", d.quickRecentEnabled),
+      quickRecentCount: inRangeInt(src.quickRecentCount, 0, 50, d.quickRecentCount),
+      recentFoldersShown: inRangeInt(src.recentFoldersShown, 0, 50, d.recentFoldersShown),
+      rulerUnit: pickEnum(src, "rulerUnit", SHEET_RULER_UNITS, d.rulerUnit),
+      showFormulaBar: pickBool(src, "showFormulaBar", d.showFormulaBar),
+      disableHardwareAccel: pickBool(src, "disableHardwareAccel", d.disableHardwareAccel),
+      commentsMode: pickEnum(src, "commentsMode", COMMENTS_MODES, d.commentsMode),
+      scrollBarsBetweenSheets: pickBool(src, "scrollBarsBetweenSheets", d.scrollBarsBetweenSheets),
+      showSheetTabs: pickBool(src, "showSheetTabs", d.showSheetTabs),
+      groupDatesInAutoFilter: pickBool(src, "groupDatesInAutoFilter", d.groupDatesInAutoFilter),
+      objectsMode: pickEnum(src, "objectsMode", OBJECTS_MODES, d.objectsMode),
+      showRowColumnHeaders: pickBool(src, "showRowColumnHeaders", d.showRowColumnHeaders),
+      showFormulas: pickBool(src, "showFormulas", d.showFormulas),
+      sheetRightToLeft: pickBool(src, "sheetRightToLeft", d.sheetRightToLeft),
+      showPageBreaks: pickBool(src, "showPageBreaks", d.showPageBreaks),
+      outlineSymbols: pickBool(src, "outlineSymbols", d.outlineSymbols),
+      gridlineColor: pickEnum(src, "gridlineColor", GRIDLINE_COLORS, d.gridlineColor),
+      multiThreadCalc: pickBool(src, "multiThreadCalc", d.multiThreadCalc),
+      calcThreads: inRangeInt(src.calcThreads, 1, 64, d.calcThreads),
+      ignoreDde: pickBool(src, "ignoreDde", d.ignoreDde),
+      updateLinks: pickBool(src, "updateLinks", d.updateLinks),
+      a4Scale: pickBool(src, "a4Scale", d.a4Scale),
+      use1904Date: pickBool(src, "use1904Date", d.use1904Date),
+      saveExternalLinkValues: pickBool(src, "saveExternalLinkValues", d.saveExternalLinkValues),
+      lotusMenuKeys: pickBool(src, "lotusMenuKeys", d.lotusMenuKeys),
+      lotusHelpKeys: pickBool(src, "lotusHelpKeys", d.lotusHelpKeys),
+      lotusTransitionEval: pickBool(src, "lotusTransitionEval", d.lotusTransitionEval),
+      lotusTransitionEntry: pickBool(src, "lotusTransitionEntry", d.lotusTransitionEntry),
+    };
+  }
+
+  function normalizeSlideAdvanced(src) {
+    const d = SLIDE_ADV_DEFAULTS;
+    return {
+      selectWordOnSelect: pickBool(src, "selectWordOnSelect", d.selectWordOnSelect),
+      allowTextDragDrop: pickBool(src, "allowTextDragDrop", d.allowTextDragDrop),
+      screenshotNoHyperlink: pickBool(src, "screenshotNoHyperlink", d.screenshotNoHyperlink),
+      disableSmartArtUi: pickBool(src, "disableSmartArtUi", d.disableSmartArtUi),
+      smartGuideFeedback: pickBool(src, "smartGuideFeedback", d.smartGuideFeedback),
+      pasteAdjustFormat: pickBool(src, "pasteAdjustFormat", d.pasteAdjustFormat),
+      showPasteOptionsButton: pickBool(src, "showPasteOptionsButton", d.showPasteOptionsButton),
+      slidePasteOption: pickEnum(src, "slidePasteOption", SLIDE_PASTE_OPTIONS, d.slidePasteOption),
+      openWith: pickEnum(src, "openWith", SLIDE_OPEN_WITH, d.openWith),
+      penSelectsContent: pickBool(src, "penSelectsContent", d.penSelectsContent),
+      inkGesture: pickBool(src, "inkGesture", d.inkGesture),
+      imageQuality: pickEnum(src, "imageQuality", SLIDE_IMAGE_QUALITIES, d.imageQuality),
+      imageResolution: pickEnum(src, "imageResolution", SLIDE_IMAGE_RESOLUTIONS, d.imageResolution),
+      discardEditingData: pickBool(src, "discardEditingData", d.discardEditingData),
+      noCompressImages: pickBool(src, "noCompressImages", d.noCompressImages),
+      chartPropsAllNewPresentations: pickBool(src, "chartPropsAllNewPresentations", d.chartPropsAllNewPresentations),
+      chartScope: pickEnum(src, "chartScope", ADV_CURRENT_SCOPE, d.chartScope),
+      chartPropsCurrentPresentation: pickBool(src, "chartPropsCurrentPresentation", d.chartPropsCurrentPresentation),
+      showVerticalRuler: pickBool(src, "showVerticalRuler", d.showVerticalRuler),
+      disableHardwareAccel: pickBool(src, "disableHardwareAccel", d.disableHardwareAccel),
+      disableSlideshowHwAccel: pickBool(src, "disableSlideshowHwAccel", d.disableSlideshowHwAccel),
+      autoExtendDisplay: pickBool(src, "autoExtendDisplay", d.autoExtendDisplay),
+      openView: pickEnum(src, "openView", SLIDE_OPEN_VIEWS, d.openView),
+      showRightClickMenu: pickBool(src, "showRightClickMenu", d.showRightClickMenu),
+      showPopupToolbar: pickBool(src, "showPopupToolbar", d.showPopupToolbar),
+      promptKeepInk: pickBool(src, "promptKeepInk", d.promptKeepInk),
+      printWhileWorking: pickBool(src, "printWhileWorking", d.printWhileWorking),
+      printTrueTypeAsGraphics: pickBool(src, "printTrueTypeAsGraphics", d.printTrueTypeAsGraphics),
+      printInsertedObjects: pickBool(src, "printInsertedObjects", d.printInsertedObjects),
+      printHighQuality: pickBool(src, "printHighQuality", d.printHighQuality),
+      printTransparentGraphics: pickBool(src, "printTransparentGraphics", d.printTransparentGraphics),
+    };
   }
 
   function cleanColor(raw, fallback) {
@@ -302,6 +509,7 @@
       proofFlagRepeated: src.proofFlagRepeated !== false,
       proofMainWordListOnly: src.proofMainWordListOnly === true,
       proofLanguage: PROOF_LANGUAGES.has(src.proofLanguage) ? src.proofLanguage : "ko-KR",
+      ...normalizeSheetAdvanced(src),
     };
   }
 
@@ -351,6 +559,7 @@
       proofHideErrors: src.proofHideErrors !== false,
       proofConfusedWords: src.proofConfusedWords === true,
       proofMarkGrammar: src.proofMarkGrammar !== false,
+      ...normalizeSlideAdvanced(src),
     };
   }
 
@@ -494,6 +703,17 @@
       root.dataset.eoQuickAnalysis = String(o.quickAnalysis);
       root.dataset.eoLivePreview = String(o.livePreview);
       syncProofingDomOptions(root, o, "SHEET");
+      root.dataset.eoAdvEnterEnabled = String(o.enterMoveEnabled);
+      root.dataset.eoAdvShowFormulas = String(o.showFormulas);
+      root.dataset.eoAdvAutoDecimal = String(o.autoInsertDecimal);
+      root.dataset.eoAdvFillHandle = String(o.fillHandleEnabled);
+      root.dataset.eoAdvShowZeros = String(o.showZeros);
+      root.dataset.eoAdvRulerUnit = o.rulerUnit;
+      root.dataset.eoAdvCommentsMode = o.commentsMode;
+      root.dataset.eoAdvGridlineColor = o.gridlineColor;
+      root.dataset.eoAdvMultiThreadCalc = String(o.multiThreadCalc);
+      root.dataset.eoAdvCalcThreads = String(o.calcThreads);
+      root.dataset.eoAdvUse1904Date = String(o.use1904Date);
     } else if (moduleCode === "SLIDE") {
       const o = getSlideOptions();
       root.dataset.eoA11yLive = String(o.a11yLiveCheck);
@@ -505,6 +725,14 @@
       root.dataset.eoMiniToolbar = String(o.miniToolbar);
       root.dataset.eoLivePreview = String(o.livePreview);
       syncProofingDomOptions(root, o, "SLIDE");
+      root.dataset.eoAdvShowRightClickMenu = String(o.showRightClickMenu);
+      root.dataset.eoAdvShowPopupToolbar = String(o.showPopupToolbar);
+      root.dataset.eoAdvPromptKeepInk = String(o.promptKeepInk);
+      root.dataset.eoAdvEndBlack = String(o.endWithBlackSlide);
+      root.dataset.eoAdvImageQuality = o.imageQuality;
+      root.dataset.eoAdvOpenView = o.openView;
+      root.dataset.eoAdvShowVerticalRuler = String(o.showVerticalRuler);
+      root.dataset.eoAdvAutoExtendDisplay = String(o.autoExtendDisplay);
     }
   }
 
@@ -564,6 +792,10 @@
       const activeSheet = runtime.getActiveSheetName?.() || "Sheet1";
       host.__CONSORSOFFICE_SHEET_VIEW_STATE__?.setGridShown?.(activeSheet, opts.showGridlines);
     }
+    const liveView = host.__CONSORSOFFICE_SHEET_VIEW_OPTIONS_LIVE__;
+    liveView?.setFormulasShown?.(opts.showFormulas);
+    liveView?.setHeadingsShown?.(opts.showRowColumnHeaders);
+    liveView?.setFormulaBarShown?.(opts.showFormulaBar);
     applyBlankSheetCount(opts, document);
     runtime.getSheetController?.()?.refreshDisplayOptions?.();
     syncModuleDomOptions("SHEET", document);
@@ -747,7 +979,6 @@
       ?.querySelector?.(".dialog-swatch-chip")
       ?.style?.setProperty?.("--dialog-swatch", o.errorIndicatorColor);
     syncSheetErrorRules(kit, sheetErrorRulesNow());
-    kit.setSelect("sheet-opt-enter-dir", o.enterMoveDir);
     kit.setChecked("sheet-opt-gridlines", liveGrid !== undefined ? Boolean(liveGrid) : o.showGridlines);
     kit.setChecked("sheet-opt-show-zeros", o.showZeros);
     kit.setVal("sheet-opt-autorecover-min", String(o.autoRecoverMinutes));
@@ -763,6 +994,7 @@
     kit.setChecked("sheet-opt-quick-analysis", o.quickAnalysis);
     kit.setChecked("sheet-opt-live-preview", o.livePreview);
     setSheetA11yFontSelect(document, kit, fontSizePt);
+    syncSheetAdvancedForm(document, kit, o);
   }
 
   function syncSlideForm(document, kit) {
@@ -772,9 +1004,6 @@
     kit.setSelect("slide-opt-aspect", o.defaultAspect);
     kit.setSelect("slide-opt-save-fmt", o.defaultSaveFormat);
     kit.setVal("slide-opt-autorecover-min", String(o.autoRecoverMinutes));
-    kit.setChecked("slide-opt-end-black", o.endWithBlackSlide);
-    kit.setVal("slide-opt-max-undo", String(o.maxUndoSteps));
-    kit.setChecked("slide-opt-snap", o.snapToGuides);
     kit.setChecked("slide-opt-a11y-live", o.a11yLiveCheck);
     kit.setChecked("slide-opt-a11y-sound", o.a11ySound);
     kit.setSelect("slide-opt-a11y-sound-scheme", o.a11ySoundScheme);
@@ -783,12 +1012,259 @@
     kit.setChecked("slide-opt-a11y-start-screen", o.showStartScreen);
     kit.setChecked("slide-opt-mini-toolbar", o.miniToolbar);
     kit.setChecked("slide-opt-live-preview", o.livePreview);
+    syncSlideAdvancedForm(document, kit, o);
   }
 
   function syncSlideProofDependents(doc) {
     const checkTyping = doc.getElementById(PROOF_DOM.SLIDE.checkTyping);
     const hideErrors = doc.getElementById(PROOF_DOM.SLIDE.hideErrors);
     if (hideErrors) hideErrors.disabled = !checkTyping?.checked;
+  }
+
+  function bindPairedCheckbox(doc, kit, firstId, secondId) {
+    let busy = false;
+    const sync = (srcId, dstId) => {
+      if (busy) return;
+      const src = doc.getElementById(srcId);
+      const dst = doc.getElementById(dstId);
+      if (!src || !dst || dst.checked === src.checked) return;
+      busy = true;
+      try {
+        kit.setChecked(dstId, src.checked);
+      } finally {
+        busy = false;
+      }
+    };
+    doc.getElementById(firstId)?.addEventListener("change", () => sync(firstId, secondId));
+    doc.getElementById(secondId)?.addEventListener("change", () => sync(secondId, firstId));
+  }
+
+  function setRadioGroup(document, name, value) {
+    for (const input of document.querySelectorAll?.(`input[name="${name}"]`) || []) {
+      input.checked = input.value === value;
+    }
+  }
+
+  function readRadioGroup(document, name, fallback) {
+    for (const input of document.querySelectorAll?.(`input[name="${name}"]`) || []) {
+      if (input.checked) return input.value;
+    }
+    return fallback;
+  }
+
+  function syncSheetAdvancedDependents(document) {
+    const enterCb = document.getElementById("sheet-opt-enter-enabled");
+    const dirSel = document.getElementById("sheet-opt-enter-dir");
+    if (dirSel) {
+      dirSel.disabled = !enterCb?.checked;
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(dirSel);
+    }
+    const decCb = document.getElementById("sheet-opt-auto-decimal");
+    const places = document.getElementById("sheet-opt-decimal-places");
+    if (places) places.disabled = !decCb?.checked;
+    const quickCb = document.getElementById("sheet-opt-quick-recent");
+    const quickCount = document.getElementById("sheet-opt-quick-recent-count");
+    if (quickCount) quickCount.disabled = !quickCb?.checked;
+  }
+
+  function syncSheetAdvancedForm(document, kit, o) {
+    const checkboxes = [
+      ["sheet-opt-enter-enabled", "enterMoveEnabled"],
+      ["sheet-opt-auto-decimal", "autoInsertDecimal"],
+      ["sheet-opt-fill-handle", "fillHandleEnabled"],
+      ["sheet-opt-overwrite-alert", "overwriteAlert"],
+      ["sheet-opt-direct-edit", "allowDirectEdit"],
+      ["sheet-opt-expand-format", "expandFormat"],
+      ["sheet-opt-auto-percent", "autoPercentEntry"],
+      ["sheet-opt-auto-complete", "autoCompleteEnabled"],
+      ["sheet-opt-flash-fill", "flashFillEnabled"],
+      ["sheet-opt-intellimouse-zoom", "intellimouseZoom"],
+      ["sheet-opt-long-op-alert", "longOperationAlert"],
+      ["sheet-opt-system-separators", "useSystemSeparators"],
+      ["sheet-opt-screenshot-hyperlink", "screenshotNoHyperlink"],
+      ["sheet-opt-chart-name-hover", "chartElementNameOnHover"],
+      ["sheet-opt-chart-value-hover", "chartDataValueOnHover"],
+      ["sheet-opt-chart-props-new", "chartPropsNewWorkbook"],
+      ["sheet-opt-chart-props-current", "chartPropsCurrentWorkbook"],
+      ["sheet-opt-quick-recent", "quickRecentEnabled"],
+      ["sheet-opt-formula-bar", "showFormulaBar"],
+      ["sheet-opt-adv-function-screentips", "showFunctionScreenTips"],
+      ["sheet-opt-hardware-accel", "disableHardwareAccel"],
+      ["sheet-opt-scroll-bars", "scrollBarsBetweenSheets"],
+      ["sheet-opt-sheet-tabs", "showSheetTabs"],
+      ["sheet-opt-group-dates", "groupDatesInAutoFilter"],
+      ["sheet-opt-headings", "showRowColumnHeaders"],
+      ["sheet-opt-show-formulas", "showFormulas"],
+      ["sheet-opt-sheet-rtl", "sheetRightToLeft"],
+      ["sheet-opt-page-breaks", "showPageBreaks"],
+      ["sheet-opt-outline-symbols", "outlineSymbols"],
+      ["sheet-opt-multi-thread-calc", "multiThreadCalc"],
+      ["sheet-opt-ignore-dde", "ignoreDde"],
+      ["sheet-opt-update-links", "updateLinks"],
+      ["sheet-opt-a4-scale", "a4Scale"],
+      ["sheet-opt-1904-date", "use1904Date"],
+      ["sheet-opt-external-link-values", "saveExternalLinkValues"],
+      ["sheet-opt-lotus-menu-keys", "lotusMenuKeys"],
+      ["sheet-opt-lotus-help-keys", "lotusHelpKeys"],
+      ["sheet-opt-lotus-transition-eval", "lotusTransitionEval"],
+      ["sheet-opt-lotus-transition-entry", "lotusTransitionEntry"],
+    ];
+    for (const [id, key] of checkboxes) kit.setChecked(id, o[key]);
+    kit.setVal("sheet-opt-decimal-places", String(o.autoInsertDecimalPlaces));
+    kit.setVal("sheet-opt-long-op-cells", String(o.longOperationCellThreshold));
+    kit.setVal("sheet-opt-decimal-sep", o.decimalSeparator);
+    kit.setVal("sheet-opt-thousands-sep", o.thousandsSeparator);
+    kit.setVal("sheet-opt-recent-docs", String(o.recentDocsShown));
+    kit.setVal("sheet-opt-quick-recent-count", String(o.quickRecentCount));
+    kit.setVal("sheet-opt-recent-folders", String(o.recentFoldersShown));
+    kit.setVal("sheet-opt-calc-threads", String(o.calcThreads));
+    kit.setSelect("sheet-opt-ruler-unit", o.rulerUnit);
+    kit.setSelect("sheet-opt-gridline-color", o.gridlineColor);
+    kit.setSelect("sheet-opt-chart-scope", o.chartScope);
+    setRadioGroup(document, "sheet-opt-cursor-move", o.cursorMovement);
+    setRadioGroup(document, "sheet-opt-comments-mode", o.commentsMode);
+    setRadioGroup(document, "sheet-opt-objects-mode", o.objectsMode);
+    syncSheetAdvancedDependents(document);
+  }
+
+  function readSheetAdvancedForm(document, kit) {
+    return {
+      enterMoveEnabled: kit.checked("sheet-opt-enter-enabled"),
+      enterMoveDir: kit.val("sheet-opt-enter-dir"),
+      autoInsertDecimal: kit.checked("sheet-opt-auto-decimal"),
+      autoInsertDecimalPlaces: kit.val("sheet-opt-decimal-places"),
+      fillHandleEnabled: kit.checked("sheet-opt-fill-handle"),
+      overwriteAlert: kit.checked("sheet-opt-overwrite-alert"),
+      allowDirectEdit: kit.checked("sheet-opt-direct-edit"),
+      expandFormat: kit.checked("sheet-opt-expand-format"),
+      autoPercentEntry: kit.checked("sheet-opt-auto-percent"),
+      autoCompleteEnabled: kit.checked("sheet-opt-auto-complete"),
+      flashFillEnabled: kit.checked("sheet-opt-flash-fill"),
+      intellimouseZoom: kit.checked("sheet-opt-intellimouse-zoom"),
+      longOperationAlert: kit.checked("sheet-opt-long-op-alert"),
+      longOperationCellThreshold: kit.val("sheet-opt-long-op-cells"),
+      useSystemSeparators: kit.checked("sheet-opt-system-separators"),
+      decimalSeparator: kit.val("sheet-opt-decimal-sep"),
+      thousandsSeparator: kit.val("sheet-opt-thousands-sep"),
+      cursorMovement: readRadioGroup(document, "sheet-opt-cursor-move", "logical"),
+      screenshotNoHyperlink: kit.checked("sheet-opt-screenshot-hyperlink"),
+      chartElementNameOnHover: kit.checked("sheet-opt-chart-name-hover"),
+      chartDataValueOnHover: kit.checked("sheet-opt-chart-value-hover"),
+      chartPropsNewWorkbook: kit.checked("sheet-opt-chart-props-new"),
+      chartScope: kit.val("sheet-opt-chart-scope"),
+      chartPropsCurrentWorkbook: kit.checked("sheet-opt-chart-props-current"),
+      recentDocsShown: kit.val("sheet-opt-recent-docs"),
+      quickRecentEnabled: kit.checked("sheet-opt-quick-recent"),
+      quickRecentCount: kit.val("sheet-opt-quick-recent-count"),
+      recentFoldersShown: kit.val("sheet-opt-recent-folders"),
+      rulerUnit: kit.val("sheet-opt-ruler-unit"),
+      showFormulaBar: kit.checked("sheet-opt-formula-bar"),
+      disableHardwareAccel: kit.checked("sheet-opt-hardware-accel"),
+      commentsMode: readRadioGroup(document, "sheet-opt-comments-mode", "all"),
+      scrollBarsBetweenSheets: kit.checked("sheet-opt-scroll-bars"),
+      showSheetTabs: kit.checked("sheet-opt-sheet-tabs"),
+      groupDatesInAutoFilter: kit.checked("sheet-opt-group-dates"),
+      objectsMode: readRadioGroup(document, "sheet-opt-objects-mode", "all"),
+      showGridlines: kit.checked("sheet-opt-gridlines"),
+      showRowColumnHeaders: kit.checked("sheet-opt-headings"),
+      showFormulas: kit.checked("sheet-opt-show-formulas"),
+      sheetRightToLeft: kit.checked("sheet-opt-sheet-rtl"),
+      showPageBreaks: kit.checked("sheet-opt-page-breaks"),
+      showZeros: kit.checked("sheet-opt-show-zeros"),
+      outlineSymbols: kit.checked("sheet-opt-outline-symbols"),
+      gridlineColor: kit.val("sheet-opt-gridline-color"),
+      multiThreadCalc: kit.checked("sheet-opt-multi-thread-calc"),
+      calcThreads: kit.val("sheet-opt-calc-threads"),
+      ignoreDde: kit.checked("sheet-opt-ignore-dde"),
+      updateLinks: kit.checked("sheet-opt-update-links"),
+      a4Scale: kit.checked("sheet-opt-a4-scale"),
+      use1904Date: kit.checked("sheet-opt-1904-date"),
+      saveExternalLinkValues: kit.checked("sheet-opt-external-link-values"),
+      lotusMenuKeys: kit.checked("sheet-opt-lotus-menu-keys"),
+      lotusHelpKeys: kit.checked("sheet-opt-lotus-help-keys"),
+      lotusTransitionEval: kit.checked("sheet-opt-lotus-transition-eval"),
+      lotusTransitionEntry: kit.checked("sheet-opt-lotus-transition-entry"),
+    };
+  }
+
+  function syncSlideAdvancedForm(document, kit, o) {
+    const checkboxes = [
+      ["slide-opt-select-word", "selectWordOnSelect"],
+      ["slide-opt-drag-drop", "allowTextDragDrop"],
+      ["slide-opt-screenshot-nohyperlink", "screenshotNoHyperlink"],
+      ["slide-opt-smartart-ui", "disableSmartArtUi"],
+      ["slide-opt-smart-guides", "smartGuideFeedback"],
+      ["slide-opt-snap", "snapToGuides"],
+      ["slide-opt-paste-format", "pasteAdjustFormat"],
+      ["slide-opt-paste-options", "showPasteOptionsButton"],
+      ["slide-opt-pen-select", "penSelectsContent"],
+      ["slide-opt-ink-gesture", "inkGesture"],
+      ["slide-opt-discard-edit", "discardEditingData"],
+      ["slide-opt-no-compress", "noCompressImages"],
+      ["slide-opt-adv-shortcut-keys", "a11yScreenTipShortcuts"],
+      ["slide-opt-show-vertical-ruler", "showVerticalRuler"],
+      ["slide-opt-hardware-accel-off", "disableHardwareAccel"],
+      ["slide-opt-slideshow-hw-accel-off", "disableSlideshowHwAccel"],
+      ["slide-opt-auto-extend-display", "autoExtendDisplay"],
+      ["slide-opt-chart-props-new", "chartPropsAllNewPresentations"],
+      ["slide-opt-chart-props-current", "chartPropsCurrentPresentation"],
+      ["slide-opt-show-right-click-menu", "showRightClickMenu"],
+      ["slide-opt-show-popup-toolbar", "showPopupToolbar"],
+      ["slide-opt-prompt-keep-ink", "promptKeepInk"],
+      ["slide-opt-end-black", "endWithBlackSlide"],
+      ["slide-opt-print-while-working", "printWhileWorking"],
+      ["slide-opt-print-truetype", "printTrueTypeAsGraphics"],
+      ["slide-opt-print-objects", "printInsertedObjects"],
+      ["slide-opt-print-high-quality", "printHighQuality"],
+      ["slide-opt-print-transparent", "printTransparentGraphics"],
+    ];
+    for (const [id, key] of checkboxes) kit.setChecked(id, o[key]);
+    kit.setVal("slide-opt-max-undo", String(o.maxUndoSteps));
+    kit.setSelect("slide-opt-slide-paste", o.slidePasteOption);
+    kit.setSelect("slide-opt-open-with", o.openWith);
+    kit.setSelect("slide-opt-image-quality", o.imageQuality);
+    kit.setSelect("slide-opt-image-resolution", o.imageResolution);
+    kit.setSelect("slide-opt-chart-scope", o.chartScope);
+    kit.setSelect("slide-opt-open-view", o.openView);
+  }
+
+  function readSlideAdvancedForm(document, kit) {
+    return {
+      selectWordOnSelect: kit.checked("slide-opt-select-word"),
+      allowTextDragDrop: kit.checked("slide-opt-drag-drop"),
+      screenshotNoHyperlink: kit.checked("slide-opt-screenshot-nohyperlink"),
+      disableSmartArtUi: kit.checked("slide-opt-smartart-ui"),
+      smartGuideFeedback: kit.checked("slide-opt-smart-guides"),
+      maxUndoSteps: kit.val("slide-opt-max-undo"),
+      snapToGuides: kit.checked("slide-opt-snap"),
+      pasteAdjustFormat: kit.checked("slide-opt-paste-format"),
+      showPasteOptionsButton: kit.checked("slide-opt-paste-options"),
+      slidePasteOption: kit.val("slide-opt-slide-paste"),
+      openWith: kit.val("slide-opt-open-with"),
+      penSelectsContent: kit.checked("slide-opt-pen-select"),
+      inkGesture: kit.checked("slide-opt-ink-gesture"),
+      imageQuality: kit.val("slide-opt-image-quality"),
+      imageResolution: kit.val("slide-opt-image-resolution"),
+      discardEditingData: kit.checked("slide-opt-discard-edit"),
+      noCompressImages: kit.checked("slide-opt-no-compress"),
+      chartPropsAllNewPresentations: kit.checked("slide-opt-chart-props-new"),
+      chartScope: kit.val("slide-opt-chart-scope"),
+      chartPropsCurrentPresentation: kit.checked("slide-opt-chart-props-current"),
+      showVerticalRuler: kit.checked("slide-opt-show-vertical-ruler"),
+      disableHardwareAccel: kit.checked("slide-opt-hardware-accel-off"),
+      disableSlideshowHwAccel: kit.checked("slide-opt-slideshow-hw-accel-off"),
+      autoExtendDisplay: kit.checked("slide-opt-auto-extend-display"),
+      openView: kit.val("slide-opt-open-view"),
+      showRightClickMenu: kit.checked("slide-opt-show-right-click-menu"),
+      showPopupToolbar: kit.checked("slide-opt-show-popup-toolbar"),
+      promptKeepInk: kit.checked("slide-opt-prompt-keep-ink"),
+      endWithBlackSlide: kit.checked("slide-opt-end-black"),
+      printWhileWorking: kit.checked("slide-opt-print-while-working"),
+      printTrueTypeAsGraphics: kit.checked("slide-opt-print-truetype"),
+      printInsertedObjects: kit.checked("slide-opt-print-objects"),
+      printHighQuality: kit.checked("slide-opt-print-high-quality"),
+      printTransparentGraphics: kit.checked("slide-opt-print-transparent"),
+    };
   }
 
   function syncAutoCorrectCheckboxes(doc, module, o) {
@@ -1281,10 +1757,8 @@
           suggestLegacyFormulas: kit.checked("sheet-opt-suggest-legacy"),
           backgroundErrorCheck: kit.checked("sheet-opt-errcheck-background"),
           errorIndicatorColor: kit.val("sheet-opt-error-indicator-color"),
-          enterMoveDir: kit.val("sheet-opt-enter-dir"),
-          showGridlines: kit.checked("sheet-opt-gridlines"),
-          showZeros: kit.checked("sheet-opt-show-zeros"),
           autoRecoverMinutes: kit.val("sheet-opt-autorecover-min"),
+          ...readSheetAdvancedForm(doc, kit),
           defaultSaveFormat: kit.val("sheet-opt-save-fmt"),
           a11yLiveCheck: kit.checked("sheet-opt-a11y-live"),
           a11ySound: kit.checked("sheet-opt-a11y-sound"),
@@ -1339,6 +1813,10 @@
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
         );
+        bindPairedCheckbox(doc, dlgKit, "sheet-opt-a11y-fn-screentips", "sheet-opt-adv-function-screentips");
+        for (const id of ["sheet-opt-enter-enabled", "sheet-opt-auto-decimal", "sheet-opt-quick-recent"]) {
+          doc.getElementById(id)?.addEventListener("change", () => syncSheetAdvancedDependents(doc));
+        }
         for (const radio of dialog.querySelectorAll('input[name="sheet-opt-calc-mode-radio"]')) {
           radio.addEventListener("change", () => {
             const mode = radio.value || radio.getAttribute?.("value") || "auto";
@@ -1437,9 +1915,6 @@
           defaultAspect: kit.val("slide-opt-aspect"),
           defaultSaveFormat: kit.val("slide-opt-save-fmt"),
           autoRecoverMinutes: kit.val("slide-opt-autorecover-min"),
-          endWithBlackSlide: kit.checked("slide-opt-end-black"),
-          maxUndoSteps: kit.val("slide-opt-max-undo"),
-          snapToGuides: kit.checked("slide-opt-snap"),
           a11yLiveCheck: kit.checked("slide-opt-a11y-live"),
           a11ySound: kit.checked("slide-opt-a11y-sound"),
           a11ySoundScheme: kit.val("slide-opt-a11y-sound-scheme"),
@@ -1447,6 +1922,7 @@
           showStartScreen: kit.checked("slide-opt-a11y-start-screen"),
           miniToolbar: kit.checked("slide-opt-mini-toolbar"),
           livePreview: kit.checked("slide-opt-live-preview"),
+          ...readSlideAdvancedForm(doc, kit),
           ...(slideQuickController?.getState?.() || {}),
           ...readProofingForm(doc, "SLIDE"),
           ...(slideProofingController?.getState?.() || {}),
@@ -1492,6 +1968,7 @@
         doc.getElementById("slide-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "slide-opt-a11y-sound", "slide-opt-a11y-sound-scheme")
         );
+        bindPairedCheckbox(doc, dlgKit, "slide-opt-a11y-shortcuts", "slide-opt-adv-shortcut-keys");
       },
     );
     if (!activateTab) return false;
@@ -1557,7 +2034,11 @@
       sheetOpts.useGetPivotData !== SHEET_DEFAULTS.useGetPivotData ||
       sheetOpts.suggestLegacyFormulas !== SHEET_DEFAULTS.suggestLegacyFormulas ||
       sheetOpts.backgroundErrorCheck !== SHEET_DEFAULTS.backgroundErrorCheck ||
-      sheetOpts.errorIndicatorColor !== SHEET_DEFAULTS.errorIndicatorColor;
+      sheetOpts.errorIndicatorColor !== SHEET_DEFAULTS.errorIndicatorColor ||
+      sheetOpts.showFormulas !== SHEET_DEFAULTS.showFormulas ||
+      sheetOpts.showRowColumnHeaders !== SHEET_DEFAULTS.showRowColumnHeaders ||
+      sheetOpts.showFormulaBar !== SHEET_DEFAULTS.showFormulaBar ||
+      !sheetOpts.enterMoveEnabled;
     if (hasCustomSheet) {
       applySheetLive(sheetOpts, doc, {
         syncCalc:
@@ -1604,7 +2085,17 @@
     sheetSuggestLegacyFormulas: () => getSheetOptions().suggestLegacyFormulas,
     sheetBackgroundErrorCheck: () => getSheetOptions().backgroundErrorCheck,
     sheetErrorIndicatorColor: () => getSheetOptions().errorIndicatorColor,
-    sheetEnterDirection: () => getSheetOptions().enterMoveDir,
+    sheetEnterDirection: () => {
+      const o = getSheetOptions();
+      return o.enterMoveEnabled ? o.enterMoveDir : "none";
+    },
+    sheetEnterEnabled: () => getSheetOptions().enterMoveEnabled,
+    sheetShowFormulas: () => getSheetOptions().showFormulas,
+    sheetShowRowColumnHeaders: () => getSheetOptions().showRowColumnHeaders,
+    sheetShowFormulaBar: () => getSheetOptions().showFormulaBar,
+    sheetAutoInsertDecimal: () => getSheetOptions().autoInsertDecimal,
+    sheetRulerUnit: () => getSheetOptions().rulerUnit,
+    sheetCommentsMode: () => getSheetOptions().commentsMode,
     sheetShowGridlines: () => getSheetOptions().showGridlines,
     sheetShowZeros: () => getSheetOptions().showZeros,
     sheetAutoRecoverMinutes: () => getSheetOptions().autoRecoverMinutes,
@@ -1650,6 +2141,12 @@
     slideEndWithBlackSlide: () => getSlideOptions().endWithBlackSlide,
     slideMaxUndoSteps: () => getSlideOptions().maxUndoSteps,
     slideSnapToGuides: () => getSlideOptions().snapToGuides,
+    slideSelectWordOnSelect: () => getSlideOptions().selectWordOnSelect,
+    slideImageQuality: () => getSlideOptions().imageQuality,
+    slideShowPopupToolbar: () => getSlideOptions().showPopupToolbar,
+    slidePromptKeepInk: () => getSlideOptions().promptKeepInk,
+    slideShowRightClickMenu: () => getSlideOptions().showRightClickMenu,
+    slidePrintHighQuality: () => getSlideOptions().printHighQuality,
     slideSkipTransitionOnBack: () => getSlideOptions().skipTransitionOnBack,
     slideA11yLiveCheck: () => getSlideOptions().a11yLiveCheck,
     slideA11ySound: () => getSlideOptions().a11ySound,

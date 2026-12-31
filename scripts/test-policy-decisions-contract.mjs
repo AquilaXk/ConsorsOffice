@@ -61,8 +61,8 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1168);
-  assert.ok(stats.sections >= 994);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
+  assert.equal(stats.max, 1169);
+  assert.ok(stats.sections >= 993);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
   assert.match(byNumber.get(1036).title, /^DOC 페이지 설정 참조 문구/);
@@ -109,6 +109,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1166).title, /^SHEET 옵션 언어 교정 탭 한국어 실캡처 1:1 정렬/);
   assert.match(byNumber.get(1167).title, /^SHEET·SLIDE 옵션 저장·언어 교정 콤보·단추 너비 토큰 정렬/);
   assert.match(byNumber.get(1168).title, /^사용자 인터페이스 옵션 3\/5 정리, SHEET 빠른 분석·미니 도구 모음 배선과 전 기능 점검표/);
+  assert.match(byNumber.get(1169).title, /^DOC·SHEET·SLIDE 옵션 고급 탭 한국어 실캡처 1:1 정렬/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

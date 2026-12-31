@@ -1224,6 +1224,43 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 }
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #doc-review-pane { grid-column: 3; }
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #pages-inspector { grid-column: 4; }
+/* 세로 눈금자만 숨김 (PD-1165): 가로 눈금자 행은 남기고 첫 열만 접는다. */
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #doc-review-pane:not([hidden])),
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) var(--doc-side-width, 260px);
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #doc-review-pane:not([hidden])) > .doc-scroll-container,
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-inspector:not([hidden])) > .doc-scroll-container {
+  grid-column: 1;
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #doc-review-pane:not([hidden])) > #doc-review-pane,
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-inspector:not([hidden])) > #pages-inspector {
+  grid-column: 2;
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) var(--doc-side-width, 260px) var(--doc-side-width, 260px);
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #doc-review-pane { grid-column: 2; }
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #pages-inspector { grid-column: 3; }
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])) {
+  grid-template-columns: 148px minmax(0, 1fr);
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > .doc-scroll-container {
+  grid-column: 2;
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])),
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: 148px minmax(0, 1fr) var(--doc-side-width, 260px);
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #doc-review-pane,
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #pages-inspector {
+  grid-column: 3;
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: 148px minmax(0, 1fr) var(--doc-side-width, 260px) var(--doc-side-width, 260px);
+}
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #doc-review-pane { grid-column: 3; }
+:root[data-eo-adv-v-ruler="false"] #app:not([data-doc-ruler="hidden"]) .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #pages-inspector { grid-column: 4; }
 .pages-thumbs {
   grid-column: 1;
   grid-row: 1 / -1;

@@ -6031,6 +6031,41 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-options-dialog [data-opt-panel="save"] .doc-opt-save-autorecover-row > .eo-stepper { flex: 0 0 auto; width: var(--control-width-sm); }
 #doc-options-dialog [data-opt-panel="save"] .doc-opt-save-subrow { padding-left: var(--options-save-sub-indent); }
 #doc-options-dialog [data-opt-panel="save"] .dialog-checkbox:has(> input:disabled) span { color: var(--color-text-disabled); }
+/* PD-1165: DOC 옵션 고급 탭 섹션·보조 행·숫자/콤보/우편 주소. */
+#doc-options-dialog [data-opt-panel="advanced"] > .dialog-group { margin-top: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-3); }
+#doc-options-dialog [data-opt-panel="advanced"] > .dialog-group:first-child { margin-top: 0; }
+#doc-options-dialog [data-opt-panel="advanced"] > .dialog-group:last-child { margin-bottom: 0; }
+#doc-options-dialog [data-opt-panel="advanced"] .dialog-row { align-items: center; margin-bottom: var(--space-2); }
+#doc-options-dialog [data-opt-panel="advanced"] .dialog-row:last-child { margin-bottom: 0; }
+#doc-options-dialog [data-opt-panel="advanced"] .dialog-row > .dialog-label { width: var(--options-adv-label-width); min-width: var(--options-adv-label-width); }
+#doc-options-dialog [data-opt-panel="advanced"] .dialog-row > .custom-select { width: var(--control-width-xl); min-width: 0; }
+#doc-options-dialog [data-opt-panel="advanced"] .dialog-row > .dialog-input { width: var(--control-width-sm); flex: 0 0 auto; text-align: left; font-variant-numeric: tabular-nums; }
+#doc-options-dialog [data-opt-panel="advanced"] .doc-opt-adv-subrow { padding-left: var(--options-adv-sub-indent); }
+#doc-options-dialog [data-opt-panel="advanced"] .doc-opt-adv-recent-row { gap: var(--label-control-gap); }
+#doc-options-dialog [data-opt-panel="advanced"] .doc-opt-adv-recent-row > .dialog-checkbox { width: auto; min-width: 0; flex: 0 0 auto; }
+#doc-options-dialog [data-opt-panel="advanced"] .doc-opt-adv-mail-row { align-items: flex-start; }
+#doc-options-dialog [data-opt-panel="advanced"] .doc-opt-adv-mail-row > .dialog-label { padding-top: var(--space-1); }
+#doc-options-dialog [data-opt-panel="advanced"] .dialog-row > textarea.dialog-text-input { flex: 1 1 auto; width: auto; min-width: 0; height: var(--options-adv-mail-height); padding: var(--space-1) var(--control-padding-x) var(--space-1) calc(var(--control-inset-sm) - var(--control-border-width)); resize: none; }
+#doc-options-dialog [data-opt-panel="advanced"] .dialog-checkbox:has(> input:disabled) span { color: var(--color-text-disabled); }
+/* PD-1165: SHEET·SLIDE 옵션 ▸ 고급 섹션·보조 행·숫자/콤보. */
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) > .dialog-group { margin-top: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-3); }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) > .dialog-group:first-child { margin-top: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) > .dialog-group:last-child { margin-bottom: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .dialog-row { align-items: center; margin-bottom: var(--space-2); }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .dialog-row:last-child { margin-bottom: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .dialog-row > .dialog-label { width: var(--options-adv-label-width); min-width: var(--options-adv-label-width); white-space: nowrap; text-align: right; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .dialog-row > .custom-select { width: var(--control-width-xl); min-width: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .dialog-row > .dialog-input { width: var(--control-width-sm); flex: 0 0 auto; text-align: left; font-variant-numeric: tabular-nums; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-subrow { padding-left: var(--options-adv-sub-indent); }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-subrow > .dialog-label { width: calc(var(--options-adv-label-width) - var(--options-adv-sub-indent)); min-width: calc(var(--options-adv-label-width) - var(--options-adv-sub-indent)); }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .dialog-checkbox { white-space: nowrap; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .dialog-row > .dialog-checkbox { flex: 0 1 auto; min-width: 0; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-choices-row { flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-choices-row > .dialog-label { width: auto; min-width: 0; text-align: left; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-choices { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding-left: var(--space-5); }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-open-row > .dialog-label { width: auto; min-width: 0; flex: 0 0 auto; white-space: nowrap; }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-recent-row { gap: var(--label-control-gap); }
+:is(#sheet-options-dialog, #slide-options-dialog) :is([data-sheet-opt-panel="advanced"], [data-slide-opt-panel="advanced"]) .office-opt-adv-recent-row > .dialog-checkbox { width: auto; min-width: 0; flex: 0 0 auto; white-space: nowrap; }
 #doc-options-dialog .custom-select[data-select-id="doc-opt-save-share-precision"] { width: var(--control-width-md); min-width: 0; }
 #doc-options-dialog .doc-opt-lang-group .dialog-status-row { text-align: left; }
 #doc-options-dialog .doc-opt-lang-group .dialog-status-row:has(> :empty) { display: none; }

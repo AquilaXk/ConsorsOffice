@@ -5147,21 +5147,138 @@
         <div class="dialog-body" role="tabpanel" aria-label="고급" data-opt-panel="advanced" hidden>
           <fieldset class="dialog-group">
             <legend>편집 옵션</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-drag-edit" type="checkbox" /><span>텍스트 끌어서 놓기 허용</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ctrl-click-link" type="checkbox" checked /><span>&lt;Ctrl&gt; 키를 누른 상태로 클릭하여 하이퍼링크로 이동</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-typing-replaces" type="checkbox" checked /><span>입력할 때 선택한 텍스트를 지우고 쓰기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-select-word" type="checkbox" checked /><span>선택 시, 자동으로 단어 전체 선택</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-drag-edit" type="checkbox" checked /><span>텍스트를 끌어서 놓을 수 있음</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-ctrl-click-link" type="checkbox" checked /><span>&lt;Ctrl&gt; 키를 누른 채 클릭하여 하이퍼링크로 이동</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-drawing-canvas" type="checkbox" /><span>도형을 삽입할 때 자동으로 그리기 캔버스 만들기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-smart-paragraph" type="checkbox" checked /><span>스마트 단락 선택 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-smart-cursor" type="checkbox" checked /><span>스마트 커서 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-overtype-control" type="checkbox" /><span>&lt;Insert&gt; 키를 사용하여 겹쳐쓰기 모드 제어</span></label></div>
+            <div class="dialog-row doc-opt-adv-subrow"><label class="dialog-checkbox"><input id="doc-opt-adv-overtype-mode" type="checkbox" disabled /><span>겹쳐쓰기 모드 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-prompt-update-style" type="checkbox" /><span>스타일 업데이트할 때 확인</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-standard-list-style" type="checkbox" /><span>글머리 기호 또는 번호 매기기 목록에 표준 스타일 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-track-formatting" type="checkbox" /><span>서식 변경 내역 표시</span></label></div>
+            <div class="dialog-row doc-opt-adv-subrow"><label class="dialog-checkbox"><input id="doc-opt-adv-track-formatting-errors" type="checkbox" disabled /><span>서식 일관성 오류 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-update-style-match">선택 사항과 일치하도록 스타일 업데이트:</label><select id="doc-opt-adv-update-style-match" class="sb-combo dialog-select"><option value="keepBullets">이전 번호 매기기 및 글머리 기호 패턴 유지</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-click-and-type" type="checkbox" checked /><span>클릭 및 입력 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-default-paragraph-style">기본 단락 스타일:</label><select id="doc-opt-adv-default-paragraph-style" class="sb-combo dialog-select"><option value="normal">일반</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-auto-complete" type="checkbox" checked /><span>자동 완성 제안 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-no-screenshot-hyperlink" type="checkbox" /><span>자동으로 하이퍼링크 사용 안 함 스크린샷</span></label></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>잘라내기/복사/붙여넣기</legend>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-paste-mode">다른 프로그램에서 붙여넣기</label><select id="doc-opt-paste-mode" class="sb-combo dialog-select"><option value="keep">원본 서식 유지</option><option value="merge">서식 병합</option><option value="text">텍스트만 유지</option></select></div>
+            <legend>잘라내기, 복사 및 붙여넣기</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-paste-same-doc">같은 문서 내에 붙여넣기:</label><select id="doc-opt-adv-paste-same-doc" class="sb-combo dialog-select"><option value="keepSource">원본 서식 유지(기본값)</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-paste-cross-doc">문서 간 붙여넣기:</label><select id="doc-opt-adv-paste-cross-doc" class="sb-combo dialog-select"><option value="keepSource">원본 서식 유지(기본값)</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-paste-style-conflict">스타일 정의가 충돌할 경우 문서 간 붙여넣기:</label><select id="doc-opt-adv-paste-style-conflict" class="sb-combo dialog-select"><option value="useDestination">대상 스타일 사용(기본값)</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-paste-mode">다른 프로그램에서 붙여넣기(F):</label><select id="doc-opt-paste-mode" class="sb-combo dialog-select"><option value="keep">원본 서식 유지(기본값)</option><option value="merge">서식 병합</option><option value="text">텍스트만 유지</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-picture-format">그림 삽입/붙여넣기 형식(O):</label><select id="doc-opt-adv-picture-format" class="sb-combo dialog-select"><option value="inline">텍스트 줄 안</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-keep-bullets" type="checkbox" checked /><span>[텍스트만 유지] 옵션을 사용하여 텍스트를 붙여 넣을 때 글머리 기호 및 번호 유지</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-paste-insert-key" type="checkbox" /><span>&lt;Insert&gt; 키로 붙여넣기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-paste-options" type="checkbox" checked /><span>내용을 붙여 넣을 때 붙여넣기 옵션 단추 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-auto-adjust-formatting" type="checkbox" checked /><span>잘라내기와 붙여넣기할 때 서식 자동 조정</span></label><button type="button" id="btn-doc-opt-adv-format-settings" class="dialog-btn" data-button-width="sm" disabled>설정…</button></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>표시</legend>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-ruler-unit">이 단위의 측정값 표시</label><select id="doc-opt-ruler-unit" class="sb-combo dialog-select"><option value="cm">센티미터</option><option value="mm">밀리미터</option><option value="in">인치</option><option value="pt">포인트</option></select></div>
+            <legend>이미지 크기 및 품질</legend>
+            <div class="dialog-row"><select id="doc-opt-adv-image-scope" class="sb-combo dialog-select" aria-label="이미지 크기 및 품질(S):"><option value="current">문서 1</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-discard-edit-data" type="checkbox" /><span>편집 데이터 취소(C)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-no-compress" type="checkbox" /><span>파일의 이미지 압축 안 함(N)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-image-resolution">기본 해상도(D):</label><select id="doc-opt-adv-image-resolution" class="sb-combo dialog-select"><option value="220">220ppi</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>차트</legend>
+            <div class="dialog-row"><select id="doc-opt-adv-chart-scope" class="sb-combo dialog-select" aria-label="차트"><option value="current">문서 1</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-chart-properties" type="checkbox" checked /><span>속성이 차트 데이터 요소를 반영합니다.(P)</span></label></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>문서 내용 표시</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-bookmarks" type="checkbox" /><span>책갈피 표시</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-text-bounds" type="checkbox" /><span>텍스트 경계선 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-bg-print-layout" type="checkbox" /><span>인쇄 모양 보기에 배경색 및 이미지 표시(B)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-text-wrapped" type="checkbox" /><span>문서 창 내에 텍스트 줄 바꿈 표시(W)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-picture-placeholders" type="checkbox" /><span>그림 개체 틀 표시(P)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-drawings" type="checkbox" checked /><span>화면에 그림 및 텍스트 상자 표시(D)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-text-animation" type="checkbox" checked /><span>텍스트 애니메이션 표시(N)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-bookmarks" type="checkbox" /><span>책갈피 표시(K)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-smart-tags" type="checkbox" checked /><span>스마트 태그 표시(A)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-text-bounds" type="checkbox" /><span>텍스트 경계선 표시(X)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-crop-marks" type="checkbox" checked /><span>절단선 표시(R)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-field-codes" type="checkbox" /><span>값 대신 필드 코드 표시(E)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-field-shading">필드 음영(H):</label><select id="doc-opt-adv-field-shading" class="sb-combo dialog-select"><option value="never">표시 안 함</option><option value="selected">선택한 경우</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-use-draft-font" type="checkbox" /><span>기본 보기 및 개요 보기에서 기본 글꼴 사용(D)</span></label></div>
+            <div class="dialog-row doc-opt-adv-subrow"><label class="dialog-label" for="doc-opt-adv-draft-font-name">이름(E):</label><select id="doc-opt-adv-draft-font-name" class="sb-combo dialog-select" disabled><option value="dotum">돋움</option></select></div>
+            <div class="dialog-row doc-opt-adv-subrow"><label class="dialog-label" for="doc-opt-adv-draft-font-size">크기(Z):</label><select id="doc-opt-adv-draft-font-size" class="sb-combo dialog-select" disabled><option value="10">10</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-printer-fonts" type="checkbox" /><span>프린터에 저장된 글꼴 사용</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-adv-font-substitute" class="dialog-btn" data-button-width="lg" disabled>글꼴 대체(F)…</button></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-expand-headings" type="checkbox" /><span>문서를 열 때 모든 제목 확장</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>표시</legend>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-recent-docs">표시할 최근 문서 수:</label><input id="doc-opt-adv-recent-docs" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
+            <div class="dialog-row doc-opt-adv-recent-row"><label class="dialog-checkbox"><input id="doc-opt-adv-quick-recent" type="checkbox" /><span>빠르게 액세스할 최근 문서 수:</span></label><input id="doc-opt-adv-quick-recent-count" class="dialog-input" type="number" min="0" max="50" step="1" disabled /></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-pinned-folders">표시할 고정되지 않은 최근 폴더 수:</label><input id="doc-opt-adv-pinned-folders" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-ruler-unit">단위 표시:</label><select id="doc-opt-ruler-unit" class="sb-combo dialog-select"><option value="in">인치</option><option value="cm">센티미터</option><option value="mm">밀리미터</option><option value="pt">포인트</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-style-area-width">초안 및 개요 보기의 스타일 영역 창 너비:</label><input id="doc-opt-adv-style-area-width" class="dialog-input" type="number" min="0" max="10" step="1" /><span class="dialog-unit">&quot;</span></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-pixel-unit" type="checkbox" /><span>HTML에 사용하는 픽셀(px) 단위 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-shortcut-keys" type="checkbox" checked /><span>화면 설명에 바로 가기 키 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-h-scrollbar" type="checkbox" checked /><span>가로 스크롤 막대 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-v-scrollbar" type="checkbox" checked /><span>세로 스크롤 막대 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-v-ruler" type="checkbox" checked /><span>인쇄 모양 보기에 세로 눈금자 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-optimize-char-position" type="checkbox" /><span>가독성이 아닌 레이아웃 향상을 위해 문자 위치 최적화</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-disable-hw-accel" type="checkbox" /><span>하드웨어 그래픽 가속 사용 안 함</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-drag-update" type="checkbox" checked /><span>끄는 동안 문서 콘텐츠 업데이트</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-subpixel" type="checkbox" checked /><span>하위 픽셀 위치 지정을 사용하여 화면에 표시되는 글꼴 매끄럽게 다듬기</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>인쇄</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-draft" type="checkbox" /><span>초안 품질 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-background" type="checkbox" checked /><span>배경에서 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-reverse" type="checkbox" /><span>페이지를 역순으로 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-xml-tags" type="checkbox" /><span>XML 태그 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-field-codes" type="checkbox" /><span>필드 값 대신 해당 코드 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-update-tracked" type="checkbox" checked /><span>인쇄하기 전에 추적된 변경 내용이 포함된 필드를 업데이트하도록 허용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-front-duplex" type="checkbox" /><span>양면 인쇄를 위해 시트 앞면에 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-back-duplex" type="checkbox" /><span>양면 인쇄를 위해 시트 뒷면에 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-scale-paper" type="checkbox" checked /><span>A4 또는 8.5 x 11&quot; 용지 크기에 맞게 내용 조정</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-default-tray">기본 용지함:</label><select id="doc-opt-adv-default-tray" class="sb-combo dialog-select"><option value="printerSetting">프린터 설정 사용</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-print-doc-scope">이 문서를 인쇄할 때:</label><select id="doc-opt-adv-print-doc-scope" class="sb-combo dialog-select"><option value="current">문서 1</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-postscript" type="checkbox" /><span>텍스트 위에 포스트스&#xD06C;립트 인쇄</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-print-form-data" type="checkbox" /><span>양식의 데이터만 인쇄</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>저장</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-confirm-save-template" type="checkbox" /><span>기본 서식 파일을 저장하기 전에 확인</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-always-backup" type="checkbox" /><span>백업 파일을 항상 만들기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-remote-copy-update" type="checkbox" /><span>컴퓨터에 원격으로 저장된 파일을 복사하고 저장 시 원격 파일 업데이트</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-background-save" type="checkbox" checked /><span>백그라운드 저장 허용</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>다음 문서를 공유할 때 정확도 유지</legend>
+            <div class="dialog-row"><select id="doc-opt-adv-fidelity-scope" class="sb-combo dialog-select" aria-label="다음 문서를 공유할 때 정확도 유지:"><option value="current">문서 1</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-save-form-text" type="checkbox" /><span>양식 데이터를 구분된 텍스트 파일로 저장</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-include-language" type="checkbox" checked /><span>언어 데이터 포함</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>일반</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-notify-sound" type="checkbox" /><span>작업 완료 후 소리로 알림</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-notify-animation" type="checkbox" checked /><span>작업 완료 후 애니메이션으로 알림</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-confirm-format-convert" type="checkbox" /><span>파일을 열 때 형식 변환 확인</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-update-links-open" type="checkbox" checked /><span>문서를 열 때 자동 연결 업데이트</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-allow-open-draft" type="checkbox" /><span>초안 보기에서 문서를 열도록 허용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-background-repaginate" type="checkbox" checked /><span>백그라운드 페이지 다시 매김 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-show-addin-errors" type="checkbox" /><span>추가 기능의 사용자 인터페이스 오류 표시</span></label></div>
+            <div class="dialog-row doc-opt-adv-mail-row"><label class="dialog-label" for="doc-opt-adv-mail-address">우편 주소:</label><textarea id="doc-opt-adv-mail-address" class="dialog-text-input" rows="3" maxlength="260"></textarea></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-adv-file-locations" class="dialog-btn" data-button-width="md" disabled>파일 위치…</button><button type="button" id="btn-doc-opt-adv-web-options" class="dialog-btn" data-button-width="md" disabled>웹 옵션…</button></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>다음에 대한 레이아웃 옵션</legend>
+            <div class="dialog-row"><select id="doc-opt-adv-layout-scope" class="sb-combo dialog-select" aria-label="다음에 대한 레이아웃 옵션:"><option value="current">문서 1</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-space-underline" type="checkbox" /><span>밑줄에 공백 추가</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-table-line" type="checkbox" /><span>표의 눈금 높이로 선 높이 조정</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-balance-sbcs" type="checkbox" /><span>SBCS 문자와 DBCS 문자의 균형 조정</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-backslash-yen" type="checkbox" /><span>백슬래시 문자를 엔화 기호로 변환</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-exact-line-center" type="checkbox" /><span>&quot;정확한 선 높이&quot; 선 가운데 맞춤 비활성화</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-shift-return-spacing" type="checkbox" /><span>SHIFT-RETURN으로 끝나는 줄에서 문자 사이 공백 너비 확장 비활성화</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-trailing-space-underline" type="checkbox" /><span>뒤쪽 공백에 밑줄 그리기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-line-break-rules" type="checkbox" /><span>줄 바꿈 규칙 사용</span></label></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="리본 사용자 지정" data-opt-panel="ribbon" hidden>
@@ -5547,6 +5664,7 @@
           <fieldset class="dialog-group">
             <legend>통합 문서 저장</legend>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-save-fmt">다음 형식으로 파일 저장</label><select id="sheet-opt-save-fmt" class="sb-combo dialog-select"><option value="xlsx">통합 문서 (*.xlsx)</option><option value="ods">ODS 스프레드시트 (*.ods)</option><option value="csv">CSV (쉼표로 구분) (*.csv)</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-autorecover-min">자동 복구 저장 간격</label><input id="sheet-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
           </fieldset>
         </div>
         <div id="sheet-opt-panel-accessibility" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-accessibility" data-sheet-opt-panel="accessibility" hidden>
@@ -5573,16 +5691,79 @@
         <div id="sheet-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-advanced" data-sheet-opt-panel="advanced" hidden>
           <fieldset class="dialog-group">
             <legend>편집 옵션</legend>
-            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-enter-dir">Enter 키를 누른 후 이동</label><select id="sheet-opt-enter-dir" class="sb-combo dialog-select"><option value="down">아래쪽</option><option value="right">오른쪽</option><option value="up">위쪽</option><option value="left">왼쪽</option><option value="none">이동 안 함</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-enter-enabled" type="checkbox" checked /><span>&lt;Enter&gt; 키를 누른 후 다음 셀로 이동(M)</span></label></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-label" for="sheet-opt-enter-dir">방향(I):</label><select id="sheet-opt-enter-dir" class="sb-combo dialog-select"><option value="down">아래쪽</option><option value="right">오른쪽</option><option value="up">위쪽</option><option value="left">왼쪽</option><option value="none">이동 안 함</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-auto-decimal" type="checkbox" /><span>소수점 자동 삽입(D)</span></label></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-label" for="sheet-opt-decimal-places">소수점 위치(P):</label><input id="sheet-opt-decimal-places" class="dialog-input" type="number" min="0" max="30" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-fill-handle" type="checkbox" checked /><span>채우기 핸들 및 셀 끌어서 놓기 사용(D)</span></label></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-checkbox"><input id="sheet-opt-overwrite-alert" type="checkbox" checked /><span>덮어쓸 때 알림 표시(A)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-direct-edit" type="checkbox" checked /><span>셀에서 직접 편집 허용(E)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-expand-format" type="checkbox" checked /><span>데이터 범위의 서식과 수식을 확장(L)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-auto-percent" type="checkbox" checked /><span>자동 % 입력 사용(T)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-auto-complete" type="checkbox" checked /><span>셀 내용 자동 완성(A)</span></label></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-checkbox"><input id="sheet-opt-flash-fill" type="checkbox" checked /><span>빠른 자동 채우기(F)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-intellimouse-zoom" type="checkbox" /><span>IntelliMouse로 화면 확대/축소(Z)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-long-op-alert" type="checkbox" checked /><span>시간이 오래 걸리는 작업이 발생할 경우 사용자에게 알림(T)</span></label></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-label" for="sheet-opt-long-op-cells">영향 받는 셀 개수(천 단위)(U):</label><input id="sheet-opt-long-op-cells" class="dialog-input" type="number" min="1" max="1000000" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-system-separators" type="checkbox" checked /><span>시스템 구분 기호 사용(U)</span></label></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-label" for="sheet-opt-decimal-sep">소수 구분 기호(D):</label><input id="sheet-opt-decimal-sep" class="dialog-input" type="text" maxlength="3" autocomplete="off" /></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-label" for="sheet-opt-thousands-sep">1000 단위 구분 기호(T):</label><input id="sheet-opt-thousands-sep" class="dialog-input" type="text" maxlength="3" autocomplete="off" /></div>
+            <div class="dialog-row office-opt-adv-choices-row"><span class="dialog-label">커서 움직임:</span><div class="office-opt-adv-choices" role="radiogroup" aria-label="커서 움직임"><label class="dialog-checkbox"><input type="radio" name="sheet-opt-cursor-move" value="logical" checked /><span>논리적으로(L)</span></label><label class="dialog-checkbox"><input type="radio" name="sheet-opt-cursor-move" value="visible" /><span>보이는 대로(V)</span></label></div></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-screenshot-hyperlink" type="checkbox" /><span>스크린샷에 하이퍼링크를 자동으로 설정하지 않음(H)</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>차트</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-chart-name-hover" type="checkbox" checked /><span>마우스가 위치하면 차트 요소 이름 표시(C)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-chart-value-hover" type="checkbox" checked /><span>마우스가 위치하면 데이터 요소 값 표시(V)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-chart-props-new" type="checkbox" checked /><span>속성이 모든 새 통합 문서의 차트 데이터 요소를 반영합니다.(P)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-chart-scope">현재 통합 문서(C):</label><select id="sheet-opt-chart-scope" class="sb-combo dialog-select"><option value="current">현재 통합 문서</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-chart-props-current" type="checkbox" /><span>속성이 현재 통합 문서의 차트 데이터 요소를 반영합니다.(R)</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>표시</legend>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-recent-docs">표시할 최근 통합 문서 수(R):</label><input id="sheet-opt-recent-docs" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
+            <div class="dialog-row office-opt-adv-recent-row"><label class="dialog-checkbox"><input id="sheet-opt-quick-recent" type="checkbox" /><span>빠르게 액세스할 최근 통합 문서 수(Q):</span></label><input id="sheet-opt-quick-recent-count" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-recent-folders">고정되지 않은 최근에 사용한 폴더 표시 수(E):</label><input id="sheet-opt-recent-folders" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-ruler-unit">눈금자 단위(U):</label><select id="sheet-opt-ruler-unit" class="sb-combo dialog-select"><option value="in">인치</option><option value="cm">센티미터</option><option value="mm">밀리미터</option><option value="pt">포인트</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-formula-bar" type="checkbox" checked /><span>수식 입력줄 표시(U)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-adv-function-screentips" type="checkbox" checked /><span>함수 화면 설명 표시(F)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-hardware-accel" type="checkbox" /><span>하드웨어 그래픽 가속 사용 안 함(G)</span></label></div>
+            <div class="dialog-row office-opt-adv-choices-row"><span class="dialog-label">메모가 있는 셀 표시:</span><div class="office-opt-adv-choices" role="radiogroup" aria-label="메모가 있는 셀 표시"><label class="dialog-checkbox"><input type="radio" name="sheet-opt-comments-mode" value="none" /><span>메모와 표시 모두 표시 안 함(N)</span></label><label class="dialog-checkbox"><input type="radio" name="sheet-opt-comments-mode" value="indicator" /><span>표시만, 마우스가 위치하면 메모 표시(I)</span></label><label class="dialog-checkbox"><input type="radio" name="sheet-opt-comments-mode" value="all" checked /><span>메모와 표시(M)</span></label></div></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-scroll-bars" type="checkbox" checked /><span>서로 스크롤 막대 표시(V)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-sheet-tabs" type="checkbox" checked /><span>시트 탭 표시(B)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-group-dates" type="checkbox" checked /><span>자동 필터 메뉴에서 날짜 그룹화(G)</span></label></div>
+            <div class="dialog-row office-opt-adv-choices-row"><span class="dialog-label">개체 표시:</span><div class="office-opt-adv-choices" role="radiogroup" aria-label="개체 표시"><label class="dialog-checkbox"><input type="radio" name="sheet-opt-objects-mode" value="all" checked /><span>모두(A)</span></label><label class="dialog-checkbox"><input type="radio" name="sheet-opt-objects-mode" value="hide" /><span>표시 안 함(개체 숨기기)(D)</span></label></div></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>이 워크시트의 표시 옵션</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-gridlines" type="checkbox" /><span>눈금선 표시</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-show-zeros" type="checkbox" /><span>0 값이 있는 셀에 0 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-headings" type="checkbox" checked /><span>행 및 열 머리글 표시(H)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-show-formulas" type="checkbox" /><span>계산 결과 대신 수식을 셀에 표시(R)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-sheet-rtl" type="checkbox" /><span>시트 방향 바꾸기(W)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-page-breaks" type="checkbox" /><span>페이지 나누기 표시(K)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-show-zeros" type="checkbox" checked /><span>0 값이 있는 셀에 0 표시(Z)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-outline-symbols" type="checkbox" checked /><span>윤곽을 설정한 경우 윤곽 기호 표시(O)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-gridlines" type="checkbox" checked /><span>눈금선 표시(D)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-gridline-color">눈금선 색(D):</label><select id="sheet-opt-gridline-color" class="sb-combo dialog-select"><option value="auto">자동</option><option value="black">검정색</option><option value="blue">파랑</option><option value="green">녹색</option><option value="red">빨강</option><option value="gray">회색</option></select></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>자동 복구</legend>
-            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-autorecover-min">자동 복구 저장 간격</label><input id="sheet-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
+            <legend>수식</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-multi-thread-calc" type="checkbox" checked /><span>다중 스레드 계산 사용(M)</span></label></div>
+            <div class="dialog-row office-opt-adv-subrow"><label class="dialog-label" for="sheet-opt-calc-threads">계산 스레드 수(P):</label><input id="sheet-opt-calc-threads" class="dialog-input" type="number" min="1" max="64" step="1" /></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>일반</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-ignore-dde" type="checkbox" /><span>다른 응용 프로그램의 DDE 요청 무시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-update-links" type="checkbox" checked /><span>자동 연결 업데이트 확인</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a4-scale" type="checkbox" /><span>A4 또는 Letter 용지 크기로 조정</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-1904-date" type="checkbox" /><span>1904 날짜 체계 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-external-link-values" type="checkbox" checked /><span>외부 링크 값 저장</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>Lotus 호환성</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-lotus-menu-keys" type="checkbox" /><span>메뉴 키 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-lotus-help-keys" type="checkbox" /><span>키보드 명령 바꾸기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-lotus-transition-eval" type="checkbox" /><span>전이 수식 평가 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-lotus-transition-entry" type="checkbox" /><span>전환 수식 입력 사용</span></label></div>
           </fieldset>
         </div>
         <div id="sheet-opt-panel-ribbon" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-ribbon" data-sheet-opt-panel="ribbon" hidden>
@@ -5752,12 +5933,65 @@
         <div id="slide-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-advanced" data-slide-opt-panel="advanced" hidden>
           <fieldset class="dialog-group">
             <legend>편집 옵션</legend>
-            <div class="dialog-row"><label class="dialog-label" for="slide-opt-max-undo">실행 취소 최대 횟수</label><input id="slide-opt-max-undo" class="dialog-input" type="number" min="10" max="150" step="1" /><span class="dialog-unit">회</span></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-snap" type="checkbox" /><span>눈금 및 안내선에 개체 맞춤</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-select-word" type="checkbox" checked /><span>선택 시, 자동으로 단어 전체 선택(W)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-drag-drop" type="checkbox" checked /><span>텍스트 끌어서 놓기 허용(D)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-screenshot-nohyperlink" type="checkbox" /><span>스크린샷에 하이퍼링크를 자동으로 설정하지 않음(H)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-smartart-ui" type="checkbox" /><span>SmartArt 개체 위 UI 비활성화</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-smart-guides" type="checkbox" checked /><span>스마트 가이드 맞춤 옵션 항목 피드백 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-max-undo">실행 취소 최대 횟수(X):</label><input id="slide-opt-max-undo" class="dialog-input" type="number" min="10" max="150" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-snap" type="checkbox" checked /><span>눈금 및 안내선에 개체 맞춤</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>잘라내기, 복사, 붙여넣기</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-paste-format" type="checkbox" checked /><span>잘라내기 및 붙여넣기할 때 서식 자동 조정(S)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-paste-options" type="checkbox" checked /><span>내용을 붙여 넣을 때 붙여넣기 옵션 단추 표시(H)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-slide-paste">슬라이드 붙여넣기:</label><select id="slide-opt-slide-paste" class="sb-combo dialog-select"><option value="targetTheme">대상 테마 사용(기본값)</option><option value="sourceTheme">원본 테마 사용</option><option value="textOnly">텍스트만 유지</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>파일 열기 기본 설정</legend>
+            <div class="dialog-row office-opt-adv-open-row"><label class="dialog-label" for="slide-opt-open-with">다음을 사용하여 Word, Excel 및 PowerPoint 파일을 엽니다.</label><select id="slide-opt-open-with" class="sb-combo dialog-select"><option value="desktop">데스크톱</option><option value="browser">브라우저</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>펜</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-pen-select" type="checkbox" /><span>기본적으로 펜을 사용하여 콘텐츠 선택 및 상호 작용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-ink-gesture" type="checkbox" checked /><span>잉크를 입력하는 동안 잉크 모양으로 그리기 및 길게 누르기 제스처 사용</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>이미지 크기 및 품질</legend>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-image-quality">이미지 크기 및 품질(S):</label><select id="slide-opt-image-quality" class="sb-combo dialog-select"><option value="presentation">프레젠테이션</option><option value="print">인쇄</option><option value="email">전자 메일</option><option value="document">문서</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-discard-edit" type="checkbox" /><span>편집 데이터 취소(C)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-no-compress" type="checkbox" /><span>파일의 이미지 압축 안 함(N)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-image-resolution">기본 해상도(D):</label><select id="slide-opt-image-resolution" class="sb-combo dialog-select"><option value="high">고화질</option></select></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>차트</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-chart-props-new" type="checkbox" checked /><span>속성이 모든 새 프레젠테이션의 차트 데이터 요소 알려줌(B)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-chart-scope">현재 프레젠테이션(C):</label><select id="slide-opt-chart-scope" class="sb-combo dialog-select"><option value="current">현재 프레젠테이션</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-chart-props-current" type="checkbox" checked /><span>속성이 현재 프레젠테이션의 차트 데이터 요소 알려줌(B)</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>표시</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-adv-shortcut-keys" type="checkbox" checked /><span>화면 설명에 바로 가기 키 표시(H)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-show-vertical-ruler" type="checkbox" /><span>세로 눈금자 표시(V)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-hardware-accel-off" type="checkbox" /><span>하드웨어 그래픽 가속 사용 안 함(G)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-slideshow-hw-accel-off" type="checkbox" /><span>슬라이드 쇼 하드웨어 그래픽 가속 사용 안 함(S)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-auto-extend-display" type="checkbox" checked /><span>랩톱 또는 태블릿에서 표시할 때 자동으로 디스플레이 확장(L)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-open-view">이 보기를 사용하여 모든 문서 열기(O):</label><select id="slide-opt-open-view" class="sb-combo dialog-select"><option value="saved">파일에 저장되어 있는 보기</option><option value="normal">기본 보기</option><option value="slideSorter">슬라이드 정렬 보기</option><option value="notes">메모 보기</option></select></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>슬라이드 쇼</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-end-black" type="checkbox" /><span>검은 슬라이드로 끝내기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-show-right-click-menu" type="checkbox" checked /><span>마우스 오른쪽 단추를 클릭하면 메뉴 표시(E)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-show-popup-toolbar" type="checkbox" checked /><span>팝업 도구 모음 표시(S)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-prompt-keep-ink" type="checkbox" checked /><span>종료 시 잉크 주석 유지 여부 확인 메시지 표시(K)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-end-black" type="checkbox" /><span>종료 화면 표시(E)</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>인쇄</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-print-while-working" type="checkbox" checked /><span>다른 작업하면서 인쇄(B)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-print-truetype" type="checkbox" /><span>트루타입 글꼴을 그래픽으로 인쇄(T)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-print-objects" type="checkbox" /><span>삽입 개체를 프린터 해상도로 인쇄(I)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-print-high-quality" type="checkbox" /><span>고품질(Q)</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-print-transparent" type="checkbox" /><span>투명 그래픽을 프린터 해상도에 맞춤(A)</span></label></div>
           </fieldset>
         </div>
         <div id="slide-opt-panel-ribbon" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-ribbon" data-slide-opt-panel="ribbon" hidden>

@@ -288,6 +288,27 @@
       });
     }
 
+    host.__CONSORSOFFICE_SHEET_VIEW_OPTIONS_LIVE__ = {
+      setFormulasShown: (shown) => {
+        const name = getActiveSheetName();
+        if (shown === true) formulasShown.add(name);
+        else formulasShown.delete(name);
+        refresh();
+      },
+      setHeadingsShown: (shown) => {
+        const name = getActiveSheetName();
+        if (shown === false) headingsHidden.add(name);
+        else headingsHidden.delete(name);
+        refresh();
+      },
+      setFormulaBarShown: (shown) => {
+        formulaBarShown = shown !== false;
+        writeFormulaBar(formulaBarShown);
+        refresh();
+      },
+      refresh,
+    };
+
     return {
       actions: {
         "view-formula-bar": toggleFormulaBar,

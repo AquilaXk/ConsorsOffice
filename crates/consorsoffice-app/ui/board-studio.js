@@ -1034,7 +1034,7 @@
       }
       {
         const typeSel = domEl(doc, "select", { id: "board-chart-type", className: "dialog-select", "aria-label": "차트 종류" }, Object.entries(CHART_LABELS).map(([value, text]) => domEl(doc, "option", { value, text })));
-        const titleIn = domEl(doc, "input", { id: "board-chart-title", type: "text", className: "dialog-text-input", "aria-label": "제목" });
+        const titleIn = domEl(doc, "input", { id: "board-chart-title", type: "text", className: "dialog-text-input", "aria-label": "제목", "data-width-token": "xl" });
         const addCat = domEl(doc, "button", { id: "btn-board-chart-add-cat", type: "button", className: "dialog-btn", "aria-label": "항목 추가", text: "+ 항목" });
         const addSeries = domEl(doc, "button", { id: "btn-board-chart-add-series", type: "button", className: "dialog-btn", "aria-label": "계열 추가", text: "+ 계열" });
         const top = domEl(doc, "div", { className: "board-chart-top" }, [

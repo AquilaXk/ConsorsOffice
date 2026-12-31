@@ -210,7 +210,7 @@
 #style-bar .sb-ls-group {
   position: relative;
   display: inline-grid;
-  width: var(--control-width-sm);
+  width: var(--control-width-md);
   grid-template-columns: auto minmax(0, 1fr) var(--stepper-width);
   grid-template-rows: minmax(0, 1fr);
   align-items: center;
@@ -565,24 +565,24 @@ body,
 @media (min-width: 460px) and (max-width: 807px) {
   #style-bar .sb-field-grid {
     grid-template-columns:
-      minmax(68px, var(--control-width-sm))
-      minmax(72px, var(--control-width-sm))
       var(--control-width-md)
-      minmax(72px, var(--control-width-sm))
-      minmax(72px, var(--control-width-sm));
-    width: min(500px, 100%);
+      var(--control-width-md)
+      var(--control-width-md)
+      var(--control-width-sm)
+      var(--control-width-md);
+    width: min(632px, 100%);
   }
 }
 
 @media (min-width: 808px) {
   #style-bar .sb-field-ribbon-group {
-    flex-basis: 505px;
-    width: min(505px, 100%);
+    flex-basis: 640px;
+    width: min(640px, 100%);
     min-width: 0;
   }
 
   #style-bar .sb-field-grid {
-    grid-template-columns: var(--control-width-sm) var(--control-width-sm) var(--control-width-md) var(--control-width-sm) var(--control-width-sm);
+    grid-template-columns: var(--control-width-md) var(--control-width-md) var(--control-width-md) var(--control-width-sm) var(--control-width-md);
   }
 }
 
@@ -1835,6 +1835,9 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   width: var(--control-width-full);
   min-width: 0;
 }
+.hwp-filename-preview[data-width-token="lg"] {
+  width: var(--control-width-lg);
+}
 .hwp-convert-body .dialog-section {
   margin-bottom: 0;
 }
@@ -1996,4 +1999,10 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* PD-1187: HWP field name/guide input is a one-line name, not the full row. */
+.field-edit-input {
+  width: var(--control-width-lg);
+  max-width: 100%;
 }

@@ -187,29 +187,19 @@ function wrapNumberInput(input: HTMLInputElement): void {
   syncDisabled();
 }
 
-function classifySelectWidth(select: HTMLSelectElement): 'sm' | 'full' | null {
+function classifySelectWidth(select: HTMLSelectElement): 'full' | null {
   const panel = select.closest<HTMLElement>('.dialog-tab-panel');
-  const panelTab = panel?.dataset?.tab;
-  if (panelTab === 'basic') {
+  if (panel?.dataset?.tab === 'basic') {
     if (select.querySelector('optgroup')) return 'full';
-    const opts = Array.from(select.options || [], (o) => o.value);
-    if (opts.length === 8 && opts[0] === '0' && opts[7] === '7') return 'sm';
-    const selects = panel?.querySelectorAll('select.dialog-select');
-    if (selects && selects[0] === select) return 'sm';
-    if (selects && selects[1] === select) return 'full';
-    return null;
-  }
-  if (panelTab === 'extended') {
-    if (select.querySelector('option[value="Bottom"]') && select.querySelector('option[value="Top"]')) {
-      return 'sm';
-    }
+    const selects = panel?.querySelectorAll?.('select.dialog-select');
+    if (selects?.[1] === select) return 'full';
   }
   return null;
 }
 
 export function classifyCharShapeCombos(dialog: Element): void {
-  // Tag short-choice combos (langSelect, ulPosSelect) onto --control-width-sm and fontSelect onto
-  // --control-width-full using tab/option structure so non-Korean locales behave identically.
+  // Tag only the longest font combo onto full (dialogs remap it to lg); short combos keep the
+  // default md token using tab/option structure so non-Korean locales behave identically.
   const selects = dialog.querySelectorAll<HTMLSelectElement>('select.dialog-select');
   for (const select of selects) {
     const wrapper = select.closest<HTMLElement>('.custom-select');

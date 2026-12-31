@@ -566,6 +566,7 @@
       const nameInp = el("input", "dialog-text-input base-dlg-wide-text");
       nameInp.id = "base-import-table-name";
       nameInp.type = "text";
+      nameInp.dataset.widthToken = "xl";
       const nameRow = mkRow("테이블 이름", nameInp, "base-import-name-row");
       modeSel.addEventListener("change", () => { nameRow.hidden = modeSel.value !== "new"; });
 

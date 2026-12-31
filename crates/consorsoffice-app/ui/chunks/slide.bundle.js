@@ -9962,6 +9962,7 @@
       const nameInput = recEl("input", "dialog-text-input");
       nameInput.type = "text";
       nameInput.id = "slide-audio-record-name";
+      nameInput.dataset.widthToken = "md";
       nameInput.maxLength = 64;
       nameInput.value = RECORD_DEFAULT_NAME;
       nameRow.appendChild(nameLabel);

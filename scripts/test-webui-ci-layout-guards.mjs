@@ -45,7 +45,7 @@ test("sheet sort, sheet shape, doc font, doc columns, pages inspector and slide 
 
   assert.match(SHELL, /#doc-font-dialog \.eo-stepper:has\(#doc-font-size\) \{[^}]*left:\s*221px;[^}]*width:\s*var\(--control-width-md\);/);
   assert.match(SHELL, /#doc-font-dialog #doc-font-color-host \{[^}]*left:\s*221px;[^}]*width:\s*var\(--control-width-md\);/);
-  assert.match(SHELL, /#doc-font-dialog \.custom-select\[data-select-id="doc-font-emphasis"\] \{[^}]*left:\s*256px;[^}]*width:\s*var\(--control-width-sm\);/);
+  assert.match(SHELL, /#doc-font-dialog \.custom-select\[data-select-id="doc-font-emphasis"\] \{[^}]*left:\s*256px;[^}]*width:\s*var\(--control-width-md\);/);
   assert.match(SHELL, /#doc-font-dialog \.dialog-swatch-text \{[^}]*white-space:\s*nowrap;/);
 
   assert.match(SHELL, /#doc-col-ws-table th \{[^}]*padding:\s*0 var\(--space-4\) var\(--label-control-gap-above\) 0;[^}]*text-box-trim:\s*trim-end;[^}]*text-box-edge:\s*text;/);
@@ -86,7 +86,7 @@ test("HWP SortDialog aligns delimiter input to the second combo start column acr
 test("CI shards 2/4, 3/4, 4/4 cross-OS dialog layout guards stay in place", () => {
   assert.match(SHELL, /#find-dialog\[data-find-layout="word"\] \.find-status-row \{[^}]*width:\s*calc\(100% - 17px\);/);
   assert.match(SHELL, /#find-dialog\[data-find-layout="sheet"\] \.find-status-row \{[^}]*width:\s*calc\(100% - 17px\);/);
-  assert.match(SHELL, /#doc-bm-name-row \.dialog-text-input \{[^}]*flex:\s*1 1 auto;\s*min-width:\s*0;/);
+  assert.match(SHELL, /#doc-bm-name-row \.dialog-text-input \{[^}]*flex:\s*none;\s*min-width:\s*0;\s*width:\s*var\(--control-width-md\);/);
   assert.match(SHELL, /#doc-tabs-dialog \.custom-select\[data-select-id="doc-tab-align-select"\] \{[^}]*left:\s*20px;/);
   assert.match(SHELL, /#doc-tabs-dialog \.custom-select\[data-select-id="doc-tab-leader-select"\] \{[^}]*left:\s*178px;/);
   assert.match(SHELL, /#sheet-series-dialog \.sheet-series-step-row > \.dialog-label:first-child \{/);

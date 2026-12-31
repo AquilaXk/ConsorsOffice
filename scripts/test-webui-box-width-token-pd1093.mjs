@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { boxWidthViolations } from "./design-guard.mjs";
 import { designDocViolations, readTokenMap, tokenPx } from "./design-tokens.mjs";
-import { FULL_WIDTH_ALLOWLIST, analyzeBoxWidths, boxWidthException, collectBoxWidths, fullWidthAllowlistEntry, measuredWidthClass, summarizeBoxWidths } from "./webkit-dom/box-width.mjs";
+import { COMBO_XL_EXCEPTIONS, FULL_WIDTH_ALLOWLIST, MAX_TOKEN_CONTENT_RATIO, analyzeBoxWidths, boxWidthException, collectBoxWidths, comboXlExceptionEntry, fullWidthAllowlistEntry, measuredWidthClass, summarizeBoxWidths } from "./webkit-dom/box-width.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
 // Box-control width token contract (PD-1093, extends PD-779): number/unit/stepper fields take the short
@@ -143,6 +143,62 @@ test("runtime analyzer names each width and alignment violation", () => {
   assert.ok(rules([fullCombo]).includes("class"), "combo width class full is refused");
   assert.ok(FULL_WIDTH_ALLOWLIST.length > 0 && FULL_WIDTH_ALLOWLIST.every((entry) => typeof entry.id === "string" && entry.id && typeof entry.reason === "string" && entry.reason), "every full-width allowlist entry carries an id and reason");
   assert.equal(new Set(FULL_WIDTH_ALLOWLIST.map((entry) => entry.id)).size, FULL_WIDTH_ALLOWLIST.length, "full-width allowlist ids are unique");
+});
+
+
+test("PD-1187: full width stays on long text, paths, URLs, formulas and alt text only", () => {
+  const ids = new Set(FULL_WIDTH_ALLOWLIST.map((entry) => entry.id));
+  for (const kept of ["#doc-prop-comments", "#doc-link-address", "#doc-opt-save-local-path", "#formula-input", "#doc-image-alt", "#doc-comment-input", "#hyperlink-uri", "#doc-info-description"]) {
+    assert.ok(ids.has(kept), `${kept} remains an allowlisted long-text field`);
+  }
+  for (const demoted of ["#doc-opt-user-name", "#sheet-opt-user-name", "#slide-opt-user-name", "#doc-prop-title", "#doc-prop-subject", "#doc-prop-author", "#doc-prop-keywords", "#doc-bm-name", "#doc-st-name", "#doc-info-title", "#doc-info-subject", "#input.bm-name-input", "input.bm-name-input", "input.field-edit-input"]) {
+    assert.equal(ids.has(demoted), false, `${demoted} is a one-line name/title field, not full`);
+  }
+  const tokens = { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" };
+  const userName = box({ name: "input#doc-opt-user-name.dialog-text-input", controlId: "#doc-opt-user-name", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 300, right: 400 }, fillGap: 0, leftInset: 0 });
+  assert.ok(analyzeBoxWidths("dialog", [userName], tokens).some((v) => v.rule === "full-abuse"), "user name full width is refused");
+  const propTitle = box({ name: "input#doc-prop-title.dialog-text-input", controlId: "#doc-prop-title", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 248, right: 348 }, fillGap: 40, leftInset: 0, contentWidth: 412 });
+  assert.deepEqual(analyzeBoxWidths("dialog", [propTitle], tokens), [], "document title at xl passes");
+});
+
+test("PD-1187: combos default to md, need measured longest choices for lg, and document xl exceptions", () => {
+  const tokens = { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" };
+  const combo = (overrides = {}) => box({
+    name: "button[data-select-id=\"combo\"].custom-select-trigger",
+    controlId: "#combo",
+    kind: "custom-select",
+    classes: ["custom-select-trigger"],
+    box: { ...box().box, width: 136, right: 236 },
+    fillGap: 20,
+    comboNeed: { longest: "짧은 값", textWidth: 40, requiredWidth: 120, optionCount: 2, comboBoxWidth: 136 },
+    label: null,
+    ...overrides,
+  });
+  const rules = (items) => analyzeBoxWidths("dlg", items, tokens).map((v) => v.rule);
+  assert.deepEqual(rules([combo()]), [], "md combo that fits its longest choice passes");
+  assert.ok(rules([combo({ box: { ...box().box, width: 88, right: 188 } })]).includes("combo-width"), "sm combo is refused: default md");
+  const longNeed = { longest: "긴 선택지", textWidth: 120, requiredWidth: 160, optionCount: 2, comboBoxWidth: 200 };
+  assert.deepEqual(rules([combo({ box: { ...box().box, width: 200, right: 300 }, comboNeed: longNeed })]), [], "lg combo justified by measured longest choice");
+  assert.ok(rules([combo({ box: { ...box().box, width: 200, right: 300 }, comboNeed: { longest: "짧은 값", textWidth: 40, requiredWidth: 120, optionCount: 2, comboBoxWidth: 200 } })]).includes("combo-overwidth"), "lg without measured need is refused");
+  assert.ok(rules([combo({ comboNeed: { longest: "긴 선택지", textWidth: 120, requiredWidth: 160, optionCount: 2, comboBoxWidth: 136 } })]).includes("combo-clip"), "md that clips its longest choice is refused");
+  const xlNeed = { longest: "매우 긴 조건부 서식 이름", textWidth: 200, requiredWidth: 235, optionCount: 2, comboBoxWidth: 248 };
+  const xlCombo = combo({ name: "button[data-select-id=\"sheet-cfq-format-select\"].custom-select-trigger", controlId: "#sheet-cfq-format-select", box: { ...box().box, width: 248, right: 348 }, comboNeed: xlNeed });
+  assert.deepEqual(rules([xlCombo]), [], "xl combo listed in COMBO_XL_EXCEPTIONS with measured need passes");
+  assert.ok(COMBO_XL_EXCEPTIONS.every((entry) => entry.id && entry.reason && entry.longestChoice && entry.requiredWidth > 200), "every xl combo exception carries a reason and measurement above lg");
+  assert.ok(comboXlExceptionEntry(xlCombo));
+  const xlUnlisted = combo({ name: "button[data-select-id=\"other\"].custom-select-trigger", controlId: "#other", box: { ...box().box, width: 248, right: 348 }, comboNeed: xlNeed });
+  assert.ok(rules([xlUnlisted]).includes("combo-xl-exception"), "xl combo without a documented exception is refused");
+  assert.ok(rules([combo({ box: { ...box().box, width: 248, right: 348 }, comboNeed: { longest: "중간", textWidth: 120, requiredWidth: 160, optionCount: 2, comboBoxWidth: 248 } })]).some((rule) => rule === "combo-overwidth"), "xl whose choice fits lg is refused");
+});
+
+test("PD-1187: a token box wider than the dialog content ratio is refused", () => {
+  const tokens = { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" };
+  assert.equal(MAX_TOKEN_CONTENT_RATIO, 0.65);
+  const wide = box({ name: "input#wide.dialog-text-input", controlId: "#wide", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 200, right: 300 }, fillGap: 66, leftInset: 0, contentWidth: 280 });
+  const violations = analyzeBoxWidths("dlg", [wide], tokens);
+  assert.ok(violations.some((v) => v.rule === "row-dominance" && /71\.4%/.test(v.message)), "200px in 280px content is refused even though it is a token");
+  const fits = { ...wide, contentWidth: 412 };
+  assert.deepEqual(analyzeBoxWidths("dlg", [fits], tokens), [], "200px in 412px content passes");
 });
 
 test("dialog layout, gallery and the full audit run the box width analyzer", () => {

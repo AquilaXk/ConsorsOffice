@@ -320,7 +320,7 @@
   position: absolute;
   left: 23px;
   top: 39px;
-  width: 494px;
+  width: 512px;
   height: 510px;
   overflow: hidden;
 }
@@ -331,7 +331,7 @@
   position: absolute;
   left: 8.5px;
   top: 10.5px;
-  width: 477px;
+  width: 495px;
   height: 489px;
 }
 
@@ -374,7 +374,7 @@
 .hwp-pg-header-label { left: 32px; top: 249.5px; width: 100px; text-align: right; }
 .hwp-pg-footer-label { left: 261px; top: 249.5px; width: 108px; text-align: right; }
 .hwp-pg-gutter-label { left: 32px; top: 280.5px; width: 100px; text-align: right; }
-.hwp-pg-gutter-pos-label { left: 260px; top: 279px; width: 109px; text-align: right; }
+.hwp-pg-gutter-pos-label { left: 242px; top: 279px; width: 109px; text-align: right; }
 .hwp-pg-heading-preview { left: 14px; top: 307px; }
 .hwp-pg-rule-preview { left: 69px; top: 312px; width: 396px; }
 .hwp-pg-scope-label { left: 14px; top: 449px; width: 118px; text-align: right; }
@@ -437,9 +437,9 @@
 .hwp-page-dialog .custom-select.hwp-pg-binding-select,
 .hwp-pg-binding-select {
   position: absolute;
-  left: 377px;
+  left: 359px;
   top: 275px;
-  width: var(--control-width-sm);
+  width: var(--control-width-md);
   height: var(--control-height-sm);
 }
 

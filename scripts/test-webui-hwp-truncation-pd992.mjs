@@ -39,7 +39,7 @@ test("PD-992 restores missing HWP border/radius/dark-stepper tokens and enforces
   assert.match(HWP_OVERRIDES, /--control-border-width:\s*1px;/, "HWP mirrors --control-border-width so calc(inset - border) does not collapse");
   assert.match(HWP_OVERRIDES, /--control-radius:\s*2px;/, "HWP mirrors --control-radius");
   assert.match(HWP_OVERRIDES, /:root\[data-theme-effective="dark"\]\s*\{[^}]*--stepper-glyph-color:\s*#aaaaaa;/, "HWP mirrors dark --stepper-glyph-color");
-  assert.match(HWP_OVERRIDES, /#style-bar \.sb-field-grid\s*\{[^}]*var\(--control-width-sm\)\s+var\(--control-width-sm\)\s+var\(--control-width-md\)/);
+  assert.match(HWP_OVERRIDES, /#style-bar \.sb-field-grid\s*\{[^}]*var\(--control-width-md\)\s+var\(--control-width-md\)\s+var\(--control-width-md\)\s+var\(--control-width-sm\)\s+var\(--control-width-md\)/);
 
   for (const [name, css] of [
     ["shell.css", SHELL],
@@ -67,12 +67,12 @@ test("PD-992 wires HWP CharShapeDialog unit-stepper enhancement, SortDialog clas
   assert.match(HWP_MODAL, /\.cs-dialog \.dialog-row > \.dialog-label:first-child\s*\{[^}]*width:\s*auto;\s*min-width:\s*68px;/s);
   assert.match(HWP_MODAL, /\.cs-dialog \.dialog-row > \.dialog-label:nth-of-type\(2\)\s*\{[^}]*width:\s*auto;\s*min-width:\s*56px;/s);
   assert.match(HWP_MODAL, /\.hwp-sort-dialog \.dialog-input\s*\{[^}]*width:\s*var\(--control-width-sm\);[^}]*height:\s*var\(--control-height-sm\);/s);
-  assert.match(HWP_MODAL, /\.cs-dialog \.custom-select\[data-cs-width="sm"\]\s*\{\s*width:\s*var\(--control-width-sm\);\s*\}/);
+  assert.doesNotMatch(HWP_MODAL, /\.cs-dialog \.custom-select\[data-cs-width="sm"\]\s*\{\s*width:\s*var\(--control-width-sm\);\s*\}/);
   assert.match(HWP_MODAL, /\.cs-dialog \.custom-select\[data-cs-width="full"\]\s*\{[^}]*width:\s*var\(--control-width-full\);/);
 
-  // Pages inspector: keep fixed label column + 8px gap and keep 2-combo rows on --control-width-sm (PD-992, PD-1097).
+  // Pages inspector: keep fixed label column + 8px gap and 2-combo rows on the default md token (PD-1187).
   assert.match(SHELL, /\.pages-insp-row > \.pages-insp-sublabel:first-child\s*\{\s*flex:\s*0 0 var\(--pages-insp-label-col\);\s*width:\s*var\(--pages-insp-label-col\);\s*text-align:\s*right;\s*\}/);
-  assert.match(SHELL, /\.pages-insp-row:has\(> \.custom-select \+ \.custom-select\) > \.custom-select\s*\{\s*width:\s*var\(--control-width-sm\);\s*\}/);
+  assert.match(SHELL, /\.pages-insp-row:has\(> \.custom-select \+ \.custom-select\) > \.custom-select\s*\{\s*width:\s*var\(--control-width-md\);\s*\}/);
   assert.doesNotMatch(SHELL, /\.pages-insp-row:has\(> \.pages-insp-sublabel:first-child \+ \.pages-insp-num:last-child\) > \.pages-insp-num\s*\{\s*margin-inline-end:\s*calc\(18px \+ var\(--space-2\)\);/);
 
   assert.match(HWP_MAIN, /import\s*\{[^}]*enhanceCharShapeDialogs[^}]*\}\s*from\s*['"]\.\/ui\/number-stepper\.ts['"]/);
@@ -249,9 +249,9 @@ test("PD-992 number-stepper.ts stepField and locale-independent classifyCharShap
     querySelectorAll: (sel) => (sel === "select.dialog-select" ? [langEn, fontEn, ulPosEn, ulShapeEn, borderTypeEn] : []),
   };
   mod.classifyCharShapeCombos(mockDialog);
-  assert.equal(langEn._wrapper.dataset.csWidth, "sm", "basic langSelect tagged sm regardless of locale");
+  assert.equal(langEn._wrapper.dataset.csWidth, undefined, "basic langSelect stays default md regardless of locale");
   assert.equal(fontEn._wrapper.dataset.csWidth, "full", "basic fontSelect tagged full regardless of locale");
-  assert.equal(ulPosEn._wrapper.dataset.csWidth, "sm", "extended ulPosSelect tagged sm regardless of locale");
+  assert.equal(ulPosEn._wrapper.dataset.csWidth, undefined, "extended ulPosSelect stays default md regardless of locale");
   assert.equal(ulShapeEn._wrapper.dataset.csWidth, undefined, "extended ulShapeSelect stays default md");
   assert.equal(borderTypeEn._wrapper.dataset.csWidth, undefined, "borderFill selects stay default md");
 });

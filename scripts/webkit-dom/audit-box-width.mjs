@@ -136,7 +136,19 @@ for (let i = 0; i < 80; i += 1) {
   await sleep(100);
 }
 const server = await startUiServer({ enginePort: port, port: port + 1, ui: uiDir });
-const browser = await webkit.launch();
+let browser = await webkit.launch();
+let contextsSinceLaunch = 0;
+const RECYCLE_EVERY = 20;
+// Long WebKit runs can wedge a single browser process after dozens of dialog contexts; recycle it periodically.
+const nextContext = async () => {
+  if (contextsSinceLaunch >= RECYCLE_EVERY) {
+    await browser.close();
+    browser = await webkit.launch();
+    contextsSinceLaunch = 0;
+  }
+  contextsSinceLaunch += 1;
+  return browser.newContext({ viewport: { width: 1280, height: 800 } });
+};
 const rows = [];
 const failures = [];
 const totalSteps = groups.reduce((sum, g) => sum + g.dialogs.length, 0) + 16 + (hwpBundleExists ? HWP_DIALOG_COMMANDS.length + 10 : 0);
@@ -220,7 +232,7 @@ try {
     for (const { module, dialogs } of groups) {
       for (const [name, dialogId, opens] of dialogs) {
         if (only && !only.has(dialogId)) continue;
-        const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        const context = await nextContext();
         const page = await context.newPage();
         try {
           page.setDefaultTimeout(15000);
@@ -311,7 +323,7 @@ try {
     ];
     for (const step of surfaceSteps) {
       if (only && !only.has(`surface:${step.screen}`)) continue;
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const context = await nextContext();
       const page = await context.newPage();
       try {
         page.setDefaultTimeout(15000);
@@ -330,7 +342,7 @@ try {
     }
 
     if (!only || only.has("surface:컨트롤 갤러리")) {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const context = await nextContext();
       const page = await context.newPage();
       try {
         page.setDefaultTimeout(15000);
@@ -359,7 +371,7 @@ try {
     }
 
     if (hwpBundleExists && (!only || only.has("HWP") || [...only].some((key) => key.startsWith("HWP:")))) {
-      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const context = await nextContext();
       const page = await context.newPage();
       try {
         page.setDefaultTimeout(20000);

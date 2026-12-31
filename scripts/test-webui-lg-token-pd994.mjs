@@ -10,7 +10,7 @@ import { DOCUMENTED_UNRESOLVABLE_TRUNCATIONS, analyzeBoxTruncations } from "./we
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
 // PD-994 contract: --control-width-lg (200px, within approved 200~240px range from real WebKit
-// measurements), 7 truncation targets + DOC review ribbon markup-mode on --control-width-lg,
+// measurements), 7 truncation targets on --control-width-lg (the review ribbon combo defaults to md after PD-1187),
 // #sheet-cfq-dialog expanded to 480px, zero documented unresolvable truncation exemptions, and
 // static + runtime guards keeping off-token widths and truncations at zero.
 
@@ -72,8 +72,8 @@ test("PD-994 assigns --control-width-lg to all 7 targets and review ribbon, wide
   assert.match(BASE, /\.base-import-dialog \.base-dlg-wide-pick\.custom-select\[data-select-id="base-import-mode"\] \{[^}]*width:\s*var\(--control-width-lg\);/);
   assert.match(BOARD, /#pane-board \.custom-select\[data-select-id="board-shape-kind"\] \{[^}]*width:\s*var\(--control-width-lg\);/);
 
-  // DOC review ribbon markup-mode on --control-width-lg (no literal 200px, no dead md rule)
-  assert.match(SHELL, /#doc-ribbon-markup-wrap \{[^}]*width:\s*var\(--control-width-lg\);/);
+  // DOC review ribbon markup-mode uses the default combo md token after the longest-choice measurement (PD-1187).
+  assert.match(SHELL, /#doc-ribbon-markup-wrap \{[^}]*width:\s*var\(--control-width-md\);/);
   assert.doesNotMatch(SHELL, /#doc-ribbon-markup-wrap \{[^}]*width:\s*200px/);
   assert.doesNotMatch(SHELL, /#doc-ribbon-markup-wrap \.custom-select \{/);
 

@@ -849,10 +849,6 @@
   margin-left: var(--space-3) !important;
 }
 
-.cs-dialog .custom-select[data-cs-width="sm"] {
-  width: var(--control-width-sm);
-}
-
 .cs-dialog .custom-select[data-cs-width="full"] {
   flex: 1 1 auto;
   width: var(--control-width-full);

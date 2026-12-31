@@ -137,3 +137,7 @@
 .base-import-preview:empty, .base-import-status:empty { display: none; }
 #base-import-dialog .dialog-footer { gap: var(--space-6); padding: 0 var(--modal-import-padding-bottom) var(--modal-import-padding-bottom); }
 #base-import-dialog .dialog-footer .dialog-btn { width: var(--modal-import-button-width); padding: 0; }
+
+/* PD-1187: base field and table names are one-line names, capped at xl 248px. */
+.base-field-dialog .dialog-text-input[data-width-token="xl"],
+.base-import-dialog .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); max-width: var(--control-width-xl); }

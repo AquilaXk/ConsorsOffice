@@ -564,7 +564,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-bookmark-dialog .dialog-footer { padding-right: var(--modal-bm-padding-right); }
 #doc-bookmark-dialog .dialog-body > label[for="doc-bm-name"] { display: block; min-width: 0; margin-bottom: var(--space-2); text-align: left; }
 #doc-bm-name-row { align-items: center; gap: var(--space-1); margin-bottom: var(--space-6); }
-#doc-bm-name-row .dialog-text-input { flex: 1 1 auto; min-width: 0; width: var(--control-width-full); }
+#doc-bm-name-row .dialog-text-input { flex: none; min-width: 0; width: var(--control-width-md); }
 #doc-bm-name-row .dialog-btn { width: var(--modal-bm-action-width); flex: none; padding: 0 var(--space-2); }
 #doc-bm-list-row { display: flex; align-items: flex-start; gap: var(--space-1); margin-bottom: var(--space-5); }
 #doc-bookmark-dialog #doc-bm-list { box-sizing: border-box; width: var(--modal-bm-list-width); height: var(--modal-bm-list-height); max-height: none; margin: 0; flex: none; }
@@ -613,7 +613,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-caption-dialog .dialog-body { padding: var(--space-6) var(--modal-cap-padding-right) var(--space-6) var(--modal-cap-padding-left); }
 #doc-caption-dialog .dialog-footer { padding-right: var(--modal-cap-footer-padding-right); }
 #doc-caption-dialog .dialog-body > label[for="doc-cap-text"], #doc-caption-label-dialog .dialog-body > label[for="doc-cap-new-label"] { display: block; min-width: 0; text-align: left; }
-#doc-cap-text, #doc-cap-new-label { display: block; box-sizing: border-box; width: calc(var(--control-width-full) - var(--modal-cap-input-indent)); margin: var(--space-2) 0 0 var(--modal-cap-input-indent); }
+#doc-cap-text { display: block; box-sizing: border-box; width: calc(var(--control-width-full) - var(--modal-cap-input-indent)); margin: var(--space-2) 0 0 var(--modal-cap-input-indent); }
+#doc-cap-new-label { display: block; box-sizing: border-box; width: var(--control-width-lg); margin: var(--space-2) 0 0 var(--modal-cap-input-indent); }
 #doc-caption-dialog .doc-caption-section { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-5) 0 var(--space-4); padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
 #doc-caption-dialog .doc-caption-section::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
 .doc-caption-options { display: flex; flex-direction: column; gap: var(--modal-cap-row-gap); margin: 0 calc(-1 * var(--modal-cap-option-end)) 0 0; padding-left: var(--modal-cap-option-indent); }
@@ -2549,7 +2550,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #slide-para-dialog .slide-para-cell { position: absolute; display: block; width: var(--control-width-sm); }
 #slide-para-dialog .slide-para-cell.slide-para-level-cell { width: var(--control-width-md); }
 #slide-para-dialog .slide-para-cell.slide-para-first-cell, #slide-para-dialog .slide-para-cell.slide-para-line-mode-cell { width: var(--control-width-sm); }
-#slide-para-dialog .slide-para-cell .eo-stepper, #slide-para-dialog .slide-para-cell .custom-select { width: var(--control-width-sm); }
+#slide-para-dialog .slide-para-cell .eo-stepper { width: var(--control-width-sm); }
+#slide-para-dialog .slide-para-cell .custom-select { width: var(--control-width-md); }
 #slide-para-dialog .slide-para-cell .dialog-input { width: var(--control-width-sm); }
 #slide-para-dialog .slide-para-check { position: absolute; left: 33px; min-width: 0; }
 #slide-para-dialog .slide-para-check-prohibit { top: 295px; }
@@ -2842,7 +2844,7 @@ table[data-eo-table-repeat-hdr="1"] thead,
 table[data-eo-header-rows] thead { display: table-header-group; }
 .pages-insp-row:has(> .dialog-btn ~ .dialog-btn) { flex-wrap: wrap; }
 .pages-insp-row .custom-select { flex: none; width: var(--control-width-md); min-width: 0; }
-.pages-insp-row:has(> .custom-select + .custom-select) > .custom-select { width: var(--control-width-sm); }
+.pages-insp-row:has(> .custom-select + .custom-select) > .custom-select { width: var(--control-width-md); }
 .pages-insp-row .dialog-text-input { flex: 1 1 auto; min-width: 0; width: var(--control-width-full); height: var(--control-height-sm); padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); box-sizing: border-box; }
 .pages-insp-row .dialog-btn { flex: 0 0 auto; height: var(--control-height-sm); padding: 0 var(--button-padding-x); border-radius: var(--button-radius); font-size: var(--control-font-size); white-space: nowrap; }
 .pages-insp-section > .dialog-btn { flex: 0 0 auto; width: 100%; min-width: 0; height: var(--control-height-sm); padding: 0 var(--button-padding-x); border-radius: var(--button-radius); font-size: var(--control-font-size); white-space: nowrap; }
@@ -4152,11 +4154,11 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-home-para-row .eo-home-icon-btn { gap: var(--space-1); width: auto; }
 .eo-home-para-row .eo-home-labeled-btn .eo-ribbon-caret { position: static; }
 .eo-home-spacing-row { padding-left: var(--space-1); }
-.eo-home-spacing-row .eo-home-spacing-combo { height: var(--control-height-sm); width: var(--control-width-sm); font-size: var(--font-size-xs); }
+.eo-home-spacing-row .eo-home-spacing-combo { height: var(--control-height-sm); width: var(--control-width-md); font-size: var(--font-size-xs); }
 .eo-home-inline-menu { position: absolute; top: 100%; left: 0; z-index: 40; min-width: 120px; padding: var(--space-1); }
 .eo-home-inline-menu[hidden] { display: none; }
 .eo-home-inline-menu:not([hidden]) { display: block; }
-.eo-home-spacing-combo { width: var(--ribbon-home-spacing-width); height: var(--ribbon-home-control-height); }
+.eo-home-spacing-combo { width: var(--control-width-md); height: var(--ribbon-home-control-height); }
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .sb-field-grid {
   display: grid;
   grid-template-columns: auto auto;
@@ -4267,7 +4269,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .sheet-fmt-align-checks { display: flex; flex-direction: column; gap: var(--space-3); padding-left: var(--space-1); }
 .sheet-fmt-rot-row[hidden] { display: none; }
 /* DOC 참조 동일화: 위치·펜 메뉴, 클립아트 갤러리, 잉크 레이어, 변경 내용 표시 콤보(PD-994: lg 토큰). */
-#doc-ribbon-markup-wrap { flex: 0 0 auto; width: var(--control-width-lg); }
+#doc-ribbon-markup-wrap { flex: 0 0 auto; width: var(--control-width-md); }
 .doc-position-menu, .doc-pen-menu {
   display: block;
   position: fixed;
@@ -5296,7 +5298,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .tool-dialog .dialog-swatch .custom-select-arrow { grid-area: 1 / 3; }
 #doc-font-dialog .dialog-swatch-text { min-width: 0; font-size: var(--modal-doc-font-size); white-space: nowrap; }
 #doc-font-dialog .custom-select[data-select-id="doc-font-underline-style"] { position: absolute; left: 16px; top: 148.5px; width: var(--control-width-md); height: var(--control-height-sm); }
-#doc-font-dialog .custom-select[data-select-id="doc-font-emphasis"] { position: absolute; left: 256px; top: 148.5px; width: var(--control-width-sm); height: var(--control-height-sm); }
+#doc-font-dialog .custom-select[data-select-id="doc-font-emphasis"] { position: absolute; left: 256px; top: 148.5px; width: var(--control-width-md); height: var(--control-height-sm); }
 #doc-font-dialog .custom-select[data-select-id="doc-font-spacing-kind"] { position: absolute; left: 16px; top: 77px; width: var(--control-width-md); height: var(--control-height-sm); }
 #doc-font-dialog .custom-select[data-select-id="doc-font-position-kind"] { position: absolute; left: 16px; top: 130px; width: var(--control-width-md); height: var(--control-height-sm); }
 #doc-font-dialog .eo-stepper:has(#doc-font-scale) { position: absolute; left: 16px; top: 25px; width: var(--control-width-sm); height: var(--control-height-sm); font-size: var(--modal-doc-font-size); }
@@ -5381,8 +5383,8 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-paragraph-dialog .doc-para-align-glyph[aria-pressed="true"] { background: var(--color-accent-bg); border-color: var(--color-primary); }
 #doc-paragraph-dialog .custom-select.dialog-select { font-size: var(--modal-doc-font-size); }
 #doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-outline"] { position: absolute; left: calc(386px - var(--control-width-md)); top: 78px; width: var(--control-width-md); height: var(--control-height-sm); }
-#doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-firstkind"] { position: absolute; left: 114px; top: 168px; width: var(--control-width-sm); height: var(--control-height-sm); }
-#doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-linekind"] { position: absolute; left: 114px; top: 256px; width: var(--control-width-sm); height: var(--control-height-sm); }
+#doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-firstkind"] { position: absolute; left: 114px; top: 168px; width: var(--control-width-md); height: var(--control-height-sm); }
+#doc-paragraph-dialog .custom-select[data-select-id="doc-paragraph-linekind"] { position: absolute; left: 114px; top: 256px; width: var(--control-width-md); height: var(--control-height-sm); }
 #doc-paragraph-dialog .eo-stepper { position: absolute; width: var(--control-width-sm); min-width: 0; height: var(--control-height-sm); font-size: var(--modal-doc-font-size); }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-left) { left: 114px; top: 140px; }
 #doc-paragraph-dialog .eo-stepper:has(#doc-paragraph-right) { left: 298px; top: 140px; }
@@ -5631,7 +5633,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-greeting-dialog .doc-greet-stack { gap: var(--space-2); margin-bottom: var(--dialog-row-gap); }
 #doc-greeting-dialog .doc-greet-stack .dialog-label { width: auto; min-width: 0; text-align: left; }
 #doc-greeting-dialog .doc-greet-format-row { gap: var(--dialog-gap); margin-bottom: 0; }
-#doc-greeting-dialog .custom-select[data-select-id="doc-greet-suffix"] { width: var(--control-width-sm); flex: none; }
+#doc-greeting-dialog .custom-select[data-select-id="doc-greet-suffix"] { width: var(--control-width-md); flex: none; }
 #doc-greeting-dialog .custom-select[data-select-id="doc-greet-prefix"],
 #doc-greeting-dialog .custom-select[data-select-id="doc-greet-name-fmt"] { width: var(--control-width-md); flex: none; }
 #doc-greeting-dialog .doc-greet-preview { min-height: var(--modal-greet-preview-height); max-height: var(--modal-greet-preview-height); padding: var(--space-3) var(--space-4); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--control-radius); background: var(--ui-surface); font-size: var(--font-size-sm); white-space: pre-line; overflow-y: auto; }
@@ -5833,7 +5835,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog .dialog-row > .dialog-label { width: var(--options-label-width); min-width: var(--options-label-width); }
 #sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-sound-scheme"],
 #slide-options-dialog .custom-select[data-select-id="slide-opt-a11y-sound-scheme"] { width: var(--control-width-md); }
-#sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-font-size"] { width: var(--control-width-sm); }
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-a11y-font-size"] { width: var(--control-width-md); }
 /* SHEET 옵션 ▸ 수식 (PD-1154): 참조 실캡처의 4구역(계산 옵션·수식 작업·오류 검사·오류 검사 규칙)과 2열 규칙 목록. */
 #sheet-options-dialog .sheet-opt-section { margin-bottom: var(--space-4); }
 #sheet-options-dialog .sheet-opt-subhead { margin: 0 0 var(--space-2); font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text); }
@@ -6228,7 +6230,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 :is(#doc-options-dialog, #sheet-options-dialog, #slide-options-dialog) .office-opt-addins-manage-row > .dialog-btn { flex: 0 0 auto; white-space: nowrap; }
 #doc-design-dialog { width: min(var(--modal-doc-design-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #doc-design-dialog .custom-select,
-#doc-design-dialog .custom-select[data-select-id="doc-design-fonts"] { flex: 0 0 var(--control-width-lg); width: var(--control-width-lg); }
+#doc-design-dialog .custom-select[data-select-id="doc-design-fonts"] { flex: 0 0 var(--control-width-md); width: var(--control-width-md); }
 #doc-design-dialog #btn-doc-design-browse { flex: 0 0 auto; white-space: nowrap; }
 #doc-restrict-dialog .custom-select[data-select-id="doc-restrict-edit"] { width: var(--control-width-lg); }
 #doc-restrict-dialog .dialog-status-row { justify-content: flex-start; text-align: left; }
@@ -6271,10 +6273,10 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-watermark-dialog #doc-wm-picture-box[data-disabled="true"] { opacity: 0.45; }
 #doc-watermark-dialog #doc-wm-text-box[data-disabled="true"] { opacity: 0.45; }
 #doc-watermark-dialog #btn-doc-wm-pick { position: absolute; left: 36px; top: 76px; width: 73px; min-width: 0; height: var(--control-height-sm); padding: 0; }
-#doc-watermark-dialog .custom-select:has(#doc-wm-scale) { position: absolute; left: 101px; top: 108px; width: var(--control-width-lg); height: var(--control-height-sm); }
+#doc-watermark-dialog .custom-select:has(#doc-wm-scale) { position: absolute; left: 101px; top: 108px; width: var(--control-width-md); height: var(--control-height-sm); }
 #doc-watermark-dialog .custom-select:has(#doc-wm-language) { position: absolute; left: 101px; top: 168px; width: var(--control-width-md); height: var(--control-height-sm); }
-#doc-watermark-dialog .custom-select:has(#doc-wm-font) { position: absolute; left: 101px; top: 224px; width: var(--control-width-lg); height: var(--control-height-sm); }
-#doc-watermark-dialog .custom-select:has(#doc-wm-size) { position: absolute; left: 101px; top: 252px; width: var(--control-width-lg); height: var(--control-height-sm); }
+#doc-watermark-dialog .custom-select:has(#doc-wm-font) { position: absolute; left: 101px; top: 224px; width: var(--control-width-md); height: var(--control-height-sm); }
+#doc-watermark-dialog .custom-select:has(#doc-wm-size) { position: absolute; left: 101px; top: 252px; width: var(--control-width-md); height: var(--control-height-sm); }
 #doc-watermark-dialog .doc-wm-scale-label { left: 34px; top: 112px; }
 #doc-watermark-dialog .doc-wm-washout { position: absolute; left: 313px; top: 112px; min-width: 67px; width: auto; height: auto; min-height: calc(var(--modal-wm-choice-height) + var(--space-1)); }
 #doc-watermark-dialog .doc-wm-language-label { left: 34px; top: 172px; }
@@ -7366,72 +7368,52 @@ body.sheet-split-resizing {
 
 /* PD-1186: full row width is reserved for allowlisted name/long-text fields. Every other box uses
    the sm/md/lg/xl width tokens; combos shrink to md/lg (short choices sm/md). */
+/* PD-1187: combos default to md 136px; lg 200px only when the measured longest choice needs it;
+   xl 248px only for documented exceptions (COMBO_XL_EXCEPTIONS) with a measured longest choice. */
+.tool-dialog .custom-select[data-select-id="base-import-mode"],
+.tool-dialog .custom-select[data-select-id="board-shape-kind"],
+.tool-dialog .custom-select[data-select-id="copilot-mcp-target"],
+.tool-dialog .custom-select[data-select-id="doc-design-fonts"],
 .tool-dialog .custom-select[data-select-id="doc-env-opt-size"],
 .tool-dialog .custom-select[data-select-id="doc-fld-format"],
 .tool-dialog .custom-select[data-select-id="doc-lbl-detail-page"],
 .tool-dialog .custom-select[data-select-id="doc-lbl-opt-tray"],
-.tool-dialog .custom-select[data-select-id="doc-lbl-opt-vendor"],
-.tool-dialog .custom-select[data-select-id="doc-match-last"],
-.tool-dialog .custom-select[data-select-id="doc-match-first"],
-.tool-dialog .custom-select[data-select-id="doc-match-title-fld"],
-.tool-dialog .custom-select[data-select-id="doc-match-org"],
-.tool-dialog .custom-select[data-select-id="doc-match-addr1"],
-.tool-dialog .custom-select[data-select-id="doc-match-city"],
-.tool-dialog .custom-select[data-select-id="doc-match-state"],
-.tool-dialog .custom-select[data-select-id="doc-match-zip"],
-.tool-dialog .custom-select[data-select-id="doc-match-addr2"],
-.tool-dialog .custom-select[data-select-id="doc-match-country"],
+.tool-dialog .custom-select[data-select-id="doc-ls-line-numbers"],
+.tool-dialog .custom-select[data-select-id="doc-note-numbering"],
+.tool-dialog .custom-select[data-select-id="doc-opt-a11y-screentip-style"],
 .tool-dialog .custom-select[data-select-id="doc-opt-quick-filter"],
-.tool-dialog .custom-select[data-select-id="doc-opt-quick-scope"],
 .tool-dialog .custom-select[data-select-id="doc-opt-ribbon-cmd-filter"],
-.tool-dialog .custom-select[data-select-id="doc-opt-ribbon-tab-filter"],
-.tool-dialog .custom-select[data-select-id="doc-pb-apply-to"],
-.tool-dialog .custom-select[data-select-id="doc-pb-shade-apply"],
+.tool-dialog .custom-select[data-select-id="doc-opt-save-fmt"],
+.tool-dialog .custom-select[data-select-id="doc-opt-screentip-style"],
 .tool-dialog .custom-select[data-select-id="doc-pg-apply-to"],
-.tool-dialog .custom-select[data-select-id="doc-pg-art"],
 .tool-dialog .custom-select[data-select-id="doc-restrict-edit"],
 .tool-dialog .custom-select[data-select-id="doc-rule-kind"],
 .tool-dialog .custom-select[data-select-id="doc-shape-type"],
-.tool-dialog .custom-select[data-select-id="doc-wm-font"],
-.tool-dialog .custom-select[data-select-id="sheet-cfq-format-select"],
+.tool-dialog .custom-select[data-select-id="export-format-select"],
+.tool-dialog .custom-select[data-select-id="sheet-analysis-tool"],
+.tool-dialog .custom-select[data-select-id="sheet-font-family-select"],
+.tool-dialog .custom-select[data-select-id="sheet-opt-a11y-screentip-style"],
 .tool-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
 .tool-dialog .custom-select[data-select-id="sheet-pchart-source"],
+.tool-dialog .custom-select[data-select-id="sheet-shape-kind"],
 .tool-dialog .custom-select[data-select-id="sheet-spark-empty-mode"],
+.tool-dialog .custom-select[data-select-id="sheet-spark-max-mode"],
+.tool-dialog .custom-select[data-select-id="sheet-spark-min-mode"],
 .tool-dialog .custom-select[data-select-id="sheet-theme-fonts"],
-.tool-dialog .custom-select[data-select-id="slide-colors-bg"],
-.tool-dialog .custom-select[data-select-id="slide-colors-fonts"],
-.tool-dialog .custom-select[data-select-id="slide-colors-scheme"],
+.tool-dialog .custom-select[data-select-id="slide-opt-a11y-screentip-style"],
 .tool-dialog .custom-select[data-select-id="slide-opt-ribbon-source"],
 .tool-dialog .custom-select[data-select-id="slide-qs-preset"],
 .tool-dialog .custom-select[data-select-id="slide-shape-type"],
 .tool-dialog .custom-select[data-select-id="slide-size-kind"],
-.tool-dialog .custom-select[data-select-id="sp-header-preset"],
 .tool-dialog .custom-select[data-select-id="sp-footer-preset"],
+.tool-dialog .custom-select[data-select-id="sp-header-preset"],
 .tool-dialog .custom-select[data-select-id="sp-hf-fmt-font"] { flex: none; width: var(--control-width-lg); min-width: 0; }
-.tool-dialog .custom-select[data-select-id="sheet-opt-save-fmt"],
-.tool-dialog .custom-select[data-select-id="slide-opt-save-fmt"],
-.tool-dialog .custom-select[data-select-id="sheet-opt-a11y-screentip-style"],
-.tool-dialog .custom-select[data-select-id="slide-opt-a11y-screentip-style"],
-.tool-dialog .custom-select[data-select-id="sheet-analysis-tool"] { flex: none; width: var(--control-width-xl); min-width: 0; }
-.tool-dialog .custom-select[data-select-id="base-field-type"],
-.tool-dialog .custom-select[data-select-id="copilot-mcp-target"],
 .tool-dialog .custom-select[data-select-id="copilot-provider-kind"],
-.tool-dialog .custom-select[data-select-id="doc-addr-country"],
-.tool-dialog .custom-select[data-select-id="doc-env-feed-from"],
-.tool-dialog .custom-select[data-select-id="doc-toc-fill"],
-.tool-dialog .custom-select[data-select-id="find-direction"],
-.tool-dialog .custom-select[data-select-id="pdf-highlight-color-select"],
-.tool-dialog .custom-select[data-select-id="pdf-highlight-kind-select"],
-.tool-dialog .custom-select[data-select-id="sheet-opt-ribbon-scope"],
-.tool-dialog .custom-select[data-select-id="slide-opt-ribbon-scope"],
-.tool-dialog .custom-select[data-select-id="sheet-solver-c-rel"],
-.tool-dialog .custom-select[data-select-id="sheet-spark-min-mode"],
-.tool-dialog .custom-select[data-select-id="sheet-spark-max-mode"],
-.tool-dialog .custom-select[data-select-id="sp-hf-fmt-style"],
-.tool-dialog .custom-select[data-select-id="sp-paper"],
-.tool-dialog .custom-select[data-select-id="doc-wm-language"] { flex: none; width: var(--control-width-md); min-width: 0; }
-.tool-dialog .custom-select[data-select-id="sp-print-quality"],
-.tool-dialog .custom-select[data-select-id="sp-hf-fmt-size"] { flex: none; width: var(--control-width-sm); min-width: 0; }
+.tool-dialog .custom-select[data-select-id="sheet-cfq-format-select"],
+.tool-dialog .custom-select[data-select-id="sheet-opt-save-fmt"],
+.tool-dialog .custom-select[data-select-id="slide-colors-bg"],
+.tool-dialog .custom-select[data-select-id="slide-colors-fonts"],
+.tool-dialog .custom-select[data-select-id="slide-opt-save-fmt"] { flex: none; width: var(--control-width-xl); min-width: 0; }
 
 #sheet-dv-dialog #sheet-dv-range,
 #sheet-dv-dialog #sheet-dv-a,
@@ -7500,14 +7482,14 @@ body.sheet-split-resizing {
 #sheet-wb-protect-dialog #sheet-wb-protect-password,
 #sheet-wb-protect-dialog #sheet-wb-protect-confirm,
 #sheet-password-dialog #sheet-password-input,
+#sheet-range-edit-dialog #sheet-range-edit-password { flex: none; width: var(--control-width-md); min-width: 0; }
 #office-password-dialog #office-pwd-input,
 #office-password-dialog #office-pwd-confirm,
 #office-open-password-dialog #office-open-pwd-input,
 #doc-restrict-dialog #doc-restrict-pass,
-#doc-restrict-dialog #doc-restrict-exception-principal,
-#sheet-range-edit-dialog #sheet-range-edit-password { flex: none; width: var(--control-width-lg); min-width: 0; }
-#sheet-range-edit-dialog #sheet-range-edit-title { flex: none; width: var(--control-width-lg); min-width: 0; }
-#sheet-range-edit-dialog #sheet-range-edit-cells { flex: none; width: var(--control-width-lg); min-width: 0; }
+#doc-restrict-dialog #doc-restrict-exception-principal { flex: none; width: var(--control-width-lg); min-width: 0; }
+#sheet-range-edit-dialog #sheet-range-edit-title { flex: none; width: var(--control-width-md); min-width: 0; }
+#sheet-range-edit-dialog #sheet-range-edit-cells { flex: none; width: var(--control-width-md); min-width: 0; }
 #doc-color-select-dialog #doc-cs-hex,
 #doc-color-select-dialog #doc-cs-r,
 #doc-color-select-dialog #doc-cs-g,
@@ -7530,61 +7512,292 @@ body.sheet-split-resizing {
 #sheet-page-dialog .sheet-page-fit input.dialog-input { flex: none; width: var(--control-width-sm); }
 #sheet-analysis-dialog input.dialog-input { flex: none; width: var(--control-width-sm); }
 
-/* PD-1186: dialog-scoped combo overrides (higher specificity than per-screen full-row rules). */
-#sheet-page-dialog .sheet-page-paper-row .custom-select[data-select-id="sp-paper"] { flex: none; width: var(--control-width-md); }
-#sheet-page-dialog .sheet-page-paper-row .custom-select[data-select-id="sp-print-quality"] { flex: none; width: var(--control-width-sm); }
-#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-header-preset"],
-#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-footer-preset"] { flex: none; width: var(--control-width-lg); }
-#sheet-hf-text-format-dialog .dialog-select[data-select-id="sp-hf-fmt-font"] { flex: none; width: var(--control-width-lg); }
-#sheet-hf-text-format-dialog .dialog-select[data-select-id="sp-hf-fmt-style"] { flex: none; width: var(--control-width-md); }
-#sheet-hf-text-format-dialog .dialog-select[data-select-id="sp-hf-fmt-size"] { flex: none; width: var(--control-width-sm); }
-#sheet-cfq-dialog .sheet-cfq-fmt-row .custom-select[data-select-id="sheet-cfq-format-select"] { flex: none; width: var(--control-width-lg); min-width: 0; }
-#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
-#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-source"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-cmd-filter"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-tab-filter"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-filter"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-scope"] { flex: none; width: var(--control-width-lg); min-width: 0; }
-#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-scope"],
-#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-scope"] { flex: none; width: var(--control-width-md); min-width: 0; }
-#find-dialog[data-find-layout] .custom-select[data-select-id="find-direction"] { flex: none; width: var(--control-width-md); min-width: 0; }
-#doc-toc-dialog .dialog-row .custom-select[data-select-id="doc-toc-fill"] { flex: none; width: var(--control-width-md); }
-#doc-field-dialog .doc-fld-props .custom-select[data-select-id="doc-fld-format"] { flex: none; width: var(--control-width-lg); }
-#doc-watermark-dialog .custom-select[data-select-id="doc-wm-language"] { flex: none; width: var(--control-width-md); }
-#doc-watermark-dialog .custom-select[data-select-id="doc-wm-font"] { flex: none; width: var(--control-width-lg); }
-#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pb-apply-to"],
-#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pb-shade-apply"] { flex: none; width: var(--control-width-md); }
-#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-apply-to"],
-#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-art"] { flex: none; width: var(--control-width-lg); }
-#doc-envelope-options-dialog .custom-select[data-select-id="doc-env-opt-size"] { flex: none; width: var(--control-width-lg); }
-#slide-size-dialog .slide-size-row > .custom-select[data-select-id="slide-size-kind"] { flex: none; width: var(--control-width-lg); justify-self: start; }
+/* PD-1187: dialog-scoped combo widths (specificity above legacy per-screen rules). */
+dialog#base-field-dialog[open] .dialog-wrap .custom-select[data-select-id="base-field-type"],
+dialog#board-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="board-chart-type"],
+dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-apply-mode"],
+dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-instruction-preset"],
+dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-plan-mode-select"],
+dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-provider-preset"],
+dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-reasoning-effort"],
+dialog#doc-address-block-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-addr-country"],
+dialog#doc-caption-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-cap-format"],
+dialog#doc-caption-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-cap-label"],
+dialog#doc-caption-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-cap-pos"],
+dialog#doc-cell-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-cell-apply-to"],
+dialog#doc-cell-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-cell-bg-apply"],
+dialog#doc-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-chart-legend"],
+dialog#doc-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-chart-type"],
+dialog#doc-columns-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-col-apply-to"],
+dialog#doc-design-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-design-colors"],
+dialog#doc-design-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-design-effect"],
+dialog#doc-design-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-design-spacing"],
+dialog#doc-design-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-design-style-set"],
+dialog#doc-design-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-design-theme"],
+dialog#doc-datetime-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-dt-calendar"],
+dialog#doc-datetime-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-dt-language"],
+dialog#doc-envelope-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-env-feed-from"],
+dialog#doc-figures-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fig-fill"],
+dialog#doc-figures-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fig-format"],
+dialog#doc-figures-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fig-label"],
+dialog#doc-field-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fld-category"],
+dialog#doc-fn-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fn-dir"],
+dialog#doc-fn-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fn-name"],
+dialog#doc-font-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-font-emphasis"],
+dialog#doc-font-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-font-family"],
+dialog#doc-font-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-font-latin"],
+dialog#doc-font-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-font-position-kind"],
+dialog#doc-font-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-font-spacing-kind"],
+dialog#doc-font-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-font-underline-style"],
+dialog#doc-greeting-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-greet-name-fmt"],
+dialog#doc-greeting-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-greet-prefix"],
+dialog#doc-greeting-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-greet-suffix"],
+dialog#doc-index-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-idx-cols"],
+dialog#doc-index-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-idx-format"],
+dialog#doc-index-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-idx-lang"],
+dialog#doc-index-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-idx-leader"],
+dialog#doc-index-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-idx-type"],
+dialog#doc-label-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-lbl-opt-vendor"],
+dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-columns"],
+dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-orientation"],
+dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-paper"],
+dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-text-direction"],
+dialog#doc-mailmerge-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-mailmerge-type"],
+dialog#doc-mask-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-mask-shape-select"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-addr1"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-addr2"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-city"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-country"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-first"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-last"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-org"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-state"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-title-fld"],
+dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-zip"],
+dialog#doc-multilevel-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ml-level"],
+dialog#doc-multilevel-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ml-preset"],
+dialog#doc-multilevel-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ml-style"],
+dialog#doc-note-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-note-format"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-a11y-sound-scheme"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-office-background"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-paste-mode"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-proof-exception-doc"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-proof-writing-style"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-quick-position"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-quick-scope"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-ribbon-tab-filter"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-ruler-unit"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-save-share-precision"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-theme"],
+dialog#doc-paragraph-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-paragraph-firstkind"],
+dialog#doc-paragraph-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-paragraph-linekind"],
+dialog#doc-paragraph-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-paragraph-outline"],
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pb-apply-to"],
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pb-shade-apply"],
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-art"],
+dialog#doc-page-border-option-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pgo-from"],
+dialog#doc-page-setup-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ps-apply-to"],
+dialog#doc-paste-special-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ps-format"],
+dialog#doc-page-setup-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ps-gutter-pos"],
+dialog#doc-page-setup-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ps-multi"],
+dialog#doc-mail-rules-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-rule-op"],
+dialog#doc-sources-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-sources-sort"],
+dialog#doc-source-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-src-type"],
+dialog#doc-style-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-based-on"],
+dialog#doc-style-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-font"],
+dialog#doc-st-frame-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-frame-halign"],
+dialog#doc-st-frame-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-frame-hanchor"],
+dialog#doc-st-frame-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-frame-valign"],
+dialog#doc-st-frame-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-frame-vanchor"],
+dialog#doc-st-frame-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-frame-wrap"],
+dialog#doc-st-language-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-lang-select"],
+dialog#doc-style-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-next"],
+dialog#doc-st-numbering-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-num-kind"],
+dialog#doc-st-numbering-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-num-style"],
+dialog#doc-style-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-type"],
+dialog#doc-styles-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-styles-list"],
+dialog#doc-tabs-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-tab-align-select"],
+dialog#doc-tabs-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-tab-leader-select"],
+dialog#doc-table-convert-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-tc-sep"],
+dialog#doc-textfx-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-textfx-grad-dir"],
+dialog#doc-textfx-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-textfx-grad-kind"],
+dialog#doc-toc-fig-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-fig-opt-style"],
+dialog#doc-toc-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-fill"],
+dialog#doc-toc-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-format"],
+dialog#doc-toc-style-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-style-select"],
+dialog#doc-watermark-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-wm-font"],
+dialog#doc-watermark-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-wm-language"],
+dialog#doc-watermark-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-wm-scale"],
+dialog#doc-watermark-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-wm-size"],
+dialog#doc-xref-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-xref-kind"],
+dialog#doc-xref-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-xref-type"],
+dialog#find-dialog[open] .dialog-wrap .custom-select[data-select-id="find-direction"],
+dialog#find-dialog[open] .dialog-wrap .custom-select[data-select-id="find-sheet-lookin"],
+dialog#find-dialog[open] .dialog-wrap .custom-select[data-select-id="find-sheet-range"],
+dialog#find-dialog[open] .dialog-wrap .custom-select[data-select-id="find-sheet-search"],
+dialog#eo-control-gallery[open] .dialog-wrap .custom-select[data-select-id="gallery-combo"],
+dialog#eo-control-gallery[open] .dialog-wrap .custom-select[data-select-id="gallery-combo-disabled"],
+dialog#eo-control-gallery[open] .dialog-wrap .custom-select[data-select-id="gallery-combo-open"],
+dialog#pdf-highlight-dialog[open] .dialog-wrap .custom-select[data-select-id="pdf-highlight-color-select"],
+dialog#pdf-highlight-dialog[open] .dialog-wrap .custom-select[data-select-id="pdf-highlight-kind-select"],
+dialog#slide-action-dialog[open] .dialog-wrap .custom-select[data-select-id="sa-link-click"],
+dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-align-h-select"],
+dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-align-v-select"],
+dialog#sheet-analysis-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-analysis-group"],
+dialog#sheet-analysis-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-analysis-output-mode"],
+dialog#sheet-cf-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-cf-scope-select"],
+dialog#sheet-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-chart-legend"],
+dialog#sheet-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-chart-type"],
+dialog#sheet-consolidate-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-consolidate-fn"],
+dialog#sheet-dv-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-dv-alert-select"],
+dialog#sheet-dv-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-dv-cmp-select"],
+dialog#sheet-dv-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-dv-type-select"],
+dialog#sheet-filter-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-filter-op1"],
+dialog#sheet-filter-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-filter-op2"],
+dialog#sheet-fn-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-fn-category"],
+dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-font-size-select"],
+dialog#sheet-forecast-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-forecast-agg"],
+dialog#sheet-forecast-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-forecast-chart-type"],
+dialog#sheet-forecast-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-forecast-missing"],
+dialog#sheet-forecast-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-forecast-season-mode"],
+dialog#sheet-link-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-link-lookin"],
+dialog#sheet-name-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-name-edit-scope"],
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-a11y-font-size"],
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-a11y-sound-scheme"],
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-enter-dir"],
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-ribbon-scope"],
+dialog#sheet-pivot-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pchart-legend"],
+dialog#sheet-pivot-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pchart-type"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-agg-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-agg2-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-col-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-col2-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-filter-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-row-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-row2-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-value-select"],
+dialog#sheet-pivot-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pivot-value2-select"],
+dialog#sheet-solver-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-solver-c-rel"],
+dialog#sheet-solver-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-solver-method"],
+dialog#sheet-sort-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-sort-col-0"],
+dialog#sheet-sort-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-sort-order-0"],
+dialog#sheet-subtotal-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-subtotal-fn"],
+dialog#sheet-subtotal-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-subtotal-group"],
+dialog#sheet-theme-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-theme-colors"],
+dialog#sheet-theme-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-theme-effects"],
+dialog#sheet-theme-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-theme-preset"],
+dialog#sheet-table-style-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-ts-border-line"],
+dialog#sheet-table-style-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-ts-element"],
+dialog#slide-bg-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-bg-mode"],
+dialog#slide-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-chart-legend"],
+dialog#slide-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-chart-type"],
+dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-effects"],
+dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-scheme"],
+dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-bevel"],
+dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-fill-mode"],
+dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-line-mode"],
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-a11y-sound-scheme"],
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-aspect"],
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-ribbon-scope"],
+dialog#slide-para-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-para-first-line"],
+dialog#slide-para-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-para-level"],
+dialog#slide-para-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-para-line-mode"],
+dialog#slide-quick-styles-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-qs-category"],
+dialog#slide-spacing-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-spacing-kind"],
+dialog#slide-theme-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-theme-preset"],
+dialog#slide-trans-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-trans-dir"],
+dialog#slide-trans-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-trans-effect"],
+dialog#slide-trans-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-trans-sound"],
+dialog#slide-wa-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-wa-fill-mode"],
+dialog#slide-wa-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-wa-warp"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-cell-error"],
+dialog#sheet-hf-text-format-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-hf-fmt-size"],
+dialog#sheet-hf-text-format-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-hf-fmt-style"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-memo"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-paper"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-print-quality"],
+dialog#symbol-picker-dialog[open] .dialog-wrap .custom-select[data-select-id="symbol-font-select"],
+dialog#symbol-picker-dialog[open] .dialog-wrap .custom-select[data-select-id="symbol-standard-select"],
+dialog#symbol-picker-dialog[open] .dialog-wrap .custom-select[data-select-id="symbol-subset-select"] { flex: none; width: var(--control-width-md); min-width: 0; }
+dialog#base-import-dialog[open] .dialog-wrap .custom-select[data-select-id="base-import-mode"],
+dialog#copilot-mcp-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-mcp-target"],
+dialog#doc-design-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-design-fonts"],
+dialog#doc-envelope-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-env-opt-size"],
+dialog#doc-field-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fld-format"],
+dialog#doc-label-details-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-lbl-detail-page"],
+dialog#doc-label-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-lbl-opt-tray"],
+dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-line-numbers"],
+dialog#doc-note-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-note-numbering"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-a11y-screentip-style"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-quick-filter"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-ribbon-cmd-filter"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-save-fmt"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-screentip-style"],
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-apply-to"],
+dialog#doc-restrict-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-restrict-edit"],
+dialog#doc-mail-rules-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-rule-kind"],
+dialog#doc-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-shape-type"],
+dialog#export-dialog[open] .dialog-wrap .custom-select[data-select-id="export-format-select"],
+dialog#sheet-analysis-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-analysis-tool"],
+dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-font-family-select"],
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-a11y-screentip-style"],
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-ribbon-source"],
+dialog#sheet-pivot-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pchart-source"],
+dialog#sheet-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-shape-kind"],
+dialog#sheet-spark-opts-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-spark-empty-mode"],
+dialog#sheet-spark-opts-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-spark-max-mode"],
+dialog#sheet-spark-opts-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-spark-min-mode"],
+dialog#sheet-theme-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-theme-fonts"],
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-a11y-screentip-style"],
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-ribbon-source"],
+dialog#slide-quick-styles-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-qs-preset"],
+dialog#slide-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-shape-type"],
+dialog#slide-size-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-size-kind"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-footer-preset"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-header-preset"],
+dialog#sheet-hf-text-format-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-hf-fmt-font"] { flex: none; width: var(--control-width-lg); min-width: 0; }
+dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-provider-kind"],
+dialog#sheet-cfq-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-cfq-format-select"],
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-save-fmt"],
+dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-bg"],
+dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-fonts"],
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-save-fmt"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+
+/* PD-1187: one-line names, titles, subjects, authors, keywords and tags take a width token (lg/xl)
+   instead of the full row; only long text, paths, URLs, formulas and alt-text descriptions stay full. */
+.dialog-text-input[data-width-token="sm"] { flex: none; width: var(--control-width-sm); min-width: 0; }
+.dialog-text-input[data-width-token="md"] { flex: none; width: var(--control-width-md); min-width: 0; }
+.dialog-text-input[data-width-token="lg"] { flex: none; width: var(--control-width-lg); min-width: 0; }
+.dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+#export-dialog .export-row .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); }
+#slide-audio-record-dialog .dialog-text-input[data-width-token="md"] { flex: none; width: var(--control-width-md); }
+#doc-form-dialog .dialog-text-input[data-width-token="lg"] { flex: none; width: var(--control-width-lg); }
+#ribbon-rename-dialog .dialog-row > .dialog-text-input[data-width-token="lg"] { flex: none; width: var(--control-width-lg); }
+#pdf-splitmerge-dialog .pdf-sm-row .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); }
+
+/* PD-1187: chart titles and style names declare xl tokens; their dialogs must not flex-grow them. */
+#sheet-chart-dialog .dialog-text-input[data-width-token="xl"],
+#doc-chart-dialog .dialog-text-input[data-width-token="xl"],
+#slide-chart-dialog .dialog-text-input[data-width-token="xl"],
+#sheet-table-style-dialog .dialog-text-input[data-width-token="xl"],
+#doc-style-edit-dialog .dialog-row .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+
+/* PD-1187: restored box tokens and row-ratio limits for watch/pivot/table ranges. */
 #sheet-watch-add-dialog #sheet-watch-add-ref,
 #sheet-pivot-dialog #sheet-pivot-range { flex: none; width: var(--control-width-lg); min-width: 0; }
-#doc-address-block-dialog .custom-select[data-select-id="doc-addr-country"] { flex: none; width: var(--control-width-md); }
-#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pb-apply-to"],
-#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pg-apply-to"] { flex: none; width: var(--control-width-md); }
-#doc-para-border-dialog .doc-shade-target .custom-select[data-select-id="doc-pb-shade-apply"] { flex: none; width: var(--control-width-md); }
-#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-art"] { flex: none; width: var(--control-width-lg); }
-#sheet-cfq-dialog .sheet-cfq-fmt-row .custom-select[data-select-id="sheet-cfq-format-select"],
-#sheet-pivot-chart-dialog .custom-select[data-select-id="sheet-pchart-source"],
-#slide-colors-dialog .custom-select[data-select-id="slide-colors-fonts"],
-#slide-colors-dialog .custom-select[data-select-id="slide-colors-bg"],
-#sheet-theme-dialog .custom-select[data-select-id="sheet-theme-fonts"],
-#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
-#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-source"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-cmd-filter"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-tab-filter"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-filter"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-scope"],
-#doc-mail-rules-dialog .custom-select[data-select-id="doc-rule-kind"] { flex: none; width: var(--control-width-xl); min-width: 0; }
-#doc-watermark-dialog .custom-select[data-select-id="doc-wm-font"],
-#doc-envelope-options-dialog .custom-select[data-select-id="doc-env-opt-size"],
-#doc-field-dialog .doc-fld-props .custom-select[data-select-id="doc-fld-format"],
-#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pg-apply-to"],
-#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-art"],
-#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-header-preset"],
-#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-footer-preset"] { flex: none; width: var(--control-width-xl); min-width: 0; }
-#pdf-highlight-dialog .custom-select[data-select-id="pdf-highlight-kind-select"],
-#pdf-highlight-dialog .custom-select[data-select-id="pdf-highlight-color-select"] { flex: none; width: var(--control-width-sm); }
-#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pg-apply-to"] { flex: none; width: var(--control-width-lg); }
+#sheet-table-dialog #sheet-table-range { flex: none; width: var(--control-width-md); min-width: 0; }
+
+/* PD-1187: documented cross-OS xl combo exceptions (COMBO_XL_EXCEPTIONS). */
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-screentip-style"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-a11y-screentip-style"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-opt-a11y-screentip-style"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-a11y-screentip-style"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-save-fmt"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+dialog#doc-mail-rules-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-rule-kind"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+
+/* PD-1187: two md combos plus their labels need one row of 491px; widen the highlight dialog to keep one row. */
+#pdf-highlight-dialog { width: min(548px, calc(100vw - 32px)); }
+
+/* PD-1187: the page-border apply-row column is 230px wide, so the longest apply-target choice keeps lg 200px. */
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-apply-to"] { flex: none; width: var(--control-width-lg); min-width: 0; }
 #sheet-solver-dialog .dialog-row:has(#sheet-solver-goal-amount) { flex-wrap: wrap; row-gap: var(--space-4); }

@@ -124,6 +124,7 @@ export class FileNameDialog extends ModalDialog {
       const preview = el('input', 'dialog-input hwp-filename-preview');
       preview.type = 'text';
       preview.readOnly = true;
+      preview.dataset.widthToken = value === 'name' ? 'lg' : 'full';
       preview.value = value === 'name' ? fileName : filePath;
       preview.setAttribute('aria-label', `${label} 미리 보기`);
       previewWrap.appendChild(preview);

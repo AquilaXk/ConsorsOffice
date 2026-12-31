@@ -17368,7 +17368,7 @@
 
 - **Status** 구현 완료·QA 대기(시각 변경 캡처 승인 대기; UI: `crates/consorsoffice-app/ui/{tokens.css,shell.css,styles.css,index.html}`, 시험: `scripts/{test-cli-help-contract.mjs,test-env-vars-contract.mjs,test-conflict-recovery-doc-pd711.mjs,test-webui-dialog-combos.mjs,test-webui-family-look-pd361.mjs,test-copilot-presence-pd528.mjs,test-webui-official-ux-phase5.mjs,test-webui-ci-layout-guards.mjs}`, `scripts/test-support/css-rules.mjs`, 문서: `docs/{environment-variables.md,design-system.md}`, 보고서: `.scratch/report-ci-baseline-save-tab-fix.md`).
 - **Context** CI run `52910824622`은 기준선 `origin/main`의 Node 계약 시험 7건과, 대표 WebKit 샤드에 편입된 DOC 옵션 저장 탭의 Linux Noto CJK 글꼴 레이아웃 결함 4건(라벨 잘림 18px, 210px 라벨이 192px 상자에 잘림, `%APPDATA%\ConsorsOffice\AutoRecover\` 기본값 13px 넘침·잘림)으로 실패했다. 기준선 CI도 같은 실패를 냈고, 두 묶음 모두 기능 코드가 아니라 최근 커밋(PD-1157~1159)의 계약 기대값·미디어 블록 추가·macOS보다 넓은 Linux 글꼴 폭에서 생긴 것이다.
-- **Decision (`PD-1165`)**
+- **Decision (`PD-1187`)**
   1. **저장 탭 라벨 열·경로 입력 폭**: `--options-save-label-width`를 224px, `--options-dialog-width`를 880px로 늘려 Linux 한글 전각(1em) 글꼴에서 가장 긴 라벨(`다음 문서를 공유할 때 정확도 유지(D):`, 실측 210px)과 자동 복구 경로 기본값(실측 267px)이 잘리지 않게 한다. 라벨 간격(옆 8px·위 10px), 라벨 세로 중심=상자 세로 중심, 콤보 단일 쉐브론, 숫자+단위 스테퍼 양식은 그대로 둔다.
   2. **저장 탭 버튼 너비 토큰**: 찾아보기 두 단추는 `data-button-width="lg"`(120px), 캐시된 파일 삭제 단추는 `data-button-width="xl"`(152px)로 수렴해 내용이 필요로 하는 가장 작은 토큰에 맞춘다.
   3. **CSS 계약 시험의 미디어 블록 처리**: `scripts/test-support/css-rules.mjs`에 `withoutAtRuleBlocks`를 두고 테마 토큰을 읽는 시험(`family-look-pd361`, `copilot-presence-pd528`, `official-ux-phase5`)이 `@media` 블록을 제외한 `:root`/다크 블록만 파싱한다. `rulesFor`는 `@media` 블록 안의 규칙을 실제 선택자로 풀어 읽는다.
@@ -17703,3 +17703,19 @@
 - **Alternatives rejected** 기존처럼 콤보·긴 입력에 full을 허용하기, 허용 목록 없이 규칙만 문서로 두기, 전 필드를 `lg`로 일괄 고정해 말줄임을 만들기, 화면별 리터럴 너비로 덮기.
 - **Verified by** 런타임 박스 감사 라이트·다크 680단계·실패 0, 수정 전 `full-abuse` 165건(라이트)·수정 후 0건, `box-width`·`box-inset`·`unit-stepper`·`label-gap` 0건(기존 `button-width` 42건은 기준선과 동일), 관련 Node 시험·가드 통과, 2x 캡처 76장과 콘택트 시트 4장 심층 검사 0건, 상세 보고서 `.scratch/report-block-size-full-rework.md`.
 - **Revisit when** 전역 캡처·레이아웃이 새 full 입력을 추가하거나 `--control-width-*` 토큰 값이 바뀔 때.
+
+## PD-1187: 한 줄 이름·제목 토큰 수렴, 콤보 실측 너비 가드와 행 지배 비율 검사 (2026-12-31)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `91837d7d6`; UI: `crates/consorsoffice-app/ui/{index.html,shell.css,base.css,board.css,base-studio.js,base-import.js,slide-media.js,board-studio.js,doc-cite-ui.js}`, HWP: `apps/hwp-studio/src/{eo-overrides.css,ui/number-stepper.ts,command/document-info.ts,command/file-name.ts,styles/align-dialogs.css,styles/modal-dialogs.css,upstream/styles/bookmark-dialog.css}`, 가드·시험: `scripts/webkit-dom/{box-width.mjs,audit-box-width.mjs}`, `scripts/{test-webui-box-width-token-pd1093.mjs,test-hwp-docinfo-box-width-pd1127.mjs,test-policy-decisions-contract.mjs}`, 문서: `docs/{design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-block-size-rework2.md`).
+- **Context** PD-1186는 full 허용 목록을 112항목으로 좁혔지만 사용자 이름·문서 제목·주제·작성자·키워드·태그·책갈피 이름 같은 한 줄 이름 필드까지 full로 남겨 라이트 기준 127개 인스턴스가 여전히 행 전체를 차지했다. 콤보도 긴 선택지 실측 없이 lg 200px·xl 248px에 고정돼 좁은 대화상자에서 행 대부분을 차지했다. 토큰 너비만 검사하는 기존 가드는 대화상자 내용 너비 대비 비율이 큰 경우를 잡지 못했다.
+- **Decision (`PD-1187`)**
+  1. **full 재정의와 한 줄 이름 토큰 수렴**: full은 여러 줄 텍스트·경로·URL·수식·대체 텍스트 설명 등 실제로 긴 입력만 허용 목록(67항목)에 남긴다. 한 줄 이름·제목·주제·작성자·키워드·태그 45항목은 `data-width-token`과 공통 CSS로 축소하고, 짧은 이름·작성자·태그는 `--control-width-lg` 200px, 제목·주제·키워드·긴 이름은 `--control-width-xl` 248px 이하로 제한한다. 대화상자 내용 너비가 좁아 xl·lg가 행을 지배하는 책갈피·소리 녹음·리본 이름·보호 암호·범위·표 범위 필드는 md/lg로 더 줄인다.
+  2. **콤보 실측 너비 가드**: 콤보 기본은 `--control-width-md` 136px이고 `sm`·full은 금지한다. 런타임 감사가 각 콤보의 가장 긴 선택지를 trigger 글꼴로 실측해 `requiredWidth`를 계산하며, 136px를 넘을 때만 lg 200px를 허용하고, xl 248px는 `requiredWidth > 200px` 실측과 `COMBO_XL_EXCEPTIONS` 사유 항목이 모두 있을 때만 허용한다. 실측보다 좁은 콤보는 `combo-clip`, 필요보다 넓은 콤보는 `combo-overwidth`, 사유 없는 xl은 `combo-xl-exception`으로 위반 처리한다. 말줄임 0과 화살표 하나는 유지한다.
+  3. **행 지배 비율 검사**: `collectBoxWidths`가 대화상자 `.dialog-body` 내용 너비를 수집하고 `analyzeBoxWidths`가 토큰 너비 상자에 대해 `width / contentWidth > 0.65`이면 `row-dominance`로 위반 처리한다. full 허용 목록 항목은 이 비율 검사 대신 `full-abuse`의 적용을 받는다.
+  4. **HWP·표면 정합**: HWP 문서 정보 제목·주제·파일 이름은 xl, 책갈피·파일 이름 미리 보기·필드 입력은 lg, 짧은 콤보는 기본 md, 서식바 트랙은 md로 맞춘다. Pages 검사기·슬라이드 리본·검토 리본·HWP 서식바 콤보도 실측에 맞춰 md/lg로 수렴시킨다.
+  5. **가드·문서 정합**: `scripts/webkit-dom/box-width.mjs`의 허용 목록·콤보 예외·비율 상수와 `audit-box-width.mjs`의 주기적 브라우저 재시작을 추가하고, `test-webui-box-width-token-pd1093.mjs`에 양성·음성 회귀를 넣는다. `docs/design-system.md` 박스·콤보 너비 규격을 갱신한다.
+- **Why** 이름·제목 의미 종류만으로 full을 허용하면 한 줄 입력이 다시 행 전체로 늘어나고, 콤보를 실측 없이 lg/xl로 고정하면 좁은 대화상자에서 행 대부분을 차지한다. 허용 목록·실측·비율 세 가드를 런타임에 함께 적용해야 이 회귀를 막을 수 있다.
+- **Trade-offs** 긴 텍스트·경로·URL·수식·대체 텍스트 설명 full 67항목은 규격상 행 전체로 남는다. 책갈피·소리 녹음처럼 좁은 대화상자의 이름 필드는 lg 200px 대신 md 136px를 쓰므로 긴 이름은 입력 칸 안에서 가로 스크롤된다. 일부 콤보는 선택지 실측에 맞춰 이전 lg/xl에서 md/lg로 줄어든다.
+- **Alternatives rejected** 의미 종류별로 full을 일괄 허용하기, 콤보를 lg/xl 고정으로 두고 실측을 생략하기, 비율 검사 없이 토큰 일치만 보기, 화면별 리터럴 너비로 덮기, 말줄임을 허용해 폭을 줄이기.
+- **Verified by** 런타임 박스 감사 라이트·다크 680단계·실패 0, `box-width` 가족 위반 0(`full-abuse`·`combo-width`·`combo-overwidth`·`combo-clip`·`combo-xl-exception`·`row-dominance`·`token`·`align-*` 모두 0), full 유지 67항목·테마별 72인스턴스(이전 112항목·라이트 127인스턴스), 콤보 정상 항목 md 247·lg 33·xl 12(예외 12항목), 기존 `button-width` 42건(테마별 21)은 기준선 그대로, 관련 Node 가드·계약 시험 통과, 대표 68화면 라이트·다크 2x 캡처(비HWP 60·HWP 8, 136장)와 심층 시각검사 0건, 상세 보고서 `.scratch/report-block-size-rework2.md`.
+- **Revisit when** 긴 입력·이름 토큰 기준이 바뀌거나, 콤보 선택지·대화상자 내용 너비가 바뀌어 비율 상수나 xl 예외 목록을 다시 측정해야 할 때.

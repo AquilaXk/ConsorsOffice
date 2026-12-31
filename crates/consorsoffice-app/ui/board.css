@@ -324,7 +324,7 @@
 .board-chart-caption { flex: 0 0 auto; white-space: nowrap; color: var(--color-text); font-size: var(--font-size-sm); }
 #board-chart-dialog #board-chart-type,
 #board-chart-dialog [data-select-id="board-chart-type"] { flex: 0 0 auto; width: var(--control-width-md); min-width: 0; }
-#board-chart-dialog #board-chart-title { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
+#board-chart-dialog #board-chart-title { flex: none; width: var(--control-width-xl); min-width: 0; }
 #board-chart-dialog .board-chart-top .dialog-btn { flex: 0 0 auto; min-width: 0; padding: 0 var(--space-3); }
 #board-chart-dialog .board-chart-compat[hidden] { display: none; }
 #board-chart-data { flex: 0 0 var(--modal-chart-data-height); width: 100%; height: var(--modal-chart-data-height); box-sizing: border-box; overflow: auto; border: 1px solid var(--ui-border-light); background: var(--ui-surface); --board-chart-series-count: 1; }

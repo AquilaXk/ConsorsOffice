@@ -58,9 +58,9 @@ test("PD-991 CSS token reassignments stay strictly on shared width tokens withou
   assert.match(SHELL, /#doc-font-dialog \.custom-select\[data-select-id="doc-font-spacing-kind"\] \{[^}]*width: var\(--control-width-md\);/);
   assert.match(SHELL, /#doc-font-dialog \.custom-select\[data-select-id="doc-font-position-kind"\] \{[^}]*width: var\(--control-width-md\);/);
   // Off-token literal 54px ribbon line-spacing combo moved onto --control-width-sm.
-  assert.match(SHELL, /\.eo-home-spacing-row \.eo-home-spacing-combo \{[^}]*width: var\(--control-width-sm\);/);
+  assert.match(SHELL, /\.eo-home-spacing-row \.eo-home-spacing-combo \{[^}]*width: var\(--control-width-md\);/);
   assert.doesNotMatch(SHELL, /\.eo-home-spacing-row \.eo-home-spacing-combo \{[^}]*width:\s*54px/);
-  assert.match(TOKENS, /--ribbon-home-spacing-width:\s*var\(--control-width-sm\);/);
+  assert.match(TOKENS, /--ribbon-home-spacing-width:\s*var\(--control-width-md\);/);
   // Long-choice combos in compact/standard dialogs use --control-width-full.
   for (const id of [
     "sheet-spark-min-mode", "sheet-spark-max-mode", "sheet-spark-empty-mode",

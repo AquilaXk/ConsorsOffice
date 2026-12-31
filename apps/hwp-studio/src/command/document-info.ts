@@ -229,7 +229,7 @@ export class DocumentInfoDialog extends ModalDialog {
     const nameInput = el('input', 'dialog-input doc-info-input');
     nameInput.type = 'text';
     nameInput.readOnly = true;
-    nameInput.dataset.widthToken = 'full';
+    nameInput.dataset.widthToken = 'xl';
     nameInput.value = fileStemOf(this.summary.fileName);
     nameInput.setAttribute('aria-label', '파일 이름');
     head.appendChild(nameInput);
@@ -305,8 +305,8 @@ export class DocumentInfoDialog extends ModalDialog {
   private buildSummaryTab(): HTMLElement {
     const meta = el('div', 'dialog-section doc-info-section doc-info-meta');
 
-    this.appendTextRow(meta, 'title', '제목', this.summary.title, 'full');
-    this.appendTextRow(meta, 'subject', '주제', this.summary.subject, 'full');
+    this.appendTextRow(meta, 'title', '제목', this.summary.title, 'xl');
+    this.appendTextRow(meta, 'subject', '주제', this.summary.subject, 'xl');
     this.appendTextRow(meta, 'author', '지은이', this.summary.author, 'xl', {
       buttonLabel: '지은이',
       onClick: () => {

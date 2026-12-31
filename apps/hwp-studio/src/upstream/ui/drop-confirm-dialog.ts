@@ -20,7 +20,7 @@ class DropConfirmDialog extends ModalDialog {
 
   protected createBody(): HTMLElement {
     const body = document.createElement('div');
-    body.style.cssText = 'padding:16px 20px;line-height:1.6;white-space:pre-line;';
+    body.className = 'dialog-message-body';
     const name = this.fileName || t('dialog.dropConfirm.createBody.text');
     body.textContent =
       t('dialog.dropConfirm.body.text', { p1: name }) +
@@ -52,6 +52,9 @@ class DropConfirmDialog extends ModalDialog {
       const footer = this.dialog.querySelector('.dialog-footer');
       const okBtn = this.dialog.querySelector('.dialog-btn-primary') as HTMLButtonElement | null;
       const cancelBtn = footer?.querySelector('.dialog-btn:not(.dialog-btn-primary)') as HTMLButtonElement | null;
+      for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('.dialog-footer .dialog-btn')) {
+        button.dataset.buttonWidth = 'md';
+      }
       if (okBtn) okBtn.textContent = t('dialog.dropConfirm.okBtn.text');
       if (cancelBtn) cancelBtn.textContent = t('dialog.dropConfirm.cancelBtn.text');
     });

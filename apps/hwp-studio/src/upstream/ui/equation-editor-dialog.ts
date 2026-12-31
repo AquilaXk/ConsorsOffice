@@ -452,10 +452,12 @@ export class EquationEditorDialog {
     footer.className = 'dialog-footer';
     const okBtn = document.createElement('button');
     okBtn.className = 'dialog-btn dialog-btn-primary';
+    okBtn.dataset.buttonWidth = 'md';
     okBtn.textContent = i18nText('dialog.equationEditor.okBtn.text');
     okBtn.addEventListener('click', () => this.handleOk());
     const cancelBtn = document.createElement('button');
     cancelBtn.className = 'dialog-btn';
+    cancelBtn.dataset.buttonWidth = 'md';
     cancelBtn.textContent = i18nText('dialog.equationEditor.cancelBtn.text');
     cancelBtn.addEventListener('click', () => this.hide());
     footer.append(cancelBtn, okBtn);

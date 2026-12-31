@@ -209,8 +209,14 @@ export class FieldEditDialog extends ModalDialog {
     if (footer) {
       const confirm = footer.querySelector('.dialog-btn-primary');
       const cancel = footer.querySelector('.dialog-btn:not(.dialog-btn-primary)');
-      if (confirm) confirm.textContent = t('dialog.fieldEdit.show.text');
-      if (cancel) cancel.textContent = t('dialog.fieldEdit.show.text.x14bc24');
+      if (confirm) {
+        confirm.dataset.buttonWidth = 'md';
+        confirm.textContent = t('dialog.fieldEdit.show.text');
+      }
+      if (cancel) {
+        cancel.dataset.buttonWidth = 'sm';
+        cancel.textContent = t('dialog.fieldEdit.show.text.x14bc24');
+      }
     }
   }
 

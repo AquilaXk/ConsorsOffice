@@ -2689,6 +2689,270 @@ fn try_dispatch_mutation(
                 },
             ))
         }
+        "insertClickHere" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraphIndex"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let char_offset = get_usize(obj, &["charOffset", "char_offset", "offset"]).unwrap_or(0);
+            let guide = get_str(obj, &["guide"]).unwrap_or("").to_string();
+            let memo = get_str(obj, &["memo"]).unwrap_or("").to_string();
+            let name = get_str(obj, &["name"]).unwrap_or("").to_string();
+            let editable = get_bool(obj, &["editable"]).unwrap_or(true);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.insert_click_here_field(
+                        section,
+                        para,
+                        char_offset,
+                        &guide,
+                        &memo,
+                        &name,
+                        editable,
+                    )?;
+                    Ok(Some(serde_json::to_value(result).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "누름틀 삽입 결과 직렬화 오류: {err}"
+                        ))
+                    })?))
+                },
+            ))
+        }
+        "updateClickHere" => {
+            let field_id = match obj
+                .get("fieldId")
+                .or_else(|| obj.get("field_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'fieldId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            let guide = get_str(obj, &["guide"]).unwrap_or("").to_string();
+            let memo = get_str(obj, &["memo"]).unwrap_or("").to_string();
+            let name = get_str(obj, &["name"]).unwrap_or("").to_string();
+            let editable = get_bool(obj, &["editable"]).unwrap_or(true);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session
+                        .update_click_here_field(field_id, &guide, &memo, &name, editable)?;
+                    Ok(Some(serde_json::to_value(result).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "누름틀 속성 직렬화 오류: {err}"
+                        ))
+                    })?))
+                },
+            ))
+        }
+        "removeClickHere" => {
+            let field_id = match obj
+                .get("fieldId")
+                .or_else(|| obj.get("field_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'fieldId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.remove_field_by_id(field_id)?;
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
+        "removeFieldAt" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraphIndex"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let char_offset = get_usize(obj, &["charOffset", "char_offset", "offset"]).unwrap_or(0);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.remove_field_at_offset(section, para, char_offset)?;
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
+        "insertHyperlink" => {
+            let section = match req_usize(obj, &["section", "sectionIndex", "sectionIdx"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let para = match req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraphIndex"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let start = get_usize(obj, &["start", "startOffset", "start_offset"]).unwrap_or(0);
+            let end = get_usize(obj, &["end", "endOffset", "end_offset"]).unwrap_or(start);
+            let uri = get_str(obj, &["uri", "url"]).unwrap_or("").to_string();
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.insert_hyperlink_field(section, para, start, end, &uri)?;
+                    Ok(Some(serde_json::to_value(result).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "하이퍼링크 삽입 결과 직렬화 오류: {err}"
+                        ))
+                    })?))
+                },
+            ))
+        }
+        "updateHyperlink" => {
+            let field_id = match obj
+                .get("fieldId")
+                .or_else(|| obj.get("field_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'fieldId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            let uri = obj
+                .get("uri")
+                .or_else(|| obj.get("url"))
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            let text = obj
+                .get("text")
+                .or_else(|| obj.get("displayText"))
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.update_hyperlink_field(field_id, uri.as_deref(), text.as_deref())?;
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
+        "removeHyperlink" => {
+            let field_id = match obj
+                .get("fieldId")
+                .or_else(|| obj.get("field_id"))
+                .and_then(Value::as_u64)
+            {
+                Some(v) => v,
+                None => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "JSON 'fieldId' 필드가 필요합니다.".to_string(),
+                    )))
+                }
+            };
+            let keep_text = get_bool(obj, &["keepText", "keep_text"]).unwrap_or(true);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.remove_hyperlink_field(field_id, keep_text)?;
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
+        "setPictureProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let control_index =
+                get_usize(obj, &["controlIndex", "control_index", "controlIdx", "ci"]).unwrap_or(0);
+            let patch = obj
+                .get("patch")
+                .or_else(|| obj.get("properties"))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result =
+                        session.set_picture_properties(section, para, control_index, &patch)?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "setShapeProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let control_index =
+                get_usize(obj, &["controlIndex", "control_index", "controlIdx", "ci"]).unwrap_or(0);
+            let patch = obj
+                .get("patch")
+                .or_else(|| obj.get("properties"))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result =
+                        session.set_shape_properties(section, para, control_index, &patch)?;
+                    Ok(Some(result))
+                },
+            ))
+        }
         "setDocumentSummary" => {
             let field = |key: &str,
                          alias: &str,

@@ -26,7 +26,13 @@
   box-sizing: border-box;
 }
 .pp-dialog .dialog-label {
-  min-width: 60px;
+  flex: 0 0 84px;
+  width: 84px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.pp-dialog .dialog-row {
+  flex-wrap: wrap;
 }
 .pp-dialog .cs-fieldset {
   width: 100%;
@@ -288,7 +294,7 @@
   margin-left: 16px;
 }
 .pp-sync-spinner {
-  width: 50px !important;
+  width: var(--control-width-sm) !important;
 }
 
 /* ── 프리셋 그리드 (반사/네온/열은 테두리) ── */

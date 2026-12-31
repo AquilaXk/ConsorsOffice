@@ -23,9 +23,7 @@ class CellBlockDeleteDialog extends ModalDialog {
   protected createBody(): HTMLElement {
     const body = document.createElement('div');
     body.id = 'cell-block-delete-description';
-    body.style.padding = '16px 20px';
-    body.style.lineHeight = '1.6';
-    body.style.whiteSpace = 'pre-line';
+    body.className = 'dialog-message-body';
     body.textContent = t('dialog.cellBlockDelete.body.text');
     return body;
   }
@@ -50,10 +48,14 @@ class CellBlockDeleteDialog extends ModalDialog {
     const cancelBtn = footer?.querySelector('.dialog-btn:not(.dialog-btn-primary)') as HTMLButtonElement | null;
     if (!footer || !confirmBtn || !cancelBtn) return;
 
+    for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('.dialog-footer .dialog-btn')) {
+      button.dataset.buttonWidth = 'md';
+    }
     confirmBtn.textContent = t('dialog.cellBlockDelete.deleteBtn.text');
 
     const keepBtn = document.createElement('button');
     keepBtn.className = 'dialog-btn';
+    keepBtn.dataset.buttonWidth = 'md';
     keepBtn.textContent = t('dialog.cellBlockDelete.keepBtn.text');
     keepBtn.addEventListener('click', () => {
       this.result = 'keep';

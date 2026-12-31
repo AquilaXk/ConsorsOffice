@@ -60,6 +60,9 @@
     "getMemos", "insertMemo", "updateMemo", "deleteMemo", "updateMemoShape",
     "listCharts", "getChartDataByIndex", "setChartDataByIndex", "insertChart",
     "listTrackChanges", "insertTrackChange", "resolveTrackChange", "insertCrossReference",
+    "insertClickHere", "updateClickHere", "removeClickHere", "removeFieldAt",
+    "insertHyperlink", "updateHyperlink", "removeHyperlink",
+    "setPictureProperties", "setShapeProperties",
   ]);
   // Scripts are required (the editor is a bundled web app with zero WASM); modals keep alert/confirm dialogs
   // working. `allow-same-origin` is deliberately absent: with it the frame would share this

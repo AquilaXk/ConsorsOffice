@@ -1118,3 +1118,87 @@
   width: var(--control-width-xl);
   max-width: 100%;
 }
+
+/* ── 문서 이력 관리 모달 ── */
+.history-dialog .history-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.history-dialog .history-save-row {
+  gap: var(--label-control-gap);
+  margin-bottom: 0;
+  flex-wrap: wrap;
+}
+
+.history-dialog .history-save-row .dialog-label {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.history-dialog .history-status {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.history-dialog .history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.history-dialog .history-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--label-control-gap);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border-lighter);
+}
+
+.history-dialog .history-item:last-child {
+  border-bottom: 0;
+}
+
+.history-dialog .history-item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-sm);
+  color: var(--color-text);
+}
+
+/* ── 공용 확인 대화상자 본문 ── */
+.dialog-message-body {
+  padding: var(--space-8) var(--space-10);
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+/* ── 하이퍼링크 연결 대상 대화상자 ── */
+.dialog-link-destination-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dialog-gap);
+}
+
+.dialog-link-destination-body p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.dialog-link-destination-uri {
+  width: var(--control-width-full);
+  height: auto;
+  min-height: 72px;
+  padding: var(--space-3) var(--control-padding-x) var(--space-3) calc(var(--control-inset-sm) - var(--control-border-width));
+  resize: none;
+  line-height: 1.5;
+}

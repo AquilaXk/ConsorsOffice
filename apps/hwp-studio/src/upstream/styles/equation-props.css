@@ -21,7 +21,7 @@
 }
 
 .eq-props-row .dialog-input {
-  width: 80px;
+  width: var(--control-width-sm);
 }
 
 .eq-props-two-col {
@@ -44,9 +44,9 @@
   min-height: 116px;
   resize: vertical;
   box-sizing: border-box;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  padding: 6px;
+  border: var(--control-border-width) solid var(--color-border);
+  border-radius: var(--control-radius);
+  padding: var(--space-3) var(--control-padding-x) var(--space-3) calc(var(--control-inset-sm) - var(--control-border-width));
   font-family: var(--font-family-mono);
   font-size: var(--font-size-sm);
   background: var(--color-bg-light);

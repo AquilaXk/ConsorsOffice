@@ -154,6 +154,11 @@ export const FULL_WIDTH_ALLOWLIST = [
   { id: "input.field-edit-input", reason: "필드 이름·안내 문구" },
   { id: "#hwp-memo-text", reason: "여러 줄 긴 메모 내용" },
   { id: "textarea.field-edit-textarea", reason: "여러 줄 긴 텍스트" },
+  { id: "textarea.eq-script", reason: "수식 스크립트(긴 텍스트)" },
+  { id: "textarea.eq-props-script", reason: "수식 스크립트(긴 텍스트)" },
+  { id: "#pp-pic-file-name", reason: "그림 파일 이름·경로 미리 보기" },
+  { id: "#pp-fill-image-file", reason: "채우기 그림 파일 이름·경로" },
+  { id: "#link-destination-uri", reason: "연결 대상 경로(URL·파일 경로)" },
 ];
 
 /**

@@ -7,7 +7,9 @@ use std::sync::atomic::{compiler_fence, Ordering};
 use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
-use hwp2x::model::{InlineControl, Paragraph, Table, TablePageBreak, TextWrapMode};
+use hwp2x::model::{
+    FieldControl, FieldKind, InlineControl, Paragraph, Run, Table, TablePageBreak, TextWrapMode,
+};
 use hwp2x::{Document, EditCommand, EditorSession, Hwp2xError, ParseLimits};
 use serde::Serialize;
 use serde_json::Value;
@@ -528,6 +530,37 @@ pub struct HwpEquationProperties {
     pub treat_as_char: bool,
     pub baseline: i32,
     pub font_name: String,
+}
+
+/// Maximum ClickHere field name length accepted by the field dialogs (characters).
+pub const MAX_CLICK_HERE_NAME_CHARS: usize = 250;
+/// Maximum ClickHere guide text length accepted by the field dialogs (characters).
+pub const MAX_CLICK_HERE_GUIDE_CHARS: usize = 250;
+/// Maximum ClickHere memo length accepted by the field dialogs (characters).
+pub const MAX_CLICK_HERE_MEMO_CHARS: usize = 1000;
+/// Maximum hyperlink address length accepted by the native hyperlink dialog (characters).
+pub const MAX_HYPERLINK_URI_CHARS: usize = 2048;
+
+const CLICKHERE_PACK_PREFIX: &str = "Clickhere:pack:v1:";
+
+/// Result of inserting a field or wrapping a text range in a hyperlink field.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpFieldEditResult {
+    pub ok: bool,
+    pub para_idx: usize,
+    pub field_id: u64,
+    pub char_offset: usize,
+}
+
+/// ClickHere field properties restored by the field edit dialog.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpClickHereProps {
+    pub guide: String,
+    pub memo: String,
+    pub name: String,
+    pub editable: bool,
 }
 
 /// Mutation request for `setTableProperties`.
@@ -2587,6 +2620,7 @@ impl HwpEditorSession {
         let mut total_text_bytes = 0usize;
         let mut total_tables_cached = 0usize;
         let mut truncated = section_count > MAX_CACHE_SECTIONS;
+        let mut field_seq: u64 = 0;
 
         for s in 0..section_count.min(MAX_CACHE_SECTIONS) {
             if let Ok(raw) = self.inner.get_page_number_position_json(s) {
@@ -2631,6 +2665,8 @@ impl HwpEditorSession {
                     .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
                     .unwrap_or_else(|| Value::Array(Vec::new()));
                 enrich_equation_controls(&mut controls, self.inner.document(), s, p);
+                enrich_field_controls(&mut controls, self.inner.document(), s, p, &mut field_seq);
+                enrich_object_controls(&mut controls, self.inner.document(), s, p);
                 let para_props = self
                     .inner
                     .get_para_properties_json(s, p)
@@ -3040,6 +3076,503 @@ impl HwpEditorSession {
             truncated_by_bytes,
             paragraphs,
         })
+    }
+
+    fn commit_direct_mutation(&mut self) -> Result<(), ConsorsOfficeError> {
+        self.inner
+            .core_mut()
+            .execute(EditCommand::RecalculateTables)
+            .map_err(map_session_command_error)?;
+        let _ = self.refresh_estimated_bytes();
+        Ok(())
+    }
+
+    fn paragraph_mut(
+        &mut self,
+        section: usize,
+        para: usize,
+    ) -> Result<&mut Paragraph, ConsorsOfficeError> {
+        self.inner
+            .core_mut()
+            .document_mut()
+            .sections
+            .get_mut(section)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "구역 인덱스({section})가 문서 범위를 벗어났습니다."
+                ))
+            })?
+            .paragraphs
+            .get_mut(para)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "문단 인덱스({para})가 구역 {section} 범위를 벗어났습니다."
+                ))
+            })
+    }
+
+    /// Inserts a ClickHere field at a visible character offset and packs its metadata for round-trip.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "mirrors the insertClickHere IPC fields"
+    )]
+    pub fn insert_click_here_field(
+        &mut self,
+        section: usize,
+        para: usize,
+        char_offset: usize,
+        guide: &str,
+        memo: &str,
+        name: &str,
+        editable: bool,
+    ) -> Result<HwpFieldEditResult, ConsorsOfficeError> {
+        validate_field_text("안내문", guide, MAX_CLICK_HERE_GUIDE_CHARS, false)?;
+        validate_field_text("메모", memo, MAX_CLICK_HERE_MEMO_CHARS, true)?;
+        validate_field_text("필드 이름", name, MAX_CLICK_HERE_NAME_CHARS, false)?;
+        let field_id =
+            count_fields_before_offset(self.inner.document(), section, para, char_offset) + 1;
+        let packed = pack_clickhere_command(name, guide, memo, editable);
+        let field = FieldControl {
+            kind: FieldKind::ClickHere,
+            name: packed.clone(),
+            command: packed,
+            instruction: guide.to_string(),
+            text: guide.to_string(),
+        };
+        let paragraph = self.paragraph_mut(section, para)?;
+        insert_control_at_visible_offset(paragraph, char_offset, InlineControl::Field(field))?;
+        paragraph.line_segs.clear();
+        self.commit_direct_mutation()?;
+        Ok(HwpFieldEditResult {
+            ok: true,
+            para_idx: para,
+            field_id,
+            char_offset: char_offset.saturating_add(guide.chars().count()),
+        })
+    }
+
+    /// Updates a ClickHere field's guide, memo, name and editable flag by document-order id.
+    pub fn update_click_here_field(
+        &mut self,
+        field_id: u64,
+        guide: &str,
+        memo: &str,
+        name: &str,
+        editable: bool,
+    ) -> Result<HwpClickHereProps, ConsorsOfficeError> {
+        validate_field_text("안내문", guide, MAX_CLICK_HERE_GUIDE_CHARS, false)?;
+        validate_field_text("메모", memo, MAX_CLICK_HERE_MEMO_CHARS, true)?;
+        validate_field_text("필드 이름", name, MAX_CLICK_HERE_NAME_CHARS, false)?;
+        let located = locate_field_by_id(self.inner.document(), field_id)?;
+        let paragraph = self.paragraph_mut(located.section, located.para)?;
+        let run = paragraph.runs.get_mut(located.run_index).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("필드 위치를 찾을 수 없습니다.".to_string())
+        })?;
+        let Some(InlineControl::Field(field)) = run.control.as_mut() else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "선택한 컨트롤은 필드가 아닙니다.".to_string(),
+            ));
+        };
+        if field.kind != FieldKind::ClickHere {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "누름틀 필드만 고칠 수 있습니다.".to_string(),
+            ));
+        }
+        let (_, old_guide, _, _) = clickhere_meta(field);
+        let was_guide = is_unmodified_clickhere_text(field, &old_guide);
+        let packed = pack_clickhere_command(name, guide, memo, editable);
+        field.name = packed.clone();
+        field.command = packed;
+        field.instruction = guide.to_string();
+        if was_guide {
+            field.text = guide.to_string();
+        }
+        paragraph.line_segs.clear();
+        self.commit_direct_mutation()?;
+        Ok(HwpClickHereProps {
+            guide: guide.to_string(),
+            memo: memo.to_string(),
+            name: name.to_string(),
+            editable,
+        })
+    }
+
+    /// Removes a ClickHere field by document-order id.
+    pub fn remove_field_by_id(&mut self, field_id: u64) -> Result<(), ConsorsOfficeError> {
+        let located = locate_field_by_id(self.inner.document(), field_id)?;
+        {
+            let paragraph = self.paragraph_mut(located.section, located.para)?;
+            let Some(run) = paragraph.runs.get(located.run_index) else {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "필드 위치를 찾을 수 없습니다.".to_string(),
+                ));
+            };
+            let Some(InlineControl::Field(field)) = &run.control else {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "선택한 컨트롤은 필드가 아닙니다.".to_string(),
+                ));
+            };
+            if field.kind != FieldKind::ClickHere {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "누름틀 필드만 지울 수 있습니다.".to_string(),
+                ));
+            }
+            paragraph.runs.remove(located.run_index);
+            paragraph.line_segs.clear();
+        }
+        self.commit_direct_mutation()
+    }
+
+    /// Removes the ClickHere field covering a visible character offset in `(section, para)`.
+    pub fn remove_field_at_offset(
+        &mut self,
+        section: usize,
+        para: usize,
+        char_offset: usize,
+    ) -> Result<(), ConsorsOfficeError> {
+        let run_index = {
+            let doc = self.inner.document();
+            let paragraph = doc
+                .sections
+                .get(section)
+                .and_then(|s| s.paragraphs.get(para))
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument("문단 위치를 찾을 수 없습니다.".to_string())
+                })?;
+            let mut cursor = 0usize;
+            let mut found = None;
+            for (idx, run) in paragraph.runs.iter().enumerate() {
+                let len = plain_run_len(run);
+                if let Some(InlineControl::Field(field)) = &run.control {
+                    let matches = if len == 0 {
+                        char_offset == cursor
+                    } else {
+                        char_offset >= cursor && char_offset <= cursor + len
+                    };
+                    if matches && field.kind == FieldKind::ClickHere {
+                        found = Some(idx);
+                        break;
+                    }
+                }
+                cursor += len;
+            }
+            found
+        };
+        let Some(run_index) = run_index else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "그 위치에 누름틀 필드가 없습니다.".to_string(),
+            ));
+        };
+        {
+            let paragraph = self.paragraph_mut(section, para)?;
+            if run_index >= paragraph.runs.len() {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "누름틀 위치를 찾을 수 없습니다.".to_string(),
+                ));
+            }
+            paragraph.runs.remove(run_index);
+            paragraph.line_segs.clear();
+        }
+        self.commit_direct_mutation()
+    }
+
+    /// Replaces the visible range `[start, end)` with a native hyperlink field.
+    pub fn insert_hyperlink_field(
+        &mut self,
+        section: usize,
+        para: usize,
+        start: usize,
+        end: usize,
+        uri: &str,
+    ) -> Result<HwpFieldEditResult, ConsorsOfficeError> {
+        let uri = uri.trim();
+        validate_field_text("연결 주소", uri, MAX_HYPERLINK_URI_CHARS, false)?;
+        if uri.is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "연결 주소를 입력해 주세요.".to_string(),
+            ));
+        }
+        let display_text = {
+            let doc = self.inner.document();
+            let paragraph = doc
+                .sections
+                .get(section)
+                .and_then(|s| s.paragraphs.get(para))
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument("문단 위치를 찾을 수 없습니다.".to_string())
+                })?;
+            let full: Vec<char> = paragraph.plain_text().chars().collect();
+            if start > end || end > full.len() {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "선택 구간({start}..{end})이 문단 길이({})를 벗어났습니다.",
+                    full.len()
+                )));
+            }
+            full[start..end].iter().collect::<String>()
+        };
+        let field_id = count_fields_before_offset(self.inner.document(), section, para, start) + 1;
+        let field = FieldControl {
+            kind: FieldKind::Hyperlink,
+            name: uri.to_string(),
+            command: uri.to_string(),
+            instruction: String::new(),
+            text: display_text,
+        };
+        let paragraph = self.paragraph_mut(section, para)?;
+        replace_range_with_control(paragraph, start, end, InlineControl::Field(field))?;
+        paragraph.line_segs.clear();
+        self.commit_direct_mutation()?;
+        Ok(HwpFieldEditResult {
+            ok: true,
+            para_idx: para,
+            field_id,
+            char_offset: start,
+        })
+    }
+
+    /// Updates a hyperlink field address and/or display text by document-order id.
+    pub fn update_hyperlink_field(
+        &mut self,
+        field_id: u64,
+        uri: Option<&str>,
+        text: Option<&str>,
+    ) -> Result<(), ConsorsOfficeError> {
+        if let Some(uri) = uri {
+            let uri = uri.trim();
+            validate_field_text("연결 주소", uri, MAX_HYPERLINK_URI_CHARS, false)?;
+            if uri.is_empty() {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "연결 주소를 입력해 주세요.".to_string(),
+                ));
+            }
+        }
+        if let Some(text) = text {
+            validate_field_text("표시할 글자", text, 8000, false)?;
+        }
+        let located = locate_field_by_id(self.inner.document(), field_id)?;
+        let paragraph = self.paragraph_mut(located.section, located.para)?;
+        let run = paragraph.runs.get_mut(located.run_index).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("하이퍼링크 위치를 찾을 수 없습니다.".to_string())
+        })?;
+        let Some(InlineControl::Field(field)) = run.control.as_mut() else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "선택한 컨트롤은 필드가 아닙니다.".to_string(),
+            ));
+        };
+        if field.kind != FieldKind::Hyperlink {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "하이퍼링크 필드만 고칠 수 있습니다.".to_string(),
+            ));
+        }
+        if let Some(uri) = uri {
+            let uri = uri.trim().to_string();
+            field.name = uri.clone();
+            field.command = uri;
+        }
+        if let Some(text) = text {
+            field.text = text.to_string();
+        }
+        paragraph.line_segs.clear();
+        self.commit_direct_mutation()
+    }
+
+    /// Removes a hyperlink field by id, optionally keeping its display text as plain text.
+    pub fn remove_hyperlink_field(
+        &mut self,
+        field_id: u64,
+        keep_text: bool,
+    ) -> Result<(), ConsorsOfficeError> {
+        let located = locate_field_by_id(self.inner.document(), field_id)?;
+        {
+            let paragraph = self.paragraph_mut(located.section, located.para)?;
+            let Some(run) = paragraph.runs.get(located.run_index) else {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "하이퍼링크 위치를 찾을 수 없습니다.".to_string(),
+                ));
+            };
+            let Some(InlineControl::Field(field)) = &run.control else {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "선택한 컨트롤은 필드가 아닙니다.".to_string(),
+                ));
+            };
+            if field.kind != FieldKind::Hyperlink {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "하이퍼링크 필드만 지울 수 있습니다.".to_string(),
+                ));
+            }
+            let text = field.text.clone();
+            let char_shape_id = run.char_shape_id;
+            paragraph.runs.remove(located.run_index);
+            if keep_text && !text.is_empty() {
+                paragraph.runs.insert(
+                    located.run_index,
+                    Run {
+                        char_shape_id,
+                        text,
+                        control: None,
+                    },
+                );
+            }
+            paragraph.line_segs.clear();
+        }
+        self.commit_direct_mutation()
+    }
+
+    /// Returns the native properties of the `ci`-th picture control in `(section, para)`.
+    pub fn get_picture_properties(
+        &self,
+        section: usize,
+        para: usize,
+        ci: usize,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let paragraph = self
+            .inner
+            .document()
+            .sections
+            .get(section)
+            .and_then(|s| s.paragraphs.get(para))
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument("그림 위치를 찾을 수 없습니다.".to_string())
+            })?;
+        let picture = paragraph
+            .runs
+            .iter()
+            .filter_map(|run| match &run.control {
+                Some(InlineControl::Picture(pic)) => Some(pic),
+                _ => None,
+            })
+            .nth(ci)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+        Ok(picture_props_json(picture))
+    }
+
+    /// Applies a partial picture property patch and returns the updated properties.
+    pub fn set_picture_properties(
+        &mut self,
+        section: usize,
+        para: usize,
+        ci: usize,
+        patch: &Value,
+    ) -> Result<Value, ConsorsOfficeError> {
+        {
+            let paragraph = self.paragraph_mut(section, para)?;
+            let picture = paragraph
+                .runs
+                .iter_mut()
+                .filter_map(|run| match &mut run.control {
+                    Some(InlineControl::Picture(pic)) => Some(pic),
+                    _ => None,
+                })
+                .nth(ci)
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "그림 컨트롤({ci})을 찾을 수 없습니다."
+                    ))
+                })?;
+            apply_picture_patch(picture, patch)?;
+            paragraph.line_segs.clear();
+        }
+        self.commit_direct_mutation()?;
+        self.get_picture_properties(section, para, ci)
+    }
+
+    /// Returns the native properties of the `ci`-th shape or text box control.
+    pub fn get_shape_properties(
+        &self,
+        section: usize,
+        para: usize,
+        ci: usize,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let paragraph = self
+            .inner
+            .document()
+            .sections
+            .get(section)
+            .and_then(|s| s.paragraphs.get(para))
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument("도형 위치를 찾을 수 없습니다.".to_string())
+            })?;
+        let shapes: Vec<_> = paragraph
+            .runs
+            .iter()
+            .filter_map(|run| match &run.control {
+                Some(InlineControl::Shape(shape)) => Some(shape.as_ref()),
+                _ => None,
+            })
+            .collect();
+        if let Some(shape) = shapes.get(ci) {
+            return Ok(shape_props_json(shape));
+        }
+        let textbox_idx = ci.saturating_sub(shapes.len());
+        let textboxes: Vec<_> = paragraph
+            .runs
+            .iter()
+            .filter_map(|run| match &run.control {
+                Some(InlineControl::TextBox(tb)) => Some(tb.as_ref()),
+                _ => None,
+            })
+            .collect();
+        let tb = textboxes.get(textbox_idx).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        Ok(textbox_props_json(tb))
+    }
+
+    /// Applies a partial shape/text box property patch and returns the updated properties.
+    pub fn set_shape_properties(
+        &mut self,
+        section: usize,
+        para: usize,
+        ci: usize,
+        patch: &Value,
+    ) -> Result<Value, ConsorsOfficeError> {
+        {
+            let paragraph = self.paragraph_mut(section, para)?;
+            let shape_count = paragraph
+                .runs
+                .iter()
+                .filter(|run| matches!(run.control, Some(InlineControl::Shape(_))))
+                .count();
+            if ci < shape_count {
+                let shape = paragraph
+                    .runs
+                    .iter_mut()
+                    .filter_map(|run| match &mut run.control {
+                        Some(InlineControl::Shape(shape)) => Some(shape.as_mut()),
+                        _ => None,
+                    })
+                    .nth(ci)
+                    .ok_or_else(|| {
+                        ConsorsOfficeError::InvalidArgument(format!(
+                            "도형 컨트롤({ci})을 찾을 수 없습니다."
+                        ))
+                    })?;
+                apply_shape_patch(shape, patch)?;
+            } else {
+                let textbox_idx = ci.saturating_sub(shape_count);
+                let tb = paragraph
+                    .runs
+                    .iter_mut()
+                    .filter_map(|run| match &mut run.control {
+                        Some(InlineControl::TextBox(tb)) => Some(tb.as_mut()),
+                        _ => None,
+                    })
+                    .nth(textbox_idx)
+                    .ok_or_else(|| {
+                        ConsorsOfficeError::InvalidArgument(format!(
+                            "도형 컨트롤({ci})을 찾을 수 없습니다."
+                        ))
+                    })?;
+                apply_textbox_patch(tb, patch)?;
+            }
+            paragraph.line_segs.clear();
+        }
+        self.commit_direct_mutation()?;
+        self.get_shape_properties(section, para, ci)
     }
 
     /// Reads live table layout and geometry properties directly from `InlineControl::Table`.
@@ -4095,6 +4628,844 @@ fn enrich_equation_controls(controls: &mut Value, doc: &Document, section: usize
         map.insert("treatAsChar".to_string(), Value::Bool(eq.treat_as_char));
         map.insert("baseline".to_string(), Value::from(0));
         map.insert("fontName".to_string(), Value::from(""));
+    }
+}
+
+/// Splits `text` after `count` characters, returning the head and tail.
+fn split_text_chars(text: &str, count: usize) -> (String, String) {
+    let mut head = String::new();
+    let mut tail = String::new();
+    for (idx, ch) in text.chars().enumerate() {
+        if idx < count {
+            head.push(ch);
+        } else {
+            tail.push(ch);
+        }
+    }
+    (head, tail)
+}
+
+/// Packs ClickHere name, guide, memo and the editable flag into a single command string.
+///
+/// `hwp2x` 0.5.8 writes legacy field names into the HWP 5 field header and reads the field
+/// command back from that header, so every surviving metadata token must live in the
+/// command string to round-trip through both HWP 5 and HWPX serialization.
+fn pack_clickhere_command(name: &str, guide: &str, memo: &str, editable: bool) -> String {
+    let mut out = String::from(CLICKHERE_PACK_PREFIX);
+    for (label, value) in [("Name", name), ("Guide", guide), ("Memo", memo)] {
+        out.push_str(label);
+        out.push_str(":wstring:");
+        out.push_str(&value.chars().count().to_string());
+        out.push(':');
+        out.push_str(value);
+        out.push(':');
+    }
+    out.push_str(if editable { "Editable:1" } else { "Editable:0" });
+    out
+}
+
+/// Parses one `Label:wstring:<len>:<chars>:...` token, returning the value and the rest.
+fn take_named_wstring<'a>(text: &'a str, label: &str) -> Option<(String, &'a str)> {
+    let prefix = format!("{label}:wstring:");
+    let rest = text.strip_prefix(&prefix)?;
+    let (len_text, after) = rest.split_once(':')?;
+    let len: usize = len_text.parse().ok()?;
+    if after.chars().count() < len {
+        return None;
+    }
+    let byte_end = if len == 0 {
+        0
+    } else {
+        after
+            .char_indices()
+            .nth(len)
+            .map(|(idx, _)| idx)
+            .unwrap_or(after.len())
+    };
+    let value = after[..byte_end].to_string();
+    let rest = &after[byte_end..];
+    let rest = rest.strip_prefix(':').unwrap_or(rest);
+    Some((value, rest))
+}
+
+fn decode_packed_clickhere(raw: &str) -> Option<(String, String, String, bool)> {
+    let mut rest = raw.strip_prefix(CLICKHERE_PACK_PREFIX)?;
+    let (name, next) = take_named_wstring(rest, "Name")?;
+    rest = next;
+    let (guide, next) = take_named_wstring(rest, "Guide")?;
+    rest = next;
+    let (memo, next) = take_named_wstring(rest, "Memo")?;
+    rest = next;
+    let editable = !rest.starts_with("Editable:0");
+    Some((name, guide, memo, editable))
+}
+
+/// Extracts a named `Label:wstring:<len>:<chars>` token from an arbitrary command string.
+fn extract_named_wstring(command: &str, label: &str) -> Option<String> {
+    let prefix = format!("{label}:wstring:");
+    let pos = command.find(&prefix)?;
+    let rest = &command[pos..];
+    take_named_wstring(rest, label).map(|(value, _)| value)
+}
+
+/// Extracts the guide/direction text from an HWP ClickHere command string.
+fn extract_clickhere_direction(command: &str) -> Option<String> {
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Some(guide) = extract_named_wstring(trimmed, "Direction") {
+        if !guide.is_empty() {
+            return Some(guide);
+        }
+    }
+    if let Some((first, _)) = trimmed.split_once(';') {
+        let dir = first.trim();
+        if !dir.is_empty() && !dir.starts_with("Clickhere:") && !dir.starts_with("CLICK_HERE") {
+            return Some(dir.to_string());
+        }
+    }
+    None
+}
+
+/// Returns the ClickHere metadata stored in a legacy or packed field.
+fn clickhere_meta(field: &FieldControl) -> (String, String, String, bool) {
+    if let Some(meta) = decode_packed_clickhere(&field.command) {
+        return meta;
+    }
+    if let Some(meta) = decode_packed_clickhere(&field.name) {
+        return meta;
+    }
+    let command = if field.command.is_empty() {
+        field.name.as_str()
+    } else {
+        field.command.as_str()
+    };
+    let instruction = field.instruction.trim();
+    let guide = if !instruction.is_empty()
+        && !instruction.starts_with("Clickhere:")
+        && !instruction.starts_with("CLICK_HERE")
+        && instruction != field.name
+        && instruction != field.command
+    {
+        instruction.to_string()
+    } else {
+        extract_clickhere_direction(command).unwrap_or_default()
+    };
+    let name = if field.name.starts_with("Clickhere:") || field.name == field.command {
+        extract_named_wstring(command, "Name").unwrap_or_default()
+    } else {
+        field.name.clone()
+    };
+    let memo = extract_named_wstring(command, "Memo").unwrap_or_default();
+    (name, guide, memo, true)
+}
+
+/// Visible text of a field control under the same rule as `Paragraph::plain_text` / layout.
+fn field_display_text(field: &FieldControl) -> String {
+    if !field.text.is_empty() {
+        return field.text.clone();
+    }
+    if !field.instruction.is_empty() {
+        return field.instruction.clone();
+    }
+    if field.kind == FieldKind::ClickHere {
+        if let Some((_, guide, _, _)) = decode_packed_clickhere(&field.command) {
+            return guide;
+        }
+        if let Some(guide) = extract_clickhere_direction(&field.command) {
+            return guide;
+        }
+    }
+    String::new()
+}
+
+fn is_unmodified_clickhere_text(field: &FieldControl, guide: &str) -> bool {
+    let text = field.text.trim();
+    let instruction = field.instruction.trim();
+    text.is_empty()
+        || (!guide.trim().is_empty() && text == guide.trim())
+        || (!instruction.is_empty() && text == instruction)
+}
+
+fn plain_paragraphs_len(paragraphs: &[Paragraph], seed: &mut String) -> usize {
+    let start = seed.chars().count();
+    for p in paragraphs {
+        let text = p.plain_text();
+        if !text.is_empty() {
+            if !seed.is_empty() {
+                seed.push(' ');
+            }
+            seed.push_str(&text);
+        }
+    }
+    seed.chars().count() - start
+}
+
+/// Number of visible paragraph characters contributed by an inline control.
+fn control_plain_len(ctrl: &InlineControl) -> usize {
+    match ctrl {
+        InlineControl::Field(field) => {
+            if !field.text.is_empty() {
+                field.text.chars().count()
+            } else if !field.instruction.is_empty() {
+                field.instruction.chars().count()
+            } else {
+                0
+            }
+        }
+        InlineControl::Equation(eq) => eq.script.chars().count(),
+        InlineControl::Footnote(note) => format!("[{}]", note.number).chars().count(),
+        InlineControl::TextBox(tb) => {
+            let mut seed = String::new();
+            plain_paragraphs_len(&tb.paragraphs, &mut seed)
+        }
+        InlineControl::Shape(shape) => {
+            let mut seed = String::new();
+            plain_paragraphs_len(&shape.paragraphs, &mut seed)
+        }
+        InlineControl::Tab | InlineControl::LineBreak => 1,
+        _ => 0,
+    }
+}
+
+fn plain_run_len(run: &Run) -> usize {
+    let mut len = run.text.chars().count();
+    if let Some(ctrl) = &run.control {
+        len = len.saturating_add(control_plain_len(ctrl));
+    }
+    len
+}
+
+fn plain_paragraph_len(para: &Paragraph) -> usize {
+    para.runs.iter().map(plain_run_len).sum()
+}
+
+/// Inserts a control run at a visible character offset, splitting a text run when needed.
+fn insert_control_at_visible_offset(
+    para: &mut Paragraph,
+    char_offset: usize,
+    control: InlineControl,
+) -> Result<(), ConsorsOfficeError> {
+    let total = plain_paragraph_len(para);
+    if char_offset > total {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "문단 글자 위치({char_offset})가 문단 길이({total})를 벗어났습니다."
+        )));
+    }
+    let mut runs = std::mem::take(&mut para.runs);
+    let mut out: Vec<Run> = Vec::with_capacity(runs.len() + 2);
+    let mut cursor = 0usize;
+    let mut pending = Some(control);
+    for run in runs.drain(..) {
+        let len = plain_run_len(&run);
+        if pending.is_some() && char_offset == cursor {
+            let cs = run.char_shape_id;
+            out.push(Run::control(cs, pending.take().unwrap()));
+        }
+        if pending.is_some() && char_offset > cursor && char_offset < cursor + len {
+            if run.control.is_some() {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "개체가 차지한 글자 안에는 컨트롤을 넣을 수 없습니다.".to_string(),
+                ));
+            }
+            let local = char_offset - cursor;
+            let (head, tail) = split_text_chars(&run.text, local);
+            let cs = run.char_shape_id;
+            if !head.is_empty() {
+                out.push(Run {
+                    char_shape_id: cs,
+                    text: head,
+                    control: None,
+                });
+            }
+            out.push(Run::control(cs, pending.take().unwrap()));
+            if !tail.is_empty() {
+                out.push(Run {
+                    char_shape_id: cs,
+                    text: tail,
+                    control: None,
+                });
+            }
+            cursor += len;
+            continue;
+        }
+        out.push(run);
+        cursor += len;
+    }
+    if let Some(control) = pending {
+        let cs = out.last().map(|r| r.char_shape_id).unwrap_or(0);
+        out.push(Run::control(cs, control));
+    }
+    para.runs = out;
+    Ok(())
+}
+
+/// Replaces visible characters `[start, end)` with a single control run.
+fn replace_range_with_control(
+    para: &mut Paragraph,
+    start: usize,
+    end: usize,
+    control: InlineControl,
+) -> Result<(), ConsorsOfficeError> {
+    let total = plain_paragraph_len(para);
+    if start > end || end > total {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "선택 구간({start}..{end})이 문단 길이({total})를 벗어났습니다."
+        )));
+    }
+    if start == end {
+        return insert_control_at_visible_offset(para, start, control);
+    }
+    let mut runs = std::mem::take(&mut para.runs);
+    let mut out: Vec<Run> = Vec::with_capacity(runs.len() + 2);
+    let mut cursor = 0usize;
+    let mut pending = Some(control);
+    for run in runs.drain(..) {
+        let len = plain_run_len(&run);
+        let r_start = cursor;
+        let r_end = cursor + len;
+        cursor = r_end;
+        if r_end <= start || r_start >= end {
+            if pending.is_some() && r_start >= end {
+                out.push(Run::control(run.char_shape_id, pending.take().unwrap()));
+            }
+            out.push(run);
+            continue;
+        }
+        if run.control.is_some() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "개체가 포함된 구간은 하이퍼링크로 묶을 수 없습니다.".to_string(),
+            ));
+        }
+        let keep_head = start.saturating_sub(r_start);
+        let keep_tail = r_end.saturating_sub(end);
+        let chars: Vec<char> = run.text.chars().collect();
+        let head: String = chars.iter().take(keep_head).collect();
+        let tail: String = chars.iter().skip(chars.len() - keep_tail).collect();
+        let cs = run.char_shape_id;
+        if !head.is_empty() {
+            out.push(Run {
+                char_shape_id: cs,
+                text: head,
+                control: None,
+            });
+        }
+        if pending.is_some() && r_start <= start && start < r_end {
+            out.push(Run::control(cs, pending.take().unwrap()));
+        }
+        if !tail.is_empty() {
+            out.push(Run {
+                char_shape_id: cs,
+                text: tail,
+                control: None,
+            });
+        }
+    }
+    if let Some(control) = pending {
+        out.push(Run::control(0, control));
+    }
+    para.runs = out;
+    Ok(())
+}
+
+/// Counts field controls before `(section, para, char_offset)` in document order.
+fn count_fields_before_offset(
+    doc: &Document,
+    section: usize,
+    para: usize,
+    char_offset: usize,
+) -> u64 {
+    let mut count = 0u64;
+    for (s_idx, sec) in doc.sections.iter().enumerate() {
+        for (p_idx, p) in sec.paragraphs.iter().enumerate() {
+            if s_idx > section || (s_idx == section && p_idx > para) {
+                return count;
+            }
+            if s_idx == section && p_idx == para {
+                let mut cursor = 0usize;
+                for run in &p.runs {
+                    let len = plain_run_len(run);
+                    if let Some(InlineControl::Field(_)) = &run.control {
+                        if cursor < char_offset {
+                            count += 1;
+                        } else {
+                            return count;
+                        }
+                    }
+                    cursor += len;
+                }
+                return count;
+            }
+            count += p
+                .runs
+                .iter()
+                .filter(|r| matches!(r.control, Some(InlineControl::Field(_))))
+                .count() as u64;
+        }
+    }
+    count
+}
+
+/// Result of locating a field by document-order id.
+struct LocatedField {
+    section: usize,
+    para: usize,
+    run_index: usize,
+}
+
+fn locate_field_by_id(doc: &Document, field_id: u64) -> Result<LocatedField, ConsorsOfficeError> {
+    if field_id == 0 {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "필드 번호가 올바르지 않습니다.".to_string(),
+        ));
+    }
+    let mut ordinal = 0u64;
+    for (s_idx, sec) in doc.sections.iter().enumerate() {
+        for (p_idx, para) in sec.paragraphs.iter().enumerate() {
+            for (r_idx, run) in para.runs.iter().enumerate() {
+                if !matches!(run.control, Some(InlineControl::Field(_))) {
+                    continue;
+                }
+                ordinal += 1;
+                if ordinal == field_id {
+                    return Ok(LocatedField {
+                        section: s_idx,
+                        para: p_idx,
+                        run_index: r_idx,
+                    });
+                }
+            }
+        }
+    }
+    Err(ConsorsOfficeError::InvalidArgument(format!(
+        "필드({field_id})를 찾을 수 없습니다."
+    )))
+}
+
+fn validate_field_text(
+    label: &str,
+    value: &str,
+    max_chars: usize,
+    allow_newlines: bool,
+) -> Result<(), ConsorsOfficeError> {
+    if value.chars().count() > max_chars {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "{label}은(는) {max_chars}자까지 입력할 수 있습니다."
+        )));
+    }
+    let has_forbidden = value.chars().any(|c| {
+        if allow_newlines && (c == '\n' || c == '\r') {
+            false
+        } else {
+            c.is_control()
+        }
+    });
+    if has_forbidden {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "{label}에 제어 문자를 넣을 수 없습니다."
+        )));
+    }
+    Ok(())
+}
+
+fn wrap_mode_from_str(value: &str) -> Option<TextWrapMode> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "square" => Some(TextWrapMode::Square),
+        "tight" => Some(TextWrapMode::Tight),
+        "through" => Some(TextWrapMode::Through),
+        "topandbottom" | "takepiace" | "takeplace" => Some(TextWrapMode::TopAndBottom),
+        "behindtext" => Some(TextWrapMode::BehindText),
+        "infrontoftext" => Some(TextWrapMode::InFrontOfText),
+        _ => None,
+    }
+}
+
+fn wrap_mode_name(mode: TextWrapMode) -> &'static str {
+    match mode {
+        TextWrapMode::Square => "Square",
+        TextWrapMode::Tight => "Tight",
+        TextWrapMode::Through => "Through",
+        TextWrapMode::TopAndBottom => "TopAndBottom",
+        TextWrapMode::BehindText => "BehindText",
+        TextWrapMode::InFrontOfText => "InFrontOfText",
+    }
+}
+
+fn picture_props_json(pic: &hwp2x::model::PictureObject) -> Value {
+    let width = pic.width.raw();
+    let height = pic.height.raw();
+    let mut map = serde_json::Map::new();
+    let mut put = |key: &str, value: Value| {
+        map.insert(key.to_string(), value);
+    };
+    put("width", Value::from(width));
+    put("height", Value::from(height));
+    put("treatAsChar", Value::Bool(pic.treat_as_char));
+    put("vertRelTo", Value::from("Para"));
+    put("vertAlign", Value::from("Top"));
+    put("horzRelTo", Value::from("Column"));
+    put("horzAlign", Value::from("Left"));
+    put("vertOffset", Value::from(0));
+    put("horzOffset", Value::from(0));
+    put("textWrap", Value::from(wrap_mode_name(pic.wrap_mode)));
+    put("restrictInPage", Value::Bool(true));
+    put("allowOverlap", Value::Bool(false));
+    put("sizeProtect", Value::Bool(false));
+    put("brightness", Value::from(0));
+    put("contrast", Value::from(0));
+    put("effect", Value::from("RealPic"));
+    put("transparency", Value::from(0));
+    put("description", Value::from(pic.alt_text.clone()));
+    put("rotationAngle", Value::from(0));
+    put("horzFlip", Value::Bool(false));
+    put("vertFlip", Value::Bool(false));
+    put("originalWidth", Value::from(width));
+    put("originalHeight", Value::from(height));
+    put("cropLeft", Value::from(0));
+    put("cropTop", Value::from(0));
+    put("cropRight", Value::from(0));
+    put("cropBottom", Value::from(0));
+    put("paddingLeft", Value::from(0));
+    put("paddingTop", Value::from(0));
+    put("paddingRight", Value::from(0));
+    put("paddingBottom", Value::from(0));
+    put("outerMarginLeft", Value::from(0));
+    put("outerMarginTop", Value::from(0));
+    put("outerMarginRight", Value::from(0));
+    put("outerMarginBottom", Value::from(0));
+    put("borderColor", Value::from(0));
+    put("borderWidth", Value::from(0));
+    put("hasCaption", Value::Bool(false));
+    put("captionDirection", Value::from("Bottom"));
+    put("captionVertAlign", Value::from("Top"));
+    put("captionWidth", Value::from(0));
+    put("captionSpacing", Value::from(0));
+    put("captionMaxWidth", Value::from(0));
+    put("captionIncludeMargin", Value::Bool(false));
+    Value::Object(map)
+}
+
+fn shape_props_json(shape: &hwp2x::model::ShapeObject) -> Value {
+    serde_json::json!({
+        "width": shape.width.raw(),
+        "height": shape.height.raw(),
+        "treatAsChar": shape.treat_as_char,
+        "vertRelTo": "Para",
+        "vertAlign": "Top",
+        "horzRelTo": "Column",
+        "horzAlign": "Left",
+        "vertOffset": if shape.treat_as_char { 0 } else { shape.y_offset.raw() },
+        "horzOffset": if shape.treat_as_char { 0 } else { shape.x_offset.raw() },
+        "textWrap": wrap_mode_name(shape.wrap_mode),
+        "sizeProtect": false,
+        "borderColor": shape.stroke_color.to_hwp_bgr(),
+        "borderWidth": shape.stroke_width.raw(),
+        "borderAttr": 0,
+        "borderOutlineStyle": 0,
+        "lineType": if shape.stroke_width.raw() > 0 { 1 } else { 0 },
+        "lineEndShape": 0,
+        "rotationAngle": 0,
+        "horzFlip": false,
+        "vertFlip": false,
+        "fillType": if shape.fill_color.is_some() { "solid" } else { "none" },
+        "fillBgColor": shape.fill_color.map(|c| c.to_hwp_bgr()).unwrap_or(0),
+        "fillPatColor": 0,
+        "fillPatType": -1,
+        "fillAlpha": 255,
+        "roundRate": 0,
+        "description": "",
+    })
+}
+
+fn textbox_props_json(tb: &hwp2x::model::TextBoxObject) -> Value {
+    serde_json::json!({
+        "width": tb.width.raw(),
+        "height": tb.height.raw(),
+        "treatAsChar": tb.treat_as_char,
+        "vertRelTo": "Para",
+        "vertAlign": "Top",
+        "horzRelTo": "Column",
+        "horzAlign": "Left",
+        "vertOffset": 0,
+        "horzOffset": 0,
+        "textWrap": wrap_mode_name(tb.wrap_mode),
+        "sizeProtect": false,
+        "tbMarginLeft": 0,
+        "tbMarginRight": 0,
+        "tbMarginTop": 0,
+        "tbMarginBottom": 0,
+        "tbVerticalAlign": "Top",
+        "borderColor": 0,
+        "borderWidth": 0,
+        "lineType": 0,
+        "fillType": "none",
+        "fillBgColor": 0,
+        "roundRate": 0,
+        "description": "",
+    })
+}
+
+fn patch_hwp_unit(patch: &Value, key: &str) -> Result<Option<hwp2x::HwpUnit>, ConsorsOfficeError> {
+    let Some(raw) = patch.get(key) else {
+        return Ok(None);
+    };
+    let Some(value) = raw.as_i64() else {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "{key} 값은 정수여야 합니다."
+        )));
+    };
+    let value = i32::try_from(value).map_err(|_| {
+        ConsorsOfficeError::InvalidArgument(format!("{key} 값이 허용 범위를 벗어났습니다."))
+    })?;
+    if !(0..=1_000_000_000).contains(&value) {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "{key} 값이 허용 범위를 벗어났습니다."
+        )));
+    }
+    Ok(Some(hwp2x::HwpUnit(value)))
+}
+
+fn patch_bool(patch: &Value, key: &str) -> Option<bool> {
+    patch.get(key).and_then(Value::as_bool)
+}
+
+fn patch_wrap(patch: &Value) -> Option<TextWrapMode> {
+    patch
+        .get("textWrap")
+        .and_then(Value::as_str)
+        .and_then(wrap_mode_from_str)
+}
+
+fn patch_color(patch: &Value, key: &str) -> Option<hwp2x::ColorRef> {
+    patch
+        .get(key)
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .map(hwp2x::ColorRef::from_hwp_bgr)
+}
+
+fn apply_picture_patch(
+    pic: &mut hwp2x::model::PictureObject,
+    patch: &Value,
+) -> Result<(), ConsorsOfficeError> {
+    if let Some(width) = patch_hwp_unit(patch, "width")? {
+        pic.width = width;
+    }
+    if let Some(height) = patch_hwp_unit(patch, "height")? {
+        pic.height = height;
+    }
+    if let Some(treat_as_char) = patch_bool(patch, "treatAsChar") {
+        pic.treat_as_char = treat_as_char;
+    }
+    if let Some(mode) = patch_wrap(patch) {
+        pic.wrap_mode = mode;
+    }
+    if let Some(description) = patch.get("description").and_then(Value::as_str) {
+        validate_field_text("개체 설명", description, 10_000, true)?;
+        pic.alt_text = description.to_string();
+    }
+    Ok(())
+}
+
+fn apply_shape_patch(
+    shape: &mut hwp2x::model::ShapeObject,
+    patch: &Value,
+) -> Result<(), ConsorsOfficeError> {
+    if let Some(width) = patch_hwp_unit(patch, "width")? {
+        shape.width = width;
+    }
+    if let Some(height) = patch_hwp_unit(patch, "height")? {
+        shape.height = height;
+    }
+    if let Some(treat_as_char) = patch_bool(patch, "treatAsChar") {
+        shape.treat_as_char = treat_as_char;
+    }
+    if let Some(mode) = patch_wrap(patch) {
+        shape.wrap_mode = mode;
+    }
+    if let Some(offset) = patch.get("horzOffset").and_then(Value::as_i64) {
+        if let Ok(offset) = i32::try_from(offset) {
+            shape.x_offset = hwp2x::HwpUnit(offset);
+        }
+    }
+    if let Some(offset) = patch.get("vertOffset").and_then(Value::as_i64) {
+        if let Ok(offset) = i32::try_from(offset) {
+            shape.y_offset = hwp2x::HwpUnit(offset);
+        }
+    }
+    if let Some(color) = patch_color(patch, "borderColor") {
+        shape.stroke_color = color;
+    }
+    if let Some(width) = patch_hwp_unit(patch, "borderWidth")? {
+        shape.stroke_width = width;
+    }
+    if let Some(fill_type) = patch.get("fillType").and_then(Value::as_str) {
+        match fill_type {
+            "none" => shape.fill_color = None,
+            "solid" | "gradient" => {
+                let color = patch_color(patch, "fillBgColor")
+                    .or(shape.fill_color)
+                    .unwrap_or(hwp2x::ColorRef::BLACK);
+                shape.fill_color = Some(color);
+            }
+            _ => {}
+        }
+    } else if let Some(color) = patch_color(patch, "fillBgColor") {
+        shape.fill_color = Some(color);
+    }
+    Ok(())
+}
+
+fn apply_textbox_patch(
+    tb: &mut hwp2x::model::TextBoxObject,
+    patch: &Value,
+) -> Result<(), ConsorsOfficeError> {
+    if let Some(width) = patch_hwp_unit(patch, "width")? {
+        tb.width = width;
+    }
+    if let Some(height) = patch_hwp_unit(patch, "height")? {
+        tb.height = height;
+    }
+    if let Some(treat_as_char) = patch_bool(patch, "treatAsChar") {
+        tb.treat_as_char = treat_as_char;
+    }
+    if let Some(mode) = patch_wrap(patch) {
+        tb.wrap_mode = mode;
+    }
+    Ok(())
+}
+
+/// Adds field ids, visible ranges and ClickHere/hyperlink metadata to the engine control entries.
+fn enrich_field_controls(
+    controls: &mut Value,
+    doc: &Document,
+    section: usize,
+    para: usize,
+    field_seq: &mut u64,
+) {
+    let Some(entries) = controls.as_array_mut() else {
+        return;
+    };
+    let Some(paragraph) = doc
+        .sections
+        .get(section)
+        .and_then(|sec| sec.paragraphs.get(para))
+    else {
+        return;
+    };
+    let mut run_iter = paragraph.runs.iter();
+    let mut cursor = 0usize;
+    let mut field_index = 0usize;
+    for entry in entries.iter_mut() {
+        let run = loop {
+            let Some(run) = run_iter.next() else {
+                return;
+            };
+            if run.control.is_some() {
+                break run;
+            }
+            cursor += run.text.chars().count();
+        };
+        cursor += run.text.chars().count();
+        let Some(ctrl) = &run.control else {
+            continue;
+        };
+        let display = match ctrl {
+            InlineControl::Field(field) => field_display_text(field),
+            InlineControl::Equation(eq) => eq.script.clone(),
+            InlineControl::Footnote(note) => format!("[{}]", note.number),
+            InlineControl::TextBox(tb) => {
+                let mut seed = String::new();
+                plain_paragraphs_len(&tb.paragraphs, &mut seed);
+                seed
+            }
+            InlineControl::Shape(shape) => {
+                let mut seed = String::new();
+                plain_paragraphs_len(&shape.paragraphs, &mut seed);
+                seed
+            }
+            InlineControl::Tab => "\t".to_string(),
+            InlineControl::LineBreak => "\n".to_string(),
+            _ => String::new(),
+        };
+        let start = cursor;
+        let end = cursor.saturating_add(display.chars().count());
+        cursor = end;
+        let Some(map) = entry.as_object_mut() else {
+            continue;
+        };
+        let InlineControl::Field(field) = ctrl else {
+            continue;
+        };
+        *field_seq += 1;
+        map.insert("fieldId".to_string(), Value::from(*field_seq));
+        map.insert("fieldIndex".to_string(), Value::from(field_index));
+        map.insert("charStart".to_string(), Value::from(start as u64));
+        map.insert("charEnd".to_string(), Value::from(end as u64));
+        match field.kind {
+            FieldKind::ClickHere => {
+                let (name, guide, memo, editable) = clickhere_meta(field);
+                let is_guide = is_unmodified_clickhere_text(field, &guide);
+                map.insert("name".to_string(), Value::from(name));
+                map.insert("guide".to_string(), Value::from(guide));
+                map.insert("memo".to_string(), Value::from(memo));
+                map.insert("editable".to_string(), Value::Bool(editable));
+                map.insert("isGuide".to_string(), Value::Bool(is_guide));
+            }
+            FieldKind::Hyperlink => {
+                let raw = if !field.command.is_empty() {
+                    field.command.clone()
+                } else {
+                    field.name.clone()
+                };
+                let bookmark = raw.strip_prefix('?').map(ToOwned::to_owned);
+                map.insert("uri".to_string(), Value::from(raw));
+                if let Some(bookmark) = bookmark {
+                    map.insert("bookmark".to_string(), Value::from(bookmark));
+                }
+            }
+            _ => {}
+        }
+        field_index += 1;
+    }
+}
+
+/// Adds native picture and shape property objects to the engine control entries.
+fn enrich_object_controls(controls: &mut Value, doc: &Document, section: usize, para: usize) {
+    let Some(entries) = controls.as_array_mut() else {
+        return;
+    };
+    let Some(paragraph) = doc
+        .sections
+        .get(section)
+        .and_then(|sec| sec.paragraphs.get(para))
+    else {
+        return;
+    };
+    let mut control_runs = paragraph.runs.iter().filter(|run| run.control.is_some());
+    for entry in entries.iter_mut() {
+        let Some(run) = control_runs.next() else {
+            break;
+        };
+        let Some(ctrl) = &run.control else {
+            continue;
+        };
+        let Some(map) = entry.as_object_mut() else {
+            continue;
+        };
+        match ctrl {
+            InlineControl::Picture(pic) => {
+                map.insert("pictureProps".to_string(), picture_props_json(pic));
+            }
+            InlineControl::Shape(shape) => {
+                map.insert("shapeProps".to_string(), shape_props_json(shape));
+            }
+            InlineControl::TextBox(tb) => {
+                map.insert("shapeProps".to_string(), textbox_props_json(tb));
+            }
+            _ => {}
+        }
     }
 }
 

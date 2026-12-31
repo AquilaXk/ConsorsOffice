@@ -15,6 +15,9 @@ class DeleteHyperlinkDialog extends ModalDialog {
     super.show();
     this.dialog.setAttribute('role', 'alertdialog');
     this.dialog.setAttribute('aria-label', t('dialog.hyperlinkDelete.show.label'));
+    for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('.dialog-footer .dialog-btn')) {
+      button.dataset.buttonWidth = 'md';
+    }
     this.dialog.querySelector('.dialog-btn-primary')!.textContent = t('dialog.hyperlinkDelete.show.text');
   }
   override hide(): void {

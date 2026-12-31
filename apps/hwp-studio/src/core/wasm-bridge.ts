@@ -36,14 +36,16 @@ import type {
   PageInfo,
   PageLayerTree,
   ParaProperties,
+  PictureProperties,
   SectionDef,
   SelectionRect,
+  ShapeProperties,
   TableDimensions,
   TableProperties,
   BodyFootnoteMarkerHit,
 } from '@/core/types';
 import type { HmlSaveState } from '@/core/hml-save-capability';
-import type { HyperlinkContext, HyperlinkTarget } from '@/core/hyperlink';
+import type { HyperlinkContext, HyperlinkInfo, HyperlinkTarget } from '@/core/hyperlink';
 import type { LinkDestination } from '@/core/link-navigation';
 import type { MemoAnchor } from '@/core/memo';
 import type { MemoInfo } from '@/core/memo-editor';
@@ -1206,14 +1208,7 @@ export class WasmBridge {
       }
       this._sections = nextSections;
     }
-    if (Array.isArray(raw.fields)) {
-      this._fields = raw.fields.map((entry) => {
-        if (typeof entry === 'string') {
-          return { fieldType: entry === '%dte' ? 'date' : entry === '%pat' ? 'path' : entry, command: entry === '%pat' ? '$F' : '', value: '' };
-        }
-        return entry;
-      });
-    }
+    this.rebuildFieldsFromCache();
     if (isRecord(raw.columnDefs)) {
       this.columnDefs.clear();
       for (const [k, v] of Object.entries(raw.columnDefs)) {
@@ -1243,6 +1238,109 @@ export class WasmBridge {
     if (Array.isArray(raw.outline)) {
       this._outline = raw.outline;
     }
+  }
+
+  /** Rebuilds the document-order field list from the enriched paragraph control cache. */
+  private rebuildFieldsFromCache(): void {
+    const fields: Array<Record<string, unknown>> = [];
+    let ordinal = 0;
+    for (let s = 0; s < this._sections.length; s += 1) {
+      const paragraphs = this._sections[s]?.paragraphs ?? [];
+      for (let p = 0; p < paragraphs.length; p += 1) {
+        const controls = paragraphs[p]?.controls ?? [];
+        for (const control of controls) {
+          if (control.kind !== 'field') continue;
+          ordinal += 1;
+          const rawKind = strOr(control.field_kind, '');
+          const fieldType = rawKind === 'click_here'
+            ? 'clickhere'
+            : rawKind.toLowerCase() === 'path'
+              ? 'path'
+              : rawKind.toLowerCase();
+          const start = typeof control.charStart === 'number'
+            ? control.charStart
+            : numOr(control.char_offset, 0);
+          const end = typeof control.charEnd === 'number'
+            ? control.charEnd
+            : start + Array.from(strOr(control.text, '')).length;
+          const guide = strOr(control.guide, '');
+          const name = strOr(control.name, '');
+          fields.push({
+            fieldId: numOr(control.fieldId, ordinal),
+            fieldType,
+            name,
+            command: strOr(control.command, ''),
+            value: strOr(control.text, ''),
+            text: strOr(control.text, ''),
+            guide,
+            guideName: guide || name,
+            memo: strOr(control.memo, ''),
+            editableInForm: control.editable !== false,
+            isGuide: control.isGuide === true,
+            uri: strOr(control.uri, ''),
+            ...(typeof control.bookmark === 'string' ? { bookmark: control.bookmark } : {}),
+            location: { sectionIndex: s, paraIndex: p, path: [] },
+            startOffset: start,
+            length: Math.max(0, end - start),
+            startCharIdx: start,
+            endCharIdx: end,
+          });
+        }
+      }
+    }
+    this._fields = fields;
+  }
+
+  private cachedParagraph(sec: number, para: number): CachedParagraph | null {
+    if (!Number.isInteger(sec) || !Number.isInteger(para) || sec < 0 || para < 0) return null;
+    return this._sections[sec]?.paragraphs[para] ?? null;
+  }
+
+  private cachedFieldById(fieldId: number): Record<string, unknown> | null {
+    for (let s = 0; s < this._sections.length; s += 1) {
+      const paragraphs = this._sections[s]?.paragraphs ?? [];
+      for (let p = 0; p < paragraphs.length; p += 1) {
+        for (const control of paragraphs[p]?.controls ?? []) {
+          if (control.kind !== 'field') continue;
+          if (numOr(control.fieldId, 0) === fieldId) return control;
+        }
+      }
+    }
+    return null;
+  }
+
+  private predictFieldIdAt(section: number, para: number, charOffset: number): number {
+    let count = 0;
+    for (const entry of this._fields) {
+      if (!isRecord(entry)) continue;
+      const loc = isRecord(entry.location) ? entry.location : null;
+      if (!loc) continue;
+      const s = numOr(loc.sectionIndex, 0);
+      const p = numOr(loc.paraIndex, 0);
+      if (s < section || (s === section && p < para)) {
+        count += 1;
+      } else if (s === section && p === para) {
+        const start = numOr(entry.startCharIdx, 0);
+        if (start < charOffset) count += 1;
+      }
+    }
+    return count + 1;
+  }
+
+  private pictureControlAt(sec: number, para: number, ci: number): Record<string, unknown> | null {
+    const paragraph = this.cachedParagraph(sec, para);
+    if (!paragraph) return null;
+    const pictures = paragraph.controls.filter((c) => c.kind === 'picture');
+    return pictures[ci] ?? null;
+  }
+
+  private shapeControlAt(sec: number, para: number, ci: number): Record<string, unknown> | null {
+    const paragraph = this.cachedParagraph(sec, para);
+    if (!paragraph) return null;
+    const shapes = paragraph.controls.filter((c) => c.kind === 'shape');
+    if (ci < shapes.length) return shapes[ci];
+    const textboxes = paragraph.controls.filter((c) => c.kind === 'textbox');
+    return textboxes[ci - shapes.length] ?? null;
   }
 
   private hydrateMemos(rawMemos: unknown, rawShapes: unknown, rawNextMemoId: unknown): void {
@@ -4221,15 +4319,113 @@ export class WasmBridge {
   }
 
   getFieldList(): string { return JSON.stringify(this._fields); }
-  getFieldInfoAt(): FieldInfoResult { return { inField: false }; }
-  getFieldInfoForControlAt(): FieldInfoResult { return { inField: false }; }
+  getFieldInfoAt(pos: { sectionIndex: number; paragraphIndex: number; charOffset: number }): FieldInfoResult {
+    const section = Number(pos?.sectionIndex);
+    const para = Number(pos?.paragraphIndex);
+    const offset = Number(pos?.charOffset);
+    if (!Number.isInteger(section) || !Number.isInteger(para) || !Number.isInteger(offset)) {
+      return { inField: false };
+    }
+    const paragraph = this.cachedParagraph(section, para);
+    if (!paragraph) return { inField: false };
+    for (const control of paragraph.controls) {
+      if (control.kind !== 'field') continue;
+      const start = typeof control.charStart === 'number'
+        ? control.charStart
+        : numOr(control.char_offset, 0);
+      const end = typeof control.charEnd === 'number' ? control.charEnd : start;
+      const hit = end === start ? offset === start : offset >= start && offset <= end;
+      if (!hit) continue;
+      const rawKind = strOr(control.field_kind, '');
+      const fieldType = rawKind === 'click_here' ? 'clickhere' : rawKind.toLowerCase();
+      const guide = strOr(control.guide, '');
+      const name = strOr(control.name, '');
+      return {
+        inField: true,
+        fieldId: numOr(control.fieldId, 0) || undefined,
+        fieldType,
+        startCharIdx: start,
+        endCharIdx: end,
+        isGuide: control.isGuide === true,
+        guideName: guide || name,
+        editableInForm: control.editable !== false,
+      };
+    }
+    return { inField: false };
+  }
+  getFieldInfoForControlAt(place: { section: number; para: number; cellPath?: unknown[] }, _controlIndex: number, offset: number): FieldInfoResult {
+    if (!place || (Array.isArray(place.cellPath) && place.cellPath.length > 0)) return { inField: false };
+    return this.getFieldInfoAt({ sectionIndex: place.section, paragraphIndex: place.para, charOffset: offset });
+  }
   clearActiveField(): void {}
-  setActiveField(): void {}
-  setActiveFieldAt(): void {}
-  insertClickHereField(): string { return JSON.stringify({ ok: false }); }
-  getClickHereProps(): { ok: boolean } { return { ok: false }; }
-  updateClickHereProps(): { ok: boolean } { return { ok: false }; }
-  removeFieldAt(): { ok: boolean } { return { ok: false }; }
+  setActiveField(): boolean { return false; }
+  setActiveFieldAt(): boolean { return false; }
+  insertClickHereField(
+    pos: { sectionIndex: number; paragraphIndex: number; charOffset: number },
+    guide: string,
+    memo: string,
+    name: string,
+    editable: boolean,
+  ): { ok: boolean; charOffset?: number } {
+    if (!this.sessionId || !pos) return { ok: false };
+    const section = Number(pos.sectionIndex);
+    const para = Number(pos.paragraphIndex);
+    const charOffset = Number(pos.charOffset);
+    if (!Number.isInteger(section) || !Number.isInteger(para) || !Number.isInteger(charOffset)) {
+      return { ok: false };
+    }
+    if (Array.from(guide ?? '').length > 250 || Array.from(memo ?? '').length > 1000 || Array.from(name ?? '').length > 250) {
+      return { ok: false };
+    }
+    this.enqueueMutationOp('insertClickHere', {
+      section,
+      para,
+      charOffset,
+      guide: guide ?? '',
+      memo: memo ?? '',
+      name: name ?? '',
+      editable: editable !== false,
+    }, true);
+    return { ok: true, charOffset: charOffset + Array.from(guide ?? '').length };
+  }
+  getClickHereProps(fieldId: number): { ok: boolean; guide?: string; memo?: string; name?: string; editable?: boolean } {
+    const entry = this.cachedFieldById(fieldId);
+    if (!entry || strOr(entry.field_kind, '') !== 'click_here') return { ok: false };
+    return {
+      ok: true,
+      guide: strOr(entry.guide, ''),
+      memo: strOr(entry.memo, ''),
+      name: strOr(entry.name, ''),
+      editable: entry.editable !== false,
+    };
+  }
+  updateClickHereProps(fieldId: number, guide: string, memo: string, name: string, editable: boolean): { ok: boolean } {
+    if (!this.sessionId) return { ok: false };
+    const entry = this.cachedFieldById(fieldId);
+    if (!entry || strOr(entry.field_kind, '') !== 'click_here') return { ok: false };
+    if (Array.from(guide ?? '').length > 250 || Array.from(memo ?? '').length > 1000 || Array.from(name ?? '').length > 250) {
+      return { ok: false };
+    }
+    this.enqueueMutationOp('updateClickHere', {
+      fieldId,
+      guide: guide ?? '',
+      memo: memo ?? '',
+      name: name ?? '',
+      editable: editable !== false,
+    }, true);
+    return { ok: true };
+  }
+  removeFieldAt(pos: { sectionIndex: number; paragraphIndex: number; charOffset: number }): { ok: boolean } {
+    if (!this.sessionId || !pos) return { ok: false };
+    const section = Number(pos.sectionIndex);
+    const para = Number(pos.paragraphIndex);
+    const charOffset = Number(pos.charOffset);
+    if (!Number.isInteger(section) || !Number.isInteger(para) || !Number.isInteger(charOffset)) {
+      return { ok: false };
+    }
+    this.enqueueMutationOp('removeFieldAt', { section, para, charOffset }, true);
+    return { ok: true };
+  }
 
   getBookmarks(): BookmarkInfo[] { return []; }
   addBookmark(sec: number, para: number, _offset: number, name: string): string {
@@ -4240,15 +4436,75 @@ export class WasmBridge {
   deleteBookmark(): string { return UNSUPPORTED_JSON; }
   renameBookmark(): string { return UNSUPPORTED_JSON; }
 
-  getHyperlinkContext(_target: HyperlinkTarget): HyperlinkContext { return { text: '', links: [] }; }
-  insertHyperlink(sec: number, para: number, _offset: number, url: string, text: string): string {
+  getHyperlinkContext(target: HyperlinkTarget): HyperlinkContext {
+    if (!target || (Array.isArray(target.cellPath) && target.cellPath.length > 0)) {
+      return { text: '', links: [] };
+    }
+    const paragraph = this.cachedParagraph(Number(target.section), Number(target.para));
+    if (!paragraph) return { text: '', links: [] };
+    const chars = Array.from(paragraph.text ?? '');
+    const links: HyperlinkInfo[] = [];
+    for (const control of paragraph.controls) {
+      if (control.kind !== 'field' || strOr(control.field_kind, '') !== 'hyperlink') continue;
+      const start = typeof control.charStart === 'number'
+        ? control.charStart
+        : numOr(control.char_offset, 0);
+      const ownText = strOr(control.text, '');
+      const end = typeof control.charEnd === 'number'
+        ? control.charEnd
+        : start + Array.from(ownText).length;
+      const text = ownText || chars.slice(start, end).join('');
+      let uri = strOr(control.uri, '');
+      if (!uri) uri = strOr(control.command, strOr(control.name, ''));
+      const info: HyperlinkInfo = {
+        fieldId: numOr(control.fieldId, 0),
+        start,
+        end,
+        text,
+        uri,
+      };
+      if (typeof control.bookmark === 'string' && control.bookmark) {
+        info.bookmark = control.bookmark;
+      } else if (uri.startsWith('?')) {
+        info.bookmark = uri.slice(1);
+      }
+      links.push(info);
+    }
+    return { text: paragraph.text ?? '', links };
+  }
+  insertHyperlink(target: HyperlinkTarget, start: number, end: number, uri: string): number {
     this.requireSessionId();
-    this.enqueueCommand({ InsertHyperlink: { section: sec, paragraph: para, url, display_text: text } }, true);
+    if (!target || (Array.isArray(target.cellPath) && target.cellPath.length > 0)) {
+      throw new Error('표 셀 안의 하이퍼링크 삽입은 아직 지원하지 않습니다.');
+    }
+    const section = Number(target.section);
+    const para = Number(target.para);
+    if (!Number.isInteger(section) || !Number.isInteger(para) || !Number.isInteger(start) || !Number.isInteger(end) || start > end) {
+      throw new Error('하이퍼링크 위치가 올바르지 않습니다.');
+    }
+    const cleanUri = String(uri ?? '').trim();
+    if (!cleanUri || Array.from(cleanUri).length > 2048) {
+      throw new Error('연결 주소를 확인해 주세요.');
+    }
+    const fieldId = this.predictFieldIdAt(section, para, start);
+    this.enqueueMutationOp('insertHyperlink', { section, para, start, end, uri: cleanUri }, true);
+    return fieldId;
+  }
+  updateHyperlink(target: HyperlinkTarget, fieldId: number, uri: string): string {
+    this.requireSessionId();
+    this.enqueueMutationOp('updateHyperlink', { fieldId: Number(fieldId), uri: String(uri ?? '').trim() }, true);
     return JSON.stringify({ ok: true });
   }
-  updateHyperlink(): string { return UNSUPPORTED_JSON; }
-  replaceHyperlinkText(): string { return UNSUPPORTED_JSON; }
-  removeHyperlink(): string { return UNSUPPORTED_JSON; }
+  replaceHyperlinkText(target: HyperlinkTarget, fieldId: number, text: string): string {
+    this.requireSessionId();
+    this.enqueueMutationOp('updateHyperlink', { fieldId: Number(fieldId), text: String(text ?? '') }, true);
+    return JSON.stringify({ ok: true });
+  }
+  removeHyperlink(target: HyperlinkTarget, fieldId: number, keepText = true): string {
+    this.requireSessionId();
+    this.enqueueMutationOp('removeHyperlink', { fieldId: Number(fieldId), keepText: keepText !== false }, true);
+    return JSON.stringify({ ok: true });
+  }
 
   getOutlineNavigation(): string { return JSON.stringify(this._outline); }
 
@@ -4359,8 +4615,23 @@ export class WasmBridge {
   assignPictureImage(): string { return UNSUPPORTED_JSON; }
   deletePictureControl(): string { return UNSUPPORTED_JSON; }
   deleteCellPictureControlByPath(): string { return UNSUPPORTED_JSON; }
-  getPictureProperties(): null { return null; }
-  setPictureProperties(): string { return UNSUPPORTED_JSON; }
+  getPictureProperties(sec: number, para: number, ci: number): PictureProperties | null {
+    const control = this.pictureControlAt(Number(sec), Number(para), Number(ci));
+    if (!control || !isRecord(control.pictureProps)) return null;
+    return control.pictureProps as unknown as PictureProperties;
+  }
+  setPictureProperties(sec: number, para: number, ci: number, patch: Record<string, unknown>): string {
+    this.requireSessionId();
+    const control = this.pictureControlAt(Number(sec), Number(para), Number(ci));
+    if (!control || !isRecord(control.pictureProps)) {
+      throw new Error('그림 컨트롤을 찾을 수 없습니다.');
+    }
+    this.enqueueMutationOp('setPictureProperties', {
+      section: Number(sec), para: Number(para), controlIndex: Number(ci), patch: patch ?? {},
+    }, true);
+    Object.assign(control.pictureProps as Record<string, unknown>, patch ?? {});
+    return JSON.stringify({ ok: true });
+  }
   getCellPicturePropertiesByPath(): null { return null; }
   setCellPicturePropertiesByPath(): string { return UNSUPPORTED_JSON; }
   relocateFloatingPicture(): string { return UNSUPPORTED_JSON; }
@@ -4373,8 +4644,23 @@ export class WasmBridge {
   deleteShapeControl(): string { return UNSUPPORTED_JSON; }
   deleteCellShapeControlByPath(): string { return UNSUPPORTED_JSON; }
   getShapeBBox(): null { return null; }
-  getShapeProperties(): null { return null; }
-  setShapeProperties(): string { return UNSUPPORTED_JSON; }
+  getShapeProperties(sec: number, para: number, ci: number): ShapeProperties | null {
+    const control = this.shapeControlAt(Number(sec), Number(para), Number(ci));
+    if (!control || !isRecord(control.shapeProps)) return null;
+    return control.shapeProps as unknown as ShapeProperties;
+  }
+  setShapeProperties(sec: number, para: number, ci: number, patch: Record<string, unknown>): string {
+    this.requireSessionId();
+    const control = this.shapeControlAt(Number(sec), Number(para), Number(ci));
+    if (!control || !isRecord(control.shapeProps)) {
+      throw new Error('도형 컨트롤을 찾을 수 없습니다.');
+    }
+    this.enqueueMutationOp('setShapeProperties', {
+      section: Number(sec), para: Number(para), controlIndex: Number(ci), patch: patch ?? {},
+    }, true);
+    Object.assign(control.shapeProps as Record<string, unknown>, patch ?? {});
+    return JSON.stringify({ ok: true });
+  }
   getCellShapePropertiesByPath(): null { return null; }
   setCellShapePropertiesByPath(): string { return UNSUPPORTED_JSON; }
   getShapeText(): string { return ''; }

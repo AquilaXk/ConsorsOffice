@@ -17,9 +17,7 @@ class ConfirmDialog extends ModalDialog {
 
   protected createBody(): HTMLElement {
     const body = document.createElement('div');
-    body.style.padding = '16px 20px';
-    body.style.lineHeight = '1.6';
-    body.style.whiteSpace = 'pre-line';
+    body.className = 'dialog-message-body';
     body.textContent = this.message;
     return body;
   }
@@ -43,6 +41,9 @@ class ConfirmDialog extends ModalDialog {
         }
       };
       super.show();
+      for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('.dialog-footer .dialog-btn')) {
+        button.dataset.buttonWidth = 'md';
+      }
     });
   }
 }

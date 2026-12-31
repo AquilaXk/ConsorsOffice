@@ -710,6 +710,7 @@ export class PicturePropsDialog {
     etcRow.appendChild(protLabel);
     const descBtn = document.createElement('button');
     descBtn.className = 'dialog-btn pp-desc-btn';
+    descBtn.dataset.buttonWidth = 'lg';
     descBtn.textContent = i18nText('dialog.pictureProps.descBtn.text');
     descBtn.addEventListener('click', () => this.showDescriptionPrompt());
     etcRow.appendChild(descBtn);
@@ -1176,6 +1177,7 @@ export class PicturePropsDialog {
     iRow1.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x897435')));
     this.imageFileInput = document.createElement('input');
     this.imageFileInput.type = 'text';
+    this.imageFileInput.id = 'pp-fill-image-file';
     this.imageFileInput.className = 'dialog-input';
     this.imageFileInput.style.flex = '1';
     this.imageFileInput.disabled = true;
@@ -1373,7 +1375,7 @@ export class PicturePropsDialog {
     this.tbFieldNameInput = document.createElement('input');
     this.tbFieldNameInput.type = 'text';
     this.tbFieldNameInput.className = 'dialog-input';
-    this.tbFieldNameInput.style.flex = '1';
+    this.tbFieldNameInput.style.width = 'var(--control-width-xl)';
     this.tbFieldNameInput.disabled = true;
     fnRow.appendChild(this.tbFieldNameInput);
     fieldFs.appendChild(fnRow);
@@ -1542,6 +1544,7 @@ export class PicturePropsDialog {
     // 영역 props.externalPath 영역 보유 시 file path + embed=false 영역 갱신.
     this.picFileNameInput = document.createElement('input');
     this.picFileNameInput.type = 'text';
+    this.picFileNameInput.id = 'pp-pic-file-name';
     this.picFileNameInput.className = 'dialog-input';
     this.picFileNameInput.style.width = '280px';
     this.picFileNameInput.readOnly = true;
@@ -1561,7 +1564,6 @@ export class PicturePropsDialog {
     const sxRow = this.row();
     sxRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x1b155a')));
     this.picScaleXInput = this.numberInput(1, 1000, 0.01);
-    this.picScaleXInput.style.width = '70px';
     sxRow.appendChild(this.picScaleXInput);
     sxRow.appendChild(this.unit('%'));
     // 아이콘 버튼들
@@ -1591,7 +1593,6 @@ export class PicturePropsDialog {
     const syRow = this.row();
     syRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xe59031')));
     this.picScaleYInput = this.numberInput(1, 1000, 0.01);
-    this.picScaleYInput.style.width = '70px';
     this.sizeLockControls.push(this.picScaleXInput, this.picScaleYInput);
     syRow.appendChild(this.picScaleYInput);
     syRow.appendChild(this.unit('%'));
@@ -1606,6 +1607,7 @@ export class PicturePropsDialog {
     resetBtn.className = 'dialog-btn';
     resetBtn.textContent = i18nText('dialog.pictureProps.resetBtn.text');
     resetBtn.style.marginLeft = '12px';
+    resetBtn.dataset.buttonWidth = 'lg';
     resetBtn.addEventListener('click', () => {
       this.picScaleXInput.value = '100';
       this.picScaleYInput.value = '100';
@@ -1754,7 +1756,7 @@ export class PicturePropsDialog {
     brRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x4b520d')));
     this.picBrightnessInput = this.numberInput(-100, 100, 1);
     this.picBrightnessInput.value = '0';
-    this.picBrightnessInput.style.width = '60px';
+
     brRow.appendChild(this.picBrightnessInput);
     brRow.appendChild(this.unit('%'));
     attrCol.appendChild(brRow);
@@ -1762,7 +1764,7 @@ export class PicturePropsDialog {
     ctRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x6053f2')));
     this.picContrastInput = this.numberInput(-100, 100, 1);
     this.picContrastInput.value = '0';
-    this.picContrastInput.style.width = '60px';
+
     ctRow.appendChild(this.picContrastInput);
     ctRow.appendChild(this.unit('%'));
     attrCol.appendChild(ctRow);
@@ -1831,10 +1833,10 @@ export class PicturePropsDialog {
     sizeSlider.type = 'range';
     sizeSlider.className = 'pp-slider';
     sizeSlider.disabled = true;
-    sizeRow.appendChild(sizeSlider);
     const sizeInput = this.numberInput(0, 100, 1);
     sizeInput.disabled = true;
     sizeRow.appendChild(sizeInput);
+    sizeRow.appendChild(sizeSlider);
     fs.appendChild(sizeRow);
 
     const distRow = this.row();
@@ -1843,10 +1845,10 @@ export class PicturePropsDialog {
     distSlider.type = 'range';
     distSlider.className = 'pp-slider';
     distSlider.disabled = true;
-    distRow.appendChild(distSlider);
     const distInput = this.numberInput(0, 100, 1);
     distInput.disabled = true;
     distRow.appendChild(distInput);
+    distRow.appendChild(distSlider);
     distRow.appendChild(this.unit('pt'));
     fs.appendChild(distRow);
 
@@ -1895,10 +1897,10 @@ export class PicturePropsDialog {
     transSlider.type = 'range';
     transSlider.className = 'pp-slider';
     transSlider.disabled = true;
-    transRow.appendChild(transSlider);
     const transInput = this.numberInput(0, 100, 1);
     transInput.disabled = true;
     transRow.appendChild(transInput);
+    transRow.appendChild(transSlider);
     fs.appendChild(transRow);
 
     const sizeRow = this.row();
@@ -1907,10 +1909,10 @@ export class PicturePropsDialog {
     sizeSlider.type = 'range';
     sizeSlider.className = 'pp-slider';
     sizeSlider.disabled = true;
-    sizeRow.appendChild(sizeSlider);
     const sizeInput = this.numberInput(0, 100, 1);
     sizeInput.disabled = true;
     sizeRow.appendChild(sizeInput);
+    sizeRow.appendChild(sizeSlider);
     sizeRow.appendChild(this.unit('pt'));
     fs.appendChild(sizeRow);
 
@@ -1953,11 +1955,11 @@ export class PicturePropsDialog {
     sizeSlider.max = '50';
     sizeSlider.value = '3';
     sizeSlider.disabled = true;
-    sizeRow.appendChild(sizeSlider);
     const sizeInput = this.numberInput(0, 50, 0.1);
     sizeInput.value = '3.0';
     sizeInput.disabled = true;
     sizeRow.appendChild(sizeInput);
+    sizeRow.appendChild(sizeSlider);
     sizeRow.appendChild(this.unit('pt'));
     fs.appendChild(sizeRow);
 

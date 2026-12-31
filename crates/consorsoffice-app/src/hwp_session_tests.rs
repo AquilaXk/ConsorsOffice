@@ -3176,3 +3176,176 @@ fn note_object_rpcs_and_overflow_pages_roundtrip() {
     );
     assert_eq!(closed["closed"], true);
 }
+
+#[test]
+fn click_here_and_hyperlink_rpcs_update_the_editor_cache() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let owner = "win-fields";
+    let created = call(
+        &reg,
+        owner,
+        json!({ "op": "createBlank", "initialLayerTreesMax": 0 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    let edited = call(
+        &reg,
+        owner,
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "본문" } }
+        }),
+        now,
+    );
+    assert_eq!(edited["ok"], true, "{edited}");
+
+    let inserted = call(
+        &reg,
+        owner,
+        json!({
+            "op": "insertClickHere",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "charOffset": 2,
+            "guide": "이름",
+            "memo": "메모",
+            "name": "field1",
+            "editable": false,
+            "includeCacheSync": true
+        }),
+        now,
+    );
+    assert_eq!(inserted["ok"], true, "{inserted}");
+    assert_eq!(inserted["result"]["ok"], true, "{inserted}");
+    assert_eq!(inserted["result"]["fieldId"], 1, "{inserted}");
+    let controls = inserted["editorCache"]["sections"][0]["paragraphs"][0]["controls"]
+        .as_array()
+        .expect("controls");
+    let field = controls
+        .iter()
+        .find(|entry| entry["kind"] == "field")
+        .unwrap_or_else(|| panic!("click-here control missing: {inserted}"));
+    assert_eq!(field["field_kind"], "click_here", "{field}");
+    assert_eq!(field["name"], "field1", "{field}");
+    assert_eq!(field["guide"], "이름", "{field}");
+    assert_eq!(field["memo"], "메모", "{field}");
+    assert_eq!(field["editable"], false, "{field}");
+    assert_eq!(field["charStart"], 2, "{field}");
+    assert_eq!(field["charEnd"], 4, "{field}");
+
+    let updated = call(
+        &reg,
+        owner,
+        json!({
+            "op": "updateClickHere",
+            "sessionId": sid,
+            "fieldId": 1,
+            "guide": "새 이름",
+            "memo": "새 메모",
+            "name": "renamed",
+            "editable": true,
+            "includeCacheSync": true
+        }),
+        now,
+    );
+    assert_eq!(updated["ok"], true, "{updated}");
+    let controls = updated["editorCache"]["sections"][0]["paragraphs"][0]["controls"]
+        .as_array()
+        .expect("controls");
+    let field = controls
+        .iter()
+        .find(|entry| entry["kind"] == "field")
+        .unwrap_or_else(|| panic!("updated control missing: {updated}"));
+    assert_eq!(field["guide"], "새 이름", "{field}");
+    assert_eq!(field["name"], "renamed", "{field}");
+    assert_eq!(
+        updated["editorCache"]["sections"][0]["paragraphs"][0]["text"], "본문새 이름",
+        "{updated}"
+    );
+
+    let removed = call(
+        &reg,
+        owner,
+        json!({ "op": "removeFieldAt", "sessionId": sid, "section": 0, "para": 0, "charOffset": 3, "includeCacheSync": true }),
+        now,
+    );
+    assert_eq!(removed["ok"], true, "{removed}");
+    assert_eq!(
+        removed["editorCache"]["sections"][0]["paragraphs"][0]["text"], "본문",
+        "{removed}"
+    );
+
+    let link = call(
+        &reg,
+        owner,
+        json!({
+            "op": "insertHyperlink",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "start": 0,
+            "end": 2,
+            "uri": "https://example.com",
+            "includeCacheSync": true
+        }),
+        now,
+    );
+    assert_eq!(link["ok"], true, "{link}");
+    assert_eq!(link["result"]["fieldId"], 1, "{link}");
+    let controls = link["editorCache"]["sections"][0]["paragraphs"][0]["controls"]
+        .as_array()
+        .expect("controls");
+    let field = controls
+        .iter()
+        .find(|entry| entry["kind"] == "field")
+        .unwrap_or_else(|| panic!("hyperlink control missing: {link}"));
+    assert_eq!(field["field_kind"], "hyperlink", "{field}");
+    assert_eq!(field["uri"], "https://example.com", "{field}");
+    assert_eq!(field["text"], "본문", "{field}");
+
+    let link_updated = call(
+        &reg,
+        owner,
+        json!({
+            "op": "updateHyperlink",
+            "sessionId": sid,
+            "fieldId": 1,
+            "uri": "https://example.org",
+            "text": "새링크",
+            "includeCacheSync": true
+        }),
+        now,
+    );
+    assert_eq!(link_updated["ok"], true, "{link_updated}");
+    assert_eq!(
+        link_updated["editorCache"]["sections"][0]["paragraphs"][0]["text"], "새링크",
+        "{link_updated}"
+    );
+
+    let link_removed = call(
+        &reg,
+        owner,
+        json!({ "op": "removeHyperlink", "sessionId": sid, "fieldId": 1, "keepText": true, "includeCacheSync": true }),
+        now,
+    );
+    assert_eq!(link_removed["ok"], true, "{link_removed}");
+    assert_eq!(
+        link_removed["editorCache"]["sections"][0]["paragraphs"][0]["text"], "새링크",
+        "{link_removed}"
+    );
+    assert!(
+        !link_removed["editorCache"]["sections"][0]["paragraphs"][0]["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["kind"] == "field"),
+        "hyperlink field must be removed: {link_removed}"
+    );
+}

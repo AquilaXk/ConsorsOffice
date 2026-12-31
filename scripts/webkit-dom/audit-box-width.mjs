@@ -161,8 +161,29 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 로컬 글꼴 목록", "tool:options:local-font-list", "local-font-list"],
   ["HWP 인쇄 옵션", "page:setup:option", "page-option"],
   ["HWP 문서 암호", "file:open-password-prompt", "password-open"],
+  ["HWP 수식 입력", "insert:equation", "reset"],
+  ["HWP 표 개체 속성", "format:object-properties", "table-object"],
+  ["HWP 수식 편집", "insert:equation-edit", "equation-select"],
+  ["HWP 수식 속성", "format:object-properties", "equation-select"],
+  ["HWP 그림 속성", "insert:picture-props", "picture-select"],
+  ["HWP 도형 속성", "format:object-properties", "shape-select"],
+  ["HWP 누름틀 고치기", "field:edit", "field-select"],
+  ["HWP 기존 하이퍼링크 확인", "insert:hyperlink", "hyperlink-existing"],
+  ["HWP 기존 하이퍼링크 고치기", "insert:hyperlink", "hyperlink-existing-edit"],
+  ["HWP 하이퍼링크 삭제 확인", "dialog:hyperlink-delete", "dialog:hyperlink-delete"],
+  ["HWP 하이퍼링크 연결 대상", "dialog:link-destination", "dialog:link-destination"],
+  ["HWP 문서 이력", "edit:document-history"],
+  ["HWP 공용 확인 대화상자", "dialog:confirm", "dialog:confirm"],
+  ["HWP 저장 확인 대화상자", "dialog:unsaved", "dialog:unsaved"],
+  ["HWP 드롭 확인 대화상자", "dialog:drop", "dialog:drop"],
+  ["HWP 셀 블록 지우기 대화상자", "dialog:cell-delete", "dialog:cell-delete"],
 ];
 const hwpBundleExists = fs.existsSync(path.join(uiDir, "hwp-studio/index.html"));
+const HWP_FIXTURES = {
+  picture: path.join(REPO, "fixtures/real-corpus/hwp/hwp-015.hwp"),
+  shape: path.join(REPO, "fixtures/real-corpus/hwp/hwp-018.hwp"),
+  equation: path.join(REPO, "fixtures/real-corpus/hwp/hwp-017.hwp"),
+};
 
 const port = 25000 + Math.floor(Math.random() * 20000);
 const engine = spawn(app, ["--serve", String(port)], { stdio: "ignore" });
@@ -577,19 +598,198 @@ try {
           await page.waitForTimeout(120);
         };
         const SUBDIALOG_MODES = new Set(["style-add", "font-set", "font-set-edit", "local-font-list", "page-option", "password-open"]);
+        const DIRECT_DIALOG_MODES = new Set([
+          "dialog:hyperlink-delete", "dialog:link-destination", "dialog:confirm",
+          "dialog:unsaved", "dialog:drop", "dialog:cell-delete",
+        ]);
+        const FIXTURE_MODES = new Set(["equation-select", "picture-select", "shape-select"]);
+        const loadHwpFixture = async (kind, fileName) => {
+          const bytes = Array.from(fs.readFileSync(HWP_FIXTURES[kind]));
+          await page.evaluate(async ([data, name]) => {
+            await window.__eoCall("loadFile", { data: new Uint8Array(data), fileName: name, skipUnsavedGuard: true });
+          }, [bytes, fileName]);
+          await page.waitForTimeout(600);
+        };
+        const waitHwpObjectLayout = async (type, occurrence = 0) => {
+          await hwpFrame.waitForFunction(([wanted, occ]) => {
+            const wasm = window.rhwpStudio?.automation?.options?.dispatcher?.services?.wasm;
+            if (!wasm?.sessionId) return false;
+            for (let p = 0; p < Math.max(1, wasm.pageCount); p += 1) {
+              const hits = (wasm.getPageControlLayout(p)?.controls ?? []).filter((c) => c.type === wanted);
+              if (hits.length > occ) return true;
+            }
+            return false;
+          }, [type, occurrence], { timeout: 8000 });
+        };
+        const clickHwpObject = async (type, occurrence = 0) => {
+          await waitHwpObjectLayout(type, occurrence);
+          const info = await hwpFrame.evaluate(([wanted, occ]) => {
+            const wasm = window.rhwpStudio.automation.options.dispatcher.services.wasm;
+            for (let p = 0; p < Math.max(1, wasm.pageCount); p += 1) {
+              const item = (wasm.getPageControlLayout(p)?.controls ?? []).filter((c) => c.type === wanted)[occ];
+              if (!item) continue;
+              const pageInfo = wasm.getPageInfo(p);
+              return { pageIndex: p, x: item.x, y: item.y, w: item.w, h: item.h, pageWidth: pageInfo.width, pageHeight: pageInfo.height };
+            }
+            return null;
+          }, [type, occurrence]);
+          if (!info) throw new Error(`HWP ${type} layout item not found`);
+          let canvas = hwpFrame.locator(`canvas.document-page-canvas[data-rhwp-page="${info.pageIndex}"]`);
+          if (!(await canvas.count())) canvas = hwpFrame.locator(".document-page-canvas").nth(info.pageIndex);
+          const box = await canvas.boundingBox();
+          if (!box || box.width <= 0 || box.height <= 0) throw new Error(`HWP page ${info.pageIndex} canvas not visible`);
+          const cx = box.x + (info.x + info.w / 2) * (box.width / info.pageWidth);
+          const cy = box.y + (info.y + info.h / 2) * (box.height / info.pageHeight);
+          await page.mouse.click(cx, cy);
+          await page.waitForTimeout(280);
+        };
+        const insertClickHereViaParams = async () => {
+          await resetHwpDocument();
+          await page.evaluate(() => window.__eoCall("automation.execute", {
+            id: "insert:field", allowDialog: false,
+            params: { type: "clickhere", guide: "이름", name: "field1", memo: "메모" },
+          }));
+          await page.waitForTimeout(220);
+          await page.keyboard.press("ArrowLeft");
+          await page.waitForTimeout(120);
+        };
+        const createHwpHyperlink = async (uri, text = "문서") => {
+          await resetHwpDocument();
+          const read = await page.evaluate(() => window.__eoCall("readParagraphRange", { startIndex: 0, count: 1 }));
+          const length = Array.from(String(read?.paragraphs?.[0]?.text ?? "")).length;
+          await page.evaluate((len) => window.__eoCall("focusTarget", {
+            target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: len },
+          }), length);
+          await page.waitForTimeout(120);
+          fireHwpCommand("insert:hyperlink");
+          await hwpFrame.waitForSelector(".dialog-wrap.dialog-hyperlink");
+          await hwpFrame.locator("#hyperlink-text").fill(text);
+          await hwpFrame.locator("#hyperlink-uri").fill(uri);
+          await hwpFrame.locator(".dialog-wrap.dialog-hyperlink .dialog-btn-primary").click();
+          await hwpFrame.waitForFunction(() => !document.querySelector(".dialog-wrap.dialog-hyperlink"), undefined, { timeout: 4000 });
+          await page.waitForTimeout(280);
+        };
+        const openDirectHwpDialog = async (mode) => {
+          if (mode === "dialog:confirm") {
+            await insertClickHereViaParams();
+            await awaitHwpCommand("field:remove");
+            await waitHwpDialogCount(1);
+          } else if (mode === "dialog:unsaved") {
+            await resetHwpDocument();
+            await page.evaluate(() => window.__eoCall("applyCopilotEdits", { steps: [{ kind: "append", texts: ["변경"] }] }));
+            await page.waitForTimeout(160);
+            void page.evaluate(() => window.__eoCall("createBlankDocument", {}).catch(() => {}));
+            await waitHwpDialogCount(1);
+          } else if (mode === "dialog:drop") {
+            await resetHwpDocument();
+            await hwpFrame.evaluate(() => {
+              const dt = new DataTransfer();
+              dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], "sample.png", { type: "image/png" }));
+              const target = document.getElementById("scroll-container") || document.body;
+              target.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+            });
+            await waitHwpDialogCount(1);
+          } else if (mode === "dialog:cell-delete") {
+            await prepareTable(false);
+            await awaitHwpCommand("table:cell-selection-enter");
+            await page.waitForTimeout(120);
+            for (let i = 0; i < 2; i += 1) await page.keyboard.press("Shift+ArrowRight");
+            for (let i = 0; i < 2; i += 1) await page.keyboard.press("ArrowRight");
+            await page.waitForTimeout(120);
+            await awaitHwpCommand("edit:delete");
+            await waitHwpDialogCount(1);
+          } else if (mode === "dialog:hyperlink-delete") {
+            await createHwpHyperlink("https://example.com", "문서");
+            await page.keyboard.press("ArrowLeft");
+            await page.waitForTimeout(100);
+            await page.keyboard.press("Backspace");
+            await waitHwpDialogCount(1);
+          } else if (mode === "dialog:link-destination") {
+            await createHwpHyperlink("docs/report.pdf", "문서");
+            await hwpFrame.evaluate(async () => {
+              const wasm = window.rhwpStudio.automation.options.dispatcher.services.wasm;
+              await wasm.prefetchSelectionRects(0, 0, 0, 0, 2);
+            });
+            const hit = await hwpFrame.evaluate(() => {
+              const wasm = window.rhwpStudio.automation.options.dispatcher.services.wasm;
+              const rects = wasm.getSelectionRects(0, 0, 0, 0, 2);
+              const rect = rects.find((r) => r.width > 0 && r.height > 0);
+              if (!rect) return null;
+              const pageInfo = wasm.getPageInfo(rect.pageIndex ?? 0);
+              return { rect, pageWidth: pageInfo.width, pageHeight: pageInfo.height };
+            });
+            if (!hit) throw new Error("HWP hyperlink selection rect not found");
+            let canvas = hwpFrame.locator(`canvas.document-page-canvas[data-rhwp-page="${hit.rect.pageIndex ?? 0}"]`);
+            if (!(await canvas.count())) canvas = hwpFrame.locator(".document-page-canvas").nth(hit.rect.pageIndex ?? 0);
+            const box = await canvas.boundingBox();
+            if (!box) throw new Error("HWP hyperlink page canvas not visible");
+            const cx = box.x + (hit.rect.x + hit.rect.width / 2) * (box.width / hit.pageWidth);
+            const cy = box.y + (hit.rect.y + hit.rect.height / 2) * (box.height / hit.pageHeight);
+            await page.mouse.click(cx, cy);
+            await waitHwpDialogCount(1);
+          }
+          await page.waitForTimeout(140);
+        };
         for (const [screenName, cmdId, prep] of HWP_DIALOG_COMMANDS) {
           if (only && !only.has("HWP") && !only.has(`HWP:${cmdId}`)) continue;
           try {
             await closeHwpDialogs();
-            if (prep && SUBDIALOG_MODES.has(prep)) {
+            if (prep && DIRECT_DIALOG_MODES.has(prep)) {
+              await openDirectHwpDialog(prep);
+            } else if (prep && SUBDIALOG_MODES.has(prep)) {
               await openSubdialog(prep);
             } else {
+              if (prep === "reset") await resetHwpDocument();
+              if (prep === "equation-select") {
+                await loadHwpFixture("equation", "equations.hwp");
+                await clickHwpObject("equation");
+              } else if (prep === "picture-select") {
+                await loadHwpFixture("picture", "pictures.hwp");
+                await clickHwpObject("image");
+              } else if (prep === "shape-select") {
+                await loadHwpFixture("shape", "shapes.hwp");
+                await clickHwpObject("shape");
+              } else if (prep === "table-object") {
+                await prepareTable(false);
+                const pressHwpEscape = async () => {
+                  await hwpFrame.evaluate(() => {
+                    const ih = window.rhwpStudio.automation.options.dispatcher.services.getInputHandler();
+                    ih.handleDocumentNavigationKey(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+                  });
+                  await page.waitForTimeout(160);
+                };
+                await pressHwpEscape();
+                let tableCtx = await page.evaluate(() => window.__eoCall("automation.context", {}));
+                if (!tableCtx?.inTable && !tableCtx?.inTableObjectSelection) {
+                  await clickHwpObject("table");
+                  await page.waitForTimeout(140);
+                  tableCtx = await page.evaluate(() => window.__eoCall("automation.context", {}));
+                }
+                if (!tableCtx?.inTableObjectSelection) await pressHwpEscape();
+                tableCtx = await page.evaluate(() => window.__eoCall("automation.context", {}));
+                if (!tableCtx?.inTableObjectSelection) {
+                  throw new Error("HWP table object selection did not activate");
+                }
+              } else if (prep === "field-select" || prep === "link-destination" || prep === "hyperlink-existing" || prep === "hyperlink-existing-edit" || prep === "hyperlink-delete") {
+                if (prep === "field-select") {
+                  await insertClickHereViaParams();
+                } else {
+                  await createHwpHyperlink("https://example.com", "문서");
+                  await page.keyboard.press("ArrowLeft");
+                  await page.waitForTimeout(120);
+                }
+              }
               if (prep === "select" || cmdId === "format:char-shape" || cmdId === "tool:sort" || cmdId.startsWith("edit:change-")) await selectSortBlock();
               if (prep === "table") await prepareTable(false);
               else if (prep === "table-multi") await prepareTable(true);
               else if (prep === "password") await preparePassword();
               fireHwpCommand(cmdId);
               await waitHwpDialogCount(1);
+              if (prep === "hyperlink-existing-edit") {
+                await hwpFrame.locator(".modal-overlay .dialog-wrap .dialog-btn-primary").last().click();
+                await hwpFrame.waitForSelector(".dialog-wrap.dialog-hyperlink");
+                await page.waitForTimeout(140);
+              }
               await page.waitForTimeout(120);
             }
             const footerViolations = await hwpFooterViolations(hwpFrame);
@@ -623,6 +823,30 @@ try {
                 await page.waitForTimeout(100);
                 await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
               }
+            } else if (cmdId === "format:object-properties" && prep === "equation-select") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["margin", "여백/캡션"], ["equation", "수식"]]) {
+                await hwpFrame.locator(`.eq-props-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
+              }
+            } else if (cmdId === "insert:picture-props" && prep === "picture-select") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["margin", "여백/캡션"], ["line", "선"], ["picture", "그림"], ["shadow", "그림자"], ["reflection", "반사"], ["glow", "광선"], ["softEdge", "부드러운 가장자리"]]) {
+                await hwpFrame.locator(`.pp-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
+              }
+            } else if (cmdId === "format:object-properties" && prep === "shape-select") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["margin", "여백/캡션"], ["line", "선"], ["fill", "채우기"], ["textbox", "글상자"], ["shadow", "그림자"]]) {
+                await hwpFrame.locator(`.pp-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
+              }
+            } else if (cmdId === "format:object-properties" && prep === "table-object") {
+              for (const [tabId, tabLabel] of [["basic", "기본"], ["margin", "여백/캡션"], ["border", "테두리"], ["background", "배경"], ["table", "표"], ["cell", "셀"]]) {
+                await hwpFrame.locator(`.tcp-dialog .dialog-tab[data-tab="${tabId}"]`).click();
+                await page.waitForTimeout(100);
+                await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: `${screenName} (${tabLabel})`, dialogId: `hwp:${cmdId}:${tabId}` }, footerViolations);
+              }
             } else if (cmdId === "tool:options") {
               await measure(hwpFrame, "__visible_hwp_dialog__", { theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}` }, footerViolations);
               await hwpFrame.locator('.dialog-wrap .dialog-tab[data-tab="file"]').click();
@@ -636,6 +860,7 @@ try {
             if (cmdId === "format:char-shape" || cmdId === "tool:sort") {
               await page.keyboard.press("ArrowRight");
             }
+            if (prep && FIXTURE_MODES.has(prep)) await resetHwpDocument();
             await page.waitForTimeout(100);
           } catch (error) {
             failures.push({ theme, kind: "dialog", module: "HWP", screen: screenName, dialogId: `hwp:${cmdId}`, error: String(error?.message ?? error).split("\n")[0] });

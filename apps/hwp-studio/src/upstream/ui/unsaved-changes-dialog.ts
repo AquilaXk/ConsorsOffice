@@ -25,9 +25,7 @@ class UnsavedChangesDialog extends ModalDialog {
 
   protected createBody(): HTMLElement {
     const body = document.createElement('div');
-    body.style.padding = '16px 20px';
-    body.style.lineHeight = '1.6';
-    body.style.whiteSpace = 'pre-line';
+    body.className = 'dialog-message-body';
 
     const fileName = this.options.fileName || t('dialog.unsavedChanges.createBody.text');
     const reason = this.options.saveUnavailableReason ?? t('dialog.unsavedChanges.createBody.text.x4f7291');
@@ -63,6 +61,9 @@ class UnsavedChangesDialog extends ModalDialog {
       const saveBtn = this.dialog.querySelector('.dialog-btn-primary') as HTMLButtonElement | null;
       const cancelBtn = footer?.querySelector('.dialog-btn:not(.dialog-btn-primary)') as HTMLButtonElement | null;
 
+      for (const button of this.dialog.querySelectorAll<HTMLButtonElement>('.dialog-footer .dialog-btn')) {
+        button.dataset.buttonWidth = 'md';
+      }
       if (saveBtn) {
         saveBtn.textContent = t('dialog.unsavedChanges.saveBtn.text');
         saveBtn.disabled = !this.options.canSave;
@@ -77,6 +78,7 @@ class UnsavedChangesDialog extends ModalDialog {
       const discardBtn = document.createElement('button');
       discardBtn.type = 'button';
       discardBtn.className = 'dialog-btn';
+      discardBtn.dataset.buttonWidth = 'md';
       discardBtn.textContent = t('dialog.unsavedChanges.discardBtn.text');
       discardBtn.addEventListener('click', () => {
         this.resolve('discard');

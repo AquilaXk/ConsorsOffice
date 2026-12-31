@@ -1348,7 +1348,7 @@
   --modal-slink-row3-top: 122px;
   --modal-slink-row4-top: 183px;
   --modal-slink-web-row2-top: 57px;
-  --modal-slink-lookin-width: 205px;
+  --modal-slink-lookin-width: var(--control-width-lg);
   --modal-slink-lookin-icons-top: 86px;
   --modal-slink-places-top: 114px;
   --modal-slink-places-width: 183px;

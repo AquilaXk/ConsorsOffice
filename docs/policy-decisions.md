@@ -17687,3 +17687,19 @@
 - **Alternatives rejected** 직접 컨테이너 API를 문서·주석 경고만 남기기(재발 방지 불가), 컨테이너·평문 상한을 모두 512 MiB로 두기(PD-1184 기록과 불일치), 크기 초과를 계속 압축비 폭탄 오류로 보고하기(원인 오안내), `replace_entry`에서 모든 호출자의 Deflate 엔트리를 항상 inflate 검증하기(부분 재압축 이점 소실), 비신뢰 경로가 없으니 verified 모드를 두지 않기(호출자 계약이 약해짐).
 - **Verified by** `cargo test -p consorsoffice-formats --lib ooxml_crypto`(11/11), `--lib zip_codec`(12/12), `--lib decode_budget`(5/5), `cargo test -p consorsoffice-formats --test format_sheet`(564 통과·0 실패·14 ignored), `--test format_core`(259 통과·0 실패·2 ignored, 신규 PD-1185 2건 포함), `--test format_doc`(502 통과·0 실패·5 ignored), `--test format_slide`(204 통과·0 실패·1 ignored), `cargo test -p consorsoffice-app --test app_sheet`(256 통과·0 실패·1 ignored, 신규 PD-1185 2건 포함), `cargo fmt --all -- --check`, `cargo clippy -p consorsoffice-formats -p consorsoffice-app --all-targets -- -D warnings`, `node --test scripts/test-xlsx6-container-api-guard-pd1185.mjs`(3/3), `node scripts/check-repo-hygiene.mjs`, `node scripts/oss-names.mjs`, `node scripts/check-commit-messages.mjs <base> <HEAD>`, 박스 너비·잘림 감사와 라이트 2x 캡처 확대 검수(보고서 `.scratch/report-pivot-encrypted-hardening.md`).
 - **Revisit when** 외부 `xlsx6` 크레이트가 직접 컨테이너 API에서 DIFAT·미니 스트림을 지원할 때, 비신뢰 ZIP 입력을 부분 재압축하는 호출자가 생길 때, 암호화 OOXML 평문 상한을 바꿀 때, 사용자 문구가 한도 외 다른 원인(항목 수·압축비·깊이)을 구분해야 할 때.
+
+## PD-1186: 박스 full 너비 남용 전수 축소·허용 목록 런타임 가드와 콤보 토큰 수렴 (2026-12-31)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `c5a928ac5`; UI: `crates/consorsoffice-app/ui/{tokens.css,shell.css}`, HWP: `apps/hwp-studio/src/styles/align-dialogs.css`, 가드·시험: `scripts/webkit-dom/box-width.mjs`, `scripts/test-webui-box-width-token-pd1093.mjs`, `scripts/test-webui-modal-census-sheet-6-pd1071.mjs`, 문서: `docs/{design-system.md,policy-decisions.md}`, 보고서: `.scratch/report-block-size-full-rework.md`).
+- **Context** 기존 박스 너비 감사가 `--control-width-full`을 "긴 선택지"와 다수 입력에 허용해, 전 화면 라이트 기준 292개 상자·콤보·입력이 행 전체 너비로 남았다. 그중 콤보 64종과 범위·숫자·암호·검색 입력이 이름·긴 텍스트 기준과 무관하게 full로 늘어났고, QA 승인 보류 사유가 됐다.
+- **Decision (`PD-1186`)**
+  1. **full 허용 목록제**: `scripts/webkit-dom/box-width.mjs`의 `FULL_WIDTH_ALLOWLIST`에 `#id`·`aria:…`·클래스 키와 사유를 건별 등록하고, 허용 목록 밖의 full은 런타임 `full-abuse` 위반으로 처리한다. 콤보는 full 클래스를 아예 허용하지 않는다(`sm`/`md`/`lg`/`xl`만).
+  2. **전수 축소**: 전 화면 full 292건(라이트 기준, HWP 포함) 중 이름·긴 텍스트 127건만 유지하고 165건을 `sm`/`md`/`lg`/`xl` 토큰으로 줄였다. 페이지 설정 용지 크기·인쇄 품질, 문서 디자인 콤보, 원본 관리자 검색, 예측 시트 입력, 일반 탭 배경·테마 콤보를 모두 포함한다.
+  3. **콤보 토큰 규격**: 콤보는 내용 길이에 따라 `sm` 88px·`md` 136px·`lg` 200px·`xl` 248px만 쓰고 말줄임은 현재 값에서 0건이다. `--modal-slink-lookin-width`는 `--control-width-lg`를 가리키게 정리했다.
+  4. **정적·런타임 가드 정합**: `box-width.mjs`의 입력 규칙은 텍스트 입력도 토큰 너비를 허용하되 full은 허용 목록만 인정한다. `scripts/test-webui-box-width-token-pd1093.mjs`에 허용 목록 형식·중복·양성/음성(full-abuse, 콤보 full, 입력 토큰) 회귀를 추가했다.
+  5. **문서·캡처 검증**: `docs/design-system.md`의 너비 규격 설명을 갱신하고, 대표 34개 화면 라이트·다크 2x 캡처와 HWP 4개 화면 캡처·콘택트 시트를 심층 검사(겹침·잘림·말줄임·테두리 넘침·라벨 중심·full 잔존)했다.
+- **Why** "full은 이름·긴 텍스트만"이라는 규격을 허용 목록으로 코드에 고정하지 않으면 감사가 다시 full을 통과시킨다. 허용 사유를 건별로 등록하고 런타임 위반으로 막아야 화면이 다시 행 전체 너비로 늘어나지 않는다.
+- **Trade-offs** 문서 속성·차트 제목·대체 텍스트·경로/URL·여러 줄 입력처럼 실제 이름·긴 텍스트인 127건은 full로 남겨 여전히 행 전체 너비를 쓴다. 긴 선택지 콤보 일부는 말줄임 0을 지키려 `xl` 248px를 쓴다. 예측 시트·해 찾기처럼 입력 칸이 줄어든 만큼 같은 줄의 남는 폭은 비므로, 기존 기준 캡처의 고정 폭과 픽셀 동일은 주장하지 않는다.
+- **Alternatives rejected** 기존처럼 콤보·긴 입력에 full을 허용하기, 허용 목록 없이 규칙만 문서로 두기, 전 필드를 `lg`로 일괄 고정해 말줄임을 만들기, 화면별 리터럴 너비로 덮기.
+- **Verified by** 런타임 박스 감사 라이트·다크 680단계·실패 0, 수정 전 `full-abuse` 165건(라이트)·수정 후 0건, `box-width`·`box-inset`·`unit-stepper`·`label-gap` 0건(기존 `button-width` 42건은 기준선과 동일), 관련 Node 시험·가드 통과, 2x 캡처 76장과 콘택트 시트 4장 심층 검사 0건, 상세 보고서 `.scratch/report-block-size-full-rework.md`.
+- **Revisit when** 전역 캡처·레이아웃이 새 full 입력을 추가하거나 `--control-width-*` 토큰 값이 바뀔 때.

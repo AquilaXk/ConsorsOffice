@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1185);
+  assert.equal(stats.max, 1186);
   assert.ok(stats.sections >= 994);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
@@ -126,6 +126,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1183).title, /^피벗 사용자 지정 목록 암호화 교차 호환·전역 목록 지연 저장·ZIP 부분 재압축/);
   assert.match(byNumber.get(1184).title, /^피벗 조사식·대용량 암호화 경로·전역 목록 초안 수명·ZIP CRC 검증/);
   assert.match(byNumber.get(1185).title, /^피벗 암호화 경계 가드·상한 문구·ZIP 재압축 신뢰 경계/);
+  assert.match(byNumber.get(1186).title, /^박스 full 너비 남용 전수 축소·허용 목록 런타임 가드와 콤보 토큰 수렴/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { boxWidthViolations } from "./design-guard.mjs";
 import { designDocViolations, readTokenMap, tokenPx } from "./design-tokens.mjs";
-import { analyzeBoxWidths, boxWidthException, collectBoxWidths, measuredWidthClass, summarizeBoxWidths } from "./webkit-dom/box-width.mjs";
+import { FULL_WIDTH_ALLOWLIST, analyzeBoxWidths, boxWidthException, collectBoxWidths, fullWidthAllowlistEntry, measuredWidthClass, summarizeBoxWidths } from "./webkit-dom/box-width.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
 // Box-control width token contract (PD-1093, extends PD-779): number/unit/stepper fields take the short
@@ -100,7 +100,8 @@ test("runtime analyzer accepts the token widths, aligned columns and documented 
   const combo = box({ name: "button.combo", kind: "custom-select", classes: ["custom-select-trigger"], width: 136, box: { left: 100, right: 236, top: 40, bottom: 64, width: 136, height: 24 }, label: { name: "label", text: "가", relation: "beside", gap: 8, left: 50, right: 92 } });
   const stepper = box({ name: "span.eo-stepper#y", label: { name: "label2", text: "나", relation: "beside", gap: 8, left: 50, right: 92 } });
   assert.deepEqual(analyzeBoxWidths("dialog", [combo, stepper], tokens), []);
-  const text = box({ name: "input.text", kind: "input", classes: ["dialog-text-input"], width: 300, box: { left: 100, right: 400, top: 40, bottom: 64, width: 300, height: 24 }, fillGap: 0, leftInset: 0 });
+  const text = box({ name: "input.text", controlId: "#doc-prop-comments", kind: "input", classes: ["dialog-text-input"], width: 300, box: { left: 100, right: 400, top: 40, bottom: 64, width: 300, height: 24 }, fillGap: 0, leftInset: 0 });
+  assert.equal(fullWidthAllowlistEntry(text)?.reason, "문서 설명(긴 텍스트)");
   assert.deepEqual(analyzeBoxWidths("dialog", [text], tokens), []);
   assert.equal(measuredWidthClass(stepper, tokens), "sm");
   assert.equal(measuredWidthClass(combo, tokens), "md");
@@ -134,7 +135,14 @@ test("runtime analyzer names each width and alignment violation", () => {
   const l2 = box({ name: "l2", box: { left: 100, right: 188, top: 80, bottom: 104, width: 88, height: 24 }, label: { name: "l", text: "y", relation: "beside", gap: 8, left: 40, right: 90 } });
   assert.ok(rules([l1, l2]).includes("label-column"), "label column right-edge drift is refused");
   const input = box({ name: "input", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 136, right: 236 }, fillGap: 30, trailing: true });
-  assert.ok(rules([input]).includes("class"), "text input that does not fill its row is refused");
+  assert.deepEqual(rules([input]), [], "text input may take a width token (PD-1186)");
+  const unallowlistedFull = box({ name: "input.free", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 300, right: 400 }, fillGap: 0, trailing: true });
+  assert.ok(rules([unallowlistedFull]).includes("full-abuse"), "full width outside the name/long-text allowlist is refused");
+  const fullCombo = box({ name: "button[data-select-id=\"combo\"]", kind: "custom-select", classes: ["custom-select-trigger"], box: { ...box().box, width: 300, right: 400 }, fillGap: 0, trailing: true });
+  assert.ok(rules([fullCombo]).includes("full-abuse"), "full-width combo is refused");
+  assert.ok(rules([fullCombo]).includes("class"), "combo width class full is refused");
+  assert.ok(FULL_WIDTH_ALLOWLIST.length > 0 && FULL_WIDTH_ALLOWLIST.every((entry) => typeof entry.id === "string" && entry.id && typeof entry.reason === "string" && entry.reason), "every full-width allowlist entry carries an id and reason");
+  assert.equal(new Set(FULL_WIDTH_ALLOWLIST.map((entry) => entry.id)).size, FULL_WIDTH_ALLOWLIST.length, "full-width allowlist ids are unique");
 });
 
 test("dialog layout, gallery and the full audit run the box width analyzer", () => {

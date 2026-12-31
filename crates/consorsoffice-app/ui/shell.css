@@ -6272,8 +6272,8 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-watermark-dialog #doc-wm-text-box[data-disabled="true"] { opacity: 0.45; }
 #doc-watermark-dialog #btn-doc-wm-pick { position: absolute; left: 36px; top: 76px; width: 73px; min-width: 0; height: var(--control-height-sm); padding: 0; }
 #doc-watermark-dialog .custom-select:has(#doc-wm-scale) { position: absolute; left: 101px; top: 108px; width: var(--control-width-lg); height: var(--control-height-sm); }
-#doc-watermark-dialog .custom-select:has(#doc-wm-language) { position: absolute; left: 101px; top: 168px; width: calc(var(--control-width-lg) + var(--control-width-sm)); height: var(--control-height-sm); }
-#doc-watermark-dialog .custom-select:has(#doc-wm-font) { position: absolute; left: 101px; top: 224px; width: calc(var(--control-width-lg) + var(--control-width-sm)); height: var(--control-height-sm); }
+#doc-watermark-dialog .custom-select:has(#doc-wm-language) { position: absolute; left: 101px; top: 168px; width: var(--control-width-md); height: var(--control-height-sm); }
+#doc-watermark-dialog .custom-select:has(#doc-wm-font) { position: absolute; left: 101px; top: 224px; width: var(--control-width-lg); height: var(--control-height-sm); }
 #doc-watermark-dialog .custom-select:has(#doc-wm-size) { position: absolute; left: 101px; top: 252px; width: var(--control-width-lg); height: var(--control-height-sm); }
 #doc-watermark-dialog .doc-wm-scale-label { left: 34px; top: 112px; }
 #doc-watermark-dialog .doc-wm-washout { position: absolute; left: 313px; top: 112px; min-width: 67px; width: auto; height: auto; min-height: calc(var(--modal-wm-choice-height) + var(--space-1)); }
@@ -7363,3 +7363,228 @@ body.sheet-split-resizing {
 #doc-toc-style-dialog .doc-toc-style-size { flex: none; padding-left: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-xs); }
 #doc-toc-style-dialog .doc-toc-style-desc { min-height: var(--modal-toc-style-sample-height); padding: var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--color-text); font-size: var(--font-size-xs); line-height: 1.55; white-space: pre-line; }
 #doc-toc-style-dialog .dialog-footer { gap: var(--modal-toc-button-gap); }
+
+/* PD-1186: full row width is reserved for allowlisted name/long-text fields. Every other box uses
+   the sm/md/lg/xl width tokens; combos shrink to md/lg (short choices sm/md). */
+.tool-dialog .custom-select[data-select-id="doc-env-opt-size"],
+.tool-dialog .custom-select[data-select-id="doc-fld-format"],
+.tool-dialog .custom-select[data-select-id="doc-lbl-detail-page"],
+.tool-dialog .custom-select[data-select-id="doc-lbl-opt-tray"],
+.tool-dialog .custom-select[data-select-id="doc-lbl-opt-vendor"],
+.tool-dialog .custom-select[data-select-id="doc-match-last"],
+.tool-dialog .custom-select[data-select-id="doc-match-first"],
+.tool-dialog .custom-select[data-select-id="doc-match-title-fld"],
+.tool-dialog .custom-select[data-select-id="doc-match-org"],
+.tool-dialog .custom-select[data-select-id="doc-match-addr1"],
+.tool-dialog .custom-select[data-select-id="doc-match-city"],
+.tool-dialog .custom-select[data-select-id="doc-match-state"],
+.tool-dialog .custom-select[data-select-id="doc-match-zip"],
+.tool-dialog .custom-select[data-select-id="doc-match-addr2"],
+.tool-dialog .custom-select[data-select-id="doc-match-country"],
+.tool-dialog .custom-select[data-select-id="doc-opt-quick-filter"],
+.tool-dialog .custom-select[data-select-id="doc-opt-quick-scope"],
+.tool-dialog .custom-select[data-select-id="doc-opt-ribbon-cmd-filter"],
+.tool-dialog .custom-select[data-select-id="doc-opt-ribbon-tab-filter"],
+.tool-dialog .custom-select[data-select-id="doc-pb-apply-to"],
+.tool-dialog .custom-select[data-select-id="doc-pb-shade-apply"],
+.tool-dialog .custom-select[data-select-id="doc-pg-apply-to"],
+.tool-dialog .custom-select[data-select-id="doc-pg-art"],
+.tool-dialog .custom-select[data-select-id="doc-restrict-edit"],
+.tool-dialog .custom-select[data-select-id="doc-rule-kind"],
+.tool-dialog .custom-select[data-select-id="doc-shape-type"],
+.tool-dialog .custom-select[data-select-id="doc-wm-font"],
+.tool-dialog .custom-select[data-select-id="sheet-cfq-format-select"],
+.tool-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
+.tool-dialog .custom-select[data-select-id="sheet-pchart-source"],
+.tool-dialog .custom-select[data-select-id="sheet-spark-empty-mode"],
+.tool-dialog .custom-select[data-select-id="sheet-theme-fonts"],
+.tool-dialog .custom-select[data-select-id="slide-colors-bg"],
+.tool-dialog .custom-select[data-select-id="slide-colors-fonts"],
+.tool-dialog .custom-select[data-select-id="slide-colors-scheme"],
+.tool-dialog .custom-select[data-select-id="slide-opt-ribbon-source"],
+.tool-dialog .custom-select[data-select-id="slide-qs-preset"],
+.tool-dialog .custom-select[data-select-id="slide-shape-type"],
+.tool-dialog .custom-select[data-select-id="slide-size-kind"],
+.tool-dialog .custom-select[data-select-id="sp-header-preset"],
+.tool-dialog .custom-select[data-select-id="sp-footer-preset"],
+.tool-dialog .custom-select[data-select-id="sp-hf-fmt-font"] { flex: none; width: var(--control-width-lg); min-width: 0; }
+.tool-dialog .custom-select[data-select-id="sheet-opt-save-fmt"],
+.tool-dialog .custom-select[data-select-id="slide-opt-save-fmt"],
+.tool-dialog .custom-select[data-select-id="sheet-opt-a11y-screentip-style"],
+.tool-dialog .custom-select[data-select-id="slide-opt-a11y-screentip-style"],
+.tool-dialog .custom-select[data-select-id="sheet-analysis-tool"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+.tool-dialog .custom-select[data-select-id="base-field-type"],
+.tool-dialog .custom-select[data-select-id="copilot-mcp-target"],
+.tool-dialog .custom-select[data-select-id="copilot-provider-kind"],
+.tool-dialog .custom-select[data-select-id="doc-addr-country"],
+.tool-dialog .custom-select[data-select-id="doc-env-feed-from"],
+.tool-dialog .custom-select[data-select-id="doc-toc-fill"],
+.tool-dialog .custom-select[data-select-id="find-direction"],
+.tool-dialog .custom-select[data-select-id="pdf-highlight-color-select"],
+.tool-dialog .custom-select[data-select-id="pdf-highlight-kind-select"],
+.tool-dialog .custom-select[data-select-id="sheet-opt-ribbon-scope"],
+.tool-dialog .custom-select[data-select-id="slide-opt-ribbon-scope"],
+.tool-dialog .custom-select[data-select-id="sheet-solver-c-rel"],
+.tool-dialog .custom-select[data-select-id="sheet-spark-min-mode"],
+.tool-dialog .custom-select[data-select-id="sheet-spark-max-mode"],
+.tool-dialog .custom-select[data-select-id="sp-hf-fmt-style"],
+.tool-dialog .custom-select[data-select-id="sp-paper"],
+.tool-dialog .custom-select[data-select-id="doc-wm-language"] { flex: none; width: var(--control-width-md); min-width: 0; }
+.tool-dialog .custom-select[data-select-id="sp-print-quality"],
+.tool-dialog .custom-select[data-select-id="sp-hf-fmt-size"] { flex: none; width: var(--control-width-sm); min-width: 0; }
+
+#sheet-dv-dialog #sheet-dv-range,
+#sheet-dv-dialog #sheet-dv-a,
+#sheet-dv-dialog #sheet-dv-b,
+#sheet-dv-dialog #sheet-dv-prompt-title,
+#sheet-dv-dialog #sheet-dv-err-title,
+#sheet-goto-dialog #sheet-goto-ref,
+#sheet-consolidate-dialog #sheet-consolidate-ref,
+#sheet-spark-dialog #sheet-spark-data,
+#sheet-spark-dialog #sheet-spark-place,
+#sheet-spark-opts-dialog #sheet-spark-date-range,
+#sheet-advfilter-dialog #sheet-advfilter-list,
+#sheet-advfilter-dialog #sheet-advfilter-criteria,
+#sheet-advfilter-dialog #sheet-advfilter-target,
+#sheet-scenario-values-dialog #sheet-scenario-value-0,
+#sheet-solver-dialog #sheet-solver-vars,
+#sheet-forecast-dialog #sheet-forecast-timeline,
+#sheet-forecast-dialog #sheet-forecast-values,
+#sheet-chart-dialog #sheet-chart-range,
+#sheet-table-dialog #sheet-table-range,
+#sheet-name-edit-dialog #sheet-name-edit-refers,
+#doc-source-dialog #doc-src-corp,
+#doc-source-dialog #doc-src-f-City,
+#doc-source-dialog #doc-src-f-Publisher,
+#doc-dropcap-dialog #doc-dc-font,
+#doc-xe-dialog #doc-xe-main,
+#doc-xe-dialog #doc-xe-sub,
+#doc-xe-dialog #doc-xe-xref { flex: none; width: var(--control-width-lg); min-width: 0; }
+#sheet-page-dialog .sheet-page-area .sheet-page-refedit-field { flex: none; width: var(--control-width-lg); }
+#sheet-page-dialog [data-sp-refedit-row="sp-title-rows"] .sheet-page-refedit-field,
+#sheet-page-dialog [data-sp-refedit-row="sp-title-cols"] .sheet-page-refedit-field { flex: none; width: var(--control-width-md); }
+#sheet-goalseek-dialog #sheet-goalseek-formula,
+#sheet-goalseek-dialog #sheet-goalseek-goal,
+#sheet-goalseek-dialog #sheet-goalseek-changing,
+#sheet-datatable-dialog #sheet-datatable-row,
+#sheet-datatable-dialog #sheet-datatable-col,
+#sheet-scenario-edit-dialog #sheet-scenario-changing,
+#sheet-scenario-summary-dialog #sheet-scenario-results,
+#sheet-solver-dialog #sheet-solver-objective,
+#sheet-forecast-dialog #sheet-forecast-steps,
+#sheet-forecast-dialog #sheet-forecast-conf-pct,
+#sheet-forecast-dialog #sheet-forecast-season-len,
+#doc-toc-fig-options-dialog #doc-toc-fig-opt-identifier,
+#doc-source-dialog #doc-src-f-Year,
+#doc-cite-edit-dialog #doc-cite-edit-page,
+#doc-mail-rules-dialog #doc-rule-compare,
+#doc-multilevel-dialog #doc-ml-format,
+#doc-st-numbering-dialog #doc-st-num-format,
+#doc-st-shortcut-dialog #doc-st-sc-current,
+#doc-st-shortcut-dialog #doc-st-sc-new,
+#doc-opt-kbd-dialog #doc-opt-kbd-new,
+#copilot-model-dialog #copilot-provider-model,
+#copilot-model-dialog #copilot-skill-name,
+#copilot-model-dialog #copilot-skill-triggers,
+#doc-mailmerge-dialog .doc-mailmerge-row .doc-mm-val { flex: none; width: var(--control-width-md); min-width: 0; }
+#doc-mailmerge-input-dialog #doc-mm-prompt-0,
+#copilot-model-dialog #copilot-provider-key,
+#find-dialog[data-find-layout] .find-row > #find-query,
+#find-dialog[data-find-layout] .find-row > #find-replacement,
+.find-dialog #find-query,
+.find-dialog #find-replacement { flex: none; width: var(--control-width-xl); min-width: 0; }
+#doc-sources-dialog #doc-sources-search { flex: none; width: var(--control-width-lg); min-width: 0; }
+#doc-sources-dialog .doc-sources-tools .dialog-text-input { flex: none; width: var(--control-width-lg); }
+#sheet-protect-dialog #sheet-protect-password,
+#sheet-protect-dialog #sheet-protect-confirm,
+#sheet-wb-protect-dialog #sheet-wb-protect-password,
+#sheet-wb-protect-dialog #sheet-wb-protect-confirm,
+#sheet-password-dialog #sheet-password-input,
+#office-password-dialog #office-pwd-input,
+#office-password-dialog #office-pwd-confirm,
+#office-open-password-dialog #office-open-pwd-input,
+#doc-restrict-dialog #doc-restrict-pass,
+#doc-restrict-dialog #doc-restrict-exception-principal,
+#sheet-range-edit-dialog #sheet-range-edit-password { flex: none; width: var(--control-width-lg); min-width: 0; }
+#sheet-range-edit-dialog #sheet-range-edit-title { flex: none; width: var(--control-width-lg); min-width: 0; }
+#sheet-range-edit-dialog #sheet-range-edit-cells { flex: none; width: var(--control-width-lg); min-width: 0; }
+#doc-color-select-dialog #doc-cs-hex,
+#doc-color-select-dialog #doc-cs-r,
+#doc-color-select-dialog #doc-cs-g,
+#doc-color-select-dialog #doc-cs-b { flex: none; width: var(--control-width-sm); min-width: 0; }
+#sheet-solver-dialog .dialog-row:has(#sheet-solver-c-lhs) { flex-wrap: wrap; row-gap: var(--space-4); }
+#sheet-solver-dialog #sheet-solver-goal-amount,
+#sheet-solver-dialog #sheet-solver-c-lhs,
+#sheet-solver-dialog #sheet-solver-c-rhs,
+#sheet-solver-options-dialog #sheet-solver-opt-precision,
+#sheet-solver-options-dialog #sheet-solver-opt-iterations,
+#sheet-solver-options-dialog #sheet-solver-opt-int-tol,
+#sheet-solver-options-dialog #sheet-solver-opt-convergence { flex: none; width: var(--control-width-sm); min-width: 0; }
+#sheet-analysis-dialog .dialog-row input.dialog-text-input { flex: none; width: var(--control-width-sm); min-width: 0; }
+#sheet-analysis-dialog #sheet-analysis-input1,
+#sheet-analysis-dialog #sheet-analysis-input2,
+#sheet-analysis-dialog #sheet-analysis-output-range { flex: none; width: var(--control-width-lg); }
+#slide-footer-dialog #slide-footer-date-text,
+#slide-footer-dialog #slide-hf-date-text { flex: none; width: var(--control-width-lg); min-width: 0; }
+#sheet-page-dialog .sheet-page-zoom input.dialog-input,
+#sheet-page-dialog .sheet-page-fit input.dialog-input { flex: none; width: var(--control-width-sm); }
+#sheet-analysis-dialog input.dialog-input { flex: none; width: var(--control-width-sm); }
+
+/* PD-1186: dialog-scoped combo overrides (higher specificity than per-screen full-row rules). */
+#sheet-page-dialog .sheet-page-paper-row .custom-select[data-select-id="sp-paper"] { flex: none; width: var(--control-width-md); }
+#sheet-page-dialog .sheet-page-paper-row .custom-select[data-select-id="sp-print-quality"] { flex: none; width: var(--control-width-sm); }
+#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-header-preset"],
+#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-footer-preset"] { flex: none; width: var(--control-width-lg); }
+#sheet-hf-text-format-dialog .dialog-select[data-select-id="sp-hf-fmt-font"] { flex: none; width: var(--control-width-lg); }
+#sheet-hf-text-format-dialog .dialog-select[data-select-id="sp-hf-fmt-style"] { flex: none; width: var(--control-width-md); }
+#sheet-hf-text-format-dialog .dialog-select[data-select-id="sp-hf-fmt-size"] { flex: none; width: var(--control-width-sm); }
+#sheet-cfq-dialog .sheet-cfq-fmt-row .custom-select[data-select-id="sheet-cfq-format-select"] { flex: none; width: var(--control-width-lg); min-width: 0; }
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
+#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-source"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-cmd-filter"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-tab-filter"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-filter"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-scope"] { flex: none; width: var(--control-width-lg); min-width: 0; }
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-scope"],
+#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-scope"] { flex: none; width: var(--control-width-md); min-width: 0; }
+#find-dialog[data-find-layout] .custom-select[data-select-id="find-direction"] { flex: none; width: var(--control-width-md); min-width: 0; }
+#doc-toc-dialog .dialog-row .custom-select[data-select-id="doc-toc-fill"] { flex: none; width: var(--control-width-md); }
+#doc-field-dialog .doc-fld-props .custom-select[data-select-id="doc-fld-format"] { flex: none; width: var(--control-width-lg); }
+#doc-watermark-dialog .custom-select[data-select-id="doc-wm-language"] { flex: none; width: var(--control-width-md); }
+#doc-watermark-dialog .custom-select[data-select-id="doc-wm-font"] { flex: none; width: var(--control-width-lg); }
+#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pb-apply-to"],
+#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pb-shade-apply"] { flex: none; width: var(--control-width-md); }
+#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-apply-to"],
+#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-art"] { flex: none; width: var(--control-width-lg); }
+#doc-envelope-options-dialog .custom-select[data-select-id="doc-env-opt-size"] { flex: none; width: var(--control-width-lg); }
+#slide-size-dialog .slide-size-row > .custom-select[data-select-id="slide-size-kind"] { flex: none; width: var(--control-width-lg); justify-self: start; }
+#sheet-watch-add-dialog #sheet-watch-add-ref,
+#sheet-pivot-dialog #sheet-pivot-range { flex: none; width: var(--control-width-lg); min-width: 0; }
+#doc-address-block-dialog .custom-select[data-select-id="doc-addr-country"] { flex: none; width: var(--control-width-md); }
+#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pb-apply-to"],
+#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pg-apply-to"] { flex: none; width: var(--control-width-md); }
+#doc-para-border-dialog .doc-shade-target .custom-select[data-select-id="doc-pb-shade-apply"] { flex: none; width: var(--control-width-md); }
+#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-art"] { flex: none; width: var(--control-width-lg); }
+#sheet-cfq-dialog .sheet-cfq-fmt-row .custom-select[data-select-id="sheet-cfq-format-select"],
+#sheet-pivot-chart-dialog .custom-select[data-select-id="sheet-pchart-source"],
+#slide-colors-dialog .custom-select[data-select-id="slide-colors-fonts"],
+#slide-colors-dialog .custom-select[data-select-id="slide-colors-bg"],
+#sheet-theme-dialog .custom-select[data-select-id="sheet-theme-fonts"],
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-ribbon-source"],
+#slide-options-dialog .custom-select[data-select-id="slide-opt-ribbon-source"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-cmd-filter"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-ribbon-tab-filter"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-filter"],
+#doc-options-dialog .custom-select[data-select-id="doc-opt-quick-scope"],
+#doc-mail-rules-dialog .custom-select[data-select-id="doc-rule-kind"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+#doc-watermark-dialog .custom-select[data-select-id="doc-wm-font"],
+#doc-envelope-options-dialog .custom-select[data-select-id="doc-env-opt-size"],
+#doc-field-dialog .doc-fld-props .custom-select[data-select-id="doc-fld-format"],
+#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pg-apply-to"],
+#doc-para-border-dialog .doc-border-controls .custom-select[data-select-id="doc-pg-art"],
+#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-header-preset"],
+#sheet-page-dialog .sheet-hf-group .custom-select[data-select-id="sp-footer-preset"] { flex: none; width: var(--control-width-xl); min-width: 0; }
+#pdf-highlight-dialog .custom-select[data-select-id="pdf-highlight-kind-select"],
+#pdf-highlight-dialog .custom-select[data-select-id="pdf-highlight-color-select"] { flex: none; width: var(--control-width-sm); }
+#doc-para-border-dialog .doc-border-right .doc-apply-row .custom-select[data-select-id="doc-pg-apply-to"] { flex: none; width: var(--control-width-lg); }
+#sheet-solver-dialog .dialog-row:has(#sheet-solver-goal-amount) { flex-wrap: wrap; row-gap: var(--space-4); }

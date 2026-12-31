@@ -7,6 +7,140 @@
 export const BOX_WIDTH_TOLERANCE_PX = 0.5;
 export const BOX_ALIGN_TOLERANCE_PX = 1;
 
+/**
+ * PD-1186: full row width is reserved for name and long-text fields. Every control that may keep
+ * `--control-width-full` is listed here by its stable control key (`#id`, `aria:…` or element name)
+ * with the reason; any other full-width box, input or combo is a runtime `full-abuse` violation.
+ */
+export const FULL_WIDTH_ALLOWLIST = [
+  // Names
+  { id: "#base-field-name", reason: "필드 이름" },
+  { id: "#base-import-table-name", reason: "테이블 이름" },
+  { id: "#doc-bm-name", reason: "책갈피 이름" },
+  { id: "#doc-cap-new-label", reason: "캡션 레이블 이름" },
+  { id: "#doc-form-name", reason: "양식 컨트롤 이름" },
+  { id: "#doc-lbl-detail-name", reason: "레이블 이름" },
+  { id: "#doc-placeholder-name", reason: "태그 이름" },
+  { id: "#doc-rule-field", reason: "병합 필드 이름" },
+  { id: "#doc-st-name", reason: "스타일 이름" },
+  { id: "#sheet-name-edit-name", reason: "정의 이름" },
+  { id: "#sheet-newcellstyle-name", reason: "셀 스타일 이름" },
+  { id: "#sheet-scenario-name", reason: "시나리오 이름" },
+  { id: "#sheet-ts-name", reason: "표 스타일 이름" },
+  { id: "#slide-audio-record-name", reason: "소리 녹음 이름" },
+  { id: "#pages-template-name", reason: "템플릿 이름" },
+  { id: "#ribbon-rename-name", reason: "리본 표시 이름" },
+  { id: "#doc-opt-ribbon-rename-input", reason: "리본 표시 이름" },
+  { id: "#doc-opt-quick-modify-input", reason: "빠른 실행 표시 이름" },
+  { id: "#export-file-name", reason: "문서 이름" },
+  { id: "#pdf-merge-savename", reason: "저장 파일명" },
+  { id: "#doc-opt-user-name", reason: "사용자 이름" },
+  { id: "#sheet-opt-user-name", reason: "사용자 이름" },
+  { id: "#slide-opt-user-name", reason: "사용자 이름" },
+  { id: "#sheet-note-author", reason: "메모 작성자 이름" },
+  { id: "#doc-prop-title", reason: "문서 제목" },
+  { id: "#doc-prop-subject", reason: "문서 주제" },
+  { id: "#doc-prop-author", reason: "문서 작성자 이름" },
+  { id: "#doc-prop-keywords", reason: "문서 키워드" },
+  { id: "#doc-prop-comments", reason: "문서 설명(긴 텍스트)" },
+  { id: "#doc-src-f-Title", reason: "원본 제목" },
+  { id: "#doc-src-tag", reason: "원본 태그 이름" },
+  { id: "#doc-src-authors", reason: "원본 저자(긴 텍스트)" },
+  { id: "#doc-chart-title-input", reason: "차트 제목" },
+  { id: "#sheet-chart-heading", reason: "차트 제목" },
+  { id: "#sheet-chart-x-title", reason: "차트 축 제목(긴 텍스트)" },
+  { id: "#sheet-chart-y-title", reason: "차트 축 제목(긴 텍스트)" },
+  { id: "#sheet-pchart-title", reason: "차트 제목" },
+  { id: "#slide-chart-heading", reason: "차트 제목" },
+  { id: "#board-chart-title", reason: "차트 제목" },
+  // Long text
+  { id: "#doc-cap-text", reason: "캡션 텍스트(긴 텍스트)" },
+  { id: "#doc-form-label", reason: "양식 컨트롤 라벨(긴 텍스트)" },
+  { id: "#doc-greet-fallback", reason: "인사말 텍스트(긴 텍스트)" },
+  { id: "#doc-link-label", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#doc-link-address", reason: "웹 주소·파일 위치(긴 텍스트)" },
+  { id: "#doc-link-current-label", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#doc-link-email-label", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#doc-link-email-address", reason: "전자 메일 주소(긴 텍스트)" },
+  { id: "#sheet-link-text", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#sheet-link-address", reason: "주소(긴 텍스트)" },
+  { id: "#sheet-link-tip-text", reason: "화면 설명 텍스트(긴 텍스트)" },
+  { id: "#slide-footer-text", reason: "바닥글 텍스트(긴 텍스트)" },
+  { id: "#slide-hf-header", reason: "머리글 텍스트(긴 텍스트)" },
+  { id: "#slide-hf-footer", reason: "바닥글 텍스트(긴 텍스트)" },
+  { id: "#doc-image-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#sheet-image-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#slide-image-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#doc-chart-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#sheet-chart-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#slide-chart-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#doc-chart-categories", reason: "차트 항목 목록(긴 텍스트)" },
+  { id: "#slide-chart-categories", reason: "차트 항목 목록(긴 텍스트)" },
+  { id: "#doc-shape-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#sheet-shape-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#slide-shape-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#doc-shape-text", reason: "도형 텍스트(긴 텍스트)" },
+  { id: "#sheet-shape-text", reason: "도형 텍스트(긴 텍스트)" },
+  { id: "#slide-shape-text", reason: "도형 텍스트(긴 텍스트)" },
+  { id: "#doc-tp-alt-title", reason: "표 대체 텍스트 제목(긴 텍스트)" },
+  { id: "#doc-tp-alt-desc", reason: "표 대체 텍스트 설명(긴 텍스트)" },
+  { id: "#doc-wm-text", reason: "워터마크 텍스트(긴 텍스트)" },
+  { id: "#doc-math-ink-latex", reason: "수식 입력(긴 텍스트)" },
+  { id: "#pdf-highlight-text", reason: "주석 문구(긴 텍스트)" },
+  { id: "#doc-opt-save-autorecover-path", reason: "자동 복구 파일 위치(경로)" },
+  { id: "#doc-opt-save-local-path", reason: "기본 로컬 파일 위치(경로)" },
+  { id: "#doc-opt-save-template-path", reason: "기본 개인 서식 파일 위치(경로)" },
+  { id: "#doc-opt-save-server-draft-path", reason: "서버 임시 보관 위치(경로)" },
+  { id: "#pdf-merge-files", reason: "병합 파일 경로" },
+  { id: "#pdf-merge-location", reason: "저장 위치 경로" },
+  { id: "#copilot-provider-url", reason: "엔드포인트 URL(긴 텍스트)" },
+  { id: "#copilot-skill-prompt", reason: "스킬 규칙(긴 텍스트)" },
+  { id: "#formula-input", reason: "수식 입력줄(긴 텍스트)" },
+  // Multi-line text areas
+  { id: "#copilot-custom-instruction", reason: "여러 줄 긴 텍스트" },
+  { id: "#copilot-mcp-config", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-chart-series", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-comment-input", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-env-from", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-env-to", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-lbl-text", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-rule-false", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-rule-true", reason: "여러 줄 긴 텍스트" },
+  { id: "#sheet-dv-err", reason: "여러 줄 긴 텍스트" },
+  { id: "#sheet-dv-prompt", reason: "여러 줄 긴 텍스트" },
+  { id: "#sheet-note-text", reason: "여러 줄 긴 텍스트" },
+  { id: "#sheet-scenario-comment", reason: "설명(긴 텍스트)" },
+  { id: "#sheet-name-edit-comment", reason: "설명(긴 텍스트)" },
+  { id: "#slide-chart-series", reason: "여러 줄 긴 텍스트" },
+  { id: "#sp-hf-edit-left", reason: "여러 줄 긴 텍스트" },
+  { id: "#sp-hf-edit-center", reason: "여러 줄 긴 텍스트" },
+  { id: "#sp-hf-edit-right", reason: "여러 줄 긴 텍스트" },
+  // HWP names and long text
+  { id: "#hyperlink-text", reason: "표시할 문자열(긴 텍스트)" },
+  { id: "#hyperlink-uri", reason: "연결할 주소(긴 텍스트)" },
+  { id: "#doc-info-title", reason: "문서 제목" },
+  { id: "#doc-info-subject", reason: "문서 주제" },
+  { id: "#doc-info-keywords", reason: "문서 키워드(긴 텍스트)" },
+  { id: "#doc-info-description", reason: "문서 설명(긴 텍스트)" },
+  { id: "#doc-info-gen-1", reason: "문서 위치 경로" },
+  { id: "aria:파일 이름", reason: "문서 파일 이름" },
+  { id: "aria:파일 이름만 미리 보기", reason: "파일 이름 미리 보기" },
+  { id: "aria:경로 포함 미리 보기", reason: "파일 경로 미리 보기" },
+  { id: "input.bm-name-input", reason: "책갈피 이름" },
+  { id: "input.field-edit-input", reason: "필드 이름·안내 문구" },
+  { id: "textarea.field-edit-textarea", reason: "여러 줄 긴 텍스트" },
+];
+
+const FULL_WIDTH_ALLOWLIST_MAP = new Map(FULL_WIDTH_ALLOWLIST.map((entry) => [entry.id, entry]));
+
+/** Allowlist entry for a full-width control, or null when its full width is not justified. */
+export function fullWidthAllowlistEntry(item) {
+  const controlId = item?.controlId
+    || (/^([a-z]+)?#([A-Za-z0-9_-]+)/.exec(item?.name ?? "") ? `#${/#([A-Za-z0-9_-]+)/.exec(item?.name ?? "")[1]}` : "")
+    || (/\[data-select-id="([^"]+)"\]/.exec(item?.name ?? "") ? `#${/\[data-select-id="([^"]+)"\]/.exec(item?.name ?? "")[1]}` : "");
+  return controlId ? FULL_WIDTH_ALLOWLIST_MAP.get(controlId) ?? null : null;
+}
+
 /** Runs in the page: `[rootSelector, controlSelector]` in, one geometry entry per visible box control out. */
 export function collectBoxWidths([rootSelector, controlSelector]) {
   const WRAPPER_SELECTOR = ".eo-stepper, .sb-size-group, .sb-ls-group, .hwp-rc-count-field, .hwp-zoom-field, .hwp-nn-field, .hwp-unit-field";
@@ -38,6 +172,13 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
     const id = ownId || (dataId ? `[data-select-id="${dataId}"]` : childId ? `#${childId}` : "");
     const cls = [...el.classList].slice(0, 2).map((c) => `.${c}`).join("");
     return `${el.tagName.toLowerCase()}${id}${cls}`;
+  };
+  const controlKeyOf = (box, valueEl) => {
+    const ownId = box.id || box.dataset?.selectId || box.closest?.(".custom-select")?.dataset?.selectId || valueEl?.id || box.querySelector?.("input[id], select[id], textarea[id], [id]")?.id || "";
+    if (ownId) return `#${ownId}`;
+    const aria = box.getAttribute?.("aria-label") || valueEl?.getAttribute?.("aria-label") || box.querySelector?.("[aria-label]")?.getAttribute?.("aria-label") || "";
+    if (aria) return `aria:${aria}`;
+    return nameOf(box);
   };
   const textRect = (el) => {
     if (!el) return null;
@@ -121,6 +262,7 @@ export function collectBoxWidths([rootSelector, controlSelector]) {
     const fill = fillOf(box, rect);
     items.push({
       name: nameOf(box),
+      controlId: controlKeyOf(box, valueEl),
       kind,
       value: valueEl ? nameOf(valueEl) : null,
       classes: [...box.classList],
@@ -238,7 +380,7 @@ export function measuredWidthClass(item, tokens = { sm: 88, md: 136, lg: 200, xl
   if (Number.isFinite(tokens.md) && Math.abs(width - tokens.md) <= tol) return "md";
   if (Number.isFinite(tokens.lg) && Math.abs(width - tokens.lg) <= tol) return "lg";
   if (Number.isFinite(tokens.xl) && Math.abs(width - tokens.xl) <= tol) return "xl";
-  if (isFull(item, BOX_ALIGN_TOLERANCE_PX)) return "full";
+  if (isFull(item, BOX_ALIGN_TOLERANCE_PX) && width >= (Number.isFinite(tokens.sm) ? tokens.sm : 0) - tol) return "full";
   return "other";
 }
 
@@ -256,6 +398,10 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
     if (boxWidthException(item)) continue;
     normal.push(item);
     const measured = measuredWidthClass(item, tokens);
+    const allow = fullWidthAllowlistEntry(item);
+    if (measured === "full" && !allow) {
+      push("full-abuse", item, `full row width ${fmt(item.box.width)}px is not an allowlisted name/long-text field`);
+    }
     if (measured === "other") {
       const lgPart = Number.isFinite(tokens.lg) ? `, --control-width-lg ${fmt(tokens.lg)}px` : "";
       const xlPart = Number.isFinite(tokens.xl) ? `, --control-width-xl ${fmt(tokens.xl)}px` : "";
@@ -282,24 +428,19 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
     const isShortClass = classes.includes("eo-ribbon-time-input") || classes.includes("eo-ribbon-popup-input") || classes.includes("dialog-field") || classes.includes("sb-spacing-input");
     const isTextInput = classes.includes("dialog-text-input") || item.kind === "textarea" || classes.includes("cmd-input") || classes.includes("cp-input") || classes.includes("sb-formula-input");
     if (item.kind === "custom-select" || item.kind === "sb-ls-group") {
-      // Ordinary combos keep md; long choices take lg (PD-994), xl (248px, PD-1127), or full,
-      // and compact two-column dialogs keep sm so column start/end lines match.
-      if (measured !== "md" && measured !== "lg" && measured !== "xl" && measured !== "full" && measured !== "sm") push("class", item, `combo width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
+      // PD-1186: combos take sm/md/lg/xl tokens only; full row width is never a combo width.
+      if (measured !== "md" && measured !== "lg" && measured !== "xl" && measured !== "sm") push("class", item, `combo width class ${measured} (${fmt(item.box.width)}px), expected a width token (sm/md/lg/xl)`);
     } else if (expected === "sm") {
       // Numeric fields use the short token; in a mixed column they take the medium token so the column end line matches.
       if (measured !== "sm" && measured !== "md") push("class", item, `numeric/unit width class ${measured} (${fmt(item.box.width)}px), expected sm or md token`);
     } else if (item.kind === "input") {
-      if (isShortClass || classes.includes("dialog-input")) {
-        if (measured !== "sm" && measured !== "md" && measured !== "lg" && measured !== "xl" && measured !== "full") push("class", item, `short input width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
-      } else if (isTextInput) {
-        if (measured !== "full" && !(classes.includes("dialog-field") && (measured === "sm" || measured === "md"))) {
-          push("class", item, `text input width class ${measured} (${fmt(item.box.width)}px), expected full --control-width-full ${tokens.full}`);
-        }
+      if (isShortClass || classes.includes("dialog-input") || isTextInput) {
+        if (measured !== "sm" && measured !== "md" && measured !== "lg" && measured !== "xl" && measured !== "full") push("class", item, `input width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
       } else if (measured !== "full" && measured !== "sm" && measured !== "md" && measured !== "lg" && measured !== "xl") {
-        push("class", item, `text input width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
+        push("class", item, `input width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
       }
     } else if (item.kind === "textarea") {
-      if (measured !== "full") push("class", item, `textarea width class ${measured} (${fmt(item.box.width)}px), expected full --control-width-full ${tokens.full}`);
+      if (measured !== "full" && measured !== "sm" && measured !== "md" && measured !== "lg" && measured !== "xl") push("class", item, `textarea width class ${measured} (${fmt(item.box.width)}px), expected a width token`);
     }
   }
   // Alignment lines: boxes stacked in the same vertical column (their left start lines fall within one

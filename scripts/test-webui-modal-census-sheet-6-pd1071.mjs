@@ -537,7 +537,7 @@ test("PD-1071 layout tokens, markup, policy, parity, design system and weights s
   assert.equal(tokenPx(tokens, "--modal-slink-web-height"), 266);
   assert.equal(tokenPx(tokens, "--modal-slink-new-height"), 266);
   assert.equal(tokenPx(tokens, "--modal-slink-web-row2-top"), 57);
-  assert.equal(tokenPx(tokens, "--modal-slink-lookin-width"), 205);
+  assert.equal(tokenPx(tokens, "--modal-slink-lookin-width"), 200);
   assert.equal(tokenPx(tokens, "--modal-slink-lookin-icons-top"), 86);
   assert.equal(tokenPx(tokens, "--modal-slink-places-top"), 114);
   assert.equal(tokenPx(tokens, "--modal-slink-places-width"), 183);

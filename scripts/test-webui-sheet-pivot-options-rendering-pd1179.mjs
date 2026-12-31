@@ -484,9 +484,9 @@ test("PD-1179 default layout dialog applies to a selected existing pivot in one 
   const dlg = await openLayoutDialog(h);
   assert.deepEqual(
     [...byId(h, "sheet-opt-layout-apply-target").querySelectorAll("option")].map((o) => o.textContent),
-    ["피벗 테이블1", "피벗 테이블2"]
+    ["피벗 테이블1 (Sheet1)", "피벗 테이블2 (Sheet1)", "모든 피벗 테이블"]
   );
-  setField(h, "sheet-opt-layout-apply-target", "피벗 테이블2");
+  setField(h, "sheet-opt-layout-apply-target", JSON.stringify(["Sheet1", "피벗 테이블2"]));
   setField(h, "sheet-opt-layout-grand-totals", "off");
   setField(h, "sheet-opt-layout-report-layout", "tabular");
   setChecked(h, "sheet-opt-layout-blank-rows", true);

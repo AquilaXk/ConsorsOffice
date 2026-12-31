@@ -64,6 +64,8 @@
     pivotDefaultRepeatLabels: false,
     pivotDefaultBlankRows: false,
   });
+  // PD-1180: 사용자 지정 목록 상한과 기본값. 목록은 `consorsoffice.sheet-options`에 저장한다.
+  const CUSTOM_LISTS_LIMITS = Object.freeze({ lists: 20, items: 255, itemChars: 255 });
   const PROOF_DOM = Object.freeze({
     SHEET: Object.freeze({
       ignoreUppercase: "sheet-opt-proof-ignore-uppercase",
@@ -286,6 +288,8 @@
     proofLanguage: "ko-KR",
     // 고급 (PD-1170)
     ...SHEET_ADV_DEFAULTS,
+    // 피벗 정렬 사용자 지정 목록 (PD-1180)
+    customLists: Object.freeze([]),
   });
 
   const SLIDE_DEFAULTS = Object.freeze({
@@ -345,6 +349,38 @@
     const cleaned = raw.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
     const chars = [...cleaned];
     return chars.length > maxLen ? "" : chars.join("");
+  }
+
+  function cleanCustomListItems(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      if (out.length >= CUSTOM_LISTS_LIMITS.items) break;
+      const text = cleanText(item, CUSTOM_LISTS_LIMITS.itemChars);
+      if (!text) continue;
+      const key = text.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(text);
+    }
+    return out;
+  }
+
+  function cleanCustomLists(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const list of raw) {
+      if (out.length >= CUSTOM_LISTS_LIMITS.lists) break;
+      const items = cleanCustomListItems(list);
+      if (items.length === 0) continue;
+      const key = items.map((item) => item.toLowerCase()).join("\u001f");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(items);
+    }
+    return out;
   }
 
   function cleanReplacements(raw) {
@@ -560,6 +596,7 @@
       proofMainWordListOnly: src.proofMainWordListOnly === true,
       proofLanguage: PROOF_LANGUAGES.has(src.proofLanguage) ? src.proofLanguage : "ko-KR",
       ...normalizeSheetAdvanced(src),
+      customLists: cleanCustomLists(src.customLists),
     };
   }
 
@@ -1951,51 +1988,87 @@
       blankRows: opts.pivotDefaultBlankRows,
     });
 
-    const activeSheetPivots = () => {
-      const sheet = runtime.getActiveSheetName?.() || "";
-      return { sheet, pivots: host.__CONSORSOFFICE_SHEET_LAYOUT__?.pivotsOf?.(sheet) || [] };
+    const allPivotEntries = () => {
+      const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+      const sheets = Object.keys(layout?.getAll?.() || {});
+      const active = runtime.getActiveSheetName?.() || "";
+      if (active && !sheets.includes(active)) sheets.unshift(active);
+      const out = [];
+      for (const sheet of sheets) {
+        for (const pivot of layout?.pivotsOf?.(sheet) || []) {
+          const name = String(pivot?.name || "");
+          if (name) out.push({ sheet, name });
+        }
+      }
+      return out;
     };
 
     const fillApplyTargets = () => {
       const sel = doc.getElementById(ids.applyTarget);
       if (!sel) return;
-      const names = activeSheetPivots().pivots.map((p) => String(p?.name || "")).filter(Boolean);
+      const entries = allPivotEntries();
       const prev = sel.value;
       sel.replaceChildren();
-      if (names.length === 0) {
+      if (entries.length === 0) {
         const none = doc.createElement("option");
         none.value = "";
         none.textContent = "(피벗 테이블 없음)";
         sel.appendChild(none);
         sel.value = "";
       } else {
-        for (const name of names) {
+        for (const entry of entries) {
           const opt = doc.createElement("option");
-          opt.value = name;
-          opt.textContent = name;
+          opt.value = JSON.stringify([entry.sheet, entry.name]);
+          opt.textContent = entry.name + " (" + entry.sheet + ")";
           sel.appendChild(opt);
         }
-        sel.value = names.includes(prev) ? prev : names[0];
+        const all = doc.createElement("option");
+        all.value = "*";
+        all.textContent = "모든 피벗 테이블";
+        sel.appendChild(all);
+        const values = [...sel.querySelectorAll("option")].map((option) => option.value);
+        sel.value = values.includes(prev) ? prev : JSON.stringify([entries[0].sheet, entries[0].name]);
       }
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
     };
 
     const applyLayoutToPivot = async () => {
-      const name = String(doc.getElementById(ids.applyTarget)?.value || "");
-      const { sheet, pivots } = activeSheetPivots();
-      if (!name || !pivots.some((p) => p?.name === name)) {
+      const raw = String(doc.getElementById(ids.applyTarget)?.value || "");
+      const entries = allPivotEntries();
+      if (!raw || entries.length === 0) {
         setStatus("적용할 피벗 테이블이 없습니다.");
         return;
       }
       const current = readDom();
       draft = current;
+      if (raw === "*") {
+        const targets = entries.map((entry) => ({ sheet: entry.sheet, name: entry.name }));
+        const ok = await host.__CONSORSOFFICE_SHEET_PIVOT__?.updatePivotOptionsMany?.(
+          targets,
+          { layout: layoutFromDraft(current) },
+          "기본 레이아웃 적용"
+        );
+        setStatus(ok ? "모든 피벗 테이블에 레이아웃을 적용했습니다." : "레이아웃을 적용하지 못했습니다.");
+        return;
+      }
+      let target = null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) target = { sheet: String(parsed[0] || ""), name: String(parsed[1] || "") };
+      } catch {
+        target = null;
+      }
+      if (!target || !entries.some((entry) => entry.sheet === target.sheet && entry.name === target.name)) {
+        setStatus("적용할 피벗 테이블이 없습니다.");
+        return;
+      }
       const ok = await host.__CONSORSOFFICE_SHEET_PIVOT__?.updatePivotOptions?.(
-        sheet,
-        name,
+        target.sheet,
+        target.name,
         { layout: layoutFromDraft(current) },
         "기본 레이아웃 적용"
       );
-      setStatus(ok ? "피벗 테이블 '" + name + "'에 레이아웃을 적용했습니다." : "레이아웃을 적용하지 못했습니다.");
+      setStatus(ok ? "피벗 테이블 '" + target.name + "'에 레이아웃을 적용했습니다." : "레이아웃을 적용하지 못했습니다.");
     };
 
     const syncDom = () => {
@@ -2140,6 +2213,233 @@
     return { load, open, getState };
   }
 
+  function createCustomListsController(doc, kit) {
+    const dialogId = "sheet-custom-lists-dialog";
+    const ids = Object.freeze({
+      list: "sheet-custom-lists-list",
+      items: "sheet-custom-lists-items",
+      add: "btn-sheet-custom-lists-add",
+      remove: "btn-sheet-custom-lists-delete",
+      ok: "btn-sheet-custom-lists-ok",
+      status: "sheet-custom-lists-status",
+    });
+    let bound = false;
+    let draft = [];
+    let selected = { type: "builtin", index: 0 };
+    let statusText = "";
+
+    const builtinLists = () =>
+      (host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__?.builtinCustomLists?.() || []).map((list) => [...list]);
+
+    const listEntries = () => [
+      ...builtinLists().map((items, index) => ({ type: "builtin", index, items })),
+      ...draft.map((items, index) => ({ type: "user", index, items })),
+    ];
+
+    const entryAt = (type, index) => {
+      if (type === "builtin") return builtinLists()[index] || null;
+      return draft[index] || null;
+    };
+
+    const sameSelection = (entry) => entry.type === selected.type && entry.index === selected.index;
+
+    const selectedEntry = () => {
+      const items = entryAt(selected.type, selected.index);
+      return items ? { type: selected.type, index: selected.index, items } : null;
+    };
+
+    const parseEditorItems = (text) => {
+      const items = [];
+      const seen = new Set();
+      for (const rawLine of String(text ?? "").split(/\r?\n/)) {
+        const line = rawLine.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
+        if (!line) continue;
+        const key = line.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push(line);
+      }
+      return items;
+    };
+
+    const setStatus = (text) => {
+      statusText = text;
+      const node = doc.getElementById(ids.status);
+      if (node) node.textContent = text;
+    };
+
+    const syncEditorToDraft = () => {
+      if (selected.type !== "user") return;
+      const index = selected.index;
+      if (index < 0 || index >= draft.length) return;
+      const editor = doc.getElementById(ids.items);
+      draft[index] = parseEditorItems(editor?.value || "");
+    };
+
+    const renderList = () => {
+      const list = doc.getElementById(ids.list);
+      if (!list) return;
+      list.replaceChildren();
+      for (const entry of listEntries()) {
+        const row = doc.createElement("div");
+        const on = sameSelection(entry);
+        row.className = "sheet-custom-row" + (on ? " active" : "");
+        row.setAttribute("role", "option");
+        row.setAttribute("aria-selected", on ? "true" : "false");
+        row.textContent = entry.items.length ? entry.items.join(", ") : "새 목록";
+        row.title = row.textContent;
+        if (on) row.id = "sheet-custom-lists-selected";
+        row.addEventListener("click", () => selectEntry(entry.type, entry.index));
+        list.appendChild(row);
+      }
+      list.setAttribute("aria-activedescendant", "sheet-custom-lists-selected");
+      list.querySelector?.(".sheet-custom-row.active")?.scrollIntoView?.({ block: "nearest" });
+    };
+
+    const renderEditor = () => {
+      const editor = doc.getElementById(ids.items);
+      if (!editor) return;
+      const entry = selectedEntry();
+      editor.value = entry ? entry.items.join("\n") : "";
+      editor.readOnly = !entry || entry.type === "builtin";
+    };
+
+    const renderButtons = () => {
+      const removeBtn = doc.getElementById(ids.remove);
+      if (removeBtn) removeBtn.disabled = selected.type !== "user";
+    };
+
+    const renderAll = () => {
+      renderList();
+      renderEditor();
+      renderButtons();
+      setStatus(statusText);
+    };
+
+    const selectEntry = (type, index) => {
+      syncEditorToDraft();
+      selected = { type, index };
+      statusText = "";
+      renderAll();
+    };
+
+    const addList = () => {
+      if (draft.length >= CUSTOM_LISTS_LIMITS.lists) {
+        setStatus("사용자 지정 목록은 " + CUSTOM_LISTS_LIMITS.lists + "개까지 추가할 수 있습니다.");
+        return;
+      }
+      syncEditorToDraft();
+      draft.push([]);
+      selected = { type: "user", index: draft.length - 1 };
+      statusText = "";
+      renderAll();
+      doc.getElementById(ids.items)?.focus?.();
+    };
+
+    const removeList = () => {
+      if (selected.type !== "user") return;
+      syncEditorToDraft();
+      const index = selected.index;
+      if (index < 0 || index >= draft.length) return;
+      draft.splice(index, 1);
+      if (draft.length > 0) {
+        selected = { type: "user", index: Math.min(index, draft.length - 1) };
+      } else {
+        selected = { type: "builtin", index: 0 };
+      }
+      statusText = "";
+      renderAll();
+    };
+
+    const commit = () => {
+      syncEditorToDraft();
+      for (const items of draft) {
+        if (items.length > CUSTOM_LISTS_LIMITS.items) {
+          setStatus("목록 항목은 " + CUSTOM_LISTS_LIMITS.items + "개까지 입력할 수 있습니다.");
+          return;
+        }
+        if (items.some((item) => [...item].length > CUSTOM_LISTS_LIMITS.itemChars)) {
+          setStatus("목록 항목은 " + CUSTOM_LISTS_LIMITS.itemChars + "자까지 입력할 수 있습니다.");
+          return;
+        }
+      }
+      const saved = saveSheetCustomLists(draft.filter((items) => items.length > 0), doc);
+      if (!saved) {
+        setStatus("사용자 지정 목록을 저장하지 못했습니다.");
+        return;
+      }
+      kit.closeDialog(dialogId);
+    };
+
+    const loadDraft = () => {
+      draft = getSheetOptions().customLists.map((list) => [...list]);
+      selected = { type: "builtin", index: 0 };
+      statusText = "";
+    };
+
+    const bind = () => {
+      if (bound) return;
+      const dlg = doc.getElementById(dialogId);
+      if (!dlg) return;
+      bound = true;
+      doc.getElementById(ids.add)?.addEventListener("click", addList);
+      doc.getElementById(ids.remove)?.addEventListener("click", removeList);
+      doc.getElementById(ids.ok)?.addEventListener("click", commit);
+      doc.getElementById(ids.items)?.addEventListener("input", () => {
+        syncEditorToDraft();
+        renderList();
+      });
+      doc.getElementById(ids.list)?.addEventListener("keydown", (ev) => {
+        const entries = listEntries();
+        if (entries.length === 0) return;
+        const current = entries.findIndex((entry) => sameSelection(entry));
+        let next = current;
+        if (ev.key === "ArrowDown") next = (current + 1) % entries.length;
+        else if (ev.key === "ArrowUp") next = (current - 1 + entries.length) % entries.length;
+        else if (ev.key === "Home") next = 0;
+        else if (ev.key === "End") next = entries.length - 1;
+        else return;
+        ev.preventDefault?.();
+        const entry = entries[next];
+        selectEntry(entry.type, entry.index);
+      });
+      dlg.addEventListener("close", () => {
+        statusText = "";
+      });
+    };
+
+    const open = () => {
+      const dlg = kit.openDialog(dialogId);
+      if (!dlg) return false;
+      bind();
+      loadDraft();
+      renderAll();
+      doc.getElementById(ids.list)?.focus?.();
+      return true;
+    };
+
+    return { open };
+  }
+
+  let sheetCustomListsController = null;
+
+  function saveSheetCustomLists(lists, document = host.document) {
+    const next = normalizeSheetOptions({ ...getSheetOptions(), customLists: lists });
+    sheetCached = next;
+    persistJson(SHEET_STORAGE_KEY, next);
+    emitChange(document);
+    return next.customLists.map((list) => [...list]);
+  }
+
+  function openSheetCustomListsDialog(env) {
+    const doc = env?.document || host.document;
+    if (!doc) return false;
+    const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(doc);
+    if (!kit) return false;
+    if (!sheetCustomListsController) sheetCustomListsController = createCustomListsController(doc, kit);
+    return sheetCustomListsController.open();
+  }
+
   function openSheetOptions(env) {
     const doc = env?.document || host.document;
     if (!doc) return false;
@@ -2190,6 +2490,7 @@
           ...readProofingForm(doc, "SHEET"),
           ...(sheetProofingController?.getState?.() || {}),
           ribbonCustomization: sheetRibbonCustomizer ? sheetRibbonCustomizer.getCustomization() : prev.ribbonCustomization,
+          customLists: prev.customLists,
         });
         sheetCached = next;
         persistJson(SHEET_STORAGE_KEY, next);
@@ -2593,6 +2894,9 @@
     sheetDataPivotDefaultReportLayout: () => getSheetOptions().pivotDefaultReportLayout,
     sheetDataPivotDefaultRepeatLabels: () => getSheetOptions().pivotDefaultRepeatLabels,
     sheetDataPivotDefaultBlankRows: () => getSheetOptions().pivotDefaultBlankRows,
+    sheetCustomLists: () => getSheetOptions().customLists.map((list) => [...list]),
+    saveSheetCustomLists,
+    openSheetCustomListsDialog,
     sheetShowGridlines: () => getSheetOptions().showGridlines,
     sheetShowZeros: () => getSheetOptions().showZeros,
     sheetAutoRecoverMinutes: () => getSheetOptions().autoRecoverMinutes,

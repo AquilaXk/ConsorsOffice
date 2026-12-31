@@ -780,5 +780,6 @@
   "test-webui-sheet-slide-display-pd1170.mjs": 3,
   "test-webui-quick-analysis-icons-pd1174.mjs": 2,
   "test-webui-sheet-pivot-options-tabs-pd1178.mjs": 5,
-  "test-webui-sheet-pivot-options-rendering-pd1179.mjs": 5
+  "test-webui-sheet-pivot-options-rendering-pd1179.mjs": 5,
+  "test-webui-sheet-pivot-remaining-boundaries-pd1180.mjs": 5
 }

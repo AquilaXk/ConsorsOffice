@@ -98,6 +98,26 @@
     Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]),
   ]);
   const PIVOT_BLANK_ITEM_TEXTS = new Set(["", "(Blank)", "(빈 셀)"]);
+  const MAX_CUSTOM_LISTS = 20;
+  const MAX_CUSTOM_LIST_ITEMS = 255;
+
+  function userCustomLists() {
+    const raw = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetCustomLists?.();
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const list of raw) {
+      if (out.length >= MAX_CUSTOM_LISTS) break;
+      if (!Array.isArray(list)) continue;
+      const items = [];
+      for (const item of list) {
+        if (items.length >= MAX_CUSTOM_LIST_ITEMS) break;
+        const text = typeof item === "string" ? item.trim() : "";
+        if (text) items.push(text);
+      }
+      if (items.length > 0) out.push(items);
+    }
+    return out;
+  }
 
   const AGG_KINDS = Object.freeze(["sum", "average", "count", "min", "max"]);
   const AGG_SET = new Set(AGG_KINDS);
@@ -745,6 +765,8 @@
     const trackedCols = [...new Set([...spec.rowFields, ...spec.colFields, ...spec.filterFields])];
     const fieldItems = {};
     const availableFieldItems = {};
+    const fieldBlanks = {};
+    const availableFieldBlanks = {};
     const fieldSeen = new Map();
     const availSeen = new Map();
     for (const c of trackedCols) {
@@ -813,7 +835,10 @@
       for (const c of trackedCols) rowCache.set(c, normalizePivotKeyPair(readCell(r0, box.col0 + c)));
       for (const c of trackedCols) {
         const pair = rowCache.get(c);
-        if (pair.disp === "") continue;
+        if (pair.disp === "") {
+          fieldBlanks[c] = true;
+          continue;
+        }
         const seen = fieldSeen.get(c);
         if (!seen.has(pair.canon)) {
           seen.add(pair.canon);
@@ -822,7 +847,6 @@
       }
       for (const c of trackedCols) {
         const pair = rowCache.get(c);
-        if (pair.disp === "") continue;
         let passesOther = true;
         for (const cf of compiledFilters) {
           if (cf.col === c) continue;
@@ -831,6 +855,10 @@
             passesOther = false;
             break;
           }
+        }
+        if (pair.disp === "") {
+          if (passesOther) availableFieldBlanks[c] = true;
+          continue;
         }
         if (!passesOther) continue;
         const seen = availSeen.get(c);
@@ -1077,6 +1105,8 @@
       rowSubtotals,
       fieldItems,
       availableFieldItems,
+      fieldBlanks,
+      availableFieldBlanks,
     };
   }
 
@@ -1247,6 +1277,11 @@
     }
 
     const plainMap = (raw) => (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
+    const trueMap = (raw) => {
+      const out = {};
+      for (const [key, value] of Object.entries(plainMap(raw))) if (value === true) out[key] = true;
+      return out;
+    };
     return {
       rowKeys,
       rowTuples,
@@ -1256,17 +1291,24 @@
       rowSubtotals,
       fieldItems: plainMap(result.fieldItems),
       availableFieldItems: plainMap(result.availableFieldItems),
+      fieldBlanks: trueMap(result.fieldBlanks),
+      availableFieldBlanks: trueMap(result.availableFieldBlanks),
     };
   }
 
   function tupleCanon(tuple) {
-    return JSON.stringify(tuple.map((v) => String(v ?? "").toLowerCase()));
+    return JSON.stringify(
+      tuple.map((v) => {
+        const text = String(v ?? "").trim();
+        return PIVOT_BLANK_ITEM_TEXTS.has(text) ? "(blank)" : text.toLowerCase();
+      })
+    );
   }
 
   function customListRanks(values) {
     const cleaned = values.filter((v) => !PIVOT_BLANK_ITEM_TEXTS.has(String(v).trim()));
     if (cleaned.length < 2) return null;
-    for (const list of PIVOT_CUSTOM_LISTS) {
+    for (const list of [...userCustomLists(), ...PIVOT_CUSTOM_LISTS]) {
       const lower = new Map(list.map((item, i) => [item.toLowerCase(), i]));
       if (!cleaned.every((v) => lower.has(String(v).trim().toLowerCase()))) continue;
       const ranks = new Map();
@@ -1337,7 +1379,13 @@
   function noDataItems(norm, col) {
     const pick = (map) => (map ? map[col] ?? map[String(col)] : undefined);
     const raw = pick(norm.availableFieldItems) ?? pick(norm.fieldItems) ?? [];
-    return Array.isArray(raw) ? raw.filter((v) => !PIVOT_BLANK_ITEM_TEXTS.has(String(v).trim())) : [];
+    const items = Array.isArray(raw) ? raw.filter((v) => !PIVOT_BLANK_ITEM_TEXTS.has(String(v).trim())) : [];
+    const hasBlank =
+      norm.availableFieldBlanks !== undefined
+        ? pick(norm.availableFieldBlanks) === true
+        : pick(norm.fieldBlanks) === true;
+    if (hasBlank) items.push("(Blank)");
+    return items;
   }
 
   function missingNoDataTuples(norm, fieldCols, existingRows, cap) {
@@ -2227,6 +2275,7 @@
     aggLabelOf,
     defaultValueFieldName,
     numberText,
+    builtinCustomLists: () => PIVOT_CUSTOM_LISTS.map((list) => [...list]),
     parseSingleBox0,
     normalizeRangeA1,
     normalizePivotLayout,
@@ -21241,7 +21290,8 @@
       return refreshPivotTargets(targets, criteria ? "피벗 슬라이서 필터 적용" : "피벗 슬라이서 필터 해제");
     }
 
-    function updatePivotOptions(sheet, pivotName, patch, statusText) {
+    function updatePivotOptionsMany(entries, patch, statusText) {
+      if (!Array.isArray(entries) || entries.length === 0) return Promise.resolve(false);
       const source = patch && typeof patch === "object" ? patch : {};
       const apply = (held) => {
         const next = { ...held };
@@ -21250,10 +21300,15 @@
         if (source.options !== undefined) next.options = model.compactPivotOptions(source.options);
         return next;
       };
-      return refreshPivotTargets(
-        [{ sheet, name: pivotName, mutate: apply }],
-        statusText || "피벗 테이블 옵션"
-      );
+      const targets = entries
+        .filter((entry) => entry && typeof entry.sheet === "string" && typeof entry.name === "string")
+        .map((entry) => ({ sheet: entry.sheet, name: entry.name, mutate: apply }));
+      if (targets.length === 0) return Promise.resolve(false);
+      return refreshPivotTargets(targets, statusText || "피벗 테이블 옵션");
+    }
+
+    function updatePivotOptions(sheet, pivotName, patch, statusText) {
+      return updatePivotOptionsMany([{ sheet, name: pivotName }], patch, statusText);
     }
 
     function togglePivotGroup(sheet, pivotName, key, expanded) {
@@ -21288,6 +21343,7 @@
       deletePivot,
       renamePivot,
       updatePivotOptions,
+      updatePivotOptionsMany,
       togglePivotGroup,
       insertPivotSlicers,
       updatePivotSlicerMeta,
@@ -21547,6 +21603,8 @@
       fill("sheet-pivot-col2-select", true);
       fill("sheet-pivot-value-select", false);
       fill("sheet-pivot-value2-select", true);
+      // 새 피벗 기본 선택은 표시 순서가 아니라 데이터 원본 열(첫 열 행, 마지막 열 값)을 유지한다.
+      if (opts.resetDefaults && names.length > 0) setSelect("sheet-pivot-row-select", "0");
       if (names.length > 1 && (opts.resetDefaults || val("sheet-pivot-value-select") === "0")) {
         setSelect("sheet-pivot-value-select", String(names.length - 1));
       }
@@ -21670,6 +21728,9 @@
       for (const id of ["sheet-pivot-opt-show-error-value", "sheet-pivot-opt-show-blank-cells"]) {
         $(id)?.addEventListener("change", () => syncPivotOptionsDependents());
       }
+      $("btn-sheet-pivot-opt-custom-lists")?.addEventListener("click", () => {
+        host.__CONSORSOFFICE_OFFICE_OPTIONS__?.openSheetCustomListsDialog?.();
+      });
       const tabs = Array.from(document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]"));
       tabs.forEach((btn, idx) => {
         btn.addEventListener("click", () => activateOptionsTab(btn.dataset.pivotOptTab));
@@ -21756,7 +21817,7 @@
       sheetHistory?.runtime?.getController?.()?.snapshotDomSheetCells();
       ensurePivotControls();
       pivot.editTarget = null;
-      pivot.fieldListSort = "dataSource";
+      pivot.fieldListSort = model.PIVOT_OPTIONS_DEFAULTS.fieldListSort;
       setApplyButtonLabel("만들기");
       const r = getRange();
       const multi = r.r1 !== r.r2 || r.c1 !== r.c2;
@@ -21779,7 +21840,7 @@
         return false;
       }
       pivot.editTarget = null;
-      pivot.fieldListSort = "dataSource";
+      pivot.fieldListSort = model.PIVOT_OPTIONS_DEFAULTS.fieldListSort;
       setApplyButtonLabel("만들기");
       setVal("sheet-pivot-range", table.name);
       setChecked("sheet-pivot-header", table.header !== false);
@@ -22100,14 +22161,44 @@
         say("하위 수준 표시할 데이터가 없습니다.");
         return false;
       }
-      const payload = workbookPayload();
-      const srcCells = new Map();
-      for (const item of payload.cells) {
-        if (item.sheet === pivotEntry.sourceSheet) {
-          srcCells.set(String(item.cell).toUpperCase(), String(item.value ?? ""));
+      const controller = sheetHistory?.runtime?.getController?.();
+      if (controller && pivotEntry.sourceSheet === getActiveSheetName()) controller.snapshotDomSheetCells?.();
+      const srcMap = sheetDataStore[pivotEntry.sourceSheet] || {};
+      const formulaTargets = [];
+      for (let r0 = box.row0; r0 <= box.row1; r0 += 1) {
+        for (let c0 = box.col0; c0 <= box.col1; c0 += 1) {
+          const ref = rules.refOf(r0, c0);
+          if (sheetStoreHelpers?.isFormulaStr?.(String(srcMap[ref]?.formula || ""))) {
+            formulaTargets.push({ sheet: pivotEntry.sourceSheet, cell: ref });
+          }
         }
       }
-      const cellAt = (r0, c0) => srcCells.get(rules.refOf(r0, c0)) || "";
+      // 하위 수준 시트에는 수식 문자열이 아니라 계산된 값을 복사한다.
+      const computedValues = new Map();
+      if (formulaTargets.length > 0 && typeof sheetStoreHelpers?.evaluateStatelessTargets === "function") {
+        try {
+          const values = await sheetStoreHelpers.evaluateStatelessTargets(
+            sheetDataStore,
+            pivotEntry.sourceSheet,
+            formulaTargets
+          );
+          if (Array.isArray(values)) {
+            formulaTargets.forEach((target, idx) => {
+              if (values[idx] !== undefined && values[idx] !== null) {
+                computedValues.set(target.cell, String(values[idx]));
+              }
+            });
+          }
+        } catch {
+          // 평가에 실패하면 저장된 계산값으로 대체한다.
+        }
+      }
+      const cellAt = (r0, c0) => {
+        const ref = rules.refOf(r0, c0);
+        if (computedValues.has(ref)) return computedValues.get(ref);
+        const raw = String(srcMap[ref]?.value ?? "");
+        return sheetStoreHelpers?.isFormulaStr?.(raw) ? "" : raw;
+      };
       const width = box.col1 - box.col0 + 1;
       const filters = Array.isArray(pivotEntry.filters) ? pivotEntry.filters : [];
       const criteria = [...(detail.rowFields || []), ...(detail.colFields || [])];
@@ -22219,6 +22310,7 @@
       insertPivotSlicers,
       updatePivotSlicerMeta,
       updatePivotOptions,
+      updatePivotOptionsMany,
       togglePivotGroup,
       removePivotSlicer,
       applySlicerFilter,
@@ -22351,6 +22443,7 @@
       deletePivot,
       renamePivot,
       updatePivotOptions,
+      updatePivotOptionsMany,
       togglePivotGroup,
       pivotAtActive,
       syncBar,

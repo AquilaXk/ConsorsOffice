@@ -8440,7 +8440,10 @@
             <div class="sheet-pivot-opt-row"><label class="dialog-checkbox" title="보고서 필터 페이지 항목 부분합은 아직 지원하지 않습니다"><input id="sheet-pivot-opt-filter-page-items-subtotals" type="checkbox" disabled /><span>필터링된 페이지 항목 부분합</span></label></div>
             <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-allow-multiple-filters" type="checkbox" /><span>필드 하나에 여러 필터 허용</span></label></div>
             <div class="sheet-pivot-opt-section">정렬</div>
-            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-use-custom-lists" type="checkbox" /><span>정렬할 때 사용자 지정 목록 사용</span></label></div>
+            <div class="sheet-pivot-opt-row sheet-pivot-opt-custom-row">
+              <label class="dialog-checkbox"><input id="sheet-pivot-opt-use-custom-lists" type="checkbox" /><span>정렬할 때 사용자 지정 목록 사용</span></label>
+              <button type="button" id="btn-sheet-pivot-opt-custom-lists" class="dialog-btn" data-button-width="lg">목록 편집…</button>
+            </div>
           </div>
           <div id="sheet-pivot-opt-panel-display" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-display" data-pivot-opt-panel="display" hidden>
             <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-expand-collapse" type="checkbox" /><span>확장/축소 단추 표시</span></label></div>
@@ -8491,6 +8494,28 @@
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-pivot-options-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="sheet-custom-lists-dialog" class="tool-dialog" aria-labelledby="sheet-custom-lists-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="sheet-custom-lists-title">사용자 지정 목록</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body sheet-custom-body">
+          <span id="sheet-custom-lists-heading" class="dialog-label sheet-custom-heading">사용자 지정 목록</span>
+          <div id="sheet-custom-lists-list" class="dialog-list sheet-custom-entries" role="listbox" tabindex="0" aria-labelledby="sheet-custom-lists-heading"></div>
+          <div class="sheet-custom-actions">
+            <button type="button" id="btn-sheet-custom-lists-add" class="dialog-btn" data-button-width="md">추가</button>
+            <button type="button" id="btn-sheet-custom-lists-delete" class="dialog-btn" data-button-width="md">삭제</button>
+          </div>
+          <label class="dialog-label sheet-custom-heading" for="sheet-custom-lists-items">목록 항목</label>
+          <textarea id="sheet-custom-lists-items" class="dialog-text-input sheet-custom-editor" rows="5" spellcheck="false" autocomplete="off" data-width-token="full" aria-describedby="sheet-custom-lists-note"></textarea>
+          <p id="sheet-custom-lists-note" class="sheet-custom-note">항목을 한 줄에 하나씩 입력합니다. 기본 목록은 편집하거나 삭제할 수 없습니다.</p>
+          <div class="dialog-status-row"><span id="sheet-custom-lists-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-custom-lists-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>

@@ -421,7 +421,8 @@
       return refreshPivotTargets(targets, criteria ? "피벗 슬라이서 필터 적용" : "피벗 슬라이서 필터 해제");
     }
 
-    function updatePivotOptions(sheet, pivotName, patch, statusText) {
+    function updatePivotOptionsMany(entries, patch, statusText) {
+      if (!Array.isArray(entries) || entries.length === 0) return Promise.resolve(false);
       const source = patch && typeof patch === "object" ? patch : {};
       const apply = (held) => {
         const next = { ...held };
@@ -430,10 +431,15 @@
         if (source.options !== undefined) next.options = model.compactPivotOptions(source.options);
         return next;
       };
-      return refreshPivotTargets(
-        [{ sheet, name: pivotName, mutate: apply }],
-        statusText || "피벗 테이블 옵션"
-      );
+      const targets = entries
+        .filter((entry) => entry && typeof entry.sheet === "string" && typeof entry.name === "string")
+        .map((entry) => ({ sheet: entry.sheet, name: entry.name, mutate: apply }));
+      if (targets.length === 0) return Promise.resolve(false);
+      return refreshPivotTargets(targets, statusText || "피벗 테이블 옵션");
+    }
+
+    function updatePivotOptions(sheet, pivotName, patch, statusText) {
+      return updatePivotOptionsMany([{ sheet, name: pivotName }], patch, statusText);
     }
 
     function togglePivotGroup(sheet, pivotName, key, expanded) {
@@ -468,6 +474,7 @@
       deletePivot,
       renamePivot,
       updatePivotOptions,
+      updatePivotOptionsMany,
       togglePivotGroup,
       insertPivotSlicers,
       updatePivotSlicerMeta,

@@ -1805,6 +1805,10 @@
   /* PD-1178: 피벗 옵션 6탭 패널 최소 높이와 기본 레이아웃 편집 대화상자 폭. */
   --options-pivot-panel-min-height: 260px;
   --options-layout-dialog-width: 484px;
+  /* PD-1180: 사용자 지정 목록 편집 대화상자 폭·목록 높이·편집 상자 최소 높이. */
+  --options-custom-lists-dialog-width: 484px;
+  --options-custom-lists-list-height: 176px;
+  --options-custom-lists-editor-min-height: 112px;
   /* PD-1146: ConsorsOffice 배경 `구름` 무늬 색. */
   --office-cloud-a: rgba(255, 255, 255, 0.55);
   --office-cloud-b: rgba(255, 255, 255, 0.32);

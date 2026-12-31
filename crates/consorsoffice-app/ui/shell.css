@@ -1165,7 +1165,22 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-title { flex: none; width: var(--control-width-xl); max-width: var(--control-width-full); }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-text { flex: none; width: var(--control-width-full); max-width: var(--control-width-full); height: auto; min-height: var(--options-pivot-alt-text-min-height); padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: vertical; line-height: normal; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-note { margin: var(--space-2) 0 0; color: var(--color-text); font-size: var(--control-font-size); line-height: 1.5; word-break: keep-all; overflow-wrap: break-word; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-custom-row { justify-content: space-between; gap: var(--label-control-gap); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-custom-row > .dialog-checkbox { flex: 0 1 auto; min-width: 0; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-custom-row > .dialog-btn { flex: 0 0 auto; white-space: nowrap; }
 #sheet-pivot-options-dialog .dialog-status-row:has(> :empty) { display: none; }
+#sheet-custom-lists-dialog { width: min(var(--options-custom-lists-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#sheet-custom-lists-dialog .sheet-custom-body { display: flex; flex-direction: column; gap: var(--space-2); max-height: var(--options-body-max-height); overflow-y: auto; }
+#sheet-custom-lists-dialog .sheet-custom-heading { width: auto; min-width: 0; margin: 0; text-align: left; }
+#sheet-custom-lists-dialog .dialog-list { box-sizing: border-box; height: var(--options-custom-lists-list-height); max-height: var(--options-custom-lists-list-height); margin: 0; padding: var(--space-1); overflow-y: auto; }
+#sheet-custom-lists-dialog .sheet-custom-row { display: block; min-height: var(--control-height-sm); padding: 0 var(--space-2); border-radius: var(--control-radius); font-size: var(--font-size-sm); line-height: var(--control-height-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#sheet-custom-lists-dialog .sheet-custom-row:hover { background: var(--ui-hover); }
+#sheet-custom-lists-dialog .sheet-custom-row.active { background: var(--color-accent-bg); color: var(--color-text); }
+#sheet-custom-lists-dialog .sheet-custom-actions { display: flex; align-items: center; gap: var(--space-2); }
+#sheet-custom-lists-dialog .sheet-custom-editor { box-sizing: border-box; flex: none; width: var(--control-width-full); max-width: var(--control-width-full); height: auto; min-height: var(--options-custom-lists-editor-min-height); padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: vertical; line-height: normal; }
+#sheet-custom-lists-dialog .sheet-custom-editor[readonly] { background: var(--ui-surface-muted); color: var(--color-text); }
+#sheet-custom-lists-dialog .sheet-custom-note { margin: 0; color: var(--color-text); font-size: var(--control-font-size); line-height: 1.5; word-break: keep-all; overflow-wrap: break-word; }
+#sheet-custom-lists-dialog .dialog-status-row:has(> :empty) { display: none; }
 /* PD-1178: SHEET 옵션 ▸ 데이터 ▸ 기본 레이아웃 편집 대화상자. 콤보는 가장 긴 부분합 선택지가 들어가는 --control-width-lg 200px를 쓴다. */
 #sheet-opt-default-layout-dialog { width: min(var(--options-layout-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
 #sheet-opt-default-layout-dialog .sheet-opt-layout-body { display: flex; flex-direction: column; gap: var(--space-3); max-height: var(--options-body-max-height); overflow-y: auto; }

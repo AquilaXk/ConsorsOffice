@@ -239,6 +239,8 @@
       fill("sheet-pivot-col2-select", true);
       fill("sheet-pivot-value-select", false);
       fill("sheet-pivot-value2-select", true);
+      // 새 피벗 기본 선택은 표시 순서가 아니라 데이터 원본 열(첫 열 행, 마지막 열 값)을 유지한다.
+      if (opts.resetDefaults && names.length > 0) setSelect("sheet-pivot-row-select", "0");
       if (names.length > 1 && (opts.resetDefaults || val("sheet-pivot-value-select") === "0")) {
         setSelect("sheet-pivot-value-select", String(names.length - 1));
       }
@@ -362,6 +364,9 @@
       for (const id of ["sheet-pivot-opt-show-error-value", "sheet-pivot-opt-show-blank-cells"]) {
         $(id)?.addEventListener("change", () => syncPivotOptionsDependents());
       }
+      $("btn-sheet-pivot-opt-custom-lists")?.addEventListener("click", () => {
+        host.__CONSORSOFFICE_OFFICE_OPTIONS__?.openSheetCustomListsDialog?.();
+      });
       const tabs = Array.from(document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]"));
       tabs.forEach((btn, idx) => {
         btn.addEventListener("click", () => activateOptionsTab(btn.dataset.pivotOptTab));
@@ -448,7 +453,7 @@
       sheetHistory?.runtime?.getController?.()?.snapshotDomSheetCells();
       ensurePivotControls();
       pivot.editTarget = null;
-      pivot.fieldListSort = "dataSource";
+      pivot.fieldListSort = model.PIVOT_OPTIONS_DEFAULTS.fieldListSort;
       setApplyButtonLabel("만들기");
       const r = getRange();
       const multi = r.r1 !== r.r2 || r.c1 !== r.c2;
@@ -471,7 +476,7 @@
         return false;
       }
       pivot.editTarget = null;
-      pivot.fieldListSort = "dataSource";
+      pivot.fieldListSort = model.PIVOT_OPTIONS_DEFAULTS.fieldListSort;
       setApplyButtonLabel("만들기");
       setVal("sheet-pivot-range", table.name);
       setChecked("sheet-pivot-header", table.header !== false);
@@ -792,14 +797,44 @@
         say("하위 수준 표시할 데이터가 없습니다.");
         return false;
       }
-      const payload = workbookPayload();
-      const srcCells = new Map();
-      for (const item of payload.cells) {
-        if (item.sheet === pivotEntry.sourceSheet) {
-          srcCells.set(String(item.cell).toUpperCase(), String(item.value ?? ""));
+      const controller = sheetHistory?.runtime?.getController?.();
+      if (controller && pivotEntry.sourceSheet === getActiveSheetName()) controller.snapshotDomSheetCells?.();
+      const srcMap = sheetDataStore[pivotEntry.sourceSheet] || {};
+      const formulaTargets = [];
+      for (let r0 = box.row0; r0 <= box.row1; r0 += 1) {
+        for (let c0 = box.col0; c0 <= box.col1; c0 += 1) {
+          const ref = rules.refOf(r0, c0);
+          if (sheetStoreHelpers?.isFormulaStr?.(String(srcMap[ref]?.formula || ""))) {
+            formulaTargets.push({ sheet: pivotEntry.sourceSheet, cell: ref });
+          }
         }
       }
-      const cellAt = (r0, c0) => srcCells.get(rules.refOf(r0, c0)) || "";
+      // 하위 수준 시트에는 수식 문자열이 아니라 계산된 값을 복사한다.
+      const computedValues = new Map();
+      if (formulaTargets.length > 0 && typeof sheetStoreHelpers?.evaluateStatelessTargets === "function") {
+        try {
+          const values = await sheetStoreHelpers.evaluateStatelessTargets(
+            sheetDataStore,
+            pivotEntry.sourceSheet,
+            formulaTargets
+          );
+          if (Array.isArray(values)) {
+            formulaTargets.forEach((target, idx) => {
+              if (values[idx] !== undefined && values[idx] !== null) {
+                computedValues.set(target.cell, String(values[idx]));
+              }
+            });
+          }
+        } catch {
+          // 평가에 실패하면 저장된 계산값으로 대체한다.
+        }
+      }
+      const cellAt = (r0, c0) => {
+        const ref = rules.refOf(r0, c0);
+        if (computedValues.has(ref)) return computedValues.get(ref);
+        const raw = String(srcMap[ref]?.value ?? "");
+        return sheetStoreHelpers?.isFormulaStr?.(raw) ? "" : raw;
+      };
       const width = box.col1 - box.col0 + 1;
       const filters = Array.isArray(pivotEntry.filters) ? pivotEntry.filters : [];
       const criteria = [...(detail.rowFields || []), ...(detail.colFields || [])];
@@ -911,6 +946,7 @@
       insertPivotSlicers,
       updatePivotSlicerMeta,
       updatePivotOptions,
+      updatePivotOptionsMany,
       togglePivotGroup,
       removePivotSlicer,
       applySlicerFilter,
@@ -1043,6 +1079,7 @@
       deletePivot,
       renamePivot,
       updatePivotOptions,
+      updatePivotOptionsMany,
       togglePivotGroup,
       pivotAtActive,
       syncBar,

@@ -90,6 +90,26 @@
     Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]),
   ]);
   const PIVOT_BLANK_ITEM_TEXTS = new Set(["", "(Blank)", "(빈 셀)"]);
+  const MAX_CUSTOM_LISTS = 20;
+  const MAX_CUSTOM_LIST_ITEMS = 255;
+
+  function userCustomLists() {
+    const raw = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetCustomLists?.();
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (const list of raw) {
+      if (out.length >= MAX_CUSTOM_LISTS) break;
+      if (!Array.isArray(list)) continue;
+      const items = [];
+      for (const item of list) {
+        if (items.length >= MAX_CUSTOM_LIST_ITEMS) break;
+        const text = typeof item === "string" ? item.trim() : "";
+        if (text) items.push(text);
+      }
+      if (items.length > 0) out.push(items);
+    }
+    return out;
+  }
 
   const AGG_KINDS = Object.freeze(["sum", "average", "count", "min", "max"]);
   const AGG_SET = new Set(AGG_KINDS);
@@ -737,6 +757,8 @@
     const trackedCols = [...new Set([...spec.rowFields, ...spec.colFields, ...spec.filterFields])];
     const fieldItems = {};
     const availableFieldItems = {};
+    const fieldBlanks = {};
+    const availableFieldBlanks = {};
     const fieldSeen = new Map();
     const availSeen = new Map();
     for (const c of trackedCols) {
@@ -805,7 +827,10 @@
       for (const c of trackedCols) rowCache.set(c, normalizePivotKeyPair(readCell(r0, box.col0 + c)));
       for (const c of trackedCols) {
         const pair = rowCache.get(c);
-        if (pair.disp === "") continue;
+        if (pair.disp === "") {
+          fieldBlanks[c] = true;
+          continue;
+        }
         const seen = fieldSeen.get(c);
         if (!seen.has(pair.canon)) {
           seen.add(pair.canon);
@@ -814,7 +839,6 @@
       }
       for (const c of trackedCols) {
         const pair = rowCache.get(c);
-        if (pair.disp === "") continue;
         let passesOther = true;
         for (const cf of compiledFilters) {
           if (cf.col === c) continue;
@@ -823,6 +847,10 @@
             passesOther = false;
             break;
           }
+        }
+        if (pair.disp === "") {
+          if (passesOther) availableFieldBlanks[c] = true;
+          continue;
         }
         if (!passesOther) continue;
         const seen = availSeen.get(c);
@@ -1069,6 +1097,8 @@
       rowSubtotals,
       fieldItems,
       availableFieldItems,
+      fieldBlanks,
+      availableFieldBlanks,
     };
   }
 
@@ -1239,6 +1269,11 @@
     }
 
     const plainMap = (raw) => (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {});
+    const trueMap = (raw) => {
+      const out = {};
+      for (const [key, value] of Object.entries(plainMap(raw))) if (value === true) out[key] = true;
+      return out;
+    };
     return {
       rowKeys,
       rowTuples,
@@ -1248,17 +1283,24 @@
       rowSubtotals,
       fieldItems: plainMap(result.fieldItems),
       availableFieldItems: plainMap(result.availableFieldItems),
+      fieldBlanks: trueMap(result.fieldBlanks),
+      availableFieldBlanks: trueMap(result.availableFieldBlanks),
     };
   }
 
   function tupleCanon(tuple) {
-    return JSON.stringify(tuple.map((v) => String(v ?? "").toLowerCase()));
+    return JSON.stringify(
+      tuple.map((v) => {
+        const text = String(v ?? "").trim();
+        return PIVOT_BLANK_ITEM_TEXTS.has(text) ? "(blank)" : text.toLowerCase();
+      })
+    );
   }
 
   function customListRanks(values) {
     const cleaned = values.filter((v) => !PIVOT_BLANK_ITEM_TEXTS.has(String(v).trim()));
     if (cleaned.length < 2) return null;
-    for (const list of PIVOT_CUSTOM_LISTS) {
+    for (const list of [...userCustomLists(), ...PIVOT_CUSTOM_LISTS]) {
       const lower = new Map(list.map((item, i) => [item.toLowerCase(), i]));
       if (!cleaned.every((v) => lower.has(String(v).trim().toLowerCase()))) continue;
       const ranks = new Map();
@@ -1329,7 +1371,13 @@
   function noDataItems(norm, col) {
     const pick = (map) => (map ? map[col] ?? map[String(col)] : undefined);
     const raw = pick(norm.availableFieldItems) ?? pick(norm.fieldItems) ?? [];
-    return Array.isArray(raw) ? raw.filter((v) => !PIVOT_BLANK_ITEM_TEXTS.has(String(v).trim())) : [];
+    const items = Array.isArray(raw) ? raw.filter((v) => !PIVOT_BLANK_ITEM_TEXTS.has(String(v).trim())) : [];
+    const hasBlank =
+      norm.availableFieldBlanks !== undefined
+        ? pick(norm.availableFieldBlanks) === true
+        : pick(norm.fieldBlanks) === true;
+    if (hasBlank) items.push("(Blank)");
+    return items;
   }
 
   function missingNoDataTuples(norm, fieldCols, existingRows, cap) {
@@ -2219,6 +2267,7 @@
     aggLabelOf,
     defaultValueFieldName,
     numberText,
+    builtinCustomLists: () => PIVOT_CUSTOM_LISTS.map((list) => [...list]),
     parseSingleBox0,
     normalizeRangeA1,
     normalizePivotLayout,

@@ -70,14 +70,14 @@ test("document option rows split implemented and missing items", () => {
 
   const extraTabs = findRow(
     rows,
-    "옵션 ▸ 언어·접근성·리본 사용자 지정·빠른 실행 도구 모음·보안 센터 탭",
+    "옵션 ▸ 언어·접근성·리본 사용자 지정·빠른 실행 도구 모음·추가 기능·보안 센터 탭",
   );
   assert.equal(extraTabs[3], "같음");
   assert.match(extraTabs[4], /PD-1119/);
 
   const missingGeneral = findRow(
     rows,
-    "옵션 ▸ 추가 기능·사전 기반 맞춤법 옵션",
+    "옵션 ▸ 사전 기반 맞춤법 옵션",
   );
   assert.equal(missingGeneral[3], "없음");
 });
@@ -87,13 +87,13 @@ test("sheet and slide option rows split remaining tabs", () => {
   assert.equal(findRow(sheet.rows, "옵션")[3], "같음");
   const sheetMissing = findRow(sheet.rows, "옵션 ▸ 나머지 세부 옵션 탭");
   assert.equal(sheetMissing[3], "없음");
-  assert.match(sheetMissing[5], /일반·수식·언어 교정·저장·접근성·고급·리본 사용자 지정·빠른 실행 도구 모음 8탭/);
+  assert.match(sheetMissing[5], /일반·수식·언어 교정·저장·접근성·고급·리본 사용자 지정·빠른 실행 도구 모음·추가 기능 9탭/);
 
   const slide = countsOf("slide.md");
   assert.equal(findRow(slide.rows, "옵션")[3], "같음");
   const slideMissing = findRow(slide.rows, "옵션 ▸ 나머지 세부 옵션 탭");
   assert.equal(slideMissing[3], "없음");
-  assert.match(slideMissing[5], /일반·언어 교정·저장·접근성·고급·리본 사용자 지정·빠른 실행 도구 모음 7탭/);
+  assert.match(slideMissing[5], /일반·언어 교정·저장·접근성·고급·리본 사용자 지정·빠른 실행 도구 모음·추가 기능 8탭/);
 });
 
 test("parity summary matches the tables", () => {

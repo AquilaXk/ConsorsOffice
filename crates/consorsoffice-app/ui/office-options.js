@@ -949,6 +949,13 @@
     if (save) save.disabled = mode !== "manual";
   }
 
+  function syncAddinsForm(document, kit, module) {
+    const prefix = module === "SLIDE" ? "slide-opt" : "sheet-opt";
+    const first = document.getElementById(`${prefix}-addins-manage`)?.querySelector?.("option");
+    if (!first) return;
+    kit?.setSelect?.(`${prefix}-addins-manage`, first.value);
+  }
+
   function syncSheetForm(document, kit) {
     const o = getSheetOptions();
     const activeSheet = runtime.getActiveSheetName?.() || "Sheet1";
@@ -995,6 +1002,7 @@
     kit.setChecked("sheet-opt-live-preview", o.livePreview);
     setSheetA11yFontSelect(document, kit, fontSizePt);
     syncSheetAdvancedForm(document, kit, o);
+    syncAddinsForm(document, kit, "SHEET");
   }
 
   function syncSlideForm(document, kit) {
@@ -1013,6 +1021,7 @@
     kit.setChecked("slide-opt-mini-toolbar", o.miniToolbar);
     kit.setChecked("slide-opt-live-preview", o.livePreview);
     syncSlideAdvancedForm(document, kit, o);
+    syncAddinsForm(document, kit, "SLIDE");
   }
 
   function syncSlideProofDependents(doc) {
@@ -1892,6 +1901,10 @@
     if (initialTab === "ribbon") doc.getElementById("sheet-opt-ribbon-source")?.focus?.();
     else if (initialTab === "quick") doc.getElementById("sheet-opt-quick-show")?.focus?.();
     else if (initialTab === "proofing") doc.getElementById("btn-sheet-opt-ac-open")?.focus?.();
+    else if (initialTab === "addins") {
+      const trigger = doc.querySelector?.('.custom-select[data-select-id="sheet-opt-addins-manage"] .custom-select-trigger');
+      (trigger || doc.getElementById("sheet-opt-addins-manage"))?.focus?.();
+    }
     else doc.getElementById("sheet-opt-font-size")?.focus?.();
     return true;
   }
@@ -1985,6 +1998,10 @@
     if (initialTab === "ribbon") doc.getElementById("slide-opt-ribbon-source")?.focus?.();
     else if (initialTab === "quick") doc.getElementById("slide-opt-quick-show")?.focus?.();
     else if (initialTab === "proofing") doc.getElementById("btn-slide-opt-ac-open")?.focus?.();
+    else if (initialTab === "addins") {
+      const trigger = doc.querySelector?.('.custom-select[data-select-id="slide-opt-addins-manage"] .custom-select-trigger');
+      (trigger || doc.getElementById("slide-opt-addins-manage"))?.focus?.();
+    }
     else doc.getElementById("slide-opt-user-name")?.focus?.();
     return true;
   }

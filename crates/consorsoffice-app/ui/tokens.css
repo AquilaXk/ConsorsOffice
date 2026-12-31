@@ -1786,10 +1786,16 @@
   /* PD-1151: DOC 옵션 저장 탭 경로 행·하위 체크박스. 라벨 열은 Linux CJK 한글 전각(1em) 글꼴에서 가장 긴 라벨과 경로 기본값이 잘리지 않게 잡는다. */
   --options-save-label-width: 224px;
   --options-save-sub-indent: 21px;
-  /* PD-1165: DOC 옵션 고급 탭 라벨 열·보조 행·우편 주소 상자. */
+  /* PD-1169: DOC 옵션 고급 탭 라벨 열·보조 행·우편 주소 상자. */
   --options-adv-label-width: 240px;
   --options-adv-sub-indent: 21px;
   --options-adv-mail-height: 72px;
+  /* PD-1171: DOC·SHEET·SLIDE 옵션 추가 기능 탭 목록 높이·안내/스토어 글리프·세부 라벨 열·구역 들여쓰기. */
+  --options-addins-list-height: 280px;
+  --options-addins-intro-icon-size: 28px;
+  --options-addins-store-icon-size: 20px;
+  --options-addins-detail-label-width: 56px;
+  --options-addins-group-indent: 20px;
   /* PD-1146: ConsorsOffice 배경 `구름` 무늬 색. */
   --office-cloud-a: rgba(255, 255, 255, 0.55);
   --office-cloud-b: rgba(255, 255, 255, 0.32);

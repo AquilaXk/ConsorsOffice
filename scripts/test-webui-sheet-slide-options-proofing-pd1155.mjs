@@ -67,7 +67,7 @@ test("PD-1155 SLIDE proofing tab matches Korean real capture 1:1 with three sect
   assert.equal(dlg.open, true);
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent.trim()),
-    ["일반", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"],
+    ["일반", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음", "추가 기능"],
     "SLIDE left navigation adds 언어 교정 right after 일반",
   );
 
@@ -118,8 +118,8 @@ test("PD-1155 SHEET exclusion is superseded by the PD-1166 SHEET proofing tab", 
   assert.equal(dlg.open, true);
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent.trim()),
-    ["일반", "수식", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"],
-    "SHEET adds 언어 교정 as its third tab",
+    ["일반", "수식", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음", "추가 기능"],
+"SHEET adds 언어 교정 as its third tab and 추가 기능 at the end"
   );
   assert.ok(dlg.querySelector('[data-sheet-opt-tab="proofing"]'));
   assert.ok(dlg.querySelector('[data-sheet-opt-panel="proofing"]'));

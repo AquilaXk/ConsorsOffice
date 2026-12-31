@@ -1098,6 +1098,26 @@
     "opt-mark-break": {
       layers: [ink("M6 6H12V18 M12 18L16 14 M18 6V18", 1.5)],
     },
+    // DOC options add-ins intro pictogram (PD-1171): a folded-corner list sheet with an orange gear badge.
+    "opt-addins": {
+      layers: [
+        { d: "M1.6 1.4h12.9l4.5 4.5v15q0 1.2-1.2 1.2H1.6q-1.2 0-1.2-1.2V2.6q0-1.2 1.2-1.2z", fill: PAL, stroke: INK, width: 1.4, join: "round" },
+        { d: "M14.5 1.4v3.4q0 1.1 1.1 1.1h3.4", fill: "none", stroke: INK, width: 1.4, join: "round" },
+        { d: "M2.7 5h1.9v1.9H2.7z M6.1 5.95h5.4 M2.7 9.1h1.9v1.9H2.7z M6.1 10.05h5.4 M2.7 13.2h1.9v1.9H2.7z M6.1 14.15h4.2", fill: "none", stroke: INK, width: 1.15, cap: "round", join: "round" },
+        fill(circle(17.4, 17.4, 5.3), PAL),
+        fill(`${circle(17.4, 17.4, 3.63)}${circle(21.62, 17.4, 1.78)}${circle(20.38, 20.38, 1.78)}${circle(17.4, 21.62, 1.78)}${circle(14.42, 20.38, 1.78)}${circle(13.18, 17.4, 1.78)}${circle(14.42, 14.42, 1.78)}${circle(17.4, 13.18, 1.78)}${circle(20.38, 14.42, 1.78)}`, ORANGE),
+        fill(circle(17.4, 17.4, 2.14), PAL),
+      ],
+    },
+    // SHEET·SLIDE options add-ins store pictogram (PD-1171): a list document with a blue gear badge.
+    "office-addins": {
+      layers: [
+        { d: "M4.6 2h10.8q1.2 0 1.2 1.2v16.6q0 1.2-1.2 1.2H4.6q-1.2 0-1.2-1.2V3.2Q3.4 2 4.6 2z", fill: PAL, stroke: INK, width: 1.4, join: "round" },
+        { d: "M5.7 5.5h1.9v1.9H5.7z M9.1 6.45h4.3 M5.7 9.6h1.9v1.9H5.7z M9.1 10.55h4.3 M5.7 13.7h1.9v1.9H5.7z M9.1 14.65h3.4", fill: "none", stroke: INK, width: 1.15, cap: "round", join: "round" },
+        fill(`${circle(17, 17.4, 3.3)}${circle(20.75, 17.4, 1.6)}${circle(19.65, 20.05, 1.6)}${circle(17, 21.15, 1.6)}${circle(14.35, 20.05, 1.6)}${circle(13.25, 17.4, 1.6)}${circle(14.35, 14.75, 1.6)}${circle(17, 13.65, 1.6)}${circle(19.65, 14.75, 1.6)}`, BLUE),
+        fill(circle(17, 17.4, 1.95), PAL),
+      ],
+    },
     // DOC Options > Trust Center shield icon (measured from reference Trust Center capture).
     "opt-trust-shield": {
       layers: [

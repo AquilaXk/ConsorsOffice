@@ -4989,6 +4989,7 @@
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="advanced">고급</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="ribbon">리본 사용자 지정</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="quick">빠른 실행 도구 모음</button>
+          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="addins">추가 기능</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="trust">보안 센터</button>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="표시" data-opt-panel="display" hidden>
@@ -5428,6 +5429,55 @@
             <div class="dialog-status-row"><span id="doc-opt-quick-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           </fieldset>
         </div>
+        <div class="dialog-body office-opt-addins" role="tabpanel" aria-label="추가 기능" data-opt-panel="addins" hidden>
+          <div class="office-opt-addins-intro">
+            <span class="office-opt-addins-intro-glyph" data-icon="opt-addins" aria-hidden="true"></span>
+            <span class="office-opt-addins-intro-text">ConsorsOffice 추가 기능을 보고 관리합니다.</span>
+          </div>
+          <h3 class="office-opt-addins-title" id="doc-opt-addins-title">추가 기능</h3>
+          <div class="office-opt-addins-list" role="region" aria-labelledby="doc-opt-addins-title" tabindex="0">
+            <table class="office-opt-addins-table" id="doc-opt-addins-list">
+              <colgroup><col class="office-opt-addins-col-name" /><col class="office-opt-addins-col-location" /><col class="office-opt-addins-col-type" /></colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">이름<span class="office-opt-addins-sort" data-icon="chevron-up" aria-hidden="true"></span></th>
+                  <th scope="col">위치</th>
+                  <th scope="col">형식</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">활성 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">활성 응용 프로그램 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">비활성 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">비활성 응용 프로그램 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">문서 관련 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">문서 관련 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">사용하지 않는 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">사용하지 않는 응용 프로그램 추가 기능 없음</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <dl class="office-opt-addins-detail">
+            <div class="office-opt-addins-detail-row"><dt>추가 기능:</dt><dd id="doc-opt-addins-detail-name"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>게시자:</dt><dd id="doc-opt-addins-detail-publisher"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>호환성:</dt><dd id="doc-opt-addins-detail-compat"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>위치:</dt><dd id="doc-opt-addins-detail-location"></dd></div>
+            <div class="office-opt-addins-detail-row office-opt-addins-detail-desc"><dt>설명:</dt><dd id="doc-opt-addins-detail-description"></dd></div>
+          </dl>
+          <div class="dialog-row office-opt-addins-manage-row">
+            <label class="dialog-label office-opt-addins-manage-label" for="doc-opt-addins-manage">관리(<span class="dialog-key">A</span>):</label>
+            <select id="doc-opt-addins-manage" class="sb-combo dialog-select" data-accesskey="a">
+              <option value="com" selected>COM 추가 기능</option>
+              <option value="actions">동작</option>
+              <option value="word-native">DOC 추가 기능</option>
+              <option value="templates">서식 파일</option>
+              <option value="xml-schema">XML 스키마</option>
+              <option value="xml">XML 확장 팩</option>
+              <option value="disabled">사용할 수 없는 항목</option>
+            </select>
+            <button type="button" id="btn-doc-opt-addins-go" class="dialog-btn" data-accesskey="g" data-button-width="md" disabled title="오프라인 환경에서는 추가 기능 관리 대화상자를 지원하지 않습니다">이동(<span class="dialog-key">G</span>)…</button>
+          </div>
+        </div>
         <div class="dialog-body" role="tabpanel" aria-label="보안 센터" data-opt-panel="trust" hidden>
           <fieldset class="dialog-group">
             <legend>문서 관련 설정</legend>
@@ -5557,6 +5607,7 @@
           <button id="sheet-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-advanced" data-sheet-opt-tab="advanced" tabindex="-1">고급</button>
           <button id="sheet-opt-tab-ribbon" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-ribbon" data-sheet-opt-tab="ribbon" tabindex="-1">리본 사용자 지정</button>
           <button id="sheet-opt-tab-quick" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-quick" data-sheet-opt-tab="quick" tabindex="-1">빠른 실행 도구 모음</button>
+          <button id="sheet-opt-tab-addins" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-addins" data-sheet-opt-tab="addins" tabindex="-1">추가 기능</button>
         </div>
         <div id="sheet-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-general" data-sheet-opt-panel="general">
           <fieldset class="dialog-group">
@@ -5846,6 +5897,50 @@
             </div>
           </fieldset>
         </div>
+        <div id="sheet-opt-panel-addins" class="dialog-body office-opt-addins" role="tabpanel" aria-labelledby="sheet-opt-tab-addins" data-sheet-opt-panel="addins" hidden>
+          <button type="button" id="btn-sheet-opt-addins-store" class="office-opt-addins-store" disabled title="오프라인 환경에서는 추가 기능 스토어를 지원하지 않습니다"><span class="office-opt-addins-store-glyph" data-icon="office-addins" aria-hidden="true"></span><span>ConsorsOffice 추가 기능을 보고 관리합니다.</span></button>
+          <h3 class="office-opt-addins-title" id="sheet-opt-addins-title">추가 기능</h3>
+          <div class="office-opt-addins-list" role="region" aria-labelledby="sheet-opt-addins-title" tabindex="0">
+            <table class="office-opt-addins-table" id="sheet-opt-addins-list">
+              <colgroup><col class="office-opt-addins-col-name" /><col class="office-opt-addins-col-location" /><col class="office-opt-addins-col-type" /></colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">이름<span class="office-opt-addins-sort" data-icon="chevron-up" aria-hidden="true"></span></th>
+                  <th scope="col">위치</th>
+                  <th scope="col">형식</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">활성 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">활성 응용 프로그램 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">비활성 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">비활성 응용 프로그램 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">문서 관련 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">문서 관련 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">사용하지 않는 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">사용하지 않는 응용 프로그램 추가 기능 없음</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <dl class="office-opt-addins-detail">
+            <div class="office-opt-addins-detail-row"><dt>추가 기능:</dt><dd id="sheet-opt-addins-detail-name"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>게시자:</dt><dd id="sheet-opt-addins-detail-publisher"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>호환성:</dt><dd id="sheet-opt-addins-detail-compat"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>위치:</dt><dd id="sheet-opt-addins-detail-location"></dd></div>
+            <div class="office-opt-addins-detail-row office-opt-addins-detail-desc"><dt>설명:</dt><dd id="sheet-opt-addins-detail-description"></dd></div>
+          </dl>
+          <div class="dialog-row office-opt-addins-manage-row">
+            <label class="dialog-label office-opt-addins-manage-label" for="sheet-opt-addins-manage">관리(<span class="dialog-key">A</span>):</label>
+            <select id="sheet-opt-addins-manage" class="sb-combo dialog-select" data-accesskey="a">
+              <option value="sheet-native" selected>SHEET 추가 기능</option>
+              <option value="com">COM 추가 기능</option>
+              <option value="actions">동작(A)</option>
+              <option value="xml">XML 확장 팩</option>
+              <option value="disabled">사용할 수 없는 항목</option>
+            </select>
+            <button type="button" id="btn-sheet-opt-addins-go" class="dialog-btn" data-accesskey="g" data-button-width="md" disabled title="오프라인 환경에서는 추가 기능 관리 대화상자를 지원하지 않습니다">이동(<span class="dialog-key">G</span>)…</button>
+          </div>
+        </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-opt-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
@@ -5864,6 +5959,7 @@
           <button id="slide-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-advanced" data-slide-opt-tab="advanced" tabindex="-1">고급</button>
           <button id="slide-opt-tab-ribbon" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-ribbon" data-slide-opt-tab="ribbon" tabindex="-1">리본 사용자 지정</button>
           <button id="slide-opt-tab-quick" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-quick" data-slide-opt-tab="quick" tabindex="-1">빠른 실행 도구 모음</button>
+          <button id="slide-opt-tab-addins" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-addins" data-slide-opt-tab="addins" tabindex="-1">추가 기능</button>
         </div>
         <div id="slide-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-general" data-slide-opt-panel="general">
           <fieldset class="dialog-group">
@@ -6073,6 +6169,49 @@
               <label class="dialog-checkbox"><input id="slide-opt-quick-pos-below" type="radio" name="slide-opt-quick-pos" value="below" /><span>리본 아래</span></label>
             </div>
           </fieldset>
+        </div>
+        <div id="slide-opt-panel-addins" class="dialog-body office-opt-addins" role="tabpanel" aria-labelledby="slide-opt-tab-addins" data-slide-opt-panel="addins" hidden>
+          <button type="button" id="btn-slide-opt-addins-store" class="office-opt-addins-store" disabled title="오프라인 환경에서는 추가 기능 스토어를 지원하지 않습니다"><span class="office-opt-addins-store-glyph" data-icon="office-addins" aria-hidden="true"></span><span>ConsorsOffice 추가 기능을 보고 관리합니다.</span></button>
+          <h3 class="office-opt-addins-title" id="slide-opt-addins-title">추가 기능</h3>
+          <div class="office-opt-addins-list" role="region" aria-labelledby="slide-opt-addins-title" tabindex="0">
+            <table class="office-opt-addins-table" id="slide-opt-addins-list">
+              <colgroup><col class="office-opt-addins-col-name" /><col class="office-opt-addins-col-location" /><col class="office-opt-addins-col-type" /></colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">이름<span class="office-opt-addins-sort" data-icon="chevron-up" aria-hidden="true"></span></th>
+                  <th scope="col">위치</th>
+                  <th scope="col">형식</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">활성 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">활성 응용 프로그램 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">비활성 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">비활성 응용 프로그램 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">문서 관련 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">문서 관련 추가 기능 없음</td></tr>
+                <tr class="office-opt-addins-group"><th colspan="3" scope="rowgroup">사용하지 않는 응용 프로그램 추가 기능</th></tr>
+                <tr class="office-opt-addins-empty"><td colspan="3">사용하지 않는 응용 프로그램 추가 기능 없음</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <dl class="office-opt-addins-detail">
+            <div class="office-opt-addins-detail-row"><dt>추가 기능:</dt><dd id="slide-opt-addins-detail-name"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>게시자:</dt><dd id="slide-opt-addins-detail-publisher"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>호환성:</dt><dd id="slide-opt-addins-detail-compat"></dd></div>
+            <div class="office-opt-addins-detail-row"><dt>위치:</dt><dd id="slide-opt-addins-detail-location"></dd></div>
+            <div class="office-opt-addins-detail-row office-opt-addins-detail-desc"><dt>설명:</dt><dd id="slide-opt-addins-detail-description"></dd></div>
+          </dl>
+          <div class="dialog-row office-opt-addins-manage-row">
+            <label class="dialog-label office-opt-addins-manage-label" for="slide-opt-addins-manage">관리(<span class="dialog-key">A</span>):</label>
+            <select id="slide-opt-addins-manage" class="sb-combo dialog-select" data-accesskey="a">
+              <option value="com" selected>COM 추가 기능</option>
+              <option value="slide-native">SLIDE 추가 기능</option>
+              <option value="actions">동작(A)</option>
+              <option value="disabled">사용할 수 없는 항목</option>
+            </select>
+            <button type="button" id="btn-slide-opt-addins-go" class="dialog-btn" data-accesskey="g" data-button-width="md" disabled title="오프라인 환경에서는 추가 기능 관리 대화상자를 지원하지 않습니다">이동(<span class="dialog-key">G</span>)…</button>
+          </div>
         </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>

@@ -393,7 +393,7 @@ test("PD-493-4: SHEET 파일 ▸ 옵션 persists localStorage, validates fail-cl
 
   const dlg = byId(d, "sheet-options-dialog");
   assert.ok(dlg && dlg.open, "#sheet-options-dialog opens");
-  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent), ["일반", "수식", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"]);
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent), ["일반", "수식", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음", "추가 기능"]);
 
   // Fail-closed invalid inputs clamped cleanly.
   byId(d, "sheet-opt-font-size").value = "9999";
@@ -452,7 +452,7 @@ test("PD-493-4b: SLIDE 파일 ▸ 옵션 persists localStorage, validates fail-c
 
   const dlg = byId(d, "slide-options-dialog");
   assert.ok(dlg && dlg.open, "#slide-options-dialog opens");
-  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent), ["일반", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"]);
+  assert.deepEqual([...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent), ["일반", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음", "추가 기능"]);
 
   byId(d, "slide-opt-user-name").value = "이순신";
   byId(d, "slide-opt-user-initials").value = "LSS";

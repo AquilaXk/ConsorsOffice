@@ -22,7 +22,7 @@
   const SAVE_PATH_MAX = 260;
   const RULER_UNITS = ["cm", "mm", "in", "pt"];
   const PASTE_MODES = ["keep", "merge", "text"];
-  // 고급 탭 선택 목록 (PD-1165): 실캡처에 보이는 선택지만 둔다.
+  // 고급 탭 선택 목록 (PD-1169): 실캡처에 보이는 선택지만 둔다.
   const ADV_UPDATE_STYLE_MATCHES = ["keepBullets"];
   const ADV_DEFAULT_PARAGRAPH_STYLES = ["normal"];
   const ADV_PASTE_SAME_DOC = ["keepSource"];
@@ -245,7 +245,7 @@
     a11yScreenTipShortcuts: true,
     showStartScreen: true,
     a11yExpandHeadings: false,
-    // 고급 (PD-1165)
+    // 고급 (PD-1169)
     rulerUnit: "cm",
     dragDropEdit: true,
     ctrlClickLink: true,
@@ -3138,6 +3138,8 @@
       kit.setChecked("doc-opt-privacy-warn-review", options.privacyWarnReview);
       kit.setChecked("doc-opt-privacy-remove-save", options.privacyRemoveOnSave);
       syncAdvMirrors();
+      const addinsManage = document.getElementById("doc-opt-addins-manage");
+      kit.setSelect("doc-opt-addins-manage", addinsManage?.querySelector("option")?.value || "com");
       activateTab(initialTab || "general");
       kit.openDialog("doc-options-dialog");
       renderLanguageLists();

@@ -869,7 +869,7 @@
   --modal-fld-padding-top: 14px;
   --modal-fld-column-gap: 14px;
   --modal-fld-select-col: 152px;
-  --modal-fld-props-col: 190px;
+  --modal-fld-props-col: 204px;
   --modal-fld-props-height: 196px;
   --modal-fld-list-height: 148px;
   --modal-fld-props-label-col: 52px;
@@ -1222,7 +1222,7 @@
   --modal-pwd-notice-height: 67px;
   --modal-pwd-footer-height: 45px;
   --modal-pwd-footer-padding-right: 14px;
-  --modal-pwd-button-width: 98px;
+  --modal-pwd-button-width: var(--button-width-md);
   --modal-openpwd-dialog-width: 380px;
   --modal-openpwd-dialog-height: 152px;
   --modal-openpwd-content-height: 120px;
@@ -1367,7 +1367,7 @@
   --modal-slink-bookmark-dialog-width: 280px;
   --modal-slink-bookmark-list-height: 96px;
   --modal-slink-button-top: 310px;
-  --modal-slink-remove-width: 73px;
+  --modal-slink-remove-width: var(--button-width-md);
   --modal-slink-action-width: 50px;
   --modal-slink-button-gap: 14px;
   --modal-slink-footer-padding-right: 20px;

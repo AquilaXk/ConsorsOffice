@@ -4055,8 +4055,8 @@
       btnDel.hidden = true;
       const footer = appendAll(el("div", "dialog-footer"),
         btnDel,
-        mkBtn("dialog-btn dialog-btn-primary", "확인", () => applyFieldDialog(), "btn-base-field-ok"),
-        mkBtn("dialog-btn", "취소", () => closeDialog(dlg), "btn-base-field-cancel")
+        mkBtn("dialog-btn", "취소", () => closeDialog(dlg), "btn-base-field-cancel"),
+        mkBtn("dialog-btn dialog-btn-primary", "확인", () => applyFieldDialog(), "btn-base-field-ok")
       );
       appendAll(wrap, titleBar, body, footer);
       dlg.appendChild(wrap);

@@ -44,7 +44,7 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
     ["--modal-pwd-label-gap", "var\\(--label-control-gap\\)"],
     ["--modal-pwd-row-width", "350px"],
     ["--modal-pwd-field-width", "var\\(--control-width-full\\)"],
-    ["--modal-pwd-button-width", "98px"],
+    ["--modal-pwd-button-width", "var\\(--button-width-md\\)"],
     ["--modal-openpwd-dialog-width", "380px"],
     ["--modal-openpwd-dialog-height", "152px"],
     ["--modal-openpwd-content-height", "120px"],

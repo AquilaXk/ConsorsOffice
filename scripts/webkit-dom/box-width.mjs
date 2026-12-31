@@ -62,6 +62,7 @@ export const FULL_WIDTH_ALLOWLIST = [
   // Long text, paths, URLs, descriptors and alt text.
   { id: "#doc-cap-text", reason: "캡션 텍스트(긴 텍스트)" },
   { id: "#doc-form-label", reason: "양식 컨트롤 라벨(긴 텍스트)" },
+  { id: "#doc-fld-code", reason: "필드 코드(수식)" },
   { id: "#doc-greet-fallback", reason: "인사말 텍스트(긴 텍스트)" },
   { id: "#doc-link-label", reason: "표시할 텍스트(긴 텍스트)" },
   { id: "#doc-link-address", reason: "웹 주소·파일 위치(긴 텍스트)" },
@@ -109,6 +110,14 @@ export const FULL_WIDTH_ALLOWLIST = [
   { id: "#copilot-provider-url", reason: "엔드포인트 URL(긴 텍스트)" },
   { id: "#copilot-skill-prompt", reason: "스킬 규칙(긴 텍스트)" },
   { id: "#formula-input", reason: "수식 입력줄(긴 텍스트)" },
+  { id: "#base-field-formula", reason: "수식" },
+  { id: "#base-field-options", reason: "선택 옵션 목록(긴 텍스트)" },
+  { id: "#doc-rule-ask-default", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-rule-bookmark-text", reason: "여러 줄 긴 텍스트" },
+  { id: "#doc-rule-prompt", reason: "여러 줄 긴 텍스트" },
+  { id: "#sheet-cf-formula", reason: "조건부 서식 수식" },
+  { id: "#sheet-cf-range", reason: "적용 범위(셀 참조·범위)" },
+  { id: "#sheet-numfmt-code", reason: "셀 서식 코드(수식)" },
   // Multi-line text areas.
   { id: "#copilot-custom-instruction", reason: "여러 줄 긴 텍스트" },
   { id: "#copilot-mcp-config", reason: "여러 줄 긴 텍스트" },

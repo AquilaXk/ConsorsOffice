@@ -3683,7 +3683,7 @@
           <div class="dialog-status-row"><span id="doc-link-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-link-remove" type="button" class="dialog-btn" hidden>링크 제거</button>
+          <button id="btn-doc-link-remove" type="button" class="dialog-btn" data-button-width="md" hidden>링크 제거</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-link-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
@@ -4263,7 +4263,7 @@
           <div id="office-pwd-notice" class="dialog-pdf-note" role="note">주의:<br>암호를 잊으면 복구할 수 없습니다.<br>암호는 대/소문자를 구분하며, 1024바이트까지 입력 가능합니다.</div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-office-pwd-clear" type="button" class="dialog-btn" hidden>암호 해제</button>
+          <button id="btn-office-pwd-clear" type="button" class="dialog-btn" data-button-width="md" hidden>암호 해제</button>
           <button id="btn-office-pwd-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-office-pwd-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
@@ -6371,7 +6371,7 @@
           </fieldset>
           <fieldset id="doc-restrict-active-section" class="dialog-group" hidden>
             <legend>사용 권한</legend>
-            <div class="dialog-row"><button id="btn-doc-restrict-next-region" type="button" class="dialog-btn">편집할 수 있는 다음 영역 찾기</button></div>
+            <div class="dialog-row doc-restrict-next-row"><button id="btn-doc-restrict-next-region" type="button" class="dialog-btn">편집할 수 있는 다음 영역 찾기</button></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-highlight-regions" type="checkbox" checked /><span>편집할 수 있는 영역 표시</span></label></div>
           </fieldset>
           <div class="dialog-status-row"><span id="doc-restrict-status" class="dialog-status" role="status" aria-live="polite"></span></div>
@@ -6379,7 +6379,7 @@
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-restrict-start" type="button" class="dialog-btn dialog-btn-primary" data-button-width="lg">예, 보호 적용 시작</button>
-          <button id="btn-doc-restrict-stop" type="button" class="dialog-btn dialog-btn-primary" hidden>보호 중지</button>
+          <button id="btn-doc-restrict-stop" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md" hidden>보호 중지</button>
         </div>
       </div>
     </template></dialog>
@@ -6699,12 +6699,12 @@
           </div>
           <div id="doc-rule-true-row" class="dialog-stack doc-rule-area-stack"><label class="dialog-label" for="doc-rule-true">이 텍스트 삽입:</label><textarea id="doc-rule-true" class="dialog-text-input doc-rule-textarea" maxlength="256" rows="2"></textarea></div>
           <div id="doc-rule-false-row" class="dialog-stack doc-rule-area-stack"><label class="dialog-label" for="doc-rule-false">그렇지 않으면 이 텍스트 삽입:</label><textarea id="doc-rule-false" class="dialog-text-input doc-rule-textarea" maxlength="256" rows="2"></textarea></div>
-          <div id="doc-rule-bookmark-row" class="dialog-row" hidden><label class="dialog-label" for="doc-rule-bookmark">책갈피:</label><input id="doc-rule-bookmark" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
+          <div id="doc-rule-bookmark-row" class="dialog-row" hidden><label class="dialog-label" for="doc-rule-bookmark">책갈피:</label><input id="doc-rule-bookmark" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" data-width-token="md" /></div>
           <div id="doc-rule-prompt-row" class="dialog-stack doc-rule-area-stack" hidden><label class="dialog-label" for="doc-rule-prompt">프롬프트:</label><textarea id="doc-rule-prompt" class="dialog-text-input doc-rule-textarea" maxlength="256" rows="2"></textarea></div>
           <div id="doc-rule-default-row" class="dialog-stack doc-rule-area-stack" hidden><label id="doc-rule-default-label" class="dialog-label" for="doc-rule-ask-default">기본 채우기 텍스트:</label><textarea id="doc-rule-ask-default" class="dialog-text-input doc-rule-textarea" maxlength="256" rows="2"></textarea></div>
           <div id="doc-rule-ask-once-row" class="dialog-row" hidden><label class="dialog-checkbox"><input id="doc-rule-ask-once" type="checkbox" /><span>한 번만 질문</span></label></div>
           <div id="doc-rule-bookmark-text-row" class="dialog-stack doc-rule-area-stack" hidden><label class="dialog-label" for="doc-rule-bookmark-text">값:</label><textarea id="doc-rule-bookmark-text" class="dialog-text-input doc-rule-textarea" maxlength="256" rows="2"></textarea></div>
-          <div id="doc-rule-format-row" class="dialog-row" hidden><label class="dialog-label" for="doc-rule-format">서식:</label><input id="doc-rule-format" class="dialog-text-input" type="text" maxlength="16" autocomplete="off" /></div>
+          <div id="doc-rule-format-row" class="dialog-row" hidden><label class="dialog-label" for="doc-rule-format">서식:</label><input id="doc-rule-format" class="dialog-text-input" type="text" maxlength="16" autocomplete="off" data-width-token="md" /></div>
           <div class="dialog-status-row"><span id="doc-rule-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -6720,12 +6720,12 @@
         <div class="dialog-body">
           <div class="dialog-row" id="doc-tc-cols-row"><label class="dialog-label" for="doc-tc-cols">열 개수(C)</label><input id="doc-tc-cols" class="dialog-input" type="number" min="1" max="63" step="1" /></div>
           <div class="dialog-row"><label class="dialog-label" for="doc-tc-sep">구분 기호</label><select id="doc-tc-sep" class="sb-combo dialog-select"><option value="paragraph">단락(P)</option><option value="comma">쉼표(M)</option><option value="tab">탭(T)</option><option value="other">기타(O)</option></select></div>
-          <div class="dialog-row" id="doc-tc-other-row"><label class="dialog-label" for="doc-tc-other">기타 구분 기호</label><input id="doc-tc-other" class="dialog-text-input" type="text" maxlength="1" autocomplete="off" /></div>
+          <div class="dialog-row" id="doc-tc-other-row"><label class="dialog-label" for="doc-tc-other">기타 구분 기호</label><input id="doc-tc-other" class="dialog-text-input" type="text" maxlength="1" autocomplete="off" data-width-token="sm" /></div>
           <div class="dialog-status-row"><span id="doc-tc-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-tc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-doc-tc-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -7130,7 +7130,7 @@
         </div>
         <div class="dialog-footer sheet-link-footer">
           <p id="sheet-link-status" class="dialog-hyperlink-status sheet-link-status" role="alert"></p>
-          <button id="btn-sheet-link-remove" type="button" class="dialog-btn sheet-link-remove" hidden>링크 제거</button>
+          <button id="btn-sheet-link-remove" type="button" class="dialog-btn sheet-link-remove" data-button-width="md" hidden>링크 제거</button>
           <button type="button" class="dialog-btn sheet-link-cancel" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-link-apply" type="button" class="dialog-btn dialog-btn-primary sheet-link-confirm" data-button-width="sm">확인</button>
         </div>
@@ -7825,8 +7825,8 @@
               <select id="sp-even-footer-preset" class="sb-combo dialog-select"><option value="none">(없음)</option><option value="page">페이지 번호</option><option value="pageTotal">페이지 번호/전체 페이지 수</option><option value="date">날짜</option><option value="time">시간</option><option value="fileName">문서 이름</option><option value="sheetName">시트 이름</option><option value="custom">사용자 지정</option></select>
             </div>
             <div class="dialog-row sheet-hf-actions">
-              <button id="sp-even-header-edit-btn" type="button" class="dialog-btn">짝수 페이지 머리글 편집…</button>
-              <button id="sp-even-footer-edit-btn" type="button" class="dialog-btn">짝수 페이지 바닥글 편집…</button>
+              <button id="sp-even-header-edit-btn" type="button" class="dialog-btn" data-button-width="xl">짝수 페이지 머리글 편집…</button>
+              <button id="sp-even-footer-edit-btn" type="button" class="dialog-btn" data-button-width="xl">짝수 페이지 바닥글 편집…</button>
             </div>
           </div>
           <div class="sheet-hf-variant" id="sp-hf-first-group" hidden>
@@ -7845,8 +7845,8 @@
               <select id="sp-first-footer-preset" class="sb-combo dialog-select"><option value="none">(없음)</option><option value="page">페이지 번호</option><option value="pageTotal">페이지 번호/전체 페이지 수</option><option value="date">날짜</option><option value="time">시간</option><option value="fileName">문서 이름</option><option value="sheetName">시트 이름</option><option value="custom">사용자 지정</option></select>
             </div>
             <div class="dialog-row sheet-hf-actions">
-              <button id="sp-first-header-edit-btn" type="button" class="dialog-btn">첫 페이지 머리글 편집…</button>
-              <button id="sp-first-footer-edit-btn" type="button" class="dialog-btn">첫 페이지 바닥글 편집…</button>
+              <button id="sp-first-header-edit-btn" type="button" class="dialog-btn" data-button-width="xl">첫 페이지 머리글 편집…</button>
+              <button id="sp-first-footer-edit-btn" type="button" class="dialog-btn" data-button-width="xl">첫 페이지 바닥글 편집…</button>
             </div>
           </div>
           <div hidden>
@@ -8223,30 +8223,30 @@
         <div class="dialog-body sheet-cf-editor" id="sheet-cf-editor" hidden>
           <div class="dialog-row"><label class="dialog-label" for="sheet-cf-range">적용 범위</label><input id="sheet-cf-range" type="text" class="dialog-text-input" autocomplete="off" /></div>
           <div class="dialog-row"><label class="dialog-label" for="sheet-cf-type-select">규칙</label><select id="sheet-cf-type-select" class="sb-combo dialog-select"><option value="cellIs">셀 값</option><option value="text">텍스트</option><option value="top">상위/하위 값</option><option value="average">평균</option><option value="dup">중복/고유 값</option><option value="expr">수식</option><option value="blanks">빈 셀</option><option value="errors">오류 값</option><option value="period">날짜</option><option value="scale">색조</option><option value="bar">데이터 막대</option><option value="icons">아이콘 집합</option></select></div>
-          <div class="dialog-row" data-cf-kinds="cellIs"><label class="dialog-label" for="sheet-cf-cmp-select">조건</label><select id="sheet-cf-cmp-select" class="sb-combo dialog-select"><option value="between">사이</option><option value="notBetween">사이 아님</option><option value="equal">같음</option><option value="notEqual">같지 않음</option><option value="greaterThan">초과</option><option value="greaterThanOrEqual">이상</option><option value="lessThan">미만</option><option value="lessThanOrEqual">이하</option></select><input id="sheet-cf-a" type="text" class="dialog-text-input" autocomplete="off" aria-label="값" /><input id="sheet-cf-b" type="text" class="dialog-text-input" autocomplete="off" aria-label="끝 값" /></div>
-          <div class="dialog-row" data-cf-kinds="text"><label class="dialog-label" for="sheet-cf-textop-select">텍스트</label><select id="sheet-cf-textop-select" class="sb-combo dialog-select"><option value="contains">포함</option><option value="notContains">포함하지 않음</option><option value="begins">시작</option><option value="ends">끝</option></select><input id="sheet-cf-text" type="text" class="dialog-text-input" autocomplete="off" aria-label="찾을 텍스트" /></div>
+          <div class="dialog-row" data-cf-kinds="cellIs"><label class="dialog-label" for="sheet-cf-cmp-select">조건</label><select id="sheet-cf-cmp-select" class="sb-combo dialog-select"><option value="between">사이</option><option value="notBetween">사이 아님</option><option value="equal">같음</option><option value="notEqual">같지 않음</option><option value="greaterThan">초과</option><option value="greaterThanOrEqual">이상</option><option value="lessThan">미만</option><option value="lessThanOrEqual">이하</option></select><input id="sheet-cf-a" type="text" class="dialog-text-input" data-width-token="sm" autocomplete="off" aria-label="값" /><input id="sheet-cf-b" type="text" class="dialog-text-input" data-width-token="sm" autocomplete="off" aria-label="끝 값" /></div>
+          <div class="dialog-row" data-cf-kinds="text"><label class="dialog-label" for="sheet-cf-textop-select">텍스트</label><select id="sheet-cf-textop-select" class="sb-combo dialog-select"><option value="contains">포함</option><option value="notContains">포함하지 않음</option><option value="begins">시작</option><option value="ends">끝</option></select><input id="sheet-cf-text" type="text" class="dialog-text-input" data-width-token="lg" autocomplete="off" aria-label="찾을 텍스트" /></div>
           <div class="dialog-row" data-cf-kinds="top"><label class="dialog-label" for="sheet-cf-top-select">순위</label><select id="sheet-cf-top-select" class="sb-combo dialog-select"><option value="top">상위</option><option value="bottom">하위</option></select><input id="sheet-cf-n" type="text" class="dialog-input" autocomplete="off" aria-label="개수" /><label class="dialog-checkbox"><input id="sheet-cf-percent" type="checkbox" /> %</label></div>
           <div class="dialog-row" data-cf-kinds="average"><label class="dialog-label" for="sheet-cf-avg-select">평균</label><select id="sheet-cf-avg-select" class="sb-combo dialog-select"><option value="above">초과</option><option value="below">미만</option><option value="aboveEqual">이상</option><option value="belowEqual">이하</option></select><input id="sheet-cf-std" type="text" class="dialog-input" autocomplete="off" aria-label="표준편차 배수" /></div>
           <div class="dialog-row" data-cf-kinds="dup"><label class="dialog-label" for="sheet-cf-dup-select">값</label><select id="sheet-cf-dup-select" class="sb-combo dialog-select"><option value="dup">중복</option><option value="unique">고유</option></select></div>
           <div class="dialog-row" data-cf-kinds="blanks errors"><span class="dialog-label">대상</span><label class="dialog-checkbox"><input id="sheet-cf-not" type="checkbox" /> 해당하지 않는 셀</label></div>
           <div class="dialog-row" data-cf-kinds="period"><label class="dialog-label" for="sheet-cf-period-select">기간</label><select id="sheet-cf-period-select" class="sb-combo dialog-select"></select></div>
           <div class="dialog-row" data-cf-kinds="expr"><label class="dialog-label" for="sheet-cf-formula">수식</label><input id="sheet-cf-formula" type="text" class="dialog-text-input" autocomplete="off" aria-label="수식" /></div>
-          <div class="dialog-row" data-cf-kinds="scale"><label class="dialog-label" for="sheet-cf-stop0-kind">최소</label><select id="sheet-cf-stop0-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-stop0-val" type="text" class="dialog-text-input" autocomplete="off" aria-label="최소 값" /><div id="sheet-cf-stop0-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="최소 색" aria-label="최소 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-stop0-color" type="color" value="#ffffff" aria-label="최소 색" /><div id="sheet-cf-stop0-color-palette" class="sb-hl-palette" hidden></div></div></div>
-          <div class="dialog-row" data-cf-kinds="scale"><label class="dialog-label" for="sheet-cf-stop1-kind">중간</label><select id="sheet-cf-stop1-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-stop1-val" type="text" class="dialog-text-input" autocomplete="off" aria-label="중간 값" /><div id="sheet-cf-stop1-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="중간 색" aria-label="중간 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-stop1-color" type="color" value="#ffffff" aria-label="중간 색" /><div id="sheet-cf-stop1-color-palette" class="sb-hl-palette" hidden></div></div><label class="dialog-checkbox"><input id="sheet-cf-mid" type="checkbox" /> 사용</label></div>
-          <div class="dialog-row" data-cf-kinds="scale"><label class="dialog-label" for="sheet-cf-stop2-kind">최대</label><select id="sheet-cf-stop2-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-stop2-val" type="text" class="dialog-text-input" autocomplete="off" aria-label="최대 값" /><div id="sheet-cf-stop2-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="최대 색" aria-label="최대 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-stop2-color" type="color" value="#ffffff" aria-label="최대 색" /><div id="sheet-cf-stop2-color-palette" class="sb-hl-palette" hidden></div></div></div>
-          <div class="dialog-row" data-cf-kinds="bar"><label class="dialog-label" for="sheet-cf-bar-min-kind">막대 시작</label><select id="sheet-cf-bar-min-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-bar-min-val" type="text" class="dialog-text-input" autocomplete="off" aria-label="시작 값" /></div>
-          <div class="dialog-row" data-cf-kinds="bar"><label class="dialog-label" for="sheet-cf-bar-max-kind">막대 끝</label><select id="sheet-cf-bar-max-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-bar-max-val" type="text" class="dialog-text-input" autocomplete="off" aria-label="끝 값" /></div>
+          <div class="dialog-row" data-cf-kinds="scale"><label class="dialog-label" for="sheet-cf-stop0-kind">최소</label><select id="sheet-cf-stop0-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-stop0-val" type="text" class="dialog-text-input" data-width-token="sm" autocomplete="off" aria-label="최소 값" /><div id="sheet-cf-stop0-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="최소 색" aria-label="최소 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-stop0-color" type="color" value="#ffffff" aria-label="최소 색" /><div id="sheet-cf-stop0-color-palette" class="sb-hl-palette" hidden></div></div></div>
+          <div class="dialog-row" data-cf-kinds="scale"><label class="dialog-label" for="sheet-cf-stop1-kind">중간</label><select id="sheet-cf-stop1-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-stop1-val" type="text" class="dialog-text-input" data-width-token="sm" autocomplete="off" aria-label="중간 값" /><div id="sheet-cf-stop1-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="중간 색" aria-label="중간 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-stop1-color" type="color" value="#ffffff" aria-label="중간 색" /><div id="sheet-cf-stop1-color-palette" class="sb-hl-palette" hidden></div></div><label class="dialog-checkbox"><input id="sheet-cf-mid" type="checkbox" /> 사용</label></div>
+          <div class="dialog-row" data-cf-kinds="scale"><label class="dialog-label" for="sheet-cf-stop2-kind">최대</label><select id="sheet-cf-stop2-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-stop2-val" type="text" class="dialog-text-input" data-width-token="sm" autocomplete="off" aria-label="최대 값" /><div id="sheet-cf-stop2-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="최대 색" aria-label="최대 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-stop2-color" type="color" value="#ffffff" aria-label="최대 색" /><div id="sheet-cf-stop2-color-palette" class="sb-hl-palette" hidden></div></div></div>
+          <div class="dialog-row" data-cf-kinds="bar"><label class="dialog-label" for="sheet-cf-bar-min-kind">막대 시작</label><select id="sheet-cf-bar-min-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-bar-min-val" type="text" class="dialog-text-input" data-width-token="sm" autocomplete="off" aria-label="시작 값" /></div>
+          <div class="dialog-row" data-cf-kinds="bar"><label class="dialog-label" for="sheet-cf-bar-max-kind">막대 끝</label><select id="sheet-cf-bar-max-kind" class="sb-combo dialog-select"></select><input id="sheet-cf-bar-max-val" type="text" class="dialog-text-input" data-width-token="sm" autocomplete="off" aria-label="끝 값" /></div>
           <div class="dialog-row" data-cf-kinds="bar"><span class="dialog-label">막대 색</span><div id="sheet-cf-bar-pos-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="양수 색" aria-label="양수 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bar-pos" type="color" value="#ffffff" aria-label="양수 색" /><div id="sheet-cf-bar-pos-palette" class="sb-hl-palette" hidden></div></div><div id="sheet-cf-bar-neg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="음수 색" aria-label="음수 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bar-neg" type="color" value="#ffffff" aria-label="음수 색" /><div id="sheet-cf-bar-neg-palette" class="sb-hl-palette" hidden></div></div><label class="dialog-checkbox"><input id="sheet-cf-bar-grad" type="checkbox" /> 그러데이션</label></div>
           <div class="dialog-row" data-cf-kinds="bar"><label class="dialog-label" for="sheet-cf-bar-dir">막대 방향</label><select id="sheet-cf-bar-dir" class="sb-combo dialog-select"><option value="context">컨텍스트</option><option value="leftToRight">왼쪽에서 오른쪽</option><option value="rightToLeft">오른쪽에서 왼쪽</option></select></div>
           <div class="dialog-row" data-cf-kinds="bar"><label class="dialog-label" for="sheet-cf-bar-border">막대 모양</label><select id="sheet-cf-bar-border" class="sb-combo dialog-select" aria-label="테두리"><option value="none">테두리 없음</option><option value="solid">실선 테두리</option></select><div id="sheet-cf-bar-bpos-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="양수 테두리 색" aria-label="양수 테두리 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bar-bpos" type="color" value="#638ec6" aria-label="양수 테두리 색" /><div id="sheet-cf-bar-bpos-palette" class="sb-hl-palette" hidden></div></div><div id="sheet-cf-bar-bneg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="음수 테두리 색" aria-label="음수 테두리 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bar-bneg" type="color" value="#ff0000" aria-label="음수 테두리 색" /><div id="sheet-cf-bar-bneg-palette" class="sb-hl-palette" hidden></div></div></div>
-          <div class="dialog-row" data-cf-kinds="bar"><label class="dialog-label" for="sheet-cf-bar-axis">음수 값 및 축 설정</label><span class="cf-sub-label">축 위치</span><select id="sheet-cf-bar-axis" class="sb-combo dialog-select" aria-label="축 위치"><option value="automatic">자동</option><option value="midpoint">셀 중간값</option><option value="none">없음</option></select><span class="cf-sub-label">축 색</span><div id="sheet-cf-bar-axis-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="축 색" aria-label="축 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bar-axis-color" type="color" value="#000000" aria-label="축 색" /><div id="sheet-cf-bar-axis-color-palette" class="sb-hl-palette" hidden></div></div></div>
+          <div class="dialog-row" data-cf-kinds="bar"><span class="cf-sub-label sheet-cf-group-label">음수 값 및 축 설정</span><span class="cf-sub-label">축 위치</span><select id="sheet-cf-bar-axis" class="sb-combo dialog-select" aria-label="축 위치"><option value="automatic">자동</option><option value="midpoint">셀 중간값</option><option value="none">없음</option></select><span class="cf-sub-label">축 색</span><div id="sheet-cf-bar-axis-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="축 색" aria-label="축 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bar-axis-color" type="color" value="#000000" aria-label="축 색" /><div id="sheet-cf-bar-axis-color-palette" class="sb-hl-palette" hidden></div></div></div>
           <div class="dialog-row" data-cf-kinds="icons"><label class="dialog-label" for="sheet-cf-icon-set-select">아이콘</label><select id="sheet-cf-icon-set-select" class="sb-combo dialog-select"></select><label class="dialog-checkbox"><input id="sheet-cf-icon-rev" type="checkbox" /> 순서 뒤집기</label></div>
           <div id="sheet-cf-icon-th" class="dialog-stack" data-cf-kinds="icons"></div>
           <div class="dialog-row" data-cf-kinds="bar icons"><span class="dialog-label">표시</span><label class="dialog-checkbox"><input id="sheet-cf-show" type="checkbox" /> 셀 값도 표시</label></div>
-          <div class="dialog-row" data-cf-kinds="style"><span class="dialog-label">채우기</span><label class="dialog-checkbox"><input id="sheet-cf-bg-on" type="checkbox" aria-label="채우기" /></label><div id="sheet-cf-bg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="배경 색" aria-label="배경 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bg" type="color" value="#ffffff" aria-label="배경 색" /><div id="sheet-cf-bg-palette" class="sb-hl-palette" hidden></div></div></div>
-          <div class="dialog-row" data-cf-kinds="style"><span class="dialog-label">글꼴 색</span><label class="dialog-checkbox"><input id="sheet-cf-fg-on" type="checkbox" aria-label="글꼴 색" /></label><div id="sheet-cf-fg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="글꼴 색" aria-label="글꼴 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-fg" type="color" value="#ffffff" aria-label="글꼴 색" /><div id="sheet-cf-fg-palette" class="sb-hl-palette" hidden></div></div></div>
+          <div class="dialog-row" data-cf-kinds="style"><label class="dialog-checkbox sheet-cf-style-check"><input id="sheet-cf-bg-on" type="checkbox" aria-label="채우기" /> 채우기</label><div id="sheet-cf-bg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="배경 색" aria-label="배경 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bg" type="color" value="#ffffff" aria-label="배경 색" /><div id="sheet-cf-bg-palette" class="sb-hl-palette" hidden></div></div></div>
+          <div class="dialog-row" data-cf-kinds="style"><label class="dialog-checkbox sheet-cf-style-check"><input id="sheet-cf-fg-on" type="checkbox" aria-label="글꼴 색" /> 글꼴 색</label><div id="sheet-cf-fg-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="글꼴 색" aria-label="글꼴 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-fg" type="color" value="#ffffff" aria-label="글꼴 색" /><div id="sheet-cf-fg-palette" class="sb-hl-palette" hidden></div></div></div>
           <div class="dialog-row" data-cf-kinds="style"><span class="dialog-label">글꼴</span><label class="dialog-checkbox"><input id="sheet-cf-bold" type="checkbox" /> 굵게</label><label class="dialog-checkbox"><input id="sheet-cf-italic" type="checkbox" /> 기울임</label><label class="dialog-checkbox"><input id="sheet-cf-underline" type="checkbox" /> 밑줄</label><label class="dialog-checkbox"><input id="sheet-cf-strike" type="checkbox" /> 취소선</label></div>
-          <div class="dialog-row" data-cf-kinds="style"><label class="dialog-label" for="sheet-cf-bd-line">테두리</label><label class="dialog-checkbox"><input id="sheet-cf-bd-on" type="checkbox" aria-label="테두리" /></label><select id="sheet-cf-bd-line" class="sb-combo dialog-select" aria-label="테두리 선 종류"><option value="thin">가는 실선</option><option value="dashed">파선</option><option value="dotted">점선</option></select><div id="sheet-cf-bd-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="테두리 색" aria-label="테두리 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bd" type="color" value="#000000" aria-label="테두리 색" /><div id="sheet-cf-bd-palette" class="sb-hl-palette" hidden></div></div></div>
+          <div class="dialog-row" data-cf-kinds="style"><label class="dialog-checkbox sheet-cf-style-check"><input id="sheet-cf-bd-on" type="checkbox" aria-label="테두리" /> 테두리</label><select id="sheet-cf-bd-line" class="sb-combo dialog-select" aria-label="테두리 선 종류"><option value="thin">가는 실선</option><option value="dashed">파선</option><option value="dotted">점선</option></select><div id="sheet-cf-bd-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="테두리 색" aria-label="테두리 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="sheet-cf-bd" type="color" value="#000000" aria-label="테두리 색" /><div id="sheet-cf-bd-palette" class="sb-hl-palette" hidden></div></div></div>
           <div class="dialog-row" data-cf-kinds="style"><span class="dialog-label">테두리 변</span><label class="dialog-checkbox"><input id="sheet-cf-bd-t" type="checkbox" /> 위</label><label class="dialog-checkbox"><input id="sheet-cf-bd-r" type="checkbox" /> 오른쪽</label><label class="dialog-checkbox"><input id="sheet-cf-bd-b" type="checkbox" /> 아래</label><label class="dialog-checkbox"><input id="sheet-cf-bd-l" type="checkbox" /> 왼쪽</label></div>
           <div class="dialog-row"><span class="dialog-label">우선순위</span><label class="dialog-checkbox"><input id="sheet-cf-stop-if-true" type="checkbox" /> True일 경우 중지</label></div>
 
@@ -8352,8 +8352,8 @@
           <div class="sheet-dv-actions"><button id="btn-sheet-dv-clear-error" type="button" class="dialog-btn" data-button-width="lg">모두 지우기</button></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-dv-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-dv-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8623,8 +8623,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-chart-delete" type="button" class="dialog-btn" hidden>삭제</button>
-          <button id="btn-sheet-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8663,8 +8663,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-sheet-shape-delete" type="button" class="dialog-btn" hidden>삭제</button>
-          <button id="btn-sheet-shape-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-shape-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -8694,9 +8694,9 @@
           <p id="sheet-note-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-note-delete" type="button" class="dialog-btn" hidden>메모 삭제</button>
-          <button id="btn-sheet-note-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-sheet-note-delete" type="button" class="dialog-btn" data-button-width="md" hidden>메모 삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-note-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9483,8 +9483,8 @@
           <div class="dialog-status-row"><span id="sheet-analysis-status" class="dialog-status" role="status"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-analysis-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-analysis-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -9908,8 +9908,8 @@
           <p id="sheet-ts-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-ts-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-ts-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -10037,7 +10037,7 @@
         <div id="doc-nav-search-row" class="dialog-row" hidden>
           <label class="dialog-label" for="doc-nav-search-input">문서 검색</label>
           <div class="doc-nav-search-field">
-            <input id="doc-nav-search-input" class="dialog-text-input" type="text" autocomplete="off" />
+            <input id="doc-nav-search-input" class="dialog-text-input" type="text" autocomplete="off" data-width-token="lg" />
             <button id="doc-nav-search-btn" type="button" class="doc-nav-search-btn" data-icon="nav-search-options" aria-haspopup="menu" aria-expanded="false" aria-label="검색 옵션" title="검색 옵션"></button>
           </div>
         </div>
@@ -10444,8 +10444,8 @@
           </div>
           <div id="doc-mailmerge-recipients" class="doc-mm-recipients" hidden>
             <div class="dialog-row">
-              <button id="btn-doc-mailmerge-recipients-all" type="button" class="dialog-btn">모두 선택</button>
-              <button id="btn-doc-mailmerge-recipients-none" type="button" class="dialog-btn">모두 해제</button>
+              <button id="btn-doc-mailmerge-recipients-all" type="button" class="dialog-btn" data-button-width="md">모두 선택</button>
+              <button id="btn-doc-mailmerge-recipients-none" type="button" class="dialog-btn" data-button-width="md">모두 해제</button>
               <span id="doc-mailmerge-recipients-count" class="dialog-status"></span>
             </div>
             <div id="doc-mailmerge-recipients-list" class="doc-mm-recipients-box" role="group" aria-label="편지 병합 받는 사람"></div>
@@ -10468,13 +10468,13 @@
           </div>
           <div id="doc-mailmerge-preview" class="doc-mm-preview" hidden></div>
           <div id="doc-mm-finish-row" class="dialog-row doc-mm-finish" hidden>
-            <button id="btn-doc-mailmerge-finish-edit" type="button" class="dialog-btn"><span class="doc-mm-action-icon" data-icon="mail-edit-individual"></span><span>개별 문서 편집…</span></button>
-            <button id="btn-doc-mailmerge-finish-print" type="button" class="dialog-btn"><span class="doc-mm-action-icon" data-icon="mail-print-docs"></span><span>문서 인쇄…</span></button>
+            <button id="btn-doc-mailmerge-finish-edit" type="button" class="dialog-btn" data-button-width="xl"><span class="doc-mm-action-icon" data-icon="mail-edit-individual"></span><span>개별 문서 편집…</span></button>
+            <button id="btn-doc-mailmerge-finish-print" type="button" class="dialog-btn" data-button-width="lg"><span class="doc-mm-action-icon" data-icon="mail-print-docs"></span><span>문서 인쇄…</span></button>
           </div>
           <p id="doc-mailmerge-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-mailmerge-all" type="button" class="dialog-btn" hidden>전체 병합</button>
+          <button id="btn-doc-mailmerge-all" type="button" class="dialog-btn" data-button-width="md" hidden>전체 병합</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-mailmerge-apply" type="button" class="dialog-btn dialog-btn-primary">병합</button>
         </div>
@@ -10791,9 +10791,9 @@
           <p id="slide-shape-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-shape-delete" type="button" class="dialog-btn" hidden>개체 삭제</button>
-          <button id="btn-slide-shape-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-slide-shape-delete" type="button" class="dialog-btn" data-button-width="md" hidden>개체 삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-slide-shape-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -10812,7 +10812,7 @@
           <p id="slide-table-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-table-delete" type="button" class="dialog-btn" hidden>개체 삭제</button>
+          <button id="btn-slide-table-delete" type="button" class="dialog-btn" data-button-width="md" hidden>개체 삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-slide-table-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
@@ -10857,9 +10857,9 @@
           <p id="slide-chart-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-chart-delete" type="button" class="dialog-btn" hidden>개체 삭제</button>
-          <button id="btn-slide-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button id="btn-slide-chart-delete" type="button" class="dialog-btn" data-button-width="md" hidden>개체 삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-slide-chart-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -11094,8 +11094,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-bg-all" type="button" class="dialog-btn" data-button-width="md">모두 적용</button>
-          <button id="btn-slide-bg-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-slide-bg-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -11253,8 +11253,8 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-slide-trans-all" type="button" class="dialog-btn" data-button-width="md">모두 적용</button>
-          <button id="btn-slide-trans-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-slide-trans-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </template></dialog>
@@ -11435,7 +11435,7 @@
             <div class="dialog-row"><button id="btn-slide-shows-new" type="button" class="dialog-btn" data-button-width="lg">새로 만들기…</button><button id="btn-slide-shows-edit" type="button" class="dialog-btn">편집…</button><button id="btn-slide-shows-copy" type="button" class="dialog-btn">복사</button><button id="btn-slide-shows-remove" type="button" class="dialog-btn">제거</button><button id="btn-slide-shows-play" type="button" class="dialog-btn" data-button-width="md">쇼 보기</button></div>
           </div>
           <div id="slide-shows-edit-pane" hidden>
-            <div class="dialog-row"><label class="dialog-label" for="slide-shows-name">슬라이드 쇼 이름</label><input id="slide-shows-name" type="text" class="dialog-text-input" maxlength="64" autocomplete="off" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-shows-name">슬라이드 쇼 이름</label><input id="slide-shows-name" type="text" class="dialog-text-input" maxlength="64" autocomplete="off" data-width-token="xl" /></div>
             <div class="dialog-row"><span class="dialog-label">프레젠테이션의 슬라이드</span></div>
             <ul id="slide-shows-source" class="dialog-list" role="listbox" aria-label="프레젠테이션의 슬라이드"></ul>
             <div class="dialog-row"><button id="btn-slide-shows-add" type="button" class="dialog-btn">추가</button></div>
@@ -11446,8 +11446,8 @@
           <p id="slide-shows-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-slide-shows-ok" type="button" class="dialog-btn dialog-btn-primary" hidden>확인</button>
           <button id="btn-slide-shows-cancel" type="button" class="dialog-btn" hidden data-button-width="sm">취소</button>
+          <button id="btn-slide-shows-ok" type="button" class="dialog-btn dialog-btn-primary" hidden>확인</button>
           <button id="btn-slide-shows-close" type="button" class="dialog-btn dialog-btn-primary" data-dialog-close>닫기</button>
         </div>
       </div>

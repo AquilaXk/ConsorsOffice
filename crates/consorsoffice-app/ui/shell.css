@@ -768,6 +768,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-link-dialog .sheet-link-footer { position: absolute; left: 0; top: calc(var(--dialog-title-height) + var(--modal-slink-button-top)); box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; gap: var(--modal-slink-button-gap); width: 100%; height: var(--control-height-sm); margin: 0; padding: 0 var(--modal-slink-footer-padding-right) 0 0; border: 0; background: transparent; }
 #sheet-link-dialog .sheet-link-footer .dialog-btn { box-sizing: border-box; flex: none; height: var(--control-height-sm); padding: 0 var(--space-2); font-size: var(--control-font-size); }
 #sheet-link-dialog .sheet-link-remove { width: var(--modal-slink-remove-width); }
+#doc-restrict-dialog .doc-restrict-next-row { flex-direction: column; align-items: stretch; }
+#doc-restrict-dialog #btn-doc-restrict-next-region { width: var(--button-width-full); }
 #sheet-link-dialog .sheet-link-cancel, #sheet-link-dialog .sheet-link-confirm { width: var(--modal-slink-action-width); min-width: var(--modal-slink-action-width); }
 #sheet-link-dialog .sheet-link-status { position: absolute; left: var(--modal-slink-status-left); top: 0; width: var(--modal-slink-status-width); height: var(--control-height-sm); margin: 0; overflow: hidden; color: var(--ui-danger); font-size: var(--font-size-xs); line-height: var(--control-height-sm); text-overflow: ellipsis; white-space: nowrap; }
 #sheet-link-tip-dialog { width: min(var(--modal-slink-tip-dialog-width), calc(100vw - 32px)); }
@@ -1449,6 +1451,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-cf-dialog .dialog-body.sheet-cf-editor { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--space-4) var(--space-4) var(--space-3); }
 #sheet-cf-dialog .sheet-cf-manage[hidden], #sheet-cf-dialog .sheet-cf-editor[hidden] { display: none; }
 #sheet-cf-dialog .dialog-footer { flex-shrink: 0; }
+#sheet-cf-dialog .sheet-cf-style-check,
+#sheet-cf-dialog .sheet-cf-group-label { display: inline-flex; align-items: center; flex: 0 0 auto; width: var(--dialog-label-column); min-width: var(--dialog-label-column); justify-content: flex-end; text-align: right; font-size: var(--font-size-sm); color: var(--color-text); white-space: nowrap; }
 #sheet-cf-dialog .sheet-cf-scope { margin-bottom: 0; gap: var(--space-3); }
 #sheet-cf-dialog .sheet-cf-scope .dialog-label { min-width: 0; text-align: right; }
 #sheet-cf-dialog .sheet-cf-scope .dialog-select { width: var(--control-width-md); flex: none; }
@@ -5698,7 +5702,8 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #outline-dialog.doc-outline #doc-nav-search-row[hidden] { display: none; }
 #outline-dialog.doc-outline #doc-nav-search-row .dialog-label { flex: 0 0 auto; width: auto; min-width: 0; }
 #outline-dialog.doc-outline #doc-nav-search-input { flex: 1 1 auto; box-sizing: border-box; min-width: 0; width: var(--modal-doc-box-width-full); padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width)); padding-right: calc(var(--control-inset-sm) + var(--space-6) + var(--space-2)); }
-#outline-dialog.doc-outline .doc-nav-search-field { position: relative; flex: 1 1 auto; min-width: 0; }
+#outline-dialog.doc-outline .doc-nav-search-field { position: relative; flex: 0 0 auto; width: var(--control-width-lg); min-width: 0; }
+#outline-dialog.doc-outline #doc-nav-search-input { flex: none; width: var(--control-width-lg); }
 #outline-dialog.doc-outline .doc-nav-search-btn { position: absolute; top: 50%; right: var(--space-1); transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: calc(var(--space-6) + var(--space-1)); height: var(--control-height-sm); padding: 0; border: 0; background: transparent; color: var(--color-primary); cursor: pointer; }
 #outline-dialog.doc-outline .doc-nav-search-btn .eo-icon { width: var(--space-6); height: var(--space-4); display: block; }
 #outline-dialog.doc-outline .doc-nav-search-opts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin: var(--space-2) var(--dialog-padding) 0; padding: var(--space-2); border: var(--control-border-width) solid var(--ui-border-light); border-radius: var(--control-radius); background: var(--ui-bg-light); }
@@ -7407,6 +7412,10 @@ body.sheet-split-resizing {
 .tool-dialog .custom-select[data-select-id="slide-size-kind"],
 .tool-dialog .custom-select[data-select-id="sp-footer-preset"],
 .tool-dialog .custom-select[data-select-id="sp-header-preset"],
+.tool-dialog .custom-select[data-select-id="sp-even-header-preset"],
+.tool-dialog .custom-select[data-select-id="sp-even-footer-preset"],
+.tool-dialog .custom-select[data-select-id="sp-first-header-preset"],
+.tool-dialog .custom-select[data-select-id="sp-first-footer-preset"],
 .tool-dialog .custom-select[data-select-id="sp-hf-fmt-font"] { flex: none; width: var(--control-width-lg); min-width: 0; }
 .tool-dialog .custom-select[data-select-id="copilot-provider-kind"],
 .tool-dialog .custom-select[data-select-id="sheet-cfq-format-select"],
@@ -7514,6 +7523,7 @@ body.sheet-split-resizing {
 
 /* PD-1187: dialog-scoped combo widths (specificity above legacy per-screen rules). */
 dialog#base-field-dialog[open] .dialog-wrap .custom-select[data-select-id="base-field-type"],
+dialog#base-field-dialog[open] .dialog-wrap .custom-select[data-select-id="base-field-relation-table"],
 dialog#board-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="board-chart-type"],
 dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-apply-mode"],
 dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-instruction-preset"],
@@ -7755,6 +7765,10 @@ dialog#slide-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="slid
 dialog#slide-size-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-size-kind"],
 dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-footer-preset"],
 dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-header-preset"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-even-header-preset"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-even-footer-preset"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-first-header-preset"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-first-footer-preset"],
 dialog#sheet-hf-text-format-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-hf-fmt-font"] { flex: none; width: var(--control-width-lg); min-width: 0; }
 dialog#copilot-model-dialog[open] .dialog-wrap .custom-select[data-select-id="copilot-provider-kind"],
 dialog#sheet-cfq-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-cfq-format-select"],

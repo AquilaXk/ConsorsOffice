@@ -74,7 +74,7 @@ test("PD-949 dialogs keep the measured reference window and content sizes in tok
     ["--modal-slink-list-left", "0px"],
     ["--modal-slink-list-height", "97px"],
     ["--modal-slink-button-top", "310px"],
-    ["--modal-slink-remove-width", "73px"],
+    ["--modal-slink-remove-width", "var\\(--button-width-md\\)"],
     ["--modal-slink-action-width", "50px"],
     ["--modal-goto-dialog-width", "391px"],
     ["--modal-goto-content-height", "336px"],

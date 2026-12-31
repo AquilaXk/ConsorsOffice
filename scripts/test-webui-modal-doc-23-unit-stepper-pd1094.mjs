@@ -75,7 +75,7 @@ test("PD-1094 screen rules use the inset and width tokens with no per-screen pad
   assert.equal(swatch.get("padding"), "0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(swatch.get("box-sizing"), "border-box");
   const search = declarations("#outline-dialog.doc-outline #doc-nav-search-input");
-  assert.equal(search.get("width"), "var(--modal-doc-box-width-full)");
+  assert.equal(search.get("width"), "var(--control-width-lg)");
   assert.equal(search.get("padding"), "0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(search.get("box-sizing"), "border-box");
 

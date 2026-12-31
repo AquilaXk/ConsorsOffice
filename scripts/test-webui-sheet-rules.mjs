@@ -681,7 +681,7 @@ function shownKinds(document, dialogId) {
   const out = [];
   for (const el of document.getElementById(dialogId).querySelectorAll("[data-cf-kinds]")) {
     if (el.hidden) continue;
-    out.push(el.querySelector?.(".dialog-label")?.textContent || el.textContent.trim() || el.id);
+    out.push(el.querySelector?.(".dialog-label, .sheet-cf-style-check, .sheet-cf-group-label")?.textContent.trim() || el.textContent.trim() || el.id);
   }
   return out;
 }

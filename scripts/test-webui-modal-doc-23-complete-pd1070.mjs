@@ -110,7 +110,7 @@ test("PD-1070 batch 23 dialogs use the shared inset, width and label-gap tokens 
   assert.equal(swatch.get("grid-template-columns"), "minmax(0, 1fr) var(--chevron-slot)");
   assert.equal(swatch.get("padding"), "0 var(--picker-padding-end) 0 calc(var(--control-inset-sm) - var(--control-border-width))");
   assert.equal(declarations("#doc-page-color-dialog .custom-select.dialog-select").get("width"), "var(--modal-doc-box-width-md)");
-  assert.equal(declarations("#outline-dialog.doc-outline #doc-nav-search-input").get("width"), "var(--modal-doc-box-width-full)");
+  assert.equal(declarations("#outline-dialog.doc-outline #doc-nav-search-input").get("width"), "var(--control-width-lg)");
   assert.equal(declarations("#doc-page-color-dialog .dialog-label").get("width"), "var(--modal-pc-label-width)");
   assert.match(SHELL, /\.tool-dialog \.dialog-row\s*\{[^}]*gap:\s*var\(--label-control-gap\)/);
   assert.match(SHELL, /\.tool-dialog \.dialog-label\s*\{[^}]*text-align:\s*right/);

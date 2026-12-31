@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1189);
+  assert.equal(stats.max, 1190);
   assert.ok(stats.sections >= 994);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
@@ -130,6 +130,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1187).title, /^긴 텍스트 full 복원, 콤보 실측 예외 재검증과 행 지배 60% 가드/);
   assert.match(byNumber.get(1188).title, /^DOC 목차 숨김 3탭 콤보 너비 수렴·미리보기 열 clip 해소와 전 모달 숨김 탭 감사/);
   assert.match(byNumber.get(1189).title, /^숨김 탭 6종 비콤보 위반 23건 전수 수정과 공통 레이아웃 단계 편입·탭 전환 가드/);
+  assert.match(byNumber.get(1190).title, /^조건부 표시 상태 전수 편입·토큰 수렴과 상태 전환 가드/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

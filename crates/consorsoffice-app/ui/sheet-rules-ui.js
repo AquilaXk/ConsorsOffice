@@ -250,6 +250,7 @@
         input.id = "sheet-cf-icon-val-" + i;
         input.type = "text";
         input.className = "dialog-text-input";
+        input.dataset.widthToken = "sm";
         input.setAttribute("aria-label", "아이콘 " + (i + 1) + " 기준 값");
         label.setAttribute("for", kind.id);
         for (const [value, text] of VALUE_KINDS.filter(([v]) => v !== "min" && v !== "max")) {
@@ -765,7 +766,8 @@
     function syncDvAlertIcon() {
       const alert = val("sheet-dv-alert-select") || "stop";
       for (const icon of document.querySelectorAll("#sheet-dv-error-preview [data-dv-alert-icon]")) {
-        icon.hidden = icon.dataset.dvAlertIcon !== alert;
+        if (icon.dataset.dvAlertIcon !== alert) icon.setAttribute("hidden", "");
+        else icon.removeAttribute("hidden");
       }
     }
 

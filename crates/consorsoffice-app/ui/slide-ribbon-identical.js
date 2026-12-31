@@ -382,7 +382,7 @@
     const footer = document.createElement("div"); footer.className = "dialog-footer";
     const ok = document.createElement("button"); ok.type = "button"; ok.className = "dialog-btn dialog-btn-primary"; ok.id = "btn-slide-translate-apply"; ok.textContent = "슬라이드에 적용";
     const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "dialog-btn"; cancel.setAttribute("data-dialog-close", ""); cancel.textContent = "취소";
-    footer.appendChild(ok); footer.appendChild(cancel);
+    footer.appendChild(cancel); footer.appendChild(ok);
     wrap.appendChild(title); wrap.appendChild(body); wrap.appendChild(footer);
     dialog.appendChild(wrap);
     document.body.appendChild(dialog);

@@ -177,7 +177,7 @@ test("이름 관리 lists the names with their scope and reference, edits one an
   const confirm = t.document.getElementById("sheet-name-delete-dialog");
   assert.equal(confirm.open, true, "deleting asks first");
   assert.equal(t.document.getElementById("sheet-name-delete-message").textContent, "Prices 이름을 지울까요?");
-  assert.deepEqual([...confirm.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["지움", "취소"]);
+  assert.deepEqual([...confirm.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent), ["취소", "지움"]);
   confirm.querySelector(".dialog-footer [data-dialog-close]").click();
   await flushAsyncTurns(20);
   assert.equal(t.names.getAll().length, 3, "취소 keeps the name");

@@ -151,7 +151,7 @@ test("부분합 writes the rows over the list in one step with their outline, an
   );
   assert.deepEqual(
     [...dialog.querySelectorAll(".dialog-footer .dialog-btn")].map((button) => button.textContent.trim()),
-    ["모두 제거", "확인", "취소"],
+    ["모두 제거", "취소", "확인"],
   );
   assert.equal(dialog.querySelectorAll("[data-accesskey], .dialog-key").length, 0, "no access-key letters are invented without official evidence");
   assert.deepEqual([...get("sheet-subtotal-group").querySelectorAll("option")].map((o) => o.textContent), ["item", "amount"]);

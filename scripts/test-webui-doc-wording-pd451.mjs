@@ -85,7 +85,7 @@ test("항목 표시 dialog keeps the current item labels and buttons", async () 
   assert.equal(byId(h, "doc-xe-title").textContent, "색인 항목 표시");
   assert.deepEqual(textOf(dialog, ".dialog-label"), ["주 항목(E)", "하위 항목(S)", "상호 참조(C)"]);
   assert.deepEqual(textOf(dialog, ".dialog-checkbox"), ["굵게(B)", "기울임꼴(I)"]);
-  assert.deepEqual(textOf(dialog, ".dialog-footer .dialog-btn"), ["표시", "모두 표시(A)", "취소"]);
+  assert.deepEqual(textOf(dialog, ".dialog-footer .dialog-btn"), ["모두 표시(A)", "취소", "표시"]);
 });
 
 test("색인 삽입 dialog keeps the current option labels and choices", async () => {
@@ -104,7 +104,7 @@ test("색인 삽입 dialog keeps the current option labels and choices", async (
   assert.deepEqual(optionsOf(h, "doc-idx-leader"), ["없음", "점선", "파선", "실선"]);
   assert.deepEqual(optionsOf(h, "doc-idx-format"), ["서식 파일에서", "기본", "장식", "현대", "글머리 기호", "공식", "단순"]);
   assert.deepEqual(optionsOf(h, "doc-idx-lang"), ["한국어", "영어 (미국)", "일본어", "중국어"]);
-  assert.deepEqual(textOf(dialog, ".dialog-footer .dialog-btn"), ["확인", "취소"]);
+  assert.deepEqual(textOf(dialog, ".dialog-footer .dialog-btn"), ["취소", "확인"]);
 });
 
 test("the parity rows, source notes and PD decision record the confirmed and unverified words", () => {

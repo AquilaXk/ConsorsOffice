@@ -23,6 +23,7 @@ import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
 import { analyzeButtonWidths, collectButtons } from "./button-width.mjs";
+import { footerOrderViolations } from "../footer-order.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -124,7 +125,21 @@ export function collectDialog([dialogId, rowSelector, controlSelector, nonBoxTag
       left: minLeft, top: minTop, right: maxRight, bottom: maxBottom,
     };
   });
-  return { dialogId, controls, units, clipped, classes, labels };
+  // Footer buttons in DOM order, with their visual left edge, for the cancel -> confirm order guard (PD-999, PD-1000).
+  const footerButtons = [...dialog.querySelectorAll(".dialog-footer .dialog-btn, .dialog-footer [data-dialog-close]")].map((el) => {
+    const rect = el.getBoundingClientRect();
+    const visible = shown(el);
+    return {
+      id: el.id || "",
+      text: el.textContent.replace(/\s+/g, " ").trim(),
+      primary: el.classList.contains("dialog-btn-primary"),
+      close: el.hasAttribute("data-dialog-close"),
+      hidden: !visible,
+      visible,
+      x: rect.left,
+    };
+  });
+  return { dialogId, controls, units, clipped, classes, labels, footerButtons };
 }
 
 const DIALOG_TOKENS = readTokenMap(fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"), "utf8"));
@@ -243,6 +258,9 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
   }
   for (const v of analyzeBoxTruncations(dialogId, raw.boxTruncations ?? [], { allowUnresolvable: true })) {
     out.push({ key: v.key, message: v.message });
+  }
+  for (const v of footerOrderViolations(raw.footerButtons ?? [])) {
+    add(v.rule, v.element, v.message);
   }
   return out;
 }

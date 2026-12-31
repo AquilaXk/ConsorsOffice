@@ -757,8 +757,8 @@
     const cancel = document.createElement("button");
     cancel.type = "button"; cancel.className = "dialog-btn";
     cancel.setAttribute("data-dialog-close", ""); cancel.textContent = "취소";
-    footer.appendChild(apply);
     footer.appendChild(cancel);
+    footer.appendChild(apply);
     wrap.appendChild(title);
     wrap.appendChild(body);
     wrap.appendChild(footer);

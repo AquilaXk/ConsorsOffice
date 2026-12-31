@@ -284,7 +284,7 @@
     const footer = el("div", "dialog-footer");
     const ok = el("button", "dialog-btn dialog-btn-primary", "확인"); ok.type = "button"; ok.id = "btn-sheet-translate-apply";
     const cancel = el("button", "dialog-btn", "취소"); cancel.type = "button"; cancel.setAttribute("data-dialog-close", "");
-    footer.appendChild(ok); footer.appendChild(cancel);
+    footer.appendChild(cancel); footer.appendChild(ok);
     wrap.appendChild(title); wrap.appendChild(body); wrap.appendChild(footer);
     dialog.appendChild(wrap);
     document.body.appendChild(dialog);
@@ -456,7 +456,7 @@
     const footer = el("div", "dialog-footer");
     const ok = el("button", "dialog-btn dialog-btn-primary", "확인"); ok.type = "button"; ok.id = "btn-sheet-data-connection-apply";
     const cancel = el("button", "dialog-btn", "취소"); cancel.type = "button"; cancel.setAttribute("data-dialog-close", "");
-    footer.appendChild(ok); footer.appendChild(cancel);
+    footer.appendChild(cancel); footer.appendChild(ok);
     wrap.appendChild(title); wrap.appendChild(body); wrap.appendChild(footer);
     dialog.appendChild(wrap);
     document.body.appendChild(dialog);

@@ -204,7 +204,7 @@ test("SHEET 검토 탭: 번역·메모 4종·메모 표시 2종·보호 3종과 
   d.getElementById("sheet-translate-source").value = "안녕하세요";
   d.getElementById("sheet-translate-source").dispatchEvent(new Event("input", { bubbles: true }));
   assert.equal(d.getElementById("sheet-translate-result").value, "Hello");
-  h.userClick(d.querySelector("#sheet-translate-dialog .dialog-footer .dialog-btn"));
+  h.userClick(d.querySelector("#sheet-translate-dialog #btn-sheet-translate-apply"));
   await flushAsyncTurns(4);
   assert.equal(dialog.open, false);
 });
@@ -302,7 +302,7 @@ test("SHEET AI 도구 탭: 번역만 두고 로컬 사전으로 활성 셀을 �
   assert.equal(dialog.open, true);
   assert.equal(d.getElementById("sheet-translate-source").value, "안녕하세요");
   assert.equal(d.getElementById("sheet-translate-result").value, "Hello");
-  h.userClick(d.querySelector("#sheet-translate-dialog .dialog-footer .dialog-btn"));
+  h.userClick(d.querySelector("#sheet-translate-dialog #btn-sheet-translate-apply"));
   await flushAsyncTurns(10);
   assert.equal(d.querySelector('#pane-sheet td[data-cell="A1"]')?.textContent, "Hello");
   assert.equal(d.getElementById("status-command-feedback").textContent, "번역: EN");

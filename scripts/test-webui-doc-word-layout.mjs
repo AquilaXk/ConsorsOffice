@@ -35,6 +35,12 @@ test("문서 속성 keeps the title, subject, author, keywords and comments in t
   const h = await createRunHarness([p("본문")]);
   await run(h, "doc-properties");
   assert.equal(byId(h, "doc-properties-dialog").open, true);
+  const footer = [...byId(h, "doc-properties-dialog").querySelectorAll(".dialog-footer .dialog-btn")];
+  assert.deepEqual(footer.map((b) => b.textContent.trim()), ["취소", "확인"], "footer keeps the 취소 -> 확인 standard");
+  assert.equal(footer[0].hasAttribute("data-dialog-close"), true);
+  assert.equal(footer[1].id, "btn-doc-prop-ok");
+  assert.equal(footer[1].classList.contains("dialog-btn-primary"), true);
+  assert.equal(h.document.activeElement?.id, "btn-doc-prop-ok", "default focus stays on 확인");
   for (const [key, value] of [["title", "분기 보고서"], ["subject", "3분기"], ["author", "홍길동"], ["keywords", "매출, 비용"], ["comments", "초안"]]) byId(h, "doc-prop-" + key).value = value;
   click(h, "btn-doc-prop-ok");
   await flushAsyncTurns(6);

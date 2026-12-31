@@ -456,7 +456,7 @@ export class EquationEditorDialog {
     cancelBtn.className = 'dialog-btn';
     cancelBtn.textContent = i18nText('dialog.equationEditor.cancelBtn.text');
     cancelBtn.addEventListener('click', () => this.hide());
-    footer.append(okBtn, cancelBtn);
+    footer.append(cancelBtn, okBtn);
 
     this.dialog.append(titleBar, body, footer);
     this.overlay.appendChild(this.dialog);

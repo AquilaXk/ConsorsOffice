@@ -771,12 +771,12 @@ test("modal dialogs preserve child keydown listeners, cycle Tab focus, handle ch
   pivotPrimary.removeEventListener("click", countPrimary);
 
   // Tab wraps from last focusable back to first; Shift+Tab wraps from first back to last
-  pivotCancel.focus();
+  pivotPrimary.focus();
   let tabWrapped = false;
   document.dispatchEvent({
     type: "keydown",
     key: "Tab",
-    target: pivotCancel,
+    target: pivotPrimary,
     preventDefault() { tabWrapped = true; },
     stopPropagation() {},
   });
@@ -794,7 +794,7 @@ test("modal dialogs preserve child keydown listeners, cycle Tab focus, handle ch
     stopPropagation() {},
   });
   assert.equal(shiftWrapped, true);
-  assert.equal(document.activeElement, pivotCancel, "Shift+Tab on first focusable wraps to last");
+  assert.equal(document.activeElement, pivotPrimary, "Shift+Tab on first focusable wraps to last");
   pivotDlg.close();
   pivotDlg.dispatchEvent({ type: "close", target: pivotDlg });
 

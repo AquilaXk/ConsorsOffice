@@ -141,6 +141,32 @@ async function openPivotChartFilter(page) {
   });
 }
 
+/** Seeds a sample pivot on Sheet1, selects a cell inside it and opens the 피벗 테이블 옵션 dialog from the pivot toolbar. */
+async function openPivotOptions(page) {
+  await page.evaluate(() => {
+    window.__CONSORSOFFICE_SHEET_LAYOUT__?.setPivots?.("Sheet1", [
+      {
+        name: "PivotTable1",
+        cacheId: 1,
+        sourceSheet: "Sheet1",
+        sourceRange: "A1:B3",
+        hasHeader: true,
+        location: "D1:E3",
+        fieldNames: ["항목", "매출"],
+        rowFields: [0],
+        colFields: [],
+        filterFields: [],
+        valueFields: [{ col: 1, agg: "sum", name: "합계: 매출" }],
+        filters: [],
+        slicers: [],
+      },
+    ]);
+  });
+  await page.click('#pane-sheet td[data-cell="D1"]');
+  await page.waitForSelector("#sheet-pivot-bar:not([hidden])");
+  await page.click('#sheet-pivot-bar [data-pivot-act="options"]');
+}
+
 /** Sets up A1=10, B1==A1*2 and solves Goal Seek (B1 -> 20 by changing A1) to open the result dialog. */
 async function openGoalSeekResult(page) {
   await page.click('#pane-sheet td[data-cell="A1"]');
@@ -330,6 +356,7 @@ export const SHEET_DIALOGS = [
   ["시트 숨기기 취소", "sheet-tab-unhide-dialog", [click('[data-sheet-act="tab-insert"]'), click('[data-sheet-act="tab-hide"]'), click('[data-sheet-act="tab-unhide"]')]],
   ["이름 붙여넣기", "sheet-name-paste-dialog", [defineAndPasteName]],
   ["피벗 테이블", "sheet-pivot-dialog", [typeColumn, click('[data-studio-menu-cmd="sheet-mod-pivot"]')]],
+  ["피벗 테이블 옵션 대체 텍스트", "sheet-pivot-options-dialog", [openPivotOptions]],
   ["차트", "sheet-chart-dialog", [typeColumn, click('[data-studio-menu-cmd="insert-chart"]')]],
   ["하이퍼링크", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]')]],
   ["하이퍼링크 화면 설명", "sheet-link-tip-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#btn-sheet-link-tip-web")]],

@@ -1798,6 +1798,10 @@
   --options-addins-group-indent: 20px;
   /* PD-1173: SHEET 옵션 데이터 탭 하위 행·자동 데이터 변환 들여쓰기. */
   --options-data-sub-indent: 21px;
+  /* PD-1176: 피벗 테이블 옵션 대화상자 폭과 대체 텍스트 탭 라벨 높이·설명 상자 최소 높이. */
+  --options-pivot-dialog-width: 484px;
+  --options-pivot-alt-label-height: 16px;
+  --options-pivot-alt-text-min-height: 96px;
   /* PD-1146: ConsorsOffice 배경 `구름` 무늬 색. */
   --office-cloud-a: rgba(255, 255, 255, 0.55);
   --office-cloud-b: rgba(255, 255, 255, 0.32);

@@ -2636,6 +2636,7 @@
                 <button type="button" class="tb-btn" data-pivot-act="refresh" title="새로 고침 (Alt+F5)">새로 고침</button>
                 <button type="button" class="tb-btn" data-pivot-act="refresh-all">모두 새로 고침</button>
                 <button type="button" class="tb-btn" data-pivot-act="source">데이터 원본 변경</button>
+                <button type="button" class="tb-btn" data-pivot-act="options" title="피벗 테이블 옵션">옵션</button>
                 <button type="button" class="tb-btn" data-pivot-act="slicer">슬라이서 삽입</button>
                 <button type="button" class="tb-btn" data-pivot-act="pivot-chart">피벗 차트</button>
                 <button type="button" class="tb-btn" data-pivot-act="delete">삭제</button>
@@ -8384,6 +8385,37 @@
         <div class="dialog-footer">
           <button id="btn-sheet-pivot-apply" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="sheet-pivot-options-dialog" class="tool-dialog" aria-labelledby="sheet-pivot-options-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="sheet-pivot-options-title">피벗 테이블 옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body sheet-pivot-options-body">
+          <div class="dialog-row sheet-pivot-opt-name-row">
+            <label class="dialog-label" for="sheet-pivot-opt-name">피벗 테이블 이름:</label>
+            <input id="sheet-pivot-opt-name" class="dialog-text-input sheet-pivot-opt-name" type="text" maxlength="255" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="dialog-tabs" role="tablist" aria-label="피벗 테이블 옵션">
+            <button type="button" id="sheet-pivot-opt-tab-alt" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="sheet-pivot-opt-panel-alt" data-pivot-opt-tab="alt" tabindex="0">대체 텍스트</button>
+          </div>
+          <div id="sheet-pivot-opt-panel-alt" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-alt" data-pivot-opt-panel="alt">
+            <div class="sheet-pivot-opt-alt-field">
+              <label class="dialog-label sheet-pivot-opt-alt-label" for="sheet-pivot-opt-alt-title">제목</label>
+              <input id="sheet-pivot-opt-alt-title" class="dialog-text-input sheet-pivot-opt-alt-title" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="xl" />
+            </div>
+            <div class="sheet-pivot-opt-alt-field">
+              <label class="dialog-label sheet-pivot-opt-alt-label" for="sheet-pivot-opt-alt-desc">설명</label>
+              <textarea id="sheet-pivot-opt-alt-desc" class="dialog-text-input sheet-pivot-opt-alt-text" rows="4" maxlength="4096" autocomplete="off" spellcheck="false" data-width-token="full"></textarea>
+            </div>
+            <div class="sheet-pivot-opt-alt-note" role="note">제목 및 설명에서는 표, 다이어그램, 이미지, 기타 개체에 들어 있는 정보를 텍스트로 대체하여 표현할 수 있습니다. 이 정보는 개체를 보거나 이해할 수 없는 시각 또는 인지 장애가 있는 사용자에게 유용합니다.</div>
+          </div>
+          <div class="dialog-status-row"><span id="sheet-pivot-options-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button id="btn-sheet-pivot-options-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>

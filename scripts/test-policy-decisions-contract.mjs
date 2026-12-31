@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1175);
+  assert.equal(stats.max, 1176);
   assert.ok(stats.sections >= 994);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
@@ -116,6 +116,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1173).title, /^SHEET 옵션 데이터 탭 추가와 수식·데이터 탭 완성 번들/);
   assert.match(byNumber.get(1174).title, /^SHEET 빠른 분석·미니 도구 모음 항목별 아이콘 분리와 차트 종류별 SVG 재작업/);
   assert.match(byNumber.get(1175).title, /^피벗 대체 텍스트 스키마·영속화 분리 완성/);
+  assert.match(byNumber.get(1176).title, /^피벗 테이블 옵션 대체 텍스트 탭 UI 신설/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

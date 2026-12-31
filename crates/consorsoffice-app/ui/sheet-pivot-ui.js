@@ -12,6 +12,7 @@
   const PLACEHOLDER = "범위 없음";
   const boundDocs = new WeakSet();
   const boundDialogDocs = new WeakSet();
+  const boundOptionsDocs = new WeakSet();
   let windowKeyBound = false;
 
   function formatSheetPrefix(sheetName) {
@@ -37,7 +38,7 @@
     const { $, val, checked, setVal, setChecked, setSelect, openDialog, closeDialog, optionsOf, fireChange, note } = kit;
     const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
 
-    const pivot = { names: [], editTarget: null };
+    const pivot = { names: [], editTarget: null, optionsTarget: null };
 
     const say = (text) => {
       const fb = document.getElementById("status-command-feedback");
@@ -254,6 +255,91 @@
     function setApplyButtonLabel(text) {
       const btn = $("btn-sheet-pivot-apply");
       if (btn) btn.textContent = text;
+    }
+
+    function ensurePivotOptionsControls() {
+      if (boundOptionsDocs.has(document)) return;
+      boundOptionsDocs.add(document);
+      $("btn-sheet-pivot-options-ok")?.addEventListener("click", () => void submitPivotOptions());
+      for (const btn of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
+        btn.addEventListener("click", () => {
+          const tab = btn.dataset.pivotOptTab;
+          for (const other of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
+            const selected = other.dataset.pivotOptTab === tab;
+            other.setAttribute("aria-selected", selected ? "true" : "false");
+            other.classList.toggle("active", selected);
+          }
+          for (const panel of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-panel]")) {
+            panel.hidden = panel.dataset.pivotOptPanel !== tab;
+          }
+        });
+      }
+    }
+
+    function openPivotOptionsDialog(targetPivot) {
+      const cur = targetPivot || pivotAtActive();
+      if (!cur) {
+        say("선택한 셀에 피벗 테이블이 없습니다.");
+        return null;
+      }
+      const sheet = getActiveSheetName();
+      if (host.__CONSORSOFFICE_SHEET_PROTECT__?.guardAction(sheet, "pivotTables") === false) return null;
+      const held = layoutApi?.pivotsOf(sheet).find((p) => p.name === cur.name);
+      if (!held) return null;
+      pivot.optionsTarget = { sheet, name: held.name };
+      const dlg = openDialog("sheet-pivot-options-dialog");
+      if (!dlg) return null;
+      ensurePivotOptionsControls();
+      const opts = model.normalizePivotOptions(held.options);
+      setVal("sheet-pivot-opt-name", held.name);
+      setVal("sheet-pivot-opt-alt-title", opts.altTitle);
+      setVal("sheet-pivot-opt-alt-desc", opts.altDescription);
+      note("sheet-pivot-options-status", "");
+      $("sheet-pivot-opt-alt-title")?.focus?.();
+      return dlg;
+    }
+
+    async function submitPivotOptions() {
+      const target = pivot.optionsTarget;
+      const sheet = target?.sheet || getActiveSheetName();
+      const held = target ? layoutApi?.pivotsOf(sheet).find((p) => p.name === target.name) : null;
+      if (!held) {
+        note("sheet-pivot-options-status", "피벗 테이블 옵션을 적용하지 못했습니다.");
+        return false;
+      }
+      const name = String(val("sheet-pivot-opt-name") || "").trim();
+      if (!name) {
+        note("sheet-pivot-options-status", "피벗 테이블 이름이 비어 있습니다.");
+        return false;
+      }
+      if (Array.from(name).length > 255) {
+        note("sheet-pivot-options-status", "이름은 255자까지");
+        return false;
+      }
+      const duplicate = everyPivotEntry().some(
+        (e) => e.pivot !== held && String(e.pivot.name || "").toLowerCase() === name.toLowerCase()
+      );
+      if (duplicate) {
+        note("sheet-pivot-options-status", "이미 있는 피벗 테이블 이름입니다.");
+        return false;
+      }
+      const options = model.normalizePivotOptions({
+        altTitle: val("sheet-pivot-opt-alt-title"),
+        altDescription: val("sheet-pivot-opt-alt-desc"),
+      });
+      let ok = false;
+      try {
+        ok = await updatePivotOptions(sheet, held.name, { name, options });
+      } catch {
+        ok = false;
+      }
+      if (!ok) {
+        note("sheet-pivot-options-status", "피벗 테이블 옵션을 적용하지 못했습니다.");
+        return false;
+      }
+      pivot.optionsTarget = null;
+      closeDialog("sheet-pivot-options-dialog");
+      return true;
     }
 
     function openPivotDialog() {
@@ -575,6 +661,7 @@
       renamePivot,
       insertPivotSlicers,
       updatePivotSlicerMeta,
+      updatePivotOptions,
       removePivotSlicer,
       applySlicerFilter,
     } = ops;
@@ -604,6 +691,7 @@
       if (act === "refresh") void refreshPivot(cur);
       else if (act === "refresh-all") void refreshAllPivots();
       else if (act === "source") openPivotSourceDialog(cur);
+      else if (act === "options") openPivotOptionsDialog(cur);
       else if (act === "slicer") {
         sheetHistory?.runtime?.getController?.()?.snapshotDomSheetCells();
         host.__CONSORSOFFICE_SHEET_SLICER__?.openDialogForPivot?.(cur);
@@ -667,18 +755,25 @@
 
     ensureBarBound();
     const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-    if (lazy?.onHydrate) lazy.onHydrate("sheet-pivot-dialog", () => refreshPivotFields({ resetDefaults: true }), document);
-    else refreshPivotFields({ resetDefaults: true });
+    if (lazy?.onHydrate) {
+      lazy.onHydrate("sheet-pivot-dialog", () => refreshPivotFields({ resetDefaults: true }), document);
+      lazy.onHydrate("sheet-pivot-options-dialog", () => ensurePivotOptionsControls(), document);
+    } else {
+      refreshPivotFields({ resetDefaults: true });
+      ensurePivotOptionsControls();
+    }
 
     const api = {
       openPivotDialog,
       openPivotDialogForTable,
       openPivotSourceDialog,
+      openPivotOptionsDialog,
       pivotCells: model.pivotCells,
       refreshPivot,
       refreshAllPivots,
       deletePivot,
       renamePivot,
+      updatePivotOptions,
       pivotAtActive,
       syncBar,
       insertPivotSlicers,
@@ -687,6 +782,7 @@
       applySlicerFilter,
       _onFieldInputChanged: () => refreshPivotFields(),
       _submitDialog: submitDialog,
+      _submitPivotOptions: submitPivotOptions,
       _handleBarClick: handleBarClick,
       _handleAltF5: handleAltF5,
     };

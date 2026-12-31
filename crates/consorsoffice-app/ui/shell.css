@@ -1134,6 +1134,21 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-dv-dialog { width: min(var(--sheet-dv-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #sheet-pivot-dialog { width: min(460px, calc(100vw - 32px)); overflow: visible; }
 #sheet-pivot-dialog .dialog-label { min-width: 68px; flex-shrink: 0; }
+/* PD-1176: 피벗 테이블 옵션 대화상자(대체 텍스트 탭). 피벗 테이블 분석 도구줄 `옵션`에서 연다.
+   대체 텍스트 제목은 한 줄 이름이라 최대 --control-width-xl 248px, 설명은 여러 줄 긴 텍스트라 full을 쓴다. */
+#sheet-pivot-options-dialog { width: min(var(--options-pivot-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#sheet-pivot-options-dialog .sheet-pivot-options-body { display: flex; flex-direction: column; gap: var(--space-2); max-height: var(--options-body-max-height); overflow-y: auto; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-name-row { margin-bottom: 0; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-name { flex: 1 1 auto; min-width: 0; }
+#sheet-pivot-options-dialog .dialog-tabs { flex: none; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-panel { display: flex; flex-direction: column; gap: var(--space-4); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-panel[hidden] { display: none; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-alt-field { display: flex; flex-direction: column; align-items: stretch; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-alt-label { display: block; box-sizing: border-box; width: var(--control-width-full); min-width: 0; height: var(--options-pivot-alt-label-height); padding: var(--sheet-label-text-top-inset) 0 0; line-height: var(--options-pivot-alt-label-height); text-align: left; margin: 0 0 var(--label-control-gap-above); flex: none; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-alt-title { flex: none; width: var(--control-width-xl); max-width: var(--control-width-full); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-alt-text { flex: none; width: var(--control-width-full); max-width: var(--control-width-full); height: auto; min-height: var(--options-pivot-alt-text-min-height); padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: vertical; line-height: normal; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-alt-note { margin: var(--space-2) 0 0; color: var(--color-text); font-size: var(--control-font-size); line-height: 1.5; word-break: keep-all; overflow-wrap: break-word; }
+#sheet-pivot-options-dialog .dialog-status-row:has(> :empty) { display: none; }
 #sheet-dv-alert-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-numfmt-dialog { width: min(var(--numfmt-dialog-width), calc(100vw - var(--dialog-viewport-inset))); min-height: min(var(--numfmt-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
 #sheet-numfmt-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - var(--dialog-viewport-inset)); }

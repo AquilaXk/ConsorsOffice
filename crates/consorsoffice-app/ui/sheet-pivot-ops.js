@@ -330,6 +330,32 @@
       );
     }
 
+    function updatePivotOptions(sheet, pivotName, patch, statusText) {
+      const source = patch && typeof patch === "object" ? patch : {};
+      return enqueueWorkspaceHistoryOp(async () => {
+        await flushFocusedSheetCellBeforeSwitch();
+        if (host.__CONSORSOFFICE_SHEET_PROTECT__?.guardAction(sheet, "pivotTables") === false) return false;
+        const held = layoutApi.pivotsOf(sheet).find((x) => x.name === pivotName);
+        if (!held) return false;
+        const next = { ...held };
+        if (typeof source.name === "string") next.name = source.name;
+        if (source.options !== undefined) next.options = model.normalizePivotOptions(source.options);
+        const change = sheetHistory.begin({ parts: ["sheetLayout"] });
+        layoutApi.setPivots(
+          sheet,
+          layoutApi.pivotsOf(sheet).map((x) => (x.name === pivotName ? next : x))
+        );
+        if (next.name !== held.name) {
+          host.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.onPivotRenamed?.(held.name, next.name);
+        }
+        sheetHistory.commit(change);
+        syncBar();
+        host.__CONSORSOFFICE_SHEET_SLICER__?.syncLayer?.();
+        if (statusText) say(statusText);
+        return true;
+      });
+    }
+
     function removePivotSlicer(sheet, pivotName, slicerIdx) {
       return mutatePivotLayoutOnly(
         sheet,
@@ -379,6 +405,7 @@
       renamePivot,
       insertPivotSlicers,
       updatePivotSlicerMeta,
+      updatePivotOptions,
       removePivotSlicer,
       applySlicerFilter,
     };

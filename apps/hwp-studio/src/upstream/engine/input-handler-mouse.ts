@@ -232,6 +232,9 @@ function selectOleObjectFromHit(this: any, oleHit: any): void {
     oleHit.outerTableControlIdx,
     oleHit.cellPath,
     oleHit.noteRef,
+    oleHit.missing,
+    oleHit.pageIndex,
+    oleHit.chartContainer,
   );
   this.active = true;
   this.caret.hide();
@@ -263,6 +266,7 @@ function selectLineObjectFromHit(this: any, lineHit: any): void {
     lineHit.noteRef,
     lineHit.missing,
     lineHit.pageIndex,
+    lineHit.chartContainer,
   );
   this.active = true;
   this.caret.hide();
@@ -292,6 +296,7 @@ function selectPointerObjectFromHit(this: any, objectHit: any, toggle = false): 
       objectHit.noteRef,
       objectHit.missing,
       objectHit.pageIndex,
+      objectHit.chartContainer,
     );
   }
   this.active = true;
@@ -1076,6 +1081,7 @@ export function onClick(this: any, e: MouseEvent): void {
             undefined,
             (picHit as any).missing,
             (picHit as any).pageIndex,
+            (picHit as any).chartContainer,
           );
           this.active = true;
           this.caret.hide();
@@ -1479,6 +1485,7 @@ export function onClick(this: any, e: MouseEvent): void {
           (picHit as any).noteRef,
           (picHit as any).missing,
           (picHit as any).pageIndex,
+          (picHit as any).chartContainer,
         );
         this.active = true;
         this.caret.hide();

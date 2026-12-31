@@ -113,6 +113,15 @@ export interface SetChartDataResult {
   invalid?: ChartInvalidEntry[];
 }
 
+export interface NoteControlRefJson {
+  kind: 'footnote' | 'endnote';
+  sectionIdx?: number;
+  paraIdx?: number;
+  controlIdx?: number;
+  noteParaIdx?: number;
+  innerControlIdx?: number;
+}
+
 /** 선택 ref 중 대조에 쓰는 부분 — `getSelectedPictureRef()` 의 부분집합. */
 export interface ChartTargetRef {
   sec: number;
@@ -122,6 +131,9 @@ export interface ChartTargetRef {
   ci: number;
   cellPath?: CellPathLike;
   headerFooter?: { kind: 'header' | 'footer'; outerParaIdx: number; outerControlIdx: number };
+  noteRef?: NoteControlRefJson;
+  /** Native layout's exact chart container path; empty array means a direct body chart. */
+  chartContainer?: ChartContainerRefJson[];
 }
 
 /** `getSelectedPictureRef()` 반환값 중 이 모듈이 읽는 부분. */
@@ -136,17 +148,56 @@ export interface SelectedOleRefLike {
   cellPath?: CellPathLike;
   noteRef?: unknown;
   headerFooter?: { kind: 'header' | 'footer'; outerParaIdx: number; outerControlIdx: number };
+  chartContainer?: ChartContainerRefJson[];
+}
+
+function normalizeNoteRef(raw: unknown): NoteControlRefJson | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const record = raw as Record<string, unknown>;
+  if (record.kind !== 'footnote' && record.kind !== 'endnote') return undefined;
+  const out: NoteControlRefJson = { kind: record.kind };
+  for (const key of ['sectionIdx', 'paraIdx', 'controlIdx', 'noteParaIdx', 'innerControlIdx'] as const) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isInteger(value)) out[key] = value;
+  }
+  return out;
+}
+
+function normalizeChartContainer(raw: unknown): ChartContainerRefJson[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: ChartContainerRefJson[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') return undefined;
+    const step = entry as Record<string, unknown>;
+    const kind = step.kind;
+    if (
+      kind !== 'textbox' && kind !== 'header' && kind !== 'footer'
+      && kind !== 'footnote' && kind !== 'endnote' && kind !== 'tableCell'
+    ) return undefined;
+    if (
+      typeof step.control !== 'number' || !Number.isInteger(step.control)
+      || typeof step.paragraph !== 'number' || !Number.isInteger(step.paragraph)
+    ) return undefined;
+    const item: ChartContainerRefJson = {
+      kind,
+      control: step.control,
+      paragraph: step.paragraph,
+    };
+    if (typeof step.cell === 'number' && Number.isInteger(step.cell)) item.cell = step.cell;
+    out.push(item);
+  }
+  return out;
 }
 
 /**
- * 선택 ref 를 매처 입력으로 정규화한다. 표현할 수 없는 선택(비-ole, 각주/미주)은
- * null — 메뉴 미노출로 이어지는 안전 축소다.
+ * 선택 ref 를 매처 입력으로 정규화한다. 표현할 수 없는 선택(비-ole)은 null —
+ * 메뉴 미노출로 이어지는 안전 축소다.
  *
  * 셀 문맥 3종(cellIdx/cellParaIdx/outerTableControlIdx)에서의 한 단계 cellPath 조립은
  * `insert:picture-props` 선례(command/commands/insert.ts)와 같은 규칙이다.
  */
 export function chartTargetFromSelection(ref: SelectedOleRefLike): ChartTargetRef | null {
-  if (ref.type !== 'ole' || ref.noteRef) return null;
+  if (ref.type !== 'ole') return null;
   const cellPath: CellPathLike | undefined =
     ref.cellPath ??
     (ref.cellIdx !== undefined &&
@@ -154,7 +205,17 @@ export function chartTargetFromSelection(ref: SelectedOleRefLike): ChartTargetRe
     ref.outerTableControlIdx !== undefined
       ? [{ controlIdx: ref.outerTableControlIdx, cellIdx: ref.cellIdx, cellParaIdx: ref.cellParaIdx }]
       : undefined);
-  return { sec: ref.sec, ppi: ref.ppi, ci: ref.ci, cellPath, headerFooter: ref.headerFooter };
+  const noteRef = normalizeNoteRef(ref.noteRef);
+  const chartContainer = normalizeChartContainer(ref.chartContainer);
+  return {
+    sec: ref.sec,
+    ppi: ref.ppi,
+    ci: ref.ci,
+    cellPath,
+    headerFooter: ref.headerFooter,
+    ...(noteRef ? { noteRef } : {}),
+    ...(chartContainer ? { chartContainer } : {}),
+  };
 }
 
 // ── 편집 페이로드 로직 — DOM 없는 순수 함수 (다이얼로그가 사용) ──────────
@@ -360,7 +421,14 @@ export function matchChartRef(charts: ChartRefJson[], ref: ChartTargetRef): Char
   // 싣지 않는 유일한 경로)와 구분되지 않을 수 있다. 컨테이너 차트의 루트 좌표
   // (paragraph=본문 앵커, control=내부 인덱스)가 같은 3좌표와 겹치면 어느 쪽을
   // 클릭했는지 알 수 없다 — 오매칭(다른 차트 편집)이 최악이므로 거부한다.
-  if (!ref.headerFooter && (!ref.cellPath || ref.cellPath.length === 0)) {
+  // A selection carrying the native layout's exact container path or note address is
+  // already disambiguated and must not be rejected by the legacy bare-coordinate rule.
+  if (
+    ref.chartContainer === undefined
+    && !ref.noteRef
+    && !ref.headerFooter
+    && (!ref.cellPath || ref.cellPath.length === 0)
+  ) {
     const shadowed = charts.some(
       (chart) =>
         (chart.container?.length ?? 0) > 0 &&
@@ -375,9 +443,38 @@ export function matchChartRef(charts: ChartRefJson[], ref: ChartTargetRef): Char
   return hits.length === 1 ? hits[0] : null;
 }
 
+function sameChartContainer(a: ChartContainerRefJson[], b: ChartContainerRefJson[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i];
+    const right = b[i];
+    if (
+      left.kind !== right.kind
+      || left.control !== right.control
+      || left.paragraph !== right.paragraph
+      || (left.cell ?? undefined) !== (right.cell ?? undefined)
+    ) return false;
+  }
+  return true;
+}
+
 function matchesOne(chart: ChartRefJson, ref: ChartTargetRef): boolean {
   if (chart.section !== ref.sec) return false;
   const container = chart.container ?? [];
+
+  if (ref.chartContainer !== undefined) {
+    if (!sameChartContainer(container, ref.chartContainer)) return false;
+    if (chart.control !== ref.ci) return false;
+    if (ref.headerFooter) {
+      const hf = ref.headerFooter;
+      const first = container[0];
+      return !!first
+        && first.kind === hf.kind
+        && first.control === hf.outerControlIdx
+        && chart.paragraph === hf.outerParaIdx;
+    }
+    return chart.paragraph === ref.ppi;
+  }
 
   if (ref.headerFooter) {
     const hf = ref.headerFooter;
@@ -389,6 +486,18 @@ function matchesOne(chart: ChartRefJson, ref: ChartTargetRef): boolean {
       chart.paragraph === hf.outerParaIdx &&
       chart.control === ref.ci
     );
+  }
+
+  if (ref.noteRef) {
+    const note = ref.noteRef;
+    if (container.length !== 1) return false;
+    const step = container[0];
+    if (step.kind !== note.kind) return false;
+    if (note.sectionIdx !== undefined && note.sectionIdx !== ref.sec) return false;
+    if (note.paraIdx !== undefined && chart.paragraph !== note.paraIdx) return false;
+    if (note.noteParaIdx !== undefined && step.paragraph !== note.noteParaIdx) return false;
+    if (note.controlIdx !== undefined && step.control !== note.controlIdx) return false;
+    return chart.control === (note.innerControlIdx ?? ref.ci);
   }
 
   if (ref.cellPath && ref.cellPath.length > 0) {

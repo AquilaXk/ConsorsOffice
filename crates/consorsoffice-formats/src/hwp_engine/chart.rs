@@ -456,6 +456,130 @@ fn descend_container<'a>(
     }
 }
 
+fn nth_table(paragraph: &Paragraph, target: usize) -> Option<&Table> {
+    paragraph
+        .runs
+        .iter()
+        .filter_map(|run| match run.control.as_ref() {
+            Some(InlineControl::Table(table)) => Some(table.as_ref()),
+            _ => None,
+        })
+        .nth(target)
+}
+
+fn nth_textbox_like(paragraph: &Paragraph, target: usize) -> Option<TextBoxLikeRef<'_>> {
+    let mut ordinal = 0usize;
+    for run in &paragraph.runs {
+        let Some(control) = run.control.as_ref() else {
+            continue;
+        };
+        match control {
+            InlineControl::TextBox(text_box) => {
+                if ordinal == target {
+                    return Some(TextBoxLikeRef::TextBox(text_box));
+                }
+                ordinal += 1;
+            }
+            InlineControl::Shape(shape) => {
+                if ordinal == target {
+                    return Some(TextBoxLikeRef::Shape(shape));
+                }
+                ordinal += 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+enum TextBoxLikeRef<'a> {
+    TextBox(&'a TextBoxObject),
+    Shape(&'a ShapeObject),
+}
+
+fn nth_note(paragraph: &Paragraph, target: usize, is_endnote: bool) -> Option<&FootnoteObject> {
+    let mut ordinal = 0usize;
+    for run in &paragraph.runs {
+        let Some(InlineControl::Footnote(note)) = run.control.as_ref() else {
+            continue;
+        };
+        if ordinal == target {
+            return (note.is_endnote == is_endnote).then_some(note.as_ref());
+        }
+        ordinal += 1;
+    }
+    None
+}
+
+fn descend_container_ref<'a>(
+    paragraph: &'a Paragraph,
+    step: &HwpChartContainerRef,
+) -> Option<&'a Paragraph> {
+    match step.kind {
+        "tableCell" => {
+            let table = nth_table(paragraph, step.control)?;
+            let cols = usize::from(table.col_count.max(1));
+            let target_cell = step.cell?;
+            let cell = table
+                .rows
+                .iter()
+                .flat_map(|row| row.cells.iter())
+                .find(|cell| usize::from(cell.row) * cols + usize::from(cell.col) == target_cell)?;
+            cell.paragraphs.get(step.paragraph)
+        }
+        "textbox" => match nth_textbox_like(paragraph, step.control)? {
+            TextBoxLikeRef::TextBox(text_box) => text_box.paragraphs.get(step.paragraph),
+            TextBoxLikeRef::Shape(shape) => shape.paragraphs.get(step.paragraph),
+        },
+        "footnote" => nth_note(paragraph, step.control, false)?
+            .paragraphs
+            .get(step.paragraph),
+        "endnote" => nth_note(paragraph, step.control, true)?
+            .paragraphs
+            .get(step.paragraph),
+        _ => None,
+    }
+}
+
+/// Resolves a previously enumerated chart address to the live model for read-only layout.
+pub(crate) fn chart_by_ref<'a>(
+    doc: &'a Document,
+    chart_ref: &HwpChartRef,
+) -> Option<&'a ChartObject> {
+    let section = doc.sections.get(chart_ref.section)?;
+    let mut steps = chart_ref.container.iter().peekable();
+    let mut paragraph = match steps.peek().map(|step| step.kind) {
+        Some("header") => {
+            let step = steps.next()?;
+            section
+                .headers
+                .get(step.control)?
+                .paragraphs
+                .get(step.paragraph)?
+        }
+        Some("footer") => {
+            let step = steps.next()?;
+            section
+                .footers
+                .get(step.control)?
+                .paragraphs
+                .get(step.paragraph)?
+        }
+        _ => section.paragraphs.get(chart_ref.paragraph)?,
+    };
+    for step in steps {
+        paragraph = descend_container_ref(paragraph, step)?;
+    }
+    paragraph
+        .runs
+        .iter()
+        .filter_map(|run| match run.control.as_ref() {
+            Some(InlineControl::Chart(chart)) => Some(chart.as_ref()),
+            _ => None,
+        })
+        .nth(chart_ref.control)
+}
+
 /// Resolves a previously enumerated chart address to its live model for in-place editing.
 pub(crate) fn chart_by_ref_mut<'a>(
     doc: &'a mut Document,

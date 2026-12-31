@@ -27,6 +27,7 @@ type PictureObjectRef = {
   outerTableControlIdx?: number;
   cellPath?: CellPathLike;
   noteRef?: any;
+  chartContainer?: Array<{ kind: string; control: number; paragraph: number; cell?: number }>;
   x1?: number;
   y1?: number;
   x2?: number;
@@ -53,12 +54,38 @@ function sameCellPath(a: unknown, b: unknown): boolean {
   return a.every((entry, idx) => cellPathEntryKey(entry) === cellPathEntryKey((b as any[])[idx]));
 }
 
+function sameChartContainerPath(a: unknown, b: unknown): boolean {
+  const left = Array.isArray(a) ? a : [];
+  const right = Array.isArray(b) ? b : [];
+  if (left.length !== right.length) return false;
+  return left.every((step: any, idx) => {
+    const other = right[idx] as any;
+    return step?.kind === other?.kind
+      && step?.control === other?.control
+      && step?.paragraph === other?.paragraph
+      && (step?.cell ?? undefined) === (other?.cell ?? undefined);
+  });
+}
+
 function matchesControlRef(ctrl: any, ref: PictureObjectRef, layoutType: string): boolean {
   if (ctrl.type !== layoutType ||
       ctrl.secIdx !== ref.sec ||
       ctrl.paraIdx !== ref.ppi ||
       ctrl.controlIdx !== ref.ci) {
     return false;
+  }
+  if (ref.chartContainer !== undefined) {
+    if (!sameChartContainerPath(ctrl.chartContainer, ref.chartContainer)) return false;
+  }
+  if (ctrl.headerFooter || ref.headerFooter) {
+    const a = ctrl.headerFooter;
+    const b = ref.headerFooter;
+    if (
+      !a || !b
+      || a.kind !== b.kind
+      || a.outerParaIdx !== b.outerParaIdx
+      || a.outerControlIdx !== b.outerControlIdx
+    ) return false;
   }
   if (hasCellPath(ref)) {
     return sameCellPath(ctrl.cellPath, ref.cellPath);
@@ -147,7 +174,8 @@ function controlToRef(ctrl: any, pageIndex?: number): PictureObjectRef {
   }
   return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type,
     cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx,
-    cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter, missing: ctrl.missing, pageIndex };
+    cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter,
+    chartContainer: ctrl.chartContainer, missing: ctrl.missing, pageIndex };
 }
 
 /**
@@ -237,7 +265,7 @@ export function findPictureAtClick(this: any,
           pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h;
         if (!inBox) continue;
         if (ctrl.type === 'shape') hitShapes.push(ctrl);
-        else if ((ctrl.type === 'image' || ctrl.type === 'equation') && ctrl.cellPath) nestedPictures.push(ctrl);
+        else if ((ctrl.type === 'image' || ctrl.type === 'equation' || ctrl.type === 'ole') && ctrl.cellPath) nestedPictures.push(ctrl);
       }
       const foregroundShape = hitShapes
         .filter((shape) => !nestedPictures.some((picture) =>
@@ -250,7 +278,7 @@ export function findPictureAtClick(this: any,
         null,
       );
       if (hitShapes.length > 0 && nestedPic) {
-        return { sec: nestedPic.secIdx, ppi: nestedPic.paraIdx, ci: nestedPic.controlIdx, type: nestedPic.type, cellIdx: nestedPic.cellIdx, cellParaIdx: nestedPic.cellParaIdx, outerTableControlIdx: nestedPic.outerTableControlIdx, cellPath: nestedPic.cellPath, noteRef: nestedPic.noteRef, headerFooter: nestedPic.headerFooter, missing: nestedPic.missing, pageIndex: pageIdx };
+        return { sec: nestedPic.secIdx, ppi: nestedPic.paraIdx, ci: nestedPic.controlIdx, type: nestedPic.type, cellIdx: nestedPic.cellIdx, cellParaIdx: nestedPic.cellParaIdx, outerTableControlIdx: nestedPic.outerTableControlIdx, cellPath: nestedPic.cellPath, noteRef: nestedPic.noteRef, headerFooter: nestedPic.headerFooter, chartContainer: nestedPic.chartContainer, missing: nestedPic.missing, pageIndex: pageIdx };
       }
     }
     // Task #516 결함 3 (옵션 3-C): BehindText 그림은 텍스트 영역 위에서는 후순위.
@@ -309,7 +337,7 @@ export function findPictureAtClick(this: any,
         for (const ctrl of behindCtrls) {
           if (pageX >= ctrl.x && pageX <= ctrl.x + ctrl.w &&
               pageY >= ctrl.y && pageY <= ctrl.y + ctrl.h) {
-            return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type, cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx, cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter, missing: ctrl.missing, pageIndex: pageIdx };
+            return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type, cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx, cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter, chartContainer: ctrl.chartContainer, missing: ctrl.missing, pageIndex: pageIdx };
           }
         }
       }

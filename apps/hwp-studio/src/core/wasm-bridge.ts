@@ -997,6 +997,81 @@ export class WasmBridge {
       if (typeof wrap === 'string') control.wrap = wrap;
       const missing = entry.missing;
       if (typeof missing === 'boolean') control.missing = missing;
+      for (const key of ['cellIdx', 'cellParaIdx', 'outerTableControlIdx'] as const) {
+        const value = entry[key];
+        if (typeof value === 'number' && Number.isInteger(value)) control[key] = value;
+      }
+      if (Array.isArray(entry.cellPath)) {
+        const path: NonNullable<ControlLayoutItem['cellPath']> = [];
+        for (const segment of entry.cellPath) {
+          if (!isRecord(segment)) continue;
+          const controlIdx = segment.controlIdx ?? segment.controlIndex;
+          const cellIdx = segment.cellIdx ?? segment.cellIndex;
+          const cellParaIdx = segment.cellParaIdx ?? segment.cellParaIndex;
+          if (
+            typeof controlIdx === 'number' && Number.isInteger(controlIdx)
+            && typeof cellIdx === 'number' && Number.isInteger(cellIdx)
+            && typeof cellParaIdx === 'number' && Number.isInteger(cellParaIdx)
+          ) {
+            path.push({ controlIdx, cellIdx, cellParaIdx });
+          }
+        }
+        if (path.length === entry.cellPath.length) control.cellPath = path;
+      }
+      if (isRecord(entry.noteRef)) {
+        const note = entry.noteRef;
+        if (
+          (note.kind === 'footnote' || note.kind === 'endnote')
+          && [note.sectionIdx, note.paraIdx, note.controlIdx, note.noteParaIdx, note.innerControlIdx]
+            .every((value) => typeof value === 'number' && Number.isInteger(value))
+        ) {
+          control.noteRef = {
+            kind: note.kind,
+            sectionIdx: note.sectionIdx as number,
+            paraIdx: note.paraIdx as number,
+            controlIdx: note.controlIdx as number,
+            noteParaIdx: note.noteParaIdx as number,
+            innerControlIdx: note.innerControlIdx as number,
+          };
+        }
+      }
+      if (isRecord(entry.headerFooter)) {
+        const hf = entry.headerFooter;
+        if (
+          (hf.kind === 'header' || hf.kind === 'footer')
+          && typeof hf.outerParaIdx === 'number' && Number.isInteger(hf.outerParaIdx)
+          && typeof hf.outerControlIdx === 'number' && Number.isInteger(hf.outerControlIdx)
+        ) {
+          control.headerFooter = {
+            kind: hf.kind,
+            outerParaIdx: hf.outerParaIdx,
+            outerControlIdx: hf.outerControlIdx,
+          };
+        }
+      }
+      if (Array.isArray(entry.chartContainer)) {
+        const container: NonNullable<ControlLayoutItem['chartContainer']> = [];
+        for (const step of entry.chartContainer) {
+          if (!isRecord(step)) continue;
+          const kind = step.kind;
+          if (
+            kind !== 'textbox' && kind !== 'header' && kind !== 'footer'
+            && kind !== 'footnote' && kind !== 'endnote' && kind !== 'tableCell'
+          ) continue;
+          if (
+            typeof step.control !== 'number' || !Number.isInteger(step.control)
+            || typeof step.paragraph !== 'number' || !Number.isInteger(step.paragraph)
+          ) continue;
+          const item: NonNullable<ControlLayoutItem['chartContainer']>[number] = {
+            kind,
+            control: step.control,
+            paragraph: step.paragraph,
+          };
+          if (typeof step.cell === 'number' && Number.isInteger(step.cell)) item.cell = step.cell;
+          container.push(item);
+        }
+        if (container.length === entry.chartContainer.length) control.chartContainer = container;
+      }
       controls.push(control);
     }
     if (this.controlLayoutCache.size >= PAGE_TREE_CACHE_LIMIT && !this.controlLayoutCache.has(pageIndex)) {

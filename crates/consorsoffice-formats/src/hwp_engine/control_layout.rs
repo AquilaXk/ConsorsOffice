@@ -25,8 +25,8 @@
 use std::collections::{HashMap, HashSet};
 
 use hwp2x::model::{
-    Alignment, Document, InlineControl, LineSpacingKind, Paragraph, ShapeKind, TextBoxObject,
-    TextWrapMode,
+    Alignment, ChartObject, Document, InlineControl, LineSpacingKind, Paragraph, ShapeKind,
+    TextBoxObject, TextWrapMode,
 };
 use hwp2x::EditorSession;
 use serde::Serialize;
@@ -34,6 +34,8 @@ use serde_json::Value;
 
 use crate::hwp_engine::session::render_equation_preview_svg;
 use crate::ConsorsOfficeError;
+
+use super::chart::{chart_by_ref, collect_chart_refs, HwpChartContainerRef, HwpChartRef};
 
 /// One selectable object rectangle on a page in page CSS pixels.
 #[derive(Debug, Clone, Serialize)]
@@ -66,6 +68,50 @@ pub struct HwpControlLayoutItem {
     pub wrap: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell_idx: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell_para_idx: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outer_table_control_idx: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cell_path: Option<Vec<HwpCellPathEntry>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note_ref: Option<HwpNoteControlRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header_footer: Option<HwpHeaderFooterRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chart_container: Option<Vec<HwpChartContainerRef>>,
+}
+
+/// One enclosing table-cell or text-box step of a nested chart selection address.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpCellPathEntry {
+    pub control_idx: usize,
+    pub cell_idx: usize,
+    pub cell_para_idx: usize,
+}
+
+/// Selection address of an object inside a footnote or endnote.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpNoteControlRef {
+    pub kind: &'static str,
+    pub section_idx: usize,
+    pub para_idx: usize,
+    pub control_idx: usize,
+    pub note_para_idx: usize,
+    pub inner_control_idx: usize,
+}
+
+/// Selection address of an object inside a header or footer sub-list.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpHeaderFooterRef {
+    pub kind: &'static str,
+    pub outer_para_idx: usize,
+    pub outer_control_idx: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -179,6 +225,25 @@ fn is_floating_wrap(mode: TextWrapMode) -> bool {
     !matches!(mode, TextWrapMode::TopAndBottom)
 }
 
+#[derive(Debug, Clone, Copy)]
+struct ChartRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    plane: i32,
+    order: usize,
+    end_order: usize,
+}
+
+#[derive(Debug, Clone)]
+struct RenderedText {
+    x: f64,
+    y: f64,
+    order: usize,
+    text: String,
+}
+
 /// Rendered v1 page evidence used only where the public model cannot give the exact box.
 #[derive(Debug, Default)]
 struct RenderedPage {
@@ -188,6 +253,10 @@ struct RenderedPage {
     text_points: Vec<(f64, f64)>,
     /// Math glyph runs (`Latin Modern Math`) as `(x, baseline_y, width)`.
     math_glyphs: Vec<(f64, f64, f64)>,
+    /// Chart outer rectangles (`white fillRect` + `#868686` 1px `strokePath` pair) in paint order.
+    charts: Vec<ChartRect>,
+    /// Rendered text runs across all layers, used to match a drawn chart to its model entry.
+    texts: Vec<RenderedText>,
 }
 
 fn parse_rendered_page(tree: &Value) -> RenderedPage {
@@ -195,58 +264,147 @@ fn parse_rendered_page(tree: &Value) -> RenderedPage {
     let Some(layers) = tree.get("layers").and_then(Value::as_array) else {
         return page;
     };
+    let mut order = 0usize;
     for layer in layers {
+        let plane = match layer.get("plane").and_then(Value::as_str) {
+            Some("behindText") => 1,
+            Some("body") => 2,
+            Some("inFrontOfText") => 3,
+            Some("background") => 0,
+            _ => 2,
+        };
         let Some(ops) = layer.get("ops").and_then(Value::as_array) else {
             continue;
         };
-        for op in ops {
-            match op.get("op").and_then(Value::as_str) {
-                Some("textRun") => {
+        let layer_start_order = order;
+        let mut layer_chart_indices: Vec<usize> = Vec::new();
+        for (index, op) in ops.iter().enumerate() {
+            if plane != 0 && index + 1 < ops.len() {
+                if let Some(rect) = detect_chart_rect(op, &ops[index + 1], plane, order) {
+                    layer_chart_indices.push(page.charts.len());
+                    page.charts.push(rect);
+                }
+            }
+            let kind = op.get("op").and_then(Value::as_str);
+            match kind {
+                Some("textRun" | "rotatedTextRun") => {
                     let Some(x) = finite(op.get("x")) else {
+                        order += 1;
                         continue;
                     };
                     let Some(y) = finite(op.get("y")) else {
+                        order += 1;
                         continue;
                     };
-                    page.text_points.push((x, y));
-                    let is_math = op
-                        .get("font_family")
-                        .and_then(Value::as_str)
-                        .is_some_and(|family| family.contains("Latin Modern Math"));
-                    if is_math {
-                        if let Some(w) = finite(op.get("width_px")) {
-                            page.math_glyphs.push((x, y, w));
+                    if let Some(text) = op.get("text").and_then(Value::as_str) {
+                        if !text.trim().is_empty() {
+                            page.texts.push(RenderedText {
+                                x,
+                                y,
+                                order,
+                                text: text.to_string(),
+                            });
+                        }
+                    }
+                    if kind == Some("textRun") {
+                        page.text_points.push((x, y));
+                        let is_math = op
+                            .get("font_family")
+                            .and_then(Value::as_str)
+                            .is_some_and(|family| family.contains("Latin Modern Math"));
+                        if is_math {
+                            if let Some(w) = finite(op.get("width_px")) {
+                                page.math_glyphs.push((x, y, w));
+                            }
                         }
                     }
                 }
                 Some("strokePath") => {
-                    let Some(cmds) = op.get("cmds").and_then(Value::as_array) else {
-                        continue;
-                    };
-                    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
-                    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
-                    for cmd in cmds {
-                        if let (Some(x), Some(y)) = (finite(cmd.get("x")), finite(cmd.get("y"))) {
-                            min_x = min_x.min(x);
-                            min_y = min_y.min(y);
-                            max_x = max_x.max(x);
-                            max_y = max_y.max(y);
-                        }
-                    }
-                    if min_x.is_finite() && min_y.is_finite() && max_x > min_x && max_y > min_y {
-                        page.rects.push(Anchor {
-                            x: min_x,
-                            y: min_y,
-                            w: max_x - min_x,
-                            h: max_y - min_y,
-                        });
+                    if let Some(anchor) = stroke_path_bounds(op) {
+                        page.rects.push(anchor);
                     }
                 }
                 _ => {}
             }
+            order += 1;
+        }
+        let layer_end_order = layer_start_order + ops.len();
+        for (i, &chart_index) in layer_chart_indices.iter().enumerate() {
+            let end = layer_chart_indices
+                .get(i + 1)
+                .map_or(layer_end_order, |&next| page.charts[next].order);
+            page.charts[chart_index].end_order = end;
         }
     }
     page
+}
+
+fn stroke_path_bounds(op: &Value) -> Option<Anchor> {
+    let cmds = op.get("cmds").and_then(Value::as_array)?;
+    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for cmd in cmds {
+        if let (Some(x), Some(y)) = (finite(cmd.get("x")), finite(cmd.get("y"))) {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+    }
+    (min_x.is_finite() && min_y.is_finite() && max_x > min_x && max_y > min_y).then_some(Anchor {
+        x: min_x,
+        y: min_y,
+        w: max_x - min_x,
+        h: max_y - min_y,
+    })
+}
+
+fn color_is(op: &Value, r: u8, g: u8, b: u8) -> bool {
+    let Some(color) = op.get("color") else {
+        return false;
+    };
+    color.get("r").and_then(Value::as_u64) == Some(u64::from(r))
+        && color.get("g").and_then(Value::as_u64) == Some(u64::from(g))
+        && color.get("b").and_then(Value::as_u64) == Some(u64::from(b))
+}
+
+/// Recognizes the two ops `render_chart_model` emits first for the chart outer frame.
+fn detect_chart_rect(fill: &Value, stroke: &Value, plane: i32, order: usize) -> Option<ChartRect> {
+    if fill.get("op").and_then(Value::as_str) != Some("fillRect")
+        || stroke.get("op").and_then(Value::as_str) != Some("strokePath")
+        || !color_is(fill, 255, 255, 255)
+        || !color_is(stroke, 134, 134, 134)
+    {
+        return None;
+    }
+    let stroke_width = finite(stroke.get("width"))?;
+    if (stroke_width - 1.0).abs() > 0.001 {
+        return None;
+    }
+    let x = finite(fill.get("x"))?;
+    let y = finite(fill.get("y"))?;
+    let w = finite(fill.get("width"))?;
+    let h = finite(fill.get("height"))?;
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let bounds = stroke_path_bounds(stroke)?;
+    if (bounds.x - x).abs() > 0.01
+        || (bounds.y - y).abs() > 0.01
+        || (bounds.w - w).abs() > 0.01
+        || (bounds.h - h).abs() > 0.01
+    {
+        return None;
+    }
+    Some(ChartRect {
+        x,
+        y,
+        w,
+        h,
+        plane,
+        order,
+        end_order: order,
+    })
 }
 
 impl RenderedPage {
@@ -560,6 +718,8 @@ struct Prepared {
     missing: Option<bool>,
     /// Non-empty block equations only emit on the page fragment whose v1 tree drew their glyphs.
     require_glyph: bool,
+    /// Charts are emitted from the rendered frame match instead of the paragraph flow estimate.
+    emit_item: bool,
 }
 
 fn map_line_points(
@@ -801,6 +961,7 @@ fn prepare_controls(
                         line: None,
                         missing: None,
                         require_glyph: false,
+                        emit_item: true,
                     });
                 } else {
                     let align_extra = match ps.alignment {
@@ -825,6 +986,7 @@ fn prepare_controls(
                         line: None,
                         missing: None,
                         require_glyph: !eq.script.trim().is_empty(),
+                        emit_item: true,
                     });
                 }
             }
@@ -868,6 +1030,7 @@ fn prepare_controls(
                     line: None,
                     missing: Some(!has_bin_item(doc, pic.bin_item_id)),
                     require_glyph: false,
+                    emit_item: true,
                 });
             }
             InlineControl::TextBox(tb) => {
@@ -916,6 +1079,7 @@ fn prepare_controls(
                     line: None,
                     missing: None,
                     require_glyph: false,
+                    emit_item: true,
                 });
             }
             InlineControl::Shape(shape) => {
@@ -975,6 +1139,7 @@ fn prepare_controls(
                     line,
                     missing: None,
                     require_glyph: false,
+                    emit_item: true,
                 });
             }
             InlineControl::Chart(chart) => {
@@ -999,6 +1164,7 @@ fn prepare_controls(
                     line: None,
                     missing: None,
                     require_glyph: false,
+                    emit_item: false,
                 });
             }
             InlineControl::Emf(emf_obj) => {
@@ -1023,6 +1189,7 @@ fn prepare_controls(
                     line: None,
                     missing: Some(!has_bin_item(doc, emf_obj.bin_item_id)),
                     require_glyph: false,
+                    emit_item: true,
                 });
             }
         }
@@ -1124,6 +1291,9 @@ fn emit_paragraph_controls(
         if ![x, y, w, h].iter().all(|v| v.is_finite()) {
             continue;
         }
+        if !item.emit_item {
+            continue;
+        }
         let (x1, y1, x2, y2) = match item.line {
             Some([(ax, ay), (bx, by)]) => (Some(x + ax), Some(y + ay), Some(x + bx), Some(y + by)),
             None => (None, None, None, None),
@@ -1146,7 +1316,557 @@ fn emit_paragraph_controls(
             stable_index: vec![sec, para, item.control_idx],
             wrap: item.wrap,
             missing: item.missing,
+            cell_idx: None,
+            cell_para_idx: None,
+            outer_table_control_idx: None,
+            cell_path: None,
+            note_ref: None,
+            header_footer: None,
+            chart_container: None,
         });
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum GroupKey {
+    Para(usize, usize),
+    Table(usize, usize, usize),
+    Textbox(usize, usize),
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ShapeBox {
+    key: GroupKey,
+    anchor: Anchor,
+}
+
+#[derive(Debug, Clone)]
+struct ChartTargetInfo {
+    reference: HwpChartRef,
+    height_px: f64,
+    raw_width_px: f64,
+    tokens: Vec<(String, u32)>,
+    header_footer: Option<(&'static str, usize)>,
+}
+
+fn is_renderable_chart(chart: &ChartObject) -> bool {
+    !chart.series.is_empty() || !chart.title.trim().is_empty()
+}
+
+fn tokenize_chart(chart: &ChartObject) -> Vec<(String, u32)> {
+    let mut tokens = Vec::new();
+    let mut seen = HashSet::new();
+    let title = chart.title.trim();
+    if !title.is_empty() {
+        tokens.push((title.to_string(), 1000));
+        seen.insert(title.to_string());
+    }
+    for label in &chart.categories {
+        let label = label.trim();
+        if !label.is_empty() && seen.insert(label.to_string()) {
+            tokens.push((label.to_string(), 1));
+        }
+    }
+    for series in &chart.series {
+        let name = series.name.trim();
+        if !name.is_empty() && seen.insert(name.to_string()) {
+            tokens.push((name.to_string(), 1));
+        }
+    }
+    tokens
+}
+
+fn build_chart_targets(doc: &Document) -> Vec<ChartTargetInfo> {
+    let refs = collect_chart_refs(doc);
+    let mut targets = Vec::with_capacity(refs.len());
+    for reference in refs {
+        let Some(chart) = chart_by_ref(doc, &reference) else {
+            continue;
+        };
+        if !is_renderable_chart(chart) {
+            continue;
+        }
+        // The v1 footnote/endnote flow emits a plain-text label only; neither note body
+        // paragraphs nor their inline objects have a rendered frame to click.
+        if reference
+            .container
+            .iter()
+            .any(|step| matches!(step.kind, "footnote" | "endnote"))
+        {
+            continue;
+        }
+        let header_footer = reference
+            .container
+            .first()
+            .and_then(|step| match step.kind {
+                "header" => Some(("header", step.control)),
+                "footer" => Some(("footer", step.control)),
+                _ => None,
+            });
+        targets.push(ChartTargetInfo {
+            height_px: chart.height.to_px().max(80.0),
+            raw_width_px: chart.width.to_px(),
+            tokens: tokenize_chart(chart),
+            header_footer,
+            reference,
+        });
+    }
+    targets
+}
+
+fn hf_applies(
+    doc: &Document,
+    page_section: usize,
+    page_index: usize,
+    kind: &str,
+    idx: usize,
+) -> bool {
+    let Some(section) = doc.sections.get(page_section) else {
+        return false;
+    };
+    let list = if kind == "header" {
+        &section.headers
+    } else {
+        &section.footers
+    };
+    list.get(idx)
+        .is_some_and(|hf| hf.target.matches_page(page_index))
+}
+
+fn page_section_from_tree(tree: &Value, doc: &Document) -> usize {
+    if let Some(ops) = tree.get("debugOps").and_then(Value::as_array) {
+        for op in ops {
+            if let Some((sec, _, _)) = op
+                .get("label")
+                .and_then(Value::as_str)
+                .and_then(parse_debug_label)
+            {
+                if sec < doc.sections.len() {
+                    return sec;
+                }
+            }
+        }
+    }
+    0
+}
+
+fn compatible_rect(rect: &ChartRect, target: &ChartTargetInfo) -> bool {
+    (rect.h - target.height_px).abs() <= 0.05
+        && rect.w >= 120.0 - 0.05
+        && rect.w <= target.raw_width_px.max(120.0) + 0.05
+}
+
+fn signature_score(target: &ChartTargetInfo, rect: &ChartRect, rendered: &RenderedPage) -> u32 {
+    let mut score = 0u32;
+    for (token, weight) in &target.tokens {
+        let hit = rendered.texts.iter().any(|text| {
+            text.order >= rect.order
+                && text.order < rect.end_order
+                && text.text.trim() == token
+                && text.x >= rect.x - 2.0
+                && text.x <= rect.x + rect.w + 2.0
+                && text.y >= rect.y - 2.0
+                && text.y <= rect.y + rect.h + 8.0
+        });
+        if hit {
+            score = score.saturating_add(*weight);
+        }
+    }
+    score
+}
+
+fn chart_stable_index(reference: &HwpChartRef) -> Vec<usize> {
+    let mut out = vec![reference.section, reference.paragraph];
+    for step in &reference.container {
+        out.push(step.control);
+        out.push(step.cell.unwrap_or(0));
+        out.push(step.paragraph);
+    }
+    out.push(reference.control);
+    out
+}
+
+fn cell_path_entry(
+    step: &crate::hwp_engine::chart::HwpChartContainerRef,
+) -> Option<HwpCellPathEntry> {
+    match step.kind {
+        "tableCell" => Some(HwpCellPathEntry {
+            control_idx: step.control,
+            cell_idx: step.cell.unwrap_or(0),
+            cell_para_idx: step.paragraph,
+        }),
+        "textbox" => Some(HwpCellPathEntry {
+            control_idx: step.control,
+            cell_idx: 0,
+            cell_para_idx: step.paragraph,
+        }),
+        _ => None,
+    }
+}
+
+fn push_chart_layout_item(
+    out: &mut Vec<HwpControlLayoutItem>,
+    target: &ChartTargetInfo,
+    rect: ChartRect,
+) {
+    let reference = &target.reference;
+    let mut item = HwpControlLayoutItem {
+        kind: "ole",
+        x: rect.x,
+        y: rect.y,
+        w: rect.w,
+        h: rect.h,
+        sec_idx: Some(reference.section),
+        para_idx: Some(reference.paragraph),
+        control_idx: Some(reference.control),
+        x1: None,
+        y1: None,
+        x2: None,
+        y2: None,
+        plane: rect.plane,
+        z_order: 0,
+        stable_index: chart_stable_index(reference),
+        wrap: None,
+        missing: None,
+        cell_idx: None,
+        cell_para_idx: None,
+        outer_table_control_idx: None,
+        cell_path: None,
+        note_ref: None,
+        header_footer: None,
+        chart_container: Some(reference.container.clone()),
+    };
+    if let Some(first) = reference.container.first() {
+        if matches!(first.kind, "header" | "footer") {
+            item.para_idx = Some(first.paragraph);
+            item.header_footer = Some(HwpHeaderFooterRef {
+                kind: if first.kind == "header" {
+                    "header"
+                } else {
+                    "footer"
+                },
+                outer_para_idx: reference.paragraph,
+                outer_control_idx: first.control,
+            });
+            let rest: Vec<HwpCellPathEntry> = reference
+                .container
+                .iter()
+                .skip(1)
+                .filter_map(cell_path_entry)
+                .collect();
+            if !rest.is_empty() {
+                item.cell_path = Some(rest);
+            }
+        } else {
+            let entries: Vec<HwpCellPathEntry> = reference
+                .container
+                .iter()
+                .filter_map(cell_path_entry)
+                .collect();
+            if !entries.is_empty() {
+                item.cell_path = Some(entries);
+            }
+            match first.kind {
+                "tableCell" => {
+                    item.cell_idx = first.cell;
+                    item.cell_para_idx = Some(first.paragraph);
+                    item.outer_table_control_idx = Some(first.control);
+                }
+                "textbox" => {
+                    item.cell_idx = Some(0);
+                    item.cell_para_idx = Some(first.paragraph);
+                    item.outer_table_control_idx = Some(first.control);
+                }
+                _ => {}
+            }
+        }
+    }
+    out.push(item);
+}
+
+fn target_group_key(target: &ChartTargetInfo) -> Option<GroupKey> {
+    let reference = &target.reference;
+    let Some(first) = reference.container.first() else {
+        return Some(GroupKey::Para(reference.section, reference.paragraph));
+    };
+    match first.kind {
+        "tableCell" => Some(GroupKey::Table(
+            reference.section,
+            reference.paragraph,
+            first.control,
+        )),
+        "textbox" => Some(GroupKey::Textbox(reference.section, reference.paragraph)),
+        _ => None,
+    }
+}
+
+fn overlap_area(rect: &ChartRect, anchor: &Anchor) -> f64 {
+    let x0 = rect.x.max(anchor.x);
+    let y0 = rect.y.max(anchor.y);
+    let x1 = (rect.x + rect.w).min(anchor.x + anchor.w);
+    let y1 = (rect.y + rect.h).min(anchor.y + anchor.h);
+    if x1 > x0 && y1 > y0 {
+        (x1 - x0) * (y1 - y0)
+    } else {
+        0.0
+    }
+}
+
+fn classify_body_candidate(
+    rect: &ChartRect,
+    paragraph_anchors: &HashMap<(usize, usize), Anchor>,
+    shape_boxes: &[ShapeBox],
+    table_boxes: &[(GroupKey, Anchor)],
+) -> Option<GroupKey> {
+    let mut best_container: Option<(f64, f64, GroupKey)> = None;
+    for (key, anchor) in table_boxes
+        .iter()
+        .map(|(key, anchor)| (*key, *anchor))
+        .chain(shape_boxes.iter().map(|shape| (shape.key, shape.anchor)))
+    {
+        let area = overlap_area(rect, &anchor);
+        if area <= 0.0 {
+            continue;
+        }
+        let box_area = anchor.w * anchor.h;
+        let better = match best_container {
+            None => true,
+            Some((best_area, best_box_area, _)) => {
+                area > best_area + 0.001
+                    || ((area - best_area).abs() <= 0.001 && box_area < best_box_area)
+            }
+        };
+        if better {
+            best_container = Some((area, box_area, key));
+        }
+    }
+    if let Some((_, _, key)) = best_container {
+        return Some(key);
+    }
+    let mut best_para: Option<(f64, usize, usize)> = None;
+    for (&(sec, para), anchor) in paragraph_anchors {
+        let area = overlap_area(rect, anchor);
+        if area > 0.0 && best_para.is_none_or(|(best, _, _)| area > best) {
+            best_para = Some((area, sec, para));
+        }
+    }
+    best_para.map(|(_, sec, para)| GroupKey::Para(sec, para))
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "chart frame matching threads the page anchors and layout boxes"
+)]
+fn emit_rendered_chart_controls(
+    doc: &Document,
+    page_index: usize,
+    tree: &Value,
+    rendered: &RenderedPage,
+    paragraph_anchors: &HashMap<(usize, usize), Anchor>,
+    shape_boxes: &[ShapeBox],
+    table_boxes: &[(GroupKey, Anchor)],
+    out: &mut Vec<HwpControlLayoutItem>,
+) {
+    if rendered.charts.is_empty() {
+        return;
+    }
+    let targets = build_chart_targets(doc);
+    if targets.is_empty() {
+        return;
+    }
+    let page_section = page_section_from_tree(tree, doc);
+    let eligible: Vec<usize> = targets
+        .iter()
+        .enumerate()
+        .filter_map(|(ti, target)| {
+            if target.reference.section != page_section {
+                return None;
+            }
+            if let Some((kind, idx)) = target.header_footer {
+                if !hf_applies(doc, page_section, page_index, kind, idx) {
+                    return None;
+                }
+            }
+            Some(ti)
+        })
+        .collect();
+    if eligible.is_empty() {
+        return;
+    }
+
+    let mut assignment: Vec<Option<usize>> = vec![None; rendered.charts.len()];
+    for (ci, rect) in rendered.charts.iter().enumerate() {
+        let mut top_score = 0u32;
+        let mut best_target = None;
+        let mut tie = false;
+        for &ti in &eligible {
+            let target = &targets[ti];
+            if !compatible_rect(rect, target) {
+                continue;
+            }
+            let score = signature_score(target, rect, rendered);
+            if score == 0 {
+                continue;
+            }
+            if score > top_score {
+                top_score = score;
+                best_target = Some(ti);
+                tie = false;
+            } else if score == top_score {
+                tie = true;
+            }
+        }
+        if !tie {
+            assignment[ci] = best_target;
+        }
+    }
+
+    let used_here: HashSet<usize> = assignment.iter().flatten().copied().collect();
+    let eligible_set: HashSet<usize> = eligible.iter().copied().collect();
+    let unresolved: Vec<usize> = assignment
+        .iter()
+        .enumerate()
+        .filter_map(|(ci, hit)| hit.is_none().then_some(ci))
+        .collect();
+    if !unresolved.is_empty() {
+        let section = doc.sections.get(page_section);
+        let (content_top, footer_start) = section.map_or((0.0, f64::INFINITY), |sec| {
+            let pd = &sec.page_def;
+            (pd.content_top().to_px(), pd.content_bottom().to_px() + 6.0)
+        });
+        let mut header_cands = Vec::new();
+        let mut footer_cands = Vec::new();
+        let mut body_cands = Vec::new();
+        for ci in unresolved {
+            let rect = &rendered.charts[ci];
+            if rect.y < content_top - 0.5 {
+                header_cands.push(ci);
+            } else if rect.y >= footer_start - 0.5 {
+                footer_cands.push(ci);
+            } else {
+                body_cands.push(ci);
+            }
+        }
+        header_cands.sort_by_key(|&ci| rendered.charts[ci].order);
+        footer_cands.sort_by_key(|&ci| rendered.charts[ci].order);
+        body_cands.sort_by_key(|&ci| rendered.charts[ci].order);
+
+        let match_hf_band =
+            |kind: &'static str, cands: &[usize], assignment: &mut Vec<Option<usize>>| {
+                let band_targets: Vec<usize> = eligible
+                    .iter()
+                    .copied()
+                    .filter(|&ti| {
+                        !used_here.contains(&ti)
+                            && targets[ti]
+                                .header_footer
+                                .is_some_and(|(target_kind, _)| target_kind == kind)
+                    })
+                    .collect();
+                if cands.len() == band_targets.len() {
+                    for (&ci, &ti) in cands.iter().zip(band_targets.iter()) {
+                        assignment[ci] = Some(ti);
+                    }
+                    return;
+                }
+                let mut taken = HashSet::new();
+                for &ci in cands {
+                    let rect = &rendered.charts[ci];
+                    let hits: Vec<usize> = band_targets
+                        .iter()
+                        .copied()
+                        .filter(|ti| !taken.contains(ti) && compatible_rect(rect, &targets[*ti]))
+                        .collect();
+                    if hits.len() == 1 {
+                        assignment[ci] = Some(hits[0]);
+                        taken.insert(hits[0]);
+                    }
+                }
+            };
+        match_hf_band("header", &header_cands, &mut assignment);
+        match_hf_band("footer", &footer_cands, &mut assignment);
+
+        let body_targets: Vec<usize> = targets
+            .iter()
+            .enumerate()
+            .filter_map(|(ti, target)| {
+                (eligible_set.contains(&ti)
+                    && !used_here.contains(&ti)
+                    && target.header_footer.is_none())
+                .then_some(ti)
+            })
+            .collect();
+        let mut body_taken: HashSet<usize> = HashSet::new();
+        let mut remaining_body_cands = Vec::new();
+        for ci in body_cands {
+            if assignment[ci].is_some() {
+                continue;
+            }
+            let rect = &rendered.charts[ci];
+            let hits: Vec<usize> = body_targets
+                .iter()
+                .copied()
+                .filter(|ti| !body_taken.contains(ti) && compatible_rect(rect, &targets[*ti]))
+                .collect();
+            if hits.len() == 1 {
+                assignment[ci] = Some(hits[0]);
+                body_taken.insert(hits[0]);
+            } else {
+                remaining_body_cands.push(ci);
+            }
+        }
+
+        let mut cands_by_key: HashMap<GroupKey, Vec<usize>> = HashMap::new();
+        for ci in remaining_body_cands {
+            if let Some(key) = classify_body_candidate(
+                &rendered.charts[ci],
+                paragraph_anchors,
+                shape_boxes,
+                table_boxes,
+            ) {
+                cands_by_key.entry(key).or_default().push(ci);
+            }
+        }
+        let mut targets_by_key: HashMap<GroupKey, Vec<usize>> = HashMap::new();
+        for &ti in &body_targets {
+            if body_taken.contains(&ti) {
+                continue;
+            }
+            if let Some(key) = target_group_key(&targets[ti]) {
+                targets_by_key.entry(key).or_default().push(ti);
+            }
+        }
+        for (key, mut cands) in cands_by_key {
+            let Some(group_targets) = targets_by_key.get(&key) else {
+                continue;
+            };
+            cands.sort_by_key(|&ci| rendered.charts[ci].order);
+            if cands.len() == group_targets.len() {
+                for (&ci, &ti) in cands.iter().zip(group_targets.iter()) {
+                    assignment[ci] = Some(ti);
+                }
+                continue;
+            }
+            let mut taken: HashSet<usize> = HashSet::new();
+            for &ci in &cands {
+                let rect = &rendered.charts[ci];
+                let hits: Vec<usize> = group_targets
+                    .iter()
+                    .copied()
+                    .filter(|ti| !taken.contains(ti) && compatible_rect(rect, &targets[*ti]))
+                    .collect();
+                if hits.len() == 1 {
+                    assignment[ci] = Some(hits[0]);
+                    taken.insert(hits[0]);
+                }
+            }
+        }
+    }
+
+    for (ci, hit) in assignment.into_iter().enumerate() {
+        if let Some(ti) = hit {
+            push_chart_layout_item(out, &targets[ti], rendered.charts[ci]);
+        }
     }
 }
 
@@ -1193,12 +1913,22 @@ pub(crate) fn compute_page_control_layout(
             stable_index: vec![table.sec, table.para, table_index],
             wrap: Some(wrap_name(model.wrap_mode)),
             missing: None,
+            cell_idx: None,
+            cell_para_idx: None,
+            outer_table_control_idx: None,
+            cell_path: None,
+            note_ref: None,
+            header_footer: None,
+            chart_container: None,
         });
     }
 
     // Paragraph controls are emitted in document order; `debugOps` only cover this page, so only
     // paragraphs anchored on this page are processed.
-    let mut anchored: Vec<((usize, usize), Anchor)> = paragraph_anchors.into_iter().collect();
+    let mut anchored: Vec<((usize, usize), Anchor)> = paragraph_anchors
+        .iter()
+        .map(|(&position, &anchor)| (position, anchor))
+        .collect();
     anchored.sort_by_key(|((sec, para), _)| (*sec, *para));
     let mut visited: HashSet<(usize, usize)> = HashSet::new();
     for ((sec, para), anchor) in anchored {
@@ -1217,5 +1947,45 @@ pub(crate) fn compute_page_control_layout(
             &mut out,
         );
     }
+
+    let shape_boxes: Vec<ShapeBox> = out
+        .iter()
+        .filter_map(|item| {
+            if item.kind != "shape" || item.cell_path.is_some() || item.header_footer.is_some() {
+                return None;
+            }
+            let sec = item.sec_idx?;
+            let para = item.para_idx?;
+            Some(ShapeBox {
+                key: GroupKey::Textbox(sec, para),
+                anchor: Anchor {
+                    x: item.x,
+                    y: item.y,
+                    w: item.w,
+                    h: item.h,
+                },
+            })
+        })
+        .collect();
+    let table_boxes: Vec<(GroupKey, Anchor)> = table_anchors
+        .iter()
+        .filter_map(|table| {
+            let table_index = table.table_index?;
+            Some((
+                GroupKey::Table(table.sec, table.para, table_index),
+                table.anchor,
+            ))
+        })
+        .collect();
+    emit_rendered_chart_controls(
+        doc,
+        page_index,
+        tree,
+        &rendered,
+        &paragraph_anchors,
+        &shape_boxes,
+        &table_boxes,
+        &mut out,
+    );
     Ok(out)
 }

@@ -40,6 +40,7 @@ type PictureSelectionRef = {
   cellPath?: CellPathEntry[];
   noteRef?: any;
   headerFooter?: { kind: 'header' | 'footer'; outerParaIdx: number; outerControlIdx: number };
+  chartContainer?: Array<{ kind: string; control: number; paragraph: number; cell?: number }>;
   /** [Task #2230] 그림 미지정 placeholder — 더블클릭 시 그림 지정 진입. */
   missing?: boolean;
   /** 마우스 hit 당시의 실제 page layout. 동일 주소의 분할 항목 선택에 사용한다. */
@@ -2098,10 +2099,11 @@ export class CursorState {
     noteRef?: any,
     missing?: boolean,
     pageIndex?: number,
+    chartContainer?: Array<{ kind: string; control: number; paragraph: number; cell?: number }>,
   ): void {
     this.exitTableObjectSelection();
     this._pictureObjectSelected = true;
-    this.selectedPictureRef = { sec, ppi, ci, type, cellIdx, cellParaIdx, outerTableControlIdx, cellPath, noteRef, headerFooter, missing, pageIndex };
+    this.selectedPictureRef = { sec, ppi, ci, type, cellIdx, cellParaIdx, outerTableControlIdx, cellPath, noteRef, headerFooter, chartContainer, missing, pageIndex };
     this.selectedPictureRefs = [{ ...this.selectedPictureRef }];
   }
 

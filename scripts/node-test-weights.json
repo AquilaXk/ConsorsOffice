@@ -796,5 +796,6 @@
   "test-webui-conditional-final-pd1192.mjs": 1,
   "test-hwp-control-layout-pd1193.mjs": 1,
   "test-hwp-chart-data-pd1194.mjs": 1,
-  "test-hwp-chart-remaining-pd1195.mjs": 1
+  "test-hwp-chart-remaining-pd1195.mjs": 1,
+  "test-hwp-nested-chart-select-pd1196.mjs": 1
 }

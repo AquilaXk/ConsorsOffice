@@ -608,6 +608,16 @@ export interface ControlLayoutItem {
   outerTableControlIdx?: number;
   /** Source HF subList; secIdx is its owning section, not the displayed page section. */
   headerFooter?: { kind: 'header' | 'footer'; outerParaIdx: number; outerControlIdx: number };
+  /** Nested chart/object selection address supplied by the native layout. */
+  cellIdx?: number;
+  cellParaIdx?: number;
+  cellPath?: CellPathLike;
+  chartContainer?: Array<{
+    kind: 'textbox' | 'header' | 'footer' | 'footnote' | 'endnote' | 'tableCell';
+    control: number;
+    paragraph: number;
+    cell?: number;
+  }>;
   /**
    * [Task #1280 v2] 렌더 정렬키 — 겹침 클릭 시 "최상단 개체" 판정용.
    * Rust `paper_node_sort_key`(layout.rs)와 단일 진실 원천. 클수록 위.

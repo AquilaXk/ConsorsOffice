@@ -22,7 +22,8 @@ export function isSupportedPictureControl(control: {
   cellPath?: unknown;
 }): boolean {
   return isBodyControl(control) ||
-    (control.type === 'image' && !control.missing && !control.cellPath);
+    (control.type === 'image' && !control.missing && !control.cellPath) ||
+    (control.type === 'ole' && !control.missing);
 }
 
 /**

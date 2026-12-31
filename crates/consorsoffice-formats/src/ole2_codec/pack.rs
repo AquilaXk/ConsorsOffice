@@ -71,6 +71,21 @@ impl FatPlan {
 
 impl Ole2ContainerCodec {
     pub fn pack(streams: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ConsorsOfficeError> {
+        Self::pack_internal(streams, true)
+    }
+
+    /// Packs every stream into regular FAT sectors with `miniStreamCutoffSize = 0`, so readers
+    /// that do not walk a mini stream (the `xlsx6` Agile container reader) can open the result.
+    /// Used for `[MS-OFFCRYPTO]` containers; the reader accepts both this layout and the mini
+    /// stream layout of external producers.
+    pub fn pack_flat(streams: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ConsorsOfficeError> {
+        Self::pack_internal(streams, false)
+    }
+
+    fn pack_internal(
+        streams: &[(String, Vec<u8>)],
+        use_mini_stream: bool,
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         if streams.is_empty() {
             return Err(ConsorsOfficeError::EmptyPayload);
         }
@@ -78,13 +93,18 @@ impl Ole2ContainerCodec {
         Self::link_dir_siblings(&mut nodes);
 
         let dir_sector_count = nodes.len().div_ceil(Self::ENTRIES_PER_SECTOR).max(1);
-        let mut layout = Self::assign_sectors(&mut nodes, dir_sector_count)?;
+        let mut layout = Self::assign_sectors(&mut nodes, dir_sector_count, use_mini_stream)?;
         let (first_minifat_sector, minifat_sector_count, minifat_sector_bytes) =
             Self::plan_mini_structures(&mut nodes, &mut layout)?;
         let plan = Self::plan_fat(layout.next_sector_idx as usize);
         let fat = Self::build_fat(&plan, &layout, dir_sector_count);
 
-        let mut container = Self::build_header(&plan, first_minifat_sector, minifat_sector_count);
+        let mut container = Self::build_header(
+            &plan,
+            first_minifat_sector,
+            minifat_sector_count,
+            use_mini_stream,
+        );
         let mut dir_bytes = vec![0u8; dir_sector_count * Self::SECTOR_SIZE];
         // The format wants "no stream" in the sibling and child ids of an entry that is not used.
         for unused in dir_bytes
@@ -245,6 +265,7 @@ impl Ole2ContainerCodec {
     fn assign_sectors<'a>(
         nodes: &mut [Ole2DirNode<'a>],
         dir_sector_count: usize,
+        use_mini_stream: bool,
     ) -> Result<PackLayout<'a>, ConsorsOfficeError> {
         let mut layout = PackLayout {
             next_sector_idx: dir_sector_count as u32,
@@ -263,7 +284,7 @@ impl Ole2ContainerCodec {
             node.stream_size = data.len() as u64;
             if data.is_empty() {
                 node.start_sector = Self::END_OF_CHAIN;
-            } else if data.len() < Self::MINI_STREAM_CUTOFF {
+            } else if use_mini_stream && data.len() < Self::MINI_STREAM_CUTOFF {
                 node.start_sector = Self::append_mini_stream(&mut layout, data);
             } else {
                 node.start_sector = Self::append_regular_stream(&mut layout, data)?;
@@ -411,6 +432,7 @@ impl Ole2ContainerCodec {
         plan: &FatPlan,
         first_minifat_sector: u32,
         minifat_sector_count: u32,
+        use_mini_stream: bool,
     ) -> Vec<u8> {
         let mut container = vec![0u8; Self::SECTOR_SIZE];
         container[..8].copy_from_slice(&FormatDetector::OLE2_MAGIC);
@@ -421,7 +443,12 @@ impl Ole2ContainerCodec {
         write_u16_le(&mut container, 32, HEADER_MINI_SECTOR_SHIFT);
         write_u32_le(&mut container, 44, plan.fat_sector_count as u32);
         write_u32_le(&mut container, 48, 0); // first directory sector = 0
-        write_u32_le(&mut container, 56, Self::MINI_STREAM_CUTOFF as u32);
+        let mini_cutoff = if use_mini_stream {
+            Self::MINI_STREAM_CUTOFF as u32
+        } else {
+            0
+        };
+        write_u32_le(&mut container, 56, mini_cutoff);
         write_u32_le(&mut container, 60, first_minifat_sector);
         write_u32_le(&mut container, 64, minifat_sector_count);
         let first_difat_header = if plan.difat_sector_count > 0 {

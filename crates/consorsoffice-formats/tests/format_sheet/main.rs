@@ -20,6 +20,7 @@ mod sheet_charts_pd254;
 mod sheet_col_width_pd302;
 mod sheet_color_bench;
 mod sheet_color_roundtrip;
+mod sheet_custom_lists_cross_compat_pd1183;
 mod sheet_custom_lists_encrypted_pd1182;
 mod sheet_custom_lists_pd1181;
 mod sheet_default_col_px_pd305;

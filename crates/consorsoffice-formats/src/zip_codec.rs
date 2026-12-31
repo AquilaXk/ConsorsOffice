@@ -401,12 +401,12 @@ impl ZipArchiveCodec {
         Ok(entries)
     }
 
-    fn unpack_each_selected(
+    /// Validates the archive structure (directory, local headers, overlap, safety policy)
+    /// without decompressing entry payloads, and returns the entry records in directory order.
+    fn collect_records(
         bytes: &[u8],
         policy: &ZipSecurityPolicy,
-        mut path_filter: impl FnMut(&str) -> bool,
-        mut visit: impl FnMut(ZipArchiveEntry) -> bool,
-    ) -> Result<bool, ConsorsOfficeError> {
+    ) -> Result<Vec<CentralRecord>, ConsorsOfficeError> {
         if bytes.is_empty() {
             return Err(ConsorsOfficeError::EmptyPayload);
         }
@@ -464,7 +464,9 @@ impl ZipArchiveCodec {
                         .to_string(),
                 ));
             }
-            next_record = Self::check_central_record(bytes, next_record, cd_end, &file)?;
+            let central_start = next_record;
+            let central_end = Self::check_central_record(bytes, next_record, cd_end, &file)?;
+            next_record = central_end;
             let path = std::str::from_utf8(file.name_raw())
                 .map_err(|_| {
                     ConsorsOfficeError::InvalidUtf8(
@@ -472,6 +474,7 @@ impl ZipArchiveCodec {
                     )
                 })?
                 .to_string();
+            let local_offset = file.header_start() as usize;
             descriptors.push(ZipEntryDescriptor::new(
                 path.clone(),
                 file.compressed_size(),
@@ -484,8 +487,12 @@ impl ZipArchiveCodec {
                 expected_crc: file.crc32(),
                 comp_size: file.compressed_size() as usize,
                 uncomp_size: file.size() as usize,
-                local_offset: file.header_start() as usize,
+                local_offset,
+                local_end: 0,
+                local_flags: read_u16_le(bytes, local_offset + 6)?,
                 data_start: file.data_start().map_or(0, |start| start as usize),
+                central_start,
+                central_end,
             });
         }
 
@@ -497,13 +504,15 @@ impl ZipArchiveCodec {
 
         ZipSecurityGuard::validate_archive(&descriptors, policy)?;
 
-        let mut totals = [0_u64; ZIP_BUDGET_SLOTS];
+        let local_ends: Vec<usize> = records
+            .iter()
+            .map(|record| Self::check_local_header(bytes, record, cd_offset))
+            .collect::<Result<_, _>>()?;
         let mut spans = Vec::with_capacity(records.len());
-        for record in &records {
-            let data_end = Self::check_local_header(bytes, record, cd_offset)?;
-            spans.push((record.local_offset, data_end));
+        for (record, local_end) in records.iter_mut().zip(local_ends) {
+            record.local_end = local_end;
+            spans.push((record.local_offset, local_end));
         }
-
         spans.sort_unstable_by_key(|&(start, _)| start);
         for pair in spans.windows(2) {
             if pair[0].1 > pair[1].0 {
@@ -512,6 +521,197 @@ impl ZipArchiveCodec {
                 ));
             }
         }
+        Ok(records)
+    }
+
+    /// Structural and policy validation of `bytes` without decompressing payloads.
+    pub(crate) fn verify_structure(
+        bytes: &[u8],
+        policy: &ZipSecurityPolicy,
+    ) -> Result<(), ConsorsOfficeError> {
+        Self::collect_records(bytes, policy).map(|_| ())
+    }
+
+    /// Replaces one entry's uncompressed payload, recompressing only that entry. Every other
+    /// entry's local header and compressed payload is copied verbatim and only its central
+    /// directory offset is patched. Fails closed when the target is missing or duplicated, when
+    /// the archive layout is invalid, or when the new payload exceeds the policy budget.
+    pub(crate) fn replace_entry(
+        bytes: &[u8],
+        target: &str,
+        new_data: &[u8],
+        policy: &ZipSecurityPolicy,
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
+        let records = Self::collect_records(bytes, policy)?;
+        let matches: Vec<usize> = records
+            .iter()
+            .enumerate()
+            .filter(|(_, record)| record.path == target)
+            .map(|(index, _)| index)
+            .collect();
+        let [target_idx] = matches.as_slice() else {
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                "ZIP 엔트리('{target}')가 정확히 하나 있어야 합니다 (발견 {})",
+                matches.len()
+            )));
+        };
+        let slot = policy.slot(target);
+        let (max_single, _) = policy.limits(slot);
+        if new_data.len() as u64 > max_single || new_data.len() > u32::MAX as usize {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "ZIP 엔트리('{target}') 새 크기({})가 허용 한도를 넘었습니다.",
+                new_data.len()
+            )));
+        }
+        let deflated = if new_data.is_empty() || Self::must_store(target) {
+            None
+        } else {
+            let deflated = crate::deflate::deflate_raw(new_data);
+            (deflated.len() < new_data.len()
+                && new_data.len() <= deflated.len().saturating_mul(Self::MAX_PACKED_RATIO))
+            .then_some(deflated)
+        };
+        let (method, payload): (u16, &[u8]) = match &deflated {
+            Some(deflated) => (Self::METHOD_DEFLATE, deflated.as_slice()),
+            None => (Self::METHOD_STORE, new_data),
+        };
+        let crc = Self::crc32(new_data);
+        let name = target.as_bytes();
+        if name.len() > u16::MAX as usize {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "ZIP 엔트리 경로가 너무 깁니다: {target}"
+            )));
+        }
+        let mut out = Vec::with_capacity(bytes.len() + payload.len() + 512);
+        let mut central_entries: Vec<Vec<u8>> = Vec::with_capacity(records.len());
+        for (index, record) in records.iter().enumerate() {
+            let new_offset = out.len();
+            if new_offset > u32::MAX as usize {
+                return Err(ConsorsOfficeError::PayloadTooLarge {
+                    actual: new_offset,
+                    max: u32::MAX as usize,
+                });
+            }
+            if index == *target_idx {
+                let time_date = &bytes[record.local_offset + 10..record.local_offset + 14];
+                let flags = record.local_flags & 0x0800;
+                let mut local = Vec::with_capacity(30 + name.len() + payload.len());
+                local.extend_from_slice(&Self::LOCAL_FILE_HEADER_SIG.to_le_bytes());
+                local.extend_from_slice(&Self::VERSION_NEEDED.to_le_bytes());
+                local.extend_from_slice(&flags.to_le_bytes());
+                local.extend_from_slice(&method.to_le_bytes());
+                local.extend_from_slice(time_date);
+                local.extend_from_slice(&crc.to_le_bytes());
+                local.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+                local.extend_from_slice(&(new_data.len() as u32).to_le_bytes());
+                local.extend_from_slice(&(name.len() as u16).to_le_bytes());
+                local.extend_from_slice(&0u16.to_le_bytes());
+                local.extend_from_slice(name);
+                local.extend_from_slice(payload);
+                out.extend_from_slice(&local);
+
+                let mut central = Vec::with_capacity(46 + name.len());
+                central.extend_from_slice(&Self::CENTRAL_DIR_HEADER_SIG.to_le_bytes());
+                central
+                    .extend_from_slice(&bytes[record.central_start + 4..record.central_start + 6]);
+                central.extend_from_slice(&Self::VERSION_NEEDED.to_le_bytes());
+                central.extend_from_slice(&flags.to_le_bytes());
+                central.extend_from_slice(&method.to_le_bytes());
+                central.extend_from_slice(time_date);
+                central.extend_from_slice(&crc.to_le_bytes());
+                central.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+                central.extend_from_slice(&(new_data.len() as u32).to_le_bytes());
+                central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+                central.extend_from_slice(&0u16.to_le_bytes());
+                central.extend_from_slice(&0u16.to_le_bytes());
+                central.extend_from_slice(&0u16.to_le_bytes());
+                central.extend_from_slice(&0u16.to_le_bytes());
+                central.extend_from_slice(
+                    &bytes[record.central_start + 38..record.central_start + 42],
+                );
+                central.extend_from_slice(&(new_offset as u32).to_le_bytes());
+                central.extend_from_slice(name);
+                central_entries.push(central);
+            } else {
+                let local_name_len = read_u16_le(bytes, record.local_offset + 26)? as usize;
+                let local_extra_len = read_u16_le(bytes, record.local_offset + 28)? as usize;
+                let header_end = record
+                    .local_offset
+                    .checked_add(30 + local_name_len + local_extra_len)
+                    .ok_or_else(|| {
+                        ConsorsOfficeError::CorruptedContainer(
+                            "ZIP 로컬 헤더 크기 오버플로".to_string(),
+                        )
+                    })?;
+                if header_end > bytes.len()
+                    || (record.comp_size > 0 && header_end != record.data_start)
+                {
+                    return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                        "ZIP 엔트리({}) 로컬 헤더와 데이터 위치가 일치하지 않습니다.",
+                        record.path
+                    )));
+                }
+                let payload_start = if record.comp_size > 0 {
+                    record.data_start
+                } else {
+                    header_end
+                };
+                let mut local = bytes[record.local_offset..header_end].to_vec();
+                let flags = record.local_flags & !0x0008;
+                local[6..8].copy_from_slice(&flags.to_le_bytes());
+                local[14..18].copy_from_slice(&record.expected_crc.to_le_bytes());
+                local[18..22].copy_from_slice(&(record.comp_size as u32).to_le_bytes());
+                local[22..26].copy_from_slice(&(record.uncomp_size as u32).to_le_bytes());
+                out.extend_from_slice(&local);
+                out.extend_from_slice(&bytes[payload_start..payload_start + record.comp_size]);
+                let mut central = bytes[record.central_start..record.central_end].to_vec();
+                let central_flags = read_u16_le(&central, 8)? & !0x0008;
+                central[8..10].copy_from_slice(&central_flags.to_le_bytes());
+                central[42..46].copy_from_slice(&(new_offset as u32).to_le_bytes());
+                central_entries.push(central);
+            }
+        }
+        let cd_start = out.len();
+        for central in &central_entries {
+            out.extend_from_slice(central);
+        }
+        let cd_size = out.len() - cd_start;
+        if records.len() > u16::MAX as usize
+            || cd_start > u32::MAX as usize
+            || cd_size > u32::MAX as usize
+        {
+            return Err(ConsorsOfficeError::PayloadTooLarge {
+                actual: out.len(),
+                max: u32::MAX as usize,
+            });
+        }
+        out.extend_from_slice(&Self::END_OF_CENTRAL_DIR_SIG.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&(records.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(records.len() as u16).to_le_bytes());
+        out.extend_from_slice(&(cd_size as u32).to_le_bytes());
+        out.extend_from_slice(&(cd_start as u32).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        debug_assert!(Self::verify(
+            &out,
+            &ZipSecurityPolicy {
+                max_compression_ratio: f64::INFINITY,
+                ..ZipSecurityPolicy::default()
+            }
+        )
+        .is_ok());
+        Ok(out)
+    }
+
+    fn unpack_each_selected(
+        bytes: &[u8],
+        policy: &ZipSecurityPolicy,
+        mut path_filter: impl FnMut(&str) -> bool,
+        mut visit: impl FnMut(ZipArchiveEntry) -> bool,
+    ) -> Result<bool, ConsorsOfficeError> {
+        let records = Self::collect_records(bytes, policy)?;
+        let mut totals = [0_u64; ZIP_BUDGET_SLOTS];
 
         for record in records {
             if !path_filter(&record.path) {
@@ -728,7 +928,11 @@ struct CentralRecord {
     comp_size: usize,
     uncomp_size: usize,
     local_offset: usize,
+    local_end: usize,
+    local_flags: u16,
     data_start: usize,
+    central_start: usize,
+    central_end: usize,
 }
 
 /// The method numbers this reader accepts. Without a compression feature the crate reports

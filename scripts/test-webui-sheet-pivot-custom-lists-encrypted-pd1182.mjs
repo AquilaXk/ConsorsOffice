@@ -242,22 +242,39 @@ test("PD-1182 pivot options entry updates only the workbook list while the optio
   await flushAsyncTurns(6);
   assert.equal(customDlg.open, false);
   assert.equal(optionsDlg.open, true, "the options dialog stays open under the list editor");
-  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(), [
-    ["가", "나", "다"],
-    ["라", "마"],
+  assert.deepEqual(
+    h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(),
+    [["가", "나"]],
+    "the nested list dialog stages the global draft until the options dialog is confirmed"
+  );
+  assert.deepEqual(JSON.parse(storage.getItem("consorsoffice.sheet-options")).customLists, [
+    ["가", "나"],
   ]);
   assert.deepEqual(
     h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetWorkbookCustomLists(),
     [["낮음", "보통", "높음"]],
     "options path confirm leaves the workbook list unchanged"
   );
+  h.userClick(editBtn);
+  await flushAsyncTurns(6);
+  assert.equal(customDlg.open, true);
+  assert.equal(customRows(h).length, 8, "reopening shows the staged global draft");
+  assert.equal(customRows(h)[6].textContent, "가, 나, 다");
+  assert.equal(customRows(h)[7].textContent, "라, 마");
+  h.userClick(customDlg.querySelector(".dialog-footer [data-dialog-close]"));
+  await flushAsyncTurns(4);
+  assert.equal(customDlg.open, false);
+  h.userClick(byId(h, "btn-sheet-opt-ok"));
+  await flushAsyncTurns(10);
+  assert.equal(optionsDlg.open, false);
+  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(), [
+    ["가", "나", "다"],
+    ["라", "마"],
+  ]);
   assert.deepEqual(JSON.parse(storage.getItem("consorsoffice.sheet-options")).customLists, [
     ["가", "나", "다"],
     ["라", "마"],
   ]);
-  h.userClick(byId(h, "btn-sheet-opt-ok"));
-  await flushAsyncTurns(10);
-  assert.equal(optionsDlg.open, false);
   assert.deepEqual(
     rowLabels(h).map(([, text]) => text),
     ["등급", "낮음", "보통", "높음", "특별", "기타", "합계"],
@@ -282,7 +299,8 @@ test("PD-1182 pivot options entry updates only the workbook list while the optio
   assert.doesNotMatch(pivotUi, /openSheetOptionsCustomListsDialog/);
   const optionsUi = fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/office-options.js"), "utf8");
   assert.match(optionsUi, /openSheetOptionsCustomListsDialog\(\{ document: doc \}\)/);
-  assert.match(optionsUi, /scope === "global" \? saveGlobalCustomLists/);
+  assert.match(optionsUi, /pendingGlobalLists = lists\.map/);
+  assert.doesNotMatch(optionsUi, /scope === "global" \? saveGlobalCustomLists/);
   const dialogsUi = fs.readFileSync(path.join(REPO, "scripts/webkit-dom/dialogs.mjs"), "utf8");
   assert.match(dialogsUi, /#btn-sheet-opt-edit-custom-lists/);
   assert.match(dialogsUi, /"사용자 지정 목록\(옵션\)"/);

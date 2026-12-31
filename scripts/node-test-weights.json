@@ -783,5 +783,6 @@
   "test-webui-sheet-pivot-options-rendering-pd1179.mjs": 5,
   "test-webui-sheet-pivot-remaining-boundaries-pd1180.mjs": 5,
   "test-webui-sheet-pivot-custom-lists-workbook-pd1181.mjs": 6,
-  "test-webui-sheet-pivot-custom-lists-encrypted-pd1182.mjs": 6
+  "test-webui-sheet-pivot-custom-lists-encrypted-pd1182.mjs": 6,
+  "test-webui-sheet-pivot-custom-lists-deferred-pd1183.mjs": 5
 }

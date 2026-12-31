@@ -19,6 +19,7 @@ mod sheet_chart_format_ipc_pd419;
 mod sheet_charts_ipc_pd254;
 mod sheet_color_payload;
 mod sheet_cross_format_loss_pd263;
+mod sheet_custom_lists_cross_compat_pd1183;
 mod sheet_custom_lists_encrypted_pd1182;
 mod sheet_custom_lists_pd1181;
 mod sheet_date1904_ipc_pd264;

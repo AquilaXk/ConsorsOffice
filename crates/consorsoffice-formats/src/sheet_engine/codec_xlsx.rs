@@ -849,13 +849,14 @@ fn st_has_explicit_letter(ps: &PageSetup) -> bool {
 
 /// Ensures a freshly encoded ZIP archive (`.xlsx` / `.ods`) satisfies the 90:1 self-save ratio
 /// guard (`MAX_PACKED_RATIO = 90`, strictly below the 100:1 open bomb limit) by repacking via
-/// `ZipArchiveCodec::pack_compressed` when any entry exceeds 90:1.
+/// `ZipArchiveCodec::pack_compressed` when any entry exceeds 90:1. The check reads the directory
+/// and local headers only, so a compliant archive is returned without inflating its parts.
 pub(crate) fn ensure_openable_zip_ratio(bytes: Vec<u8>) -> Result<Vec<u8>, ConsorsOfficeError> {
     let strict_self_save = crate::ZipSecurityPolicy {
         max_compression_ratio: 90.0,
         ..crate::ZipSecurityPolicy::default()
     };
-    if crate::ZipArchiveCodec::verify(&bytes, &strict_self_save).is_ok() {
+    if crate::ZipArchiveCodec::verify_structure(&bytes, &strict_self_save).is_ok() {
         return Ok(bytes);
     }
     let relaxed = crate::ZipSecurityPolicy {
@@ -925,6 +926,7 @@ pub fn unpack_encrypted_xlsx_via_xlsx6(
 ) -> Result<super::UnpackedWorkbook, ConsorsOfficeError> {
     let crypto_limits = consorsoffice_agile_crypto_limits();
     let ooxml_limits = consorsoffice_ooxml_limits();
+    crate::verify_encrypted_ooxml_container(bytes)?;
     let plain = xlsx6::decrypt_agile_ooxml_bytes(bytes, password, crypto_limits)
         .map_err(map_crypto_error)?;
     crate::ZipArchiveCodec::verify(&plain, &crate::ZipSecurityPolicy::default())?;
@@ -970,10 +972,9 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
     password: &str,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
     let eng = build_xlsx6_workbook(sheets, caches, stylings)?;
-    let plain = eng.to_xlsx_bytes();
+    let plain = ensure_openable_zip_ratio(eng.to_xlsx_bytes())?;
     let lists = stylings.first().map_or(&[][..], |st| &st.custom_lists[..]);
     let plain = insert_custom_lists_into_xlsx_zip(plain, lists)?;
-    let plain = ensure_openable_zip_ratio(plain)?;
     let mut salt = [0u8; 16];
     let mut verifier_input = [0u8; 16];
     let mut key_val = [0u8; 32];
@@ -1007,6 +1008,8 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
     .map_err(map_crypto_error)
 }
 
+/// Injects `eo:customLists` into `xl/workbook.xml`, inflating and recompressing only that entry;
+/// the other package parts are copied with their existing compressed bytes.
 fn insert_custom_lists_into_xlsx_zip(
     bytes: Vec<u8>,
     lists: &[Vec<String>],
@@ -1019,29 +1022,19 @@ fn insert_custom_lists_into_xlsx_zip(
         max_compression_ratio: 10_000.0,
         ..crate::ZipSecurityPolicy::default()
     };
-    let entries = crate::ZipArchiveCodec::unpack(&bytes, &relaxed)?;
-    let mut found = false;
-    let mut updated = Vec::with_capacity(entries.len());
-    for entry in entries {
-        if entry.path == "xl/workbook.xml" {
-            found = true;
-            let workbook_xml = std::str::from_utf8(&entry.data).map_err(|_| {
-                ConsorsOfficeError::InvalidUtf8("xl/workbook.xml UTF-8 오류".to_string())
-            })?;
-            let patched =
-                super::xlsx::xlsx_sheet_meta::insert_custom_lists_ext(workbook_xml, lists)?;
-            crate::XmlSanitizer::validate_safe_xml(&patched)?;
-            updated.push((entry.path, patched.into_bytes()));
-        } else {
-            updated.push((entry.path, entry.data));
-        }
-    }
-    if !found {
-        return Err(ConsorsOfficeError::CorruptedContainer(
+    let target = crate::ZipArchiveCodec::unpack_selected(&bytes, &relaxed, |path| {
+        path == "xl/workbook.xml"
+    })?;
+    let entry = target.into_iter().next().ok_or_else(|| {
+        ConsorsOfficeError::CorruptedContainer(
             "XLSX 필수 엔트리 'xl/workbook.xml'이 누락되었습니다.".to_string(),
-        ));
-    }
-    crate::ZipArchiveCodec::pack_compressed(&updated)
+        )
+    })?;
+    let workbook_xml = std::str::from_utf8(&entry.data)
+        .map_err(|_| ConsorsOfficeError::InvalidUtf8("xl/workbook.xml UTF-8 오류".to_string()))?;
+    let patched = super::xlsx::xlsx_sheet_meta::insert_custom_lists_ext(workbook_xml, lists)?;
+    crate::XmlSanitizer::validate_safe_xml(&patched)?;
+    crate::ZipArchiveCodec::replace_entry(&bytes, "xl/workbook.xml", patched.as_bytes(), &relaxed)
 }
 
 /// Qualifies modern spreadsheet functions with ECMA-376 `_xlfn.` / `_xlws.` / `_xlpm.` / `_xleta.`

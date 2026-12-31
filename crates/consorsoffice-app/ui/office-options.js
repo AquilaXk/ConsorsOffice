@@ -2228,6 +2228,7 @@
     let bound = false;
     let scope = "workbook";
     let draft = [];
+    let pendingGlobalLists = null;
     let selected = { type: "builtin", index: 0 };
     let statusText = "";
 
@@ -2367,8 +2368,13 @@
         }
       }
       const lists = draft.filter((items) => items.length > 0);
-      const saved =
-        scope === "global" ? saveGlobalCustomLists(lists, doc) : saveWorkbookCustomLists(lists, doc);
+      if (scope === "global") {
+        // The global list stays pending until the parent SHEET options dialog is confirmed.
+        pendingGlobalLists = lists.map((list) => [...list]);
+        kit.closeDialog(dialogId);
+        return;
+      }
+      const saved = saveWorkbookCustomLists(lists, doc);
       if (!saved) {
         setStatus("사용자 지정 목록을 저장하지 못했습니다.");
         return;
@@ -2379,7 +2385,7 @@
     const loadDraft = () => {
       const source =
         scope === "global"
-          ? getSheetOptions().customLists
+          ? pendingGlobalLists ?? getSheetOptions().customLists
           : workbookCustomLists.length > 0
             ? workbookCustomLists
             : getSheetOptions().customLists;
@@ -2430,7 +2436,13 @@
       return true;
     };
 
-    return { open };
+    const getPendingGlobalLists = () =>
+      pendingGlobalLists === null ? null : pendingGlobalLists.map((list) => [...list]);
+    const resetGlobalPending = () => {
+      pendingGlobalLists = null;
+    };
+
+    return { open, getPendingGlobalLists, resetGlobalPending };
   }
 
   let sheetCustomListsController = null;
@@ -2457,8 +2469,9 @@
     return workbookCustomLists.map((list) => [...list]);
   }
 
-  // The SHEET options screen confirm is the only path that updates the global settings list in
-  // `consorsoffice.sheet-options`; workbook lists are never changed here.
+  // The SHEET options screen confirm is the only path that persists the global settings list in
+  // `consorsoffice.sheet-options`; the nested list dialog only stages a pending draft until then.
+  // Workbook lists are never changed here.
   function saveGlobalCustomLists(lists, document = host.document) {
     const next = normalizeSheetOptions({ ...getSheetOptions(), customLists: cleanCustomLists(lists) });
     sheetCached = next;
@@ -2491,6 +2504,7 @@
     if (!doc) return false;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(doc);
     if (!kit) return false;
+    sheetCustomListsController?.resetGlobalPending?.();
     const activateTab = bindDialog(
       doc,
       "sheet-options-dialog",
@@ -2536,8 +2550,9 @@
           ...readProofingForm(doc, "SHEET"),
           ...(sheetProofingController?.getState?.() || {}),
           ribbonCustomization: sheetRibbonCustomizer ? sheetRibbonCustomizer.getCustomization() : prev.ribbonCustomization,
-          customLists: prev.customLists,
+          customLists: sheetCustomListsController?.getPendingGlobalLists?.() ?? prev.customLists,
         });
+        sheetCustomListsController?.resetGlobalPending?.();
         sheetCached = next;
         persistJson(SHEET_STORAGE_KEY, next);
         const rules = {};
@@ -2576,7 +2591,10 @@
         sheetLayoutController = createLayoutController(doc, dlgKit);
         doc.getElementById("btn-sheet-opt-data-edit-layout")?.addEventListener("click", () => sheetLayoutController?.open?.());
         doc.getElementById("btn-sheet-opt-edit-custom-lists")?.addEventListener("click", () => openSheetOptionsCustomListsDialog({ document: doc }));
-        dialog.addEventListener?.("close", () => sheetRibbonCustomizer?.closeMenus?.());
+        dialog.addEventListener?.("close", () => {
+          sheetCustomListsController?.resetGlobalPending?.();
+          sheetRibbonCustomizer?.closeMenus?.();
+        });
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
         );

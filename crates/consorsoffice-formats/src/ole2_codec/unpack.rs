@@ -10,7 +10,7 @@ const MINI_SECTOR_SIZE: usize = 64;
 const MAX_ENTRY_NAME_BYTES: usize = 64;
 const MIN_ENTRY_NAME_BYTES: usize = 2;
 const MAX_DIR_DEPTH: usize = 32;
-const EXPECTED_MINI_CUTOFF: usize = 4096;
+const FLAT_MINI_CUTOFF: usize = 0;
 const HEADER_SECTOR_SHIFT_OFFSET: usize = 30;
 const HEADER_FIRST_DIR_SECTOR_OFFSET: usize = 48;
 const HEADER_MINI_CUTOFF_OFFSET: usize = 56;
@@ -74,9 +74,10 @@ impl<'a> Ole2Reader<'a> {
         let sector_size = 1usize << (read_u16_le(bytes, HEADER_SECTOR_SHIFT_OFFSET)? as usize);
         let first_dir_sector = read_u32_le(bytes, HEADER_FIRST_DIR_SECTOR_OFFSET)?;
         let mini_cutoff = read_u32_le(bytes, HEADER_MINI_CUTOFF_OFFSET)? as usize;
-        if mini_cutoff != EXPECTED_MINI_CUTOFF {
+        if mini_cutoff != FLAT_MINI_CUTOFF && mini_cutoff != Ole2ContainerCodec::MINI_STREAM_CUTOFF
+        {
             return Err(ConsorsOfficeError::CorruptedContainer(format!(
-                "유효하지 않은 OLE2 mini_cutoff: {mini_cutoff} (4096이어야 함)"
+                "유효하지 않은 OLE2 mini_cutoff: {mini_cutoff} (0 또는 4096이어야 함)"
             )));
         }
         let first_minifat_sector = read_u32_le(bytes, HEADER_FIRST_MINIFAT_OFFSET)?;
@@ -209,6 +210,14 @@ impl<'a> Ole2Reader<'a> {
     ) -> Result<(), ConsorsOfficeError> {
         let root_start = read_u32_le(&self.dir_bytes, ENTRY_START_OFFSET)?;
         let root_size = self.entry_size(0)?;
+        if self.mini_cutoff == FLAT_MINI_CUTOFF {
+            if root_size != 0 || is_live_id(first_minifat_sector) {
+                return Err(ConsorsOfficeError::CorruptedContainer(
+                    "OLE2 mini_cutoff가 0인 컨테이너에 미니 스트림이 있습니다.".to_string(),
+                ));
+            }
+            return Ok(());
+        }
         if root_size == 0 || !is_live_id(root_start) || !is_live_id(first_minifat_sector) {
             return Ok(());
         }

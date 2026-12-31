@@ -293,3 +293,53 @@ fn test_sec_05_overlapping_zip_entries_rejected() {
         "중첩 ZIP은 SecurityViolation이어야 함"
     );
 }
+
+#[test]
+fn replace_entry_recompresses_only_the_target_and_keeps_other_payloads() {
+    let entries = vec![
+        (
+            "xl/workbook.xml".to_string(),
+            b"<workbook><sheets/></workbook>".to_vec(),
+        ),
+        (
+            "xl/worksheets/sheet1.xml".to_string(),
+            b"<worksheet><sheetData><row r=\"1\"/></sheetData></worksheet>".repeat(20),
+        ),
+        (
+            "docProps/core.xml".to_string(),
+            b"<coreProperties/>".to_vec(),
+        ),
+        ("docProps/empty.txt".to_string(), Vec::new()),
+    ];
+    let archive = ZipArchiveCodec::pack_compressed(&entries).unwrap();
+    let policy = ZipSecurityPolicy::default();
+    let before = ZipArchiveCodec::collect_records(&archive, &policy).unwrap();
+    let replacement = b"<workbook><sheets><sheet name=\"A\"/></sheets><extLst/></workbook>";
+    let updated =
+        ZipArchiveCodec::replace_entry(&archive, "xl/workbook.xml", replacement, &policy).unwrap();
+    ZipArchiveCodec::verify_structure(&updated, &policy).unwrap();
+    let unpacked = ZipArchiveCodec::unpack(&updated, &policy).unwrap();
+    assert_eq!(unpacked[0].path, "xl/workbook.xml");
+    assert_eq!(unpacked[0].data, replacement);
+    assert_eq!(unpacked[1].data, entries[1].1);
+    assert_eq!(unpacked[2].data, entries[2].1);
+    assert_eq!(unpacked[3].path, "docProps/empty.txt");
+    assert!(unpacked[3].data.is_empty());
+
+    let after = ZipArchiveCodec::collect_records(&updated, &policy).unwrap();
+    for path in [
+        "xl/worksheets/sheet1.xml",
+        "docProps/core.xml",
+        "docProps/empty.txt",
+    ] {
+        let old = before.iter().find(|r| r.path == path).unwrap();
+        let new = after.iter().find(|r| r.path == path).unwrap();
+        assert_eq!(old.comp_size, new.comp_size);
+        assert_eq!(
+            &archive[old.data_start..old.data_start + old.comp_size],
+            &updated[new.data_start..new.data_start + new.comp_size],
+            "{path} compressed bytes must be copied verbatim"
+        );
+    }
+    assert!(ZipArchiveCodec::replace_entry(&archive, "missing.xml", b"x", &policy).is_err());
+}

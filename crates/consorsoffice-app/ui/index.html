@@ -5601,6 +5601,7 @@
         <div class="dialog-tabs" role="tablist" aria-label="옵션" aria-orientation="vertical">
           <button id="sheet-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="sheet-opt-panel-general" data-sheet-opt-tab="general" tabindex="0">일반</button>
           <button id="sheet-opt-tab-formulas" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-formulas" data-sheet-opt-tab="formulas" tabindex="-1">수식</button>
+          <button id="sheet-opt-tab-data" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-data" data-sheet-opt-tab="data" tabindex="-1">데이터</button>
           <button id="sheet-opt-tab-proofing" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-proofing" data-sheet-opt-tab="proofing" tabindex="-1">언어 교정</button>
           <button id="sheet-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-save" data-sheet-opt-tab="save" tabindex="-1">저장</button>
           <button id="sheet-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-accessibility" data-sheet-opt-tab="accessibility" tabindex="-1">접근성</button>
@@ -5687,6 +5688,55 @@
                 <label class="dialog-checkbox"><input id="sheet-opt-rule-misleading-formats" type="checkbox" /><span>잘못된 숫자 형식</span></label>
               </div>
             </div>
+          </fieldset>
+        </div>
+        <div id="sheet-opt-panel-data" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-data" data-sheet-opt-panel="data" hidden>
+          <fieldset class="dialog-group sheet-opt-section">
+            <legend>데이터 옵션</legend>
+            <div class="dialog-row sheet-opt-data-layout-row">
+              <span class="dialog-label">피벗 테이블의 기본 레이아웃 변경:</span>
+              <button type="button" id="btn-sheet-opt-data-edit-layout" class="dialog-btn" data-button-width="xl" disabled title="피벗 기본 레이아웃 편집 대화상자는 아직 지원하지 않습니다">기본 레이아웃 편집…</button>
+            </div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-data-pivot-refresh-undo" type="checkbox" checked /><span>새로 고침 시간 단축을 위해 대용량 피벗 테이블 새로 고침 작업을 실행 취소할 수 없도록 설정</span></label></div>
+            <div class="dialog-row sheet-opt-data-subrow">
+              <label class="dialog-label" for="sheet-opt-data-pivot-rows">피벗 테이블을 실행 취소할 수 없도록 설정할 최소 데이터 원본 행 수(천 단위):</label>
+              <input id="sheet-opt-data-pivot-rows" class="dialog-input sheet-opt-number" type="number" min="1" max="1000000" step="1" />
+            </div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-data-prefer-model" type="checkbox" /><span>피벗 테이블, 쿼리 테이블, 데이터 연결을 만들 때 SHEET 데이터 모델을 기본으로 설정</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-data-model-undo" type="checkbox" checked /><span>대용량 데이터 모델 작업을 실행 취소할 수 없도록 설정</span></label></div>
+            <div class="dialog-row sheet-opt-data-subrow">
+              <label class="dialog-label" for="sheet-opt-data-model-mb">데이터 모델 작업을 실행 취소할 수 없도록 설정할 최소 모델 크기(MB):</label>
+              <input id="sheet-opt-data-model-mb" class="dialog-input sheet-opt-number" type="number" min="1" max="1024" step="1" />
+            </div>
+            <div class="dialog-row"><label class="dialog-checkbox" title="오프라인 환경에서는 데이터 분석 추가 기능을 지원하지 않습니다"><input id="sheet-opt-data-analysis-addins" type="checkbox" disabled /><span>데이터 분석 추가 기능 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-data-disable-date-group" type="checkbox" /><span>피벗 테이블에서 날짜/시간 열의 자동 그룹화 사용 안 함</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group sheet-opt-section">
+            <legend>레거시 데이터 가져오기 마법사 표시</legend>
+            <div class="sheet-opt-data-legacy-grid">
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-access" type="checkbox" disabled /><span>Access에서(레거시)</span></label>
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-odata" type="checkbox" disabled /><span>OData 데이터 피드에서(레거시)</span></label>
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-web" type="checkbox" disabled /><span>웹에서(레거시)</span></label>
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-xml" type="checkbox" disabled /><span>XML 데이터 가져오기에서(레거시)</span></label>
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-text" type="checkbox" disabled /><span>텍스트에서(레거시)</span></label>
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-dataconn" type="checkbox" disabled /><span>데이터 연결 마법사에서(레거시)</span></label>
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-sql" type="checkbox" disabled /><span>SQL Server에서(레거시)</span></label>
+              <label class="dialog-checkbox" title="오프라인 환경에서는 외부 데이터 가져오기 마법사를 지원하지 않습니다"><input id="sheet-opt-data-legacy-query" type="checkbox" disabled /><span>쿼리에서(레거시)</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group sheet-opt-section">
+            <legend>자동 데이터 변환</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-data-auto-all" type="checkbox" /><span>SHEET에서 텍스트를 입력, 붙여넣기 또는 로드할 때 아래의 모든 기본 데이터 변환 사용</span></label></div>
+            <div class="sheet-opt-data-auto-list">
+              <label class="dialog-checkbox"><input id="sheet-opt-data-auto-leading-zeros" type="checkbox" /><span>선행 0을 제거하고 숫자로 변환</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-data-auto-long-numbers" type="checkbox" /><span>긴 숫자의 첫 15자를 유지하고 과학적 표기법으로 표시</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-data-auto-scientific-e" type="checkbox" /><span>문자 "E" 주위의 숫자를 과학적 표기법의 숫자로 변환</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-data-auto-dates" type="checkbox" /><span>연속 문자와 숫자를 날짜로 변환</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group sheet-opt-section">
+            <legend>추가 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-data-notify-auto" type="checkbox" checked /><span>.csv 파일 또는 유사한 파일을 로드할 때 자동 데이터 변환 알림</span></label></div>
           </fieldset>
         </div>
         <div id="sheet-opt-panel-proofing" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-proofing" data-sheet-opt-panel="proofing" hidden>

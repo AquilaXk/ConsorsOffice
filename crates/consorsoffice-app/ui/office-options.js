@@ -227,6 +227,19 @@
     suggestLegacyFormulas: true,
     backgroundErrorCheck: true,
     errorIndicatorColor: "#007c00",
+    // 데이터 (PD-1173)
+    pivotRefreshUndoDisabled: true,
+    pivotRefreshUndoMinRowsK: 300,
+    preferDataModel: false,
+    dataModelUndoDisabled: true,
+    dataModelUndoMinSizeMB: 8,
+    disableDateAutoGroup: false,
+    autoDataConversionAll: false,
+    autoDataConversionLeadingZeros: false,
+    autoDataConversionLongNumbers: false,
+    autoDataConversionScientificE: false,
+    autoDataConversionDates: false,
+    notifyAutoDataConversion: true,
     enterMoveDir: "down",
     showGridlines: true,
     showZeros: true,
@@ -472,6 +485,18 @@
       suggestLegacyFormulas: typeof src.suggestLegacyFormulas === "boolean" ? src.suggestLegacyFormulas : SHEET_DEFAULTS.suggestLegacyFormulas,
       backgroundErrorCheck: typeof src.backgroundErrorCheck === "boolean" ? src.backgroundErrorCheck : SHEET_DEFAULTS.backgroundErrorCheck,
       errorIndicatorColor: cleanColor(src.errorIndicatorColor, SHEET_DEFAULTS.errorIndicatorColor),
+      pivotRefreshUndoDisabled: typeof src.pivotRefreshUndoDisabled === "boolean" ? src.pivotRefreshUndoDisabled : SHEET_DEFAULTS.pivotRefreshUndoDisabled,
+      pivotRefreshUndoMinRowsK: inRangeInt(src.pivotRefreshUndoMinRowsK, 1, 1000000, SHEET_DEFAULTS.pivotRefreshUndoMinRowsK),
+      preferDataModel: typeof src.preferDataModel === "boolean" ? src.preferDataModel : SHEET_DEFAULTS.preferDataModel,
+      dataModelUndoDisabled: typeof src.dataModelUndoDisabled === "boolean" ? src.dataModelUndoDisabled : SHEET_DEFAULTS.dataModelUndoDisabled,
+      dataModelUndoMinSizeMB: inRangeInt(src.dataModelUndoMinSizeMB, 1, 1024, SHEET_DEFAULTS.dataModelUndoMinSizeMB),
+      disableDateAutoGroup: typeof src.disableDateAutoGroup === "boolean" ? src.disableDateAutoGroup : SHEET_DEFAULTS.disableDateAutoGroup,
+      autoDataConversionAll: typeof src.autoDataConversionAll === "boolean" ? src.autoDataConversionAll : SHEET_DEFAULTS.autoDataConversionAll,
+      autoDataConversionLeadingZeros: typeof src.autoDataConversionLeadingZeros === "boolean" ? src.autoDataConversionLeadingZeros : SHEET_DEFAULTS.autoDataConversionLeadingZeros,
+      autoDataConversionLongNumbers: typeof src.autoDataConversionLongNumbers === "boolean" ? src.autoDataConversionLongNumbers : SHEET_DEFAULTS.autoDataConversionLongNumbers,
+      autoDataConversionScientificE: typeof src.autoDataConversionScientificE === "boolean" ? src.autoDataConversionScientificE : SHEET_DEFAULTS.autoDataConversionScientificE,
+      autoDataConversionDates: typeof src.autoDataConversionDates === "boolean" ? src.autoDataConversionDates : SHEET_DEFAULTS.autoDataConversionDates,
+      notifyAutoDataConversion: typeof src.notifyAutoDataConversion === "boolean" ? src.notifyAutoDataConversion : SHEET_DEFAULTS.notifyAutoDataConversion,
       enterMoveDir: ENTER_DIRS.has(src.enterMoveDir) ? src.enterMoveDir : SHEET_DEFAULTS.enterMoveDir,
       showGridlines: typeof src.showGridlines === "boolean" ? src.showGridlines : SHEET_DEFAULTS.showGridlines,
       showZeros: typeof src.showZeros === "boolean" ? src.showZeros : SHEET_DEFAULTS.showZeros,
@@ -715,6 +740,18 @@
       root.dataset.eoAdvMultiThreadCalc = String(o.multiThreadCalc);
       root.dataset.eoAdvCalcThreads = String(o.calcThreads);
       root.dataset.eoAdvUse1904Date = String(o.use1904Date);
+      root.dataset.eoDataPivotRefreshUndo = String(o.pivotRefreshUndoDisabled);
+      root.dataset.eoDataPivotRefreshUndoMinRowsK = String(o.pivotRefreshUndoMinRowsK);
+      root.dataset.eoDataPreferModel = String(o.preferDataModel);
+      root.dataset.eoDataModelUndo = String(o.dataModelUndoDisabled);
+      root.dataset.eoDataModelUndoMinSizeMB = String(o.dataModelUndoMinSizeMB);
+      root.dataset.eoDataDisableDateAutoGroup = String(o.disableDateAutoGroup);
+      root.dataset.eoDataAutoConversionAll = String(o.autoDataConversionAll);
+      root.dataset.eoDataAutoConversionLeadingZeros = String(o.autoDataConversionLeadingZeros);
+      root.dataset.eoDataAutoConversionLongNumbers = String(o.autoDataConversionLongNumbers);
+      root.dataset.eoDataAutoConversionScientificE = String(o.autoDataConversionScientificE);
+      root.dataset.eoDataAutoConversionDates = String(o.autoDataConversionDates);
+      root.dataset.eoDataNotifyAutoConversion = String(o.notifyAutoDataConversion);
     } else if (moduleCode === "SLIDE") {
       const o = getSlideOptions();
       root.dataset.eoA11yLive = String(o.a11yLiveCheck);
@@ -950,6 +987,75 @@
     if (save) save.disabled = mode !== "manual";
   }
 
+  function syncSheetDataDependents(document) {
+    const refreshUndo = document.getElementById("sheet-opt-data-pivot-refresh-undo");
+    const pivotRows = document.getElementById("sheet-opt-data-pivot-rows");
+    if (pivotRows) pivotRows.disabled = !refreshUndo?.checked;
+    const modelUndo = document.getElementById("sheet-opt-data-model-undo");
+    const modelMB = document.getElementById("sheet-opt-data-model-mb");
+    if (modelMB) modelMB.disabled = !modelUndo?.checked;
+    const autoAll = document.getElementById("sheet-opt-data-auto-all");
+    for (const id of [
+      "sheet-opt-data-auto-leading-zeros",
+      "sheet-opt-data-auto-long-numbers",
+      "sheet-opt-data-auto-scientific-e",
+      "sheet-opt-data-auto-dates",
+    ]) {
+      const cb = document.getElementById(id);
+      if (cb) cb.disabled = Boolean(autoAll?.checked);
+    }
+  }
+
+  function syncSheetDataForm(document, kit, o) {
+    const checks = [
+      ["sheet-opt-data-pivot-refresh-undo", "pivotRefreshUndoDisabled"],
+      ["sheet-opt-data-prefer-model", "preferDataModel"],
+      ["sheet-opt-data-model-undo", "dataModelUndoDisabled"],
+      ["sheet-opt-data-disable-date-group", "disableDateAutoGroup"],
+      ["sheet-opt-data-auto-all", "autoDataConversionAll"],
+      ["sheet-opt-data-auto-leading-zeros", "autoDataConversionLeadingZeros"],
+      ["sheet-opt-data-auto-long-numbers", "autoDataConversionLongNumbers"],
+      ["sheet-opt-data-auto-scientific-e", "autoDataConversionScientificE"],
+      ["sheet-opt-data-auto-dates", "autoDataConversionDates"],
+      ["sheet-opt-data-notify-auto", "notifyAutoDataConversion"],
+    ];
+    for (const [id, key] of checks) kit.setChecked(id, o[key]);
+    kit.setVal("sheet-opt-data-pivot-rows", String(o.pivotRefreshUndoMinRowsK));
+    kit.setVal("sheet-opt-data-model-mb", String(o.dataModelUndoMinSizeMB));
+    for (const id of [
+      "sheet-opt-data-analysis-addins",
+      "sheet-opt-data-legacy-access",
+      "sheet-opt-data-legacy-odata",
+      "sheet-opt-data-legacy-web",
+      "sheet-opt-data-legacy-xml",
+      "sheet-opt-data-legacy-text",
+      "sheet-opt-data-legacy-dataconn",
+      "sheet-opt-data-legacy-sql",
+      "sheet-opt-data-legacy-query",
+    ]) {
+      const cb = document.getElementById(id);
+      if (cb) cb.checked = false;
+    }
+    syncSheetDataDependents(document);
+  }
+
+  function readSheetDataForm(kit) {
+    return {
+      pivotRefreshUndoDisabled: kit.checked("sheet-opt-data-pivot-refresh-undo"),
+      pivotRefreshUndoMinRowsK: kit.val("sheet-opt-data-pivot-rows"),
+      preferDataModel: kit.checked("sheet-opt-data-prefer-model"),
+      dataModelUndoDisabled: kit.checked("sheet-opt-data-model-undo"),
+      dataModelUndoMinSizeMB: kit.val("sheet-opt-data-model-mb"),
+      disableDateAutoGroup: kit.checked("sheet-opt-data-disable-date-group"),
+      autoDataConversionAll: kit.checked("sheet-opt-data-auto-all"),
+      autoDataConversionLeadingZeros: kit.checked("sheet-opt-data-auto-leading-zeros"),
+      autoDataConversionLongNumbers: kit.checked("sheet-opt-data-auto-long-numbers"),
+      autoDataConversionScientificE: kit.checked("sheet-opt-data-auto-scientific-e"),
+      autoDataConversionDates: kit.checked("sheet-opt-data-auto-dates"),
+      notifyAutoDataConversion: kit.checked("sheet-opt-data-notify-auto"),
+    };
+  }
+
   function syncAddinsForm(document, kit, module) {
     const prefix = module === "SLIDE" ? "slide-opt" : "sheet-opt";
     const first = document.getElementById(`${prefix}-addins-manage`)?.querySelector?.("option");
@@ -1004,6 +1110,7 @@
     setSheetA11yFontSelect(document, kit, fontSizePt);
     syncSheetAdvancedForm(document, kit, o);
     syncAddinsForm(document, kit, "SHEET");
+    syncSheetDataForm(document, kit, o);
   }
 
   function syncSlideForm(document, kit) {
@@ -1761,6 +1868,10 @@
           suggestLegacyFormulas: kit.checked("sheet-opt-suggest-legacy"),
           backgroundErrorCheck: kit.checked("sheet-opt-errcheck-background"),
           errorIndicatorColor: kit.val("sheet-opt-error-indicator-color"),
+          ...readSheetDataForm(kit),
+          enterMoveDir: kit.val("sheet-opt-enter-dir"),
+          showGridlines: kit.checked("sheet-opt-gridlines"),
+          showZeros: kit.checked("sheet-opt-show-zeros"),
           autoRecoverMinutes: kit.val("sheet-opt-autorecover-min"),
           ...readSheetAdvancedForm(doc, kit),
           defaultSaveFormat: kit.val("sheet-opt-save-fmt"),
@@ -1830,6 +1941,13 @@
             if (save) save.disabled = mode !== "manual";
           });
         }
+        for (const id of [
+          "sheet-opt-data-pivot-refresh-undo",
+          "sheet-opt-data-model-undo",
+          "sheet-opt-data-auto-all",
+        ]) {
+          doc.getElementById(id)?.addEventListener("change", () => syncSheetDataDependents(doc));
+        }
         const colorHost = doc.getElementById("sheet-opt-error-indicator-color-host");
         const colorInput = doc.getElementById("sheet-opt-error-indicator-color");
         if (host.__CONSORSOFFICE_COLOR_PICKER__?.setupColorPicker && colorHost && colorInput) {
@@ -1898,6 +2016,7 @@
     kit.openDialog("sheet-options-dialog");
     host.__CONSORSOFFICE_ICONS__?.applyIcons?.(doc, doc.getElementById("sheet-options-dialog"));
     if (initialTab === "ribbon") doc.getElementById("sheet-opt-ribbon-source")?.focus?.();
+    else if (initialTab === "data") doc.getElementById("sheet-opt-data-pivot-refresh-undo")?.focus?.();
     else if (initialTab === "quick") doc.getElementById("sheet-opt-quick-show")?.focus?.();
     else if (initialTab === "proofing") doc.getElementById("btn-sheet-opt-ac-open")?.focus?.();
     else if (initialTab === "addins") {
@@ -2070,7 +2189,19 @@
       sheetOpts.showFormulas !== SHEET_DEFAULTS.showFormulas ||
       sheetOpts.showRowColumnHeaders !== SHEET_DEFAULTS.showRowColumnHeaders ||
       sheetOpts.showFormulaBar !== SHEET_DEFAULTS.showFormulaBar ||
-      !sheetOpts.enterMoveEnabled;
+      !sheetOpts.enterMoveEnabled ||
+      sheetOpts.pivotRefreshUndoDisabled !== SHEET_DEFAULTS.pivotRefreshUndoDisabled ||
+      sheetOpts.pivotRefreshUndoMinRowsK !== SHEET_DEFAULTS.pivotRefreshUndoMinRowsK ||
+      sheetOpts.preferDataModel !== SHEET_DEFAULTS.preferDataModel ||
+      sheetOpts.dataModelUndoDisabled !== SHEET_DEFAULTS.dataModelUndoDisabled ||
+      sheetOpts.dataModelUndoMinSizeMB !== SHEET_DEFAULTS.dataModelUndoMinSizeMB ||
+      sheetOpts.disableDateAutoGroup !== SHEET_DEFAULTS.disableDateAutoGroup ||
+      sheetOpts.autoDataConversionAll !== SHEET_DEFAULTS.autoDataConversionAll ||
+      sheetOpts.autoDataConversionLeadingZeros !== SHEET_DEFAULTS.autoDataConversionLeadingZeros ||
+      sheetOpts.autoDataConversionLongNumbers !== SHEET_DEFAULTS.autoDataConversionLongNumbers ||
+      sheetOpts.autoDataConversionScientificE !== SHEET_DEFAULTS.autoDataConversionScientificE ||
+      sheetOpts.autoDataConversionDates !== SHEET_DEFAULTS.autoDataConversionDates ||
+      sheetOpts.notifyAutoDataConversion !== SHEET_DEFAULTS.notifyAutoDataConversion;
     if (hasCustomSheet) {
       applySheetLive(sheetOpts, doc, {
         syncCalc:
@@ -2128,6 +2259,18 @@
     sheetAutoInsertDecimal: () => getSheetOptions().autoInsertDecimal,
     sheetRulerUnit: () => getSheetOptions().rulerUnit,
     sheetCommentsMode: () => getSheetOptions().commentsMode,
+    sheetDataPivotRefreshUndoDisabled: () => getSheetOptions().pivotRefreshUndoDisabled,
+    sheetDataPivotRefreshUndoMinRowsK: () => getSheetOptions().pivotRefreshUndoMinRowsK,
+    sheetDataPreferModel: () => getSheetOptions().preferDataModel,
+    sheetDataModelUndoDisabled: () => getSheetOptions().dataModelUndoDisabled,
+    sheetDataModelUndoMinSizeMB: () => getSheetOptions().dataModelUndoMinSizeMB,
+    sheetDataDisableDateAutoGroup: () => getSheetOptions().disableDateAutoGroup,
+    sheetDataAutoConversionAll: () => getSheetOptions().autoDataConversionAll,
+    sheetDataAutoConversionLeadingZeros: () => getSheetOptions().autoDataConversionLeadingZeros,
+    sheetDataAutoConversionLongNumbers: () => getSheetOptions().autoDataConversionLongNumbers,
+    sheetDataAutoConversionScientificE: () => getSheetOptions().autoDataConversionScientificE,
+    sheetDataAutoConversionDates: () => getSheetOptions().autoDataConversionDates,
+    sheetDataNotifyAutoConversion: () => getSheetOptions().notifyAutoDataConversion,
     sheetShowGridlines: () => getSheetOptions().showGridlines,
     sheetShowZeros: () => getSheetOptions().showZeros,
     sheetAutoRecoverMinutes: () => getSheetOptions().autoRecoverMinutes,

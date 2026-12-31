@@ -118,8 +118,8 @@ test("PD-1155 SHEET exclusion is superseded by the PD-1166 SHEET proofing tab", 
   assert.equal(dlg.open, true);
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent.trim()),
-    ["일반", "수식", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음", "추가 기능"],
-"SHEET adds 언어 교정 as its third tab and 추가 기능 at the end"
+    ["일반", "수식", "데이터", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음", "추가 기능"],
+"SHEET adds 데이터 as its third tab, 언어 교정 as its fourth tab and 추가 기능 at the end"
   );
   assert.ok(dlg.querySelector('[data-sheet-opt-tab="proofing"]'));
   assert.ok(dlg.querySelector('[data-sheet-opt-panel="proofing"]'));

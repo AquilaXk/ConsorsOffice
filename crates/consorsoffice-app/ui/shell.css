@@ -5793,6 +5793,23 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #sheet-options-dialog .sheet-opt-rules-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--space-2) var(--label-control-gap); align-items: start; }
 #sheet-options-dialog .sheet-opt-rule-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 #sheet-options-dialog .sheet-opt-rules-grid .dialog-checkbox { white-space: normal; align-items: flex-start; line-height: 1.35; }
+/* SHEET 옵션 ▸ 데이터 (PD-1173): 4구역과 하위 행 들여쓰기·2열 레거시 마법사·자동 변환 하위 목록. */
+#sheet-options-dialog [data-sheet-opt-panel="data"] > .dialog-group { margin-top: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-3); }
+#sheet-options-dialog [data-sheet-opt-panel="data"] > .dialog-group:first-child { margin-top: 0; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] > .dialog-group:last-child { margin-bottom: 0; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-row { align-items: center; margin-bottom: var(--space-2); }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-row:last-child { margin-bottom: 0; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-row > .dialog-label,
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-row > .dialog-label:first-child { width: auto; min-width: 0; flex: 0 1 auto; white-space: normal; text-align: left; line-height: 1.35; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-checkbox { white-space: normal; align-items: flex-start; line-height: 1.35; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-checkbox > input { flex-shrink: 0; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-row > .dialog-checkbox { flex: 1 1 auto; min-width: 0; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .sheet-opt-data-layout-row { gap: var(--label-control-gap); }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .sheet-opt-data-subrow { padding-left: var(--options-data-sub-indent); gap: var(--label-control-gap); }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .sheet-opt-data-legacy-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--space-4); row-gap: var(--space-2); }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .sheet-opt-data-legacy-grid .dialog-checkbox { min-width: 0; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .dialog-checkbox:has(> input:disabled) { color: var(--ui-text-disabled); cursor: default; }
+#sheet-options-dialog [data-sheet-opt-panel="data"] .sheet-opt-data-auto-list { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); padding-left: var(--options-data-sub-indent); }
 
 /* SHEET 옵션 ▸ 접근성 ▸ 함수 화면 설명 표시 (PD-1147): 수식 입력줄 아래에 함수 구문과 현재 인수를 표시한다. */
 /* SHEET·SLIDE 옵션 ▸ 리본 사용자 지정 (PD-1148): 2열 명령/트리 편집기·이름 바꾸기·드롭다운 메뉴·홈 사용자 지정 그룹 */

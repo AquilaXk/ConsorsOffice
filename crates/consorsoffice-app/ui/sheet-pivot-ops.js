@@ -115,6 +115,16 @@
       return working;
     }
 
+    // 대용량 피벗 새로 고침 실행 취소 해제: 켜져 있고 데이터 원본 행 수가 임계값 이상이면 이번 새로 고침의 되돌리기 단계를 남기지 않는다.
+    function skipRefreshUndo(plans) {
+      const api = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
+      if (!api?.sheetDataPivotRefreshUndoDisabled?.()) return false;
+      const minRowsK = Number(api.sheetDataPivotRefreshUndoMinRowsK?.());
+      if (!Number.isFinite(minRowsK) || minRowsK <= 0) return false;
+      const minRows = minRowsK * 1000;
+      return plans.some((plan) => model.pivotSourceRowCount(plan.working) >= minRows);
+    }
+
     async function refreshPivotTargets(targets, statusText) {
       if (!targets || targets.length === 0) return false;
       return enqueueWorkspaceHistoryOp(async () => {
@@ -173,6 +183,7 @@
           const prev = bySheet[plan.sheet] || [];
           bySheet[plan.sheet] = [...new Set([...prev, ...unionRefs(plan.oldBox, plan.newBox)])];
         }
+        const skipUndo = skipRefreshUndo(plans);
         const change = sheetHistory.begin({ bySheet, parts: ["sheetLayout", "sheetRowCounts"] });
         const nextPivotsBySheet = new Map();
         for (const sh of touchedSheets) {
@@ -191,7 +202,8 @@
         for (const [sh, list] of nextPivotsBySheet.entries()) {
           layoutApi.setPivots(sh, list);
         }
-        sheetHistory.commit(change);
+        const record = sheetHistory.commit(change);
+        if (skipUndo) sheetHistory.retract?.(record);
         await repaintActiveSheet();
         if (statusText) say(statusText);
         return true;

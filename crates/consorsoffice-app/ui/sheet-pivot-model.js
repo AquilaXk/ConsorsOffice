@@ -946,6 +946,14 @@
     return null;
   }
 
+  // Data rows a pivot reads from its source range: the source box rows minus the header row.
+  function pivotSourceRowCount(pivot) {
+    const box = parseSingleBox0(pivot?.sourceRange);
+    if (!box) return 0;
+    const rows = box.row1 - box.row0 + 1;
+    return Math.max(0, rows - (pivot?.hasHeader !== false ? 1 : 0));
+  }
+
   // Whether the grown pivot of `plan` covers a cell of `cells` (the sheet's cell map) outside its old area that holds a value or a formula.
   function coversOtherData({ oldBox, newBox }, cells, refOf) {
     if (!cells) return false;
@@ -982,6 +990,7 @@
     buildPivotSheetCells,
     pivotCells,
     refreshBlockedBy,
+    pivotSourceRowCount,
     coversOtherData,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

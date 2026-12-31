@@ -551,6 +551,135 @@ fn push_eo_options_attrs(xml: &mut String, o: &PivotTableOptions) {
     );
 }
 
+// Native `CT_PivotTableDefinition` attributes that mirror per-pivot options. Options without a
+// direct native attribute (autoFitColumns, showLabelsNoField, retained items, value-area editing,
+// alt text) stay in `eo:options` only; `eo:options` also keeps the exact model round trip.
+fn push_native_options_attrs(xml: &mut String, o: &PivotTableOptions) {
+    let d = PivotTableOptions::default();
+    eo_bool_attr(xml, "gridDropZones", o.classic_layout, d.classic_layout);
+    eo_bool_attr(xml, "mergeItem", o.merge_labels, d.merge_labels);
+    eo_u32_attr(xml, "indent", o.indent, d.indent);
+    eo_bool_attr(
+        xml,
+        "pageOverThenDown",
+        o.filter_area_display == "columnFirst",
+        false,
+    );
+    eo_u32_attr(
+        xml,
+        "pageWrap",
+        o.filter_fields_per_column,
+        d.filter_fields_per_column,
+    );
+    eo_bool_attr(xml, "showError", o.show_error_value, d.show_error_value);
+    if o.error_value != d.error_value {
+        let _ = write!(
+            xml,
+            " errorCaption=\"{}\"",
+            XmlSanitizer::escape(&o.error_value)
+        );
+    }
+    eo_bool_attr(xml, "showMissing", o.show_blank_cells, d.show_blank_cells);
+    if o.blank_cell_value != d.blank_cell_value {
+        let _ = write!(
+            xml,
+            " missingCaption=\"{}\"",
+            XmlSanitizer::escape(&o.blank_cell_value)
+        );
+    }
+    eo_bool_attr(
+        xml,
+        "preserveFormatting",
+        o.preserve_formatting,
+        d.preserve_formatting,
+    );
+    eo_bool_attr(
+        xml,
+        "rowGrandTotals",
+        o.show_row_grand_totals,
+        d.show_row_grand_totals,
+    );
+    eo_bool_attr(
+        xml,
+        "colGrandTotals",
+        o.show_column_grand_totals,
+        d.show_column_grand_totals,
+    );
+    eo_bool_attr(
+        xml,
+        "subtotalHiddenItems",
+        o.filter_page_items_subtotals,
+        d.filter_page_items_subtotals,
+    );
+    eo_bool_attr(
+        xml,
+        "multipleFieldFilters",
+        o.allow_multiple_filters,
+        d.allow_multiple_filters,
+    );
+    eo_bool_attr(
+        xml,
+        "customListSort",
+        o.use_custom_lists,
+        d.use_custom_lists,
+    );
+    eo_bool_attr(
+        xml,
+        "showDrill",
+        o.show_expand_collapse,
+        d.show_expand_collapse,
+    );
+    eo_bool_attr(
+        xml,
+        "showDataTips",
+        o.show_contextual_tooltips,
+        d.show_contextual_tooltips,
+    );
+    eo_bool_attr(
+        xml,
+        "showMemberPropertyTips",
+        o.show_properties_in_tooltips,
+        d.show_properties_in_tooltips,
+    );
+    eo_bool_attr(
+        xml,
+        "showHeaders",
+        o.show_field_captions,
+        d.show_field_captions,
+    );
+    eo_bool_attr(
+        xml,
+        "printDrill",
+        o.print_expand_collapse,
+        d.print_expand_collapse,
+    );
+    eo_bool_attr(
+        xml,
+        "fieldListSortAscending",
+        o.field_list_sort != "dataSource",
+        true,
+    );
+    eo_bool_attr(
+        xml,
+        "enableDrill",
+        o.enable_show_details,
+        d.enable_show_details,
+    );
+    eo_bool_attr(
+        xml,
+        "fieldPrintTitles",
+        o.print_repeat_row_labels,
+        d.print_repeat_row_labels,
+    );
+    eo_bool_attr(xml, "itemPrintTitles", o.print_titles, d.print_titles);
+    eo_bool_attr(
+        xml,
+        "editData",
+        o.enable_edit_in_value_area,
+        d.enable_edit_in_value_area,
+    );
+}
+
 fn emit_pivot_table_xml(
     pivot: &SheetPivotTable,
     cache_id: u32,
@@ -564,10 +693,14 @@ fn emit_pivot_table_xml(
          <pivotTableDefinition xmlns=\"{SPREADSHEET_NS}\" name=\"{}\" cacheId=\"{cache_id}\" \
          dataCaption=\"값\" updatedVersion=\"3\" minRefreshableVersion=\"3\" createdVersion=\"3\" \
          useAutoFormatting=\"1\" applyNumberFormats=\"0\" applyWidthHeightFormats=\"1\" \
-         outline=\"0\" compact=\"0\" compactData=\"0\">\
-         <location ref=\"{}\" firstHeaderRow=\"1\" firstDataRow=\"{}\" firstDataCol=\"{}\"/>\
-         <pivotFields count=\"{f_count}\">",
+         outline=\"0\" compact=\"0\" compactData=\"0\"",
         XmlSanitizer::escape(&pivot.name),
+    );
+    push_native_options_attrs(&mut xml, &pivot.options);
+    let _ = write!(
+        xml,
+        "><location ref=\"{}\" firstHeaderRow=\"1\" firstDataRow=\"{}\" firstDataCol=\"{}\"/>\
+         <pivotFields count=\"{f_count}\">",
         pivot.location.to_a1(),
         1 + pivot.col_fields.len(),
         pivot.row_fields.len().max(1),
@@ -590,12 +723,18 @@ fn emit_pivot_table_xml(
         if pivot.value_fields.iter().any(|v| v.col == col) {
             xml.push_str(" dataField=\"1\"");
         }
+        let show_all = u8::from(match axis {
+            Some("axisRow") => pivot.options.show_items_no_data_rows,
+            Some("axisCol") => pivot.options.show_items_no_data_columns,
+            _ => false,
+        });
         if axis.is_some() {
-            xml.push_str(
-                " showAll=\"0\"><items count=\"1\"><item t=\"default\"/></items></pivotField>",
+            let _ = write!(
+                xml,
+                " showAll=\"{show_all}\"><items count=\"1\"><item t=\"default\"/></items></pivotField>"
             );
         } else {
-            xml.push_str(" showAll=\"0\"/>");
+            let _ = write!(xml, " showAll=\"{show_all}\"/>");
         }
     }
     xml.push_str("</pivotFields>");
@@ -966,6 +1105,233 @@ fn parse_eo_options_attrs(attrs: &Attrs<'_>) -> Option<PivotTableOptions> {
     o.valid().then_some(o)
 }
 
+// Native pivot options: `pivotTableDefinition` and `pivotField` attributes written by spreadsheet
+// editors. `pivotField showAll` is applied per row/column axis in `parse_pivot_table_xml`.
+fn parse_native_pivot_attrs(attrs: &Attrs<'_>, o: &mut PivotTableOptions) -> Option<()> {
+    let b = |k: &str, d: bool| -> Option<bool> {
+        match attrs.get(k).as_deref() {
+            Some("1" | "true") => Some(true),
+            Some("0" | "false") => Some(false),
+            None => Some(d),
+            _ => None,
+        }
+    };
+    let u = |k: &str, d: u32| -> Option<u32> {
+        match attrs.get(k) {
+            Some(v) => v.trim().parse().ok(),
+            None => Some(d),
+        }
+    };
+    let d = PivotTableOptions::default();
+    o.merge_labels = b("mergeItem", d.merge_labels)?;
+    o.indent = u("indent", d.indent)?;
+    o.filter_area_display = if b("pageOverThenDown", false)? {
+        "columnFirst".to_string()
+    } else {
+        "rowFirst".to_string()
+    };
+    o.filter_fields_per_column = u("pageWrap", d.filter_fields_per_column)?;
+    o.show_error_value = b("showError", d.show_error_value)?;
+    if let Some(v) = attrs.get("errorCaption") {
+        o.error_value = v.into_owned();
+    }
+    o.show_blank_cells = b("showMissing", d.show_blank_cells)?;
+    if let Some(v) = attrs.get("missingCaption") {
+        o.blank_cell_value = v.into_owned();
+    }
+    o.preserve_formatting = b("preserveFormatting", d.preserve_formatting)?;
+    o.show_row_grand_totals = b("rowGrandTotals", d.show_row_grand_totals)?;
+    o.show_column_grand_totals = b("colGrandTotals", d.show_column_grand_totals)?;
+    o.filter_page_items_subtotals = b("subtotalHiddenItems", d.filter_page_items_subtotals)?;
+    o.allow_multiple_filters = b("multipleFieldFilters", d.allow_multiple_filters)?;
+    o.use_custom_lists = b("customListSort", d.use_custom_lists)?;
+    o.show_expand_collapse = b("showDrill", d.show_expand_collapse)?;
+    o.show_contextual_tooltips = b("showDataTips", d.show_contextual_tooltips)?;
+    o.show_properties_in_tooltips = b("showMemberPropertyTips", d.show_properties_in_tooltips)?;
+    o.show_field_captions = b("showHeaders", d.show_field_captions)?;
+    o.classic_layout = b("gridDropZones", d.classic_layout)?;
+    o.field_list_sort = if b("fieldListSortAscending", true)? {
+        "ascending".to_string()
+    } else {
+        "dataSource".to_string()
+    };
+    o.print_expand_collapse = b("printDrill", d.print_expand_collapse)?;
+    o.enable_show_details = b("enableDrill", d.enable_show_details)?;
+    o.print_repeat_row_labels = b("fieldPrintTitles", d.print_repeat_row_labels)?;
+    o.print_titles = b("itemPrintTitles", d.print_titles)?;
+    o.enable_edit_in_value_area = b("editData", d.enable_edit_in_value_area)?;
+    Some(())
+}
+
+// Native attributes seed the options; `eo:options` attributes present in the same part override
+// their counterpart, so our exact model survives while native values still import.
+fn merge_native_eo_options(
+    native: &PivotTableOptions,
+    eo: Option<(PivotTableOptions, HashSet<String>)>,
+) -> PivotTableOptions {
+    let Some((eo, present)) = eo else {
+        return native.clone();
+    };
+    let b = |k: &str, e: bool, n: bool| if present.contains(k) { e } else { n };
+    let u = |k: &str, e: u32, n: u32| if present.contains(k) { e } else { n };
+    let t = |k: &str, e: &str, n: &str| {
+        if present.contains(k) {
+            e.to_string()
+        } else {
+            n.to_string()
+        }
+    };
+    PivotTableOptions {
+        merge_labels: b("mergeLabels", eo.merge_labels, native.merge_labels),
+        indent: u("indent", eo.indent, native.indent),
+        filter_area_display: t(
+            "filterAreaDisplay",
+            &eo.filter_area_display,
+            &native.filter_area_display,
+        ),
+        filter_fields_per_column: u(
+            "filterFieldsPerColumn",
+            eo.filter_fields_per_column,
+            native.filter_fields_per_column,
+        ),
+        show_error_value: b(
+            "showErrorValue",
+            eo.show_error_value,
+            native.show_error_value,
+        ),
+        error_value: t("errorValue", &eo.error_value, &native.error_value),
+        show_blank_cells: b(
+            "showBlankCells",
+            eo.show_blank_cells,
+            native.show_blank_cells,
+        ),
+        blank_cell_value: t(
+            "blankCellValue",
+            &eo.blank_cell_value,
+            &native.blank_cell_value,
+        ),
+        auto_fit_columns: b(
+            "autoFitColumns",
+            eo.auto_fit_columns,
+            native.auto_fit_columns,
+        ),
+        preserve_formatting: b(
+            "preserveFormatting",
+            eo.preserve_formatting,
+            native.preserve_formatting,
+        ),
+        show_row_grand_totals: b(
+            "showRowGrandTotals",
+            eo.show_row_grand_totals,
+            native.show_row_grand_totals,
+        ),
+        show_column_grand_totals: b(
+            "showColumnGrandTotals",
+            eo.show_column_grand_totals,
+            native.show_column_grand_totals,
+        ),
+        filter_page_items_subtotals: b(
+            "filterPageItemsSubtotals",
+            eo.filter_page_items_subtotals,
+            native.filter_page_items_subtotals,
+        ),
+        allow_multiple_filters: b(
+            "allowMultipleFilters",
+            eo.allow_multiple_filters,
+            native.allow_multiple_filters,
+        ),
+        use_custom_lists: b(
+            "useCustomLists",
+            eo.use_custom_lists,
+            native.use_custom_lists,
+        ),
+        show_expand_collapse: b(
+            "showExpandCollapse",
+            eo.show_expand_collapse,
+            native.show_expand_collapse,
+        ),
+        show_contextual_tooltips: b(
+            "showContextualTooltips",
+            eo.show_contextual_tooltips,
+            native.show_contextual_tooltips,
+        ),
+        show_properties_in_tooltips: b(
+            "showPropertiesInTooltips",
+            eo.show_properties_in_tooltips,
+            native.show_properties_in_tooltips,
+        ),
+        show_field_captions: b(
+            "showFieldCaptions",
+            eo.show_field_captions,
+            native.show_field_captions,
+        ),
+        classic_layout: b("classicLayout", eo.classic_layout, native.classic_layout),
+        show_items_no_data_rows: b(
+            "showItemsNoDataRows",
+            eo.show_items_no_data_rows,
+            native.show_items_no_data_rows,
+        ),
+        show_items_no_data_columns: b(
+            "showItemsNoDataColumns",
+            eo.show_items_no_data_columns,
+            native.show_items_no_data_columns,
+        ),
+        show_labels_no_field: b(
+            "showLabelsNoField",
+            eo.show_labels_no_field,
+            native.show_labels_no_field,
+        ),
+        field_list_sort: t(
+            "fieldListSort",
+            &eo.field_list_sort,
+            &native.field_list_sort,
+        ),
+        print_expand_collapse: b(
+            "printExpandCollapse",
+            eo.print_expand_collapse,
+            native.print_expand_collapse,
+        ),
+        print_repeat_row_labels: b(
+            "printRepeatRowLabels",
+            eo.print_repeat_row_labels,
+            native.print_repeat_row_labels,
+        ),
+        print_titles: b("printTitles", eo.print_titles, native.print_titles),
+        save_source_data: b(
+            "saveSourceData",
+            eo.save_source_data,
+            native.save_source_data,
+        ),
+        enable_show_details: b(
+            "enableShowDetails",
+            eo.enable_show_details,
+            native.enable_show_details,
+        ),
+        refresh_on_open: b("refreshOnOpen", eo.refresh_on_open, native.refresh_on_open),
+        retain_deleted_items: b(
+            "retainDeletedItems",
+            eo.retain_deleted_items,
+            native.retain_deleted_items,
+        ),
+        items_to_retain: t(
+            "itemsToRetain",
+            &eo.items_to_retain,
+            &native.items_to_retain,
+        ),
+        enable_edit_in_value_area: b(
+            "enableEditInValueArea",
+            eo.enable_edit_in_value_area,
+            native.enable_edit_in_value_area,
+        ),
+        alt_title: t("altTitle", &eo.alt_title, &native.alt_title),
+        alt_description: t(
+            "altDescription",
+            &eo.alt_description,
+            &native.alt_description,
+        ),
+    }
+}
+
 fn parse_eo_slicer_attrs(attrs: &Attrs<'_>) -> Option<PivotSlicer> {
     let u32_of = |k: &str| attrs.get(k)?.trim().parse::<u32>().ok();
     let s = PivotSlicer {
@@ -1000,6 +1366,8 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
     let (mut in_eo_item_cache, mut in_eo_collapsed, mut in_eo_tuple, mut in_eo_collapse) =
         (false, false, false, false);
     let mut axis_sec = AxisSection::None;
+    let mut native_opts = PivotTableOptions::default();
+    let mut eo_opts_state: Option<(PivotTableOptions, HashSet<String>)> = None;
     let mut cur_filter: Option<PivotFilterCriteria> = None;
     let mut cur_tuple: Vec<String> = Vec::new();
     let mut val_buf = String::new();
@@ -1029,6 +1397,22 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                     };
                     pt.name = pt_name.into_owned();
                     pt.cache_id = cid;
+                    if parse_native_pivot_attrs(&attrs, &mut native_opts).is_none() {
+                        return Ok(None);
+                    }
+                }
+                "pivotField" if saw_root => {
+                    if let Some(sa) = attrs.get("showAll") {
+                        match sa.as_ref() {
+                            "1" | "true" => match attrs.get("axis").as_deref() {
+                                Some("axisRow") => native_opts.show_items_no_data_rows = true,
+                                Some("axisCol") => native_opts.show_items_no_data_columns = true,
+                                _ => {}
+                            },
+                            "0" | "false" => {}
+                            _ => return Ok(None),
+                        }
+                    }
                 }
                 "location" if saw_root => {
                     let Some(loc_box) = attrs.get("ref").and_then(|r| CellBox::parse(&r)) else {
@@ -1118,7 +1502,9 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                     let Some(options) = parse_eo_options_attrs(&attrs) else {
                         return Ok(None);
                     };
-                    pt.options = options;
+                    let present: HashSet<String> =
+                        attrs.iter_raw().map(|(k, _)| k.to_string()).collect();
+                    eo_opts_state = Some((options, present));
                 }
                 "itemCache" if in_eo_pivot && name.starts_with("eo:") => {
                     in_eo_item_cache = true;
@@ -1234,7 +1620,14 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
             _ => {}
         }
     }
-    Ok((saw_root && saw_location).then_some(pt))
+    if !(saw_root && saw_location) {
+        return Ok(None);
+    }
+    pt.options = merge_native_eo_options(&native_opts, eo_opts_state);
+    if !pt.options.valid() {
+        return Ok(None);
+    }
+    Ok(Some(pt))
 }
 
 /// Reads pivot definitions across all sheets in the workbook after sheet tables are loaded.

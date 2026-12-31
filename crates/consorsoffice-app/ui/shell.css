@@ -1141,14 +1141,46 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-pivot-options-dialog .sheet-pivot-opt-name-row { margin-bottom: 0; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-name { flex: 1 1 auto; min-width: 0; }
 #sheet-pivot-options-dialog .dialog-tabs { flex: none; }
-#sheet-pivot-options-dialog .sheet-pivot-opt-panel { display: flex; flex-direction: column; gap: var(--space-4); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-panel { display: flex; flex-direction: column; gap: var(--space-2); min-height: var(--options-pivot-panel-min-height); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-panel[data-pivot-opt-panel="alt"] { gap: var(--space-4); }
 #sheet-pivot-options-dialog .sheet-pivot-opt-panel[hidden] { display: none; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-section { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--color-text); font-weight: 600; white-space: nowrap; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-section:first-child { margin-top: 0; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-section::after { content: ""; flex: 1 1 auto; height: var(--control-border-width); background: var(--color-border); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-divider { flex: none; height: var(--control-border-width); margin: var(--space-1) 0; background: var(--color-border); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-row { display: flex; align-items: center; min-height: var(--control-height-sm); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-row > .dialog-checkbox,
+#sheet-pivot-options-dialog .sheet-pivot-opt-field > .dialog-checkbox { width: auto; min-width: 0; white-space: nowrap; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-field { display: grid; grid-template-columns: var(--control-width-lg) minmax(0, 1fr); align-items: center; column-gap: var(--label-control-gap); min-height: var(--control-height-sm); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-field > .dialog-label,
+#sheet-pivot-options-dialog .sheet-pivot-opt-field > .dialog-checkbox { width: auto; min-width: 0; justify-self: end; text-align: right; white-space: nowrap; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-inline { display: inline-flex; align-items: center; gap: var(--space-1); justify-self: start; min-width: 0; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-inline .dialog-input { width: var(--control-width-sm); }
+#sheet-pivot-options-dialog .sheet-pivot-opt-field > .dialog-input { width: var(--control-width-sm); justify-self: start; }
+#sheet-pivot-options-dialog .sheet-pivot-opt-field > .dialog-text-input { width: var(--control-width-sm); justify-self: start; }
+#sheet-pivot-options-dialog .custom-select.sheet-pivot-opt-select,
+#sheet-pivot-options-dialog .sheet-pivot-opt-select { width: var(--control-width-md); justify-self: start; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-field { display: flex; flex-direction: column; align-items: stretch; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-label { display: block; box-sizing: border-box; width: var(--control-width-full); min-width: 0; height: var(--options-pivot-alt-label-height); padding: var(--sheet-label-text-top-inset) 0 0; line-height: var(--options-pivot-alt-label-height); text-align: left; margin: 0 0 var(--label-control-gap-above); flex: none; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-title { flex: none; width: var(--control-width-xl); max-width: var(--control-width-full); }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-text { flex: none; width: var(--control-width-full); max-width: var(--control-width-full); height: auto; min-height: var(--options-pivot-alt-text-min-height); padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: vertical; line-height: normal; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-note { margin: var(--space-2) 0 0; color: var(--color-text); font-size: var(--control-font-size); line-height: 1.5; word-break: keep-all; overflow-wrap: break-word; }
 #sheet-pivot-options-dialog .dialog-status-row:has(> :empty) { display: none; }
+/* PD-1178: SHEET 옵션 ▸ 데이터 ▸ 기본 레이아웃 편집 대화상자. 콤보는 가장 긴 부분합 선택지가 들어가는 --control-width-lg 200px를 쓴다. */
+#sheet-opt-default-layout-dialog { width: min(var(--options-layout-dialog-width), calc(100vw - var(--dialog-viewport-inset))); }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-body { display: flex; flex-direction: column; gap: var(--space-3); max-height: var(--options-body-max-height); overflow-y: auto; }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-block { display: flex; flex-direction: column; gap: var(--space-1); }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-block > .dialog-label { width: auto; min-width: 0; text-align: left; }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--label-control-gap); }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-line > .dialog-checkbox { flex: 1 1 auto; min-width: 0; }
+#sheet-opt-default-layout-dialog .custom-select.sheet-opt-layout-select,
+#sheet-opt-default-layout-dialog .sheet-opt-layout-select { flex: 0 0 var(--control-width-lg); width: var(--control-width-lg); min-width: 0; }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-import-row { flex-wrap: nowrap; }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-import-box { position: relative; display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-import-box > .dialog-text-input { width: var(--control-width-full); padding-right: calc(var(--control-height-sm) + var(--space-1)); }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-footer { align-items: center; gap: var(--space-2); }
+#sheet-opt-default-layout-dialog .sheet-opt-layout-spacer { flex: 1 1 auto; }
+#sheet-opt-default-layout-dialog .dialog-status-row:has(> :empty) { display: none; }
 #sheet-dv-alert-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-numfmt-dialog { width: min(var(--numfmt-dialog-width), calc(100vw - var(--dialog-viewport-inset))); min-height: min(var(--numfmt-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
 #sheet-numfmt-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - var(--dialog-viewport-inset)); }

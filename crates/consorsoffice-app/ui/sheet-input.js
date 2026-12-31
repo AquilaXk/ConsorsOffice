@@ -31,6 +31,13 @@
   function createSheetInput(api) {
     const { document, grid, sheetCellFocusState, isFormulaStr } = api;
     const protectApi = host.__CONSORSOFFICE_SHEET_PROTECT__;
+    const pivotLayout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    const pivotModel = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+    const pivotCellBlocked = (r, c) => {
+      const pv = pivotLayout?.pivotAt?.(api.getSheetName(), r, c);
+      if (!pv) return false;
+      return !pivotModel?.pivotAllowsEdit?.(pv, pivotLayout.pivotBox(pv), r, c);
+    };
     const nav = host.__CONSORSOFFICE_SHEET_NAV__;
     const multiApi = host.__CONSORSOFFICE_SHEET_MULTI_RANGE__;
     const sel = { ar: 1, ac: 1, cr: 1, cc: 1, axis: null, whole: false, span: null, tabFrom: null };
@@ -104,7 +111,7 @@
       quoteSheet: (name) => host.__CONSORSOFFICE_SHEET_UTILS__.quoteFormulaSheetName(name),
       gridTdOf: (el) => gridTdOf(el),
       stateOf: (td) => stateOf(td),
-      editable: (td) => !protectApi || protectApi.cellEditable(api.getSheetName(), td._row, td._col, td._st),
+      editable: (td) => (!protectApi || protectApi.cellEditable(api.getSheetName(), td._row, td._col, td._st)) && !pivotCellBlocked(td._row, td._col),
       setMode: (td, mode) => markEditing(td, stateOf(td), mode),
       afterWrite: (td) => onInput(td),
       stepFrom: (from, dr, dc, jump) => stepFrom(from, dr, dc, jump),
@@ -461,6 +468,10 @@
       const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
       if (spill?.isChild(api.getEntry(td.dataset.cell))) {
         feedback("배열 수식 결과 셀은 바꿀 수 없습니다.");
+        return true;
+      }
+      if (pivotCellBlocked(td._row, td._col)) {
+        feedback("피벗 테이블 셀은 편집할 수 없습니다.");
         return true;
       }
       if (!protectApi || protectApi.cellEditable(api.getSheetName(), td._row, td._col, td._st)) return false;

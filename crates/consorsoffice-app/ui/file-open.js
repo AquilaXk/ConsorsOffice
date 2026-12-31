@@ -411,6 +411,13 @@
       }).catch((err) => ({ error: err?.message || String(err) }));
       if (outcome.cancelled) { setFeedback("파일 열기를 취소했습니다 (" + name + ")"); return { ok: false, cancelled: true }; }
       if (outcome.error) return fail(name + " — " + outcome.error);
+      if (res.module === "SHEET") {
+        try {
+          await host.__CONSORSOFFICE_SHEET_PIVOT__?.refreshOnOpenPivots?.();
+        } catch {
+          // A saved pivot whose source cannot refresh stays as stored; opening the workbook still succeeds.
+        }
+      }
       if (usedOpenPassword && res.encrypted) host.__CONSORSOFFICE_OFFICE_PASSWORD__?.setForModule?.(res.module, usedOpenPassword);
       else host.__CONSORSOFFICE_OFFICE_PASSWORD__?.clearForModule?.(res.module);
       await deps.onOpenedClean?.();

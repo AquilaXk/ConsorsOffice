@@ -14,7 +14,7 @@ import { demoHtml, openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 const cell = (d, ref) => d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 const $ = (h, id) => h.document.getElementById(id);
 
-async function openSheet() {
+async function openSheet(extra = {}) {
   const { sandbox } = await createWebUiDom();
   const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
   const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
@@ -37,7 +37,7 @@ async function openSheet() {
     }
     return offline[command](payload);
   };
-  const h = await createWorkspaceHarness({ transformHtml: demoHtml, testIpc });
+  const h = await createWorkspaceHarness({ transformHtml: demoHtml, testIpc, ...extra });
   await openDemoWorkbook(h.document);
   switchModule(h.document, "SHEET");
   await flushAsyncTurns(6);
@@ -141,41 +141,83 @@ test("Scenario 1: multi-row, column, report-filter, and multi-value pivot builds
     { col: 3, agg: "average", name: "평균: 단가" },
   ]);
 
-  // Report filter summary row + blank row + 2 header rows + 4 data rows + grand total row = A1:H9
+  // Report filter summary row + compact header rows + top subtotals + detail rows + grand total row = A1:G11
   assert.equal(cell(h.document, "A1").textContent, "구분");
   assert.equal(cell(h.document, "B1").textContent, "(모두)");
   assert.equal(cell(h.document, "A2").textContent, "");
-  assert.equal(cell(h.document, "C3").textContent, "7월");
-  assert.equal(cell(h.document, "E3").textContent, "8월");
-  assert.equal(cell(h.document, "G3").textContent, "합계");
-  assert.equal(cell(h.document, "A4").textContent, "지역");
-  assert.equal(cell(h.document, "B4").textContent, "품목");
-  assert.equal(cell(h.document, "C4").textContent, "합계: 수량");
-  assert.equal(cell(h.document, "D4").textContent, "평균: 단가");
+  assert.equal(cell(h.document, "B3").textContent, "7월");
+  assert.equal(cell(h.document, "D3").textContent, "8월");
+  assert.equal(cell(h.document, "F3").textContent, "합계");
+  assert.equal(cell(h.document, "A4").textContent, "행 레이블");
+  assert.equal(cell(h.document, "B4").textContent, "합계: 수량");
+  assert.equal(cell(h.document, "C4").textContent, "평균: 단가");
+  assert.equal(cell(h.document, "D4").textContent, "합계: 수량");
+  assert.equal(cell(h.document, "E4").textContent, "평균: 단가");
+  assert.equal(cell(h.document, "F4").textContent, "합계: 수량");
+  assert.equal(cell(h.document, "G4").textContent, "평균: 단가");
 
-  // 서울 / 노트북: 7월 (10, 1000), 8월 (20, 1200), 합계 (30, 1100)
-  assert.equal(cell(h.document, "A5").textContent, "서울");
-  assert.equal(cell(h.document, "B5").textContent, "노트북");
-  assert.equal(cell(h.document, "C5").textContent, "10");
-  assert.equal(cell(h.document, "D5").textContent, "1000");
-  assert.equal(cell(h.document, "E5").textContent, "20");
-  assert.equal(cell(h.document, "F5").textContent, "1200");
-  assert.equal(cell(h.document, "G5").textContent, "30");
-  assert.equal(cell(h.document, "H5").textContent, "1100");
+  // 서울 subtotal first (top subtotals): 7월 sum=(10+30)=40, avg=(1000+50)/2=525; 8월 sum=20, avg=1200
+  assert.equal(cell(h.document, "A5").textContent, "서울 합계");
+  assert.equal(cell(h.document, "B5").textContent, "40");
+  assert.equal(cell(h.document, "C5").textContent, "525");
+  assert.equal(cell(h.document, "D5").textContent, "20");
+  assert.equal(cell(h.document, "E5").textContent, "1200");
+  assert.equal(cell(h.document, "F5").textContent, "60");
+  assert.equal(cell(h.document, "G5").textContent, "750");
+
+  // 서울 / 노트북: 7월 (10, 1000), 8월 (20, 1200), 합계 (30, 1100) — compact indented label
+  assert.equal(cell(h.document, "A6").textContent, "서울   노트북");
+  assert.equal(cell(h.document, "B6").textContent, "10");
+  assert.equal(cell(h.document, "C6").textContent, "1000");
+  assert.equal(cell(h.document, "D6").textContent, "20");
+  assert.equal(cell(h.document, "E6").textContent, "1200");
+  assert.equal(cell(h.document, "F6").textContent, "30");
+  assert.equal(cell(h.document, "G6").textContent, "1100");
+
+  // 서울 / 마우스: 7월 (30, 50), 8월 없음 (0/0), 합계 (30, 50)
+  assert.equal(cell(h.document, "A7").textContent, "서울   마우스");
+  assert.equal(cell(h.document, "B7").textContent, "30");
+  assert.equal(cell(h.document, "C7").textContent, "50");
+  assert.equal(cell(h.document, "D7").textContent, "0");
+  assert.equal(cell(h.document, "E7").textContent, "0");
+  assert.equal(cell(h.document, "F7").textContent, "30");
+  assert.equal(cell(h.document, "G7").textContent, "50");
+
+  // 부산 subtotal: 7월 (40, 1000), 8월 (40, 60), 합계 (80, 686.6666667)
+  assert.equal(cell(h.document, "A8").textContent, "부산 합계");
+  assert.equal(cell(h.document, "B8").textContent, "40");
+  assert.equal(cell(h.document, "C8").textContent, "1000");
+  assert.equal(cell(h.document, "D8").textContent, "40");
+  assert.equal(cell(h.document, "E8").textContent, "60");
+  assert.equal(cell(h.document, "F8").textContent, "80");
+  assert.equal(cell(h.document, "G8").textContent, "686.6666667");
 
   // 부산 / 노트북: 7월 (15+25=40, avg(1100,900)=1000)
-  assert.equal(cell(h.document, "A7").textContent, "부산");
-  assert.equal(cell(h.document, "B7").textContent, "노트북");
-  assert.equal(cell(h.document, "C7").textContent, "40");
-  assert.equal(cell(h.document, "D7").textContent, "1000");
+  assert.equal(cell(h.document, "A9").textContent, "부산   노트북");
+  assert.equal(cell(h.document, "B9").textContent, "40");
+  assert.equal(cell(h.document, "C9").textContent, "1000");
+  assert.equal(cell(h.document, "D9").textContent, "0");
+  assert.equal(cell(h.document, "E9").textContent, "0");
+  assert.equal(cell(h.document, "F9").textContent, "40");
+  assert.equal(cell(h.document, "G9").textContent, "1000");
 
-  // Grand totals row (A9:H9): 7월 sum=80, avg=(1000+50+1100+900)/4=762.5; 8월 sum=60, avg=(1200+60)/2=630; grand sum=140
-  assert.equal(cell(h.document, "A9").textContent, "합계");
-  assert.equal(cell(h.document, "C9").textContent, "80");
-  assert.equal(cell(h.document, "D9").textContent, "762.5");
-  assert.equal(cell(h.document, "E9").textContent, "60");
-  assert.equal(cell(h.document, "F9").textContent, "630");
-  assert.equal(cell(h.document, "G9").textContent, "140");
+  // 부산 / 마우스: 8월 (40, 60), 합계 (40, 60)
+  assert.equal(cell(h.document, "A10").textContent, "부산   마우스");
+  assert.equal(cell(h.document, "B10").textContent, "0");
+  assert.equal(cell(h.document, "C10").textContent, "0");
+  assert.equal(cell(h.document, "D10").textContent, "40");
+  assert.equal(cell(h.document, "E10").textContent, "60");
+  assert.equal(cell(h.document, "F10").textContent, "40");
+  assert.equal(cell(h.document, "G10").textContent, "60");
+
+  // Grand totals row (A11:G11): 7월 sum=80, avg=(1000+50+1100+900)/4=762.5; 8월 sum=60, avg=(1200+60)/2=630; grand sum=140
+  assert.equal(cell(h.document, "A11").textContent, "합계");
+  assert.equal(cell(h.document, "B11").textContent, "80");
+  assert.equal(cell(h.document, "C11").textContent, "762.5");
+  assert.equal(cell(h.document, "D11").textContent, "60");
+  assert.equal(cell(h.document, "E11").textContent, "630");
+  assert.equal(cell(h.document, "F11").textContent, "140");
+  assert.equal(cell(h.document, "G11").textContent, "718.3333333");
 
   const storedPivots = pivots(h, "피벗1");
   assert.equal(storedPivots.length, 1);
@@ -186,7 +228,7 @@ test("Scenario 1: multi-row, column, report-filter, and multi-value pivot builds
     sourceRange: "A1:F7",
     sourceTable: null,
     hasHeader: true,
-    location: "A1:H9",
+    location: "A1:G11",
     fieldNames: ["지역", "품목", "수량", "단가", "월", "구분"],
     rowFields: [0, 1],
     colFields: [4],
@@ -197,12 +239,20 @@ test("Scenario 1: multi-row, column, report-filter, and multi-value pivot builds
     ],
     filters: [],
     slicers: [],
+    layout: {
+      subtotals: "top",
+      includeFiltered: false,
+      grandTotals: "rowsAndColumns",
+      reportLayout: "compact",
+      repeatLabels: false,
+      blankRows: false,
+    },
   });
 
   // Contextual `#sheet-pivot-bar` visibility follows active cell inside/outside `location`
   assert.equal($(h, "sheet-pivot-bar").hidden, false);
   assert.equal($(h, "sheet-pivot-name").value, "피벗 테이블1");
-  cell(h.document, "A11").focus();
+  cell(h.document, "A12").focus();
   await flushAsyncTurns(4);
   assert.equal($(h, "sheet-pivot-bar").hidden, true);
   cell(h.document, "C5").focus();
@@ -624,6 +674,14 @@ test("Scenario 5: save-payload serializes sheets[i].pivots, file-open restores r
       { col: 2, agg: "average", name: "평균: 수량" },
     ],
     filters: [],
+    layout: {
+      subtotals: "none",
+      includeFiltered: false,
+      grandTotals: "rowsAndColumns",
+      reportLayout: "tabular",
+      repeatLabels: true,
+      blankRows: false,
+    },
   });
   assert.equal(rendered.location, "A1:H5");
   assert.equal(rendered.cells.D3.value, "5");

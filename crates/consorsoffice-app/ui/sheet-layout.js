@@ -1135,6 +1135,13 @@
     const next = model ? model.pivotsFromJson(pivots) : structuredClone(pivots || []);
     const layout = entry(name);
     const before = layout.pivots;
+    if (model?.adoptPivotRuntime) {
+      const raw = Array.isArray(pivots) ? pivots : [];
+      for (let i = 0; i < next.length; i += 1) {
+        if (before[i]) model.adoptPivotRuntime(before[i], next[i]);
+        if (raw[i] && raw[i] !== before[i]) model.adoptPivotRuntime(raw[i], next[i]);
+      }
+    }
     layout.pivots = next;
     if (isEmpty(layout)) delete bySheet[name];
     touch("pivots", { sheet: name, before, after: next });

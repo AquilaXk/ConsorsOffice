@@ -8,6 +8,7 @@
   const rules = host.__CONSORSOFFICE_SHEET_RULES__;
   const model = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
   const pivotOpsMod = () => host.__CONSORSOFFICE_SHEET_PIVOT_OPS__;
+  const screenRect = (el) => host.__CONSORSOFFICE_ZOOM__?.screenRect(el) ?? el.getBoundingClientRect();
   const PIVOT_MAX_FIELDS = 256;
   const PLACEHOLDER = "범위 없음";
   const boundDocs = new WeakSet();
@@ -257,23 +258,123 @@
       if (btn) btn.textContent = text;
     }
 
+    const PIVOT_OPTION_FIELDS = [
+      ["mergeLabels", "sheet-pivot-opt-merge-labels", "checkbox"],
+      ["indent", "sheet-pivot-opt-indent", "number"],
+      ["filterAreaDisplay", "sheet-pivot-opt-filter-area-display", "select"],
+      ["filterFieldsPerColumn", "sheet-pivot-opt-filter-fields-per-column", "number"],
+      ["showErrorValue", "sheet-pivot-opt-show-error-value", "checkbox"],
+      ["errorValue", "sheet-pivot-opt-error-value", "text"],
+      ["showBlankCells", "sheet-pivot-opt-show-blank-cells", "checkbox"],
+      ["blankCellValue", "sheet-pivot-opt-blank-cell-value", "text"],
+      ["autoFitColumns", "sheet-pivot-opt-auto-fit-columns", "checkbox"],
+      ["preserveFormatting", "sheet-pivot-opt-preserve-formatting", "checkbox"],
+      ["showRowGrandTotals", "sheet-pivot-opt-show-row-grand-totals", "checkbox"],
+      ["showColumnGrandTotals", "sheet-pivot-opt-show-column-grand-totals", "checkbox"],
+      ["filterPageItemsSubtotals", "sheet-pivot-opt-filter-page-items-subtotals", "checkbox"],
+      ["allowMultipleFilters", "sheet-pivot-opt-allow-multiple-filters", "checkbox"],
+      ["useCustomLists", "sheet-pivot-opt-use-custom-lists", "checkbox"],
+      ["showExpandCollapse", "sheet-pivot-opt-show-expand-collapse", "checkbox"],
+      ["showContextualTooltips", "sheet-pivot-opt-show-contextual-tooltips", "checkbox"],
+      ["showPropertiesInTooltips", "sheet-pivot-opt-show-properties-in-tooltips", "checkbox"],
+      ["showFieldCaptions", "sheet-pivot-opt-show-field-captions", "checkbox"],
+      ["classicLayout", "sheet-pivot-opt-classic-layout", "checkbox"],
+      ["showItemsNoDataRows", "sheet-pivot-opt-show-items-no-data-rows", "checkbox"],
+      ["showItemsNoDataColumns", "sheet-pivot-opt-show-items-no-data-columns", "checkbox"],
+      ["showLabelsNoField", "sheet-pivot-opt-show-labels-no-field", "checkbox"],
+      ["printExpandCollapse", "sheet-pivot-opt-print-expand-collapse", "checkbox"],
+      ["printRepeatRowLabels", "sheet-pivot-opt-print-repeat-row-labels", "checkbox"],
+      ["printTitles", "sheet-pivot-opt-print-titles", "checkbox"],
+      ["saveSourceData", "sheet-pivot-opt-save-source-data", "checkbox"],
+      ["enableShowDetails", "sheet-pivot-opt-enable-show-details", "checkbox"],
+      ["refreshOnOpen", "sheet-pivot-opt-refresh-on-open", "checkbox"],
+      ["retainDeletedItems", "sheet-pivot-opt-retain-deleted-items", "checkbox"],
+      ["itemsToRetain", "sheet-pivot-opt-items-to-retain", "select"],
+      ["enableEditInValueArea", "sheet-pivot-opt-enable-edit-in-value-area", "checkbox"],
+      ["altTitle", "sheet-pivot-opt-alt-title", "text"],
+      ["altDescription", "sheet-pivot-opt-alt-desc", "text"],
+    ];
+
+    function activateOptionsTab(tab) {
+      for (const other of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
+        const selected = other.dataset.pivotOptTab === tab;
+        other.setAttribute("aria-selected", selected ? "true" : "false");
+        other.classList.toggle("active", selected);
+        other.tabIndex = selected ? 0 : -1;
+      }
+      for (const panel of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-panel]")) {
+        panel.hidden = panel.dataset.pivotOptPanel !== tab;
+      }
+    }
+
+    function syncPivotOptionsDependents() {
+      const err = $("sheet-pivot-opt-error-value");
+      if (err) err.disabled = !checked("sheet-pivot-opt-show-error-value");
+      const blank = $("sheet-pivot-opt-blank-cell-value");
+      if (blank) blank.disabled = !checked("sheet-pivot-opt-show-blank-cells");
+    }
+
+    function syncPivotOptionsForm(raw) {
+      const opts = model.normalizePivotOptions(raw);
+      for (const [key, id, kind] of PIVOT_OPTION_FIELDS) {
+        const el = $(id);
+        if (!el) continue;
+        if (kind === "checkbox") el.checked = Boolean(opts[key]);
+        else if (kind === "number") el.value = String(opts[key]);
+        else if (kind === "select") {
+          el.value = String(opts[key]);
+          host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(el);
+        } else el.value = String(opts[key] ?? "");
+      }
+      const sort = opts.fieldListSort === "dataSource" ? "dataSource" : "ascending";
+      for (const radio of document.querySelectorAll('#sheet-pivot-options-dialog input[name="sheet-pivot-opt-field-list-sort"]')) {
+        radio.checked = radio.value === sort;
+      }
+      syncPivotOptionsDependents();
+    }
+
+    function readPivotOptionsForm() {
+      const out = {};
+      for (const [key, id, kind] of PIVOT_OPTION_FIELDS) {
+        const el = $(id);
+        if (!el) continue;
+        if (kind === "checkbox") out[key] = Boolean(el.checked);
+        else if (kind === "number") {
+          const n = el.value === "" ? NaN : Number(el.value);
+          out[key] = Number.isInteger(n) ? n : undefined;
+        } else out[key] = el.value;
+      }
+      const chosen = Array.from(
+        document.querySelectorAll('#sheet-pivot-options-dialog input[name="sheet-pivot-opt-field-list-sort"]')
+      ).find((radio) => radio.checked);
+      out.fieldListSort = chosen?.value || "ascending";
+      return out;
+    }
+
     function ensurePivotOptionsControls() {
       if (boundOptionsDocs.has(document)) return;
       boundOptionsDocs.add(document);
       $("btn-sheet-pivot-options-ok")?.addEventListener("click", () => void submitPivotOptions());
-      for (const btn of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
-        btn.addEventListener("click", () => {
-          const tab = btn.dataset.pivotOptTab;
-          for (const other of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
-            const selected = other.dataset.pivotOptTab === tab;
-            other.setAttribute("aria-selected", selected ? "true" : "false");
-            other.classList.toggle("active", selected);
-          }
-          for (const panel of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-panel]")) {
-            panel.hidden = panel.dataset.pivotOptPanel !== tab;
-          }
-        });
+      for (const id of ["sheet-pivot-opt-show-error-value", "sheet-pivot-opt-show-blank-cells"]) {
+        $(id)?.addEventListener("change", () => syncPivotOptionsDependents());
       }
+      const tabs = Array.from(document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]"));
+      tabs.forEach((btn, idx) => {
+        btn.addEventListener("click", () => activateOptionsTab(btn.dataset.pivotOptTab));
+        btn.addEventListener("keydown", (ev) => {
+          let nextIdx = -1;
+          if (ev.key === "ArrowRight" || ev.key === "ArrowDown") nextIdx = (idx + 1) % tabs.length;
+          else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+          else if (ev.key === "Home") nextIdx = 0;
+          else if (ev.key === "End") nextIdx = tabs.length - 1;
+          else return;
+          ev.preventDefault?.();
+          const next = tabs[nextIdx];
+          if (!next) return;
+          activateOptionsTab(next.dataset.pivotOptTab);
+          next.focus?.();
+        });
+      });
     }
 
     function openPivotOptionsDialog(targetPivot) {
@@ -290,12 +391,11 @@
       const dlg = openDialog("sheet-pivot-options-dialog");
       if (!dlg) return null;
       ensurePivotOptionsControls();
-      const opts = model.normalizePivotOptions(held.options);
       setVal("sheet-pivot-opt-name", held.name);
-      setVal("sheet-pivot-opt-alt-title", opts.altTitle);
-      setVal("sheet-pivot-opt-alt-desc", opts.altDescription);
+      syncPivotOptionsForm(held.options);
+      activateOptionsTab("layout");
       note("sheet-pivot-options-status", "");
-      $("sheet-pivot-opt-alt-title")?.focus?.();
+      $("sheet-pivot-opt-name")?.focus?.();
       return dlg;
     }
 
@@ -323,10 +423,7 @@
         note("sheet-pivot-options-status", "이미 있는 피벗 테이블 이름입니다.");
         return false;
       }
-      const options = model.normalizePivotOptions({
-        altTitle: val("sheet-pivot-opt-alt-title"),
-        altDescription: val("sheet-pivot-opt-alt-desc"),
-      });
+      const options = model.normalizePivotOptions(readPivotOptionsForm());
       let ok = false;
       try {
         ok = await updatePivotOptions(sheet, held.name, { name, options });
@@ -512,7 +609,10 @@
         const change = sheetHistory.begin({ addsSheets: true, parts: ["sheetRowCounts", "sheetOrder", "sheetLayout"] });
         const key = uniqueSheetKey();
         const existingPivots = everyPivotEntry().map((e) => e.pivot);
-        const built = model.buildPivotSheetCells(result, spec, 0, 0);
+        const layout = model.normalizePivotLayout(
+          host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetDataPivotLayout?.() || model.PIVOT_LAYOUT_DEFAULTS
+        );
+        const built = model.buildPivotSheetCells(result, { ...spec, layout }, 0, 0);
         const pivotEntry = {
           name: model.uniquePivotName(existingPivots),
           cacheId: model.resolveCacheId(existingPivots, spec.src.sourceSheet, spec.src.sourceRange, spec.src.sourceTable),
@@ -528,9 +628,15 @@
           valueFields: spec.valueFields,
           filters: [],
           slicers: [],
+          layout,
         };
+        const itemCache = model.pivotItemCacheFromResult(result, pivotEntry);
+        if (itemCache.length > 0) pivotEntry.itemCache = itemCache;
+        model.rememberPivotRowItems(pivotEntry, itemCache);
+        model.rememberPivotToggles(pivotEntry, built.toggles);
         sheetDataStore[key] = built.cells;
         sheetRowCounts[key] = Math.max(12, built.rows);
+        if (built.merges?.length) layoutApi?.addMerges?.(key, built.merges);
         layoutApi?.setPivots(key, [pivotEntry]);
         host.__CONSORSOFFICE_SHEET_TAB_STRIP__.render({ document, keys: Object.keys(sheetDataStore), active: getActiveSheetName() });
         sheetHistory.commit(change);
@@ -560,7 +666,14 @@
       const keptSlicers = (held.slicers || [])
         .filter((s) => s.col < maxField)
         .map((s) => ({ ...s, caption: spec.fieldNames[s.col] || s.caption }));
-      const nextSpec = { ...spec, filters: keptFilters };
+      const nextSpec = {
+        ...spec,
+        filters: keptFilters,
+        layout: held.layout,
+        options: held.options,
+        ...(held.itemCache ? { itemCache: held.itemCache } : {}),
+        ...(held.collapsed ? { collapsed: held.collapsed } : {}),
+      };
       const request = model.buildPivotRequest(workbookPayload(), spec.src.sourceSheet, spec.src.sourceRange, nextSpec);
       let result;
       try {
@@ -573,10 +686,14 @@
         note("sheet-pivot-status", "피벗을 갱신하지 못했습니다.");
         return;
       }
+      const retained = model.applyPivotRetainedItems(result, nextSpec);
+      const nextCache = model.pivotItemCacheFromResult(retained, nextSpec);
+      if (nextCache.length > 0) nextSpec.itemCache = nextCache;
+      else delete nextSpec.itemCache;
       const oldBox = layoutApi.pivotBox(held);
       const anchorRow0 = Math.max(0, oldBox.r1 - 1);
       const anchorCol0 = Math.max(0, oldBox.c1 - 1);
-      const built = model.buildPivotSheetCells(result, nextSpec, anchorRow0, anchorCol0);
+      const built = model.buildPivotSheetCells(retained, nextSpec, anchorRow0, anchorCol0);
       const newBox = layoutApi.pivotBox({ location: built.location });
       const { boxesOverlap1, unionRefs } = pivotOpsMod();
       if (spec.src.sourceSheet === target.sheet) {
@@ -602,6 +719,8 @@
         const updated = {
           ...curHeld,
           cacheId: model.resolveCacheId(allPivots, spec.src.sourceSheet, spec.src.sourceRange, spec.src.sourceTable, curHeld),
+          ...(nextSpec.itemCache ? { itemCache: nextSpec.itemCache } : {}),
+          ...(nextSpec.collapsed ? { collapsed: nextSpec.collapsed } : {}),
           sourceSheet: spec.src.sourceSheet,
           sourceRange: spec.src.sourceRange,
           sourceTable: spec.src.sourceTable,
@@ -615,12 +734,18 @@
           filters: keptFilters,
           slicers: keptSlicers,
         };
+        if (!nextSpec.itemCache) delete updated.itemCache;
+        model.rememberPivotRowItems(updated, nextSpec.itemCache || []);
+        model.rememberPivotToggles(updated, built.toggles);
         const change = sheetHistory.begin({
           bySheet: { [target.sheet]: unionRefs(oldBox, newBox) },
           parts: ["sheetLayout", "sheetRowCounts"],
         });
-        ops.clearCellsInBox(target.sheet, oldBox);
-        ops.writePivotCellsIntoSheet(target.sheet, built.cells);
+        const preserveFormatting = curHeld.options?.preserveFormatting !== false;
+        ops.clearCellsInBox(target.sheet, oldBox, preserveFormatting);
+        layoutApi.removeMerges?.(target.sheet, oldBox.r1, oldBox.c1, oldBox.r2, oldBox.c2);
+        ops.writePivotCellsIntoSheet(target.sheet, built.cells, preserveFormatting);
+        if (built.merges?.length) layoutApi.addMerges?.(target.sheet, built.merges);
         sheetRowCounts[target.sheet] = Math.max(sheetRowCounts[target.sheet] || 12, built.rows);
         layoutApi.setPivots(
           target.sheet,
@@ -657,11 +782,13 @@
     const {
       refreshPivot,
       refreshAllPivots,
+      refreshOnOpenPivots,
       deletePivot,
       renamePivot,
       insertPivotSlicers,
       updatePivotSlicerMeta,
       updatePivotOptions,
+      togglePivotGroup,
       removePivotSlicer,
       applySlicerFilter,
     } = ops;
@@ -698,6 +825,22 @@
       } else if (act === "pivot-chart") {
         host.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.openDialogForPivot?.(cur);
       } else if (act === "delete") void deletePivot(cur);
+    }
+
+    function handleToggleMouseDown(ev) {
+      if ((ev.button ?? 0) !== 0) return;
+      const td = ev.target?.closest?.("td.pivot-toggle");
+      if (!td) return;
+      const box = screenRect(td);
+      if (ev.clientX > box.left + 20) return;
+      const sheet = getActiveSheetName();
+      const pv = layoutApi?.pivotAt?.(sheet, td._row, td._col);
+      if (!pv) return;
+      const tg = model.pivotToggleAt(pv, td.dataset.cell);
+      if (!tg) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      void togglePivotGroup(sheet, pv.name, tg.key, !tg.expanded);
     }
 
     function handleAltF5(ev) {
@@ -744,6 +887,7 @@
         const pane = $("pane-sheet");
         pane?.addEventListener("keydown", (ev) => host.__CONSORSOFFICE_SHEET_PIVOT__?._handleAltF5?.(ev));
         pane?.addEventListener("focusin", () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
+        pane?.addEventListener("mousedown", (ev) => host.__CONSORSOFFICE_SHEET_PIVOT__?._handleToggleMouseDown?.(ev), true);
         pane?.addEventListener("click", () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
         layoutApi?.onChange(["pivots", "tables", "filter", "hiddenRows", "outline", "merges"], () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
       }
@@ -771,9 +915,11 @@
       pivotCells: model.pivotCells,
       refreshPivot,
       refreshAllPivots,
+      refreshOnOpenPivots,
       deletePivot,
       renamePivot,
       updatePivotOptions,
+      togglePivotGroup,
       pivotAtActive,
       syncBar,
       insertPivotSlicers,
@@ -784,6 +930,7 @@
       _submitDialog: submitDialog,
       _submitPivotOptions: submitPivotOptions,
       _handleBarClick: handleBarClick,
+      _handleToggleMouseDown: handleToggleMouseDown,
       _handleAltF5: handleAltF5,
     };
     host.__CONSORSOFFICE_SHEET_PIVOT__ = api;

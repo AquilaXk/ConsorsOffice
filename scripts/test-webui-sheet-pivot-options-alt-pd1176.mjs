@@ -128,15 +128,27 @@ test("PD-1176 pivot options dialog opens from the pivot toolbar with the alt tex
   assert.equal(dlg.querySelector('label[for="sheet-pivot-opt-name"]').textContent.trim(), "피벗 테이블 이름:");
 
   const tabs = [...dlg.querySelectorAll("[data-pivot-opt-tab]")];
-  assert.deepEqual(tabs.map((t) => t.textContent.trim()), ["대체 텍스트"], "only the approved alt text tab is present");
+  assert.deepEqual(
+    tabs.map((t) => t.textContent.trim()),
+    ["레이아웃 및 서식", "요약 및 필터", "표시", "인쇄", "데이터", "대체 텍스트"],
+  );
+  const layoutTab = dlg.querySelector('[data-pivot-opt-tab="layout"]');
   const altTab = dlg.querySelector('[data-pivot-opt-tab="alt"]');
   const altPanel = dlg.querySelector('[data-pivot-opt-panel="alt"]');
+  assert.equal(layoutTab.getAttribute("aria-selected"), "true", "the layout tab opens first");
+  assert.equal(dlg.querySelector('[data-pivot-opt-panel="layout"]').hidden, false);
   assert.equal(altTab.getAttribute("role"), "tab");
-  assert.equal(altTab.getAttribute("aria-selected"), "true");
+  assert.equal(altTab.getAttribute("aria-selected"), "false");
   assert.equal(altTab.getAttribute("aria-controls"), altPanel.id);
   assert.equal(altPanel.getAttribute("role"), "tabpanel");
-  assert.equal(altPanel.hidden, false);
+  assert.equal(altPanel.hidden, true);
   assert.equal(altPanel.getAttribute("aria-labelledby"), altTab.id);
+
+  h.userClick(altTab);
+  await flushAsyncTurns(2);
+  assert.equal(altTab.getAttribute("aria-selected"), "true");
+  assert.equal(altPanel.hidden, false);
+  assert.equal(dlg.querySelector('[data-pivot-opt-panel="layout"]').hidden, true);
 
   assert.deepEqual(
     [...altPanel.querySelectorAll(".sheet-pivot-opt-alt-label")].map((l) => l.textContent.trim()),
@@ -158,12 +170,6 @@ test("PD-1176 pivot options dialog opens from the pivot toolbar with the alt tex
 
   const footer = [...dlg.querySelectorAll(".dialog-footer .dialog-btn")];
   assert.deepEqual(footer.map((b) => [b.textContent.trim(), b.dataset.buttonWidth]), [["취소", "sm"], ["확인", "sm"]]);
-
-  // The single tab keeps its panel selected when clicked.
-  h.userClick(altTab);
-  await flushAsyncTurns(2);
-  assert.equal(altTab.getAttribute("aria-selected"), "true");
-  assert.equal(altPanel.hidden, false);
 
   // Cancel discards edits and leaves the stored pivot untouched.
   const before = JSON.stringify(storedPivot(h));

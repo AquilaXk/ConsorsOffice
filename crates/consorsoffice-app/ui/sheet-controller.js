@@ -997,6 +997,7 @@
         charts: host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf(getActiveSheetName()), images: host.__CONSORSOFFICE_SHEET_LAYOUT__.imagesOf(getActiveSheetName()), sheetName: getActiveSheetName(), sheetStore: sheetDataStore,
       }),
       replaceColumnWidths: grid.replaceAllWidths,
+      fitSheetColumns: (cols) => structure.fitColumns?.(cols),
       formatSheetRange: format.formatRange,
       syncSheetFormatToolbar: format.syncToolbar,
       performSwitchSheetTabAsync,

@@ -45,13 +45,13 @@ function baseWorkbookPayload() {
       {
         name: PIVOT_SHEET,
         cells: [
-          { ref: "A1", raw: "행 레이블" },
+          { ref: "A1", raw: "지역" },
           { ref: "B1", raw: "합계: 수량" },
           { ref: "A2", raw: "서울" },
           { ref: "B2", raw: "10" },
           { ref: "A3", raw: "부산" },
           { ref: "B3", raw: "20" },
-          { ref: "A4", raw: "총합계" },
+          { ref: "A4", raw: "합계" },
           { ref: "B4", raw: "30" },
         ],
         pivots: [
@@ -263,7 +263,7 @@ after(async () => {
 
 test("PD-1177 dialog alt text travels through the real engine save into XLSX and restores on reopen", async () => {
   const first = await openXlsxInFreshUi(baseXlsx);
-  await switchToSheet(first.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(first.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(first.h);
   assert.deepEqual(await readOptionsDialog(first.h), { name: PIVOT_NAME, altTitle: "", altDescription: "" });
 
@@ -291,7 +291,7 @@ test("PD-1177 dialog alt text travels through the real engine save into XLSX and
   });
 
   const reopened = await openXlsxInFreshUi(saved.bytes);
-  await switchToSheet(reopened.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(reopened.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(reopened.h);
   assert.deepEqual(await readOptionsDialog(reopened.h), {
     name: PIVOT_NAME,
@@ -304,7 +304,7 @@ test("PD-1177 dialog alt text travels through the real engine save into XLSX and
 test("PD-1177 empty, capped and control-character alt text survives the real engine XLSX roundtrip", async () => {
   // 255/4096 code point caps truncate in the dialog and still round-trip through OOXML.
   let session = await openXlsxInFreshUi(baseXlsx);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   setField(session.h, "sheet-pivot-opt-alt-title", "가".repeat(400));
   setField(session.h, "sheet-pivot-opt-alt-desc", "나".repeat(5000));
@@ -316,7 +316,7 @@ test("PD-1177 empty, capped and control-character alt text survives the real eng
   assert.equal(Buffer.byteLength(decoded.pivot.options.altTitle, "utf8"), 765);
   assert.equal(Buffer.byteLength(decoded.pivot.options.altDescription, "utf8"), 12288);
   session = await openXlsxInFreshUi(saved.bytes);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   assert.equal(byId(session.h, "sheet-pivot-opt-alt-title").value, "가".repeat(255));
   assert.equal(byId(session.h, "sheet-pivot-opt-alt-desc").value, "나".repeat(4096));
@@ -329,7 +329,7 @@ test("PD-1177 empty, capped and control-character alt text survives the real eng
   decoded = await decodePivotFromXlsx(saved.bytes);
   assert.deepEqual(decoded.pivot.options, { altTitle: "", altDescription: "정리된 설명" });
   session = await openXlsxInFreshUi(saved.bytes);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   assert.deepEqual(await readOptionsDialog(session.h), {
     name: PIVOT_NAME,
@@ -346,14 +346,14 @@ test("PD-1177 empty, capped and control-character alt text survives the real eng
   assert.equal(decoded.pivot.options, undefined, "default options stay out of the XLSX");
   assert.equal(decoded.pivot.name, PIVOT_NAME);
   session = await openXlsxInFreshUi(saved.bytes);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   assert.deepEqual(await readOptionsDialog(session.h), { name: PIVOT_NAME, altTitle: "", altDescription: "" });
   await cancelOptions(session.h);
 
   // Four-byte code points hit the exact 1020 B / 16384 B engine limits without overflowing.
   session = await openXlsxInFreshUi(baseXlsx);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   setField(session.h, "sheet-pivot-opt-alt-title", "😀".repeat(400));
   setField(session.h, "sheet-pivot-opt-alt-desc", "😀".repeat(5000));
@@ -365,7 +365,7 @@ test("PD-1177 empty, capped and control-character alt text survives the real eng
   assert.equal(Buffer.byteLength(decoded.pivot.options.altTitle, "utf8"), 1020);
   assert.equal(Buffer.byteLength(decoded.pivot.options.altDescription, "utf8"), 16384);
   session = await openXlsxInFreshUi(saved.bytes);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   assert.equal(byId(session.h, "sheet-pivot-opt-alt-title").value, "😀".repeat(255));
   assert.equal(byId(session.h, "sheet-pivot-opt-alt-desc").value, "😀".repeat(4096));
@@ -373,7 +373,7 @@ test("PD-1177 empty, capped and control-character alt text survives the real eng
 
 test("PD-1177 alt text survives rename and a source refresh before the real engine XLSX save", async () => {
   let session = await openXlsxInFreshUi(baseXlsx);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   setField(session.h, "sheet-pivot-opt-alt-title", "지역별 수량");
   setField(session.h, "sheet-pivot-opt-alt-desc", "지역별 수량 요약입니다.");
@@ -398,7 +398,7 @@ test("PD-1177 alt text survives rename and a source refresh before the real engi
   sourceCell.dispatchEvent({ type: "keydown", key: "Enter", target: sourceCell });
   await settle(10, 60);
 
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   const pivotCell = cell(session.h, "A1");
   pivotCell.focus();
   await flushAsyncTurns(2);
@@ -432,7 +432,7 @@ test("PD-1177 alt text survives rename and a source refresh before the real engi
 
 test("PD-1177 undo restores the previous alt text and the real engine XLSX save keeps it", async () => {
   let session = await openXlsxInFreshUi(baseXlsx);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   setField(session.h, "sheet-pivot-opt-alt-title", "첫 제목");
   setField(session.h, "sheet-pivot-opt-alt-desc", "첫 설명");
@@ -442,7 +442,7 @@ test("PD-1177 undo restores the previous alt text and the real engine XLSX save 
   assert.deepEqual(decoded.pivot.options, { altTitle: "첫 제목", altDescription: "첫 설명" });
 
   session = await openXlsxInFreshUi(saved.bytes);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   setField(session.h, "sheet-pivot-opt-alt-title", "둘째 제목");
   await confirmOptions(session.h);
@@ -463,11 +463,89 @@ test("PD-1177 undo restores the previous alt text and the real engine XLSX save 
   assert.deepEqual(decoded.pivot.options, { altTitle: "첫 제목", altDescription: "첫 설명" });
 
   session = await openXlsxInFreshUi(saved.bytes);
-  await switchToSheet(session.h, PIVOT_SHEET, "행 레이블");
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
   await openOptionsDialog(session.h);
   assert.deepEqual(await readOptionsDialog(session.h), {
     name: PIVOT_NAME,
     altTitle: "첫 제목",
     altDescription: "첫 설명",
   });
+});
+
+test("PD-1178 pivot option tabs travel through the real engine XLSX save and restore on reopen", async () => {
+  const setChecked = (h, id, value) => {
+    const el = byId(h, id);
+    assert.ok(el, `missing #${id}`);
+    el.checked = value;
+    el.dispatchEvent({ type: "change", bubbles: true });
+  };
+  let session = await openXlsxInFreshUi(baseXlsx);
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
+  let dlg = await openOptionsDialog(session.h);
+  setChecked(session.h, "sheet-pivot-opt-merge-labels", true);
+  setField(session.h, "sheet-pivot-opt-indent", "3");
+  setField(session.h, "sheet-pivot-opt-filter-area-display", "columnFirst");
+  setChecked(session.h, "sheet-pivot-opt-show-error-value", true);
+  setField(session.h, "sheet-pivot-opt-error-value", "ER&R");
+  setChecked(session.h, "sheet-pivot-opt-show-blank-cells", false);
+  session.h.userClick(dlg.querySelector('[data-pivot-opt-tab="totals"]'));
+  await flushAsyncTurns(2);
+  setChecked(session.h, "sheet-pivot-opt-show-column-grand-totals", false);
+  session.h.userClick(dlg.querySelector('[data-pivot-opt-tab="display"]'));
+  await flushAsyncTurns(2);
+  setChecked(session.h, "sheet-pivot-opt-classic-layout", true);
+  session.h.userClick(dlg.querySelector('[data-pivot-opt-tab="print"]'));
+  await flushAsyncTurns(2);
+  setChecked(session.h, "sheet-pivot-opt-print-titles", true);
+  session.h.userClick(dlg.querySelector('[data-pivot-opt-tab="data"]'));
+  await flushAsyncTurns(2);
+  setChecked(session.h, "sheet-pivot-opt-save-source-data", false);
+  setChecked(session.h, "sheet-pivot-opt-refresh-on-open", false);
+  setChecked(session.h, "sheet-pivot-opt-retain-deleted-items", true);
+  setField(session.h, "sheet-pivot-opt-items-to-retain", "automatic");
+  session.h.userClick(dlg.querySelector('[data-pivot-opt-tab="alt"]'));
+  await flushAsyncTurns(2);
+  setField(session.h, "sheet-pivot-opt-alt-title", "지역별 수량");
+  await confirmOptions(session.h);
+
+  const saved = await saveThroughRealEngine(session.h, session.calls);
+  const pivotSheet = saved.request.sheets.find((sheet) => sheet.name === PIVOT_SHEET);
+  assert.equal(pivotSheet.pivots[0].options.mergeLabels, true);
+  assert.equal(pivotSheet.pivots[0].options.indent, 3);
+  assert.equal(pivotSheet.pivots[0].options.errorValue, "ER&R");
+
+  const decoded = await decodePivotFromXlsx(saved.bytes);
+  assert.equal(decoded.pivot.options.mergeLabels, true);
+  assert.equal(decoded.pivot.options.indent, 3);
+  assert.equal(decoded.pivot.options.filterAreaDisplay, "columnFirst");
+  assert.equal(decoded.pivot.options.showErrorValue, true);
+  assert.equal(decoded.pivot.options.errorValue, "ER&R");
+  assert.equal(decoded.pivot.options.showBlankCells, false);
+  assert.equal(decoded.pivot.options.showColumnGrandTotals, false);
+  assert.equal(decoded.pivot.options.classicLayout, true);
+  assert.equal(decoded.pivot.options.printTitles, true);
+  assert.equal(decoded.pivot.options.saveSourceData, false);
+  assert.equal(decoded.pivot.options.refreshOnOpen, false);
+  assert.equal(decoded.pivot.options.retainDeletedItems, true);
+  assert.equal(decoded.pivot.options.itemsToRetain, "automatic");
+  assert.equal(decoded.pivot.options.altTitle, "지역별 수량");
+
+  session = await openXlsxInFreshUi(saved.bytes);
+  await switchToSheet(session.h, PIVOT_SHEET, "지역");
+  dlg = await openOptionsDialog(session.h);
+  assert.equal(byId(session.h, "sheet-pivot-opt-merge-labels").checked, true);
+  assert.equal(byId(session.h, "sheet-pivot-opt-indent").value, "3");
+  assert.equal(byId(session.h, "sheet-pivot-opt-filter-area-display").value, "columnFirst");
+  assert.equal(byId(session.h, "sheet-pivot-opt-show-error-value").checked, true);
+  assert.equal(byId(session.h, "sheet-pivot-opt-error-value").value, "ER&R");
+  assert.equal(byId(session.h, "sheet-pivot-opt-show-blank-cells").checked, false);
+  assert.equal(byId(session.h, "sheet-pivot-opt-show-column-grand-totals").checked, false);
+  assert.equal(byId(session.h, "sheet-pivot-opt-classic-layout").checked, true);
+  assert.equal(byId(session.h, "sheet-pivot-opt-print-titles").checked, true);
+  assert.equal(byId(session.h, "sheet-pivot-opt-save-source-data").checked, false);
+  assert.equal(byId(session.h, "sheet-pivot-opt-refresh-on-open").checked, false);
+  assert.equal(byId(session.h, "sheet-pivot-opt-retain-deleted-items").checked, true);
+  assert.equal(byId(session.h, "sheet-pivot-opt-items-to-retain").value, "automatic");
+  assert.equal(byId(session.h, "sheet-pivot-opt-alt-title").value, "지역별 수량");
+  await cancelOptions(session.h);
 });

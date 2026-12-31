@@ -1004,6 +1004,7 @@
       openHyperlink: () => linkUi.open(),
       autoLink,
       expandAfter: tableUi.expandAfter,
+      fitColumns,
     };
   }
 

@@ -5696,7 +5696,7 @@
             <legend>데이터 옵션</legend>
             <div class="dialog-row sheet-opt-data-layout-row">
               <span class="dialog-label">피벗 테이블의 기본 레이아웃 변경:</span>
-              <button type="button" id="btn-sheet-opt-data-edit-layout" class="dialog-btn" data-button-width="xl" disabled title="피벗 기본 레이아웃 편집 대화상자는 아직 지원하지 않습니다">기본 레이아웃 편집…</button>
+              <button type="button" id="btn-sheet-opt-data-edit-layout" class="dialog-btn" data-button-width="xl">기본 레이아웃 편집…</button>
             </div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-data-pivot-refresh-undo" type="checkbox" checked /><span>새로 고침 시간 단축을 위해 대용량 피벗 테이블 새로 고침 작업을 실행 취소할 수 없도록 설정</span></label></div>
             <div class="dialog-row sheet-opt-data-subrow">
@@ -8398,9 +8398,84 @@
             <input id="sheet-pivot-opt-name" class="dialog-text-input sheet-pivot-opt-name" type="text" maxlength="255" autocomplete="off" spellcheck="false" />
           </div>
           <div class="dialog-tabs" role="tablist" aria-label="피벗 테이블 옵션">
-            <button type="button" id="sheet-pivot-opt-tab-alt" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="sheet-pivot-opt-panel-alt" data-pivot-opt-tab="alt" tabindex="0">대체 텍스트</button>
+            <button type="button" id="sheet-pivot-opt-tab-layout" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="sheet-pivot-opt-panel-layout" data-pivot-opt-tab="layout" tabindex="0">레이아웃 및 서식</button>
+            <button type="button" id="sheet-pivot-opt-tab-totals" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-pivot-opt-panel-totals" data-pivot-opt-tab="totals" tabindex="-1">요약 및 필터</button>
+            <button type="button" id="sheet-pivot-opt-tab-display" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-pivot-opt-panel-display" data-pivot-opt-tab="display" tabindex="-1">표시</button>
+            <button type="button" id="sheet-pivot-opt-tab-print" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-pivot-opt-panel-print" data-pivot-opt-tab="print" tabindex="-1">인쇄</button>
+            <button type="button" id="sheet-pivot-opt-tab-data" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-pivot-opt-panel-data" data-pivot-opt-tab="data" tabindex="-1">데이터</button>
+            <button type="button" id="sheet-pivot-opt-tab-alt" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-pivot-opt-panel-alt" data-pivot-opt-tab="alt" tabindex="-1">대체 텍스트</button>
           </div>
-          <div id="sheet-pivot-opt-panel-alt" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-alt" data-pivot-opt-panel="alt">
+          <div id="sheet-pivot-opt-panel-layout" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-layout" data-pivot-opt-panel="layout">
+            <div class="sheet-pivot-opt-section">레이아웃</div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-merge-labels" type="checkbox" /><span>레이블이 있는 셀 병합 및 가운데 맞춤</span></label></div>
+            <div class="sheet-pivot-opt-field">
+              <label class="dialog-label" for="sheet-pivot-opt-indent">압축 형식의 행 레이블 들여쓰기:</label>
+              <span class="sheet-pivot-opt-inline"><input id="sheet-pivot-opt-indent" class="dialog-input" type="number" min="0" max="250" step="1" /><span class="dialog-unit">자</span></span>
+            </div>
+            <div class="sheet-pivot-opt-field">
+              <label class="dialog-label" for="sheet-pivot-opt-filter-area-display">보고서 필터 영역에 필드 표시:</label>
+              <select id="sheet-pivot-opt-filter-area-display" class="sb-combo dialog-select sheet-pivot-opt-select"><option value="rowFirst">행 우선</option><option value="columnFirst">열 우선</option></select>
+            </div>
+            <div class="sheet-pivot-opt-field">
+              <label class="dialog-label" for="sheet-pivot-opt-filter-fields-per-column">각 열의 보고서 필터 필드 수:</label>
+              <input id="sheet-pivot-opt-filter-fields-per-column" class="dialog-input" type="number" min="0" max="1000" step="1" />
+            </div>
+            <div class="sheet-pivot-opt-section">서식</div>
+            <div class="sheet-pivot-opt-field">
+              <label class="dialog-checkbox"><input id="sheet-pivot-opt-show-error-value" type="checkbox" /><span>오류 값 표시:</span></label>
+              <input id="sheet-pivot-opt-error-value" class="dialog-text-input sheet-pivot-opt-value-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="sm" />
+            </div>
+            <div class="sheet-pivot-opt-field">
+              <label class="dialog-checkbox"><input id="sheet-pivot-opt-show-blank-cells" type="checkbox" /><span>빈 셀 표시:</span></label>
+              <input id="sheet-pivot-opt-blank-cell-value" class="dialog-text-input sheet-pivot-opt-value-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="sm" />
+            </div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-auto-fit-columns" type="checkbox" /><span>업데이트 시 열 자동 맞춤</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-preserve-formatting" type="checkbox" /><span>업데이트 시 셀 서식 유지</span></label></div>
+          </div>
+          <div id="sheet-pivot-opt-panel-totals" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-totals" data-pivot-opt-panel="totals" hidden>
+            <div class="sheet-pivot-opt-section">총합계</div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-row-grand-totals" type="checkbox" /><span>행 총합계 표시</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-column-grand-totals" type="checkbox" /><span>열 총합계 표시</span></label></div>
+            <div class="sheet-pivot-opt-section">필터</div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox" title="보고서 필터 페이지 항목 부분합은 아직 지원하지 않습니다"><input id="sheet-pivot-opt-filter-page-items-subtotals" type="checkbox" disabled /><span>필터링된 페이지 항목 부분합</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-allow-multiple-filters" type="checkbox" /><span>필드 하나에 여러 필터 허용</span></label></div>
+            <div class="sheet-pivot-opt-section">정렬</div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-use-custom-lists" type="checkbox" /><span>정렬할 때 사용자 지정 목록 사용</span></label></div>
+          </div>
+          <div id="sheet-pivot-opt-panel-display" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-display" data-pivot-opt-panel="display" hidden>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-expand-collapse" type="checkbox" /><span>확장/축소 단추 표시</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-contextual-tooltips" type="checkbox" /><span>상황별 도구 설명 표시</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-properties-in-tooltips" type="checkbox" /><span>도구 설명에 속성 표시</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-field-captions" type="checkbox" /><span>필드 캡션 및 필터 드롭다운 표시</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-classic-layout" type="checkbox" /><span>클래식 피벗 테이블 레이아웃 표시(눈금에서 필드 끌기 사용)</span></label></div>
+            <div class="sheet-pivot-opt-divider"></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-items-no-data-rows" type="checkbox" /><span>행에 데이터가 없는 항목 표시</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-items-no-data-columns" type="checkbox" /><span>열에 데이터가 없는 항목 표시</span></label></div>
+            <div class="sheet-pivot-opt-divider"></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-show-labels-no-field" type="checkbox" /><span>값 영역에 필드가 없을 경우 항목 레이블 표시</span></label></div>
+            <div class="sheet-pivot-opt-section">필드 목록</div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-field-list-sort-ascending" type="radio" name="sheet-pivot-opt-field-list-sort" value="ascending" /><span>오름차순 정렬</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-field-list-sort-datasource" type="radio" name="sheet-pivot-opt-field-list-sort" value="dataSource" /><span>데이터 원본 순서로 정렬</span></label></div>
+          </div>
+          <div id="sheet-pivot-opt-panel-print" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-print" data-pivot-opt-panel="print" hidden>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-print-expand-collapse" type="checkbox" /><span>피벗 테이블에 표시될 때 확장/축소 단추 인쇄</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-print-repeat-row-labels" type="checkbox" /><span>인쇄된 각 페이지에 행 레이블 반복</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-print-titles" type="checkbox" /><span>인쇄 제목 설정</span></label></div>
+          </div>
+          <div id="sheet-pivot-opt-panel-data" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-data" data-pivot-opt-panel="data" hidden>
+            <div class="sheet-pivot-opt-section">피벗 테이블 데이터</div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-save-source-data" type="checkbox" /><span>파일에 원본 데이터 저장</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-enable-show-details" type="checkbox" /><span>하위 수준 표시 사용</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-refresh-on-open" type="checkbox" /><span>파일을 열 때 데이터 새로 고침</span></label></div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-retain-deleted-items" type="checkbox" /><span>데이터 원본에서 삭제된 항목 유지</span></label></div>
+            <div class="sheet-pivot-opt-field">
+              <label class="dialog-label" for="sheet-pivot-opt-items-to-retain">각 필드에 유지할 항목 수:</label>
+              <select id="sheet-pivot-opt-items-to-retain" class="sb-combo dialog-select sheet-pivot-opt-select"><option value="none">없음</option><option value="automatic">자동</option><option value="max">최대</option></select>
+            </div>
+            <div class="sheet-pivot-opt-section">가상 분석</div>
+            <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-enable-edit-in-value-area" type="checkbox" /><span>값 영역에서 셀 편집 사용</span></label></div>
+          </div>
+          <div id="sheet-pivot-opt-panel-alt" class="sheet-pivot-opt-panel" role="tabpanel" aria-labelledby="sheet-pivot-opt-tab-alt" data-pivot-opt-panel="alt" hidden>
             <div class="sheet-pivot-opt-alt-field">
               <label class="dialog-label sheet-pivot-opt-alt-label" for="sheet-pivot-opt-alt-title">제목</label>
               <input id="sheet-pivot-opt-alt-title" class="dialog-text-input sheet-pivot-opt-alt-title" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="xl" />
@@ -8416,6 +8491,58 @@
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-sheet-pivot-options-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="sheet-opt-default-layout-dialog" class="tool-dialog" aria-labelledby="sheet-opt-layout-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="sheet-opt-layout-title">기본 레이아웃 편집</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body sheet-opt-layout-body">
+          <div class="sheet-opt-layout-block">
+            <label class="dialog-label" for="sheet-opt-layout-import-range">레이아웃 가져오기</label>
+            <div class="sheet-opt-layout-line sheet-opt-layout-import-row">
+              <div class="sheet-opt-layout-import-box">
+                <input id="sheet-opt-layout-import-range" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" />
+                <button type="button" id="btn-sheet-opt-layout-import-ref" class="dialog-refedit-btn" data-icon="sheet-refedit" aria-label="현재 선택 영역 사용" aria-pressed="false" title="현재 선택 영역 사용"></button>
+              </div>
+              <button type="button" id="btn-sheet-opt-layout-import" class="dialog-btn" data-button-width="lg">가져오기</button>
+            </div>
+          </div>
+          <div class="sheet-opt-layout-block">
+            <label class="dialog-label" for="sheet-opt-layout-subtotals">부분합</label>
+            <div class="sheet-opt-layout-line">
+              <select id="sheet-opt-layout-subtotals" class="sb-combo dialog-select sheet-opt-layout-select"><option value="top">그룹 상단에 모든 부분합 표시</option><option value="bottom">그룹 하단에 모든 부분합 표시</option><option value="none">부분합 표시 안 함</option></select>
+              <label class="dialog-checkbox"><input id="sheet-opt-layout-include-filtered" type="checkbox" /><span>요약에 필터링된 항목 포함</span></label>
+            </div>
+          </div>
+          <div class="sheet-opt-layout-block">
+            <label class="dialog-label" for="sheet-opt-layout-grand-totals">총합계</label>
+            <div class="sheet-opt-layout-line">
+              <select id="sheet-opt-layout-grand-totals" class="sb-combo dialog-select sheet-opt-layout-select"><option value="rowsAndColumns">행 및 열에 대해 켜기</option><option value="rows">행에 대해서만 켜기</option><option value="columns">열에 대해서만 켜기</option><option value="off">행 및 열에 대해 끄기</option></select>
+            </div>
+          </div>
+          <div class="sheet-opt-layout-block">
+            <label class="dialog-label" for="sheet-opt-layout-report-layout">보고서 레이아웃</label>
+            <div class="sheet-opt-layout-line">
+              <select id="sheet-opt-layout-report-layout" class="sb-combo dialog-select sheet-opt-layout-select"><option value="compact">압축 형식으로 표시</option><option value="outline">개요 형식으로 표시</option><option value="tabular">테이블 형식으로 표시</option></select>
+              <label class="dialog-checkbox"><input id="sheet-opt-layout-repeat-labels" type="checkbox" /><span>모든 항목 레이블 반복</span></label>
+            </div>
+          </div>
+          <div class="sheet-opt-layout-block">
+            <span class="dialog-label">빈 행</span>
+            <div class="sheet-opt-layout-line">
+              <label class="dialog-checkbox"><input id="sheet-opt-layout-blank-rows" type="checkbox" /><span>각 항목 다음에 빈 줄 삽입</span></label>
+              <button type="button" id="btn-sheet-opt-layout-pivot-options" class="dialog-btn" data-button-width="xl">피벗 테이블 옵션…</button>
+            </div>
+          </div>
+          <div class="dialog-status-row"><span id="sheet-opt-layout-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer sheet-opt-layout-footer">
+          <button type="button" id="btn-sheet-opt-layout-reset" class="dialog-btn" data-button-width="xl">기본값으로 다시 설정</button>
+          <span class="sheet-opt-layout-spacer"></span>
+          <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
+          <button type="button" id="btn-sheet-opt-layout-ok" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
         </div>
       </div>
     </template></dialog>

@@ -106,8 +106,8 @@ test("PD-1173 SHEET data tab sits after 수식 with four captured sections, defa
   assert.equal(layoutLabel.textContent.trim(), "피벗 테이블의 기본 레이아웃 변경:");
   const layoutBtn = byId(h, "btn-sheet-opt-data-edit-layout");
   assert.equal(layoutBtn.textContent.trim(), "기본 레이아웃 편집…");
-  assert.equal(layoutBtn.disabled, true);
-  assert.match(layoutBtn.getAttribute("title"), /아직 지원하지/);
+  assert.equal(layoutBtn.disabled, false);
+  assert.equal(layoutBtn.getAttribute("title"), null);
   assert.equal(layoutBtn.dataset.buttonWidth, "xl");
 
   const checks = [...panel.querySelectorAll('.dialog-checkbox input[type="checkbox"]')];

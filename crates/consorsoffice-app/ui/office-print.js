@@ -214,7 +214,28 @@
       if (areas.length === 0 && !range) throw new Error(MSG_EMPTY);
       const boxes = areas.length > 0 ? areas : [{ r1: range.r1, c1: range.c1, r2: range.r2, c2: range.c2 }];
       const wide = range !== null && range.c2 - range.c1 + 1 > WIDE_SHEET_COLUMNS;
-      return { map, geometry, core, boxes, page: geometry.page ?? (wide ? { landscape: true } : null) };
+      let page = geometry.page ?? (wide ? { landscape: true } : null);
+      const pivotModel = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+      const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+      let titleRows = page?.titleRows;
+      let titleCols = page?.titleCols;
+      let titlesChanged = false;
+      for (const pv of layoutApi?.pivotsOf?.(geometry.sheetName) || []) {
+        const opts = pivotModel?.normalizePivotOptions?.(pv.options);
+        if (!opts || (!opts.printTitles && !opts.printRepeatRowLabels)) continue;
+        const ranges = pivotModel.pivotPrintRanges?.(pv, layoutApi.pivotBox(pv));
+        if (!ranges) continue;
+        if (opts.printTitles) {
+          titleRows = titleRows ? [Math.min(titleRows[0], ranges.rows[0]), Math.max(titleRows[1], ranges.rows[1])] : ranges.rows;
+          titleCols = titleCols ? [Math.min(titleCols[0], ranges.cols[0]), Math.max(titleCols[1], ranges.cols[1])] : ranges.cols;
+          titlesChanged = true;
+        } else if (opts.printRepeatRowLabels) {
+          titleCols = titleCols ? [Math.min(titleCols[0], ranges.cols[0]), Math.max(titleCols[1], ranges.cols[1])] : ranges.cols;
+          titlesChanged = true;
+        }
+      }
+      if (titlesChanged) page = { ...(page || {}), titleRows, titleCols };
+      return { map, geometry, core, boxes, page };
     }
 
     // Asks the engine for the display of every formatted cell the pages will hold, so `buildSheet` reads them from memory.
@@ -361,9 +382,22 @@
         const ruledEdges = edges !== own?.border && RULE_EDGE_SIDES.some((side) => edges?.[side]);
         return fx?.bg || fx?.fg || fx?.flags || fx?.bar || fx?.icon || ruledEdges ? { fx, edges } : null;
       };
+      const pivotModel = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+      const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+      const pivotPrintMark = (row, col, text) => {
+        if (!pivotModel?.pivotToggleAt || !layoutApi?.pivotAt) return text;
+        const pv = layoutApi.pivotAt(geometry.sheetName, row, col);
+        if (!pv) return text;
+        const opts = pivotModel.normalizePivotOptions?.(pv.options);
+        if (!opts?.printExpandCollapse) return text;
+        const tg = pivotModel.pivotToggleAt(pv, gridUtils.refOf(row, col));
+        if (!tg) return text;
+        return (tg.expanded ? "− " : "+ ") + text;
+      };
       const cellAt = (row, col) => {
         const entry = map[gridUtils.refOf(row, col)];
-        const text = entry && entry.value != null ? String(entry.value) : "";
+        let text = entry && entry.value != null ? String(entry.value) : "";
+        text = pivotPrintMark(row, col, text);
         const rule = ruleOf(row, col, entry?.style);
         if (entry && (text !== "" || entry.style)) return { text, entry, rule };
         return rule ? { text: "", entry: {}, rule } : null;

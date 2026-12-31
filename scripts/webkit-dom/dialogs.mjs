@@ -167,6 +167,16 @@ async function openPivotOptions(page) {
   await page.click('#sheet-pivot-bar [data-pivot-act="options"]');
 }
 
+/** Opens SHEET 옵션 ▸ 데이터 and its 기본 레이아웃 편집 subdialog. */
+async function openDefaultLayout(page) {
+  await page.evaluate(() => {
+    document.querySelector('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]')?.click();
+  });
+  await page.waitForSelector("#sheet-options-dialog[open]");
+  await page.click('[data-sheet-opt-tab="data"]');
+  await page.click("#btn-sheet-opt-data-edit-layout");
+}
+
 /** Sets up A1=10, B1==A1*2 and solves Goal Seek (B1 -> 20 by changing A1) to open the result dialog. */
 async function openGoalSeekResult(page) {
   await page.click('#pane-sheet td[data-cell="A1"]');
@@ -356,7 +366,13 @@ export const SHEET_DIALOGS = [
   ["시트 숨기기 취소", "sheet-tab-unhide-dialog", [click('[data-sheet-act="tab-insert"]'), click('[data-sheet-act="tab-hide"]'), click('[data-sheet-act="tab-unhide"]')]],
   ["이름 붙여넣기", "sheet-name-paste-dialog", [defineAndPasteName]],
   ["피벗 테이블", "sheet-pivot-dialog", [typeColumn, click('[data-studio-menu-cmd="sheet-mod-pivot"]')]],
-  ["피벗 테이블 옵션 대체 텍스트", "sheet-pivot-options-dialog", [openPivotOptions]],
+  ["피벗 테이블 옵션 레이아웃 및 서식", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="layout"]')]],
+  ["피벗 테이블 옵션 요약 및 필터", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="totals"]')]],
+  ["피벗 테이블 옵션 표시", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="display"]')]],
+  ["피벗 테이블 옵션 인쇄", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="print"]')]],
+  ["피벗 테이블 옵션 데이터", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="data"]')]],
+  ["피벗 테이블 옵션 대체 텍스트", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="alt"]')]],
+  ["기본 레이아웃 편집", "sheet-opt-default-layout-dialog", [openDefaultLayout]],
   ["차트", "sheet-chart-dialog", [typeColumn, click('[data-studio-menu-cmd="insert-chart"]')]],
   ["하이퍼링크", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]')]],
   ["하이퍼링크 화면 설명", "sheet-link-tip-dialog", [click('[data-studio-menu-cmd="insert-link"]'), click("#btn-sheet-link-tip-web")]],

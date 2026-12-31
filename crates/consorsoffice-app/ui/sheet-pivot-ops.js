@@ -47,7 +47,7 @@
       syncBar,
     } = ctx;
 
-    function clearCellsInBox(sheet, box1) {
+    function clearCellsInBox(sheet, box1, preserveFormatting = true) {
       const map = sheetDataStore[sheet];
       if (!map || !box1 || box1.r2 < box1.r1) return;
       for (let r = box1.r1; r <= box1.r2; r += 1) {
@@ -55,17 +55,35 @@
           const ref = rules.refOf(r - 1, c - 1);
           const cur = map[ref];
           if (!cur) continue;
-          if (!cur.style && !cur.link) delete map[ref];
-          else map[ref] = { ...cur, value: "", formula: "" };
+          if (preserveFormatting !== false) {
+            if (!cur.style && !cur.link) delete map[ref];
+            else map[ref] = { ...cur, value: "", formula: "" };
+          } else if (cur.link) {
+            map[ref] = { link: cur.link, value: "", formula: "" };
+          } else {
+            delete map[ref];
+          }
         }
       }
     }
 
-    function writePivotCellsIntoSheet(sheet, cellsMap) {
+    function writePivotCellsIntoSheet(sheet, cellsMap, preserveFormatting = true) {
       const map = sheetDataStore[sheet] || (sheetDataStore[sheet] = {});
       for (const [ref, entry] of Object.entries(cellsMap)) {
         const prev = map[ref];
-        map[ref] = prev ? { ...prev, value: entry.value, formula: "" } : { value: entry.value, formula: "" };
+        if (preserveFormatting === false) {
+          map[ref] = {
+            value: entry.value,
+            formula: "",
+            ...(prev?.link ? { link: prev.link } : {}),
+            ...(entry.style ? { style: { ...entry.style } } : {}),
+          };
+          continue;
+        }
+        const style = entry.style ? { ...(prev?.style || {}), ...entry.style } : null;
+        map[ref] = prev
+          ? { ...prev, ...(style ? { style } : {}), value: entry.value, formula: "" }
+          : { value: entry.value, formula: "", ...(style ? { style } : {}) };
       }
     }
 
@@ -127,7 +145,8 @@
 
     async function refreshPivotTargets(targets, statusText) {
       if (!targets || targets.length === 0) return false;
-      return enqueueWorkspaceHistoryOp(async () => {
+      let autoFitCols = [];
+      const done = await enqueueWorkspaceHistoryOp(async () => {
         await flushFocusedSheetCellBeforeSwitch();
         const controller = sheetHistory?.runtime?.getController?.();
         if (controller) sheetDataStore[getActiveSheetName()] = controller.snapshotDomSheetCells();
@@ -153,9 +172,14 @@
             return false;
           }
           if (!result || !Array.isArray(result.rowKeys)) return false;
+          const retained = model.applyPivotRetainedItems(result, working);
+          const itemCache = model.pivotItemCacheFromResult(retained, working);
+          if (itemCache.length > 0) working.itemCache = itemCache;
+          else delete working.itemCache;
+          model.rememberPivotRowItems(working, itemCache);
           const oldBox = layoutApi.pivotBox(held);
           const built = model.buildPivotSheetCells(
-            result,
+            retained,
             working,
             Math.max(0, oldBox.r1 - 1),
             Math.max(0, oldBox.c1 - 1)
@@ -165,6 +189,13 @@
           plans.push({ sheet: t.sheet, oldName: held.name, oldBox, newBox, built, working });
         }
         if (plans.length === 0) return false;
+        const activeSheet = getActiveSheetName();
+        for (const plan of plans) {
+          if (plan.sheet !== activeSheet || plan.working.options?.autoFitColumns !== true) continue;
+          const c1 = Math.min(plan.oldBox.c1, plan.newBox.c1);
+          const c2 = Math.max(plan.oldBox.c2, plan.newBox.c2);
+          for (let c = c1; c <= c2; c += 1) autoFitCols.push(c);
+        }
         const blocked = model.refreshBlockedBy(plans, layoutApi);
         if (blocked) {
           say(blocked);
@@ -190,10 +221,13 @@
           nextPivotsBySheet.set(sh, [...layoutApi.pivotsOf(sh)]);
         }
         for (const plan of plans) {
-          clearCellsInBox(plan.sheet, plan.oldBox);
+          const preserveFormatting = plan.working.options?.preserveFormatting !== false;
+          clearCellsInBox(plan.sheet, plan.oldBox, preserveFormatting);
+          layoutApi.removeMerges?.(plan.sheet, plan.oldBox.r1, plan.oldBox.c1, plan.oldBox.r2, plan.oldBox.c2);
         }
         for (const plan of plans) {
-          writePivotCellsIntoSheet(plan.sheet, plan.built.cells);
+          writePivotCellsIntoSheet(plan.sheet, plan.built.cells, plan.working.options?.preserveFormatting !== false);
+          if (plan.built.merges?.length) layoutApi.addMerges?.(plan.sheet, plan.built.merges);
           sheetRowCounts[plan.sheet] = Math.max(sheetRowCounts[plan.sheet] || 12, plan.built.rows);
           const list = nextPivotsBySheet.get(plan.sheet) || [];
           const idx = list.findIndex((p) => p.name === plan.oldName);
@@ -204,10 +238,20 @@
         }
         const record = sheetHistory.commit(change);
         if (skipUndo) sheetHistory.retract?.(record);
+        for (const plan of plans) {
+          if (plan.working.name && plan.working.name !== plan.oldName) {
+            host.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.onPivotRenamed?.(plan.oldName, plan.working.name);
+          }
+        }
         await repaintActiveSheet();
         if (statusText) say(statusText);
         return true;
       });
+      if (done && autoFitCols.length > 0) {
+        const cols = [...new Set(autoFitCols)].sort((a, b) => a - b);
+        await sheetHistory?.runtime?.getController?.()?.fitSheetColumns?.(cols);
+      }
+      return done;
     }
 
     function refreshPivot(targetPivot) {
@@ -220,6 +264,14 @@
       const targets = everyPivotEntry().map((e) => ({ sheet: e.sheet, name: e.pivot.name }));
       if (targets.length === 0) return Promise.resolve(false);
       return refreshPivotTargets(targets, "모든 피벗 테이블 새로 고침");
+    }
+
+    function refreshOnOpenPivots() {
+      const targets = everyPivotEntry()
+        .filter((e) => e.pivot.options?.refreshOnOpen !== false)
+        .map((e) => ({ sheet: e.sheet, name: e.pivot.name }));
+      if (targets.length === 0) return Promise.resolve(false);
+      return refreshPivotTargets(targets, "");
     }
 
     function deletePivot(targetPivot) {
@@ -330,32 +382,6 @@
       );
     }
 
-    function updatePivotOptions(sheet, pivotName, patch, statusText) {
-      const source = patch && typeof patch === "object" ? patch : {};
-      return enqueueWorkspaceHistoryOp(async () => {
-        await flushFocusedSheetCellBeforeSwitch();
-        if (host.__CONSORSOFFICE_SHEET_PROTECT__?.guardAction(sheet, "pivotTables") === false) return false;
-        const held = layoutApi.pivotsOf(sheet).find((x) => x.name === pivotName);
-        if (!held) return false;
-        const next = { ...held };
-        if (typeof source.name === "string") next.name = source.name;
-        if (source.options !== undefined) next.options = model.normalizePivotOptions(source.options);
-        const change = sheetHistory.begin({ parts: ["sheetLayout"] });
-        layoutApi.setPivots(
-          sheet,
-          layoutApi.pivotsOf(sheet).map((x) => (x.name === pivotName ? next : x))
-        );
-        if (next.name !== held.name) {
-          host.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.onPivotRenamed?.(held.name, next.name);
-        }
-        sheetHistory.commit(change);
-        syncBar();
-        host.__CONSORSOFFICE_SHEET_SLICER__?.syncLayer?.();
-        if (statusText) say(statusText);
-        return true;
-      });
-    }
-
     function removePivotSlicer(sheet, pivotName, slicerIdx) {
       return mutatePivotLayoutOnly(
         sheet,
@@ -395,17 +421,56 @@
       return refreshPivotTargets(targets, criteria ? "피벗 슬라이서 필터 적용" : "피벗 슬라이서 필터 해제");
     }
 
+    function updatePivotOptions(sheet, pivotName, patch, statusText) {
+      const source = patch && typeof patch === "object" ? patch : {};
+      const apply = (held) => {
+        const next = { ...held };
+        if (typeof source.name === "string") next.name = source.name;
+        if (source.layout !== undefined) next.layout = model.normalizePivotLayout(source.layout);
+        if (source.options !== undefined) next.options = model.compactPivotOptions(source.options);
+        return next;
+      };
+      return refreshPivotTargets(
+        [{ sheet, name: pivotName, mutate: apply }],
+        statusText || "피벗 테이블 옵션"
+      );
+    }
+
+    function togglePivotGroup(sheet, pivotName, key, expanded) {
+      return refreshPivotTargets(
+        [
+          {
+            sheet,
+            name: pivotName,
+            mutate: (held) => {
+              const set = new Set(Array.isArray(held.collapsed) ? held.collapsed : []);
+              if (expanded) set.delete(key);
+              else set.add(key);
+              const collapsed = model.normalizePivotCollapsed([...set]);
+              const next = { ...held };
+              if (collapsed.length > 0) next.collapsed = collapsed;
+              else delete next.collapsed;
+              return next;
+            },
+          },
+        ],
+        ""
+      );
+    }
+
     return {
       clearCellsInBox,
       writePivotCellsIntoSheet,
       repaintActiveSheet,
       refreshPivot,
       refreshAllPivots,
+      refreshOnOpenPivots,
       deletePivot,
       renamePivot,
+      updatePivotOptions,
+      togglePivotGroup,
       insertPivotSlicers,
       updatePivotSlicerMeta,
-      updatePivotOptions,
       removePivotSlicer,
       applySlicerFilter,
     };

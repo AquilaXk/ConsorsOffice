@@ -29,12 +29,62 @@
   const MIN_SLICER_DIM = 80;
   const MAX_SLICER_DIM = 2000;
   const TUPLE_SEP = "\u001f";
+  const PIVOT_SUBTOTALS = new Set(["top", "bottom", "none"]);
+  const PIVOT_GRAND_TOTALS = new Set(["rowsAndColumns", "rows", "columns", "off"]);
+  const PIVOT_REPORT_LAYOUTS = new Set(["compact", "outline", "tabular"]);
+  const PIVOT_LAYOUT_DEFAULTS = Object.freeze({
+    subtotals: "top",
+    includeFiltered: false,
+    grandTotals: "rowsAndColumns",
+    reportLayout: "compact",
+    repeatLabels: false,
+    blankRows: false,
+  });
   const PIVOT_OPTIONS_DEFAULTS = Object.freeze({
+    mergeLabels: false,
+    indent: 1,
+    filterAreaDisplay: "rowFirst",
+    filterFieldsPerColumn: 0,
+    showErrorValue: false,
+    errorValue: "",
+    showBlankCells: true,
+    blankCellValue: "",
+    autoFitColumns: false,
+    preserveFormatting: true,
+    showRowGrandTotals: true,
+    showColumnGrandTotals: true,
+    filterPageItemsSubtotals: false,
+    allowMultipleFilters: false,
+    useCustomLists: true,
+    showExpandCollapse: true,
+    showContextualTooltips: true,
+    showPropertiesInTooltips: true,
+    showFieldCaptions: true,
+    classicLayout: false,
+    showItemsNoDataRows: false,
+    showItemsNoDataColumns: false,
+    showLabelsNoField: true,
+    fieldListSort: "ascending",
+    printExpandCollapse: false,
+    printRepeatRowLabels: false,
+    printTitles: false,
+    saveSourceData: true,
+    enableShowDetails: true,
+    refreshOnOpen: true,
+    retainDeletedItems: false,
+    itemsToRetain: "none",
+    enableEditInValueArea: false,
     altTitle: "",
     altDescription: "",
   });
-  const MAX_PIVOT_ALT_TITLE_CHARS = 255;
-  const MAX_PIVOT_ALT_DESCRIPTION_CHARS = 4096;
+  const PIVOT_FILTER_AREA_DISPLAYS = new Set(["rowFirst", "columnFirst"]);
+  const PIVOT_FIELD_LIST_SORTS = new Set(["ascending", "dataSource"]);
+  const PIVOT_ITEMS_TO_RETAIN = new Set(["none", "automatic", "max"]);
+  const MAX_PIVOT_ITEM_CACHE = 5000;
+  const MAX_PIVOT_COLLAPSED = 1000;
+  const PIVOT_ITEMS_TO_RETAIN_LIMITS = Object.freeze({ none: 0, automatic: 1000, max: MAX_PIVOT_ITEM_CACHE });
+  const pivotRowItemsByObject = new WeakMap();
+  const pivotToggleMapByObject = new WeakMap();
 
   const AGG_KINDS = Object.freeze(["sum", "average", "count", "min", "max"]);
   const AGG_SET = new Set(AGG_KINDS);
@@ -178,17 +228,118 @@
     });
   }
 
-  function normalizePivotOptions(raw) {
-    const src = isPlainObject(raw) ? raw : {};
-    const text = (key, maxChars) => {
-      const value = src[key];
-      if (typeof value !== "string" || hasForbiddenControl(value)) return PIVOT_OPTIONS_DEFAULTS[key];
-      return trimChars(value, maxChars);
-    };
+  function normalizePivotLayout(raw) {
+    const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
     return {
-      altTitle: text("altTitle", MAX_PIVOT_ALT_TITLE_CHARS),
-      altDescription: text("altDescription", MAX_PIVOT_ALT_DESCRIPTION_CHARS),
+      subtotals: PIVOT_SUBTOTALS.has(src.subtotals) ? src.subtotals : PIVOT_LAYOUT_DEFAULTS.subtotals,
+      includeFiltered: src.includeFiltered === true,
+      grandTotals: PIVOT_GRAND_TOTALS.has(src.grandTotals) ? src.grandTotals : PIVOT_LAYOUT_DEFAULTS.grandTotals,
+      reportLayout: PIVOT_REPORT_LAYOUTS.has(src.reportLayout) ? src.reportLayout : PIVOT_LAYOUT_DEFAULTS.reportLayout,
+      repeatLabels: src.repeatLabels === true,
+      blankRows: src.blankRows === true,
     };
+  }
+
+  function normalizePivotItemCache(raw, arity) {
+    if (!Array.isArray(raw) || arity <= 0) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      if (out.length >= MAX_PIVOT_ITEM_CACHE) break;
+      if (!Array.isArray(item)) continue;
+      const tuple = [];
+      let ok = true;
+      for (let i = 0; i < arity; i += 1) {
+        const value = item[i];
+        if (typeof value !== "string" || hasForbiddenControl(value)) {
+          ok = false;
+          break;
+        }
+        tuple.push(trimChars(value, MAX_NAME_LEN));
+      }
+      if (!ok) continue;
+      const key = JSON.stringify(tuple);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(tuple);
+    }
+    return out;
+  }
+
+  function normalizePivotCollapsed(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const item of raw) {
+      if (out.length >= MAX_PIVOT_COLLAPSED) break;
+      if (typeof item !== "string" || hasForbiddenControl(item)) continue;
+      if (Array.from(item).length > MAX_NAME_LEN * MAX_PIVOT_AXIS_FIELDS) continue;
+      if (!item || seen.has(item)) continue;
+      seen.add(item);
+      out.push(item);
+    }
+    return out;
+  }
+
+  function normalizePivotOptions(raw) {
+    const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const d = PIVOT_OPTIONS_DEFAULTS;
+    const bool = (k) => (typeof src[k] === "boolean" ? src[k] : d[k]);
+    const text = (k, max, fallback) => {
+      if (typeof src[k] !== "string" || hasForbiddenControl(src[k])) return fallback;
+      return trimChars(src[k], max);
+    };
+    const int = (k, min, max) =>
+      Number.isInteger(src[k]) && src[k] >= min && src[k] <= max ? src[k] : d[k];
+    return {
+      mergeLabels: bool("mergeLabels"),
+      indent: int("indent", 0, 250),
+      filterAreaDisplay: PIVOT_FILTER_AREA_DISPLAYS.has(src.filterAreaDisplay) ? src.filterAreaDisplay : d.filterAreaDisplay,
+      filterFieldsPerColumn: int("filterFieldsPerColumn", 0, 1000),
+      showErrorValue: bool("showErrorValue"),
+      errorValue: text("errorValue", MAX_NAME_LEN, d.errorValue),
+      showBlankCells: bool("showBlankCells"),
+      blankCellValue: text("blankCellValue", MAX_NAME_LEN, d.blankCellValue),
+      autoFitColumns: bool("autoFitColumns"),
+      preserveFormatting: bool("preserveFormatting"),
+      showRowGrandTotals: bool("showRowGrandTotals"),
+      showColumnGrandTotals: bool("showColumnGrandTotals"),
+      filterPageItemsSubtotals: bool("filterPageItemsSubtotals"),
+      allowMultipleFilters: bool("allowMultipleFilters"),
+      useCustomLists: bool("useCustomLists"),
+      showExpandCollapse: bool("showExpandCollapse"),
+      showContextualTooltips: bool("showContextualTooltips"),
+      showPropertiesInTooltips: bool("showPropertiesInTooltips"),
+      showFieldCaptions: bool("showFieldCaptions"),
+      classicLayout: bool("classicLayout"),
+      showItemsNoDataRows: bool("showItemsNoDataRows"),
+      showItemsNoDataColumns: bool("showItemsNoDataColumns"),
+      showLabelsNoField: bool("showLabelsNoField"),
+      fieldListSort: PIVOT_FIELD_LIST_SORTS.has(src.fieldListSort) ? src.fieldListSort : d.fieldListSort,
+      printExpandCollapse: bool("printExpandCollapse"),
+      printRepeatRowLabels: bool("printRepeatRowLabels"),
+      printTitles: bool("printTitles"),
+      saveSourceData: bool("saveSourceData"),
+      enableShowDetails: bool("enableShowDetails"),
+      refreshOnOpen: bool("refreshOnOpen"),
+      retainDeletedItems: bool("retainDeletedItems"),
+      itemsToRetain: PIVOT_ITEMS_TO_RETAIN.has(src.itemsToRetain) ? src.itemsToRetain : d.itemsToRetain,
+      enableEditInValueArea: bool("enableEditInValueArea"),
+      altTitle: text("altTitle", 255, d.altTitle),
+      altDescription: text("altDescription", 4096, d.altDescription),
+    };
+  }
+
+  // Stored pivot options keep both alternative-text fields and only the other options that differ from defaults.
+  function compactPivotOptions(raw) {
+    const o = normalizePivotOptions(raw);
+    const d = PIVOT_OPTIONS_DEFAULTS;
+    const out = { altTitle: o.altTitle, altDescription: o.altDescription };
+    for (const key of Object.keys(d)) {
+      if (key === "altTitle" || key === "altDescription") continue;
+      if (o[key] !== d[key]) out[key] = o[key];
+    }
+    return out;
   }
 
   function normalizeFilters(raw) {
@@ -318,6 +469,9 @@
       }
       const filters = normalizeFilters(item.filters);
       const slicers = normalizeSlicers(item.slicers, fieldNames, knownWidth);
+      const layout = item.layout === undefined || item.layout === null ? null : normalizePivotLayout(item.layout);
+      const itemCache = normalizePivotItemCache(item.itemCache, rowFields.length);
+      const collapsed = normalizePivotCollapsed(item.collapsed);
       for (const col of [
         ...rowFields,
         ...colFields,
@@ -344,8 +498,11 @@
         valueFields,
         filters,
         slicers,
+        ...(layout ? { layout } : {}),
+        ...(itemCache.length > 0 ? { itemCache } : {}),
+        ...(collapsed.length > 0 ? { collapsed } : {}),
         ...(item.options !== undefined && item.options !== null
-          ? { options: normalizePivotOptions(item.options) }
+          ? { options: compactPivotOptions(item.options) }
           : {}),
       };
     });
@@ -416,6 +573,7 @@
       filterFields: [...filterFields],
       valueFields: valueFields.map((vf) => ({ col: vf.col, agg: vf.agg, name: vf.name })),
       filters: filters.map((f) => ({ col: f.col, values: [...(f.values || [])], blank: Boolean(f.blank) })),
+      ...(spec.layout?.includeFiltered === true || spec.includeFiltered === true ? { includeFiltered: true } : {}),
     };
   }
 
@@ -519,6 +677,8 @@
     const spec = parseRequestSpec(doc, width);
     const startOff = spec.header ? 1 : 0;
     const vCount = spec.valueFields.length;
+    const includeFiltered = doc.includeFiltered === true;
+    const subLevels = Math.max(0, spec.rowFields.length - 1);
 
     const compiledFilters = spec.filters.map((f) => ({
       col: f.col,
@@ -529,21 +689,55 @@
     const rowIndexMap = new Map();
     const rowKeys = [];
     const rowTuples = [];
+    const rowCanonKeys = [];
     const rowAccs = [];
 
     const colIndexMap = new Map();
     const columnKeys = [];
     const columnTuples = [];
+    const colCanonKeys = [];
     const colAccs = [];
+
+    const rowKeyFor = (canons) => (spec.rowFields.length === 0 ? "total" : canons.join(TUPLE_SEP));
+    const colKeyFor = (canons) => (spec.colFields.length === 0 ? "total" : canons.join(TUPLE_SEP));
 
     if (spec.colFields.length === 0) {
       colIndexMap.set("total", 0);
       columnKeys.push("Total");
+      columnTuples.push([]);
+      colCanonKeys.push("total");
       colAccs.push(Array.from({ length: vCount }, createAcc));
     }
 
     const buckets = new Map();
     const grandAccs = Array.from({ length: vCount }, createAcc);
+    const newAccList = () => Array.from({ length: vCount }, createAcc);
+    const accsAt = (map, key) => {
+      let list = map.get(key);
+      if (!list) {
+        list = newAccList();
+        map.set(key, list);
+      }
+      return list;
+    };
+    const makeGroup = (tuple, columnKey) => ({
+      tuple,
+      totals: newAccList(),
+      cells: new Map([[columnKey, newAccList()]]),
+    });
+    const groupCellAccs = (group, columnKey) => {
+      let list = group.cells.get(columnKey);
+      if (!list) {
+        list = newAccList();
+        group.cells.set(columnKey, list);
+      }
+      return list;
+    };
+    const rowSubtotalLevels = Array.from({ length: subLevels }, () => new Map());
+    const allRowAccs = includeFiltered ? new Map() : null;
+    const allColAccs = includeFiltered ? new Map() : null;
+    const allGrandAccs = includeFiltered ? newAccList() : null;
+    const allSubtotalLevels = includeFiltered ? Array.from({ length: subLevels }, () => new Map()) : null;
 
     for (let rOff = startOff; rOff < height; rOff += 1) {
       const r0 = box.row0 + rOff;
@@ -556,7 +750,6 @@
           break;
         }
       }
-      if (!passFilter) continue;
 
       const rTuple = [];
       const rCanons = [];
@@ -586,14 +779,52 @@
         }
       }
 
+      const cTuple = [];
+      const cCanons = [];
+      if (spec.colFields.length > 0) {
+        for (let j = 0; j < spec.colFields.length; j += 1) {
+          const pair = normalizePivotKeyPair(readCell(r0, box.col0 + spec.colFields[j]));
+          cTuple.push(pair.disp === "" ? "(Blank)" : pair.disp);
+          cCanons.push(pair.disp === "" ? "(blank)" : pair.canon);
+        }
+      }
       const rCanonKey = rCanons.join(TUPLE_SEP);
+      const cCanonKey = cCanons.join(TUPLE_SEP);
+      const rowCanon = rowKeyFor(rCanons);
+      const colCanon = colKeyFor(cCanons);
+
+      if (includeFiltered && vCount > 0) {
+        const rAll = accsAt(allRowAccs, rowCanon);
+        const cAll = accsAt(allColAccs, colCanon);
+        for (let v = 0; v < vCount; v += 1) {
+          const vf = spec.valueFields[v];
+          const num = numericContribution(readCell(r0, box.col0 + vf.col), vf.agg);
+          if (num === null) continue;
+          addAcc(rAll[v], num);
+          addAcc(cAll[v], num);
+          addAcc(allGrandAccs[v], num);
+          for (let l = 0; l < subLevels; l += 1) {
+            const prefixKey = rCanons.slice(0, l + 1).join(TUPLE_SEP);
+            let group = allSubtotalLevels[l].get(prefixKey);
+            if (!group) {
+              group = makeGroup(rTuple.slice(0, l + 1), colCanon);
+              allSubtotalLevels[l].set(prefixKey, group);
+            }
+            addAcc(group.totals[v], num);
+            addAcc(groupCellAccs(group, colCanon)[v], num);
+          }
+        }
+      }
+      if (!passFilter) continue;
+
       let rIdx = rowIndexMap.get(rCanonKey);
       if (rIdx === undefined) {
         rIdx = rowKeys.length;
         rowIndexMap.set(rCanonKey, rIdx);
         rowKeys.push(rTuple.length === 0 ? "Total" : rTuple.length === 1 ? rTuple[0] : rTuple.join(" / "));
         rowTuples.push(rTuple);
-        rowAccs.push(Array.from({ length: vCount }, createAcc));
+        rowCanonKeys.push(rowCanon);
+        rowAccs.push(newAccList());
         if (rowKeys.length * Math.max(1, columnKeys.length) * Math.max(1, vCount) > MAX_PIVOT_CELLS) {
           throw new Error("ResourceBudgetExceeded: 피벗 결과가 " + MAX_PIVOT_CELLS + "칸을 넘습니다. 행·열 항목을 줄여 주세요.");
         }
@@ -601,14 +832,6 @@
 
       let cIdx = 0;
       if (spec.colFields.length > 0) {
-        const cTuple = [];
-        const cCanons = [];
-        for (let j = 0; j < spec.colFields.length; j += 1) {
-          const pair = normalizePivotKeyPair(readCell(r0, box.col0 + spec.colFields[j]));
-          cTuple.push(pair.disp === "" ? "(Blank)" : pair.disp);
-          cCanons.push(pair.disp === "" ? "(blank)" : pair.canon);
-        }
-        const cCanonKey = cCanons.join(TUPLE_SEP);
         const foundC = colIndexMap.get(cCanonKey);
         if (foundC !== undefined) {
           cIdx = foundC;
@@ -617,7 +840,8 @@
           colIndexMap.set(cCanonKey, cIdx);
           columnKeys.push(cTuple.length === 1 ? cTuple[0] : cTuple.join(" / "));
           columnTuples.push(cTuple);
-          colAccs.push(Array.from({ length: vCount }, createAcc));
+          colCanonKeys.push(colCanon);
+          colAccs.push(newAccList());
           if (rowKeys.length * columnKeys.length * Math.max(1, vCount) > MAX_PIVOT_CELLS) {
             throw new Error("ResourceBudgetExceeded: 피벗 결과가 " + MAX_PIVOT_CELLS + "칸을 넘습니다. 행·열 항목을 줄여 주세요.");
           }
@@ -630,15 +854,24 @@
         for (let v = 0; v < vCount; v += 1) {
           const vf = spec.valueFields[v];
           const num = numericContribution(readCell(r0, box.col0 + vf.col), vf.agg);
-          if (num !== null) {
-            if (!cellAccList) {
-              cellAccList = Array.from({ length: vCount }, createAcc);
-              buckets.set(bKey, cellAccList);
+          if (num === null) continue;
+          if (!cellAccList) {
+            cellAccList = newAccList();
+            buckets.set(bKey, cellAccList);
+          }
+          addAcc(cellAccList[v], num);
+          addAcc(rowAccs[rIdx][v], num);
+          addAcc(colAccs[cIdx][v], num);
+          addAcc(grandAccs[v], num);
+          for (let l = 0; l < subLevels; l += 1) {
+            const prefixKey = rCanons.slice(0, l + 1).join(TUPLE_SEP);
+            let group = rowSubtotalLevels[l].get(prefixKey);
+            if (!group) {
+              group = makeGroup(rTuple.slice(0, l + 1), colCanon);
+              rowSubtotalLevels[l].set(prefixKey, group);
             }
-            addAcc(cellAccList[v], num);
-            addAcc(rowAccs[rIdx][v], num);
-            addAcc(colAccs[cIdx][v], num);
-            addAcc(grandAccs[v], num);
+            addAcc(group.totals[v], num);
+            addAcc(groupCellAccs(group, colCanon)[v], num);
           }
         }
       }
@@ -647,30 +880,74 @@
     if (spec.rowFields.length === 0 && rowKeys.length === 0) {
       rowKeys.push("Total");
       rowTuples.push([]);
-      rowAccs.push(Array.from({ length: vCount }, createAcc));
+      rowCanonKeys.push("total");
+      rowAccs.push(newAccList());
     }
     if (columnKeys.length === 0) {
       columnKeys.push("Total");
-      colAccs.push(Array.from({ length: vCount }, createAcc));
+      columnTuples.push([]);
+      colCanonKeys.push("total");
+      colAccs.push(newAccList());
+    }
+    if (includeFiltered) {
+      const combo = Math.max(1, allRowAccs.size) * Math.max(1, allColAccs.size) * Math.max(1, vCount);
+      if (combo > MAX_PIVOT_CELLS) {
+        throw new Error("ResourceBudgetExceeded: 피벗 결과가 " + MAX_PIVOT_CELLS + "칸을 넘습니다. 행·열 항목을 줄여 주세요.");
+      }
     }
 
+    const accPresent = (acc) => Boolean(acc && (acc.error || acc.count > 0));
     const valuesMatrix = Array.from({ length: rowKeys.length }, (_, r) =>
       Array.from({ length: columnKeys.length }, (__, c) => {
         const list = buckets.get(r * 16777216 + c);
         return spec.valueFields.map((vf, v) => (list ? evalAcc(list[v], vf.agg) : 0));
       })
     );
-    const valueRowTotals = rowAccs.map((accs) => spec.valueFields.map((vf, v) => evalAcc(accs[v], vf.agg)));
-    const valueColumnTotals = colAccs.map((accs) => spec.valueFields.map((vf, v) => evalAcc(accs[v], vf.agg)));
-    const valueGrandTotals = spec.valueFields.map((vf, v) => evalAcc(grandAccs[v], vf.agg));
+    const valuesPresent = Array.from({ length: rowKeys.length }, (_, r) =>
+      Array.from({ length: columnKeys.length }, (__, c) => {
+        const list = buckets.get(r * 16777216 + c);
+        return spec.valueFields.map((vf, v) => Boolean(list && accPresent(list[v])));
+      })
+    );
+    const rowTotalAccs = rowAccs.map((accs, r) => (includeFiltered && allRowAccs.has(rowCanonKeys[r]) ? allRowAccs.get(rowCanonKeys[r]) : accs));
+    const colTotalAccs = colAccs.map((accs, c) => (includeFiltered && allColAccs.has(colCanonKeys[c]) ? allColAccs.get(colCanonKeys[c]) : accs));
+    const valueRowTotals = rowTotalAccs.map((accs) => spec.valueFields.map((vf, v) => evalAcc(accs[v], vf.agg)));
+    const valueRowTotalsPresent = rowTotalAccs.map((accs) => spec.valueFields.map((vf, v) => accPresent(accs[v])));
+    const valueColumnTotals = colTotalAccs.map((accs) => spec.valueFields.map((vf, v) => evalAcc(accs[v], vf.agg)));
+    const valueColumnTotalsPresent = colTotalAccs.map((accs) => spec.valueFields.map((vf, v) => accPresent(accs[v])));
+    const grandAccsChosen = includeFiltered ? allGrandAccs : grandAccs;
+    const valueGrandTotals = spec.valueFields.map((vf, v) => evalAcc(grandAccsChosen[v], vf.agg));
+    const valueGrandTotalsPresent = spec.valueFields.map((vf, v) => accPresent(grandAccsChosen[v]));
+    const rowSubtotals = rowSubtotalLevels.map((levelMap, l) =>
+      [...levelMap.entries()].map(([prefixKey, group]) => {
+        const src = includeFiltered ? allSubtotalLevels[l].get(prefixKey) || group : group;
+        return {
+          tuple: [...group.tuple],
+          matrix: columnKeys.map((_, c) => {
+            const accs = src.cells.get(colCanonKeys[c]);
+            return spec.valueFields.map((vf, v) => (accs ? evalAcc(accs[v], vf.agg) : 0));
+          }),
+          matrixPresent: columnKeys.map((_, c) => {
+            const accs = src.cells.get(colCanonKeys[c]);
+            return spec.valueFields.map((vf, v) => Boolean(accs && accPresent(accs[v])));
+          }),
+          totals: spec.valueFields.map((vf, v) => evalAcc(src.totals[v], vf.agg)),
+          totalsPresent: spec.valueFields.map((vf, v) => accPresent(src.totals[v])),
+        };
+      })
+    );
 
     const values = spec.valueFields.map((vf, v) => ({
       col: vf.col,
       agg: vf.agg,
       matrix: valuesMatrix.map((row) => row.map((cell) => cell[v])),
+      present: valuesPresent.map((row) => row.map((cell) => cell[v])),
       rowTotals: valueRowTotals.map((rt) => rt[v]),
+      rowTotalsPresent: valueRowTotalsPresent.map((rt) => rt[v]),
       columnTotals: valueColumnTotals.map((ct) => ct[v]),
+      columnTotalsPresent: valueColumnTotalsPresent.map((ct) => ct[v]),
       grandTotal: valueGrandTotals[v],
+      grandTotalPresent: valueGrandTotalsPresent[v],
     }));
 
     const first = values[0] || {
@@ -690,11 +967,16 @@
       columnTotals: first.columnTotals,
       grandTotal: first.grandTotal,
       valuesMatrix,
+      valuesPresent,
       valueRowTotals,
+      valueRowTotalsPresent,
       valueColumnTotals,
+      valueColumnTotalsPresent,
       valueGrandTotals,
+      valueGrandTotalsPresent,
       values,
       grandTotals: valueGrandTotals,
+      rowSubtotals,
     };
   }
 
@@ -776,8 +1058,95 @@
         grandTotal: 0,
       }));
     }
+    const presentFlag = (raw) => raw !== false;
+    for (let v = 0; v < vCount; v += 1) {
+      const val = values[v] || (values[v] = { matrix: [], rowTotals: [], columnTotals: [], grandTotal: 0 });
+      const matrix = Array.isArray(val.matrix) ? val.matrix : [];
+      val.matrix = matrix;
+      val.present = matrix.map((row, r) =>
+        (Array.isArray(row) ? row : []).map((_, c) => {
+          const raw = result.valuesPresent?.[r]?.[c];
+          return Array.isArray(raw) ? presentFlag(raw[v]) : true;
+        })
+      );
+      val.rowTotals = Array.isArray(val.rowTotals) ? val.rowTotals : [];
+      val.rowTotalsPresent = val.rowTotals.map((_, r) => {
+        const raw = result.valueRowTotalsPresent?.[r];
+        return Array.isArray(raw) ? presentFlag(raw[v]) : true;
+      });
+      val.columnTotals = Array.isArray(val.columnTotals) ? val.columnTotals : [];
+      val.columnTotalsPresent = val.columnTotals.map((_, c) => {
+        const raw = result.valueColumnTotalsPresent?.[c];
+        return Array.isArray(raw) ? presentFlag(raw[v]) : true;
+      });
+      const grandRaw = result.valueGrandTotalsPresent;
+      val.grandTotalPresent = Array.isArray(grandRaw) ? presentFlag(grandRaw[v]) : true;
+    }
 
-    return { rowKeys, rowTuples, columnKeys, columnTuples, values };
+    const rawSubLevels = Array.isArray(result.rowSubtotals) ? result.rowSubtotals : [];
+    let rowSubtotals = rawSubLevels.slice(0, Math.max(0, rowArity - 1)).map((level) =>
+      (Array.isArray(level) ? level : []).map((group) => {
+        const matrix = Array.isArray(group?.matrix)
+          ? group.matrix.map((cell) => (Array.isArray(cell) ? cell.map((n) => (typeof n === "number" ? n : 0)) : []))
+          : [];
+        const totals = Array.isArray(group?.totals) ? group.totals.map((n) => (typeof n === "number" ? n : 0)) : [];
+        return {
+          tuple: Array.isArray(group?.tuple) ? group.tuple.map(String) : [],
+          matrix,
+          matrixPresent: matrix.map((cell, c) =>
+            cell.map((_, v) => {
+              const raw = group?.matrixPresent?.[c];
+              return Array.isArray(raw) ? presentFlag(raw[v]) : true;
+            })
+          ),
+          totals,
+          totalsPresent: totals.map((_, v) => {
+            const raw = group?.totalsPresent;
+            return Array.isArray(raw) ? presentFlag(raw[v]) : true;
+          }),
+        };
+      })
+    );
+    if (rowSubtotals.length === 0 && rowArity > 1) {
+      rowSubtotals = Array.from({ length: rowArity - 1 }, (_, l) => {
+        const groups = new Map();
+        for (let r = 0; r < rowTuples.length; r += 1) {
+          const tuple = rowTuples[r] || [];
+          const prefix = tuple.slice(0, l + 1);
+          const key = prefix.join(TUPLE_SEP);
+          let group = groups.get(key);
+          if (!group) {
+            group = {
+              tuple: prefix,
+              matrix: Array.from({ length: numCols }, () => values.map(() => 0)),
+              matrixPresent: Array.from({ length: numCols }, () => values.map(() => false)),
+              totals: values.map(() => 0),
+              totalsPresent: values.map(() => false),
+            };
+            groups.set(key, group);
+          }
+          for (let c = 0; c < numCols; c += 1) {
+            for (let v = 0; v < values.length; v += 1) {
+              const n = values[v].matrix?.[r]?.[c];
+              if (typeof n === "number" && Number.isFinite(n)) {
+                group.matrix[c][v] += n;
+                if (values[v].present?.[r]?.[c] !== false) group.matrixPresent[c][v] = true;
+              }
+            }
+          }
+          for (let v = 0; v < values.length; v += 1) {
+            const n = values[v].rowTotals?.[r];
+            if (typeof n === "number" && Number.isFinite(n)) {
+              group.totals[v] += n;
+              if (values[v].rowTotalsPresent?.[r] !== false) group.totalsPresent[v] = true;
+            }
+          }
+        }
+        return [...groups.values()];
+      });
+    }
+
+    return { rowKeys, rowTuples, columnKeys, columnTuples, values, rowSubtotals };
   }
 
   function formatFilterSummary(cond) {
@@ -786,11 +1155,162 @@
     return parts.length === 0 ? "(없음)" : parts.join(", ");
   }
 
+  function pivotRetainLimit(options) {
+    const o = normalizePivotOptions(options);
+    if (!o.retainDeletedItems) return 0;
+    return PIVOT_ITEMS_TO_RETAIN_LIMITS[o.itemsToRetain] || 0;
+  }
+
+  function normalizedRowTuplesOfResult(result, arity) {
+    const rowKeys = Array.isArray(result?.rowKeys) ? result.rowKeys.map(String) : [];
+    let rowTuples;
+    if (Array.isArray(result?.rowTuples) && result.rowTuples.length === rowKeys.length) {
+      rowTuples = result.rowTuples.map((t) => (Array.isArray(t) ? t.map(String) : splitFallbackTuple(t, arity)));
+    } else if (rowKeys.length > 0) {
+      rowTuples = rowKeys.map((k) => splitFallbackTuple(k, arity));
+    } else {
+      return { rowKeys: [], rowTuples: [] };
+    }
+    for (let i = 0; i < rowKeys.length; i += 1) {
+      const tuple = rowTuples[i] || (rowTuples[i] = []);
+      while (tuple.length < arity) tuple.push("");
+      if (tuple.length > arity) tuplesTrim(tuple, arity);
+    }
+    return { rowKeys, rowTuples };
+  }
+
+  function tuplesTrim(tuple, arity) {
+    tuple.length = arity;
+  }
+
+  function applyPivotRetainedItems(result, pivot) {
+    const arity = Array.isArray(pivot?.rowFields) ? pivot.rowFields.length : 0;
+    const limit = pivotRetainLimit(pivot?.options);
+    if (!result || arity === 0 || limit <= 0) return result;
+    const { rowKeys, rowTuples } = normalizedRowTuplesOfResult(result, arity);
+    const seen = new Set(rowTuples.map((t) => JSON.stringify(t)));
+    const cached = normalizePivotItemCache(pivot.itemCache, arity);
+    const added = [];
+    for (const tuple of cached) {
+      if (rowTuples.length + added.length >= limit) break;
+      const key = JSON.stringify(tuple);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      added.push(tuple);
+    }
+    if (added.length === 0) return result;
+    const vCount = Math.max(1, Array.isArray(pivot.valueFields) ? pivot.valueFields.length : 1);
+    const columnCount = Math.max(1, Array.isArray(result.columnKeys) ? result.columnKeys.length : 1);
+    const out = { ...result };
+    out.rowKeys = [...rowKeys, ...added.map((t) => t.join(TUPLE_SEP))];
+    out.rowTuples = [...rowTuples, ...added];
+    if (Array.isArray(result.valuesMatrix)) {
+      out.valuesMatrix = result.valuesMatrix.map((row) =>
+        Array.isArray(row) ? row.map((cell) => (Array.isArray(cell) ? cell.map((n) => (typeof n === "number" ? n : 0)) : [0])) : []
+      );
+      for (let i = 0; i < added.length; i += 1) {
+        out.valuesMatrix.push(Array.from({ length: columnCount }, () => Array(vCount).fill(0)));
+      }
+    } else if (Array.isArray(result.values) || Array.isArray(result.valueResults)) {
+      const key = Array.isArray(result.values) ? "values" : "valueResults";
+      out[key] = (result[key] || []).map((val) => {
+        const matrix = Array.isArray(val?.matrix) ? [...val.matrix] : [];
+        const sample = Array.isArray(matrix[0]) ? matrix[0] : [];
+        for (let i = 0; i < added.length; i += 1) {
+          matrix.push(sample.map((cell) => (Array.isArray(cell) ? cell.map(() => 0) : 0)));
+        }
+        const rowTotals = Array.isArray(val?.rowTotals) ? [...val.rowTotals, ...added.map(() => 0)] : val?.rowTotals;
+        return { ...val, matrix, ...(rowTotals !== undefined ? { rowTotals } : {}) };
+      });
+    } else if (Array.isArray(result.matrix)) {
+      const sample = Array.isArray(result.matrix[0]) ? result.matrix[0] : [];
+      out.matrix = [...result.matrix];
+      for (let i = 0; i < added.length; i += 1) {
+        out.matrix.push(sample.map((cell) => (Array.isArray(cell) ? cell.map(() => 0) : 0)));
+      }
+    }
+    if (Array.isArray(result.valuesPresent)) {
+      out.valuesPresent = result.valuesPresent.map((row) =>
+        Array.isArray(row) ? row.map((cell) => (Array.isArray(cell) ? cell.map(() => false) : false)) : []
+      );
+      for (let i = 0; i < added.length; i += 1) {
+        out.valuesPresent.push(Array.from({ length: columnCount }, () => Array(vCount).fill(false)));
+      }
+    }
+    if (Array.isArray(result.valueRowTotals)) {
+      out.valueRowTotals = [...result.valueRowTotals, ...added.map(() => Array(vCount).fill(0))];
+    }
+    if (Array.isArray(result.valueRowTotalsPresent)) {
+      out.valueRowTotalsPresent = [...result.valueRowTotalsPresent, ...added.map(() => Array(vCount).fill(false))];
+    }
+    if (Array.isArray(result.rowTotals)) {
+      out.rowTotals = [...result.rowTotals, ...added.map(() => 0)];
+    }
+    return out;
+  }
+
+  function pivotItemCacheFromResult(result, pivot) {
+    const arity = Array.isArray(pivot?.rowFields) ? pivot.rowFields.length : 0;
+    const limit = pivotRetainLimit(pivot?.options);
+    if (!result || arity === 0 || limit <= 0) return [];
+    return normalizePivotItemCache(normalizedRowTuplesOfResult(result, arity).rowTuples, arity).slice(0, limit);
+  }
+
+  function rememberPivotRowItems(pivot, tuples) {
+    if (!pivot || typeof pivot !== "object") return;
+    const arity = Array.isArray(pivot.rowFields) ? pivot.rowFields.length : 0;
+    if (arity <= 0) return;
+    pivotRowItemsByObject.set(pivot, normalizePivotItemCache(tuples, arity));
+    pivotToggleMapByObject.delete(pivot);
+  }
+
+  function rememberPivotToggles(pivot, toggles) {
+    if (!pivot || typeof pivot !== "object") return;
+    const map = new Map();
+    for (const tg of toggles || []) {
+      if (!tg || typeof tg.ref !== "string") continue;
+      map.set(tg.ref, { key: String(tg.key || ""), level: Number(tg.level) || 0, expanded: tg.expanded !== false });
+    }
+    pivotToggleMapByObject.set(pivot, map);
+  }
+
+  function adoptPivotRuntime(previous, next) {
+    if (!previous || !next || typeof previous !== "object" || typeof next !== "object") return;
+    if (pivotRowItemsByObject.has(previous)) pivotRowItemsByObject.set(next, pivotRowItemsByObject.get(previous));
+    if (pivotToggleMapByObject.has(previous)) pivotToggleMapByObject.set(next, pivotToggleMapByObject.get(previous));
+  }
+
+  function pivotToggleAt(pivot, ref) {
+    if (!pivot || typeof pivot !== "object") return null;
+    const map = pivotToggleMapByObject.get(pivot);
+    if (!map) return null;
+    return map.get(String(ref || "")) || null;
+  }
+
+  function pivotRowItems(pivot) {
+    if (!pivot || typeof pivot !== "object") return [];
+    const arity = Array.isArray(pivot.rowFields) ? pivot.rowFields.length : 0;
+    if (arity <= 0) return [];
+    const runtime = pivotRowItemsByObject.get(pivot);
+    if (runtime) return runtime;
+    return normalizePivotItemCache(pivot.itemCache, arity);
+  }
+
   function buildPivotSheetCells(result, spec, anchorRow0 = 0, anchorCol0 = 0) {
     const cells = {};
-    const put = (row0, col0, text) => {
+    const merges = [];
+    const put = (row0, col0, text, style) => {
       const str = String(text ?? "");
-      if (str !== "") cells[rules.refOf(row0, col0)] = { value: str, formula: "" };
+      if (str !== "") cells[rules.refOf(row0, col0)] = { value: str, formula: "", ...(style ? { style } : {}) };
+    };
+    const centerAt = (row0, col0) => {
+      const ref = rules.refOf(row0, col0);
+      if (cells[ref]) cells[ref] = { ...cells[ref], style: { ...(cells[ref].style || {}), textAlign: "center", verticalAlign: "middle" } };
+    };
+    const mergeAndCenter = (r1, c1, r2, c2) => {
+      if (r1 === r2 && c1 === c2) return;
+      merges.push({ r1: r1 + 1, c1: c1 + 1, r2: r2 + 1, c2: c2 + 1 });
+      centerAt(r1, c1);
     };
 
     const fieldNames = spec.fieldNames || [];
@@ -801,10 +1321,34 @@
       ? spec.valueFields
       : [{ col: 0, agg: "sum", name: defaultValueFieldName("sum", fieldNames[0]) }];
     const filters = spec.filters || [];
+    const tableLayout = normalizePivotLayout(spec.layout);
+    const tableOptions = normalizePivotOptions(spec.options);
+    const showRowTotals =
+      (tableLayout.grandTotals === "rowsAndColumns" || tableLayout.grandTotals === "rows") &&
+      tableOptions.showRowGrandTotals;
+    const showColTotals =
+      (tableLayout.grandTotals === "rowsAndColumns" || tableLayout.grandTotals === "columns") &&
+      tableOptions.showColumnGrandTotals;
+    const isErrorText = (raw) => typeof raw === "string" && ERROR_TEXTS.has(raw);
+    const valueText = (raw, present = true) => {
+      if (isErrorText(raw)) return tableOptions.showErrorValue ? tableOptions.errorValue : raw;
+      if (present === false) {
+        if (!tableOptions.showBlankCells) return "";
+        if (tableOptions.blankCellValue !== "") return tableOptions.blankCellValue;
+        return numberText(raw);
+      }
+      return numberText(raw);
+    };
 
     const norm = normalizePivotResult(result, { rowFields, colFields, valueFields });
     const R = rowFields.length;
-    const L = Math.max(1, R);
+    const classic = tableOptions.classicLayout === true;
+    const reportLayout = classic && tableLayout.reportLayout === "compact" ? "tabular" : tableLayout.reportLayout;
+    const compact = reportLayout === "compact";
+    const outline = reportLayout === "outline";
+    const repeatLabels = classic ? true : tableLayout.repeatLabels || (!compact && !outline);
+    const mergeLabels = tableOptions.mergeLabels === true && !compact;
+    const L = R === 0 ? 1 : compact ? 1 : R;
     const V = valueFields.length;
     const F = filterFields.length;
     const twoWay = colFields.length > 0 || (V === 1 && norm.columnKeys.length > 1);
@@ -827,6 +1371,9 @@
 
     if (R === 0) {
       put(rowHeaderRow, anchorCol0, "값");
+    } else if (compact) {
+      const headerText = R === 1 ? fieldNames[rowFields[0]] || "행" : "행 레이블";
+      put(rowHeaderRow, anchorCol0, headerText);
     } else {
       for (let rf = 0; rf < R; rf += 1) {
         const fCol = rowFields[rf];
@@ -858,80 +1405,333 @@
         const label = norm.columnTuples[c]?.length > 1 ? norm.columnTuples[c].join(" / ") : colLabels[c];
         put(rowHeaderRow, anchorCol0 + L + c, label);
       }
-      put(rowHeaderRow, anchorCol0 + L + C, "합계");
-      totalCols = L + C + 1;
+      if (showRowTotals) put(rowHeaderRow, anchorCol0 + L + C, "합계");
+      totalCols = L + C + (showRowTotals ? 1 : 0);
     } else {
       for (let c = 0; c < C; c += 1) {
         const label = norm.columnTuples[c]?.length > 1 ? norm.columnTuples[c].join(" / ") : colLabels[c];
         put(bodyStartRow, anchorCol0 + L + c * V, label);
+        if (mergeLabels) mergeAndCenter(bodyStartRow, anchorCol0 + L + c * V, bodyStartRow, anchorCol0 + L + c * V + V - 1);
         for (let v = 0; v < V; v += 1) {
           put(rowHeaderRow, anchorCol0 + L + c * V + v, valueFields[v].name);
         }
       }
-      put(bodyStartRow, anchorCol0 + L + C * V, "합계");
-      for (let v = 0; v < V; v += 1) {
-        put(rowHeaderRow, anchorCol0 + L + C * V + v, valueFields[v].name);
+      if (showRowTotals) {
+        put(bodyStartRow, anchorCol0 + L + C * V, "합계");
+        if (mergeLabels) mergeAndCenter(bodyStartRow, anchorCol0 + L + C * V, bodyStartRow, anchorCol0 + L + C * V + V - 1);
+        for (let v = 0; v < V; v += 1) {
+          put(rowHeaderRow, anchorCol0 + L + C * V + v, valueFields[v].name);
+        }
       }
-      totalCols = L + (C + 1) * V;
+      totalCols = L + C * V + (showRowTotals ? V : 0);
     }
 
-    const numRows = R === 0 ? 0 : norm.rowTuples.length;
-    for (let r = 0; r < numRows; r += 1) {
-      const row0 = dataStartRow + r;
-      const tuple = norm.rowTuples[r];
-      for (let rf = 0; rf < R; rf += 1) {
-        put(row0, anchorCol0 + rf, tuple[rf] ?? "");
+    const collapsedKeys = new Set(normalizePivotCollapsed(spec.collapsed));
+    const collapsedPrefixes = [];
+    if (R > 1 && collapsedKeys.size > 0) {
+      for (const key of collapsedKeys) {
+        try {
+          const parsed = JSON.parse(key);
+          if (Array.isArray(parsed) && parsed.length >= 1 && parsed.length <= R - 1 && parsed.every((x) => typeof x === "string")) {
+            collapsedPrefixes.push({ key, tuple: parsed, level: parsed.length - 1 });
+          }
+        } catch {
+          /* ignore malformed collapse keys */
+        }
       }
-      if (V === 0) continue;
-      if (!twoWay) {
-        for (let v = 0; v < V; v += 1) {
-          put(row0, anchorCol0 + L + v, numberText(norm.values[v].matrix[r]?.[0]));
-        }
-      } else if (V === 1) {
-        const line = norm.values[0].matrix[r] || [];
-        for (let c = 0; c < C; c += 1) {
-          put(row0, anchorCol0 + L + c, numberText(line[c]));
-        }
-        put(row0, anchorCol0 + L + C, numberText(norm.values[0].rowTotals[r]));
-      } else {
-        for (let c = 0; c < C; c += 1) {
-          for (let v = 0; v < V; v += 1) {
-            put(row0, anchorCol0 + L + c * V + v, numberText(norm.values[v].matrix[r]?.[c]));
+      collapsedPrefixes.sort((a, b) => a.tuple.length - b.tuple.length);
+    }
+    const collapsedPrefixOf = (tuple) => {
+      for (const cp of collapsedPrefixes) {
+        if (cp.tuple.length > tuple.length) continue;
+        let match = true;
+        for (let i = 0; i < cp.tuple.length; i += 1) {
+          if ((tuple[i] ?? "") !== cp.tuple[i]) {
+            match = false;
+            break;
           }
         }
-        for (let v = 0; v < V; v += 1) {
-          put(row0, anchorCol0 + L + C * V + v, numberText(norm.values[v].rowTotals[r]));
+        if (match) return cp;
+      }
+      return null;
+    };
+    const subMaps = (norm.rowSubtotals || []).map((level) =>
+      new Map((level || []).map((group) => [(group.tuple || []).join(TUPLE_SEP), group]))
+    );
+    const makeSub = (level, tuple) => {
+      const prefix = tuple.slice(0, level + 1);
+      const group = subMaps[level]?.get(prefix.join(TUPLE_SEP));
+      if (!group) return null;
+      return {
+        kind: "subtotal",
+        level,
+        tuple: prefix,
+        matrix: group.matrix || [],
+        matrixPresent: group.matrixPresent || [],
+        totals: group.totals || [],
+        totalsPresent: group.totalsPresent || [],
+      };
+    };
+
+    let displayRows = R === 0
+      ? []
+      : norm.rowTuples.map((tuple, r) => ({ kind: "detail", r, tuple: tuple || [] }));
+    if (collapsedPrefixes.length > 0 && displayRows.length > 0) {
+      const done = new Set();
+      const filtered = [];
+      for (const row of displayRows) {
+        const cp = collapsedPrefixOf(row.tuple);
+        if (!cp) {
+          filtered.push(row);
+          continue;
         }
+        if (done.has(cp.key)) continue;
+        done.add(cp.key);
+        const sub = makeSub(cp.level, row.tuple);
+        if (sub) {
+          filtered.push({
+            kind: "collapsed",
+            level: cp.level,
+            tuple: cp.tuple,
+            matrix: sub.matrix,
+            matrixPresent: sub.matrixPresent,
+            totals: sub.totals,
+            totalsPresent: sub.totalsPresent,
+            r: row.r,
+          });
+        } else {
+          filtered.push({ kind: "detail", r: row.r, tuple: row.tuple });
+        }
+      }
+      displayRows = filtered;
+    }
+    if (R > 1 && tableLayout.subtotals !== "none" && displayRows.length > 0) {
+      const isCollapsedGroup = (tuple) => Boolean(collapsedPrefixOf(tuple));
+      if (tableLayout.subtotals === "top") {
+        const withSubs = [];
+        for (let r = 0; r < displayRows.length; r += 1) {
+          const tuple = displayRows[r].tuple;
+          const prev = displayRows[r - 1]?.tuple;
+          for (let l = 0; l < R - 1; l += 1) {
+            const key = tuple.slice(0, l + 1).join(TUPLE_SEP);
+            const prevKey = prev ? prev.slice(0, l + 1).join(TUPLE_SEP) : null;
+            if (prevKey !== key && !isCollapsedGroup(tuple)) {
+              const sub = makeSub(l, tuple);
+              if (sub) withSubs.push(sub);
+            }
+          }
+          withSubs.push(displayRows[r]);
+        }
+        displayRows = withSubs;
+      } else if (tableLayout.subtotals === "bottom") {
+        const withSubs = [];
+        for (let r = 0; r < displayRows.length; r += 1) {
+          const tuple = displayRows[r].tuple;
+          withSubs.push(displayRows[r]);
+          const next = displayRows[r + 1]?.tuple;
+          for (let l = R - 2; l >= 0; l -= 1) {
+            const key = tuple.slice(0, l + 1).join(TUPLE_SEP);
+            const nextKey = next ? next.slice(0, l + 1).join(TUPLE_SEP) : null;
+            if (nextKey !== key && !isCollapsedGroup(tuple)) {
+              const sub = makeSub(l, tuple);
+              if (sub) withSubs.push(sub);
+            }
+          }
+        }
+        displayRows = withSubs;
+      }
+    }
+    const seenTogglePrefixes = Array.from({ length: Math.max(0, R - 1) }, () => new Set());
+    const toggles = [];
+
+    let dataRow = dataStartRow;
+    let prevTuple = null;
+    let prevDetail = null;
+    const rowRecords = [];
+    for (const displayRow of displayRows) {
+      const row0 = dataRow;
+      const isCollapsed = displayRow.kind === "collapsed";
+      if (displayRow.kind === "detail" || isCollapsed) {
+        const r = displayRow.r;
+        const tuple = displayRow.tuple;
+        if (R > 0) {
+          if (compact) {
+            let text = "";
+            for (let rf = 0; rf < tuple.length; rf += 1) {
+              const label = tuple[rf] ?? "";
+              const show = repeatLabels || rf === 0 || label === "" || !prevTuple || prevTuple[rf] !== label;
+              if (show) text += (text ? " " : "") + "  ".repeat(rf) + label;
+            }
+            put(row0, anchorCol0, text);
+          } else {
+            for (let rf = 0; rf < tuple.length; rf += 1) {
+              const label = tuple[rf] ?? "";
+              if (mergeLabels && rf < R - 1) {
+                const sameRun = prevDetail && prevDetail.row0 === row0 - 1 && prevDetail.tuple[rf] === label && label !== "";
+                if (sameRun) continue;
+              } else if (outline && rf < R - 1 && !repeatLabels && prevTuple && prevTuple[rf] === label && label !== "") {
+                continue;
+              }
+              put(row0, anchorCol0 + rf, label);
+            }
+          }
+        }
+        prevTuple = tuple;
+        prevDetail = { row0, tuple };
+        rowRecords.push({ kind: "detail", row0, tuple });
+        const valueAt = (c, v) => {
+          if (isCollapsed) return valueText(displayRow.matrix?.[c]?.[v], displayRow.matrixPresent?.[c]?.[v] !== false);
+          const val = norm.values[v];
+          return valueText(val.matrix?.[r]?.[c], val.present?.[r]?.[c] !== false);
+        };
+        const rowTotalAt = (v) => {
+          if (isCollapsed) return valueText(displayRow.totals?.[v], displayRow.totalsPresent?.[v] !== false);
+          const val = norm.values[v];
+          return valueText(val.rowTotals?.[r], val.rowTotalsPresent?.[r] !== false);
+        };
+        if (V > 0) {
+          if (!twoWay) {
+            for (let v = 0; v < V; v += 1) put(row0, anchorCol0 + L + v, valueAt(0, v));
+          } else if (V === 1) {
+            for (let c = 0; c < C; c += 1) put(row0, anchorCol0 + L + c, valueAt(c, 0));
+            if (showRowTotals) put(row0, anchorCol0 + L + C, rowTotalAt(0));
+          } else {
+            for (let c = 0; c < C; c += 1) {
+              for (let v = 0; v < V; v += 1) put(row0, anchorCol0 + L + c * V + v, valueAt(c, v));
+            }
+            if (showRowTotals) {
+              for (let v = 0; v < V; v += 1) put(row0, anchorCol0 + L + C * V + v, rowTotalAt(v));
+            }
+          }
+        }
+      } else {
+        const labelTuple = displayRow.tuple || [];
+        const lastLabel = labelTuple[labelTuple.length - 1] ?? "";
+        const labelText = lastLabel ? lastLabel + " 합계" : "합계";
+        const labelCol = compact ? 0 : Math.min(displayRow.level, Math.max(0, L - 1));
+        put(row0, anchorCol0 + labelCol, labelText);
+        rowRecords.push({ kind: "subtotal", row0, tuple: [] });
+        if (V > 0) {
+          if (!twoWay) {
+            for (let v = 0; v < V; v += 1) {
+              put(row0, anchorCol0 + L + v, valueText(displayRow.totals[v], displayRow.totalsPresent?.[v] !== false));
+            }
+          } else if (V === 1) {
+            for (let c = 0; c < C; c += 1) {
+              put(row0, anchorCol0 + L + c, valueText(displayRow.matrix?.[c]?.[0], displayRow.matrixPresent?.[c]?.[0] !== false));
+            }
+            if (showRowTotals) {
+              put(row0, anchorCol0 + L + C, valueText(displayRow.totals[0], displayRow.totalsPresent?.[0] !== false));
+            }
+          } else {
+            for (let c = 0; c < C; c += 1) {
+              for (let v = 0; v < V; v += 1) {
+                put(row0, anchorCol0 + L + c * V + v, valueText(displayRow.matrix?.[c]?.[v], displayRow.matrixPresent?.[c]?.[v] !== false));
+              }
+            }
+            if (showRowTotals) {
+              for (let v = 0; v < V; v += 1) {
+                put(row0, anchorCol0 + L + C * V + v, valueText(displayRow.totals[v], displayRow.totalsPresent?.[v] !== false));
+              }
+            }
+          }
+        }
+      }
+      if (R > 1 && tableOptions.showExpandCollapse !== false) {
+        const tuple = displayRow.tuple || [];
+        const maxLevel = isCollapsed ? Math.min(displayRow.level, R - 2) : Math.min(tuple.length - 2, R - 2);
+        for (let l = 0; l <= maxLevel; l += 1) {
+          const prefix = tuple.slice(0, l + 1);
+          if (prefix.length < l + 1 || prefix[l] === "") continue;
+          const prefixKey = prefix.join(TUPLE_SEP);
+          if (seenTogglePrefixes[l]?.has(prefixKey)) continue;
+          seenTogglePrefixes[l].add(prefixKey);
+          const key = JSON.stringify(prefix);
+          const col0 = compact ? 0 : Math.min(l, Math.max(0, L - 1));
+          const toggleCol0 = anchorCol0 + col0;
+          toggles.push({ row0, col0: toggleCol0, ref: rules.refOf(row0, toggleCol0), level: l, key, expanded: !collapsedKeys.has(key) });
+        }
+      }
+      dataRow += tableLayout.blankRows ? 2 : 1;
+    }
+
+    if (mergeLabels && R > 1) {
+      for (let rf = 0; rf < R - 1; rf += 1) {
+        let start = null;
+        let last = null;
+        let label = "";
+        const flush = () => {
+          if (start !== null && last !== null && last > start) mergeAndCenter(start, anchorCol0 + rf, last, anchorCol0 + rf);
+          start = null;
+          last = null;
+          label = "";
+        };
+        for (const rec of rowRecords) {
+          if (rec.kind !== "detail") {
+            flush();
+            continue;
+          }
+          const cur = rec.tuple[rf] ?? "";
+          if (cur === "") {
+            flush();
+            continue;
+          }
+          if (start !== null && cur === label && last !== null && rec.row0 === last + 1) {
+            last = rec.row0;
+          } else {
+            flush();
+            start = rec.row0;
+            last = rec.row0;
+            label = cur;
+          }
+        }
+        flush();
       }
     }
 
-    const totalRow = V === 0 ? Math.max(rowHeaderRow, dataStartRow + numRows - 1) : dataStartRow + numRows;
-    if (V > 0) {
+    const displayCount = displayRows.length;
+    const lastWrittenRow = dataStartRow + (tableLayout.blankRows ? Math.max(0, displayCount * 2 - 2) : Math.max(0, displayCount - 1));
+    const baseLastRow = V === 0 ? Math.max(rowHeaderRow, lastWrittenRow) : lastWrittenRow;
+    const totalRow = V > 0 && showColTotals ? dataRow : baseLastRow;
+    if (V > 0 && showColTotals) {
       put(totalRow, anchorCol0, "합계");
       if (!twoWay) {
         for (let v = 0; v < V; v += 1) {
-          put(totalRow, anchorCol0 + L + v, numberText(norm.values[v].grandTotal));
+          const val = norm.values[v];
+          put(totalRow, anchorCol0 + L + v, valueText(val.grandTotal, val.grandTotalPresent !== false));
         }
       } else if (V === 1) {
+        const val = norm.values[0];
         for (let c = 0; c < C; c += 1) {
-          put(totalRow, anchorCol0 + L + c, numberText(norm.values[0].columnTotals[c] ?? 0));
+          put(totalRow, anchorCol0 + L + c, valueText(val.columnTotals[c] ?? 0, val.columnTotalsPresent?.[c] !== false));
         }
-        put(totalRow, anchorCol0 + L + C, numberText(norm.values[0].grandTotal));
+        if (showRowTotals) put(totalRow, anchorCol0 + L + C, valueText(val.grandTotal, val.grandTotalPresent !== false));
       } else {
         for (let c = 0; c < C; c += 1) {
           for (let v = 0; v < V; v += 1) {
-            put(totalRow, anchorCol0 + L + c * V + v, numberText(norm.values[v].columnTotals[c] ?? 0));
+            const val = norm.values[v];
+            put(totalRow, anchorCol0 + L + c * V + v, valueText(val.columnTotals[c] ?? 0, val.columnTotalsPresent?.[c] !== false));
           }
         }
-        for (let v = 0; v < V; v += 1) {
-          put(totalRow, anchorCol0 + L + C * V + v, numberText(norm.values[v].grandTotal));
+        if (showRowTotals) {
+          for (let v = 0; v < V; v += 1) {
+            const val = norm.values[v];
+            put(totalRow, anchorCol0 + L + C * V + v, valueText(val.grandTotal, val.grandTotalPresent !== false));
+          }
         }
       }
     }
 
     const lastCol0 = anchorCol0 + Math.max(1, totalCols) - 1;
     const location = rules.refOf(anchorRow0, anchorCol0) + ":" + rules.refOf(totalRow, lastCol0);
-    return { cells, rows: totalRow + 1, location };
+    const toggleByRef = new Map();
+    for (const tg of toggles) {
+      const prev = toggleByRef.get(tg.ref);
+      if (!prev || tg.level > prev.level) toggleByRef.set(tg.ref, tg);
+    }
+    const dedupedToggles = [...toggleByRef.values()];
+    rememberPivotToggles(spec, dedupedToggles);
+    return { cells, rows: totalRow + 1, location, merges, rowTuples: norm.rowTuples, toggles: dedupedToggles };
   }
 
   // Legacy 1-row, 1-value helper preserved for existing callers and unit tests.
@@ -976,6 +1776,47 @@
     return null;
   }
 
+  // Whether the grown pivot of `plan` covers a cell of `cells` (the sheet's cell map) outside its old area that holds a value or a formula.
+  // The 1-based sheet rows and columns a pivot repeats in printings: its report-header rows and its row-label columns.
+  // `box` is the pivot's 1-based location rectangle (`sheet-layout.js pivotBox`).
+  function pivotPrintRanges(pivot, box) {
+    if (!pivot || !box || box.r2 < box.r1) return null;
+    const rows = Array.isArray(pivot.rowFields) ? pivot.rowFields.length : 1;
+    const filters = Array.isArray(pivot.filterFields) ? pivot.filterFields.length : 0;
+    const values = Array.isArray(pivot.valueFields) ? pivot.valueFields.length : 1;
+    const layout = normalizePivotLayout(pivot.layout);
+    const options = normalizePivotOptions(pivot.options);
+    const classic = options.classicLayout === true;
+    const reportLayout = classic && layout.reportLayout === "compact" ? "tabular" : layout.reportLayout;
+    const labels = rows === 0 ? 1 : reportLayout === "compact" ? 1 : rows;
+    const bodyStart = box.r1 + (filters > 0 ? filters + 1 : 0);
+    const multiHeader = (Array.isArray(pivot.colFields) ? pivot.colFields.length : 0) > 0 && values > 1;
+    const rowsEnd = Math.min(box.r2, bodyStart + (multiHeader ? 1 : 0));
+    const colsEnd = Math.min(box.c2, box.c1 + labels - 1);
+    return { rows: [box.r1 + (filters > 0 ? filters + 1 : 0), rowsEnd], cols: [box.c1, colsEnd] };
+  }
+
+  // Whether the pivot's options let `row`/`col` (1-based sheet coordinates inside `box`) be edited: only value-area cells
+  // when `enableEditInValueArea` is on; row labels, filter area and headers stay read-only.
+  function pivotAllowsEdit(pivot, box, row, col) {
+    if (!pivot || !box) return false;
+    const options = normalizePivotOptions(pivot.options);
+    if (options.enableEditInValueArea !== true) return false;
+    const rows = Array.isArray(pivot.rowFields) ? pivot.rowFields.length : 1;
+    const filters = Array.isArray(pivot.filterFields) ? pivot.filterFields.length : 0;
+    const values = Array.isArray(pivot.valueFields) ? pivot.valueFields.length : 1;
+    const layout = normalizePivotLayout(pivot.layout);
+    const classic = options.classicLayout === true;
+    const reportLayout = classic && layout.reportLayout === "compact" ? "tabular" : layout.reportLayout;
+    const compact = reportLayout === "compact";
+    const labels = rows === 0 ? 1 : compact ? 1 : rows;
+    const bodyStart = box.r1 + (filters > 0 ? filters + 1 : 0);
+    const multiHeader = (Array.isArray(pivot.colFields) ? pivot.colFields.length : 0) > 0 && values > 1;
+    const dataStart = bodyStart + (multiHeader ? 2 : 1);
+    const valueStartCol = box.c1 + labels;
+    return row >= dataStart && row <= box.r2 && col >= valueStartCol && col <= box.c2;
+  }
+
   // Data rows a pivot reads from its source range: the source box rows minus the header row.
   function pivotSourceRowCount(pivot) {
     const box = parseSingleBox0(pivot?.sourceRange);
@@ -984,7 +1825,6 @@
     return Math.max(0, rows - (pivot?.hasHeader !== false ? 1 : 0));
   }
 
-  // Whether the grown pivot of `plan` covers a cell of `cells` (the sheet's cell map) outside its old area that holds a value or a formula.
   function coversOtherData({ oldBox, newBox }, cells, refOf) {
     if (!cells) return false;
     for (let r = newBox.r1; r <= newBox.r2; r += 1) {
@@ -1011,8 +1851,11 @@
     numberText,
     parseSingleBox0,
     normalizeRangeA1,
-    PIVOT_OPTIONS_DEFAULTS,
+    normalizePivotLayout,
+    PIVOT_LAYOUT_DEFAULTS,
     normalizePivotOptions,
+    compactPivotOptions,
+    PIVOT_OPTIONS_DEFAULTS,
     pivotsFromJson,
     resolveCacheId,
     uniquePivotName,
@@ -1024,6 +1867,19 @@
     refreshBlockedBy,
     pivotSourceRowCount,
     coversOtherData,
+    pivotAllowsEdit,
+    pivotPrintRanges,
+    normalizePivotItemCache,
+    normalizePivotCollapsed,
+    pivotRetainLimit,
+    applyPivotRetainedItems,
+    pivotItemCacheFromResult,
+    rememberPivotRowItems,
+    pivotRowItems,
+    rememberPivotToggles,
+    adoptPivotRuntime,
+    pivotToggleAt,
+    pivotToggleMapByObject,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
 ;
@@ -3129,6 +3985,13 @@
     const next = model ? model.pivotsFromJson(pivots) : structuredClone(pivots || []);
     const layout = entry(name);
     const before = layout.pivots;
+    if (model?.adoptPivotRuntime) {
+      const raw = Array.isArray(pivots) ? pivots : [];
+      for (let i = 0; i < next.length; i += 1) {
+        if (before[i]) model.adoptPivotRuntime(before[i], next[i]);
+        if (raw[i] && raw[i] !== before[i]) model.adoptPivotRuntime(raw[i], next[i]);
+      }
+    }
     layout.pivots = next;
     if (isEmpty(layout)) delete bySheet[name];
     touch("pivots", { sheet: name, before, after: next });
@@ -10610,6 +11473,8 @@
       const filter = layout?.filter || null;
       const filterCols = filter ? new Set(filter.columns.map((x) => x.col)) : null;
       const tableStyle = layout?.tables?.length > 0 ? host.__CONSORSOFFICE_SHEET_TABLE_STYLE__ : null;
+      const pivotModel = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+      const pivots = layout?.pivots?.length > 0 ? layout.pivots : null;
       const filtered = filter !== null || tableStyle !== null;
       const hasColRuns = !empty && colRuns.length > 0;
       const hiddenColSet = hasColRuns ? new Set() : null;
@@ -10656,6 +11521,14 @@
         const on = head && (owner === null ? filterCols.has(c) : layoutApi.tablesOf(name).find((t) => t.name === owner).filter.some((x) => x.col === c));
         td.classList.toggle("filter-head", head);
         td.classList.toggle("filter-on", on);
+        // The row-label cell of a pivot group carries its expand/collapse button when the pivot shows them.
+        let pivotToggle = null;
+        if (pivots && pivotModel?.pivotToggleAt) {
+          const anchor = layoutApi.pivotAt(name, r, c);
+          pivotToggle = anchor ? pivotModel.pivotToggleAt(anchor, td.dataset.cell) : null;
+        }
+        td.classList.toggle("pivot-toggle", Boolean(pivotToggle));
+        td.classList.toggle("pivot-toggle-collapsed", Boolean(pivotToggle && !pivotToggle.expanded));
         // The totals-row cells of a table carry the function list's arrow while selected (PD-232).
         const table = tableStyle?.tableAt(name, r, c);
         td.classList.toggle("totals-cell", Boolean(table && table.totals === true && layoutApi.tableBox(table).r2 === r));
@@ -17697,6 +18570,13 @@
   function createSheetInput(api) {
     const { document, grid, sheetCellFocusState, isFormulaStr } = api;
     const protectApi = host.__CONSORSOFFICE_SHEET_PROTECT__;
+    const pivotLayout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+    const pivotModel = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+    const pivotCellBlocked = (r, c) => {
+      const pv = pivotLayout?.pivotAt?.(api.getSheetName(), r, c);
+      if (!pv) return false;
+      return !pivotModel?.pivotAllowsEdit?.(pv, pivotLayout.pivotBox(pv), r, c);
+    };
     const nav = host.__CONSORSOFFICE_SHEET_NAV__;
     const multiApi = host.__CONSORSOFFICE_SHEET_MULTI_RANGE__;
     const sel = { ar: 1, ac: 1, cr: 1, cc: 1, axis: null, whole: false, span: null, tabFrom: null };
@@ -17770,7 +18650,7 @@
       quoteSheet: (name) => host.__CONSORSOFFICE_SHEET_UTILS__.quoteFormulaSheetName(name),
       gridTdOf: (el) => gridTdOf(el),
       stateOf: (td) => stateOf(td),
-      editable: (td) => !protectApi || protectApi.cellEditable(api.getSheetName(), td._row, td._col, td._st),
+      editable: (td) => (!protectApi || protectApi.cellEditable(api.getSheetName(), td._row, td._col, td._st)) && !pivotCellBlocked(td._row, td._col),
       setMode: (td, mode) => markEditing(td, stateOf(td), mode),
       afterWrite: (td) => onInput(td),
       stepFrom: (from, dr, dc, jump) => stepFrom(from, dr, dc, jump),
@@ -18127,6 +19007,10 @@
       const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
       if (spill?.isChild(api.getEntry(td.dataset.cell))) {
         feedback("배열 수식 결과 셀은 바꿀 수 없습니다.");
+        return true;
+      }
+      if (pivotCellBlocked(td._row, td._col)) {
+        feedback("피벗 테이블 셀은 편집할 수 없습니다.");
         return true;
       }
       if (!protectApi || protectApi.cellEditable(api.getSheetName(), td._row, td._col, td._st)) return false;
@@ -19571,7 +20455,7 @@
       syncBar,
     } = ctx;
 
-    function clearCellsInBox(sheet, box1) {
+    function clearCellsInBox(sheet, box1, preserveFormatting = true) {
       const map = sheetDataStore[sheet];
       if (!map || !box1 || box1.r2 < box1.r1) return;
       for (let r = box1.r1; r <= box1.r2; r += 1) {
@@ -19579,17 +20463,35 @@
           const ref = rules.refOf(r - 1, c - 1);
           const cur = map[ref];
           if (!cur) continue;
-          if (!cur.style && !cur.link) delete map[ref];
-          else map[ref] = { ...cur, value: "", formula: "" };
+          if (preserveFormatting !== false) {
+            if (!cur.style && !cur.link) delete map[ref];
+            else map[ref] = { ...cur, value: "", formula: "" };
+          } else if (cur.link) {
+            map[ref] = { link: cur.link, value: "", formula: "" };
+          } else {
+            delete map[ref];
+          }
         }
       }
     }
 
-    function writePivotCellsIntoSheet(sheet, cellsMap) {
+    function writePivotCellsIntoSheet(sheet, cellsMap, preserveFormatting = true) {
       const map = sheetDataStore[sheet] || (sheetDataStore[sheet] = {});
       for (const [ref, entry] of Object.entries(cellsMap)) {
         const prev = map[ref];
-        map[ref] = prev ? { ...prev, value: entry.value, formula: "" } : { value: entry.value, formula: "" };
+        if (preserveFormatting === false) {
+          map[ref] = {
+            value: entry.value,
+            formula: "",
+            ...(prev?.link ? { link: prev.link } : {}),
+            ...(entry.style ? { style: { ...entry.style } } : {}),
+          };
+          continue;
+        }
+        const style = entry.style ? { ...(prev?.style || {}), ...entry.style } : null;
+        map[ref] = prev
+          ? { ...prev, ...(style ? { style } : {}), value: entry.value, formula: "" }
+          : { value: entry.value, formula: "", ...(style ? { style } : {}) };
       }
     }
 
@@ -19651,7 +20553,8 @@
 
     async function refreshPivotTargets(targets, statusText) {
       if (!targets || targets.length === 0) return false;
-      return enqueueWorkspaceHistoryOp(async () => {
+      let autoFitCols = [];
+      const done = await enqueueWorkspaceHistoryOp(async () => {
         await flushFocusedSheetCellBeforeSwitch();
         const controller = sheetHistory?.runtime?.getController?.();
         if (controller) sheetDataStore[getActiveSheetName()] = controller.snapshotDomSheetCells();
@@ -19677,9 +20580,14 @@
             return false;
           }
           if (!result || !Array.isArray(result.rowKeys)) return false;
+          const retained = model.applyPivotRetainedItems(result, working);
+          const itemCache = model.pivotItemCacheFromResult(retained, working);
+          if (itemCache.length > 0) working.itemCache = itemCache;
+          else delete working.itemCache;
+          model.rememberPivotRowItems(working, itemCache);
           const oldBox = layoutApi.pivotBox(held);
           const built = model.buildPivotSheetCells(
-            result,
+            retained,
             working,
             Math.max(0, oldBox.r1 - 1),
             Math.max(0, oldBox.c1 - 1)
@@ -19689,6 +20597,13 @@
           plans.push({ sheet: t.sheet, oldName: held.name, oldBox, newBox, built, working });
         }
         if (plans.length === 0) return false;
+        const activeSheet = getActiveSheetName();
+        for (const plan of plans) {
+          if (plan.sheet !== activeSheet || plan.working.options?.autoFitColumns !== true) continue;
+          const c1 = Math.min(plan.oldBox.c1, plan.newBox.c1);
+          const c2 = Math.max(plan.oldBox.c2, plan.newBox.c2);
+          for (let c = c1; c <= c2; c += 1) autoFitCols.push(c);
+        }
         const blocked = model.refreshBlockedBy(plans, layoutApi);
         if (blocked) {
           say(blocked);
@@ -19714,10 +20629,13 @@
           nextPivotsBySheet.set(sh, [...layoutApi.pivotsOf(sh)]);
         }
         for (const plan of plans) {
-          clearCellsInBox(plan.sheet, plan.oldBox);
+          const preserveFormatting = plan.working.options?.preserveFormatting !== false;
+          clearCellsInBox(plan.sheet, plan.oldBox, preserveFormatting);
+          layoutApi.removeMerges?.(plan.sheet, plan.oldBox.r1, plan.oldBox.c1, plan.oldBox.r2, plan.oldBox.c2);
         }
         for (const plan of plans) {
-          writePivotCellsIntoSheet(plan.sheet, plan.built.cells);
+          writePivotCellsIntoSheet(plan.sheet, plan.built.cells, plan.working.options?.preserveFormatting !== false);
+          if (plan.built.merges?.length) layoutApi.addMerges?.(plan.sheet, plan.built.merges);
           sheetRowCounts[plan.sheet] = Math.max(sheetRowCounts[plan.sheet] || 12, plan.built.rows);
           const list = nextPivotsBySheet.get(plan.sheet) || [];
           const idx = list.findIndex((p) => p.name === plan.oldName);
@@ -19728,10 +20646,20 @@
         }
         const record = sheetHistory.commit(change);
         if (skipUndo) sheetHistory.retract?.(record);
+        for (const plan of plans) {
+          if (plan.working.name && plan.working.name !== plan.oldName) {
+            host.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.onPivotRenamed?.(plan.oldName, plan.working.name);
+          }
+        }
         await repaintActiveSheet();
         if (statusText) say(statusText);
         return true;
       });
+      if (done && autoFitCols.length > 0) {
+        const cols = [...new Set(autoFitCols)].sort((a, b) => a - b);
+        await sheetHistory?.runtime?.getController?.()?.fitSheetColumns?.(cols);
+      }
+      return done;
     }
 
     function refreshPivot(targetPivot) {
@@ -19744,6 +20672,14 @@
       const targets = everyPivotEntry().map((e) => ({ sheet: e.sheet, name: e.pivot.name }));
       if (targets.length === 0) return Promise.resolve(false);
       return refreshPivotTargets(targets, "모든 피벗 테이블 새로 고침");
+    }
+
+    function refreshOnOpenPivots() {
+      const targets = everyPivotEntry()
+        .filter((e) => e.pivot.options?.refreshOnOpen !== false)
+        .map((e) => ({ sheet: e.sheet, name: e.pivot.name }));
+      if (targets.length === 0) return Promise.resolve(false);
+      return refreshPivotTargets(targets, "");
     }
 
     function deletePivot(targetPivot) {
@@ -19854,32 +20790,6 @@
       );
     }
 
-    function updatePivotOptions(sheet, pivotName, patch, statusText) {
-      const source = patch && typeof patch === "object" ? patch : {};
-      return enqueueWorkspaceHistoryOp(async () => {
-        await flushFocusedSheetCellBeforeSwitch();
-        if (host.__CONSORSOFFICE_SHEET_PROTECT__?.guardAction(sheet, "pivotTables") === false) return false;
-        const held = layoutApi.pivotsOf(sheet).find((x) => x.name === pivotName);
-        if (!held) return false;
-        const next = { ...held };
-        if (typeof source.name === "string") next.name = source.name;
-        if (source.options !== undefined) next.options = model.normalizePivotOptions(source.options);
-        const change = sheetHistory.begin({ parts: ["sheetLayout"] });
-        layoutApi.setPivots(
-          sheet,
-          layoutApi.pivotsOf(sheet).map((x) => (x.name === pivotName ? next : x))
-        );
-        if (next.name !== held.name) {
-          host.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.onPivotRenamed?.(held.name, next.name);
-        }
-        sheetHistory.commit(change);
-        syncBar();
-        host.__CONSORSOFFICE_SHEET_SLICER__?.syncLayer?.();
-        if (statusText) say(statusText);
-        return true;
-      });
-    }
-
     function removePivotSlicer(sheet, pivotName, slicerIdx) {
       return mutatePivotLayoutOnly(
         sheet,
@@ -19919,17 +20829,56 @@
       return refreshPivotTargets(targets, criteria ? "피벗 슬라이서 필터 적용" : "피벗 슬라이서 필터 해제");
     }
 
+    function updatePivotOptions(sheet, pivotName, patch, statusText) {
+      const source = patch && typeof patch === "object" ? patch : {};
+      const apply = (held) => {
+        const next = { ...held };
+        if (typeof source.name === "string") next.name = source.name;
+        if (source.layout !== undefined) next.layout = model.normalizePivotLayout(source.layout);
+        if (source.options !== undefined) next.options = model.compactPivotOptions(source.options);
+        return next;
+      };
+      return refreshPivotTargets(
+        [{ sheet, name: pivotName, mutate: apply }],
+        statusText || "피벗 테이블 옵션"
+      );
+    }
+
+    function togglePivotGroup(sheet, pivotName, key, expanded) {
+      return refreshPivotTargets(
+        [
+          {
+            sheet,
+            name: pivotName,
+            mutate: (held) => {
+              const set = new Set(Array.isArray(held.collapsed) ? held.collapsed : []);
+              if (expanded) set.delete(key);
+              else set.add(key);
+              const collapsed = model.normalizePivotCollapsed([...set]);
+              const next = { ...held };
+              if (collapsed.length > 0) next.collapsed = collapsed;
+              else delete next.collapsed;
+              return next;
+            },
+          },
+        ],
+        ""
+      );
+    }
+
     return {
       clearCellsInBox,
       writePivotCellsIntoSheet,
       repaintActiveSheet,
       refreshPivot,
       refreshAllPivots,
+      refreshOnOpenPivots,
       deletePivot,
       renamePivot,
+      updatePivotOptions,
+      togglePivotGroup,
       insertPivotSlicers,
       updatePivotSlicerMeta,
-      updatePivotOptions,
       removePivotSlicer,
       applySlicerFilter,
     };
@@ -19955,6 +20904,7 @@
   const rules = host.__CONSORSOFFICE_SHEET_RULES__;
   const model = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
   const pivotOpsMod = () => host.__CONSORSOFFICE_SHEET_PIVOT_OPS__;
+  const screenRect = (el) => host.__CONSORSOFFICE_ZOOM__?.screenRect(el) ?? el.getBoundingClientRect();
   const PIVOT_MAX_FIELDS = 256;
   const PLACEHOLDER = "범위 없음";
   const boundDocs = new WeakSet();
@@ -20204,23 +21154,123 @@
       if (btn) btn.textContent = text;
     }
 
+    const PIVOT_OPTION_FIELDS = [
+      ["mergeLabels", "sheet-pivot-opt-merge-labels", "checkbox"],
+      ["indent", "sheet-pivot-opt-indent", "number"],
+      ["filterAreaDisplay", "sheet-pivot-opt-filter-area-display", "select"],
+      ["filterFieldsPerColumn", "sheet-pivot-opt-filter-fields-per-column", "number"],
+      ["showErrorValue", "sheet-pivot-opt-show-error-value", "checkbox"],
+      ["errorValue", "sheet-pivot-opt-error-value", "text"],
+      ["showBlankCells", "sheet-pivot-opt-show-blank-cells", "checkbox"],
+      ["blankCellValue", "sheet-pivot-opt-blank-cell-value", "text"],
+      ["autoFitColumns", "sheet-pivot-opt-auto-fit-columns", "checkbox"],
+      ["preserveFormatting", "sheet-pivot-opt-preserve-formatting", "checkbox"],
+      ["showRowGrandTotals", "sheet-pivot-opt-show-row-grand-totals", "checkbox"],
+      ["showColumnGrandTotals", "sheet-pivot-opt-show-column-grand-totals", "checkbox"],
+      ["filterPageItemsSubtotals", "sheet-pivot-opt-filter-page-items-subtotals", "checkbox"],
+      ["allowMultipleFilters", "sheet-pivot-opt-allow-multiple-filters", "checkbox"],
+      ["useCustomLists", "sheet-pivot-opt-use-custom-lists", "checkbox"],
+      ["showExpandCollapse", "sheet-pivot-opt-show-expand-collapse", "checkbox"],
+      ["showContextualTooltips", "sheet-pivot-opt-show-contextual-tooltips", "checkbox"],
+      ["showPropertiesInTooltips", "sheet-pivot-opt-show-properties-in-tooltips", "checkbox"],
+      ["showFieldCaptions", "sheet-pivot-opt-show-field-captions", "checkbox"],
+      ["classicLayout", "sheet-pivot-opt-classic-layout", "checkbox"],
+      ["showItemsNoDataRows", "sheet-pivot-opt-show-items-no-data-rows", "checkbox"],
+      ["showItemsNoDataColumns", "sheet-pivot-opt-show-items-no-data-columns", "checkbox"],
+      ["showLabelsNoField", "sheet-pivot-opt-show-labels-no-field", "checkbox"],
+      ["printExpandCollapse", "sheet-pivot-opt-print-expand-collapse", "checkbox"],
+      ["printRepeatRowLabels", "sheet-pivot-opt-print-repeat-row-labels", "checkbox"],
+      ["printTitles", "sheet-pivot-opt-print-titles", "checkbox"],
+      ["saveSourceData", "sheet-pivot-opt-save-source-data", "checkbox"],
+      ["enableShowDetails", "sheet-pivot-opt-enable-show-details", "checkbox"],
+      ["refreshOnOpen", "sheet-pivot-opt-refresh-on-open", "checkbox"],
+      ["retainDeletedItems", "sheet-pivot-opt-retain-deleted-items", "checkbox"],
+      ["itemsToRetain", "sheet-pivot-opt-items-to-retain", "select"],
+      ["enableEditInValueArea", "sheet-pivot-opt-enable-edit-in-value-area", "checkbox"],
+      ["altTitle", "sheet-pivot-opt-alt-title", "text"],
+      ["altDescription", "sheet-pivot-opt-alt-desc", "text"],
+    ];
+
+    function activateOptionsTab(tab) {
+      for (const other of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
+        const selected = other.dataset.pivotOptTab === tab;
+        other.setAttribute("aria-selected", selected ? "true" : "false");
+        other.classList.toggle("active", selected);
+        other.tabIndex = selected ? 0 : -1;
+      }
+      for (const panel of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-panel]")) {
+        panel.hidden = panel.dataset.pivotOptPanel !== tab;
+      }
+    }
+
+    function syncPivotOptionsDependents() {
+      const err = $("sheet-pivot-opt-error-value");
+      if (err) err.disabled = !checked("sheet-pivot-opt-show-error-value");
+      const blank = $("sheet-pivot-opt-blank-cell-value");
+      if (blank) blank.disabled = !checked("sheet-pivot-opt-show-blank-cells");
+    }
+
+    function syncPivotOptionsForm(raw) {
+      const opts = model.normalizePivotOptions(raw);
+      for (const [key, id, kind] of PIVOT_OPTION_FIELDS) {
+        const el = $(id);
+        if (!el) continue;
+        if (kind === "checkbox") el.checked = Boolean(opts[key]);
+        else if (kind === "number") el.value = String(opts[key]);
+        else if (kind === "select") {
+          el.value = String(opts[key]);
+          host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(el);
+        } else el.value = String(opts[key] ?? "");
+      }
+      const sort = opts.fieldListSort === "dataSource" ? "dataSource" : "ascending";
+      for (const radio of document.querySelectorAll('#sheet-pivot-options-dialog input[name="sheet-pivot-opt-field-list-sort"]')) {
+        radio.checked = radio.value === sort;
+      }
+      syncPivotOptionsDependents();
+    }
+
+    function readPivotOptionsForm() {
+      const out = {};
+      for (const [key, id, kind] of PIVOT_OPTION_FIELDS) {
+        const el = $(id);
+        if (!el) continue;
+        if (kind === "checkbox") out[key] = Boolean(el.checked);
+        else if (kind === "number") {
+          const n = el.value === "" ? NaN : Number(el.value);
+          out[key] = Number.isInteger(n) ? n : undefined;
+        } else out[key] = el.value;
+      }
+      const chosen = Array.from(
+        document.querySelectorAll('#sheet-pivot-options-dialog input[name="sheet-pivot-opt-field-list-sort"]')
+      ).find((radio) => radio.checked);
+      out.fieldListSort = chosen?.value || "ascending";
+      return out;
+    }
+
     function ensurePivotOptionsControls() {
       if (boundOptionsDocs.has(document)) return;
       boundOptionsDocs.add(document);
       $("btn-sheet-pivot-options-ok")?.addEventListener("click", () => void submitPivotOptions());
-      for (const btn of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
-        btn.addEventListener("click", () => {
-          const tab = btn.dataset.pivotOptTab;
-          for (const other of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]")) {
-            const selected = other.dataset.pivotOptTab === tab;
-            other.setAttribute("aria-selected", selected ? "true" : "false");
-            other.classList.toggle("active", selected);
-          }
-          for (const panel of document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-panel]")) {
-            panel.hidden = panel.dataset.pivotOptPanel !== tab;
-          }
-        });
+      for (const id of ["sheet-pivot-opt-show-error-value", "sheet-pivot-opt-show-blank-cells"]) {
+        $(id)?.addEventListener("change", () => syncPivotOptionsDependents());
       }
+      const tabs = Array.from(document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]"));
+      tabs.forEach((btn, idx) => {
+        btn.addEventListener("click", () => activateOptionsTab(btn.dataset.pivotOptTab));
+        btn.addEventListener("keydown", (ev) => {
+          let nextIdx = -1;
+          if (ev.key === "ArrowRight" || ev.key === "ArrowDown") nextIdx = (idx + 1) % tabs.length;
+          else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+          else if (ev.key === "Home") nextIdx = 0;
+          else if (ev.key === "End") nextIdx = tabs.length - 1;
+          else return;
+          ev.preventDefault?.();
+          const next = tabs[nextIdx];
+          if (!next) return;
+          activateOptionsTab(next.dataset.pivotOptTab);
+          next.focus?.();
+        });
+      });
     }
 
     function openPivotOptionsDialog(targetPivot) {
@@ -20237,12 +21287,11 @@
       const dlg = openDialog("sheet-pivot-options-dialog");
       if (!dlg) return null;
       ensurePivotOptionsControls();
-      const opts = model.normalizePivotOptions(held.options);
       setVal("sheet-pivot-opt-name", held.name);
-      setVal("sheet-pivot-opt-alt-title", opts.altTitle);
-      setVal("sheet-pivot-opt-alt-desc", opts.altDescription);
+      syncPivotOptionsForm(held.options);
+      activateOptionsTab("layout");
       note("sheet-pivot-options-status", "");
-      $("sheet-pivot-opt-alt-title")?.focus?.();
+      $("sheet-pivot-opt-name")?.focus?.();
       return dlg;
     }
 
@@ -20270,10 +21319,7 @@
         note("sheet-pivot-options-status", "이미 있는 피벗 테이블 이름입니다.");
         return false;
       }
-      const options = model.normalizePivotOptions({
-        altTitle: val("sheet-pivot-opt-alt-title"),
-        altDescription: val("sheet-pivot-opt-alt-desc"),
-      });
+      const options = model.normalizePivotOptions(readPivotOptionsForm());
       let ok = false;
       try {
         ok = await updatePivotOptions(sheet, held.name, { name, options });
@@ -20459,7 +21505,10 @@
         const change = sheetHistory.begin({ addsSheets: true, parts: ["sheetRowCounts", "sheetOrder", "sheetLayout"] });
         const key = uniqueSheetKey();
         const existingPivots = everyPivotEntry().map((e) => e.pivot);
-        const built = model.buildPivotSheetCells(result, spec, 0, 0);
+        const layout = model.normalizePivotLayout(
+          host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetDataPivotLayout?.() || model.PIVOT_LAYOUT_DEFAULTS
+        );
+        const built = model.buildPivotSheetCells(result, { ...spec, layout }, 0, 0);
         const pivotEntry = {
           name: model.uniquePivotName(existingPivots),
           cacheId: model.resolveCacheId(existingPivots, spec.src.sourceSheet, spec.src.sourceRange, spec.src.sourceTable),
@@ -20475,9 +21524,15 @@
           valueFields: spec.valueFields,
           filters: [],
           slicers: [],
+          layout,
         };
+        const itemCache = model.pivotItemCacheFromResult(result, pivotEntry);
+        if (itemCache.length > 0) pivotEntry.itemCache = itemCache;
+        model.rememberPivotRowItems(pivotEntry, itemCache);
+        model.rememberPivotToggles(pivotEntry, built.toggles);
         sheetDataStore[key] = built.cells;
         sheetRowCounts[key] = Math.max(12, built.rows);
+        if (built.merges?.length) layoutApi?.addMerges?.(key, built.merges);
         layoutApi?.setPivots(key, [pivotEntry]);
         host.__CONSORSOFFICE_SHEET_TAB_STRIP__.render({ document, keys: Object.keys(sheetDataStore), active: getActiveSheetName() });
         sheetHistory.commit(change);
@@ -20507,7 +21562,14 @@
       const keptSlicers = (held.slicers || [])
         .filter((s) => s.col < maxField)
         .map((s) => ({ ...s, caption: spec.fieldNames[s.col] || s.caption }));
-      const nextSpec = { ...spec, filters: keptFilters };
+      const nextSpec = {
+        ...spec,
+        filters: keptFilters,
+        layout: held.layout,
+        options: held.options,
+        ...(held.itemCache ? { itemCache: held.itemCache } : {}),
+        ...(held.collapsed ? { collapsed: held.collapsed } : {}),
+      };
       const request = model.buildPivotRequest(workbookPayload(), spec.src.sourceSheet, spec.src.sourceRange, nextSpec);
       let result;
       try {
@@ -20520,10 +21582,14 @@
         note("sheet-pivot-status", "피벗을 갱신하지 못했습니다.");
         return;
       }
+      const retained = model.applyPivotRetainedItems(result, nextSpec);
+      const nextCache = model.pivotItemCacheFromResult(retained, nextSpec);
+      if (nextCache.length > 0) nextSpec.itemCache = nextCache;
+      else delete nextSpec.itemCache;
       const oldBox = layoutApi.pivotBox(held);
       const anchorRow0 = Math.max(0, oldBox.r1 - 1);
       const anchorCol0 = Math.max(0, oldBox.c1 - 1);
-      const built = model.buildPivotSheetCells(result, nextSpec, anchorRow0, anchorCol0);
+      const built = model.buildPivotSheetCells(retained, nextSpec, anchorRow0, anchorCol0);
       const newBox = layoutApi.pivotBox({ location: built.location });
       const { boxesOverlap1, unionRefs } = pivotOpsMod();
       if (spec.src.sourceSheet === target.sheet) {
@@ -20549,6 +21615,8 @@
         const updated = {
           ...curHeld,
           cacheId: model.resolveCacheId(allPivots, spec.src.sourceSheet, spec.src.sourceRange, spec.src.sourceTable, curHeld),
+          ...(nextSpec.itemCache ? { itemCache: nextSpec.itemCache } : {}),
+          ...(nextSpec.collapsed ? { collapsed: nextSpec.collapsed } : {}),
           sourceSheet: spec.src.sourceSheet,
           sourceRange: spec.src.sourceRange,
           sourceTable: spec.src.sourceTable,
@@ -20562,12 +21630,18 @@
           filters: keptFilters,
           slicers: keptSlicers,
         };
+        if (!nextSpec.itemCache) delete updated.itemCache;
+        model.rememberPivotRowItems(updated, nextSpec.itemCache || []);
+        model.rememberPivotToggles(updated, built.toggles);
         const change = sheetHistory.begin({
           bySheet: { [target.sheet]: unionRefs(oldBox, newBox) },
           parts: ["sheetLayout", "sheetRowCounts"],
         });
-        ops.clearCellsInBox(target.sheet, oldBox);
-        ops.writePivotCellsIntoSheet(target.sheet, built.cells);
+        const preserveFormatting = curHeld.options?.preserveFormatting !== false;
+        ops.clearCellsInBox(target.sheet, oldBox, preserveFormatting);
+        layoutApi.removeMerges?.(target.sheet, oldBox.r1, oldBox.c1, oldBox.r2, oldBox.c2);
+        ops.writePivotCellsIntoSheet(target.sheet, built.cells, preserveFormatting);
+        if (built.merges?.length) layoutApi.addMerges?.(target.sheet, built.merges);
         sheetRowCounts[target.sheet] = Math.max(sheetRowCounts[target.sheet] || 12, built.rows);
         layoutApi.setPivots(
           target.sheet,
@@ -20604,11 +21678,13 @@
     const {
       refreshPivot,
       refreshAllPivots,
+      refreshOnOpenPivots,
       deletePivot,
       renamePivot,
       insertPivotSlicers,
       updatePivotSlicerMeta,
       updatePivotOptions,
+      togglePivotGroup,
       removePivotSlicer,
       applySlicerFilter,
     } = ops;
@@ -20645,6 +21721,22 @@
       } else if (act === "pivot-chart") {
         host.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.openDialogForPivot?.(cur);
       } else if (act === "delete") void deletePivot(cur);
+    }
+
+    function handleToggleMouseDown(ev) {
+      if ((ev.button ?? 0) !== 0) return;
+      const td = ev.target?.closest?.("td.pivot-toggle");
+      if (!td) return;
+      const box = screenRect(td);
+      if (ev.clientX > box.left + 20) return;
+      const sheet = getActiveSheetName();
+      const pv = layoutApi?.pivotAt?.(sheet, td._row, td._col);
+      if (!pv) return;
+      const tg = model.pivotToggleAt(pv, td.dataset.cell);
+      if (!tg) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      void togglePivotGroup(sheet, pv.name, tg.key, !tg.expanded);
     }
 
     function handleAltF5(ev) {
@@ -20691,6 +21783,7 @@
         const pane = $("pane-sheet");
         pane?.addEventListener("keydown", (ev) => host.__CONSORSOFFICE_SHEET_PIVOT__?._handleAltF5?.(ev));
         pane?.addEventListener("focusin", () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
+        pane?.addEventListener("mousedown", (ev) => host.__CONSORSOFFICE_SHEET_PIVOT__?._handleToggleMouseDown?.(ev), true);
         pane?.addEventListener("click", () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
         layoutApi?.onChange(["pivots", "tables", "filter", "hiddenRows", "outline", "merges"], () => host.__CONSORSOFFICE_SHEET_PIVOT__?.syncBar?.());
       }
@@ -20718,9 +21811,11 @@
       pivotCells: model.pivotCells,
       refreshPivot,
       refreshAllPivots,
+      refreshOnOpenPivots,
       deletePivot,
       renamePivot,
       updatePivotOptions,
+      togglePivotGroup,
       pivotAtActive,
       syncBar,
       insertPivotSlicers,
@@ -20731,6 +21826,7 @@
       _submitDialog: submitDialog,
       _submitPivotOptions: submitPivotOptions,
       _handleBarClick: handleBarClick,
+      _handleToggleMouseDown: handleToggleMouseDown,
       _handleAltF5: handleAltF5,
     };
     host.__CONSORSOFFICE_SHEET_PIVOT__ = api;
@@ -56565,6 +57661,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       openHyperlink: () => linkUi.open(),
       autoLink,
       expandAfter: tableUi.expandAfter,
+      fitColumns,
     };
   }
 
@@ -58269,6 +59366,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         charts: host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf(getActiveSheetName()), images: host.__CONSORSOFFICE_SHEET_LAYOUT__.imagesOf(getActiveSheetName()), sheetName: getActiveSheetName(), sheetStore: sheetDataStore,
       }),
       replaceColumnWidths: grid.replaceAllWidths,
+      fitSheetColumns: (cols) => structure.fitColumns?.(cols),
       formatSheetRange: format.formatRange,
       syncSheetFormatToolbar: format.syncToolbar,
       performSwitchSheetTabAsync,

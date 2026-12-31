@@ -52,6 +52,18 @@
     Object.freeze({ from: "(tel)", to: "\u260E" }),
   ]);
   const PROOF_LANGUAGES = new Set(["ko-KR"]);
+  // PD-1178: 피벗 기본 레이아웃 편집 대화상자(부분합·총합계·보고서 레이아웃·레이블 반복·빈 행).
+  const PIVOT_LAYOUT_SUBTOTALS = new Set(["top", "bottom", "none"]);
+  const PIVOT_LAYOUT_GRAND_TOTALS = new Set(["rowsAndColumns", "rows", "columns", "off"]);
+  const PIVOT_LAYOUT_REPORTS = new Set(["compact", "outline", "tabular"]);
+  const PIVOT_LAYOUT_DEFAULTS = Object.freeze({
+    pivotDefaultSubtotals: "top",
+    pivotDefaultIncludeFiltered: false,
+    pivotDefaultGrandTotals: "rowsAndColumns",
+    pivotDefaultReportLayout: "compact",
+    pivotDefaultRepeatLabels: false,
+    pivotDefaultBlankRows: false,
+  });
   const PROOF_DOM = Object.freeze({
     SHEET: Object.freeze({
       ignoreUppercase: "sheet-opt-proof-ignore-uppercase",
@@ -240,6 +252,7 @@
     autoDataConversionScientificE: false,
     autoDataConversionDates: false,
     notifyAutoDataConversion: true,
+    ...PIVOT_LAYOUT_DEFAULTS,
     enterMoveDir: "down",
     showGridlines: true,
     showZeros: true,
@@ -497,6 +510,18 @@
       autoDataConversionScientificE: typeof src.autoDataConversionScientificE === "boolean" ? src.autoDataConversionScientificE : SHEET_DEFAULTS.autoDataConversionScientificE,
       autoDataConversionDates: typeof src.autoDataConversionDates === "boolean" ? src.autoDataConversionDates : SHEET_DEFAULTS.autoDataConversionDates,
       notifyAutoDataConversion: typeof src.notifyAutoDataConversion === "boolean" ? src.notifyAutoDataConversion : SHEET_DEFAULTS.notifyAutoDataConversion,
+      pivotDefaultSubtotals: PIVOT_LAYOUT_SUBTOTALS.has(src.pivotDefaultSubtotals)
+        ? src.pivotDefaultSubtotals
+        : SHEET_DEFAULTS.pivotDefaultSubtotals,
+      pivotDefaultIncludeFiltered: src.pivotDefaultIncludeFiltered === true,
+      pivotDefaultGrandTotals: PIVOT_LAYOUT_GRAND_TOTALS.has(src.pivotDefaultGrandTotals)
+        ? src.pivotDefaultGrandTotals
+        : SHEET_DEFAULTS.pivotDefaultGrandTotals,
+      pivotDefaultReportLayout: PIVOT_LAYOUT_REPORTS.has(src.pivotDefaultReportLayout)
+        ? src.pivotDefaultReportLayout
+        : SHEET_DEFAULTS.pivotDefaultReportLayout,
+      pivotDefaultRepeatLabels: src.pivotDefaultRepeatLabels === true,
+      pivotDefaultBlankRows: src.pivotDefaultBlankRows === true,
       enterMoveDir: ENTER_DIRS.has(src.enterMoveDir) ? src.enterMoveDir : SHEET_DEFAULTS.enterMoveDir,
       showGridlines: typeof src.showGridlines === "boolean" ? src.showGridlines : SHEET_DEFAULTS.showGridlines,
       showZeros: typeof src.showZeros === "boolean" ? src.showZeros : SHEET_DEFAULTS.showZeros,
@@ -597,6 +622,7 @@
   let slideQuickController = null;
   let sheetProofingController = null;
   let slideProofingController = null;
+  let sheetLayoutController = null;
   let runtime = {};
   let fallbackAudioCtx = null;
   const boundDialogs = new WeakSet();
@@ -752,6 +778,12 @@
       root.dataset.eoDataAutoConversionScientificE = String(o.autoDataConversionScientificE);
       root.dataset.eoDataAutoConversionDates = String(o.autoDataConversionDates);
       root.dataset.eoDataNotifyAutoConversion = String(o.notifyAutoDataConversion);
+      root.dataset.eoDataPivotLayoutSubtotals = o.pivotDefaultSubtotals;
+      root.dataset.eoDataPivotLayoutIncludeFiltered = String(o.pivotDefaultIncludeFiltered);
+      root.dataset.eoDataPivotLayoutGrandTotals = o.pivotDefaultGrandTotals;
+      root.dataset.eoDataPivotLayoutReportLayout = o.pivotDefaultReportLayout;
+      root.dataset.eoDataPivotLayoutRepeatLabels = String(o.pivotDefaultRepeatLabels);
+      root.dataset.eoDataPivotLayoutBlankRows = String(o.pivotDefaultBlankRows);
     } else if (moduleCode === "SLIDE") {
       const o = getSlideOptions();
       root.dataset.eoA11yLive = String(o.a11yLiveCheck);
@@ -1839,6 +1871,215 @@
     return { load, getState };
   }
 
+  function normalizePivotLayoutOptions(src = {}) {
+    const raw = src && typeof src === "object" ? src : {};
+    return {
+      pivotDefaultSubtotals: PIVOT_LAYOUT_SUBTOTALS.has(raw.pivotDefaultSubtotals)
+        ? raw.pivotDefaultSubtotals
+        : PIVOT_LAYOUT_DEFAULTS.pivotDefaultSubtotals,
+      pivotDefaultIncludeFiltered: raw.pivotDefaultIncludeFiltered === true,
+      pivotDefaultGrandTotals: PIVOT_LAYOUT_GRAND_TOTALS.has(raw.pivotDefaultGrandTotals)
+        ? raw.pivotDefaultGrandTotals
+        : PIVOT_LAYOUT_DEFAULTS.pivotDefaultGrandTotals,
+      pivotDefaultReportLayout: PIVOT_LAYOUT_REPORTS.has(raw.pivotDefaultReportLayout)
+        ? raw.pivotDefaultReportLayout
+        : PIVOT_LAYOUT_DEFAULTS.pivotDefaultReportLayout,
+      pivotDefaultRepeatLabels: raw.pivotDefaultRepeatLabels === true,
+      pivotDefaultBlankRows: raw.pivotDefaultBlankRows === true,
+    };
+  }
+
+  function createLayoutController(doc, kit) {
+    const dialogId = "sheet-opt-default-layout-dialog";
+    const ids = Object.freeze({
+      importRange: "sheet-opt-layout-import-range",
+      importRef: "btn-sheet-opt-layout-import-ref",
+      importBtn: "btn-sheet-opt-layout-import",
+      subtotals: "sheet-opt-layout-subtotals",
+      includeFiltered: "sheet-opt-layout-include-filtered",
+      grandTotals: "sheet-opt-layout-grand-totals",
+      reportLayout: "sheet-opt-layout-report-layout",
+      repeatLabels: "sheet-opt-layout-repeat-labels",
+      blankRows: "sheet-opt-layout-blank-rows",
+      reset: "btn-sheet-opt-layout-reset",
+      ok: "btn-sheet-opt-layout-ok",
+      status: "sheet-opt-layout-status",
+    });
+    let saved = { ...PIVOT_LAYOUT_DEFAULTS };
+    let draft = { ...saved };
+    let statusText = "";
+    let bound = false;
+    let okPressed = false;
+
+    const setStatus = (text) => {
+      statusText = text;
+      const node = doc.getElementById(ids.status);
+      if (node) node.textContent = text;
+    };
+
+    const selectionRef = () => {
+      const range = runtime.getSheetController?.()?.getSelectionRange?.();
+      const rules = host.__CONSORSOFFICE_SHEET_RULES__;
+      if (!range || typeof rules?.formatRanges !== "function") return "A1";
+      const r1 = Math.min(range.r1, range.r2);
+      const r2 = Math.max(range.r1, range.r2);
+      const c1 = Math.min(range.c1, range.c2);
+      const c2 = Math.max(range.c1, range.c2);
+      if (![r1, r2, c1, c2].every((n) => Number.isInteger(n) && n >= 1)) return "A1";
+      return rules.formatRanges([{ row0: r1 - 1, col0: c1 - 1, row1: r2 - 1, col1: c2 - 1 }]) || "A1";
+    };
+
+    const textOf = (id) => String(doc.getElementById(id)?.value ?? "");
+    const checkedOf = (id) => Boolean(doc.getElementById(id)?.checked);
+    const readDom = () => normalizePivotLayoutOptions({
+      pivotDefaultSubtotals: textOf(ids.subtotals),
+      pivotDefaultIncludeFiltered: checkedOf(ids.includeFiltered),
+      pivotDefaultGrandTotals: textOf(ids.grandTotals),
+      pivotDefaultReportLayout: textOf(ids.reportLayout),
+      pivotDefaultRepeatLabels: checkedOf(ids.repeatLabels),
+      pivotDefaultBlankRows: checkedOf(ids.blankRows),
+    });
+
+    const syncDom = () => {
+      const setSelect = (id, value) => {
+        const sel = doc.getElementById(id);
+        if (!sel) return;
+        sel.value = value;
+        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
+      };
+      setSelect(ids.subtotals, draft.pivotDefaultSubtotals);
+      setSelect(ids.grandTotals, draft.pivotDefaultGrandTotals);
+      setSelect(ids.reportLayout, draft.pivotDefaultReportLayout);
+      const setChecked = (id, value) => {
+        const cb = doc.getElementById(id);
+        if (cb) cb.checked = Boolean(value);
+      };
+      setChecked(ids.includeFiltered, draft.pivotDefaultIncludeFiltered);
+      setChecked(ids.repeatLabels, draft.pivotDefaultRepeatLabels);
+      setChecked(ids.blankRows, draft.pivotDefaultBlankRows);
+      const status = doc.getElementById(ids.status);
+      if (status) status.textContent = statusText;
+    };
+
+    const colIndex = (letters) => {
+      let n = 0;
+      for (const ch of String(letters || "").toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+      return n - 1;
+    };
+
+    const findPivotAt = (ref, sheet) => {
+      const model = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+      const box = model?.parseSingleBox0?.(ref);
+      if (!box) return null;
+      const pivots = host.__CONSORSOFFICE_SHEET_LAYOUT__?.pivotsOf?.(sheet) || [];
+      return pivots.find((p) => {
+        const pb = model?.parseSingleBox0?.(p?.location);
+        return Boolean(pb) && box.row0 >= pb.row0 && box.row0 <= pb.row1 && box.col0 >= pb.col0 && box.col0 <= pb.col1;
+      }) || null;
+    };
+
+    const importLayout = () => {
+      const raw = textOf(ids.importRange).trim();
+      const first = raw.split(":")[0].replace(/[$]/g, "").toUpperCase();
+      const match = /^([A-Z]+)([0-9]+)$/.exec(first);
+      if (!match) {
+        setStatus("가져올 셀 참조가 올바르지 않습니다.");
+        return;
+      }
+      const cellRow = Number(match[2]) - 1;
+      const cellCol = colIndex(match[1]);
+      const sheet = runtime.getActiveSheetName?.() || "";
+      const pivots = host.__CONSORSOFFICE_SHEET_LAYOUT__?.pivotsOf?.(sheet) || [];
+      const model = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+      const pivot = pivots.find((p) => {
+        const box = model?.parseSingleBox0?.(p?.location);
+        return Boolean(box) && cellRow >= box.row0 && cellRow <= box.row1 && cellCol >= box.col0 && cellCol <= box.col1;
+      });
+      if (!pivot) {
+        setStatus("선택한 셀에 피벗 테이블이 없습니다.");
+        return;
+      }
+      const layout = model?.normalizePivotLayout?.(pivot.layout) || model?.PIVOT_LAYOUT_DEFAULTS || {
+        subtotals: "top",
+        includeFiltered: false,
+        grandTotals: "rowsAndColumns",
+        reportLayout: "compact",
+        repeatLabels: false,
+        blankRows: false,
+      };
+      draft = normalizePivotLayoutOptions({
+        pivotDefaultSubtotals: layout.subtotals,
+        pivotDefaultIncludeFiltered: layout.includeFiltered,
+        pivotDefaultGrandTotals: layout.grandTotals,
+        pivotDefaultReportLayout: layout.reportLayout,
+        pivotDefaultRepeatLabels: layout.repeatLabels,
+        pivotDefaultBlankRows: layout.blankRows,
+      });
+      syncDom();
+      setStatus("피벗 테이블 '" + String(pivot.name || "") + "'의 레이아웃을 가져왔습니다.");
+    };
+
+    const bind = () => {
+      if (bound) return;
+      const dlg = doc.getElementById(dialogId);
+      if (!dlg || !doc.getElementById(ids.ok)) return;
+      bound = true;
+      dlg.addEventListener("close", () => {
+        if (!okPressed) draft = { ...saved };
+        okPressed = false;
+        setStatus("");
+      });
+      doc.getElementById(ids.ok)?.addEventListener("click", () => {
+        saved = readDom();
+        draft = { ...saved };
+        okPressed = true;
+        setStatus("");
+        kit?.closeDialog?.(dialogId);
+      });
+      doc.getElementById(ids.importRef)?.addEventListener("click", () => {
+        kit?.setVal?.(ids.importRange, selectionRef());
+        setStatus("");
+      });
+      doc.getElementById(ids.importBtn)?.addEventListener("click", () => importLayout());
+      doc.getElementById("btn-sheet-opt-layout-pivot-options")?.addEventListener("click", () => {
+        const sheet = runtime.getActiveSheetName?.() || "";
+        const pivots = host.__CONSORSOFFICE_SHEET_LAYOUT__?.pivotsOf?.(sheet) || [];
+        const pivot = findPivotAt(selectionRef(), sheet) || pivots[0] || null;
+        if (!pivot) {
+          setStatus("선택한 셀에 피벗 테이블이 없습니다.");
+          return;
+        }
+        setStatus("");
+        host.__CONSORSOFFICE_SHEET_PIVOT__?.openPivotOptionsDialog?.(pivot);
+      });
+      doc.getElementById(ids.reset)?.addEventListener("click", () => {
+        draft = { ...PIVOT_LAYOUT_DEFAULTS };
+        syncDom();
+        setStatus("기본값으로 다시 설정했습니다.");
+      });
+    };
+
+    const load = (options = PIVOT_LAYOUT_DEFAULTS) => {
+      saved = normalizePivotLayoutOptions(options);
+      draft = { ...saved };
+    };
+
+    const open = () => {
+      draft = { ...saved };
+      setStatus("");
+      okPressed = false;
+      kit?.openDialog?.(dialogId);
+      bind();
+      kit?.setVal?.(ids.importRange, selectionRef());
+      syncDom();
+      doc.getElementById(ids.importRange)?.focus?.();
+    };
+
+    const getState = () => ({ ...saved });
+    load(PIVOT_LAYOUT_DEFAULTS);
+    return { load, open, getState };
+  }
+
   function openSheetOptions(env) {
     const doc = env?.document || host.document;
     if (!doc) return false;
@@ -1869,6 +2110,7 @@
           backgroundErrorCheck: kit.checked("sheet-opt-errcheck-background"),
           errorIndicatorColor: kit.val("sheet-opt-error-indicator-color"),
           ...readSheetDataForm(kit),
+          ...(sheetLayoutController?.getState?.() || {}),
           enterMoveDir: kit.val("sheet-opt-enter-dir"),
           showGridlines: kit.checked("sheet-opt-gridlines"),
           showZeros: kit.checked("sheet-opt-show-zeros"),
@@ -1924,6 +2166,8 @@
         });
         sheetProofingController = createProofingController(doc, dlgKit, "SHEET", getSheetOptions());
         doc.getElementById("btn-sheet-opt-ac-open")?.addEventListener("click", () => sheetProofingController?.openAutoCorrect?.());
+        sheetLayoutController = createLayoutController(doc, dlgKit);
+        doc.getElementById("btn-sheet-opt-data-edit-layout")?.addEventListener("click", () => sheetLayoutController?.open?.());
         dialog.addEventListener?.("close", () => sheetRibbonCustomizer?.closeMenus?.());
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
@@ -2010,6 +2254,7 @@
     sheetRibbonCustomizer?.load?.(savedSheetOpts.ribbonCustomization);
     sheetQuickController?.load?.(savedSheetOpts);
     sheetProofingController?.load?.(savedSheetOpts);
+    sheetLayoutController?.load?.(savedSheetOpts);
     syncProofingForm(doc, "SHEET", savedSheetOpts);
     const initialTab = env?.tab || "general";
     activateTab(initialTab);
@@ -2271,6 +2516,23 @@
     sheetDataAutoConversionScientificE: () => getSheetOptions().autoDataConversionScientificE,
     sheetDataAutoConversionDates: () => getSheetOptions().autoDataConversionDates,
     sheetDataNotifyAutoConversion: () => getSheetOptions().notifyAutoDataConversion,
+    sheetDataPivotLayout: () => {
+      const o = getSheetOptions();
+      return {
+        subtotals: o.pivotDefaultSubtotals,
+        includeFiltered: o.pivotDefaultIncludeFiltered,
+        grandTotals: o.pivotDefaultGrandTotals,
+        reportLayout: o.pivotDefaultReportLayout,
+        repeatLabels: o.pivotDefaultRepeatLabels,
+        blankRows: o.pivotDefaultBlankRows,
+      };
+    },
+    sheetDataPivotDefaultSubtotals: () => getSheetOptions().pivotDefaultSubtotals,
+    sheetDataPivotDefaultIncludeFiltered: () => getSheetOptions().pivotDefaultIncludeFiltered,
+    sheetDataPivotDefaultGrandTotals: () => getSheetOptions().pivotDefaultGrandTotals,
+    sheetDataPivotDefaultReportLayout: () => getSheetOptions().pivotDefaultReportLayout,
+    sheetDataPivotDefaultRepeatLabels: () => getSheetOptions().pivotDefaultRepeatLabels,
+    sheetDataPivotDefaultBlankRows: () => getSheetOptions().pivotDefaultBlankRows,
     sheetShowGridlines: () => getSheetOptions().showGridlines,
     sheetShowZeros: () => getSheetOptions().showZeros,
     sheetAutoRecoverMinutes: () => getSheetOptions().autoRecoverMinutes,

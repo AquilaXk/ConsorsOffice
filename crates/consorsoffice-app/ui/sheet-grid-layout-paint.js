@@ -67,6 +67,8 @@
       const filter = layout?.filter || null;
       const filterCols = filter ? new Set(filter.columns.map((x) => x.col)) : null;
       const tableStyle = layout?.tables?.length > 0 ? host.__CONSORSOFFICE_SHEET_TABLE_STYLE__ : null;
+      const pivotModel = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
+      const pivots = layout?.pivots?.length > 0 ? layout.pivots : null;
       const filtered = filter !== null || tableStyle !== null;
       const hasColRuns = !empty && colRuns.length > 0;
       const hiddenColSet = hasColRuns ? new Set() : null;
@@ -113,6 +115,14 @@
         const on = head && (owner === null ? filterCols.has(c) : layoutApi.tablesOf(name).find((t) => t.name === owner).filter.some((x) => x.col === c));
         td.classList.toggle("filter-head", head);
         td.classList.toggle("filter-on", on);
+        // The row-label cell of a pivot group carries its expand/collapse button when the pivot shows them.
+        let pivotToggle = null;
+        if (pivots && pivotModel?.pivotToggleAt) {
+          const anchor = layoutApi.pivotAt(name, r, c);
+          pivotToggle = anchor ? pivotModel.pivotToggleAt(anchor, td.dataset.cell) : null;
+        }
+        td.classList.toggle("pivot-toggle", Boolean(pivotToggle));
+        td.classList.toggle("pivot-toggle-collapsed", Boolean(pivotToggle && !pivotToggle.expanded));
         // The totals-row cells of a table carry the function list's arrow while selected (PD-232).
         const table = tableStyle?.tableAt(name, r, c);
         td.classList.toggle("totals-cell", Boolean(table && table.totals === true && layoutApi.tableBox(table).r2 === r));

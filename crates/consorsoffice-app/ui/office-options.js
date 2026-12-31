@@ -2226,6 +2226,7 @@
       status: "sheet-custom-lists-status",
     });
     let bound = false;
+    let scope = "workbook";
     let draft = [];
     let selected = { type: "builtin", index: 0 };
     let statusText = "";
@@ -2365,7 +2366,9 @@
           return;
         }
       }
-      const saved = saveSheetCustomLists(draft.filter((items) => items.length > 0), doc);
+      const lists = draft.filter((items) => items.length > 0);
+      const saved =
+        scope === "global" ? saveGlobalCustomLists(lists, doc) : saveWorkbookCustomLists(lists, doc);
       if (!saved) {
         setStatus("사용자 지정 목록을 저장하지 못했습니다.");
         return;
@@ -2374,7 +2377,12 @@
     };
 
     const loadDraft = () => {
-      const source = workbookCustomLists.length > 0 ? workbookCustomLists : getSheetOptions().customLists;
+      const source =
+        scope === "global"
+          ? getSheetOptions().customLists
+          : workbookCustomLists.length > 0
+            ? workbookCustomLists
+            : getSheetOptions().customLists;
       draft = source.map((list) => [...list]);
       selected = { type: "builtin", index: 0 };
       statusText = "";
@@ -2411,7 +2419,8 @@
       });
     };
 
-    const open = () => {
+    const open = (nextScope) => {
+      scope = nextScope === "global" ? "global" : "workbook";
       const dlg = kit.openDialog(dialogId);
       if (!dlg) return false;
       bind();
@@ -2439,22 +2448,42 @@
     return workbookCustomLists.length > 0 ? { customLists: sheetWorkbookCustomLists() } : {};
   }
 
-  function saveSheetCustomLists(lists, document = host.document) {
-    const next = normalizeSheetOptions({ ...getSheetOptions(), customLists: lists });
-    sheetCached = next;
-    persistJson(SHEET_STORAGE_KEY, next);
-    workbookCustomLists = next.customLists.map((list) => [...list]);
+  // Pivot options confirm updates only the current workbook list; the global settings list stays
+  // untouched. Priority stays workbook → global → built-in in the pivot model.
+  function saveWorkbookCustomLists(lists, document = host.document) {
+    const clean = cleanCustomLists(lists);
+    workbookCustomLists = clean.map((list) => [...list]);
     emitChange(document);
     return workbookCustomLists.map((list) => [...list]);
   }
 
-  function openSheetCustomListsDialog(env) {
+  // The SHEET options screen confirm is the only path that updates the global settings list in
+  // `consorsoffice.sheet-options`; workbook lists are never changed here.
+  function saveGlobalCustomLists(lists, document = host.document) {
+    const next = normalizeSheetOptions({ ...getSheetOptions(), customLists: cleanCustomLists(lists) });
+    sheetCached = next;
+    persistJson(SHEET_STORAGE_KEY, next);
+    emitChange(document);
+    return next.customLists.map((list) => [...list]);
+  }
+
+  function openCustomListsDialog(scope, env) {
     const doc = env?.document || host.document;
     if (!doc) return false;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__?.(doc);
     if (!kit) return false;
     if (!sheetCustomListsController) sheetCustomListsController = createCustomListsController(doc, kit);
-    return sheetCustomListsController.open();
+    return sheetCustomListsController.open(scope);
+  }
+
+  // Entry from the pivot table options dialog (`목록 편집…`): edits the current workbook only.
+  function openPivotCustomListsDialog(env) {
+    return openCustomListsDialog("workbook", env);
+  }
+
+  // Entry from the SHEET options dialog (`사용자 지정 목록 편집…`): edits global settings only.
+  function openSheetOptionsCustomListsDialog(env) {
+    return openCustomListsDialog("global", env);
   }
 
   function openSheetOptions(env) {
@@ -2546,6 +2575,7 @@
         doc.getElementById("btn-sheet-opt-ac-open")?.addEventListener("click", () => sheetProofingController?.openAutoCorrect?.());
         sheetLayoutController = createLayoutController(doc, dlgKit);
         doc.getElementById("btn-sheet-opt-data-edit-layout")?.addEventListener("click", () => sheetLayoutController?.open?.());
+        doc.getElementById("btn-sheet-opt-edit-custom-lists")?.addEventListener("click", () => openSheetOptionsCustomListsDialog({ document: doc }));
         dialog.addEventListener?.("close", () => sheetRibbonCustomizer?.closeMenus?.());
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
@@ -2915,8 +2945,10 @@
     sheetWorkbookCustomLists,
     hydrateWorkbookCustomLists,
     workbookCustomListsField,
-    saveSheetCustomLists,
-    openSheetCustomListsDialog,
+    saveWorkbookCustomLists,
+    saveGlobalCustomLists,
+    openPivotCustomListsDialog,
+    openSheetOptionsCustomListsDialog,
     sheetShowGridlines: () => getSheetOptions().showGridlines,
     sheetShowZeros: () => getSheetOptions().showZeros,
     sheetAutoRecoverMinutes: () => getSheetOptions().autoRecoverMinutes,

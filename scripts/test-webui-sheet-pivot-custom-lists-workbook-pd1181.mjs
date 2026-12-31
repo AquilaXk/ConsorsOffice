@@ -219,8 +219,12 @@ test("PD-1181 custom lists dialog edits workbook lists, saves them in the workbo
   await flushAsyncTurns(6);
   assert.equal(customDlg.open, false);
   assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetWorkbookCustomLists(), [["낮음", "보통", "높음"]]);
-  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(), [["낮음", "보통", "높음"]]);
-  assert.deepEqual(JSON.parse(h.localStorage.getItem("consorsoffice.sheet-options")).customLists, [["낮음", "보통", "높음"]]);
+  assert.deepEqual(
+    h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(),
+    [["가", "나"]],
+    "PD-1182: the pivot dialog updates only the current workbook list"
+  );
+  assert.deepEqual(JSON.parse(h.localStorage.getItem("consorsoffice.sheet-options")).customLists, [["가", "나"]]);
   await okOptions(h);
   assert.deepEqual(
     rowLabels(h).map(([, text]) => text),

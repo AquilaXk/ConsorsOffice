@@ -28,7 +28,7 @@ use crate::{
 use super::workbook::raw_to_cell_input_for_codec;
 use super::{
     consorsoffice_agile_crypto_limits, consorsoffice_ooxml_limits, format_general_number,
-    map_crypto_error, map_engine_error, map_ooxml_error, FormulaError, PackedCellCoordinate,
+    map_crypto_error, map_ooxml_error, FormulaError, PackedCellCoordinate,
 };
 
 fn to_xlsx6_border_kind(line: BorderLine) -> Option<Xlsx6BorderKind> {
@@ -915,7 +915,9 @@ pub fn unpack_xlsx_via_xlsx6(
     super::xlsx::codec::unpack_xlsx_inner_from_entries(&entries, with_styling)
 }
 
-/// Decodes password-protected OOXML `.xlsx` via `xlsx6` enforcing PD-262 limits (`spinCount <= 1_000_000`).
+/// Decodes password-protected OOXML `.xlsx` through `xlsx6` enforcing PD-262 limits
+/// (`spinCount <= 1_000_000`), and restores our workbook custom sort lists extension
+/// (`eo:customLists`) that the `xlsx6` parser does not map.
 pub fn unpack_encrypted_xlsx_via_xlsx6(
     bytes: &[u8],
     password: &str,
@@ -923,13 +925,44 @@ pub fn unpack_encrypted_xlsx_via_xlsx6(
 ) -> Result<super::UnpackedWorkbook, ConsorsOfficeError> {
     let crypto_limits = consorsoffice_agile_crypto_limits();
     let ooxml_limits = consorsoffice_ooxml_limits();
-    let eng =
-        Xlsx6Workbook::from_encrypted_xlsx_bytes(bytes, password, crypto_limits, &ooxml_limits)
-            .map_err(map_engine_error)?;
-    Ok(extract_from_xlsx6_workbook(&eng, with_styling))
+    let plain = xlsx6::decrypt_agile_ooxml_bytes(bytes, password, crypto_limits)
+        .map_err(map_crypto_error)?;
+    crate::ZipArchiveCodec::verify(&plain, &crate::ZipSecurityPolicy::default())?;
+    let parts = xlsx6::ooxml::read_opc_zip_with_limits(&plain, &ooxml_limits.zip)
+        .map_err(map_ooxml_error)?;
+    let entries: Vec<crate::ZipArchiveEntry> = parts
+        .into_iter()
+        .map(|(path, data)| crate::ZipArchiveEntry {
+            path,
+            data,
+            crc32: 0,
+        })
+        .collect();
+    let xml_parts = crate::office_codecs::checked_zip_xml_entries(&entries)?;
+    let workbook_xml = xml_parts
+        .iter()
+        .find(|(path, _)| *path == "xl/workbook.xml")
+        .map(|(_, xml)| *xml)
+        .ok_or_else(|| {
+            ConsorsOfficeError::CorruptedContainer(
+                "XLSX 필수 엔트리 'xl/workbook.xml'이 누락되었습니다.".to_string(),
+            )
+        })?;
+    let custom_lists = super::xlsx::xlsx_sheet_meta::read_workbook_custom_lists_ext(workbook_xml)?;
+    let eng = Xlsx6Workbook::from_xlsx_bytes_with_limits(&plain, &ooxml_limits)
+        .map_err(map_ooxml_error)?;
+    let (sheets, mut stylings) = extract_from_xlsx6_workbook(&eng, with_styling);
+    if with_styling {
+        if let Some((_, first)) = stylings.first_mut() {
+            first.custom_lists = custom_lists;
+        }
+    }
+    Ok((sheets, stylings))
 }
 
-/// Encrypts an `.xlsx` workbook with ECMA-376 Agile AES-256-CBC + SHA-512 via `xlsx6`.
+/// Encrypts an `.xlsx` workbook with ECMA-376 Agile AES-256-CBC + SHA-512, injecting the
+/// workbook custom sort lists extension (`eo:customLists`) into the `xlsx6`-built package before
+/// encryption so encrypted files keep the lists on reopen.
 pub fn pack_encrypted_xlsx_via_xlsx6(
     sheets: &[OdsUnpacked],
     caches: &[XlsxFormulaCache],
@@ -937,6 +970,10 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
     password: &str,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
     let eng = build_xlsx6_workbook(sheets, caches, stylings)?;
+    let plain = eng.to_xlsx_bytes();
+    let lists = stylings.first().map_or(&[][..], |st| &st.custom_lists[..]);
+    let plain = insert_custom_lists_into_xlsx_zip(plain, lists)?;
+    let plain = ensure_openable_zip_ratio(plain)?;
     let mut salt = [0u8; 16];
     let mut verifier_input = [0u8; 16];
     let mut key_val = [0u8; 32];
@@ -961,8 +998,50 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
         secret_key: key_val.to_vec(),
         hmac_key: hmac_key.to_vec(),
     };
-    eng.to_encrypted_xlsx_bytes(password, AgileEncryptionProfile::AES256_SHA512, &entropy)
-        .map_err(map_crypto_error)
+    xlsx6::encrypt_agile_ooxml_bytes(
+        &plain,
+        password,
+        AgileEncryptionProfile::AES256_SHA512,
+        &entropy,
+    )
+    .map_err(map_crypto_error)
+}
+
+fn insert_custom_lists_into_xlsx_zip(
+    bytes: Vec<u8>,
+    lists: &[Vec<String>],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    if lists.is_empty() {
+        return Ok(bytes);
+    }
+    crate::validate_custom_lists(lists)?;
+    let relaxed = crate::ZipSecurityPolicy {
+        max_compression_ratio: 10_000.0,
+        ..crate::ZipSecurityPolicy::default()
+    };
+    let entries = crate::ZipArchiveCodec::unpack(&bytes, &relaxed)?;
+    let mut found = false;
+    let mut updated = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if entry.path == "xl/workbook.xml" {
+            found = true;
+            let workbook_xml = std::str::from_utf8(&entry.data).map_err(|_| {
+                ConsorsOfficeError::InvalidUtf8("xl/workbook.xml UTF-8 오류".to_string())
+            })?;
+            let patched =
+                super::xlsx::xlsx_sheet_meta::insert_custom_lists_ext(workbook_xml, lists)?;
+            crate::XmlSanitizer::validate_safe_xml(&patched)?;
+            updated.push((entry.path, patched.into_bytes()));
+        } else {
+            updated.push((entry.path, entry.data));
+        }
+    }
+    if !found {
+        return Err(ConsorsOfficeError::CorruptedContainer(
+            "XLSX 필수 엔트리 'xl/workbook.xml'이 누락되었습니다.".to_string(),
+        ));
+    }
+    crate::ZipArchiveCodec::pack_compressed(&updated)
 }
 
 /// Qualifies modern spreadsheet functions with ECMA-376 `_xlfn.` / `_xlws.` / `_xlpm.` / `_xleta.`

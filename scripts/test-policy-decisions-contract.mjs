@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1181);
+  assert.equal(stats.max, 1182);
   assert.ok(stats.sections >= 994);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
@@ -122,6 +122,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1179).title, /^피벗 옵션 저장 전용 12종 렌더링 배선과 기본 레이아웃 적용·네이티브 XLSX 상호 운용/);
   assert.match(byNumber.get(1180).title, /^피벗 옵션 잔여 경계 완성/);
   assert.match(byNumber.get(1181).title, /^피벗 사용자 지정 목록 통합 문서 저장·부분 정렬·빈 항목 한글 표시/);
+  assert.match(byNumber.get(1182).title, /^피벗 사용자 지정 목록 암호화 XLSX 보존·저장 분리·내장 목록 일치 기준/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

@@ -554,14 +554,20 @@ test("PD-1180 custom lists dialog adds, edits, deletes and persists lists used b
   await flushAsyncTurns(2);
   assert.equal(rows()[6].textContent, "낮음, 보통, 높음", "editing updates the list label");
   assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(), [], "nothing is saved before 확인");
+  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetWorkbookCustomLists(), [], "nothing is saved before 확인");
 
   h.userClick(byId(h, "btn-sheet-custom-lists-ok"));
   await flushAsyncTurns(6);
   assert.equal(customDlg.open, false);
   assert.equal(pivotOptionsDlg.open, true, "pivot options dialog stays open");
-  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(), [["낮음", "보통", "높음"]]);
-  const stored = JSON.parse(h.localStorage.getItem("consorsoffice.sheet-options"));
-  assert.deepEqual(stored.customLists, [["낮음", "보통", "높음"]]);
+  assert.deepEqual(
+    h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(),
+    [],
+    "PD-1182: the pivot path updates only the current workbook list"
+  );
+  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetWorkbookCustomLists(), [["낮음", "보통", "높음"]]);
+  const stored = JSON.parse(h.localStorage.getItem("consorsoffice.sheet-options") || "{}");
+  assert.deepEqual(stored.customLists || [], [], "global settings storage is not written from the pivot path");
 
   await okOptions(h);
   assert.deepEqual(
@@ -589,6 +595,7 @@ test("PD-1180 custom lists dialog adds, edits, deletes and persists lists used b
   h.userClick(byId(h, "btn-sheet-custom-lists-ok"));
   await flushAsyncTurns(6);
   assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetCustomLists(), []);
+  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetWorkbookCustomLists(), []);
   await okOptions(h);
   assert.deepEqual(
     rowLabels(h).map(([, text]) => text),

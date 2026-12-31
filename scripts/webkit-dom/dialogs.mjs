@@ -176,6 +176,17 @@ async function openCustomLists(page) {
   await page.waitForSelector("#sheet-custom-lists-dialog[open]");
 }
 
+/** Opens SHEET 옵션 ▸ 고급 ▸ 일반 and its 사용자 지정 목록 편집 global subdialog (PD-1182). */
+async function openGlobalCustomLists(page) {
+  await page.evaluate(() => {
+    document.querySelector('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]')?.click();
+  });
+  await page.waitForSelector("#sheet-options-dialog[open]");
+  await page.click('[data-sheet-opt-tab="advanced"]');
+  await page.click("#btn-sheet-opt-edit-custom-lists");
+  await page.waitForSelector("#sheet-custom-lists-dialog[open]");
+}
+
 /** Opens SHEET 옵션 ▸ 데이터 and its 기본 레이아웃 편집 subdialog. */
 async function openDefaultLayout(page) {
   await page.evaluate(() => {
@@ -382,6 +393,7 @@ export const SHEET_DIALOGS = [
   ["피벗 테이블 옵션 데이터", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="data"]')]],
   ["피벗 테이블 옵션 대체 텍스트", "sheet-pivot-options-dialog", [openPivotOptions, click('[data-pivot-opt-tab="alt"]')]],
   ["사용자 지정 목록", "sheet-custom-lists-dialog", [openCustomLists]],
+  ["사용자 지정 목록(옵션)", "sheet-custom-lists-dialog", [openGlobalCustomLists]],
   ["기본 레이아웃 편집", "sheet-opt-default-layout-dialog", [openDefaultLayout]],
   ["차트", "sheet-chart-dialog", [typeColumn, click('[data-studio-menu-cmd="insert-chart"]')]],
   ["하이퍼링크", "sheet-link-dialog", [click('[data-studio-menu-cmd="insert-link"]')]],

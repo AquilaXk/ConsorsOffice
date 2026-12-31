@@ -314,6 +314,49 @@ pub(crate) fn workbook_meta_ext_xml(items: &[WorkbookWatchItem], lists: &[Vec<St
     format!("<extLst>{watch}{custom}</extLst>")
 }
 
+/// Inserts only the custom sort list extension into an existing workbook root XML, reusing an
+/// existing `<extLst>` or adding one when absent. Used by the `xlsx6` encrypted path, whose engine
+/// serializer does not know our workbook extension.
+pub(crate) fn insert_custom_lists_ext(
+    workbook_xml: &str,
+    lists: &[Vec<String>],
+) -> Result<String, ConsorsOfficeError> {
+    let ext = custom_lists_ext_xml(lists);
+    if ext.is_empty() {
+        return Ok(workbook_xml.to_string());
+    }
+    if let Some(at) = workbook_xml.rfind("</extLst>") {
+        let mut out = String::with_capacity(workbook_xml.len() + ext.len());
+        out.push_str(&workbook_xml[..at]);
+        out.push_str(&ext);
+        out.push_str(&workbook_xml[at..]);
+        return Ok(out);
+    }
+    for empty in ["<extLst/>", "<extLst />"] {
+        if let Some(at) = workbook_xml.rfind(empty) {
+            let mut out = String::with_capacity(workbook_xml.len() + ext.len() + 9);
+            out.push_str(&workbook_xml[..at]);
+            out.push_str("<extLst>");
+            out.push_str(&ext);
+            out.push_str("</extLst>");
+            out.push_str(&workbook_xml[at + empty.len()..]);
+            return Ok(out);
+        }
+    }
+    if let Some(at) = workbook_xml.rfind("</workbook>") {
+        let mut out = String::with_capacity(workbook_xml.len() + ext.len() + 18);
+        out.push_str(&workbook_xml[..at]);
+        out.push_str("<extLst>");
+        out.push_str(&ext);
+        out.push_str("</extLst>");
+        out.push_str(&workbook_xml[at..]);
+        return Ok(out);
+    }
+    Err(ConsorsOfficeError::CorruptedContainer(
+        "XLSX 통합 문서 루트 XML에 </workbook> 끝 태그가 없습니다.".to_string(),
+    ))
+}
+
 pub(crate) fn read_workbook_custom_lists_ext(
     wb_xml: &str,
 ) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {

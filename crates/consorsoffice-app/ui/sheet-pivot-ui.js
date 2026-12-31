@@ -365,7 +365,7 @@
         $(id)?.addEventListener("change", () => syncPivotOptionsDependents());
       }
       $("btn-sheet-pivot-opt-custom-lists")?.addEventListener("click", () => {
-        host.__CONSORSOFFICE_OFFICE_OPTIONS__?.openSheetCustomListsDialog?.();
+        host.__CONSORSOFFICE_OFFICE_OPTIONS__?.openPivotCustomListsDialog?.();
       });
       const tabs = Array.from(document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]"));
       tabs.forEach((btn, idx) => {

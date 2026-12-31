@@ -137,6 +137,8 @@
   }
 
   // Sort list candidates in priority order: workbook lists, then global settings lists, then built-in.
+  // User lists apply from one matching item; built-in lists need at least two matching items so a
+  // single weekday or month name in data does not accidentally jump ahead.
   function customListCandidates() {
     const api = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
     const workbook = cleanCustomListSource(
@@ -147,11 +149,16 @@
     );
     const out = [];
     const seen = new Set();
-    for (const list of [...workbook, ...global, ...PIVOT_CUSTOM_LISTS]) {
+    const entries = [
+      ...workbook.map((list) => ({ list, builtin: false })),
+      ...global.map((list) => ({ list, builtin: false })),
+      ...PIVOT_CUSTOM_LISTS.map((list) => ({ list, builtin: true })),
+    ];
+    for (const { list, builtin } of entries) {
       const key = list.map((item) => String(item).trim().toLowerCase()).join("\u001f");
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push(list.map((item) => String(item)));
+      out.push({ items: list.map((item) => String(item)), minMatches: builtin ? 2 : 1 });
     }
     return out;
   }
@@ -1346,19 +1353,25 @@
     );
   }
 
-  // Priority: workbook lists, then global lists, then built-in lists. The first list with any
-  // matching item orders its matched items by list order; unmatched items (and blanks) follow in
-  // the existing source order.
+  // Priority: workbook lists, then global lists, then built-in lists. User lists apply from one
+  // matching item; built-in lists require two distinct matching items. The first qualifying list
+  // orders its matched items by list order; unmatched items (and blanks) follow in the existing
+  // source order.
   function customListRanks(values) {
     const cleaned = values.map((v) => String(v ?? "").trim()).filter((v) => !isPivotBlankText(v));
     if (cleaned.length === 0) return null;
-    for (const list of customListCandidates()) {
+    for (const { items: list, minMatches } of customListCandidates()) {
       const lower = new Map();
       for (let i = 0; i < list.length; i += 1) {
         const key = list[i].trim().toLowerCase();
         if (key && !lower.has(key)) lower.set(key, i);
       }
-      if (!cleaned.some((v) => lower.has(v.toLowerCase()))) continue;
+      const matched = new Set();
+      for (const value of cleaned) {
+        const key = value.toLowerCase();
+        if (lower.has(key)) matched.add(key);
+      }
+      if (matched.size < minMatches) continue;
       const ranks = new Map();
       for (const v of values) {
         const key = String(v ?? "");
@@ -21795,7 +21808,7 @@
         $(id)?.addEventListener("change", () => syncPivotOptionsDependents());
       }
       $("btn-sheet-pivot-opt-custom-lists")?.addEventListener("click", () => {
-        host.__CONSORSOFFICE_OFFICE_OPTIONS__?.openSheetCustomListsDialog?.();
+        host.__CONSORSOFFICE_OFFICE_OPTIONS__?.openPivotCustomListsDialog?.();
       });
       const tabs = Array.from(document.querySelectorAll("#sheet-pivot-options-dialog [data-pivot-opt-tab]"));
       tabs.forEach((btn, idx) => {

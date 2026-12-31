@@ -63,12 +63,17 @@ pub struct HwpMemo {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum HwpMemoPathEntry {
     Cell {
+        #[serde(rename = "controlIndex", alias = "control_index")]
         control_index: usize,
+        #[serde(rename = "cellIndex", alias = "cell_index")]
         cell_index: usize,
+        #[serde(rename = "paraIndex", alias = "para_index")]
         para_index: usize,
     },
     Textbox {
+        #[serde(rename = "controlIndex", alias = "control_index")]
         control_index: usize,
+        #[serde(rename = "paraIndex", alias = "para_index")]
         para_index: usize,
     },
 }
@@ -810,26 +815,48 @@ fn strip_memo_fields_from_paragraph(para: &mut hwp2x::model::Paragraph) {
     para.runs = out;
 }
 
-/// Maps memo ids to `(section, paragraph, start_char, end_char)` from canonical fields.
-pub fn collect_memo_anchors(
-    doc: &hwp2x::model::Document,
-) -> std::collections::BTreeMap<u32, (usize, usize, usize, usize)> {
+/// Memo anchor discovered from canonical memo fields, including its cell/text box path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HwpMemoAnchor {
+    pub section_index: usize,
+    pub para_index: usize,
+    pub start_char_idx: usize,
+    pub end_char_idx: usize,
+    pub path: Vec<HwpMemoPathEntry>,
+}
+
+fn scan_memo_anchors_in_paragraph(
+    para: &hwp2x::model::Paragraph,
+    section_idx: usize,
+    para_idx: usize,
+    path: &mut Vec<HwpMemoPathEntry>,
+    anchors: &mut std::collections::BTreeMap<u32, HwpMemoAnchor>,
+) {
     use hwp2x::model::InlineControl;
-    let mut anchors = std::collections::BTreeMap::new();
-    for (sec_idx, section) in doc.sections.iter().enumerate() {
-        for (para_idx, para) in section.paragraphs.iter().enumerate() {
-            let mut pos = 0usize;
-            for run in &para.runs {
-                if !run.text.is_empty() {
-                    pos = pos.saturating_add(run.text.chars().count());
-                }
-                if let Some(InlineControl::Field(field)) = &run.control {
+    let mut pos = 0usize;
+    let mut table_ord = 0usize;
+    let mut textbox_ord = 0usize;
+    for run in &para.runs {
+        if !run.text.is_empty() {
+            pos = pos.saturating_add(run.text.chars().count());
+        }
+        if let Some(control) = &run.control {
+            match control {
+                InlineControl::Field(field) => {
                     let len = field.text.chars().count();
                     if is_memo_field(field) {
                         if let Some(rest) = field.name.strip_prefix("memo:") {
                             if let Ok(id) = rest.parse::<u32>() {
-                                anchors
-                                    .insert(id, (sec_idx, para_idx, pos, pos.saturating_add(len)));
+                                anchors.insert(
+                                    id,
+                                    HwpMemoAnchor {
+                                        section_index: section_idx,
+                                        para_index: para_idx,
+                                        start_char_idx: pos,
+                                        end_char_idx: pos.saturating_add(len),
+                                        path: path.clone(),
+                                    },
+                                );
                             }
                         }
                     }
@@ -839,18 +866,164 @@ pub fn collect_memo_anchors(
                         pos = pos.saturating_add(field.instruction.chars().count());
                     }
                 }
+                InlineControl::Table(table) => {
+                    let ci = table_ord;
+                    table_ord += 1;
+                    let cols = usize::from(table.col_count.max(1));
+                    for (row_index, row) in table.rows.iter().enumerate() {
+                        for cell in &row.cells {
+                            let cell_index = row_index * cols + usize::from(cell.col);
+                            for (cp_index, cp) in cell.paragraphs.iter().enumerate() {
+                                path.push(HwpMemoPathEntry::Cell {
+                                    control_index: ci,
+                                    cell_index,
+                                    para_index: cp_index,
+                                });
+                                scan_memo_anchors_in_paragraph(
+                                    cp,
+                                    section_idx,
+                                    para_idx,
+                                    path,
+                                    anchors,
+                                );
+                                path.pop();
+                            }
+                        }
+                    }
+                }
+                InlineControl::TextBox(tb) => {
+                    let ci = textbox_ord;
+                    textbox_ord += 1;
+                    for (tp_index, tp) in tb.paragraphs.iter().enumerate() {
+                        path.push(HwpMemoPathEntry::Textbox {
+                            control_index: ci,
+                            para_index: tp_index,
+                        });
+                        scan_memo_anchors_in_paragraph(tp, section_idx, para_idx, path, anchors);
+                        path.pop();
+                    }
+                }
+                _ => {}
             }
+        }
+    }
+}
+
+/// Scans canonical memo fields across body paragraphs, table cells and text boxes.
+pub fn collect_memo_anchors_with_path(
+    doc: &hwp2x::model::Document,
+) -> std::collections::BTreeMap<u32, HwpMemoAnchor> {
+    let mut anchors = std::collections::BTreeMap::new();
+    for (sec_idx, section) in doc.sections.iter().enumerate() {
+        for (para_idx, para) in section.paragraphs.iter().enumerate() {
+            let mut path = Vec::new();
+            scan_memo_anchors_in_paragraph(para, sec_idx, para_idx, &mut path, &mut anchors);
         }
     }
     anchors
 }
 
-/// Strips all memo field markers from top-level body paragraphs and wraps each memo range again
-/// with a canonical field placeholder at its saved anchor.
+/// Maps memo ids to `(section, paragraph, start_char, end_char)` from canonical fields.
+pub fn collect_memo_anchors(
+    doc: &hwp2x::model::Document,
+) -> std::collections::BTreeMap<u32, (usize, usize, usize, usize)> {
+    collect_memo_anchors_with_path(doc)
+        .into_iter()
+        .map(|(id, anchor)| {
+            (
+                id,
+                (
+                    anchor.section_index,
+                    anchor.para_index,
+                    anchor.start_char_idx,
+                    anchor.end_char_idx,
+                ),
+            )
+        })
+        .collect()
+}
+
+fn strip_memo_fields_recursive(para: &mut hwp2x::model::Paragraph) {
+    use hwp2x::model::InlineControl;
+    strip_memo_fields_from_paragraph(para);
+    for run in &mut para.runs {
+        match &mut run.control {
+            Some(InlineControl::Table(table)) => {
+                for row in &mut table.rows {
+                    for cell in &mut row.cells {
+                        for cp in &mut cell.paragraphs {
+                            strip_memo_fields_recursive(cp);
+                        }
+                    }
+                }
+            }
+            Some(InlineControl::TextBox(tb)) => {
+                for tp in &mut tb.paragraphs {
+                    strip_memo_fields_recursive(tp);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn memo_target_paragraph_mut<'a>(
+    doc: &'a mut hwp2x::model::Document,
+    section_index: usize,
+    para_index: usize,
+    path: &[HwpMemoPathEntry],
+) -> Option<&'a mut hwp2x::model::Paragraph> {
+    use hwp2x::model::InlineControl;
+    let mut current = doc
+        .sections
+        .get_mut(section_index)?
+        .paragraphs
+        .get_mut(para_index)?;
+    for entry in path {
+        match entry {
+            HwpMemoPathEntry::Cell {
+                control_index,
+                cell_index,
+                para_index: cell_para,
+            } => {
+                let table = current
+                    .runs
+                    .iter_mut()
+                    .filter_map(|run| match &mut run.control {
+                        Some(InlineControl::Table(table)) => Some(table.as_mut()),
+                        _ => None,
+                    })
+                    .nth(*control_index)?;
+                let cols = usize::from(table.col_count.max(1));
+                let row = cell_index / cols;
+                let col = cell_index % cols;
+                let cell = table.cell_mut(row, col)?;
+                current = cell.paragraphs.get_mut(*cell_para)?;
+            }
+            HwpMemoPathEntry::Textbox {
+                control_index,
+                para_index: tb_para,
+            } => {
+                let textbox = current
+                    .runs
+                    .iter_mut()
+                    .filter_map(|run| match &mut run.control {
+                        Some(InlineControl::TextBox(tb)) => Some(tb.as_mut()),
+                        _ => None,
+                    })
+                    .nth(*control_index)?;
+                current = textbox.paragraphs.get_mut(*tb_para)?;
+            }
+        }
+    }
+    Some(current)
+}
+
+/// Strips all memo field markers and wraps each memo range again at its saved anchor.
 pub fn rebuild_memo_fields(doc: &mut hwp2x::model::Document, memos: &[HwpMemo]) {
     for section in &mut doc.sections {
         for para in &mut section.paragraphs {
-            strip_memo_fields_from_paragraph(para);
+            strip_memo_fields_recursive(para);
         }
     }
     let mut sorted: Vec<&HwpMemo> = memos.iter().collect();
@@ -866,10 +1039,8 @@ pub fn rebuild_memo_fields(doc: &mut hwp2x::model::Document, memos: &[HwpMemo]) 
         let Some(para_idx) = memo.para_index else {
             continue;
         };
-        let Some(section) = doc.sections.get_mut(memo.section_index) else {
-            continue;
-        };
-        let Some(para) = section.paragraphs.get_mut(para_idx) else {
+        let path = memo.path.clone().unwrap_or_default();
+        let Some(para) = memo_target_paragraph_mut(doc, memo.section_index, para_idx, &path) else {
             continue;
         };
         let plain = para.plain_text();
@@ -1056,12 +1227,36 @@ pub fn remove_memo_field(
 }
 
 /// Removes the canonical memo field with `memo_id` wherever it currently lives.
+fn remove_memo_field_recursive(para: &mut hwp2x::model::Paragraph, memo_id: u32) -> bool {
+    use hwp2x::model::InlineControl;
+    let mut removed = remove_memo_field_in_para(para, memo_id);
+    for run in &mut para.runs {
+        match &mut run.control {
+            Some(InlineControl::Table(table)) => {
+                for row in &mut table.rows {
+                    for cell in &mut row.cells {
+                        for cp in &mut cell.paragraphs {
+                            removed |= remove_memo_field_recursive(cp, memo_id);
+                        }
+                    }
+                }
+            }
+            Some(InlineControl::TextBox(tb)) => {
+                for tp in &mut tb.paragraphs {
+                    removed |= remove_memo_field_recursive(tp, memo_id);
+                }
+            }
+            _ => {}
+        }
+    }
+    removed
+}
+
 pub fn remove_memo_field_by_id(doc: &mut hwp2x::model::Document, memo_id: u32) -> bool {
     let mut removed = false;
     for section in &mut doc.sections {
-        for (para_index, para) in section.paragraphs.iter_mut().enumerate() {
-            if remove_memo_field_in_para(para, memo_id) {
-                let _ = para_index;
+        for para in &mut section.paragraphs {
+            if remove_memo_field_recursive(para, memo_id) {
                 removed = true;
             }
         }

@@ -10,7 +10,10 @@ use base64::Engine as _;
 use hwp2x::model::{
     FieldControl, FieldKind, InlineControl, Paragraph, Run, Table, TablePageBreak, TextWrapMode,
 };
-use hwp2x::{Document, EditCommand, EditorSession, Hwp2xError, ParseLimits};
+use hwp2x::{
+    Document, EditCommand, EditorSession, Hwp2xError, ParseLimits, PdfRenderOptions, PdfTextMode,
+    RenderProfile,
+};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -34,9 +37,17 @@ use super::control_layout::{
 use super::encrypt::{encrypt_hwp5_cfb, encrypt_hwpx_package};
 use super::doc_meta::{patch_exported_with_session_meta, read_hwp_session_meta, HwpSessionMeta};
 use super::memo::{
-    collect_memo_anchors, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
-    remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoShape,
-    MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_TEXT_BYTES,
+    collect_memo_anchors_with_path, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
+    remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoPathEntry,
+    HwpMemoShape, MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_TEXT_BYTES,
+};
+use super::note_render::{augment_note_equations, has_note_equations};
+use super::object_props::{
+    lookup_object_ext, merge_ext_patch, migrate_legacy_object_props, overlay_ext,
+    stable_object_key, PICTURE_EXT_KEYS, SHAPE_EXT_KEYS,
+};
+use super::object_render::{
+    augment_page_tree, has_visual_object_props, render_tree_to_svg, trees_to_paint_document,
 };
 use super::note_layout::{
     apply_note_plan, build_note_layout, note_signature, virtual_page_tree, NoteLayout,
@@ -45,7 +56,6 @@ use super::note_props::{
     migrate_note_props_for_document, note_props_for_export, patch_hwp5_distribution_note_meta,
     patch_hwp5_note_meta, patch_hwpx_note_meta, read_note_meta, NoteObjectProps,
 };
-use super::object_props::{merge_ext_patch, overlay_ext, PICTURE_EXT_KEYS, SHAPE_EXT_KEYS};
 use super::{
     detect_hwp_security_level, host_hwp_font_env, infer_hwp_format, is_hwp_distribution,
     is_hwp_encrypted, map_hwp2x_error, parse_hwp_bytes_with_limits, pd262_parse_limits,
@@ -372,6 +382,152 @@ pub struct HwpCachedTable {
     pub page_break: &'static str,
     pub page_break_code: u8,
     pub cell_spacing: i32,
+}
+
+struct BuiltCachedTable {
+    dims: Value,
+    bboxes: Value,
+    cells: Vec<Value>,
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "cache builder threads document, addressing and budget context"
+)]
+fn build_cached_table_entries(
+    inner: &EditorSession,
+    section: usize,
+    outer_para: usize,
+    paragraph_path: &[HwpCellPathStep],
+    table: &Table,
+    table_index: usize,
+    occurrences: &[FieldOccurrence],
+    total_tables_cached: &mut usize,
+    truncated: &mut bool,
+) -> BuiltCachedTable {
+    let rows = table.rows.len();
+    let cols = usize::from(table.col_count.max(1));
+    let dims = if paragraph_path.is_empty() {
+        inner
+            .get_table_dimensions_json(section, outer_para, table_index)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .unwrap_or_else(|| {
+                serde_json::json!({
+                    "rows": rows,
+                    "cols": cols,
+                    "cell_count": rows.saturating_mul(cols),
+                })
+            })
+    } else {
+        serde_json::json!({
+            "rows": rows,
+            "cols": cols,
+            "cell_count": rows.saturating_mul(cols),
+        })
+    };
+    let bboxes = if paragraph_path.is_empty() {
+        inner
+            .get_table_cell_bboxes_json(section, outer_para, table_index)
+            .ok()
+            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            .unwrap_or_else(|| Value::Array(Vec::new()))
+    } else {
+        Value::Array(Vec::new())
+    };
+    let total_cells = rows.saturating_mul(cols);
+    if total_cells > MAX_CACHE_CELLS_PER_TABLE {
+        *truncated = true;
+    }
+    let cell_cap = total_cells.min(MAX_CACHE_CELLS_PER_TABLE);
+    let mut cells = Vec::new();
+    let mut seen = 0usize;
+    'rows: for (row_index, row) in table.rows.iter().enumerate() {
+        for cell in &row.cells {
+            if seen >= cell_cap {
+                break 'rows;
+            }
+            seen += 1;
+            let cell_index = row_index
+                .saturating_mul(cols)
+                .saturating_add(usize::from(cell.col));
+            let mut paragraph_controls = Vec::new();
+            let mut paragraph_tables: Vec<Value> = Vec::new();
+            for (cp_idx, cp) in cell.paragraphs.iter().enumerate() {
+                let mut path = paragraph_path.to_vec();
+                path.push(HwpCellPathStep {
+                    control_index: table_index,
+                    cell_index,
+                    para_index: cp_idx,
+                });
+                paragraph_controls.push(paragraph_controls_json(
+                    cp,
+                    section,
+                    outer_para,
+                    &path,
+                    occurrences,
+                ));
+                let mut nested_values = Vec::new();
+                let mut nested_ord = 0usize;
+                for run in &cp.runs {
+                    if let Some(InlineControl::Table(nested)) = &run.control {
+                        if *total_tables_cached < MAX_CACHE_TABLES {
+                            *total_tables_cached += 1;
+                            let nested_built = build_cached_table_entries(
+                                inner,
+                                section,
+                                outer_para,
+                                &path,
+                                nested,
+                                nested_ord,
+                                occurrences,
+                                total_tables_cached,
+                                truncated,
+                            );
+                            nested_values.push(serde_json::json!({
+                                "tableIndex": nested_ord,
+                                "dims": nested_built.dims,
+                                "bboxes": nested_built.bboxes,
+                                "cells": nested_built.cells,
+                                "treatAsChar": nested.treat_as_char,
+                                "repeatHeader": nested.repeat_header,
+                                "pageBreak": table_page_break_str(nested.page_break),
+                                "pageBreakCode": table_page_break_code(nested.page_break),
+                                "cellSpacing": nested.cell_spacing.raw(),
+                            }));
+                        } else {
+                            *truncated = true;
+                        }
+                        nested_ord += 1;
+                    }
+                }
+                paragraph_tables.push(Value::Array(nested_values));
+            }
+            cells.push(serde_json::json!({
+                "row": cell.row,
+                "col": cell.col,
+                "rowSpan": cell.row_span,
+                "colSpan": cell.col_span,
+                "widthMm": (cell.width.to_mm() * 10.0).round() / 10.0,
+                "heightMm": (cell.height.to_mm() * 10.0).round() / 10.0,
+                "borderFillId": cell.border_fill_id,
+                "verticalAlign": "Top",
+                "isHeader": cell.is_header,
+                "formula": cell.formula,
+                "text": cell.plain_text(),
+                "paragraphs": cell.paragraphs.iter().map(Paragraph::plain_text).collect::<Vec<_>>(),
+                "tableRowCount": rows,
+                "tableColCount": cols,
+                "paragraphControls": paragraph_controls,
+                "paragraphTables": paragraph_tables,
+            }));
+        }
+    }
+    BuiltCachedTable {
+        dims,
+        bboxes,
+        cells,
+    }
 }
 
 /// Request for cursor-paginated direct paragraph reading (bypassing `build_editor_cache` caps).
@@ -1024,6 +1180,7 @@ impl HwpEditorSession {
             next_memo_id: 1,
             note_object_props: NoteObjectProps::new(),
             layout_extras: Mutex::new(None),
+            object_props: BTreeMap::new(),
         }
     }
 
@@ -1031,6 +1188,7 @@ impl HwpEditorSession {
     pub(crate) fn from_document_for_layout(
         doc: Document,
         mut note_object_props: NoteObjectProps,
+        object_props: BTreeMap<String, Value>,
     ) -> Self {
         migrate_note_props_for_document(&doc, &mut note_object_props);
         let inner = EditorSession::from_document(doc, "", false, host_hwp_font_env());
@@ -1056,7 +1214,7 @@ impl HwpEditorSession {
             next_memo_id: 1,
             note_object_props,
             layout_extras: Mutex::new(None),
-            object_props: BTreeMap::new(),
+            object_props,
         }
     }
 
@@ -1107,7 +1265,9 @@ impl HwpEditorSession {
             layout_extras: Mutex::new(None),
             object_props: BTreeMap::new(),
         };
-        if !has_secret && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
+        let meta = read_hwp_session_meta(bytes)?;
+        let meta_has_memos = meta.as_ref().is_some_and(|m| !m.memos.is_empty());
+        if !meta_has_memos && !has_secret && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
             let (memos, shapes) = parse_hwpx_memos(bytes)?;
             if !memos.is_empty() || !shapes.is_empty() {
                 if !shapes.is_empty() {
@@ -1130,8 +1290,9 @@ impl HwpEditorSession {
                 }
             }
         }
-        if let Some(meta) = read_hwp_session_meta(bytes)? {
+        if let Some(meta) = meta {
             session.object_props = meta.object_props;
+            migrate_legacy_object_props(session.inner.document(), &mut session.object_props);
             if session.memos.is_empty() && !meta.memos.is_empty() {
                 session.next_memo_id = meta
                     .memos
@@ -1700,10 +1861,20 @@ impl HwpEditorSession {
         repack_hwpx_with_ratio_guard(&patched)
     }
 
+    fn hwpx_memo_meta_needed(&self) -> bool {
+        self.memos
+            .iter()
+            .any(|memo| memo.path.as_ref().is_some_and(|path| !path.is_empty()))
+    }
+
     /// Exports HWPX bytes repacked with the PD-262 90:1 compression ratio guard and session metadata.
     pub fn export_hwpx(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
         let guarded = self.export_hwpx_core()?;
-        patch_exported_with_session_meta(guarded, DocumentFormat::Hwpx, &self.session_meta(false))
+        patch_exported_with_session_meta(
+            guarded,
+            DocumentFormat::Hwpx,
+            &self.session_meta(self.hwpx_memo_meta_needed()),
+        )
     }
 
     /// Executes an atomic batch of serialized [`EditCommand`] values in a single transaction.
@@ -1743,15 +1914,18 @@ impl HwpEditorSession {
         if self.memos.is_empty() {
             return;
         }
-        let anchors = collect_memo_anchors(self.inner.document());
+        let anchors = collect_memo_anchors_with_path(self.inner.document());
         self.memos.retain_mut(|memo| {
-            let Some((section, para, start, end)) = anchors.get(&memo.id).copied() else {
+            let Some(anchor) = anchors.get(&memo.id) else {
                 return false;
             };
-            memo.section_index = section;
-            memo.para_index = Some(para);
-            memo.start_char_idx = Some(start);
-            memo.end_char_idx = Some(end);
+            memo.section_index = anchor.section_index;
+            memo.para_index = Some(anchor.para_index);
+            memo.start_char_idx = Some(anchor.start_char_idx);
+            memo.end_char_idx = Some(anchor.end_char_idx);
+            if !anchor.path.is_empty() {
+                memo.path = Some(anchor.path.clone());
+            }
             true
         });
         for (index, memo) in self.memos.iter_mut().enumerate() {
@@ -1771,32 +1945,75 @@ impl HwpEditorSession {
 
     /// Returns memos with anchors synchronized to the current canonical fields and display page numbers resolved.
     pub fn memos_with_pages(&self) -> Vec<HwpMemo> {
-        let anchors = collect_memo_anchors(self.inner.document());
+        let anchors = collect_memo_anchors_with_path(self.inner.document());
         let mut out = self.memos.clone();
         for memo in &mut out {
-            if let Some((sec, para, start, end)) = anchors.get(&memo.id).copied() {
-                memo.section_index = sec;
-                memo.para_index = Some(para);
-                memo.start_char_idx = Some(start);
-                memo.end_char_idx = Some(end);
+            if let Some(anchor) = anchors.get(&memo.id) {
+                memo.section_index = anchor.section_index;
+                memo.para_index = Some(anchor.para_index);
+                memo.start_char_idx = Some(anchor.start_char_idx);
+                memo.end_char_idx = Some(anchor.end_char_idx);
+                if !anchor.path.is_empty() {
+                    memo.path = Some(anchor.path.clone());
+                }
             }
             memo.page = self.memo_page(memo);
         }
         out
     }
 
-    fn memo_page(&self, memo: &HwpMemo) -> usize {
-        let Some(para) = memo.para_index else {
-            return 0;
-        };
-        let offset = memo.start_char_idx.unwrap_or(0);
+    fn memo_page_for(&self, section: usize, para: usize, offset: usize) -> usize {
         self.inner
-            .get_caret_rect_json(memo.section_index, para, offset)
+            .get_caret_rect_json(section, para, offset)
             .ok()
             .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
             .and_then(|val| val.get("pageIdx").and_then(Value::as_u64))
             .and_then(|n| usize::try_from(n).ok())
             .unwrap_or(0)
+    }
+
+    fn memo_page(&self, memo: &HwpMemo) -> usize {
+        let Some(para) = memo.para_index else {
+            return 0;
+        };
+        if let Some(path) = memo.path.as_ref().filter(|path| !path.is_empty()) {
+            if let Some(HwpMemoPathEntry::Cell {
+                control_index,
+                cell_index,
+                ..
+            }) = path.first()
+            {
+                let bboxes = self
+                    .inner
+                    .get_table_cell_bboxes_json(memo.section_index, para, *control_index)
+                    .ok()
+                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok());
+                if let Some(Value::Array(items)) = bboxes {
+                    let cols = items
+                        .iter()
+                        .filter_map(|b| b.get("col").and_then(Value::as_u64))
+                        .max()
+                        .map(|c| c + 1)
+                        .unwrap_or(1);
+                    let row = cell_index / cols as usize;
+                    let col = cell_index % cols as usize;
+                    for item in items {
+                        let item_row = item.get("row").and_then(Value::as_u64).unwrap_or(u64::MAX);
+                        let item_col = item.get("col").and_then(Value::as_u64).unwrap_or(u64::MAX);
+                        if item_row == row as u64 && item_col == col as u64 {
+                            return item
+                                .get("page_index")
+                                .and_then(Value::as_u64)
+                                .map(|v| v as usize)
+                                .unwrap_or(0);
+                        }
+                    }
+                }
+            }
+            return 0;
+        }
+        let offset = memo.start_char_idx.unwrap_or(0);
+        self.memo_page_for(memo.section_index, para, offset)
     }
 
     /// Returns session memo metadata and shapes.
@@ -1824,6 +2041,34 @@ impl HwpEditorSession {
         text: &str,
         date: Option<&str>,
     ) -> Result<u32, ConsorsOfficeError> {
+        self.insert_memo_at_path(
+            section_index,
+            para_index,
+            &[],
+            start_char,
+            end_char,
+            author,
+            text,
+            date,
+        )
+    }
+
+    /// Inserts a memo anchored to a body paragraph or a table-cell paragraph chain.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the IPC contract exposes the anchor and memo fields as separate arguments"
+    )]
+    pub fn insert_memo_at_path(
+        &mut self,
+        section_index: usize,
+        para_index: usize,
+        cell_path: &[HwpCellPathStep],
+        start_char: usize,
+        end_char: usize,
+        author: &str,
+        text: &str,
+        date: Option<&str>,
+    ) -> Result<u32, ConsorsOfficeError> {
         self.sync_memo_anchors();
         let author = author.trim();
         let text = text.trim_end_matches(['\r', '\n']);
@@ -1839,7 +2084,7 @@ impl HwpEditorSession {
         }
         if self.memos.len() >= MAX_HW_MEMOS {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-                "메모 수가 한도({MAX_HW_MEMOS})를 초과했습니다."
+                "메모 수가 한도({MAX_HW_MEMOS})을 초과했습니다."
             )));
         }
         let para_count = self
@@ -1856,19 +2101,35 @@ impl HwpEditorSession {
                 "메모 범위가 올바르지 않습니다.".to_string(),
             ));
         }
-        let para_len = self
-            .inner
-            .paragraph_length(section_index, para_index)
-            .map_err(map_session_command_error)?;
-        if end_char > para_len {
+        let target_len = if cell_path.is_empty() {
+            self.inner
+                .paragraph_length(section_index, para_index)
+                .map_err(map_session_command_error)?
+        } else {
+            let doc = self.inner.document();
+            paragraph_at_cell_path(doc, section_index, para_index, cell_path)?
+                .plain_text()
+                .chars()
+                .count()
+        };
+        if end_char > target_len {
             return Err(ConsorsOfficeError::InvalidArgument(
                 "메모 범위가 문단 길이를 넘습니다.".to_string(),
             ));
         }
+        let memo_path: Vec<HwpMemoPathEntry> = cell_path
+            .iter()
+            .map(|step| HwpMemoPathEntry::Cell {
+                control_index: step.control_index,
+                cell_index: step.cell_index,
+                para_index: step.para_index,
+            })
+            .collect();
         let end = end_char;
         let overlaps = self.memos.iter().any(|memo| {
             memo.section_index == section_index
                 && memo.para_index == Some(para_index)
+                && memo_matches_cell_path(memo, &memo_path)
                 && memo.start_char_idx.unwrap_or(0) < end
                 && start_char < memo.end_char_idx.unwrap_or(start_char)
         });
@@ -1883,37 +2144,46 @@ impl HwpEditorSession {
         })?;
         {
             let doc = self.inner.core_mut().document_mut();
-            let para = doc
-                .sections
-                .get_mut(section_index)
-                .and_then(|s| s.paragraphs.get_mut(para_index))
-                .ok_or_else(|| {
-                    ConsorsOfficeError::InvalidArgument(
-                        "메모를 달 문단을 찾지 못했습니다.".to_string(),
-                    )
-                })?;
+            let para = if cell_path.is_empty() {
+                doc.sections
+                    .get_mut(section_index)
+                    .and_then(|s| s.paragraphs.get_mut(para_index))
+                    .ok_or_else(|| {
+                        ConsorsOfficeError::InvalidArgument(
+                            "메모를 달 문단을 찾지 못했습니다.".to_string(),
+                        )
+                    })?
+            } else {
+                paragraph_at_cell_path_mut(doc, section_index, para_index, cell_path)?
+            };
             wrap_paragraph_range(para, start_char, end, id, author);
         }
         let index = self.memos.len();
+        let page = self.memo_page_for(section_index, para_index, start_char);
         self.memos.push(HwpMemo {
             id,
             index,
             parent_id: None,
             author: author.to_string(),
-            date: date.map(|s| s.to_string()).filter(|s| !s.trim().is_empty()),
+            date: date.map(str::to_string).filter(|s| !s.trim().is_empty()),
             text: text.to_string(),
-            page: 0,
+            page,
             section_index,
             para_index: Some(para_index),
             start_char_idx: Some(start_char),
             end_char_idx: Some(end),
-            path: None,
+            path: if memo_path.is_empty() {
+                None
+            } else {
+                Some(memo_path)
+            },
             editable: true,
             read_only_reason: None,
             shape_id: 1,
             number: id,
         });
         self.invalidate_layout_extras();
+        self.sync_memo_anchors();
         let _ = self.refresh_estimated_bytes();
         Ok(id)
     }
@@ -1991,13 +2261,48 @@ impl HwpEditorSession {
     }
 
     /// Returns the page layer tree the studio draws: the raw v1 page tree plus note paragraph
-    /// typesetting ops and empty-chart outer frames for the current document revision.
+    /// typesetting ops, extended object rendering and empty-chart outer frames for the current
+    /// document revision.
     pub fn get_page_layer_tree_augmented(
         &self,
         page_index: usize,
     ) -> Result<Value, ConsorsOfficeError> {
         let (tree, _) = self.build_page_layout(page_index)?;
         Ok(tree)
+    }
+
+    /// Returns the augmented v1 page layer tree JSON for the studio Canvas2D renderer.
+    pub fn get_page_layer_tree_augmented_json(
+        &self,
+        page_index: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        let (tree, _) = self.build_page_layout(page_index)?;
+        serde_json::to_string(&tree).map_err(|err| {
+            ConsorsOfficeError::CorruptedContainer(format!("페이지 레이아웃 직렬화 오류: {err}"))
+        })
+    }
+
+    /// Attaches the persisted note equation boxes to an augmented page tree.
+    fn attach_note_equation_boxes(tree: &mut Value, controls: &[HwpControlLayoutItem]) {
+        let boxes: Vec<Value> = controls
+            .iter()
+            .filter(|item| item.kind == "equation" && item.note_ref.is_some())
+            .map(|item| {
+                serde_json::json!({
+                    "noteRef": item.note_ref,
+                    "x": item.x,
+                    "y": item.y,
+                    "w": item.w,
+                    "h": item.h,
+                })
+            })
+            .collect();
+        if boxes.is_empty() {
+            return;
+        }
+        if let Some(map) = tree.as_object_mut() {
+            map.insert("noteEquationBoxes".to_string(), Value::Array(boxes));
+        }
     }
 
     /// Builds the augmented page layer tree together with its selectable control layout.
@@ -2007,7 +2312,6 @@ impl HwpEditorSession {
     ) -> Result<(Value, Vec<HwpControlLayoutItem>), ConsorsOfficeError> {
         let extras = self.layout_extras()?;
         let inner_pages = self.inner.page_count();
-        let display_pages = extras.note_layout.display_page_count(inner_pages);
         let plan = extras
             .note_layout
             .plans
@@ -2044,9 +2348,9 @@ impl HwpEditorSession {
                 Some(&extras.chart_map),
                 plan,
             )?;
+            Self::attach_note_equation_boxes(&mut tree, &controls);
             return Ok((tree, controls));
         }
-        let _ = display_pages;
         let raw = self
             .inner
             .get_page_layer_tree_json(page_index)
@@ -2063,6 +2367,15 @@ impl HwpEditorSession {
         if let Some(plan) = plan {
             apply_note_plan(&mut tree, plan);
         }
+        if has_visual_object_props(&self.object_props) {
+            augment_page_tree(
+                &self.inner,
+                &mut tree,
+                &self.object_props,
+                page_index,
+                RenderProfile::Screen,
+            );
+        }
         let controls = compute_page_control_layout_with(
             &self.inner,
             page_index,
@@ -2070,7 +2383,45 @@ impl HwpEditorSession {
             Some(&extras.chart_map),
             plan,
         )?;
+        Self::attach_note_equation_boxes(&mut tree, &controls);
         Ok((tree, controls))
+    }
+
+    /// Renders a page to SVG with typeset notes and extended object properties applied.
+    pub fn render_page_svg(
+        &self,
+        page_index: usize,
+        debug_overlay: bool,
+    ) -> Result<String, ConsorsOfficeError> {
+        self.render_page_svg_output(page_index, debug_overlay, None)
+    }
+
+    /// Renders a page to SVG under an explicit profile (`"screen"` or `"print"`).
+    pub fn render_page_svg_with_profile(
+        &self,
+        page_index: usize,
+        profile: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        self.render_page_svg_output(page_index, false, Some(profile))
+    }
+
+    /// Renders all pages as a JSON array of `{ pageIndex, widthPx, heightPx, svg }`.
+    pub fn get_print_pages_json(&self) -> Result<String, ConsorsOfficeError> {
+        self.get_print_pages_json_output()
+    }
+
+    /// Renders a bounded print-profile page range as JSON with physical millimetre sizes.
+    pub fn get_print_pages_range_json(
+        &self,
+        from_page: usize,
+        count: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        self.get_print_pages_range_json_output(from_page, count)
+    }
+
+    /// Exports the document to PDF 1.7 bytes with typeset notes and extended properties applied.
+    pub fn export_pdf_bytes(&self, text_as_paths: bool) -> Vec<u8> {
+        self.export_pdf_output(text_as_paths)
     }
 
     /// Page count shown to the editor: inner pages plus appended note overflow pages.
@@ -2831,107 +3182,36 @@ impl HwpEditorSession {
                         }
                         if kind == Some("table") {
                             if total_tables_cached < MAX_CACHE_TABLES {
-                                let dims = self
-                                    .inner
-                                    .get_table_dimensions_json(s, p, table_idx)
-                                    .ok()
-                                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-                                    .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-                                let bboxes = self
-                                    .inner
-                                    .get_table_cell_bboxes_json(s, p, table_idx)
-                                    .ok()
-                                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-                                    .unwrap_or_else(|| Value::Array(Vec::new()));
-                                let rows = dims
-                                    .get("rows")
-                                    .and_then(Value::as_u64)
-                                    .and_then(|v| usize::try_from(v).ok())
-                                    .unwrap_or(0);
-                                let cols = dims
-                                    .get("cols")
-                                    .and_then(Value::as_u64)
-                                    .and_then(|v| usize::try_from(v).ok())
-                                    .unwrap_or(0);
-                                let mut cells = Vec::new();
-                                let total_cells = rows.saturating_mul(cols);
-                                if total_cells > MAX_CACHE_CELLS_PER_TABLE {
+                                if let Ok(model_table) =
+                                    find_table(self.inner.document(), s, p, table_idx)
+                                {
+                                    let built = build_cached_table_entries(
+                                        &self.inner,
+                                        s,
+                                        p,
+                                        &[],
+                                        model_table,
+                                        table_idx,
+                                        field_occurrences,
+                                        &mut total_tables_cached,
+                                        &mut truncated,
+                                    );
+                                    tables.push(HwpCachedTable {
+                                        table_index: table_idx,
+                                        dims: built.dims,
+                                        bboxes: built.bboxes,
+                                        cells: built.cells,
+                                        treat_as_char: model_table.treat_as_char,
+                                        repeat_header: model_table.repeat_header,
+                                        page_break: table_page_break_str(model_table.page_break),
+                                        page_break_code: table_page_break_code(
+                                            model_table.page_break,
+                                        ),
+                                        cell_spacing: model_table.cell_spacing.raw(),
+                                    });
+                                } else {
                                     truncated = true;
                                 }
-                                let cell_cap = total_cells.min(MAX_CACHE_CELLS_PER_TABLE);
-                                let mut seen_cells = 0usize;
-                                let model_table =
-                                    find_table(self.inner.document(), s, p, table_idx).ok();
-                                'rows: for r in 0..rows {
-                                    for c in 0..cols {
-                                        if seen_cells >= cell_cap {
-                                            break 'rows;
-                                        }
-                                        seen_cells += 1;
-                                        if let Ok(raw) =
-                                            self.inner.get_table_cell_json(s, p, table_idx, r, c)
-                                        {
-                                            if let Ok(mut val) = serde_json::from_str::<Value>(&raw)
-                                            {
-                                                if let Some(cell) =
-                                                    model_table.and_then(|tbl| tbl.cell(r, c))
-                                                {
-                                                    let cell_index =
-                                                        r.saturating_mul(cols).saturating_add(c);
-                                                    let mut paragraph_controls = Vec::new();
-                                                    for (cp_idx, cp) in
-                                                        cell.paragraphs.iter().enumerate()
-                                                    {
-                                                        let path = [HwpCellPathStep {
-                                                            control_index: table_idx,
-                                                            cell_index,
-                                                            para_index: cp_idx,
-                                                        }];
-                                                        paragraph_controls.push(
-                                                            paragraph_controls_json(
-                                                                cp,
-                                                                s,
-                                                                p,
-                                                                &path,
-                                                                field_occurrences,
-                                                            ),
-                                                        );
-                                                    }
-                                                    if let Some(map) = val.as_object_mut() {
-                                                        map.insert(
-                                                            "paragraphControls".to_string(),
-                                                            Value::Array(paragraph_controls),
-                                                        );
-                                                    }
-                                                }
-                                                cells.push(val);
-                                            }
-                                        }
-                                    }
-                                }
-                                let (treat_as_char, repeat_header, page_break, cell_spacing) =
-                                    model_table
-                                        .map(|tbl| {
-                                            (
-                                                tbl.treat_as_char,
-                                                tbl.repeat_header,
-                                                tbl.page_break,
-                                                tbl.cell_spacing.raw(),
-                                            )
-                                        })
-                                        .unwrap_or((true, true, TablePageBreak::Cell, 0));
-                                tables.push(HwpCachedTable {
-                                    table_index: table_idx,
-                                    dims,
-                                    bboxes,
-                                    cells,
-                                    treat_as_char,
-                                    repeat_header,
-                                    page_break: table_page_break_str(page_break),
-                                    page_break_code: table_page_break_code(page_break),
-                                    cell_spacing,
-                                });
-                                total_tables_cached += 1;
                             } else {
                                 truncated = true;
                             }
@@ -3649,8 +3929,15 @@ impl HwpEditorSession {
                     "그림 컨트롤({ci})을 찾을 수 없습니다."
                 ))
             })?;
-        let key = object_props_key(section, para, "picture", ci);
-        Ok(picture_props_json(picture, self.object_props.get(&key)))
+        let ext = lookup_object_ext(
+            &self.object_props,
+            self.inner.document(),
+            section,
+            para,
+            "picture",
+            ci,
+        );
+        Ok(picture_props_json(picture, ext))
     }
 
     /// Applies a partial picture property patch and returns the updated properties.
@@ -3661,7 +3948,12 @@ impl HwpEditorSession {
         ci: usize,
         patch: &Value,
     ) -> Result<Value, ConsorsOfficeError> {
-        let key = object_props_key(section, para, "picture", ci);
+        let key = stable_object_key(self.inner.document(), section, para, "picture", ci)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
         let mut ext = object_ext_entry(self.object_props.get(&key));
         merge_ext_patch(&mut ext, patch, PICTURE_EXT_KEYS)?;
         {
@@ -3712,8 +4004,15 @@ impl HwpEditorSession {
             })
             .collect();
         if let Some(shape) = shapes.get(ci) {
-            let key = object_props_key(section, para, "shape", ci);
-            return Ok(shape_props_json(shape, self.object_props.get(&key)));
+            let ext = lookup_object_ext(
+                &self.object_props,
+                self.inner.document(),
+                section,
+                para,
+                "shape",
+                ci,
+            );
+            return Ok(shape_props_json(shape, ext));
         }
         let textbox_idx = ci.saturating_sub(shapes.len());
         let textboxes: Vec<_> = paragraph
@@ -3727,8 +4026,15 @@ impl HwpEditorSession {
         let tb = textboxes.get(textbox_idx).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
         })?;
-        let key = object_props_key(section, para, "textbox", textbox_idx);
-        Ok(textbox_props_json(tb, self.object_props.get(&key)))
+        let ext = lookup_object_ext(
+            &self.object_props,
+            self.inner.document(),
+            section,
+            para,
+            "textbox",
+            textbox_idx,
+        );
+        Ok(textbox_props_json(tb, ext))
     }
 
     /// Applies a partial shape/text box property patch and returns the updated properties.
@@ -3757,7 +4063,12 @@ impl HwpEditorSession {
         } else {
             ("textbox", ci.saturating_sub(shape_count))
         };
-        let key = object_props_key(section, para, kind, ordinal);
+        let key = stable_object_key(self.inner.document(), section, para, kind, ordinal)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
         let mut ext = object_ext_entry(self.object_props.get(&key));
         merge_ext_patch(&mut ext, patch, SHAPE_EXT_KEYS)?;
         {
@@ -5923,11 +6234,6 @@ fn wrap_mode_name(mode: TextWrapMode) -> &'static str {
     }
 }
 
-/// Builds the stable object metadata address for a body object.
-fn object_props_key(section: usize, para: usize, kind: &str, ordinal: usize) -> String {
-    format!("body:{section}:{para}:{kind}:{ordinal}")
-}
-
 fn object_ext_entry(raw: Option<&Value>) -> BTreeMap<String, Value> {
     raw.and_then(Value::as_object)
         .map(|map| {
@@ -5948,6 +6254,14 @@ fn store_object_ext(
     } else {
         object_props.insert(key.to_string(), Value::Object(ext.into_iter().collect()));
     }
+}
+
+fn memo_matches_cell_path(memo: &HwpMemo, path: &[HwpMemoPathEntry]) -> bool {
+    let existing = memo.path.as_deref().unwrap_or(&[]);
+    if existing.len() != path.len() {
+        return false;
+    }
+    existing.iter().zip(path).all(|(a, b)| a == b)
 }
 
 fn object_props_map(parts: &[Value]) -> serde_json::Map<String, Value> {
@@ -6791,28 +7105,21 @@ fn enrich_object_controls(
         };
         match ctrl {
             InlineControl::Picture(pic) => {
-                let key = object_props_key(section, para, "picture", picture_ord);
+                let ext =
+                    lookup_object_ext(object_props, doc, section, para, "picture", picture_ord);
                 picture_ord += 1;
-                map.insert(
-                    "pictureProps".to_string(),
-                    picture_props_json(pic, object_props.get(&key)),
-                );
+                map.insert("pictureProps".to_string(), picture_props_json(pic, ext));
             }
             InlineControl::Shape(shape) => {
-                let key = object_props_key(section, para, "shape", shape_ord);
+                let ext = lookup_object_ext(object_props, doc, section, para, "shape", shape_ord);
                 shape_ord += 1;
-                map.insert(
-                    "shapeProps".to_string(),
-                    shape_props_json(shape, object_props.get(&key)),
-                );
+                map.insert("shapeProps".to_string(), shape_props_json(shape, ext));
             }
             InlineControl::TextBox(tb) => {
-                let key = object_props_key(section, para, "textbox", textbox_ord);
+                let ext =
+                    lookup_object_ext(object_props, doc, section, para, "textbox", textbox_ord);
                 textbox_ord += 1;
-                map.insert(
-                    "shapeProps".to_string(),
-                    textbox_props_json(tb, object_props.get(&key)),
-                );
+                map.insert("shapeProps".to_string(), textbox_props_json(tb, ext));
             }
             _ => {}
         }

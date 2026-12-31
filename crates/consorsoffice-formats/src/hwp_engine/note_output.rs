@@ -9,6 +9,7 @@ use hwp2x::{
     PdfRenderOptions, PdfTextMode, RenderProfile, SvgRenderOptions,
 };
 
+use super::object_render::has_visual_object_props;
 use super::paint_bridge::paint_document_from_trees;
 use super::render::host_hwp_font_env;
 use super::session::{map_session_command_error, HwpEditorSession};
@@ -36,7 +37,7 @@ impl HwpEditorSession {
         include_debug: bool,
     ) -> Result<Option<PaintDocument>, ConsorsOfficeError> {
         let extras = self.layout_extras()?;
-        if !extras.note_layout.has_typesetting() {
+        if !extras.note_layout.has_typesetting() && !has_visual_object_props(&self.object_props) {
             return Ok(None);
         }
         let display = extras
@@ -77,7 +78,10 @@ impl HwpEditorSession {
     ) -> Result<String, ConsorsOfficeError> {
         let extras = self.layout_extras()?;
         let inner_pages = self.inner.page_count();
-        if !extras.note_layout.has_typesetting() && page_index < inner_pages {
+        if !extras.note_layout.has_typesetting()
+            && !has_visual_object_props(&self.object_props)
+            && page_index < inner_pages
+        {
             return match profile {
                 Some(profile) => self
                     .inner
@@ -118,7 +122,9 @@ impl HwpEditorSession {
 
     /// `getPrintPages` JSON. Delegates to `hwp2x` when no notes need typesetting.
     pub fn get_print_pages_json_output(&self) -> Result<String, ConsorsOfficeError> {
-        if !self.layout_extras()?.note_layout.has_typesetting() {
+        if !self.layout_extras()?.note_layout.has_typesetting()
+            && !has_visual_object_props(&self.object_props)
+        {
             return self
                 .inner
                 .get_print_pages_json()
@@ -152,7 +158,9 @@ impl HwpEditorSession {
         from_page: usize,
         count: usize,
     ) -> Result<String, ConsorsOfficeError> {
-        if !self.layout_extras()?.note_layout.has_typesetting() {
+        if !self.layout_extras()?.note_layout.has_typesetting()
+            && !has_visual_object_props(&self.object_props)
+        {
             return self
                 .inner
                 .get_print_pages_range_json(from_page, count)

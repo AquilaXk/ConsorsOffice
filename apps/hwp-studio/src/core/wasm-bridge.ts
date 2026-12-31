@@ -11,6 +11,7 @@ import type {
   CanvasKitDocumentPreflight,
   CellBbox,
   CellInfo,
+  CellPathEntry,
   CellProperties,
   CharProperties,
   CharShapeRun,
@@ -396,6 +397,8 @@ interface CachedCell {
   colSpan: number;
   paragraphs: string[];
   paragraphControls: Array<Array<Record<string, unknown>>>;
+  /** Nested tables per cell paragraph (depth >= 2), keyed by table ordinal. */
+  paragraphTables: Array<Map<number, CachedTable>>;
 }
 
 interface CachedTable {
@@ -422,6 +425,108 @@ interface CachedParagraph {
 interface CachedSection {
   totalParagraphs: number;
   paragraphs: CachedParagraph[];
+}
+
+function hydrateCachedTable(raw: unknown): CachedTable | null {
+  if (!isRecord(raw)) return null;
+  const tableIndex = numOr(raw.tableIndex, 0);
+  const dims = isRecord(raw.dims) ? raw.dims : {};
+  const rowCount = numOr(dims.rows, 0);
+  const colCount = numOr(dims.cols, 0);
+  const cellCount = numOr(dims.cell_count, rowCount * colCount);
+  const cols = Math.max(1, colCount);
+  const bboxes: CellBbox[] = [];
+  if (Array.isArray(raw.bboxes)) {
+    for (const b of raw.bboxes) {
+      if (!isRecord(b)) continue;
+      const row = numOr(b.row, 0);
+      const col = numOr(b.col, 0);
+      bboxes.push({
+        cellIdx: row * cols + col,
+        row,
+        col,
+        rowSpan: numOr(b.row_span, 1),
+        colSpan: numOr(b.col_span, 1),
+        pageIndex: numOr(b.page_index, 0),
+        x: numOr(b.x_mm, 0) * MM_TO_PX,
+        y: numOr(b.y_mm, 0) * MM_TO_PX,
+        w: numOr(b.width_mm, 0) * MM_TO_PX,
+        h: numOr(b.height_mm, 0) * MM_TO_PX,
+      });
+    }
+  }
+  const cells = new Map<string, CachedCell>();
+  if (Array.isArray(raw.cells)) {
+    for (const c of raw.cells) {
+      if (!isRecord(c)) continue;
+      const row = numOr(c.row, 0);
+      const col = numOr(c.col, 0);
+      const paras = Array.isArray(c.paragraphs)
+        ? c.paragraphs.map((entry) => (typeof entry === 'string' ? entry : ''))
+        : [''];
+      const paragraphControls: Array<Array<Record<string, unknown>>> = [];
+      if (Array.isArray(c.paragraphControls)) {
+        for (const entry of c.paragraphControls) {
+          paragraphControls.push(
+            Array.isArray(entry)
+              ? entry.filter((item): item is Record<string, unknown> => isRecord(item))
+              : [],
+          );
+        }
+      }
+      const paragraphTables: Array<Map<number, CachedTable>> = [];
+      const rawParagraphTables = Array.isArray(c.paragraphTables) ? c.paragraphTables : [];
+      for (let cp = 0; cp < Math.max(paras.length, rawParagraphTables.length, paragraphControls.length); cp += 1) {
+        const map = new Map<number, CachedTable>();
+        const list = Array.isArray(rawParagraphTables[cp]) ? rawParagraphTables[cp] as unknown[] : [];
+        for (const rt of list) {
+          const nested = hydrateCachedTable(rt);
+          if (nested) map.set(nested.tableIndex, nested);
+        }
+        paragraphTables.push(map);
+      }
+      cells.set(`${row}:${col}`, {
+        row,
+        col,
+        rowSpan: numOr(c.rowSpan, 1),
+        colSpan: numOr(c.colSpan, 1),
+        paragraphs: paras.length > 0 ? paras : [''],
+        paragraphControls,
+        paragraphTables,
+      });
+    }
+  }
+  return {
+    tableIndex,
+    rowCount,
+    colCount,
+    cellCount,
+    bboxes,
+    cells,
+    treatAsChar: typeof raw.treatAsChar === 'boolean' ? raw.treatAsChar : true,
+    repeatHeader: typeof raw.repeatHeader === 'boolean' ? raw.repeatHeader : true,
+    pageBreak: typeof raw.pageBreakCode === 'number'
+      ? raw.pageBreakCode
+      : (raw.pageBreak === 'None' ? 0 : raw.pageBreak === 'Table' ? 2 : 1),
+    cellSpacing: numOr(raw.cellSpacing, 0),
+  };
+}
+
+function cloneCachedTable(table: CachedTable): CachedTable {
+  const cells = new Map<string, CachedCell>();
+  for (const [key, cell] of table.cells) {
+    cells.set(key, {
+      ...cell,
+      paragraphs: cell.paragraphs.slice(),
+      paragraphControls: cell.paragraphControls.map((entry) => entry.map((c) => ({ ...c }))),
+      paragraphTables: cell.paragraphTables.map((map) => {
+        const next = new Map<number, CachedTable>();
+        for (const [index, nested] of map) next.set(index, cloneCachedTable(nested));
+        return next;
+      }),
+    });
+  }
+  return { ...table, bboxes: table.bboxes.map((b) => ({ ...b })), cells };
 }
 
 interface StyleEntry {
@@ -548,11 +653,7 @@ function cloneSections(sections: CachedSection[]): CachedSection[] {
     paragraphs: sec.paragraphs.map((p) => {
       const tables = new Map<number, CachedTable>();
       for (const [k, t] of p.tables) {
-        const cells = new Map<string, CachedCell>();
-        for (const [ck, c] of t.cells) {
-          cells.set(ck, { ...c, paragraphs: c.paragraphs.slice() });
-        }
-        tables.set(k, { ...t, bboxes: t.bboxes.map((b) => ({ ...b })), cells });
+        tables.set(k, cloneCachedTable(t));
       }
       return {
         text: p.text,
@@ -1174,76 +1275,8 @@ export class WasmBridge {
           const tables = new Map<number, CachedTable>();
           if (Array.isArray(rp.tables)) {
             for (const rt of rp.tables) {
-              if (!isRecord(rt)) continue;
-              const tableIndex = numOr(rt.tableIndex, tables.size);
-              const dims = isRecord(rt.dims) ? rt.dims : {};
-              const rowCount = numOr(dims.rows, 0);
-              const colCount = numOr(dims.cols, 0);
-              const cellCount = numOr(dims.cell_count, rowCount * colCount);
-              const cols = Math.max(1, colCount);
-              const bboxes: CellBbox[] = [];
-              if (Array.isArray(rt.bboxes)) {
-                for (const b of rt.bboxes) {
-                  if (!isRecord(b)) continue;
-                  const row = numOr(b.row, 0);
-                  const col = numOr(b.col, 0);
-                  bboxes.push({
-                    cellIdx: row * cols + col,
-                    row,
-                    col,
-                    rowSpan: numOr(b.row_span, 1),
-                    colSpan: numOr(b.col_span, 1),
-                    pageIndex: numOr(b.page_index, 0),
-                    x: numOr(b.x_mm, 0) * MM_TO_PX,
-                    y: numOr(b.y_mm, 0) * MM_TO_PX,
-                    w: numOr(b.width_mm, 0) * MM_TO_PX,
-                    h: numOr(b.height_mm, 0) * MM_TO_PX,
-                  });
-                }
-              }
-              const cells = new Map<string, CachedCell>();
-              if (Array.isArray(rt.cells)) {
-                for (const c of rt.cells) {
-                  if (!isRecord(c)) continue;
-                  const row = numOr(c.row, 0);
-                  const col = numOr(c.col, 0);
-                  const paras = Array.isArray(c.paragraphs)
-                    ? c.paragraphs.map((s) => (typeof s === 'string' ? s : ''))
-                    : [''];
-                  const paragraphControls: Array<Array<Record<string, unknown>>> = [];
-                  if (Array.isArray(c.paragraphControls)) {
-                    for (const entry of c.paragraphControls) {
-                      paragraphControls.push(
-                        Array.isArray(entry)
-                          ? entry.filter((item): item is Record<string, unknown> => isRecord(item))
-                          : [],
-                      );
-                    }
-                  }
-                  cells.set(`${row}:${col}`, {
-                    row,
-                    col,
-                    rowSpan: numOr(c.rowSpan, 1),
-                    colSpan: numOr(c.colSpan, 1),
-                    paragraphs: paras.length > 0 ? paras : [''],
-                    paragraphControls,
-                  });
-                }
-              }
-              tables.set(tableIndex, {
-                tableIndex,
-                rowCount,
-                colCount,
-                cellCount,
-                bboxes,
-                cells,
-                treatAsChar: typeof rt.treatAsChar === 'boolean' ? rt.treatAsChar : true,
-                repeatHeader: typeof rt.repeatHeader === 'boolean' ? rt.repeatHeader : true,
-                pageBreak: typeof rt.pageBreakCode === 'number'
-                  ? rt.pageBreakCode
-                  : (rt.pageBreak === 'None' ? 0 : rt.pageBreak === 'Table' ? 2 : 1),
-                cellSpacing: numOr(rt.cellSpacing, 0),
-              });
+              const table = hydrateCachedTable(rt);
+              if (table) tables.set(table.tableIndex, table);
             }
           }
           paragraphs.push({
@@ -1342,51 +1375,54 @@ export class WasmBridge {
       });
       sortKeys.push(sortKey);
     };
+    const collectFields = (
+      controls: Array<Record<string, unknown>>,
+      tables: Map<number, CachedTable> | undefined,
+      path: Array<Record<string, number>>,
+      sortPrefix: number[],
+      sectionIndex: number,
+      paraIndex: number,
+    ): void => {
+      for (const control of controls) {
+        if (control.kind === 'field') {
+          const start = typeof control.charStart === 'number'
+            ? control.charStart
+            : numOr(control.char_offset, 0);
+          pushField(control, sectionIndex, paraIndex, path, [...sortPrefix, start]);
+          continue;
+        }
+        if (control.kind !== 'table') continue;
+        const tableIndex = numOr(control.table_index, 0);
+        const table = tables?.get(tableIndex);
+        if (!table) continue;
+        const tableOffset = numOr(control.char_offset, 0);
+        const cols = Math.max(1, table.colCount);
+        for (let row = 0; row < table.rowCount; row += 1) {
+          for (let col = 0; col < cols; col += 1) {
+            const cell = table.cells.get(`${row}:${col}`);
+            if (!cell) continue;
+            const cellIndex = row * cols + col;
+            for (let cp = 0; cp < cell.paragraphs.length; cp += 1) {
+              const step = { controlIndex: tableIndex, cellIndex, cellParaIndex: cp };
+              collectFields(
+                cell.paragraphControls[cp] ?? [],
+                cell.paragraphTables?.[cp],
+                [...path, step],
+                [...sortPrefix, tableOffset, 1, tableIndex, cellIndex, cp],
+                sectionIndex,
+                paraIndex,
+              );
+            }
+          }
+        }
+      }
+    };
     for (let s = 0; s < this._sections.length; s += 1) {
       const paragraphs = this._sections[s]?.paragraphs ?? [];
       for (let p = 0; p < paragraphs.length; p += 1) {
         const paragraph = paragraphs[p];
-        const controls = paragraph?.controls ?? [];
-        for (const control of controls) {
-          if (control.kind === 'field') {
-            const start = typeof control.charStart === 'number'
-              ? control.charStart
-              : numOr(control.char_offset, 0);
-            pushField(control, s, p, [], [s, p, start]);
-            continue;
-          }
-          if (control.kind !== 'table') continue;
-          const tableIndex = numOr(control.table_index, 0);
-          const table = paragraph?.tables.get(tableIndex);
-          if (!table) continue;
-          const tableOffset = numOr(control.char_offset, 0);
-          const cols = Math.max(1, table.colCount);
-          for (let row = 0; row < table.rowCount; row += 1) {
-            for (let col = 0; col < cols; col += 1) {
-              const cell = table.cells.get(`${row}:${col}`);
-              if (!cell) continue;
-              const cellIndex = row * cols + col;
-              for (let cp = 0; cp < cell.paragraphs.length; cp += 1) {
-                const nestedControls = cell.paragraphControls[cp] ?? [];
-                let nestedSeq = 0;
-                for (const nested of nestedControls) {
-                  nestedSeq += 1;
-                  if (nested.kind !== 'field') continue;
-                  const start = typeof nested.charStart === 'number'
-                    ? nested.charStart
-                    : numOr(nested.char_offset, 0);
-                  pushField(
-                    nested,
-                    s,
-                    p,
-                    [{ controlIndex: tableIndex, cellIndex, cellParaIndex: cp }],
-                    [s, p, tableOffset, 1, tableIndex, cellIndex, cp, start, nestedSeq],
-                  );
-                }
-              }
-            }
-          }
-        }
+        if (!paragraph) continue;
+        collectFields(paragraph.controls, paragraph.tables, [], [s, p], s, p);
       }
     }
     this._fields = fields;
@@ -1427,17 +1463,131 @@ export class WasmBridge {
     charOffset: number,
   ): number {
     if (cellPath.length === 0) return this.predictFieldIdAt(section, para, charOffset);
-    const paragraph = this.cachedParagraph(section, para);
-    const first = cellPath[0];
-    const tableControl = (paragraph?.controls ?? [])
-      .find((control) => control.kind === 'table' && numOr(control.table_index, 0) === first.controlIndex);
-    const tableOffset = numOr(tableControl?.char_offset, 0);
-    const target = [section, para, tableOffset, 1, first.controlIndex, first.cellIndex, first.cellParaIndex, charOffset, -1];
+    const body = this.cachedParagraph(section, para);
+    if (!body) return 1;
     let count = 0;
-    for (const key of this._fieldSortKeys) {
-      if (compareNumericKeys(key, target) < 0) count += 1;
-    }
+    let done = false;
+    const stepEquals = (a: NormalizedCellStep, b: NormalizedCellStep): boolean =>
+      a.controlIndex === b.controlIndex && a.cellIndex === b.cellIndex && a.cellParaIndex === b.cellParaIndex;
+    const pathPrefixMatches = (path: NormalizedCellStep[], target: NormalizedCellStep[]): boolean =>
+      path.length <= target.length && path.every((step, i) => stepEquals(step, target[i]));
+    const visit = (
+      controls: Array<Record<string, unknown>>,
+      tables: Map<number, CachedTable> | undefined,
+      path: NormalizedCellStep[],
+    ): void => {
+      if (done) return;
+      const isTargetParagraph = path.length === cellPath.length && pathPrefixMatches(path, cellPath);
+      for (const control of controls) {
+        if (done) return;
+        const kind = strOr(control.kind, '');
+        if (kind === 'field') {
+          const start = typeof control.charStart === 'number'
+            ? control.charStart
+            : numOr(control.char_offset, 0);
+          if (isTargetParagraph && start >= charOffset) {
+            done = true;
+            return;
+          }
+          count += 1;
+        } else if (kind === 'table') {
+          const tableIndex = numOr(control.table_index, 0);
+          const table = tables?.get(tableIndex);
+          if (!table) continue;
+          const cols = Math.max(1, table.colCount);
+          const rows = Math.max(1, table.rowCount);
+          for (let r = 0; r < rows && !done; r += 1) {
+            for (let c = 0; c < cols && !done; c += 1) {
+              const cell = table.cells.get(`${r}:${c}`);
+              if (!cell) continue;
+              const cellIndex = r * cols + c;
+              for (let cp = 0; cp < cell.paragraphs.length && !done; cp += 1) {
+                const step: NormalizedCellStep = {
+                  controlIndex: tableIndex,
+                  cellIndex,
+                  cellParaIndex: cp,
+                };
+                const childPath = [...path, step];
+                if (!pathPrefixMatches(childPath, cellPath) && path.length === 0) {
+                  // Target is outside this table only when the first path step differs.
+                  if (cellPath[0] && cellPath[0].controlIndex !== tableIndex) {
+                    // Count every field in this unrelated table (document order).
+                    visit(cell.paragraphControls[cp] ?? [], cell.paragraphTables?.[cp], childPath);
+                    continue;
+                  }
+                }
+                visit(cell.paragraphControls[cp] ?? [], cell.paragraphTables?.[cp], childPath);
+              }
+            }
+          }
+        }
+      }
+    };
+    visit(body.controls, body.tables, []);
     return count + 1;
+  }
+
+  /** Resolves an arbitrary-depth cell path to its target cell paragraph. */
+  private resolveCellPathContext(
+    sec: number,
+    para: number,
+    cellPath: NormalizedCellStep[],
+  ): {
+    text: string;
+    controls: Array<Record<string, unknown>>;
+    tables: Map<number, CachedTable>;
+    cell: CachedCell;
+    step: NormalizedCellStep;
+  } | null {
+    if (cellPath.length === 0) return null;
+    const paragraph = this.cachedParagraph(sec, para);
+    if (!paragraph) return null;
+    let tables: Map<number, CachedTable> | undefined = paragraph.tables;
+    for (let i = 0; i < cellPath.length; i += 1) {
+      const step = cellPath[i];
+      const table = tables?.get(step.controlIndex);
+      if (!table) return null;
+      const cols = Math.max(1, table.colCount);
+      const row = Math.floor(step.cellIndex / cols);
+      const col = step.cellIndex % cols;
+      const cell = table.cells.get(`${row}:${col}`);
+      if (!cell) return null;
+      if (i === cellPath.length - 1) {
+        return {
+          text: cell.paragraphs[step.cellParaIndex] ?? '',
+          controls: cell.paragraphControls[step.cellParaIndex] ?? [],
+          tables: cell.paragraphTables?.[step.cellParaIndex] ?? new Map(),
+          cell,
+          step,
+        };
+      }
+      tables = cell.paragraphTables?.[step.cellParaIndex];
+    }
+    return null;
+  }
+
+  /** Resolves the nested table addressed by the last step of a cell path. */
+  private cachedTableForPath(
+    sec: number,
+    para: number,
+    cellPath: NormalizedCellStep[],
+  ): CachedTable | null {
+    if (cellPath.length === 0) return null;
+    const paragraph = this.cachedParagraph(sec, para);
+    if (!paragraph) return null;
+    let tables: Map<number, CachedTable> | undefined = paragraph.tables;
+    for (let i = 0; i < cellPath.length - 1; i += 1) {
+      const step = cellPath[i];
+      const table = tables?.get(step.controlIndex);
+      if (!table) return null;
+      const cols = Math.max(1, table.colCount);
+      const row = Math.floor(step.cellIndex / cols);
+      const col = step.cellIndex % cols;
+      const cell = table.cells.get(`${row}:${col}`);
+      if (!cell) return null;
+      tables = cell.paragraphTables?.[step.cellParaIndex];
+    }
+    return tables?.get(cellPath[cellPath.length - 1].controlIndex) ?? null;
   }
 
   private cachedCellParagraphAt(
@@ -1445,20 +1595,9 @@ export class WasmBridge {
     para: number,
     cellPath: NormalizedCellStep[],
   ): { text: string; controls: Array<Record<string, unknown>> } | null {
-    if (cellPath.length !== 1) return null;
-    const step = cellPath[0];
-    const paragraph = this.cachedParagraph(sec, para);
-    const table = paragraph?.tables.get(step.controlIndex);
-    if (!table) return null;
-    const cols = Math.max(1, table.colCount);
-    const row = Math.floor(step.cellIndex / cols);
-    const col = step.cellIndex % cols;
-    const cell = table.cells.get(`${row}:${col}`);
-    if (!cell) return null;
-    const cellPara = step.cellParaIndex;
-    const text = cell.paragraphs[cellPara] ?? '';
-    const controls = cell.paragraphControls[cellPara] ?? [];
-    return { text, controls };
+    const resolved = this.resolveCellPathContext(sec, para, cellPath);
+    if (!resolved) return null;
+    return { text: resolved.text, controls: resolved.controls };
   }
 
   private pictureControlAt(sec: number, para: number, ci: number): Record<string, unknown> | null {
@@ -3167,9 +3306,40 @@ export class WasmBridge {
   }
 
   getCursorRectByPath(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
-    const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return null;
-    return this.getCursorRectInCell(sec, parentPara, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return null;
+    const resolved = this.resolveCellPathContext(sec, parentPara, path);
+    if (!resolved) return null;
+    const outer = path[0];
+    const outerTable = this.getCachedTable(sec, parentPara, outer.controlIndex);
+    let box = outerTable?.bboxes.find((b) => b.cellIdx === outer.cellIndex);
+    if (path.length > 1) {
+      const targetTable = this.cachedTableForPath(sec, parentPara, path);
+      const last = path[path.length - 1];
+      const innerBox = targetTable?.bboxes.find((b) => b.cellIdx === last.cellIndex);
+      if (innerBox) box = innerBox;
+      else if (targetTable) {
+        box = {
+          cellIdx: last.cellIndex,
+          row: Math.floor(last.cellIndex / Math.max(1, targetTable.colCount)),
+          col: last.cellIndex % Math.max(1, targetTable.colCount),
+          rowSpan: 1,
+          colSpan: 1,
+          pageIndex: box?.pageIndex ?? 0,
+          x: box?.x ?? 0,
+          y: box?.y ?? 0,
+          w: box?.w ?? 0,
+          h: box?.h ?? 0,
+        };
+      }
+    }
+    if (!box) return null;
+    return {
+      pageIndex: box.pageIndex,
+      x: box.x + Math.min(Math.max(0, box.w - 4), offset * 7),
+      y: box.y + 2,
+      height: Math.max(12, Math.min(18, box.h - 2)),
+    };
   }
   getCursorRectByPathNear(sec: number, parentPara: number, pathJson: string, offset: number): CursorRect | null {
     return this.getCursorRectByPath(sec, parentPara, pathJson, offset);
@@ -3309,19 +3479,15 @@ export class WasmBridge {
     endOffset?: number,
     pageHints?: { startPageHint?: number },
   ): SelectionRect[] {
-    const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return [];
-    return this.getSelectionRectsInCell(
-      sec,
-      parentPara,
-      parsed.controlIndex,
-      parsed.cellIndex,
-      cellPara,
-      startOffset,
-      _endCellPara,
-      endOffset,
-      pageHints,
-    );
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return [];
+    const rect = this.getCursorRectByPath(sec, parentPara, JSON.stringify(path), startOffset);
+    if (!rect) return [];
+    const end = endOffset ?? startOffset;
+    const width = Math.max(4, Math.abs(end - startOffset) * 7);
+    if (pageHints?.startPageHint !== undefined && pageHints.startPageHint !== rect.pageIndex) return [];
+    void cellPara;
+    return [{ pageIndex: rect.pageIndex, x: rect.x, y: rect.y, width, height: rect.height }];
   }
   getSelectionRectsInFootnote(): SelectionRect[] { return []; }
   getSelectionRectsInHeaderFooter(): SelectionRect[] { return []; }
@@ -3335,9 +3501,10 @@ export class WasmBridge {
     return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: len };
   }
   getLineInfoInCellByPath(sec: number, ppi: number, pathJson: string): LineInfo {
-    const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: 0 };
-    return this.getLineInfoInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex);
+    const path = normalizeCellPath(pathJson);
+    const resolved = this.resolveCellPathContext(sec, ppi, path);
+    if (!resolved) return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: 0 };
+    return { lineIndex: 0, lineCount: 1, charStart: 0, charEnd: Array.from(resolved.text).length };
   }
 
   moveVertical(sectionIndex: number, paraIndex: number, charOffset: number, direction: number): MoveVerticalResult {
@@ -3882,8 +4049,10 @@ export class WasmBridge {
   }
 
   getTableDimensionsByPath(sectionIndex: number, parentPara: number, pathJson: string): TableDimensions {
-    const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.getTableDimensions(sectionIndex, parentPara, parsed.controlIndex) : { rowCount: 0, colCount: 0, cellCount: 0 };
+    const table = this.cachedTableForPath(sectionIndex, parentPara, normalizeCellPath(pathJson));
+    return table
+      ? { rowCount: table.rowCount, colCount: table.colCount, cellCount: table.cellCount }
+      : { rowCount: 0, colCount: 0, cellCount: 0 };
   }
 
   private cellCoordsFromIndex(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): { row: number; col: number; rowCount: number; colCount: number } {
@@ -3899,9 +4068,17 @@ export class WasmBridge {
   }
 
   getCellInfoByPath(sec: number, ppi: number, pathJson: string, cellIdx?: number): CellInfo {
-    const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return { row: 0, col: 0, rowSpan: 1, colSpan: 1 };
-    return this.getCellInfo(sec, ppi, parsed.controlIndex, cellIdx ?? parsed.cellIndex);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return { row: 0, col: 0, rowSpan: 1, colSpan: 1 };
+    const last = path[path.length - 1];
+    const cellIndex = cellIdx ?? last.cellIndex;
+    const table = this.cachedTableForPath(sec, ppi, path);
+    if (!table) return { row: 0, col: 0, rowSpan: 1, colSpan: 1 };
+    const cols = Math.max(1, table.colCount);
+    const row = Math.floor(cellIndex / cols);
+    const col = cellIndex % cols;
+    const cell = table.cells.get(`${row}:${col}`);
+    return { row, col, rowSpan: cell?.rowSpan ?? 1, colSpan: cell?.colSpan ?? 1 };
   }
 
   getCellParagraphCount(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number): number {
@@ -3911,9 +4088,9 @@ export class WasmBridge {
   }
 
   getCellParagraphCountByPath(sec: number, ppi: number, pathJson: string, cellIdx?: number): number {
-    const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return 0;
-    return this.getCellParagraphCount(sec, ppi, parsed.controlIndex, cellIdx ?? parsed.cellIndex);
+    void cellIdx;
+    const resolved = this.resolveCellPathContext(sec, ppi, normalizeCellPath(pathJson));
+    return resolved ? Math.max(1, resolved.cell.paragraphs.length) : 0;
   }
 
   private getCellParagraphText(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number): string {
@@ -3927,10 +4104,13 @@ export class WasmBridge {
   }
 
   getCellParagraphLengthByPath(sec: number, ppi: number, pathJson: string, cellParaOrLogical?: number | boolean): number {
-    const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return 0;
-    const cellPara = typeof cellParaOrLogical === 'number' ? cellParaOrLogical : parsed.cellParaIndex;
-    return this.getCellParagraphLength(sec, ppi, parsed.controlIndex, parsed.cellIndex, cellPara);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return 0;
+    if (typeof cellParaOrLogical === 'number') {
+      path[path.length - 1] = { ...path[path.length - 1], cellParaIndex: cellParaOrLogical };
+    }
+    const resolved = this.resolveCellPathContext(sec, ppi, path);
+    return resolved ? Array.from(resolved.text).length : 0;
   }
 
   getTextInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, count: number): string {
@@ -3938,10 +4118,10 @@ export class WasmBridge {
     return [...text].slice(offset, offset + count).join('');
   }
 
-  getTextInCellByPath(sec: number, ppi: number, pathJson: string, cellPara: number, offset: number, count: number): string {
-    const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return '';
-    return this.getTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, cellPara, offset, count);
+  getTextInCellByPath(sec: number, ppi: number, pathJson: string, offset: number, count: number): string {
+    const resolved = this.resolveCellPathContext(sec, ppi, normalizeCellPath(pathJson));
+    if (!resolved) return '';
+    return Array.from(resolved.text).slice(offset, offset + count).join('');
   }
 
   insertTextInCell(sectionIndex: number, parentPara: number, controlIndex: number, cellIndex: number, cellPara: number, offset: number, text: string): string {
@@ -4178,8 +4358,25 @@ export class WasmBridge {
     return this.getTableCellBboxes(sec, ppi, ci, pageIdx);
   }
   getTableCellBboxesByPath(sec: number, ppi: number, pathJson: string): CellBbox[] {
-    const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.getTableCellBboxes(sec, ppi, parsed.controlIndex) : [];
+    const path = normalizeCellPath(pathJson);
+    const table = this.cachedTableForPath(sec, ppi, path);
+    if (table && table.bboxes.length > 0) return table.bboxes.slice();
+    if (path.length > 1) {
+      const outer = path[0];
+      const outerTable = this.getCachedTable(sec, ppi, outer.controlIndex);
+      const outerBox = outerTable?.bboxes.find((b) => b.cellIdx === outer.cellIndex);
+      if (outerBox) {
+        const last = path[path.length - 1];
+        const cols = Math.max(1, table?.colCount ?? 1);
+        return [{
+          ...outerBox,
+          cellIdx: last.cellIndex,
+          row: Math.floor(last.cellIndex / cols),
+          col: last.cellIndex % cols,
+        }];
+      }
+    }
+    return table ? table.bboxes.slice() : [];
   }
   getTableBBox(sec: number, ppi: number, ci: number): { pageIndex: number; x: number; y: number; w: number; h: number; width: number; height: number } | null {
     const boxes = this.getTableCellBboxes(sec, ppi, ci);
@@ -4226,8 +4423,29 @@ export class WasmBridge {
     };
   }
   getTablePropertiesByPath(sec: number, ppi: number, pathJson: string): TableProperties {
-    const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.getTableProperties(sec, ppi, parsed.controlIndex) : this.getTableProperties(sec, ppi, 0);
+    const table = this.cachedTableForPath(sec, ppi, normalizeCellPath(pathJson));
+    if (!table) {
+      return {
+        cellSpacing: 0,
+        paddingLeft: 0,
+        paddingRight: 0,
+        paddingTop: 0,
+        paddingBottom: 0,
+        pageBreak: 1,
+        repeatHeader: true,
+        treatAsChar: true,
+      };
+    }
+    return {
+      cellSpacing: table.cellSpacing ?? 0,
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+      pageBreak: table.pageBreak ?? 1,
+      repeatHeader: table.repeatHeader ?? true,
+      treatAsChar: table.treatAsChar ?? true,
+    };
   }
   setTableProperties(
     sec: number,
@@ -5814,6 +6032,46 @@ export class WasmBridge {
     if (current.paraIndex === null || current.sectionIndex < 0) return null;
     const startOffset = current.startCharIdx ?? 0;
     const endOffset = Math.max(startOffset, current.endCharIdx ?? startOffset);
+    const pathEntries = Array.isArray(current.path) ? current.path : [];
+    if (pathEntries.length > 0) {
+      const tuplePath = pathEntries.map((entry) => [
+        entry.controlIndex,
+        entry.type === 'cell' ? entry.cellIndex : 0,
+        entry.paraIndex,
+      ]);
+      const pathJson = JSON.stringify(tuplePath);
+      const rect = this.getCursorRectByPath(current.sectionIndex, current.paraIndex, pathJson, startOffset);
+      if (!rect) return null;
+      const last = tuplePath[tuplePath.length - 1];
+      const cellPath: CellPathEntry[] = pathEntries.map((entry) => ({
+        controlIndex: entry.controlIndex,
+        cellIndex: entry.type === 'cell' ? entry.cellIndex : 0,
+        cellParaIndex: entry.paraIndex,
+      }));
+      const start: DocumentPosition = {
+        sectionIndex: current.sectionIndex,
+        paragraphIndex: current.paraIndex,
+        charOffset: startOffset,
+        parentParaIndex: current.paraIndex,
+        controlIndex: last[0],
+        cellIndex: last[1],
+        cellParaIndex: last[2],
+        cellPath,
+      };
+      const end: DocumentPosition = { ...start, charOffset: endOffset };
+      const highlight = endOffset > startOffset
+        ? this.getSelectionRectsInCellByPath(
+            current.sectionIndex,
+            current.paraIndex,
+            pathJson,
+            last[2],
+            startOffset,
+            last[2],
+            endOffset,
+          )
+        : [];
+      return { start, end, rect, highlight };
+    }
     const rect = this.getCursorRect(current.sectionIndex, current.paraIndex, startOffset);
     if (!rect) return null;
     const start: DocumentPosition = {
@@ -5835,9 +6093,6 @@ export class WasmBridge {
     if (!this.sessionId) {
       return JSON.stringify({ ok: false, code: 'memo_unsupported_place', message: '문서가 열려 있지 않습니다.' });
     }
-    if (target.cellPath.length > 0) {
-      return JSON.stringify({ ok: false, code: 'memo_unsupported_place', message: '메모는 본문 문단에만 넣을 수 있습니다.' });
-    }
     const authorText = String(author ?? '').trim();
     const body = String(text ?? '').replace(/[\r\n]+$/, '');
     if (!body.trim()) {
@@ -5847,8 +6102,28 @@ export class WasmBridge {
       return JSON.stringify({ ok: false, code: 'memo_text_too_long', message: '메모 내용이 너무 깁니다.' });
     }
     const paraIndex = target.para;
+    const cellPath = normalizeCellPath(target.cellPath ?? []);
+    const memoPath = cellPath.map((step) => ({
+      type: 'cell' as const,
+      controlIndex: step.controlIndex,
+      cellIndex: step.cellIndex,
+      paraIndex: step.cellParaIndex,
+    }));
+    const pathMatches = (memo: MemoInfo): boolean => {
+      const existing = memo.path ?? [];
+      if (existing.length !== memoPath.length) return false;
+      return existing.every((entry, index) => {
+        const next = memoPath[index];
+        return entry.type === next.type
+          && entry.controlIndex === next.controlIndex
+          && (entry.type === 'cell' ? entry.cellIndex : 0) === next.cellIndex
+          && entry.paraIndex === next.paraIndex;
+      });
+    };
     const overlaps = this._memos.some((memo) => memo.sectionIndex === target.section
-      && memo.paraIndex === paraIndex && (memo.startCharIdx ?? 0) < end && start < (memo.endCharIdx ?? start));
+      && memo.paraIndex === paraIndex
+      && pathMatches(memo)
+      && (memo.startCharIdx ?? 0) < end && start < (memo.endCharIdx ?? start));
     if (overlaps) {
       return JSON.stringify({ ok: false, code: 'memo_overlap', message: '선택한 범위에 이미 메모가 있습니다.' });
     }
@@ -5869,11 +6144,11 @@ export class WasmBridge {
       paraIndex,
       startCharIdx: start,
       endCharIdx: Math.max(start, end),
-      path: null,
+      path: memoPath.length > 0 ? memoPath : null,
     }];
     this._memos = next;
     this.onMemosChanged?.();
-    this.enqueueMutationOp('insertMemo', {
+    const payload: Record<string, unknown> = {
       section: target.section,
       para: paraIndex,
       startChar: start,
@@ -5881,7 +6156,15 @@ export class WasmBridge {
       author: authorText,
       text: body,
       date,
-    }, true);
+    };
+    if (memoPath.length > 0) {
+      payload.cellPath = memoPath.map((entry) => ({
+        controlIndex: entry.controlIndex,
+        cellIndex: entry.cellIndex,
+        cellParaIndex: entry.paraIndex,
+      }));
+    }
+    this.enqueueMutationOp('insertMemo', payload, true);
     return JSON.stringify({ ok: true, id });
   }
   insertMemoReply(): string {

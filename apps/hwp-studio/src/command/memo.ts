@@ -20,10 +20,17 @@ function insertionAt(services: CommandServices, params?: Record<string, unknown>
       ? (params?.selection as { start: DocumentPosition; end: DocumentPosition } | null | undefined) ?? null
       : (ih.hasSelection() ? ih.getSelection() : null);
     const range = hyperlinkRange(pointer ?? ih.getCursorPosition(), rawSelection);
-    if (range.target.cellPath.length > 0) return null;
     const { section, para } = range.target;
-    const length = services.wasm.getParagraphLength(section, para);
-    const context = services.wasm.getTextRange(section, para, length > 0 ? 0 : 0, length);
+    const pathJson = range.target.cellPath.length > 0
+      ? JSON.stringify(range.target.cellPath.map(([controlIndex, cellIndex, cellParaIndex]) =>
+        ({ controlIndex, cellIndex, cellParaIndex })))
+      : '';
+    const length = pathJson
+      ? services.wasm.getCellParagraphLengthByPath(section, para, pathJson)
+      : services.wasm.getParagraphLength(section, para);
+    const context = pathJson
+      ? services.wasm.getTextInCellByPath(section, para, pathJson, 0, length)
+      : services.wasm.getTextRange(section, para, 0, length);
     let start = range.start;
     let end = range.end;
     if (!rawSelection) {
@@ -66,7 +73,7 @@ export function openMemoDialog(
     ? null
     : insertionAt(services, params);
   if (compose === 'insert' && !insertion) {
-    showToast({ message: '메모는 본문 문단에만 넣을 수 있습니다.' });
+    showToast({ message: '메모를 넣을 수 없는 위치입니다.' });
     return;
   }
   const dialog = new HwpMemoDialog(services, controller, {

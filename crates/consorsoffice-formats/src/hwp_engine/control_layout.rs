@@ -32,6 +32,7 @@ use hwp2x::EditorSession;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::hwp_engine::note_equation::note_equation_boxes;
 use crate::hwp_engine::session::render_equation_preview_svg;
 use crate::ConsorsOfficeError;
 
@@ -2050,6 +2051,57 @@ fn take_equation_box(
     clippy::too_many_arguments,
     reason = "equation layout emission threads the page context"
 )]
+struct CellEquationEntry<'a> {
+    path: Vec<HwpCellPathEntry>,
+    eq_ord: usize,
+    eq: &'a hwp2x::model::EquationObject,
+}
+
+fn walk_cell_equations<'a>(
+    paragraph: &'a Paragraph,
+    base_path: &mut Vec<HwpCellPathEntry>,
+    out: &mut Vec<CellEquationEntry<'a>>,
+) {
+    let mut eq_ord = 0usize;
+    let mut table_ord = 0usize;
+    for run in &paragraph.runs {
+        match &run.control {
+            Some(InlineControl::Equation(eq)) => {
+                out.push(CellEquationEntry {
+                    path: base_path.clone(),
+                    eq_ord,
+                    eq,
+                });
+                eq_ord += 1;
+            }
+            Some(InlineControl::Table(tbl)) => {
+                let ci = table_ord;
+                table_ord += 1;
+                let cols = usize::from(tbl.col_count.max(1));
+                for (row_index, row) in tbl.rows.iter().enumerate() {
+                    for cell in &row.cells {
+                        let cell_index = row_index * cols + usize::from(cell.col);
+                        for (cp_index, cp) in cell.paragraphs.iter().enumerate() {
+                            base_path.push(HwpCellPathEntry {
+                                control_idx: ci,
+                                cell_idx: cell_index,
+                                cell_para_idx: cp_index,
+                            });
+                            walk_cell_equations(cp, base_path, out);
+                            base_path.pop();
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "cell equation layout emission threads the page context"
+)]
 fn append_cell_equation_items(
     session: &EditorSession,
     table: &hwp2x::model::Table,
@@ -2099,15 +2151,15 @@ fn append_cell_equation_items(
         let Some(cell) = table.cell(row, col) else {
             continue;
         };
+        let outer_cell_index = row.saturating_mul(cols).saturating_add(col);
         let mut equations = Vec::new();
         for (cell_para_index, cell_para) in cell.paragraphs.iter().enumerate() {
-            let mut eq_ord = 0usize;
-            for run in &cell_para.runs {
-                if let Some(InlineControl::Equation(eq)) = &run.control {
-                    equations.push((cell_para_index, eq_ord, eq));
-                    eq_ord += 1;
-                }
-            }
+            let mut path = vec![HwpCellPathEntry {
+                control_idx: table_index,
+                cell_idx: outer_cell_index,
+                cell_para_idx: cell_para_index,
+            }];
+            walk_cell_equations(cell_para, &mut path, &mut equations);
         }
         if equations.is_empty() {
             continue;
@@ -2125,14 +2177,24 @@ fn append_cell_equation_items(
         if cell_runs.is_empty() {
             continue;
         }
-        let cell_index = row.saturating_mul(cols).saturating_add(col);
         let mut cursor = 0usize;
-        for (cell_para_index, eq_ord, eq) in equations {
-            let (expected_w, _) =
-                eq_cache.size(&eq.script, eq.base_size.raw(), eq.color.to_hwp_bgr());
+        for entry in equations {
+            let (expected_w, _) = eq_cache.size(
+                &entry.eq.script,
+                entry.eq.base_size.raw(),
+                entry.eq.color.to_hwp_bgr(),
+            );
             let Some((x, y, w, h)) = take_equation_box(&cell_runs, &mut cursor, expected_w) else {
                 continue;
             };
+            let last = entry.path.last();
+            let mut stable_index = vec![sec, para, table_index];
+            for step in &entry.path {
+                stable_index.push(step.control_idx);
+                stable_index.push(step.cell_idx);
+                stable_index.push(step.cell_para_idx);
+            }
+            stable_index.push(entry.eq_ord);
             out.push(HwpControlLayoutItem {
                 kind: "equation",
                 object_kind: Some("equation"),
@@ -2142,24 +2204,20 @@ fn append_cell_equation_items(
                 h,
                 sec_idx: Some(sec),
                 para_idx: Some(para),
-                control_idx: Some(eq_ord),
+                control_idx: Some(entry.eq_ord),
                 x1: None,
                 y1: None,
                 x2: None,
                 y2: None,
                 plane: 2,
                 z_order: 0,
-                stable_index: vec![sec, para, table_index, cell_index, cell_para_index, eq_ord],
+                stable_index,
                 wrap: None,
                 missing: None,
-                cell_idx: Some(cell_index),
-                cell_para_idx: Some(cell_para_index),
+                cell_idx: last.map(|s| s.cell_idx),
+                cell_para_idx: last.map(|s| s.cell_para_idx),
                 outer_table_control_idx: Some(table_index),
-                cell_path: Some(vec![HwpCellPathEntry {
-                    control_idx: table_index,
-                    cell_idx: cell_index,
-                    cell_para_idx: cell_para_index,
-                }]),
+                cell_path: Some(entry.path),
                 note_ref: None,
                 header_footer: None,
                 chart_container: None,
@@ -2412,7 +2470,6 @@ pub(crate) fn compute_page_control_layout_with(
         &mut eq_cache,
         &mut out,
     );
-
     let shape_boxes: Vec<ShapeBox> = out
         .iter()
         .filter_map(|item| {
@@ -2455,6 +2512,63 @@ pub(crate) fn compute_page_control_layout_with(
     );
     if let Some(plan) = note_plan {
         out.extend(plan.controls.iter().cloned());
+    } else {
+        for entry in note_equation_boxes(tree) {
+            let Some(note) = entry.get("noteRef").cloned().and_then(|value| {
+                serde_json::from_value::<crate::hwp_engine::session::HwpNoteRef>(value).ok()
+            }) else {
+                continue;
+            };
+            let (Some(x), Some(y), Some(w), Some(h)) = (
+                finite(entry.get("x")),
+                finite(entry.get("y")),
+                finite(entry.get("w")),
+                finite(entry.get("h")),
+            ) else {
+                continue;
+            };
+            let kind = if note.kind == "endnote" { "endnote" } else { "footnote" };
+            out.push(HwpControlLayoutItem {
+                kind: "equation",
+                object_kind: Some("equation"),
+                x,
+                y,
+                w: w.max(4.0),
+                h: h.max(4.0),
+                sec_idx: Some(note.section_idx),
+                para_idx: Some(note.para_idx),
+                control_idx: Some(note.control_idx),
+                x1: None,
+                y1: None,
+                x2: None,
+                y2: None,
+                plane: 2,
+                z_order: 0,
+                stable_index: vec![
+                    note.section_idx,
+                    1_000_001 + note.control_idx,
+                    note.note_para_idx,
+                    note.inner_control_idx,
+                ],
+                wrap: None,
+                missing: None,
+                cell_idx: None,
+                cell_para_idx: None,
+                outer_table_control_idx: None,
+                cell_path: None,
+                note_ref: Some(HwpNoteControlRef {
+                    kind,
+                    section_idx: note.section_idx,
+                    para_idx: note.para_idx,
+                    control_idx: note.control_idx,
+                    note_para_idx: note.note_para_idx,
+                    inner_control_idx: note.inner_control_idx,
+                    object_type: None,
+                }),
+                header_footer: None,
+                chart_container: None,
+            });
+        }
     }
     Ok(out)
 }

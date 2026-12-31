@@ -4853,6 +4853,13 @@ fn try_dispatch_mutation(
                 | (_, _, _, _, Err(e), _, _)
                 | (_, _, _, _, _, Err(e), _) => return Some(error_json(&e)),
             };
+            let cell_path = match obj.get("cellPath").or_else(|| obj.get("cell_path")) {
+                Some(value) if !value.is_null() => match parse_cell_path_steps(value) {
+                    Ok(steps) => steps,
+                    Err(err) => return Some(error_json(&err)),
+                },
+                _ => Vec::new(),
+            };
             Some(run_mutation(
                 reg,
                 session_id,
@@ -4860,9 +4867,10 @@ fn try_dispatch_mutation(
                 now,
                 delta_opts,
                 move |session| {
-                    let id = session.insert_memo(
+                    let id = session.insert_memo_at_path(
                         section,
                         para,
+                        &cell_path,
                         start_char,
                         end_char,
                         &author,

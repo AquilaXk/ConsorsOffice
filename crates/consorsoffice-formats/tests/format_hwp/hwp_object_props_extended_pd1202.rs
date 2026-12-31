@@ -412,14 +412,27 @@ fn nested_equation_addressing_layout_and_roundtrip() {
         header_eq.y < 140.0,
         "header box is in the top band: {header_eq:?}"
     );
+    let note_items: Vec<_> = items
+        .iter()
+        .filter(|item| item.kind == "equation" && item.note_ref.is_some())
+        .collect();
     assert_eq!(
-        items
-            .iter()
-            .filter(|item| item.kind == "equation" && item.note_ref.is_some())
-            .count(),
-        0,
-        "v1 footnote lines are plain text and do not emit equation selection boxes"
+        note_items.len(),
+        1,
+        "typeset note equations emit equation selection boxes"
     );
+    assert_eq!(
+        note_items[0].note_ref,
+        Some(HwpNoteRef {
+            kind: "footnote".to_string(),
+            section_idx: 0,
+            para_idx: 0,
+            control_idx: 0,
+            note_para_idx: 0,
+            inner_control_idx: 0,
+        })
+    );
+    assert!(note_items[0].x.is_finite() && note_items[0].y.is_finite() && note_items[0].w > 4.0);
 
     let cell_path = [HwpCellPathStep {
         control_index: 0,

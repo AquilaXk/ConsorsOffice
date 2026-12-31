@@ -470,19 +470,19 @@ export function paintHwp2xLayerTree(
           }
           break;
         }
-        case 'clipRectPush': {
-          ctx.save();
-          clipDepth += 1;
-          ctx.beginPath();
-          ctx.rect(op.x ?? 0, op.y ?? 0, op.width ?? 0, op.height ?? 0);
-          ctx.clip();
-          break;
-        }
         case 'clipPathPush': {
           if (!op.cmds?.length) break;
           ctx.save();
           clipDepth += 1;
           tracePath(ctx, op.cmds);
+          ctx.clip();
+          break;
+        }
+        case 'clipRectPush': {
+          ctx.save();
+          clipDepth += 1;
+          ctx.beginPath();
+          ctx.rect(op.x ?? 0, op.y ?? 0, op.width ?? 0, op.height ?? 0);
           ctx.clip();
           break;
         }

@@ -7,8 +7,9 @@
 //! radius, ...) is validated here and persisted in [`HwpSessionMeta::object_props`].
 //! Unknown keys are ignored so older bridges that send extra fields keep working.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
+use hwp2x::model::{Document, InlineControl};
 use serde_json::{Map, Value};
 
 use crate::ConsorsOfficeError;
@@ -297,10 +298,270 @@ pub fn overlay_ext(map: &mut Map<String, Value>, ext: Option<&Value>) {
     }
 }
 
+/// Stable object identity fingerprint used in metadata keys.
+///
+/// Only attributes that survive property patching and container round-trips participate:
+/// pictures use their binary item id, shapes use their geometry kind and points, text boxes
+/// use their border/fill id. Size, offsets, wrap mode, stroke and fill are intentionally
+/// excluded because `setPictureProperties`/`setShapeProperties` mutate them.
+fn object_fingerprint(control: &InlineControl) -> Option<(&'static str, String)> {
+    match control {
+        InlineControl::Picture(pic) => Some(("picture", format!("p{}", pic.bin_item_id))),
+        InlineControl::Shape(shape) => {
+            let mut points = String::new();
+            for (x, y) in &shape.points {
+                points.push_str(&format!("{}:{},", x.raw(), y.raw()));
+            }
+            Some(("shape", format!("s{:?}|{points}", shape.kind)))
+        }
+        InlineControl::TextBox(tb) => {
+            let text = tb
+                .paragraphs
+                .iter()
+                .map(hwp2x::model::Paragraph::plain_text)
+                .collect::<Vec<_>>()
+                .join("\n");
+            Some((
+                "textbox",
+                format!("t{}|{}", tb.paragraphs.len(), fingerprint_digest(&text)),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn fingerprint_digest(fingerprint: &str) -> String {
+    // FNV-1a 64-bit keeps the key compact and deterministic across runs and platforms.
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for byte in fingerprint.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn stable_key_from_fingerprint(
+    section: usize,
+    kind: &str,
+    digest: &str,
+    occurrence: usize,
+) -> String {
+    format!("obj:v2:{section}:{kind}:{digest}:{occurrence}")
+}
+
+/// Computes the stable metadata key for the `ordinal`-th control of `kind` in `(section, para)`.
+///
+/// The key is independent of the paragraph index so inserting or deleting preceding
+/// paragraphs keeps extended properties attached to the same object.
+pub(crate) fn stable_object_key(
+    doc: &Document,
+    section: usize,
+    para: usize,
+    kind: &str,
+    ordinal: usize,
+) -> Option<String> {
+    let target = doc.sections.get(section)?.paragraphs.get(para)?;
+    target
+        .runs
+        .iter()
+        .filter_map(|run| run.control.as_ref())
+        .filter(|control| object_fingerprint(control).is_some_and(|(k, _)| k == kind))
+        .nth(ordinal)?;
+
+    let mut occurrences: HashMap<String, usize> = HashMap::new();
+    for (pi, paragraph) in doc.sections.get(section)?.paragraphs.iter().enumerate() {
+        let mut ord = 0usize;
+        for run in &paragraph.runs {
+            let Some(control) = run.control.as_ref() else {
+                continue;
+            };
+            let Some((ctrl_kind, fp)) = object_fingerprint(control) else {
+                continue;
+            };
+            if ctrl_kind != kind {
+                continue;
+            }
+            let digest = fingerprint_digest(&fp);
+            let seen = *occurrences.entry(digest.clone()).or_insert(0);
+            if pi == para && ord == ordinal {
+                return Some(stable_key_from_fingerprint(section, kind, &digest, seen));
+            }
+            *occurrences.entry(digest).or_insert(0) = seen + 1;
+            ord += 1;
+        }
+    }
+    None
+}
+
+/// Looks up extended properties for a control using its stable object key.
+pub(crate) fn lookup_object_ext<'a>(
+    props: &'a BTreeMap<String, Value>,
+    doc: &Document,
+    section: usize,
+    para: usize,
+    kind: &str,
+    ordinal: usize,
+) -> Option<&'a Value> {
+    if props.is_empty() {
+        return None;
+    }
+    let key = stable_object_key(doc, section, para, kind, ordinal)?;
+    props.get(&key)
+}
+
+fn parse_legacy_key(key: &str) -> Option<(usize, usize, &str, usize)> {
+    let rest = key.strip_prefix("body:")?;
+    let mut parts = rest.split(':');
+    let section = parts.next()?.parse().ok()?;
+    let para = parts.next()?.parse().ok()?;
+    let kind = parts.next()?;
+    let ordinal = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((section, para, kind, ordinal))
+}
+
+/// Rewrites legacy `body:sec:para:kind:ordinal` keys into stable object keys.
+///
+/// Call this once when session metadata is loaded, before any edit can shift paragraph
+/// indices. Unresolvable legacy entries (objects no longer present) are dropped.
+pub(crate) fn migrate_legacy_object_props(doc: &Document, props: &mut BTreeMap<String, Value>) {
+    let legacy: Vec<(String, usize, usize, String, usize, Value)> = props
+        .iter()
+        .filter_map(|(key, value)| {
+            let (section, para, kind, ordinal) = parse_legacy_key(key)?;
+            Some((
+                key.clone(),
+                section,
+                para,
+                kind.to_string(),
+                ordinal,
+                value.clone(),
+            ))
+        })
+        .collect();
+    if legacy.is_empty() {
+        return;
+    }
+    for (old_key, section, para, kind, ordinal, value) in legacy {
+        props.remove(&old_key);
+        let Some(new_key) = stable_object_key(doc, section, para, &kind, ordinal) else {
+            continue;
+        };
+        props.entry(new_key).or_insert(value);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hwp2x::model::{Paragraph, PictureObject, Run, ShapeKind, ShapeObject, TextWrapMode};
+    use hwp2x::{ColorRef, Document, HwpUnit};
     use serde_json::json;
+
+    fn picture(bin_item_id: u16) -> PictureObject {
+        PictureObject {
+            bin_item_id,
+            width: HwpUnit::from_mm(40.0),
+            height: HwpUnit::from_mm(30.0),
+            treat_as_char: true,
+            wrap_mode: TextWrapMode::Square,
+            alt_text: String::new(),
+        }
+    }
+
+    #[test]
+    fn stable_key_survives_paragraph_insertion_and_deletion() {
+        let mut doc = Document::new_blank();
+        doc.sections[0].paragraphs = vec![
+            Paragraph::from_text("first"),
+            Paragraph {
+                runs: vec![Run::control(0, InlineControl::Picture(picture(7)))],
+                ..Paragraph::default()
+            },
+        ];
+        let key = stable_object_key(&doc, 0, 1, "picture", 0).expect("key");
+        assert!(key.starts_with("obj:v2:0:picture:"));
+        assert!(!key.contains(":para:"));
+        doc.sections[0]
+            .paragraphs
+            .insert(0, Paragraph::from_text("inserted before"));
+        assert_eq!(
+            stable_object_key(&doc, 0, 2, "picture", 0).as_deref(),
+            Some(key.as_str())
+        );
+        doc.sections[0].paragraphs.remove(0);
+        assert_eq!(
+            stable_object_key(&doc, 0, 1, "picture", 0).as_deref(),
+            Some(key.as_str())
+        );
+    }
+
+    #[test]
+    fn stable_key_ignores_property_mutable_attributes_and_disambiguates_occurrences() {
+        let mut doc = Document::new_blank();
+        let mut shape_a = ShapeObject {
+            kind: ShapeKind::Rectangle,
+            ..ShapeObject::default()
+        };
+        let mut shape_b = ShapeObject {
+            kind: ShapeKind::Rectangle,
+            fill_color: Some(ColorRef::WHITE),
+            ..ShapeObject::default()
+        };
+        doc.sections[0].paragraphs[0].runs = vec![
+            Run::control(0, InlineControl::Shape(Box::new(shape_a.clone()))),
+            Run::control(0, InlineControl::Shape(Box::new(shape_b.clone()))),
+        ];
+        let key_a = stable_object_key(&doc, 0, 0, "shape", 0).expect("shape a");
+        let key_b = stable_object_key(&doc, 0, 0, "shape", 1).expect("shape b");
+        assert_ne!(key_a, key_b);
+        shape_a.width = HwpUnit::from_mm(80.0);
+        shape_b.stroke_width = HwpUnit::from_mm(1.0);
+        doc.sections[0].paragraphs[0].runs = vec![
+            Run::control(0, InlineControl::Shape(Box::new(shape_a))),
+            Run::control(0, InlineControl::Shape(Box::new(shape_b))),
+        ];
+        assert_eq!(
+            stable_object_key(&doc, 0, 0, "shape", 0).as_deref(),
+            Some(key_a.as_str())
+        );
+        assert_eq!(
+            stable_object_key(&doc, 0, 0, "shape", 1).as_deref(),
+            Some(key_b.as_str())
+        );
+    }
+
+    #[test]
+    fn legacy_body_keys_migrate_to_stable_keys() {
+        let mut doc = Document::new_blank();
+        doc.sections[0].paragraphs = vec![
+            Paragraph::from_text("intro"),
+            Paragraph {
+                runs: vec![Run::control(0, InlineControl::Picture(picture(3)))],
+                ..Paragraph::default()
+            },
+        ];
+        let mut props = BTreeMap::new();
+        props.insert(
+            "body:0:1:picture:0".to_string(),
+            json!({ "rotationAngle": 30 }),
+        );
+        props.insert("unrelated".to_string(), json!({}));
+        migrate_legacy_object_props(&doc, &mut props);
+        assert!(!props.contains_key("body:0:1:picture:0"));
+        assert!(props.contains_key("unrelated"));
+        let key = stable_object_key(&doc, 0, 1, "picture", 0).expect("stable key");
+        assert_eq!(props[&key], json!({ "rotationAngle": 30 }));
+        doc.sections[0]
+            .paragraphs
+            .insert(0, Paragraph::from_text("inserted"));
+        assert_eq!(
+            lookup_object_ext(&props, &doc, 0, 2, "picture", 0),
+            Some(&json!({ "rotationAngle": 30 }))
+        );
+    }
 
     #[test]
     fn merge_ext_patch_validates_and_ignores_unknown_keys() {

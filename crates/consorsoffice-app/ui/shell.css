@@ -7071,7 +7071,6 @@ body.sheet-split-resizing {
   .dialog-input,
   .dialog-text-input,
   .dialog-select,
-  .custom-select-trigger,
   .tool-dialog input[type="checkbox"],
   .tool-dialog input[type="radio"] {
     border-width: var(--control-border-width);
@@ -7084,7 +7083,6 @@ body.sheet-split-resizing {
   .dialog-input:disabled,
   .dialog-text-input:disabled,
   .dialog-select:disabled,
-  .custom-select-trigger:disabled,
   .tool-dialog input[type="checkbox"]:disabled,
   .tool-dialog input[type="radio"]:disabled {
     border-color: GrayText;
@@ -7093,7 +7091,6 @@ body.sheet-split-resizing {
 
   .dialog-tab:focus-visible,
   .sb-btn:focus-visible,
-  .custom-select-trigger:focus-visible,
   .dialog-input:focus-visible,
   .dialog-text-input:focus-visible,
   .dialog-select:focus-visible {
@@ -7110,10 +7107,6 @@ body.sheet-split-resizing {
     forced-color-adjust: auto;
     color: currentColor;
   }
-
-  .custom-select-arrow {
-    color: ButtonText;
-  }
 }
 
 @media (prefers-contrast: more) {
@@ -7123,14 +7116,12 @@ body.sheet-split-resizing {
   .dialog-input,
   .dialog-text-input,
   .dialog-select,
-  .custom-select-trigger,
   .sb-btn {
     border-color: var(--ui-text);
   }
 
   .dialog-tab:focus-visible,
   .sb-btn:focus-visible,
-  .custom-select-trigger:focus-visible,
   .dialog-input:focus-visible,
   .dialog-text-input:focus-visible,
   .dialog-select:focus-visible {

@@ -9,7 +9,7 @@ const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 const stripComments = (css) => css.replaceAll(/\/\*[\s\S]*?\*\//g, "");
 
-const TARGET_FILES = ["tokens.css", "styles.css", "shell.css", "home.css"];
+const TARGET_FILES = ["styles.css", "shell.css", "home.css"];
 
 function extractMediaBlock(css, query) {
   const clean = stripComments(css);
@@ -115,9 +115,8 @@ test("default light and dark theme token blocks in tokens.css remain completely 
   const tokens = readUi("tokens.css");
   const lightStart = tokens.indexOf("\n:root {");
   const darkStart = tokens.indexOf('\n:root[data-theme-effective="dark"] {');
-  const forcedStart = tokens.indexOf("@media (forced-colors: active)");
   assert.ok(lightStart > 0 && darkStart > lightStart, "light and dark blocks keep their order");
-  assert.ok(forcedStart > darkStart, "forced-colors block is appended after the dark theme block");
+  assert.equal(tokens.includes("@media (forced-colors: active)"), false, "forced-colors overrides live in home.css so tokens.css stays pure hex");
 
   const light = new Map(cssDeclarations(tokens.slice(lightStart, darkStart)));
   assert.equal(light.get("--ui-bg"), "#f0f0f0");

@@ -814,9 +814,24 @@ select:focus-visible,
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible,
-  [contenteditable="true"]:focus-visible {
+  [contenteditable="true"]:focus-visible,
+  .custom-select-trigger:focus-visible {
     outline: var(--focus-ring-width) solid Highlight;
     outline-offset: var(--control-border-width);
+  }
+  .custom-select-trigger {
+    border-width: var(--control-border-width);
+    border-style: solid;
+    border-color: ButtonText;
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  .custom-select-trigger:disabled {
+    border-color: GrayText;
+    color: GrayText;
+  }
+  .custom-select-arrow {
+    color: ButtonText;
   }
   .tb-btn,
   .eo-glyph-btn,
@@ -874,11 +889,13 @@ select:focus-visible,
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible,
-  [contenteditable="true"]:focus-visible {
+  [contenteditable="true"]:focus-visible,
+  .custom-select-trigger:focus-visible {
     outline: var(--focus-ring-width) solid var(--color-focus-border);
     outline-offset: var(--control-border-width);
   }
   .sb-select,
+  .custom-select-trigger,
   .editor-surface,
   .sheet-table th,
   .sheet-table td {

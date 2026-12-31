@@ -369,7 +369,6 @@ impl SaveOutcome {
     /// the externally modified original file untouched (PD-541). Reports the recovery file's name
     /// and folder (PD-1117).
     pub fn conflict_saved(recovery_path: &Path, bytes: usize) -> Self {
-        crate::audit_log::record_security_event("doc.save", "document", "ok", "conflict_saved");
         Self {
             status: "conflict_saved",
             name: recovery_path

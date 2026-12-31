@@ -98,6 +98,7 @@ const CLI_CONTRACT = {
   "ci-select-scope.mjs": { options: ["--json", "--files", "--github-output", "--event", "--base", "--head", "--shard"] },
   "copilot-eval-harness.mjs": { options: ["-h", "--help", "--live"] },
   "drop-suppressed-sarif.mjs": {},
+  "generate-sbom.mjs": { options: ["--output", "--root"] },
   "generate-desktop-icons.mjs": { options: ["--check", "--normalize-source"] },
   "hwp-roundtrip-cdp.mjs": { options: ["--app", "--chrome", "--port", "--out"] },
   "hwp-studio-harness.mjs": { options: ["--keep-profile"] },

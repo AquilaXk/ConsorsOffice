@@ -783,7 +783,10 @@ async fn save_tracked(
         InPlaceConflictResult::ConflictSaved {
             recovery_path,
             written,
-        } => Ok(SaveOutcome::conflict_saved(&recovery_path, written.bytes)),
+        } => {
+            audit_log::record_security_event("doc.save", "document", "ok", "conflict_saved");
+            Ok(SaveOutcome::conflict_saved(&recovery_path, written.bytes))
+        }
         InPlaceConflictResult::Saved(written) => {
             window_commands::note_written(app, window.label(), written.fingerprint);
             Ok(SaveOutcome::saved(&tracked.shown, written.bytes))

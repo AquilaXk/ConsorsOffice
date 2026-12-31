@@ -22,6 +22,7 @@ import { analyzeUnitSteppers, collectUnitSteppers } from "./unit-stepper.mjs";
 import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
+import { analyzeButtonWidths, collectButtons } from "./button-width.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -143,18 +144,27 @@ const boxWidthTokens = () => ({
   xl: tokenPx(DIALOG_TOKENS, "--control-width-xl"),
   full: String(DIALOG_TOKENS.get("--control-width-full") ?? "100%"),
 });
+const buttonWidthTokens = () => ({
+  sm: tokenPx(DIALOG_TOKENS, "--button-width-sm"),
+  md: tokenPx(DIALOG_TOKENS, "--button-width-md"),
+  lg: tokenPx(DIALOG_TOKENS, "--button-width-lg"),
+  xl: tokenPx(DIALOG_TOKENS, "--button-width-xl"),
+  paddingX: tokenPx(DIALOG_TOKENS, "--button-padding-x"),
+  borderWidth: tokenPx(DIALOG_TOKENS, "--button-border-width"),
+});
 
-/** Collects one open dialog of `page`, including its label-to-control gaps (PD-912). */
+/** Collects one open dialog of `page`, including its label-to-control gaps (PD-912) and button widths (PD-1161). */
 export async function measureDialog(page, dialogId) {
-  const [dialog, labelGaps, unitSteppers, boxInsets, boxWidths, boxTruncations] = await Promise.all([
+  const [dialog, labelGaps, unitSteppers, boxInsets, boxWidths, boxTruncations, buttons] = await Promise.all([
     page.evaluate(collectDialog, [dialogId, ROW_SELECTOR, CONTROL_SELECTOR, NON_BOX_TAGS]),
     page.evaluate(collectLabelGaps, [dialogId, CONTROL_SELECTOR]),
     page.evaluate(collectUnitSteppers, [dialogId]),
     page.evaluate(collectBoxInsets, [dialogId]),
     page.evaluate(collectBoxWidths, [dialogId, CONTROL_SELECTOR]),
     page.evaluate(collectBoxTruncations, [dialogId, { probeExpanded: true }]),
+    page.evaluate(collectButtons, [dialogId]),
   ]);
-  return { ...dialog, labelGaps, unitSteppers, boxInsets, boxWidths, boxTruncations };
+  return { ...dialog, labelGaps, unitSteppers, boxInsets, boxWidths, boxTruncations, buttons };
 }
 
 const near = (a, b) => Math.abs(a - b) <= TOLERANCE_PX;
@@ -169,7 +179,7 @@ export function widgetRegistry() {
  * Violations of one collected dialog as `{ key, message }`. `key` (`dialog rule element`) is what the known-violation list holds;
  * `message` carries the measured values.
  */
-export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size"), labelGap: labelGapTokens(), boxInset: boxInsetTokens(), boxWidth: boxWidthTokens() }, registry = widgetRegistry()) {
+export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height-"), font: tokenSizes("control-font-size"), labelGap: labelGapTokens(), boxInset: boxInsetTokens(), boxWidth: boxWidthTokens(), buttonWidth: buttonWidthTokens() }, registry = widgetRegistry()) {
   const allowed = { height: tokens.height ?? tokenSizes("control-height-"), font: tokens.font ?? tokenSizes("control-font-size") };
   const out = [];
   const { dialogId, controls, clipped } = raw;
@@ -226,6 +236,9 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
     out.push({ key: v.key, message: v.message });
   }
   for (const v of analyzeBoxWidths(dialogId, raw.boxWidths ?? [], tokens.boxWidth ?? boxWidthTokens())) {
+    out.push({ key: v.key, message: v.message });
+  }
+  for (const v of analyzeButtonWidths(dialogId, raw.buttons ?? [], tokens.buttonWidth ?? buttonWidthTokens())) {
     out.push({ key: v.key, message: v.message });
   }
   for (const v of analyzeBoxTruncations(dialogId, raw.boxTruncations ?? [], { allowUnresolvable: true })) {

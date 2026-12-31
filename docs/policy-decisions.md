@@ -17314,6 +17314,7 @@
 - **Why** 같은 역할의 확인/취소 버튼이 대화상자마다 46.5~114px로 달랐고, 라벨이 긴 버튼은 말줄임·잘림으로 이어졌다. 버튼도 박스 컨트롤과 같은 토큰 단계로 수렴시켜 너비를 기계적으로 검증한다.
 - **Trade-offs** 레거시 대화상자의 고정 좌표 버튼 폭이 토큰 폭으로 바뀌어 일부 캡처와 시각 레이아웃이 달라진다. 레거시 캡처 좌표 토큰 자체는 기존 시험 계약을 위해 남긴다.
 - **Verified by** `node --test scripts/test-webui-button-width-token-pd1161.mjs scripts/test-webui-box-width-token-pd1093.mjs scripts/test-design-guard.mjs scripts/test-policy-decisions-contract.mjs`, 전체 WebKit DOM 감사(라이트·다크)와 캡처 검사.
+- **Follow-up (2026-12-31)** 남은 런타임 버튼 너비 위반 30건(라이트 기준, 기존 감사 21건과 감사 밖 TOC 색인·그림·관련 근거 탭 7건, SHEET·SLIDE 옵션 빠른 실행 도구 모음 2건)을 `data-button-width` 토큰으로 수렴했다. TOC 대화상자 버튼의 레거시 `--modal-toc-button-width`·`--modal-toc-action-width` 규칙을 `.dialog-btn`에서 제거하고(토큰 정의는 기존 시험 계약용으로 남김), `scripts/webkit-dom/dialog-layout.mjs`가 대화상자 단계마다 `collectButtons`·`analyzeButtonWidths`를 실행해 WebKit 대화상자 시험 자체가 버튼 너비를 검사한다. `scripts/webkit-dom/dialogs.mjs`에 TOC 숨김 탭 3개와 SHEET·SLIDE 옵션 빠른 실행 도구 모음 단계를 추가했다. DOC 옵션 저장 탭의 `lg` 찾아보기 버튼(120px)이 경로 입력을 줄여 넘치지 않도록 `--options-dialog-width` 880px·`--options-save-label-width` 224px로 넓혔다.
 - **Revisit when** 버튼 라벨 체계나 최장 라벨이 바뀌어 `xl`을 넘는 라벨이 생길 때, 또는 레거시 캡처 좌표 토큰을 정리할 때.
 
 ## PD-1162: HWP 스튜디오 버튼·박스 너비·인셋·라벨 간격·단위 스테퍼 토큰 수렴

@@ -122,7 +122,7 @@ export function collectButtons([rootSelector]) {
       iconOnly,
       inGrid,
       findLayout,
-      widthToken: el.dataset.widthToken || null,
+      widthToken: el.dataset.buttonWidth || el.dataset.widthToken || null,
       dialog,
       dialogBox,
       parentName: layout.parentName,

@@ -367,6 +367,7 @@ export const SHEET_DIALOGS = [
   ["시트 옵션 접근성", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="accessibility"]')]],
   ["시트 옵션 고급", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="advanced"]')]],
   ["시트 옵션 리본 사용자 지정", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="ribbon"]')]],
+  ["시트 옵션 빠른 실행 도구 모음", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="quick"]')]],
   ["리본 이름 바꾸기", "ribbon-rename-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="ribbon"]'), click("#sheet-opt-ribbon-new-tab"), click("#sheet-opt-ribbon-rename")]],
   ["함수 삽입", "sheet-fn-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="data-fn-browser"]')]],
 ];
@@ -467,6 +468,9 @@ export const DOC_DIALOGS = [
   ["클립아트", "doc-clipart-dialog", [click('.eo-ribbon-tab[data-ribbon-tab="insert"]'), click('.eo-ribbon-btn[aria-label="클립아트"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
   ["목차", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]')]],
+  ["목차 색인 탭", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click('#doc-toc-tab-index')]],
+  ["목차 그림 탭", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click('#doc-toc-tab-figures')]],
+  ["목차 관련 근거 탭", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click('#doc-toc-tab-authorities')]],
   ["목차 옵션", "doc-toc-options-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click("#btn-doc-toc-options")]],
   ["목차 스타일", "doc-toc-style-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click("#btn-doc-toc-modify")]],
   ["그림 목차 옵션", "doc-toc-fig-options-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]'), click('#doc-toc-tab-figures'), click("#btn-doc-toc-fig-options")]],
@@ -728,6 +732,7 @@ export const SLIDE_DIALOGS = [
   ["슬라이드 옵션 접근성", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="accessibility"]')]],
   ["슬라이드 옵션 고급", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="advanced"]')]],
   ["슬라이드 옵션 리본 사용자 지정", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="ribbon"]')]],
+  ["슬라이드 옵션 빠른 실행 도구 모음", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="quick"]')]],
 ];
 
 export const PDF_DIALOGS = [

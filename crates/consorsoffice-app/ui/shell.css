@@ -910,7 +910,6 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-toc-dialog .dialog-row .custom-select[data-select-id="doc-toc-format"] { width: var(--control-width-lg); flex: 0 0 var(--control-width-lg); }
 #doc-toc-dialog .dialog-row .eo-stepper { width: var(--control-width-sm); max-width: var(--control-width-full); }
 #doc-toc-dialog .dialog-footer { padding: 0 var(--modal-toc-footer-padding-right) var(--modal-toc-footer-padding-bottom); gap: var(--modal-toc-button-gap); }
-#doc-toc-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--modal-toc-button-width); min-width: var(--modal-toc-button-width); padding: 0; }
 #doc-toc-dialog .dialog-status-row:has(> :empty) { display: none; }
 
 #doc-toc-update-dialog { width: min(var(--modal-toc-update-dialog-width), calc(100vw - 32px)); }
@@ -920,7 +919,6 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-toc-update-dialog .doc-toc-update-options { position: absolute; top: var(--modal-toc-update-options-top); left: var(--modal-toc-update-options-left); display: flex; flex-direction: column; gap: var(--modal-toc-update-option-gap); }
 #doc-toc-update-dialog .doc-toc-update-options .dialog-checkbox { min-width: 0; height: var(--modal-toc-update-option-height); }
 #doc-toc-update-dialog .dialog-footer { padding: 0 var(--modal-toc-footer-padding-right) var(--modal-toc-footer-padding-bottom); gap: var(--modal-toc-button-gap); }
-#doc-toc-update-dialog .dialog-footer .dialog-btn { box-sizing: border-box; width: var(--modal-toc-button-width); min-width: var(--modal-toc-button-width); padding: 0; }
 
 #doc-field-dialog { width: min(var(--modal-fld-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #doc-field-dialog .doc-fld-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--modal-fld-padding-top) var(--modal-fld-padding-x) var(--space-4); }
@@ -7134,7 +7132,6 @@ body.sheet-split-resizing {
 #doc-toc-dialog .doc-toc-pane { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 #doc-toc-dialog .doc-toc-pane[hidden] { display: none; }
 #doc-toc-dialog .doc-toc-actions { display: flex; justify-content: flex-end; gap: var(--modal-toc-action-gap); }
-#doc-toc-dialog .doc-toc-action { box-sizing: border-box; width: var(--modal-toc-action-width); min-width: var(--modal-toc-action-width); padding: 0; }
 #doc-toc-dialog .doc-toc-index-layout,
 #doc-toc-dialog .doc-toc-auth-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: var(--space-5); align-items: start; }
 #doc-toc-dialog .doc-toc-index-opts-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -7163,7 +7160,6 @@ body.sheet-split-resizing {
 #doc-toc-options-dialog .doc-toc-opt-row .eo-stepper { width: var(--modal-toc-options-level-width); max-width: var(--modal-toc-options-level-width); justify-self: start; }
 #doc-toc-options-dialog .dialog-footer { gap: var(--modal-toc-button-gap); }
 #doc-toc-options-dialog .doc-toc-options-reset { margin-right: auto; }
-#doc-toc-options-dialog .dialog-footer .dialog-btn { box-sizing: border-box; min-width: var(--modal-toc-button-width); padding: 0 var(--space-3); }
 #doc-toc-fig-options-dialog { width: min(var(--modal-toc-fig-options-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #doc-toc-fig-options-dialog .dialog-wrap { border: 0; box-shadow: 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
 #doc-toc-fig-options-dialog .doc-toc-fig-options-body { display: flex; flex-direction: column; gap: var(--modal-toc-fig-options-body-gap); padding: var(--modal-toc-padding-top) var(--modal-toc-padding-x) var(--modal-toc-padding-bottom); }
@@ -7175,7 +7171,6 @@ body.sheet-split-resizing {
 #doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row .dialog-label { flex: 0 0 auto; width: auto; min-width: 0; text-align: left; }
 #doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row .dialog-text-input { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
 #doc-toc-fig-options-dialog .dialog-footer { gap: var(--modal-toc-button-gap); }
-#doc-toc-fig-options-dialog .dialog-footer .dialog-btn { box-sizing: border-box; min-width: var(--modal-toc-button-width); padding: 0 var(--space-3); }
 
 #doc-toc-style-dialog { width: min(var(--modal-toc-style-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #doc-toc-style-dialog .dialog-wrap { border: 0; box-shadow: 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
@@ -7188,7 +7183,6 @@ body.sheet-split-resizing {
 #doc-toc-style-dialog .doc-toc-style-pick .dialog-select { width: var(--modal-doc-box-width-md); }
 #doc-toc-style-dialog .doc-toc-style-pick .dialog-list { height: var(--modal-toc-style-list-height); max-height: var(--modal-toc-style-list-height); margin: 0; }
 #doc-toc-style-dialog .doc-toc-style-side { display: flex; flex-direction: column; gap: var(--space-2); }
-#doc-toc-style-dialog .doc-toc-style-side .dialog-btn { min-width: var(--modal-toc-action-width); padding: 0 var(--space-2); white-space: nowrap; }
 #doc-toc-style-dialog .doc-toc-style-preview-head { color: var(--color-text); font-size: var(--font-size-sm); }
 #doc-toc-style-dialog .doc-toc-style-preview-row { display: flex; align-items: center; gap: var(--space-4); }
 #doc-toc-style-dialog .doc-toc-style-sample { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: var(--modal-toc-style-sample-width); height: var(--modal-toc-style-sample-height); padding: 0 var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); overflow: hidden; }
@@ -7196,4 +7190,3 @@ body.sheet-split-resizing {
 #doc-toc-style-dialog .doc-toc-style-size { flex: none; padding-left: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-xs); }
 #doc-toc-style-dialog .doc-toc-style-desc { min-height: var(--modal-toc-style-sample-height); padding: var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--color-text); font-size: var(--font-size-xs); line-height: 1.55; white-space: pre-line; }
 #doc-toc-style-dialog .dialog-footer { gap: var(--modal-toc-button-gap); }
-#doc-toc-style-dialog .dialog-footer .dialog-btn { box-sizing: border-box; min-width: var(--modal-toc-button-width); padding: 0 var(--space-3); }

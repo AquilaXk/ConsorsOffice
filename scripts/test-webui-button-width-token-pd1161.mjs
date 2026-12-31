@@ -7,6 +7,7 @@ import { readText } from "./test-support/read-text.mjs";
 import { buttonWidthViolations } from "./design-guard.mjs";
 import { designDocViolations, readTokenMap, tokenPx } from "./design-tokens.mjs";
 import { analyzeButtonWidths, BUTTON_WIDTH_TOKENS, buttonWidthException, collectButtons, expectedButtonWidthClass, measuredButtonWidthClass, summarizeButtonWidths } from "./webkit-dom/button-width.mjs";
+import { analyzeDialog } from "./webkit-dom/dialog-layout.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -102,6 +103,92 @@ test("audit wires the button width analyzer", () => {
   assert.match(audit, /analyzeButtonWidths/);
   assert.match(audit, /summarizeButtonWidths/);
   assert.match(audit, /buttonViolationCount/);
+});
+
+test("TOC and options dialogs declare button width tokens and drop legacy TOC button width rules", () => {
+  const html = ui("index.html");
+  const shell = ui("shell.css");
+  const block = (id) => {
+    const start = html.indexOf(`<dialog id="${id}"`);
+    assert.ok(start >= 0, `${id} exists`);
+    return html.slice(start, html.indexOf("</dialog>", start));
+  };
+  const expected = {
+    "btn-doc-opt-ac-open": "xl",
+    "btn-doc-opt-custom-dictionary": "xl",
+    "btn-doc-opt-proof-settings": "md",
+    "btn-doc-opt-proof-check": "lg",
+    "btn-doc-opt-save-autorecover-browse": "lg",
+    "btn-doc-opt-save-local-browse": "lg",
+    "btn-doc-opt-save-cache-delete": "xl",
+    "btn-sheet-opt-reset-ignored": "xl",
+    "btn-sheet-opt-quick-reset": "md",
+    "btn-slide-opt-ac-open": "lg",
+    "btn-slide-opt-custom-dictionary": "lg",
+    "btn-slide-opt-proof-check": "lg",
+    "btn-slide-opt-quick-reset": "md",
+    "btn-doc-toc-options": "md",
+    "btn-doc-toc-modify": "md",
+    "btn-doc-toc-index-mark": "lg",
+    "btn-doc-toc-index-automark": "lg",
+    "btn-doc-toc-index-modify": "md",
+    "btn-doc-toc-fig-options": "md",
+    "btn-doc-toc-fig-modify": "md",
+    "btn-doc-toc-auth-mark": "lg",
+    "btn-doc-toc-auth-modify": "md",
+    "btn-doc-toc-options-reset": "md",
+    "btn-doc-toc-options-ok": "sm",
+    "btn-doc-toc-fig-options-ok": "sm",
+    "btn-doc-toc-style-new": "lg",
+    "btn-doc-toc-style-delete": "md",
+    "btn-doc-toc-style-modify": "md",
+    "btn-doc-toc-style-ok": "sm",
+  };
+  for (const [id, width] of Object.entries(expected)) {
+    const tag = new RegExp(`<button\\b[^>]*\\bid="${id}"[^>]*>`).exec(html)?.[0];
+    assert.ok(tag, `${id} button exists`);
+    assert.match(tag, new RegExp(`data-button-width="${width}"`), `${id} declares ${width}`);
+  }
+  const actions = [...block("doc-toc-dialog").matchAll(/<button\b(?=[^>]*\bclass="[^"]*\bdoc-toc-action\b)[^>]*>/g)].map((m) => m[0]);
+  assert.equal(actions.length, 9);
+  for (const tag of actions) assert.match(tag, /data-button-width="(?:sm|md|lg|xl)"/, `${tag} declares a width token`);
+  for (const id of ["doc-toc-options-dialog", "doc-toc-fig-options-dialog", "doc-toc-style-dialog"]) {
+    for (const match of block(id).matchAll(/<button\b[^>]*\bdialog-btn\b[^>]*>/g)) {
+      if (!/data-dialog-close/.test(match[0])) continue;
+      assert.match(match[0], /data-button-width="sm"/, `${id} cancel declares sm`);
+    }
+  }
+  assert.doesNotMatch(shell, /--modal-toc-(?:button|action)-width/);
+});
+
+test("dialog layout runtime guard and audit steps cover button widths and hidden option/TOC states", () => {
+  const layout = readText(path.join(REPO, "scripts/webkit-dom/dialog-layout.mjs"));
+  const widthSource = readText(path.join(REPO, "scripts/webkit-dom/button-width.mjs"));
+  const dialogs = readText(path.join(REPO, "scripts/webkit-dom/dialogs.mjs"));
+  assert.match(layout, /button-width\.mjs/);
+  assert.match(layout, /collectButtons/);
+  assert.match(layout, /analyzeButtonWidths/);
+  assert.match(layout, /raw\.buttons/);
+  assert.match(widthSource, /el\.dataset\.buttonWidth/);
+  for (const name of ["목차 색인 탭", "목차 그림 탭", "목차 관련 근거 탭", "시트 옵션 빠른 실행 도구 모음", "슬라이드 옵션 빠른 실행 도구 모음"]) {
+    assert.ok(dialogs.includes(`"${name}"`), `dialogs.mjs measures ${name}`);
+  }
+  const button = {
+    name: "button.dialog-btn",
+    classes: ["dialog-btn"],
+    text: "옵션(O)…",
+    iconOnly: false, inGrid: false, findLayout: null, fillsRow: false,
+    parentClasses: ["dialog-row"], parentKey: "div.dialog-row",
+    box: { left: 0, right: 50, top: 0, bottom: 24, width: 50, height: 24 },
+    contentBox: { left: 12, right: 38, top: 4, bottom: 20 },
+    overflow: 0, clippedText: false,
+    computed: { textOverflow: "clip" },
+  };
+  const violations = analyzeDialog({
+    dialogId: "doc-toc-options-dialog", controls: [], clipped: [], classes: [], labels: [],
+    units: [], labelGaps: [], unitSteppers: [], boxInsets: [], boxWidths: [], boxTruncations: [], buttons: [button],
+  });
+  assert.ok(violations.some((v) => v.key === "doc-toc-options-dialog button-width-token button.dialog-btn"));
 });
 
 test("PD-1161 policy, weights and numbering are registered", () => {

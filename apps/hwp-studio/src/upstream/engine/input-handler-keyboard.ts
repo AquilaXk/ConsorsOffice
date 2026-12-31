@@ -314,6 +314,8 @@ type PictureDeleteRef = {
   ci: number;
   type: 'image' | 'shape' | 'equation' | 'group' | 'line' | 'ole';
   cellPath?: CellPathLike;
+  noteRef?: unknown;
+  headerFooter?: unknown;
 };
 
 function deleteSelectedObject(wasm: WasmBridge, ref: PictureDeleteRef): void {
@@ -324,7 +326,7 @@ function deleteSelectedObject(wasm: WasmBridge, ref: PictureDeleteRef): void {
       wasm.deletePictureControl(ref.sec, ref.ppi, ref.ci);
     }
   } else if (ref.type === 'equation') {
-    wasm.deleteEquationControl(ref.sec, ref.ppi, ref.ci);
+    wasm.deleteEquationControl(ref.sec, ref.ppi, ref.ci, ref.cellPath, ref.noteRef, ref.headerFooter);
   } else if (ref.cellPath && ref.cellPath.length > 0) {
     wasm.deleteCellShapeControlByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
   } else {

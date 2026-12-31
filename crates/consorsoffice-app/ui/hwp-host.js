@@ -36,7 +36,7 @@
     "exportHwpDistribution", "getDocumentSummary", "setDocumentSummary",
     "exportHwp", "exportHwpx", "exportPdf", "exportHtmlFixed", "exportHtmlSemantic", "exportMarkdown",
     "toHtml", "toMarkdown",
-    "getSnapshot", "getPageLayerTree", "renderPageSvg", "renderPageSvgWithProfile",
+    "getSnapshot", "getPageLayerTree", "getPageControlLayout", "renderPageSvg", "renderPageSvgWithProfile",
     "getPrintPages", "getPrintPagesRange", "getTextRange", "readParagraphRange", "readParagraphRangeCursor", "readDocumentOutline",
     "readTableRows", "getTableProperties", "setTableProperties", "patchTableRows", "createTable",
     "getStyleList", "getParaProperties", "getCharProperties", "getCellCharProperties", "getCellParaProperties", "getParagraphLength", "paragraphCount",

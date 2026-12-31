@@ -17801,3 +17801,17 @@
 - **Alternatives rejected** 대표 3종·패턴 1종만 두고 나머지를 같은 생성 코드로 간주하기, HWP 이름 있는 대화상자 일부만 남기기, 열리지 않는 대화상자를 `dialog-known` 기준선이나 허용 목록에 넣기, 메모·표·계산식 입력을 화면별 리터럴 px로 덮기, 문서 이력 레거시 패널에 새 모달 디자인을 지어 넣기.
 - **Verified by** HWP `audit-box-width` 라이트·다크 각 79단계(탭 포함 총 158단계) 실패 0·위반 0, 조건부 영향 대화상자 `audit-box-width` 120단계 실패 0·위반 0, 공통 `dialog layout` 60단계 통과, 관련 Node 시험 통과, `check-repo-hygiene`·디자인 가드·디자인 정렬 가드·커밋 가드·외부 이름 검사 통과, 라이트 2x 캡처 1장과 확대 시각검사 0건, 상세 보고서 `.scratch/report-conditional-final.md`.
 - **Revisit when** 조건부 서식 아이콘 집합·분석 분포가 늘거나, HWP 네이티브 브리지의 수식·개체 속성·차트·필드·하이퍼링크 스텁이 구현되어 편입 불가 대화상자를 감사에 넣을 수 있을 때.
+
+## PD-1193: HWP 페이지 개체 선택 레이아웃과 수식 삭제·경계 계약 (2027-01-01)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `8e1fd7723`; 엔진: `crates/consorsoffice-formats/src/hwp_engine/{control_layout.rs,mod.rs,session.rs}`, IPC: `crates/consorsoffice-app/src/hwp_session.rs`, `crates/consorsoffice-app/ui/hwp-host.js`, 브리지: `apps/hwp-studio/src/core/wasm-bridge.ts`, 호출부: `apps/hwp-studio/src/upstream/{engine/input-handler-keyboard.ts,engine/input-handler-picture.ts,command/commands/insert.ts}`, 시험: `crates/consorsoffice-formats/tests/format_hwp/hwp_control_layout_pd1193.rs`, `crates/consorsoffice-app/src/hwp_session_tests.rs`, `scripts/test-hwp-control-layout-pd1193.mjs`, 문서: `docs/policy-decisions.md`).
+- **Context** HWP 스튜디오 브리지의 `getPageControlLayout`은 `{ controls: [] }` 스텁이라 페이지 클릭·더블클릭으로 수식·표·그림·도형을 선택하는 경로가 열리지 않았다. 브리지는 스냅샷·델타·페이지 트리 응답으로 페이지별 개체 상자를 동기 조회해야 하고, 수식 삭제는 `DeleteEquation` 명령으로 처리할 수 있었지만 레거시 OLE 승격은 `hwp2x` 0.5.8 공개 API 밖이었다.
+- **Decision (`PD-1193`)**
+  1. **v1 렌더 좌표 기준 레이아웃**: `control_layout.rs`가 페이지 v1 레이어 트리의 `debugOps`에서 문단·표 상자를 읽고, 표는 그 상자를 그대로 쓰며, 본문 수식은 `caret_geometry_json`과 공개 수식 미리보기 SVG 크기로, 본문 그림·도형·선·글상자·차트·EMF는 v1 `renderer/layout.rs` 배치식을 따라 상자·종류·선택 ref를 만든다. 브리지는 스냅샷 `initialControlLayouts`, `getPageLayerTree` 응답 `controlLayout`, 델타 `dirtyControlLayouts`, 신규 RPC `getPageControlLayout`으로 이 목록을 캐시한다.
+  2. **수식 삭제 실구현**: 브리지 `deleteEquationControl`은 캐시에서 해당 순번 수식을 지우고 `DeleteEquation` 명령을 큐잉한다. 셀 경로·각주/미주·머리말/꼬리말 ref는 거절하고 아무것도 큐잉하지 않는다.
+  3. **fail-closed 경계**: 공개 `InlineControl`에 OLE·그룹·양식·동영상·글맵시 변형이 없고 HWP 5 파서가 `DrawingGeometry::Ole`를 일반 사각형 `ShapeObject`로 투영하며 OLE 기록은 `EditorSession`이 노출하지 않는 손실 없는 확장 표에만 남는다. 표 셀·각주/미주·머리말/꼬리말 안 개체 상자도 v1 레이어 트리에 없고 `EditCommand`가 셀·각주 문단의 수식을 주소로 삼지 못한다. 이 종류는 레이아웃에서 생략하고 `promoteOleEquation`·`getEquationProperties`(셀)·`getNoteEquationProperties`를 명시 오류로 고정하며 계약 시험으로 검증한다.
+  4. **선택→수식 편집 왕복**: 레이아웃이 돌려준 수식 상자로 클릭 선택·더블클릭이 `insert:equation-edit`로 이어지고, 편집기에서 속성 복원·수정·저장 뒤 페이지 레이아웃 상자와 `getEquationProperties`가 갱신되는지 실제 앱·WebKit 경로로 확인한다.
+- **Why** 페이지 캔버스는 v1 레이어 트리를 그리므로 선택 상자도 v1 좌표여야 클릭 위치와 오버레이가 맞는다. v2 페인트 트리는 문단 간격·표 위치가 v1과 달라 대체재로 쓸 수 없다. 엔진 공개 API가 주소를 제공하지 않는 개체는 좌표를 추정해 잘못된 ref를 만들기보다 명시 오류 경계로 두는 편이 안전하다.
+- **Trade-offs** 수식 >36pt(미리보기 SVG 글자 크기 상한 48px)와 페이지를 넘는 분할 문단·자동 높이 글상자는 근사 크기·첫 조각 기준을 쓰며, 표 셀·각주/미주·머리말/꼬리말 개체와 OLE·그룹은 선택 대상에서 빠진다. 차트는 `ole` 종류로 노출하지만 차트 데이터 편집과 레거시 OLE 승격은 여전히 미지원이다.
+- **Alternatives rejected** v2 페인트 트리 상자로 대체해 표 아래 개체가 수 px 어긋나게 두기, OLE·셀 수식 ref를 추정해 편집 명령에 보내기, `getPageControlLayout`을 비동기 RPC 전용으로 두고 첫 클릭을 놓치게 하기, 삭제 호출부에 셀 문맥을 싣지 않아 다른 문단의 수식을 지우게 두기.
+- **Revisit when** `hwp2x`가 공개 손실 없는 문서·OLE·셀 개체 레이아웃 API나 셀·각주 수식 편집 명령을 내놓거나, 페이지 캔버스가 v2 페인트 트리로 전환될 때.

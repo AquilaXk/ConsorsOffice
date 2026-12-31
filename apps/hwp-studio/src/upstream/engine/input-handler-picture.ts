@@ -581,7 +581,7 @@ export function deleteObjectControl(this: any, ref: PictureObjectRef): void {
       this.wasm.deleteShapeControl(ref.sec, ref.ppi, ref.ci);
     }
   } else if (ref.type === 'equation') {
-    this.wasm.deleteEquationControl(ref.sec, ref.ppi, ref.ci);
+    this.wasm.deleteEquationControl(ref.sec, ref.ppi, ref.ci, ref.cellPath, ref.noteRef, ref.headerFooter);
   } else {
     if (hasCellPath(ref)) {
       this.wasm.deleteCellPictureControlByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);

@@ -2648,3 +2648,143 @@ fn equation_properties_roundtrip_through_native_engine_and_fail_closed() {
     assert_eq!(invalid_preview["ok"], false, "{invalid_preview}");
     assert_eq!(invalid_preview["code"], "invalid_argument");
 }
+
+#[test]
+fn control_layout_rpc_tracks_equation_selection_box_and_delete_roundtrip() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-layout",
+        json!({ "op": "createBlank", "fileName": "개체선택.hwp", "initialLayerTreesMax": 1 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+    assert_eq!(
+        created["snapshot"]["initialControlLayouts"]["0"],
+        json!([]),
+        "blank page exposes an empty control layout list"
+    );
+
+    let inserted = call(
+        &reg,
+        "win-layout",
+        json!({
+            "op": "executeBatch",
+            "sessionId": sid,
+            "label": "insert-equation",
+            "includeDirtyPagesMax": 4,
+            "includeCacheSync": true,
+            "commands": [
+                { "InsertEquation": { "section": 0, "paragraph_index": 1, "script": "x^2 + y^2" } },
+                {
+                    "UpdateEquation": {
+                        "section": 0,
+                        "paragraph": 1,
+                        "control_index": 0,
+                        "script": "x^2 + y^2",
+                        "base_size_pt": 12.0,
+                        "color": { "r": 0, "g": 0, "b": 0 }
+                    }
+                }
+            ]
+        }),
+        now,
+    );
+    assert_eq!(inserted["ok"], true, "{inserted}");
+    let delta_items = inserted["dirtyControlLayouts"]["0"]
+        .as_array()
+        .expect("dirty control layouts");
+    let equation = delta_items
+        .iter()
+        .find(|item| item["type"] == "equation")
+        .expect("equation layout item in delta");
+    assert_eq!(equation["secIdx"], 0);
+    assert_eq!(equation["paraIdx"], 1);
+    assert_eq!(equation["controlIdx"], 0);
+    assert_eq!(equation["plane"], 2);
+    assert_eq!(equation["stableIndex"], json!([0, 1, 0]));
+    for key in ["x", "y", "w", "h"] {
+        assert!(
+            equation[key].as_f64().is_some_and(f64::is_finite),
+            "finite {key}: {equation}"
+        );
+    }
+
+    let layout = call(
+        &reg,
+        "win-layout",
+        json!({ "op": "getPageControlLayout", "sessionId": sid, "pageIndex": 0 }),
+        now,
+    );
+    assert_eq!(layout["ok"], true, "{layout}");
+    assert_eq!(layout["controls"], inserted["dirtyControlLayouts"]["0"]);
+    let tree = call(
+        &reg,
+        "win-layout",
+        json!({ "op": "getPageLayerTree", "sessionId": sid, "pageIndex": 0 }),
+        now,
+    );
+    assert_eq!(tree["ok"], true, "{tree}");
+    assert_eq!(tree["controlLayout"], layout["controls"]);
+
+    let deleted = call(
+        &reg,
+        "win-layout",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "includeDirtyPagesMax": 4,
+            "command": { "DeleteEquation": { "section": 0, "paragraph": 1, "control_index": 0 } }
+        }),
+        now,
+    );
+    assert_eq!(deleted["ok"], true, "{deleted}");
+    assert_eq!(
+        deleted["dirtyControlLayouts"]["0"],
+        json!([]),
+        "deleted equation leaves no selection box"
+    );
+    let after_delete = call(
+        &reg,
+        "win-layout",
+        json!({ "op": "getEquationProperties", "sessionId": sid, "section": 0, "para": 1, "controlIndex": 0 }),
+        now,
+    );
+    assert_eq!(after_delete["ok"], false, "{after_delete}");
+
+    let undone = call(
+        &reg,
+        "win-layout",
+        json!({ "op": "undo", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(undone["ok"], true, "{undone}");
+    let restored = call(
+        &reg,
+        "win-layout",
+        json!({ "op": "getPageControlLayout", "sessionId": sid, "pageIndex": 0 }),
+        now,
+    );
+    assert!(
+        restored["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["type"] == "equation"),
+        "undo restores the equation selection box: {restored}"
+    );
+
+    let bad_layout = call(
+        &reg,
+        "win-layout",
+        json!({ "op": "getPageControlLayout", "sessionId": sid, "pageIndex": 99 }),
+        now,
+    );
+    assert_eq!(bad_layout["ok"], false, "{bad_layout}");
+    assert_eq!(bad_layout["code"], "invalid_argument");
+}

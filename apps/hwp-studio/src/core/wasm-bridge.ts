@@ -14,6 +14,7 @@ import type {
   CellProperties,
   CharProperties,
   CharShapeRun,
+  ControlLayoutItem,
   ControlPlace,
   CursorRect,
   DeleteFootnoteResult,
@@ -574,6 +575,7 @@ export class WasmBridge {
   private _fields: unknown[] = [];
   private _outline: unknown[] = [];
   private readonly pageTreeCache = new Map<number, Hwp2xLayerTree>();
+  private readonly controlLayoutCache = new Map<number, ControlLayoutItem[]>();
   private readonly pageTreeRevisions = new Map<number, number>();
   private readonly inFlightPageTrees = new Set<number>();
   private readonly inFlightPageTreeEpochs = new Map<number, number>();
@@ -872,6 +874,59 @@ export class WasmBridge {
     this._pageInfos = list;
   }
 
+  private storeControlLayout(pageIndex: number, raw: unknown): void {
+    if (!Array.isArray(raw)) return;
+    const controls: ControlLayoutItem[] = [];
+    for (const entry of raw) {
+      if (!isRecord(entry)) continue;
+      const type = entry.type;
+      if (
+        typeof type !== 'string'
+        || !['table', 'image', 'shape', 'equation', 'group', 'line', 'ole'].includes(type)
+      ) continue;
+      const x = entry.x;
+      const y = entry.y;
+      const w = entry.w;
+      const h = entry.h;
+      if (![x, y, w, h].every((v) => typeof v === 'number' && Number.isFinite(v))) continue;
+      const control: ControlLayoutItem = {
+        type: type as ControlLayoutItem['type'],
+        x: x as number,
+        y: y as number,
+        w: w as number,
+        h: h as number,
+      };
+      const secIdx = entry.secIdx;
+      if (typeof secIdx === 'number' && Number.isInteger(secIdx)) control.secIdx = secIdx;
+      const paraIdx = entry.paraIdx;
+      if (typeof paraIdx === 'number' && Number.isInteger(paraIdx)) control.paraIdx = paraIdx;
+      const controlIdx = entry.controlIdx;
+      if (typeof controlIdx === 'number' && Number.isInteger(controlIdx)) control.controlIdx = controlIdx;
+      for (const key of ['x1', 'y1', 'x2', 'y2'] as const) {
+        const value = entry[key];
+        if (typeof value === 'number' && Number.isFinite(value)) control[key] = value;
+      }
+      const plane = entry.plane;
+      if (typeof plane === 'number' && Number.isInteger(plane)) control.plane = plane;
+      const zOrder = entry.zOrder;
+      if (typeof zOrder === 'number' && Number.isInteger(zOrder)) control.zOrder = zOrder;
+      const stableIndex = entry.stableIndex;
+      if (Array.isArray(stableIndex) && stableIndex.every((v) => typeof v === 'number' && Number.isInteger(v))) {
+        control.stableIndex = stableIndex as number[];
+      }
+      const wrap = entry.wrap;
+      if (typeof wrap === 'string') control.wrap = wrap;
+      const missing = entry.missing;
+      if (typeof missing === 'boolean') control.missing = missing;
+      controls.push(control);
+    }
+    if (this.controlLayoutCache.size >= PAGE_TREE_CACHE_LIMIT && !this.controlLayoutCache.has(pageIndex)) {
+      const oldest = this.controlLayoutCache.keys().next().value;
+      if (oldest !== undefined) this.controlLayoutCache.delete(oldest);
+    }
+    this.controlLayoutCache.set(pageIndex, controls);
+  }
+
   private storeLayerTree(pageIndex: number, rawTree: unknown, revision = this._revision): void {
     if (!isHwp2xLayerTree(rawTree)) return;
     const cachedRev = this.pageTreeRevisions.get(pageIndex);
@@ -1096,6 +1151,7 @@ export class WasmBridge {
     this._documentDigest = typeof snapshot.docDigest === 'string' ? snapshot.docDigest : null;
     this.hydratePageInfos(snapshot.pageInfos, this._pageCount);
     this.pageTreeCache.clear();
+    this.controlLayoutCache.clear();
     this.inFlightPageTrees.clear();
     this.caretRectCache.clear();
     this.selectionRectCache.clear();
@@ -1103,6 +1159,12 @@ export class WasmBridge {
       for (const [k, v] of Object.entries(snapshot.initialLayerTrees)) {
         const idx = Number(k);
         if (Number.isInteger(idx)) this.storeLayerTree(idx, v);
+      }
+    }
+    if (isRecord(snapshot.initialControlLayouts)) {
+      for (const [k, v] of Object.entries(snapshot.initialControlLayouts)) {
+        const idx = Number(k);
+        if (Number.isInteger(idx)) this.storeControlLayout(idx, v);
       }
     }
     if (Array.isArray(snapshot.outline)) {
@@ -1170,6 +1232,7 @@ export class WasmBridge {
       for (const p of delta.dirtyPages) {
         if (typeof p === 'number') {
           this.pageTreeCache.delete(p);
+          this.controlLayoutCache.delete(p);
           this.pageTreeRevisions.delete(p);
           this.inFlightPageTreeEpochs.delete(p);
         }
@@ -1181,6 +1244,12 @@ export class WasmBridge {
       for (const [k, v] of Object.entries(delta.dirtyLayerTrees)) {
         const idx = Number(k);
         if (Number.isInteger(idx)) this.storeLayerTree(idx, v, this._revision);
+      }
+    }
+    if (isRecord(delta.dirtyControlLayouts)) {
+      for (const [k, v] of Object.entries(delta.dirtyControlLayouts)) {
+        const idx = Number(k);
+        if (Number.isInteger(idx)) this.storeControlLayout(idx, v);
       }
     }
     this.caretRectCache.clear();
@@ -1222,6 +1291,7 @@ export class WasmBridge {
     this._cacheTruncated = false;
     this.pageCacheEpoch += 1;
     this.pageTreeRevisions.clear();
+    this.controlLayoutCache.clear();
     this.inFlightPageTreeEpochs.clear();
     this.tailParaCache.clear();
     this.inFlightTailParas.clear();
@@ -1889,6 +1959,9 @@ export class WasmBridge {
         if (respRev < this._rustRevision) return;
         if (response.ok === true && response.layerTree) {
           this.storeLayerTree(pageIndex, response.layerTree, respRev);
+          if (response.controlLayout !== undefined) {
+            this.storeControlLayout(pageIndex, response.controlLayout);
+          }
           this.onViewSyncNeeded?.();
         }
       })
@@ -2496,7 +2569,14 @@ export class WasmBridge {
   getPageLayerTree(pageIndex: number, profile: LayerRenderProfile = 'screen'): string {
     return JSON.stringify(this.getPageLayerTreeObject(pageIndex, profile));
   }
-  getPageControlLayout(_p: number): { controls: never[] } { return { controls: [] }; }
+  getPageControlLayout(pageIndex: number): { controls: ControlLayoutItem[] } {
+    const cached = this.controlLayoutCache.get(pageIndex);
+    if (cached) return { controls: cached };
+    if (this.sessionId && Number.isInteger(pageIndex) && pageIndex >= 0) {
+      this.fetchPageLayerTreeAsync(pageIndex);
+    }
+    return { controls: [] };
+  }
   getPageFlowImageOps(_p: number): string | null { return null; }
   getPageFootnoteInfo(_p: number): string { return '[]'; }
   getPageOverlayImages(_p: number): string { return '[]'; }
@@ -4261,7 +4341,48 @@ export class WasmBridge {
     });
     return { ok: true, paraIdx, controlIdx: 0 };
   }
-  deleteEquationControl(): string { return UNSUPPORTED_JSON; }
+  deleteEquationControl(
+    sec: number,
+    para: number,
+    ci: number,
+    cellPath?: unknown,
+    noteRef?: unknown,
+    headerFooter?: unknown,
+  ): string {
+    this.requireSessionId();
+    if ((Array.isArray(cellPath) && cellPath.length > 0) || noteRef || headerFooter) {
+      throw new Error('표 셀·각주·머리말 안의 수식 삭제는 지원하지 않습니다.');
+    }
+    if (!Number.isInteger(sec) || !Number.isInteger(para) || !Number.isInteger(ci) || sec < 0 || para < 0 || ci < 0) {
+      throw new Error('수식 컨트롤 주소가 올바르지 않습니다.');
+    }
+    const paragraph = this._sections[sec]?.paragraphs[para];
+    if (!paragraph) throw new Error('수식 컨트롤을 찾을 수 없습니다.');
+    let ordinal = 0;
+    let found = -1;
+    for (let i = 0; i < paragraph.controls.length; i += 1) {
+      const control = paragraph.controls[i];
+      if (control.kind !== 'equation') continue;
+      if (ordinal === ci) {
+        found = i;
+        break;
+      }
+      ordinal += 1;
+    }
+    if (found < 0) throw new Error('수식 컨트롤을 찾을 수 없습니다.');
+    paragraph.controls.splice(found, 1);
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+    this.enqueueCommand({
+      DeleteEquation: {
+        section: sec,
+        paragraph: para,
+        control_index: ci,
+      },
+    }, true);
+    return JSON.stringify({ ok: true });
+  }
   getEquationProperties(
     sec: number,
     para: number,
@@ -4367,7 +4488,12 @@ export class WasmBridge {
     });
     return strOr(response.svg, '');
   }
-  promoteOleEquation(): string { return UNSUPPORTED_JSON; }
+  promoteOleEquation(_sec?: number, _para?: number, _ci?: number): string {
+    return JSON.stringify({
+      ok: false,
+      error: '레거시 OLE 수식의 네이티브 수식 전환은 지원하지 않습니다.',
+    });
+  }
 
   listCharts(): unknown[] { return []; }
   getChartDataByIndex(): null { return null; }

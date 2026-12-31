@@ -12,6 +12,7 @@ mod image_fixture;
 #[path = "../pages_fixture/mod.rs"]
 mod pages_fixture;
 
+mod hwp_control_layout_pd1193;
 mod hwp_defaults_pd311;
 mod hwp_hwp2x_integration;
 mod hwp_memo_pd1113;

@@ -16,6 +16,7 @@ pub type HwpTablePageBreak = TablePageBreak;
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 
+use super::control_layout::{compute_page_control_layout, HwpControlLayoutItem};
 use super::memo::{
     collect_memo_anchors, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
     remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoShape,
@@ -721,6 +722,8 @@ pub struct HwpEditTurnDelta {
     pub source_format: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dirty_layer_trees: Option<BTreeMap<usize, Value>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dirty_control_layouts: Option<BTreeMap<usize, Vec<HwpControlLayoutItem>>>,
     pub para_counts: Vec<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub caret_rect: Option<Value>,
@@ -760,6 +763,7 @@ pub struct HwpSessionSnapshot {
     pub header_footer: Value,
     pub outline: Value,
     pub initial_layer_trees: BTreeMap<usize, Value>,
+    pub initial_control_layouts: BTreeMap<usize, Vec<HwpControlLayoutItem>>,
     pub editor_cache: HwpEditorCache,
     pub memos: Vec<HwpMemo>,
     pub memo_shapes: Vec<HwpMemoShape>,
@@ -1702,6 +1706,25 @@ impl HwpEditorSession {
         Ok(validated)
     }
 
+    /// Builds the selectable object rectangles for one rendered page (PD-1193).
+    ///
+    /// Coordinates use the v1 page CSS-pixel frame the studio canvas draws. Object kinds the
+    /// public `hwp2x` 0.5.8 model/layout surface cannot address (OLE, rich-only groups, controls
+    /// inside table cells/notes/furniture) are intentionally omitted; see `control_layout.rs`.
+    pub fn get_page_control_layout(
+        &self,
+        page_index: usize,
+    ) -> Result<Vec<HwpControlLayoutItem>, ConsorsOfficeError> {
+        let raw = self
+            .inner
+            .get_page_layer_tree_json(page_index)
+            .map_err(map_session_command_error)?;
+        let tree: Value = serde_json::from_str(&raw).map_err(|err| {
+            ConsorsOfficeError::CorruptedContainer(format!("페이지 레이아웃 JSON 오류: {err}"))
+        })?;
+        compute_page_control_layout(&self.inner, page_index, &tree)
+    }
+
     /// Builds a full hydration snapshot for initial load or `getSnapshot`.
     pub fn build_snapshot(
         &self,
@@ -1719,6 +1742,7 @@ impl HwpEditorSession {
         let para_counts = self.para_counts();
         let tree_cap = initial_layer_trees_max.min(MAX_HWP_SESSION_INITIAL_TREES);
         let mut initial_layer_trees = BTreeMap::new();
+        let mut initial_control_layouts = BTreeMap::new();
         let mut page_infos = Vec::with_capacity(page_count);
         for page_idx in 0..page_count {
             let tree_val = if page_idx < tree_cap {
@@ -1752,6 +1776,9 @@ impl HwpEditorSession {
                 section_index: 0,
             });
             if let Some(val) = tree_val {
+                if let Ok(controls) = compute_page_control_layout(&self.inner, page_idx, &val) {
+                    initial_control_layouts.insert(page_idx, controls);
+                }
                 initial_layer_trees.insert(page_idx, val);
             }
         }
@@ -1806,6 +1833,7 @@ impl HwpEditorSession {
             header_footer,
             outline,
             initial_layer_trees,
+            initial_control_layouts,
             editor_cache,
             memos: self.memos_with_pages(),
             memo_shapes: self.memo_shapes.clone(),
@@ -2502,9 +2530,10 @@ impl HwpEditorSession {
         self.sync_memo_anchors();
         let page_count = self.inner.page_count();
         let dirty_pages = self.inner.dirty_pages();
-        let dirty_layer_trees = if include_dirty_pages_max > 0 {
+        let (dirty_layer_trees, dirty_control_layouts) = if include_dirty_pages_max > 0 {
             let cap = include_dirty_pages_max.min(MAX_HWP_SESSION_DELTA_TREES);
             let mut map = BTreeMap::new();
+            let mut layouts = BTreeMap::new();
             let pages_to_fetch: Vec<usize> = if dirty_pages.is_empty() && page_count > 0 {
                 (0..page_count.min(cap)).collect()
             } else {
@@ -2513,13 +2542,18 @@ impl HwpEditorSession {
             for page_idx in pages_to_fetch {
                 if let Ok(raw) = self.inner.get_page_layer_tree_json(page_idx) {
                     if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                        if let Ok(controls) =
+                            compute_page_control_layout(&self.inner, page_idx, &val)
+                        {
+                            layouts.insert(page_idx, controls);
+                        }
                         map.insert(page_idx, val);
                     }
                 }
             }
-            Some(map)
+            (Some(map), Some(layouts))
         } else {
-            None
+            (None, None)
         };
         let caret_rect = caret_query.and_then(|q| {
             self.inner
@@ -2578,6 +2612,7 @@ impl HwpEditorSession {
             is_password_protected: protection.is_password_protected,
             source_format: self.inner.source_format(),
             dirty_layer_trees,
+            dirty_control_layouts,
             para_counts: self.para_counts(),
             caret_rect,
             page_infos,

@@ -1411,11 +1411,34 @@ fn try_dispatch_query(
                         .get_page_layer_tree_json(page_index)
                         .map_err(map_session_command_error)?;
                     let layer_tree = parse_raw_json_value(&raw)?;
+                    let control_layout = session.get_page_control_layout(page_index)?;
                     Ok(json!({
                         "ok": true,
                         "pageIndex": page_index,
                         "revision": session.editor().revision(),
                         "layerTree": layer_tree,
+                        "controlLayout": control_layout,
+                    }))
+                },
+            ))
+        }
+        "getPageControlLayout" => {
+            let page_index = match req_usize(obj, &["pageIndex", "page_index", "page"]) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let controls = session.get_page_control_layout(page_index)?;
+                    Ok(json!({
+                        "ok": true,
+                        "pageIndex": page_index,
+                        "revision": session.editor().revision(),
+                        "controls": controls,
                     }))
                 },
             ))

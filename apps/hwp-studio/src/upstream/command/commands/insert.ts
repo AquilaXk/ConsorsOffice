@@ -582,7 +582,7 @@ export const insertCommands: CommandDef[] = [
             wasm.deleteShapeControl(ref.sec, ref.ppi, ref.ci);
           }
         } else if (ref.type === 'equation') {
-          wasm.deleteEquationControl(ref.sec, ref.ppi, ref.ci);
+          wasm.deleteEquationControl(ref.sec, ref.ppi, ref.ci, ref.cellPath, ref.noteRef, ref.headerFooter);
         } else if (ref.cellPath && ref.cellPath.length > 0) {
           wasm.deleteCellPictureControlByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
         } else {

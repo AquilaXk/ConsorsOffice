@@ -17246,3 +17246,48 @@
 - **Alternatives rejected** 수동 확인 전용 새 `<dialog>`나 별도 HTTP 클라이언트 크레이트 도입, `UpdateService::check()`의 24시간 쿨다운 약화, `#about-dialog`를 부팅 시 즉시 수화해 버튼 바인딩하기, `checking`·`up-to-date` 상태를 `.update-pill`에 노출하기.
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `cargo fmt --all -- --check`, `cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings`, `cargo test -p consorsoffice-desktop`, `node --test scripts/test-webui-update-notice.mjs scripts/test-update-cooldown-pd660.mjs scripts/test-update-install-pd670.mjs scripts/test-webui-native-menu.mjs scripts/test-webui-menu-state.mjs scripts/test-webui-shell-chrome.mjs scripts/test-webui-dialog-lazy.mjs scripts/test-webui-no-explanations.mjs scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-about-notice.mjs scripts/test-telemetry-privacy-contract.mjs scripts/test-policy-decisions-contract.mjs scripts/test-docs-dir-contract.mjs scripts/test-docs-site-contract.mjs`.
 - **Revisit when** 자동 업데이트 채널(안정/베타) 선택 UI가 추가되거나 릴리스 노트 인앱 미리보기가 도입될 때.
+
+
+## PD-1157: OS 관리자 보호 정책 경로·망분리 업데이터·외부 링크 통제 및 문서/업데이트 감사 로그 확장 (2026-12-31)
+
+- **Status** 구현 완료 (데스크톱 셸: `crates/consorsoffice-desktop/src/{enterprise_policy.rs,enterprise_policy_tests.rs,update_check.rs,update_check/tests.rs,update_install.rs,open_link.rs,audit_log.rs,save_file.rs,pdf_export.rs}`).
+- **Context** 공공기관 심층 검토에서 기존 기업 정책(`enterprise-policy.json`)이 사용자 쓰기 가능 경로·환경 변수만 읽어 비관리자 우회가 가능하고, `update_install.rs`·`shown_available()`·`open_link.rs`가 `network_mode`·프록시·사내 미러를 검사하지 않으며, 감사 로그가 문서 저장·PDF 내보내기·업데이트 이벤트를 남기지 않는 공백이 확인됐다.
+- **Decision (`PD-1157`)**
+  1. **OS 관리자 보호 정책 경로 및 잠금**: macOS(`/Library/Application Support/ConsorsOffice/enterprise-policy.json`), Linux(`/etc/consorsoffice/enterprise-policy.json`), Windows(`C:\ProgramData\ConsorsOffice\enterprise-policy.json`, 비권한 환경 변수 `ProgramData` 미사용)를 사용자 파일보다 먼저 읽는다. 관리자 파일이 존재하면 `admin_locked = true`로 잠그고 모든 환경 변수 덮어쓰기를 무시하며 손상·심볼릭 링크·크기 초과는 Fail-Closed로 거부한다.
+  2. **업데이트 정책·사내 미러·망분리 강제**: `schemaVersion: 1` 하위 호환 `updates`(`allowUpdates`, `manifestUrl`, `releasesApiUrl`, `downloadPrefix`, `pubkey`)를 추가하고 `update_check.rs`·`update_install.rs`·`open_link.rs`에서 `allowUpdates`·`networkMode`·프록시·DNS 해석 IP·원시 호스트를 Fail-Closed로 검사한다. `tauri-plugin-updater`가 비공개 `reqwest`를 써서 사용자 지정 CA 번들(`ca_bundle_path`)을 직접 주입할 수 없으므로 CA 번들 설정 시 업데이터는 Fail-Closed로 거부한다.
+  3. **문서·업데이트 감사 로그 확장**: 기존 SHA-256 해시 체인 v1 호환을 유지하면서 메타데이터 전용 선택 필드(`subjectKind`, `detailCode`)와 비차단 `record_security_event()`를 추가해 문서 저장·PDF 내보내기·업데이트 확인/설치를 기록한다(경로·본문·PII·비밀 제외, 기본 비활성).
+- **Why** 망분리·폐쇄망 기관에서 비관리자 우회와 외부 유출 경로를 닫고, 기본 개인 사용자 워크플로와 기존 계약(`PD-660`, `PD-670`)은 회귀 없이 유지하기 위함이다.
+- **Trade-offs** Windows 비표준 시스템 드라이브(`C:` 외)는 추후 `SHGetKnownFolderPath` FFI 보강 대상이며, `record_security_event()`는 디스크 장애가 문서 저장 데이터 손실로 번지지 않게 best-effort로 둔다.
+- **Alternatives rejected** Windows `ProgramData` 환경 변수 신뢰(비관리자 우회 취약점), `Cargo.toml`에 `reqwest` 직접 추가(의존성 증가), 감사 로그 실패 시 문서 저장 차단(데이터 손실 위험).
+- **Verified by** `cargo fmt --all -- --check`, `cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings`, `cargo test -p consorsoffice-desktop`(954+44), `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-update-cooldown-pd660.mjs scripts/test-update-install-pd670.mjs scripts/test-webui-update-notice.mjs scripts/test-telemetry-privacy-contract.mjs`, `semgrep scan` 0건, 보안 `reviewer` `막는 결함 0건`.
+- **Revisit when** Windows `SHGetKnownFolderPath`/HKLM 레지스트리 정책이나 업데이터 사용자 지정 CA 주입, 원격 SIEM 감사 로그 전송이 필요할 때.
+
+
+## PD-1158: 배포용 HWP 암호·코파일럿 PDF 미구현 스텁 Fail-Closed 및 직접 PDF 명조체·오픈 OS 글꼴 폴백 수정 (2026-12-31)
+
+- **Status** 구현 완료 (엔진·셸·UI: `crates/consorsoffice-formats/src/hwp_engine/{mod.rs,render.rs}`, `crates/consorsoffice-app/src/{hwp_session.rs,hwp_session_tests.rs}`, `apps/hwp-studio/src/{embed/distribution-save-dialog.ts,core/font-loader.ts,upstream/core/font-rule-runtime.ts}`, `crates/consorsoffice-app/ui/{copilot-actions.js,font-metrics-data.js,chunks/copilot.bundle.js,chunks/manifest.json}`, `crates/consorsoffice-desktop/src/{main.rs,pdf_font_face.rs,pdf_font_face_tests.rs,pdf_fonts.rs,pdf_font_fallbacks.rs}`, 시험: `scripts/{test-font-metrics-pd544.mjs,test-hwp-font-loader-os-detect-pd736.mjs,test-webui-copilot-pdf-ops-pd555.mjs}`).
+- **Context** 공공기관 실사에서 `exportHwpDistribution`이 입력된 쓰기 암호를 검증만 하고 버리는 결함, 코파일럿 `pdf.redact_region`·`pdf.fill_form_field`가 구현 없이 성공 배지를 띄우는 결함, Rust 직접 PDF 내보내기에서 `함초롬바탕`·`serif`가 고딕체(`NotoSansKR`)로 출력되는 결함과 Linux 오픈 OS 글꼴 폴백·`HY헤드라인M` 누락이 확인됐다.
+- **Decision (`PD-1158`)**
+  1. **문서 보안 Fail-Closed**: `exportHwpDistribution`에 비어 있지 않은 `writePassword`/`write_password`나 비문자열 값이 들어오면 즉시 거부하고 `distribution-save-dialog.ts`에서 미지원 암호 입력란을 제거해 지원 옵션(`인쇄 제한`·`복사 제한`)만 표시한다. `copilot-actions.js`는 `pdfEdit.addRedactionRegion`/`setFormFieldValue`가 없으면 성공 배지 대신 예외를 던져 롤백한다.
+  2. **직접 PDF 명조체 분리 및 단일 버퍼 공유**: 번들 `NotoSerifKR-Regular/Bold.woff2`(SIL OFL 1.1)를 `pdf_font_face.rs`와 `main.rs`에 등록하고 `register_host_hwp_font_shared`로 패밀리당 단일 `Arc` 버퍼만 저장해 별칭별 84 MiB 중복 할당을 없앤다. `pdf_fonts.rs`는 `"Noto Serif KR"`·`"Noto Serif KR ExtraLight"` 순으로 generic `serif`를 설정한다.
+  3. **공공문서·Linux 오픈 OS 글꼴 폴백**: `pdf_font_fallbacks.rs`에 Linux 전용 체인(`Noto Serif KR`·`NanumMyeongjo`/`Nanum Myeongjo`·`UnBatang`·`Baekmuk Batang` / `Noto Sans KR`·`NanumGothic`/`Nanum Gothic`·`UnDotum`·`Baekmuk Dotum`)을 추가하고, `font-rule-runtime.ts`에 `HY헤드라인M` 치환, `font-loader.ts`에 오픈 OS 후보 4종, `font-metrics-data.js`에 실측·검증된 한국어 글꼴 메트릭을 추가한다.
+- **Why** 보안 기능이 동작한 것처럼 오인시키는 거짓 성공 경로를 즉시 제거하고, 시스템 상용 글꼴이 없는 Linux·macOS에서도 공문서 명조·고딕 위계를 보존하기 위함이다.
+- **Trade-offs** 로컬 바이너리나 신뢰 공개 덤프가 없는 상용 글꼴(`휴먼명조`·`신명조`·`HY헤드라인M`) 메트릭은 추정치 대신 기본 폴백(1.2)을 유지한다.
+- **Alternatives rejected** 배포용 HWP 암호 무음 폐기 유지, PDF 가리기 허위 성공 유지, 별칭마다 `to_vec()`로 84 MiB 상주 메모리 중복 할당, 상용 글꼴 메트릭 임의 추정.
+- **Verified by** `node scripts/build-hwp-studio.mjs`, `node scripts/build-ui-chunks.mjs`, `cargo fmt --all -- --check`, `cargo clippy`(workspace·desktop `-D warnings`), `cargo test -p consorsoffice-app`(1,124), `cargo test -p consorsoffice-desktop`(994), `cargo test -p consorsoffice-formats hwp_engine`(16), `cargo run -p consorsoffice-app -- --self-test`, 관련 Node 테스트 354건, `semgrep scan` 0건, 보안 `reviewer` `막는 결함 0건`.
+- **Revisit when** 실제 PDF 콘텐츠 스트림 영구 가리기 엔진, HWP 배포용 쓰기 암호 직렬화, 또는 `NotoSerifKR` 번들 내부 `name` 테이블 정비가 진행될 때.
+
+
+## PD-1159: Windows 고대비(`forced-colors`) 접근성, CycloneDX 1.5 SBOM·릴리스 출처 증명 및 기관 배포 오버레이 (2026-12-31)
+
+- **Status** 구현 완료 (UI: `crates/consorsoffice-app/ui/{tokens.css,styles.css,shell.css,home.css}`, 스크립트·시험: `scripts/{generate-sbom.mjs,test-generate-sbom.mjs,test-webui-forced-colors.mjs,test-enterprise-deployment-contract.mjs,test-docs-dir-contract.mjs,test-crates-contract.mjs,test-workflow-refs.mjs,node-test-weights.json}`, 배포·문서: `crates/consorsoffice-desktop/tauri.enterprise.windows.json`, `docs/{enterprise-deployment.md,architecture.md}`, `.github/workflows/release.yml`).
+- **Context** 공공기관 접근성(고대비 모드), 공급망 보안(SBOM·전 플랫폼 빌드 출처 증명), 폐쇄망 Windows 기관 대량 배포(`perMachine` MSI·오프라인 WebView2) 공백을 해소하되 기존 개인용 라이트/다크 화면과 `currentUser` NSIS 자동 업데이트·18종 릴리스 자산 계약을 깨뜨리지 않아야 한다.
+- **Decision (`PD-1159`)**
+  1. **고대비 접근성**: `tokens.css`·`styles.css`·`shell.css`·`home.css` 말미에 `@media (forced-colors: active)`와 `@media (prefers-contrast: more)` 규칙을 CSS 시스템 색상과 기존 토큰만으로 추가해 일반 라이트/다크 픽셀을 유지하면서 포커스·테두리·아이콘·알림 카드 가시성을 확보한다.
+  2. **결정론적 CycloneDX 1.5 SBOM 및 출처 증명**: Node 내장 모듈만 쓰는 `scripts/generate-sbom.mjs`로 `Cargo.lock`·`package-lock.json`·`fonts.json`·`vendor/`를 수집해 결정론적 SBOM을 생성한다. `release.yml`의 `prepare` 잡이 `consorsoffice-sbom-cdx` 아티팩트를 올리고 `release-macos`·`build-linux-release`에도 고정 SHA `actions/attest-build-provenance`를 추가하되 18종 GitHub Release 자산 파일명 계약(`PD-803`)은 유지한다.
+  3. **기관 배포 오버레이와 가이드**: 기본 `tauri.conf.json`을 유지하고 별도 `tauri.enterprise.windows.json`(`msi`·`nsis` `perMachine`·`offlineInstaller` 스키마 검증 완료)과 `docs/enterprise-deployment.md` 관리자 배포 가이드를 제공한다.
+- **Why** 개인 사용자 자동 업데이트·시각 회귀를 건드리지 않고 기관 도입에 필요한 접근성·공급망·중앙 배포 기반을 확보하기 위함이다.
+- **Trade-offs** `Cargo.lock`에는 crates.io 개별 라이선스 필드가 없어 전체 Rust 라이선스 검증은 기존 `scripts/verify-licenses.mjs`와 함께 운용하며, Windows 고대비·MSI·실기기 출처 증명은 실환경/릴리스 드라이런에서 최종 확인한다.
+- **Alternatives rejected** 기본 `tauri.conf.json`을 `perMachine` MSI로 전환(기존 개인 자동 업데이트·`PD-674` 파괴), SBOM 생성용 외부 패키지 도입, 18종 릴리스 자산 계약 변경.
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/generate-sbom.mjs`(714개 컴포넌트 결정론 검증), 관련 Node 계약 테스트 17개 스위트 255/255 통과, diff 범위 `jscpd` 0건, `semgrep scan` 0건, 보안 `reviewer` `막는 결함 0건`.
+- **Revisit when** 기관용 Windows EV·macOS Developer ID 서명 적용, `cargo metadata` 기반 SBOM 라이선스 보강, 또는 실기기 고대비·MSI 검증을 완료할 때.

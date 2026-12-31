@@ -4,8 +4,8 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 323,
-    "totalSourceBytes": 6769617,
-    "totalBundleBytes": 6788138,
+    "totalSourceBytes": 6769853,
+    "totalBundleBytes": 6788374,
     "lazySourceBytes": 446628
   },
   "chunks": [
@@ -166,9 +166,9 @@
       "lazy": false,
       "output": "chunks/sheet-workbench.bundle.js",
       "fileCount": 144,
-      "sourceBytes": 2521410,
-      "bundleBytes": 2531632,
-      "sha256": "0a6caf6f412055134ad533398ffff3093ec61776a5032b0d56967d21f39df9af",
+      "sourceBytes": 2521646,
+      "bundleBytes": 2531868,
+      "sha256": "93b0849f50df1447dc13cc3591b7af241957fe00f9b00f1f0663fde84c7c8ebb",
       "files": [
         "sheet-pivot-model.js",
         "sheet-row-height.js",

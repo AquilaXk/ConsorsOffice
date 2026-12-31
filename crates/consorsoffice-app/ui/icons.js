@@ -1149,6 +1149,222 @@
     },
   });
 
+  // PD-1174: SHEET quick analysis tile pictograms and the chart kinds they name. The shapes follow the
+  // reference quick analysis galleries (grid cells with bars, colour scale, icons, calendar, duplicate and
+  // unique cells, eraser, totals grid with a formula badge, pivot table, sparklines, one pictogram per chart
+  // kind). Colours and 1.6px round strokes reuse the shared two-tone icon palette so dark mode remaps them.
+  const QA_GRID_BOX = "M5 4.5H19A1.5 1.5 0 0 1 20.5 6V18A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5Z";
+  const QA_GRID_LINES = "M3.5 9.5h17M3.5 14.5h17M9.2 4.5v15M14.8 4.5v15";
+  const QA_SUM_GRID = "M5 3.5H16A1.5 1.5 0 0 1 17.5 5V16A1.5 1.5 0 0 1 16 17.5H5A1.5 1.5 0 0 1 3.5 16V5A1.5 1.5 0 0 1 5 3.5Z";
+  const QA_SUM_GRID_LINES = "M3.5 9.5h14M3.5 13.5h14M8.2 3.5v14M12.8 3.5v14";
+  const QA_SUM_BADGE = "M14.2 12.6H19A1.6 1.6 0 0 1 20.6 14.2V19A1.6 1.6 0 0 1 19 20.6H14.2A1.6 1.6 0 0 1 12.6 19V14.2A1.6 1.6 0 0 1 14.2 12.6Z";
+  const QA_AXIS = "M4.5 4.5V19.5H20";
+  const QA_SPARK_FRAME = "M5 4V20M5 5.5H19.5M5 18.5H19.5";
+  const QA_CAL_BODY = "M5.8 5.5H18.2A1.8 1.8 0 0 1 20 7.3V18.2A1.8 1.8 0 0 1 18.2 20H5.8A1.8 1.8 0 0 1 4 18.2V7.3A1.8 1.8 0 0 1 5.8 5.5Z";
+  const QA_CAL_HEAD = "M4 10h16M8.5 3.5v3.5M15.5 3.5v3.5";
+  // Totals share one 3x3 grid (bottom row highlighted) and a bottom-right formula badge.
+  const qaSumIcon = (glyph) => ({
+    layers: [
+      shape(QA_SUM_GRID, "#F1F5F9", "#2B303A", 1.6),
+      shape("M4.1 14.1H16.9V17H4.1Z", "#DCE8FA", "#185ABD", 1),
+      ink2(QA_SUM_GRID_LINES, "#2B303A", 1.2),
+      shape(QA_SUM_BADGE, "#F1F5F9", "#2B303A", 1.6),
+      ...glyph,
+    ],
+  });
+  Object.assign(COLOR_ICONS, {
+    "quick-data-bars": {
+      layers: [
+        shape(QA_GRID_BOX, "#F1F5F9", "#2B303A", 1.6),
+        ink2(QA_GRID_LINES, "#2B303A", 1.3),
+        fill("M4.7 5.9H8.6V8.1H4.7Z", "#185ABD"),
+        fill("M4.7 10.9H13.8V13.1H4.7Z", "#185ABD"),
+        fill("M4.7 15.9H17.1V18.1H4.7Z", "#185ABD"),
+      ],
+    },
+    "quick-color-scale": {
+      layers: [
+        shape(QA_GRID_BOX, "#F1F5F9", "#2B303A", 1.6),
+        shape("M4.9 5.5H19.1V8.5H4.9Z", "#DCE8FA", "#185ABD", 1.2),
+        shape("M4.9 10H19.1V13H4.9Z", "#D8F0E3", "#107C41", 1.2),
+        shape("M4.9 14.5H19.1V17.5H4.9Z", "#FCE2DB", "#C43E1C", 1.2),
+      ],
+    },
+    "quick-icon-set": {
+      layers: [
+        shape(QA_GRID_BOX, "#F1F5F9", "#2B303A", 1.6),
+        ink2(QA_GRID_LINES, "#2B303A", 1.3),
+        fill("M5.9 8.2L7.4 5.6L8.9 8.2Z", "#107C41"),
+        fill("M11 13L12.6 11L14.2 13L12.6 15Z", "#C27803"),
+        fill("M15.6 15.6H18.6L17.1 18.3Z", "#C82333"),
+      ],
+    },
+    "quick-date-month": {
+      layers: [
+        shape(QA_CAL_BODY, "#F1F5F9", "#2B303A", 1.6),
+        ink2(QA_CAL_HEAD, "#185ABD", 1.6),
+        ink2("M8.2 12.7L6.2 14.9L8.2 17.1", "#185ABD", 1.8),
+        shape("M10 12.3H12.4V13.8H10Z", "#DCE8FA", "#185ABD", 1.1),
+        shape("M12.8 12.3H15.2V13.8H12.8Z", "#DCE8FA", "#185ABD", 1.1),
+        shape("M15.6 12.3H18V13.8H15.6Z", "#DCE8FA", "#185ABD", 1.1),
+        shape("M10 14.9H12.4V16.4H10Z", "#DCE8FA", "#185ABD", 1.1),
+        shape("M12.8 14.9H15.2V16.4H12.8Z", "#DCE8FA", "#185ABD", 1.1),
+        shape("M15.6 14.9H18V16.4H15.6Z", "#DCE8FA", "#185ABD", 1.1),
+      ],
+    },
+    "quick-date-week": {
+      layers: [
+        shape(QA_CAL_BODY, "#F1F5F9", "#2B303A", 1.6),
+        ink2(QA_CAL_HEAD, "#185ABD", 1.6),
+        ink2("M8.2 12.7L6.2 14.9L8.2 17.1", "#185ABD", 1.8),
+        shape("M9.8 13.4H11.8V16.4H9.8Z", "#D8F0E3", "#107C41", 1.2),
+        shape("M12.1 13.4H14.1V16.4H12.1Z", "#D8F0E3", "#107C41", 1.2),
+        shape("M14.4 13.4H16.4V16.4H14.4Z", "#D8F0E3", "#107C41", 1.2),
+        shape("M16.7 13.4H18.7V16.4H16.7Z", "#D8F0E3", "#107C41", 1.2),
+      ],
+    },
+    "quick-dup-values": {
+      layers: [
+        shape(QA_GRID_BOX, "#F1F5F9", "#2B303A", 1.6),
+        ink2(QA_GRID_LINES, "#2B303A", 1.3),
+        shape("M4.3 5.3H8.4V8.7H4.3Z", "#FEF0C7", "#C27803", 1.3),
+        shape("M15.6 15.3H19.7V18.7H15.6Z", "#FEF0C7", "#C27803", 1.3),
+      ],
+    },
+    "quick-unique-values": {
+      layers: [
+        shape(QA_GRID_BOX, "#F1F5F9", "#2B303A", 1.6),
+        ink2(QA_GRID_LINES, "#2B303A", 1.3),
+        shape("M10 10.3H14V13.7H10Z", "#D8F0E3", "#107C41", 1.3),
+      ],
+    },
+    "quick-clear-format": {
+      layers: [
+        shape(QA_GRID_BOX, "#F1F5F9", "#2B303A", 1.6),
+        ink2(QA_GRID_LINES, "#2B303A", 1.3),
+        shape("M12.6 16.3L16.5 12.4L20.5 16.4L16.6 20.3Z", "#FADCE0", "#C82333", 1.5),
+        ink2("M14.2 14.7L18.1 18.6", "#C82333", 1.3),
+      ],
+    },
+    "quick-sum": qaSumIcon([ink2("M18.6 14.4H14.6L16.6 16.4L14.6 18.4H18.6", "#2B303A", 1.6)]),
+    "quick-average": qaSumIcon([
+      ink2("M15.1 15.7L18.1 19.2", "#2B303A", 1.5),
+      ink2("M18.1 15.7L15.1 19.2", "#2B303A", 1.5),
+      ink2("M14.9 14.5H18.3", "#2B303A", 1.5),
+    ]),
+    "quick-count": qaSumIcon([ink2("M16.1 14.7L15.4 19.3M18.3 14.7L17.6 19.3M14.6 16.4H19.1M14.4 17.8H18.9", "#2B303A", 1.35)]),
+    "quick-percent": qaSumIcon([
+      ink2("M18.5 14.8L15.1 19.4", "#2B303A", 1.4),
+      ink2(circle(15.9, 16.4, 1.05), "#2B303A", 1.2),
+      ink2(circle(18, 18.1, 1.05), "#2B303A", 1.2),
+    ]),
+    "quick-cumulative": qaSumIcon([
+      ink2("M14.3 18.8L15.9 16.6L17.2 17.8L18.9 14.8", "#2B303A", 1.5),
+      ink2("M17.7 14.9L18.9 14.8L19 16", "#2B303A", 1.4),
+    ]),
+    "quick-pivot-table": {
+      layers: [
+        shape(QA_GRID_BOX, "#F1F5F9", "#2B303A", 1.6),
+        fill("M4.5 5.3H6.6V18.7H4.5Z", "#2B303A"),
+        fill("M4.5 5.3H19.5V7.3H4.5Z", "#2B303A"),
+        ink2("M8.6 15.6C10.9 15.6 11.7 13.9 12.6 12.5C13.3 11.4 14.4 10.6 16.1 10.5", "#185ABD", 1.6),
+        ink2("M14.8 9.4L16.2 10.5L15.2 12", "#185ABD", 1.6),
+        ink2("M15.6 13.6C14.2 13.8 13.3 14.6 12.4 15.8C11.7 16.9 10.6 17.6 9 17.7", "#185ABD", 1.6),
+        ink2("M10.4 18.9L9 17.7L10 16.2", "#185ABD", 1.6),
+      ],
+    },
+    "quick-sparkline-line": {
+      layers: [
+        ink2(QA_SPARK_FRAME, "#2B303A", 1.5),
+        ink2("M6.8 15.6L9.6 10.4L12.2 13.8L15 8.6L18.2 11.6", "#185ABD", 1.9),
+      ],
+    },
+    "quick-sparkline-column": {
+      layers: [
+        ink2(QA_SPARK_FRAME, "#2B303A", 1.5),
+        shape("M7 11.5H9V17.5H7Z", "#DCE8FA", "#185ABD", 1.3),
+        shape("M11 8H13V17.5H11Z", "#DCE8FA", "#185ABD", 1.3),
+        shape("M15 10H17V17.5H15Z", "#DCE8FA", "#185ABD", 1.3),
+      ],
+    },
+    "quick-sparkline-winloss": {
+      layers: [
+        ink2(QA_SPARK_FRAME, "#2B303A", 1.5),
+        fill("M7 8.4H9.2V10.6H7Z", "#185ABD"),
+        fill("M11 9.8H13.2V12H11Z", "#185ABD"),
+        fill("M15 7.4H17.2V9.6H15Z", "#185ABD"),
+        shape("M9 13.8H11.2V16H9Z", "#F1F5F9", "#2B303A", 1.3),
+        shape("M13 12.8H15.2V15H13Z", "#F1F5F9", "#2B303A", 1.3),
+      ],
+    },
+    "quick-chart-column": {
+      layers: [
+        ink2(QA_AXIS, "#2B303A", 1.6),
+        shape("M6 12H8.4V19H6Z", "#DCE8FA", "#185ABD", 1.5),
+        shape("M10.2 6.5H12.6V19H10.2Z", "#D8F0E3", "#107C41", 1.5),
+        shape("M14.4 9.5H16.8V19H14.4Z", "#FCE2DB", "#C43E1C", 1.5),
+      ],
+    },
+    "quick-chart-bar": {
+      layers: [
+        ink2(QA_AXIS, "#2B303A", 1.6),
+        shape("M6 6.5H16.5V9H6Z", "#D8F0E3", "#107C41", 1.5),
+        shape("M6 11H12.8V13.5H6Z", "#DCE8FA", "#185ABD", 1.5),
+        shape("M6 15.5H18.4V18H6Z", "#FCE2DB", "#C43E1C", 1.5),
+      ],
+    },
+    "quick-chart-scatter": {
+      layers: [
+        ink2(QA_AXIS, "#2B303A", 1.6),
+        fill(circle(7.2, 14.9, 1.5), "#185ABD"),
+        fill(circle(10.4, 10.2, 1.5), "#107C41"),
+        fill(circle(13.6, 14.2, 1.5), "#C43E1C"),
+        fill(circle(16.4, 7.6, 1.5), "#185ABD"),
+        fill(circle(8.8, 17.4, 1.15), "#C27803"),
+        fill(circle(17.2, 12.9, 1.15), "#107C41"),
+      ],
+    },
+    "quick-chart-line": {
+      layers: [
+        ink2(QA_AXIS, "#2B303A", 1.6),
+        ink2("M6.2 16.8L9.6 12.6L13.2 15.2L17.8 10.8", "#107C41", 1.5),
+        ink2("M6.2 13.4L9.6 8.8L13.2 11.6L17.8 6.8", "#185ABD", 1.9),
+        fill(circle(6.2, 13.4, 1.25), "#185ABD"),
+        fill(circle(9.6, 8.8, 1.25), "#185ABD"),
+        fill(circle(13.2, 11.6, 1.25), "#185ABD"),
+        fill(circle(17.8, 6.8, 1.25), "#185ABD"),
+      ],
+    },
+    "quick-chart-pie": {
+      layers: [
+        shape("M11.3 12.3V4.9A7.4 7.4 0 1 0 18.7 12.3Z", "#F1F5F9", "#2B303A", 1.6),
+        shape("M12.4 11.6L12.4 4.2A7.4 7.4 0 0 1 19.8 11.6Z", "#FCE2DB", "#C43E1C", 1.6),
+      ],
+    },
+    "quick-chart-stacked-column": {
+      layers: [
+        ink2(QA_AXIS, "#2B303A", 1.6),
+        shape("M6 13H8.8V19H6Z", "#DCE8FA", "#185ABD", 1.4),
+        shape("M6 8.5H8.8V13H6Z", "#D8F0E3", "#107C41", 1.4),
+        shape("M10.4 14.5H13.2V19H10.4Z", "#D8F0E3", "#107C41", 1.4),
+        shape("M10.4 6.5H13.2V14.5H10.4Z", "#FCE2DB", "#C43E1C", 1.4),
+        shape("M14.8 15.5H17.6V19H14.8Z", "#FCE2DB", "#C43E1C", 1.4),
+        shape("M14.8 10H17.6V15.5H14.8Z", "#DCE8FA", "#185ABD", 1.4),
+      ],
+    },
+    "quick-chart-stacked-bar": {
+      layers: [
+        ink2(QA_AXIS, "#2B303A", 1.6),
+        shape("M5.5 6H11.5V8.6H5.5Z", "#D8F0E3", "#107C41", 1.4),
+        shape("M11.5 6H18V8.6H11.5Z", "#DCE8FA", "#185ABD", 1.4),
+        shape("M5.5 10.2H10V12.8H5.5Z", "#DCE8FA", "#185ABD", 1.4),
+        shape("M10 10.2H18.5V12.8H10Z", "#FCE2DB", "#C43E1C", 1.4),
+        shape("M5.5 14.4H12V17H5.5Z", "#FCE2DB", "#C43E1C", 1.4),
+        shape("M12 14.4H16.5V17H12Z", "#D8F0E3", "#107C41", 1.4),
+      ],
+    },
+  });
+
   // Ribbon drawings measured from the reference app's rendered icons: the multi-layer shapes below keep
   // their own stroke/fill palette and replace the generic single-colour office glyphs on the top toolbar.
   const MANUAL_COLOR_ICONS = Object.freeze({ ...COLOR_ICONS });

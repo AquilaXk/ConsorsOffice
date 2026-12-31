@@ -13,6 +13,7 @@ mod image_fixture;
 mod pages_fixture;
 
 mod hwp_chart_data_pd1194;
+mod hwp_chart_remaining_pd1195;
 mod hwp_control_layout_pd1193;
 mod hwp_defaults_pd311;
 mod hwp_hwp2x_integration;

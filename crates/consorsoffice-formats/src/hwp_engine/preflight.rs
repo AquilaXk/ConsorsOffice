@@ -622,7 +622,12 @@ fn parse_manifest_encryption_entries(
     Ok(result)
 }
 
-fn pbkdf2_hmac_sha1(password: &[u8], salt: &[u8], iterations: u32, key_len: usize) -> Vec<u8> {
+pub(crate) fn pbkdf2_hmac_sha1(
+    password: &[u8],
+    salt: &[u8],
+    iterations: u32,
+    key_len: usize,
+) -> Vec<u8> {
     type HmacSha1 = hmac::Hmac<sha1::Sha1>;
     let mut out = Vec::with_capacity(key_len);
     let mut block_idx = 1u32;
@@ -647,7 +652,12 @@ fn pbkdf2_hmac_sha1(password: &[u8], salt: &[u8], iterations: u32, key_len: usiz
     out
 }
 
-fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32, key_len: usize) -> Vec<u8> {
+pub(crate) fn pbkdf2_hmac_sha256(
+    password: &[u8],
+    salt: &[u8],
+    iterations: u32,
+    key_len: usize,
+) -> Vec<u8> {
     type HmacSha256 = hmac::Hmac<sha2::Sha256>;
     let mut out = Vec::with_capacity(key_len);
     let mut block_idx = 1u32;

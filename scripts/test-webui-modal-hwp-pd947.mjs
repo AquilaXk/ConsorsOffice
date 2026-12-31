@@ -72,7 +72,11 @@ test("편집 용지 follows the 540×640 reference window with tabs, mm at the l
   ]) {
     assert.match(CSS, new RegExp(`\\.hwp-pg-${label}-label \\{[^}]*width: ${width}px;[^}]*text-align: right;`), label);
   }
-  assert.match(CSS, /\.hwp-pg-gutter-pos-label \{ left: 242px; top: 279px; width: 109px; text-align: right; \}/);
+  // PD-1195: the binding-position combo uses the shared md 136px token (PD-1187), so the label and
+  // combo move left to stay inside the 494px stage/477px page; the reference sm 80px row had the
+  // label at 260px and no longer fits the 136px combo.
+  assert.match(CSS, /\.hwp-pg-gutter-pos-label \{ left: 232\.5px; top: 279px; width: 109px; text-align: right; \}/);
+  assert.match(CSS, /\.hwp-pg-binding-select \{[^}]*left: 349\.5px;[^}]*width: var\(--control-width-md\);/);
   assert.match(CSS, /\.hwp-pg-scope-label \{ left: 14px; top: 449px; width: 118px; text-align: right; \}/);
   assert.match(CSS, /\.hwp-pg-layout-section-label \{ left: 32px; top: 29px; width: 102px; text-align: right; \}/);
   assert.match(CSS, /\.hwp-pg-layout-header-label \{ left: 109\.5px; top: 139px; width: 64px; text-align: right; \}/);

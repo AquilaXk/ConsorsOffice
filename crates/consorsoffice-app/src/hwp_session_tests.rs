@@ -2912,7 +2912,7 @@ fn chart_session_ops_list_edit_snapshot_delta_and_export_roundtrip() {
     assert_eq!(edited["labels"], json!(["1분기", "2분기", "3분기"]));
     assert_eq!(edited["series"][0]["values"], json!(["11", "22", "33"]));
 
-    let refused = call(
+    let kind_changed = call(
         &reg,
         "win-chart",
         json!({
@@ -2923,12 +2923,21 @@ fn chart_session_ops_list_edit_snapshot_delta_and_export_roundtrip() {
         }),
         now,
     );
-    assert_eq!(refused["ok"], true, "{refused}");
-    assert_eq!(refused["result"]["ok"], false, "{refused}");
-    assert_eq!(
-        refused["result"]["invalid"][0]["reason"],
-        "kindNotSupported"
+    assert_eq!(kind_changed["ok"], true, "{kind_changed}");
+    assert_eq!(kind_changed["result"]["ok"], true, "{kind_changed}");
+    assert_eq!(kind_changed["result"]["kind"], "pie");
+    let kind_read = call(
+        &reg,
+        "win-chart",
+        json!({ "op": "getChartDataByIndex", "sessionId": sid, "index": 0 }),
+        now,
     );
+    assert_eq!(kind_read["kind"], "pie");
+    assert_eq!(kind_read["plot"], "pie");
+    let edited = json!({
+        "labels": ["a", "b", "c"],
+        "series": [{ "name": "매출", "values": ["1", "2", "3"] }],
+    });
 
     for (export_op, expected_fmt) in [("exportHwpx", "hwpx"), ("exportHwp", "hwp")] {
         let exported = call(
@@ -2968,7 +2977,8 @@ fn chart_session_ops_list_edit_snapshot_delta_and_export_roundtrip() {
             reopened_data["series"], edited["series"],
             "{expected_fmt} series"
         );
-        assert_eq!(reopened_data["plot"], "line", "{expected_fmt} plot");
+        assert_eq!(reopened_data["plot"], "pie", "{expected_fmt} plot");
+        assert_eq!(reopened_data["kind"], "pie", "{expected_fmt} kind");
         let closed = call(
             &reg,
             "win-chart",

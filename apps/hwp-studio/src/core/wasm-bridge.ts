@@ -909,7 +909,7 @@ export class WasmBridge {
   /** Counts changed series/values/labels between cached chart data and an edit payload. */
   private chartChangedCount(data: ChartDataResult | undefined, edits: ChartEditsInput): number {
     if (!data) return 1;
-    let changed = 0;
+    let changed = edits.kind && data.kind !== undefined && edits.kind !== data.kind ? 1 : 0;
     const series = data.series ?? [];
     edits.series.forEach((incoming, i) => {
       const old = series[i];
@@ -938,6 +938,10 @@ export class WasmBridge {
     const data = this.chartDataCache.get(index);
     if (!data || data.ok !== true) return;
     const next: ChartDataResult = { ...data };
+    if (edits.kind) {
+      next.kind = edits.kind;
+      next.plot = edits.kind === 'column' || edits.kind === 'bar' ? 'bar' : edits.kind;
+    }
     if (edits.labels) next.labels = edits.labels.map(String);
     next.series = edits.series.map((incoming, i) => {
       const old = data.series?.[i];

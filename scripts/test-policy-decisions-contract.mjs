@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1194);
+  assert.equal(stats.max, 1195);
   assert.ok(stats.sections >= 994);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
@@ -135,6 +135,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1192).title, /^조건부 하위 상태 전수 감사와 HWP 대화상자 편입·토큰 수렴/);
   assert.match(byNumber.get(1193).title, /^HWP 페이지 개체 선택 레이아웃과 수식 삭제·경계 계약/);
   assert.match(byNumber.get(1194).title, /^HWP 차트 데이터 편집·내보내기 왕복과 레이아웃 근사 경계 개선/);
+  assert.match(byNumber.get(1195).title, /^HWP 차트 잔여 경계: 중첩 차트·종류 변경·보호\/배포용 내보내기·편집 용지 규격/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

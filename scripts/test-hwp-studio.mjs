@@ -622,8 +622,8 @@ test("a real protected HWP and HWPX open only with the password, and a wrong pas
 test("the native Rust hwp2x session exports password open and protection", () => {
   const sessionRs = readText(path.join(REPO, "crates/consorsoffice-formats/src/hwp_engine/session.rs"));
   assert.match(sessionRs, /pub fn open_bytes\(/);
-  assert.match(sessionRs, /serialize_hwp5_encrypted_bytes\(/);
-  assert.match(sessionRs, /serialize_hwpx_encrypted_bytes\(/);
+  assert.match(sessionRs, /encrypt_hwp5_cfb\(/);
+  assert.match(sessionRs, /encrypt_hwpx_package\(/);
 });
 
 const BUILT_ASSETS = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio/assets");

@@ -43,6 +43,8 @@ export interface ChartDataResult {
   ok: boolean;
   /** 1-based 표시 번호 — CLI `--chart N` 과 같은 값. */
   chart?: number;
+  /** 원본 차트 종류 — `plot` 은 column/bar 를 모두 bar 로 묶는다. */
+  kind?: 'column' | 'bar' | 'line' | 'pie';
   axis?: 'scatter' | 'category';
   /**
    * [#6037] 둘러싼 plot 요소의 종류 — `axis` 와 같이 **첫 계열 기준**이다.
@@ -95,6 +97,8 @@ export interface ChartEditsInput {
    * 거부 대신 **조용한 계열 절단**이 된다. B1 의 네 거부가 그 사고를 막는 마지막 그물이다.
    */
   structure?: boolean;
+  /** 차트 종류 변경(세로 막대·가로 막대·꺾은선·원형). 코어가 라이브 모델과 내보내기에 반영한다. */
+  kind?: 'column' | 'bar' | 'line' | 'pie';
 }
 
 /** setChartData/setChartDataByIndex 응답. */

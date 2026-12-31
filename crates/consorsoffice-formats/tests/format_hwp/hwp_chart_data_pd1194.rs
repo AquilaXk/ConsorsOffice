@@ -145,7 +145,7 @@ fn data_of_edit(session: &mut HwpEditorSession, index: usize, edits: &Value) -> 
 }
 
 #[test]
-fn chart_validation_rejects_invalid_payloads_and_kind_change() {
+fn chart_validation_rejects_invalid_payloads() {
     let mut session = HwpEditorSession::create_blank(None);
     insert_line_chart(&mut session);
 
@@ -185,13 +185,6 @@ fn chart_validation_rejects_invalid_payloads_and_kind_change() {
         ),
         (
             json!({
-                "kind": "pie",
-                "series": [{ "values": ["1", "2", "3"] }, { "values": ["4", "5", "6"] }]
-            }),
-            "kindNotSupported",
-        ),
-        (
-            json!({
                 "kind": "radar",
                 "series": [{ "values": ["1", "2", "3"] }, { "values": ["4", "5", "6"] }]
             }),
@@ -207,8 +200,8 @@ fn chart_validation_rejects_invalid_payloads_and_kind_change() {
         );
     }
 
-    // Requesting the unchanged kind is accepted (no-op kind field), while the engine API still
-    // keeps the original kind because `EditCommand::UpdateChart` has no kind field.
+    // Requesting the unchanged kind is accepted (no-op kind field), and requesting a different
+    // kind updates the live chart model through the OOXML chart replacement path.
     let same_kind = data_of_edit(
         &mut session,
         0,
@@ -219,6 +212,17 @@ fn chart_validation_rejects_invalid_payloads_and_kind_change() {
     );
     assert_eq!(same_kind["ok"], true, "{same_kind}");
     assert_eq!(first_chart(&session).unwrap().kind, ChartKind::Line);
+    let changed_kind = data_of_edit(
+        &mut session,
+        0,
+        &json!({
+            "kind": "pie",
+            "series": [{ "values": ["1", "2", "3"] }, { "values": ["4", "5", "6"] }]
+        }),
+    );
+    assert_eq!(changed_kind["ok"], true, "{changed_kind}");
+    assert_eq!(changed_kind["kind"], "pie");
+    assert_eq!(first_chart(&session).unwrap().kind, ChartKind::Pie);
 
     let missing = data_of_edit(&mut session, 9, &json!({ "series": [{ "values": ["1"] }] }));
     assert_eq!(missing["ok"], false);
@@ -313,7 +317,7 @@ fn all_legacy_chart_kinds_roundtrip_through_hwpx_and_hwp() {
 }
 
 #[test]
-fn charts_nested_in_table_cells_stay_outside_the_engine_chart_list() {
+fn nested_table_cell_charts_are_listed_with_container_address_and_editable() {
     let mut session = HwpEditorSession::create_blank(None);
     {
         let doc = session.editor_mut().core_mut().document_mut();
@@ -338,11 +342,31 @@ fn charts_nested_in_table_cells_stay_outside_the_engine_chart_list() {
             .push(Run::control(0, InlineControl::Table(Box::new(table))));
     }
     session.editor_mut().core_mut().invalidate_caches();
-    assert!(
-        session.list_chart_refs().is_empty(),
-        "body-paragraph scan only; nested charts are not addressable by UpdateChart"
+    assert_eq!(
+        list_of(&session)["charts"],
+        json!([{
+            "index": 0,
+            "section": 0,
+            "paragraph": 0,
+            "control": 0,
+            "container": [{ "kind": "tableCell", "control": 0, "paragraph": 0, "cell": 0 }]
+        }])
     );
-    let result = data_of_edit(&mut session, 0, &json!({ "series": [{ "values": ["1"] }] }));
-    assert_eq!(result["ok"], false);
-    assert_eq!(result["invalid"][0]["reason"], "notFound");
+    assert_eq!(data_of(&session, 0)["ok"], true);
+    let applied = data_of_edit(
+        &mut session,
+        0,
+        &json!({
+            "structure": true,
+            "labels": ["B", "C"],
+            "series": [{ "name": "값", "values": ["7", "8"] }]
+        }),
+    );
+    assert_eq!(applied["ok"], true, "{applied}");
+    let edited = data_of(&session, 0);
+    assert_eq!(edited["labels"], json!(["B", "C"]));
+    assert_eq!(
+        edited["series"],
+        json!([{ "name": "값", "values": ["7", "8"] }])
+    );
 }

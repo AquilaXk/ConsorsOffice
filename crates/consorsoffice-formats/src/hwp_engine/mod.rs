@@ -8,6 +8,7 @@ pub(crate) mod char_fx;
 pub(crate) mod chart;
 pub(crate) mod control_layout;
 pub mod copilot_ops;
+pub(crate) mod encrypt;
 pub mod eqedit;
 mod eqedit_tokens;
 pub mod hwp5;
@@ -212,6 +213,27 @@ pub fn is_hwp_encrypted(bytes: &[u8]) -> bool {
     preflight::is_hwp_encrypted_preflight(bytes)
 }
 
+/// Returns `true` when an HWP 5.0 container carries the distribution (`/ViewText`) flag.
+pub(crate) fn is_hwp_distribution(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(&FormatDetector::OLE2_MAGIC) {
+        return false;
+    }
+    crate::Ole2ContainerCodec::unpack(bytes)
+        .ok()
+        .and_then(|streams| {
+            streams
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case("FileHeader"))
+                .and_then(|header| header.data.get(36..40))
+                .map(|flags| {
+                    u32::from_le_bytes([flags[0], flags[1], flags[2], flags[3]])
+                        & crate::Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION
+                        != 0
+                })
+        })
+        .unwrap_or(false)
+}
+
 /// Reads the document encryption strength from container metadata without decrypting:
 /// HWP 5.0 `EncryptVersion=4` key bits (or legacy compact AES-128) and HWPX manifest cipher URI.
 pub(crate) fn detect_hwp_security_level(bytes: &[u8]) -> Option<HwpSecurityLevel> {
@@ -392,6 +414,9 @@ pub fn serialize_document_to_hwp5_distribution_with_options(
     };
     let mut bytes = hwp2x::serialize_document(doc, &opts)
         .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))?;
+    if !chart::collect_charts_in_render_order(doc).is_empty() {
+        bytes = chart::patch_hwp5_chart_records(&bytes)?;
+    }
     let license_flags = dist_opts.license_flags();
     if license_flags != 0 {
         patch_hwp5_file_header_license_flags(&mut bytes, license_flags)?;

@@ -8,6 +8,7 @@ import { buttonWidthViolations } from "./design-guard.mjs";
 import { designDocViolations, readTokenMap, tokenPx } from "./design-tokens.mjs";
 import { analyzeButtonWidths, BUTTON_WIDTH_TOKENS, buttonWidthException, collectButtons, expectedButtonWidthClass, measuredButtonWidthClass, summarizeButtonWidths } from "./webkit-dom/button-width.mjs";
 import { analyzeDialog } from "./webkit-dom/dialog-layout.mjs";
+import { KNOWN_DIALOG_VIOLATIONS } from "./webkit-dom/dialog-known.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -159,9 +160,10 @@ test("TOC and options dialogs declare button width tokens and drop legacy TOC bu
     }
   }
   assert.doesNotMatch(shell, /--modal-toc-(?:button|action)-width/);
+  assert.match(shell, /#doc-toc-style-dialog \.doc-toc-style-side \.dialog-btn \{[^}]*flex: 0 0 auto !important;[^}]*height: var\(--control-height-sm\);/);
 });
 
-test("dialog layout runtime guard and audit steps cover button widths and hidden option/TOC states", () => {
+test("dialog layout runtime guard rejects button width violations with no baseline allowance and covers hidden option/TOC states", () => {
   const layout = readText(path.join(REPO, "scripts/webkit-dom/dialog-layout.mjs"));
   const widthSource = readText(path.join(REPO, "scripts/webkit-dom/button-width.mjs"));
   const dialogs = readText(path.join(REPO, "scripts/webkit-dom/dialogs.mjs"));
@@ -170,6 +172,11 @@ test("dialog layout runtime guard and audit steps cover button widths and hidden
   assert.match(layout, /analyzeButtonWidths/);
   assert.match(layout, /raw\.buttons/);
   assert.match(widthSource, /el\.dataset\.buttonWidth/);
+  assert.deepEqual(
+    Object.values(KNOWN_DIALOG_VIOLATIONS).flat().filter((key) => key.includes("button-width")),
+    [],
+    "button-width violations are never accepted as a known baseline",
+  );
   for (const name of ["목차 색인 탭", "목차 그림 탭", "목차 관련 근거 탭", "시트 옵션 빠른 실행 도구 모음", "슬라이드 옵션 빠른 실행 도구 모음"]) {
     assert.ok(dialogs.includes(`"${name}"`), `dialogs.mjs measures ${name}`);
   }

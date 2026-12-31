@@ -7357,6 +7357,7 @@ body.sheet-split-resizing {
 #doc-toc-style-dialog .doc-toc-style-pick .dialog-select { width: var(--modal-doc-box-width-md); }
 #doc-toc-style-dialog .doc-toc-style-pick .dialog-list { height: var(--modal-toc-style-list-height); max-height: var(--modal-toc-style-list-height); margin: 0; }
 #doc-toc-style-dialog .doc-toc-style-side { display: flex; flex-direction: column; gap: var(--space-2); }
+#doc-toc-style-dialog .doc-toc-style-side .dialog-btn { flex: 0 0 auto !important; height: var(--control-height-sm); }
 #doc-toc-style-dialog .doc-toc-style-preview-head { color: var(--color-text); font-size: var(--font-size-sm); }
 #doc-toc-style-dialog .doc-toc-style-preview-row { display: flex; align-items: center; gap: var(--space-4); }
 #doc-toc-style-dialog .doc-toc-style-sample { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; width: var(--modal-toc-style-sample-width); height: var(--modal-toc-style-sample-height); padding: 0 var(--space-2); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--ui-surface); overflow: hidden; }

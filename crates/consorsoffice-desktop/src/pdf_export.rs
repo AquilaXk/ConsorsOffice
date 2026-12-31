@@ -447,6 +447,7 @@ impl PdfAssembler {
         self.pdf.document_info(info_ref).producer(TextStr(PRODUCER));
         let mut bytes = self.pdf.finish();
         crate::pdf_tounicode::remap_private_use(&mut bytes);
+        crate::audit_log::record_security_event("doc.export_pdf", "pdf", "ok", "exported");
         Ok(bytes)
     }
 }

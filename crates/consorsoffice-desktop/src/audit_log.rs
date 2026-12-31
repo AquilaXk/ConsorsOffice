@@ -32,6 +32,7 @@ const AUDIT_HASH_DOMAIN_TAG: &[u8] = b"consorsoffice.audit.v1\0";
 const GENESIS_PREV_HASH: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 const HEX_LOWER_LUT: &[u8; 16] = b"0123456789abcdef";
 const MAX_FIELD_BYTES: usize = 256;
+const MAX_TOKEN_BYTES: usize = 64;
 const MAX_SCHEMA_HASH_PREFIX_CHARS: usize = 12;
 const MAX_AUDIT_LINE_BYTES: usize = 16 * 1024;
 const MAX_VERIFY_FILE_BYTES: u64 = MAX_AUDIT_MAX_FILE_BYTES + (64 * 1024);
@@ -122,6 +123,10 @@ struct AuditLogPayloadRef<'a> {
     mcp_shadowing_detected: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     mcp_schema_hash_prefix: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subject_kind: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail_code: Option<&'a str>,
 }
 
 /// Persisted JSONL audit line. Contains strictly metadata — no prompts, replies, paths, or secrets.
@@ -173,6 +178,10 @@ pub struct AuditLogEntry {
     pub mcp_shadowing_detected: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_schema_hash_prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail_code: Option<String>,
     pub hash: String,
 }
 
@@ -204,6 +213,17 @@ pub struct McpAuditEvent<'a> {
     pub rug_pull_detected: bool,
     pub shadowing_detected: bool,
     pub schema_hash_prefix: Option<&'a str>,
+}
+
+/// Metadata-only audit event for document saves, PDF exports, and updater actions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SecurityAuditEvent<'a> {
+    pub event: &'a str,
+    pub subject_kind: &'a str,
+    pub outcome: &'a str,
+    pub detail_code: &'a str,
+    pub network_mode: NetworkMode,
+    pub pii_mode: PiiMode,
 }
 
 pub const fn latency_bucket(duration_ms: u64) -> &'static str {
@@ -291,6 +311,22 @@ fn sanitize_meta(raw: &str) -> String {
     out
 }
 
+/// Strips delimiters, whitespace, and non-ASCII bytes and caps output at [`MAX_TOKEN_BYTES`] so
+/// only short ASCII `[A-Za-z0-9._-]` tokens are stored. This does not redact words extracted from
+/// arbitrary strings; callers must pass static enum/code tokens, never paths or document text.
+fn sanitize_token(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(MAX_TOKEN_BYTES));
+    for b in raw.trim().bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-') {
+            if out.len() >= MAX_TOKEN_BYTES {
+                break;
+            }
+            out.push(b as char);
+        }
+    }
+    out
+}
+
 fn is_valid_hex_sha256(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
@@ -340,6 +376,8 @@ fn canonical_payload_for(entry: &AuditLogEntry) -> Result<String, String> {
         mcp_rug_pull_detected: entry.mcp_rug_pull_detected,
         mcp_shadowing_detected: entry.mcp_shadowing_detected,
         mcp_schema_hash_prefix: entry.mcp_schema_hash_prefix.as_deref(),
+        subject_kind: entry.subject_kind.as_deref(),
+        detail_code: entry.detail_code.as_deref(),
     };
     serde_json::to_string(&payload)
         .map_err(|_| "감사 로그 항목을 직렬화하지 못했습니다.".to_string())
@@ -618,6 +656,8 @@ impl AuditLogger {
             mcp_schema_hash_prefix: extras
                 .mcp_schema_hash_prefix
                 .and_then(sanitize_schema_hash_prefix),
+            subject_kind: None,
+            detail_code: None,
             hash: String::new(),
         };
         self.append_entry(entry)
@@ -670,6 +710,53 @@ impl AuditLogger {
             mcp_schema_hash_prefix: event
                 .schema_hash_prefix
                 .and_then(sanitize_schema_hash_prefix),
+            subject_kind: None,
+            detail_code: None,
+            hash: String::new(),
+        };
+        self.append_entry(entry)
+    }
+
+    /// Appends a metadata-only document/updater security event into the SHA-256 hash chain.
+    /// Strict ASCII token sanitization prevents file paths, document contents, or secrets from
+    /// entering the persisted record.
+    pub fn append_security_event_at(
+        &self,
+        event: &SecurityAuditEvent<'_>,
+        ts_ms: u64,
+    ) -> Result<AuditLogEntry, String> {
+        let entry = AuditLogEntry {
+            v: AUDIT_SCHEMA_VERSION,
+            seq: 0,
+            ts_ms,
+            prev_hash: String::new(),
+            event: sanitize_token(event.event),
+            module: None,
+            provider: "desktop".to_string(),
+            model: "local".to_string(),
+            host: "localhost".to_string(),
+            network_mode: event.network_mode.as_str().to_string(),
+            pii_mode: event.pii_mode.as_str().to_string(),
+            pii_redacted_count: 0,
+            zdr_applied: event.subject_kind == "document" || event.subject_kind == "pdf",
+            outcome: sanitize_token(event.outcome),
+            error_kind: None,
+            in_tokens: None,
+            out_tokens: None,
+            mcp_server_hash: None,
+            mcp_tool_name: None,
+            mcp_approval_tier: None,
+            latency_bucket: None,
+            cached_tokens: None,
+            cache_write_tokens: None,
+            ttft_ms: None,
+            cost_nano_usd: None,
+            taint_level: None,
+            mcp_rug_pull_detected: None,
+            mcp_shadowing_detected: None,
+            mcp_schema_hash_prefix: None,
+            subject_kind: Some(sanitize_token(event.subject_kind)).filter(|s| !s.is_empty()),
+            detail_code: Some(sanitize_token(event.detail_code)).filter(|s| !s.is_empty()),
             hash: String::new(),
         };
         self.append_entry(entry)
@@ -1335,6 +1422,30 @@ pub fn record_runtime_mcp_event(
     }
 }
 
+/// Best-effort metadata-only security event logger for document saves, PDF exports, and updater
+/// operations. No-op when the runtime audit log is inactive/uninitialized or when the runtime
+/// enterprise policy cannot be loaded (never fabricates fallback policy modes) so local document
+/// workflows never lose data on an unavailable log sink.
+pub fn record_security_event(event: &str, subject_kind: &str, outcome: &str, detail_code: &str) {
+    let Some(Ok(Some(logger))) = RUNTIME_AUDIT_LOGGER.get() else {
+        return;
+    };
+    let Ok(policy) = crate::enterprise_policy::runtime_policy() else {
+        return;
+    };
+    let _ = logger.append_security_event_at(
+        &SecurityAuditEvent {
+            event,
+            subject_kind,
+            outcome,
+            detail_code,
+            network_mode: policy.network_mode,
+            pii_mode: policy.copilot.pii_mode,
+        },
+        now_unix_ms(),
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1803,5 +1914,69 @@ mod tests {
             symlink(&decoy, sym_audit_dir.join(AUDIT_ACTIVE_FILE)).unwrap();
             assert!(summarize_audit_metrics(&sym_audit_dir).is_err());
         }
+    }
+
+    #[test]
+    fn security_events_chain_with_v1_entries_strip_paths_and_detect_tampering() {
+        let root = TempAuditDir::new("security-events");
+        let cfg = AuditLogConfig {
+            enabled: true,
+            max_file_bytes: 1024 * 1024,
+            max_files: 4,
+        };
+        let logger = AuditLogger::open_under_app_data(&root.0, cfg).unwrap();
+        let e1 = logger
+            .append_event_at(&sample_event("ok", 0), 1_700_000_000_001)
+            .unwrap();
+        let e2 = logger
+            .append_security_event_at(
+                &SecurityAuditEvent {
+                    event: "doc.save",
+                    subject_kind: "document",
+                    outcome: "ok",
+                    detail_code: "saved",
+                    network_mode: NetworkMode::LanOnly,
+                    pii_mode: PiiMode::Mandatory,
+                },
+                1_700_000_000_002,
+            )
+            .unwrap();
+        let e3 = logger
+            .append_security_event_at(
+                &SecurityAuditEvent {
+                    event: "update.check",
+                    subject_kind: "updater",
+                    outcome: "blocked",
+                    detail_code: "/Users/alice/secret.docx policy_blocked",
+                    network_mode: NetworkMode::LoopbackOnly,
+                    pii_mode: PiiMode::BlockEgress,
+                },
+                1_700_000_000_003,
+            )
+            .unwrap();
+        assert_eq!(e1.subject_kind, None);
+        assert_eq!(e2.subject_kind.as_deref(), Some("document"));
+        assert_eq!(e2.detail_code.as_deref(), Some("saved"));
+        assert!(e2.zdr_applied);
+        assert!(!e3.zdr_applied);
+        let detail = e3.detail_code.as_deref().unwrap();
+        assert!(
+            !detail.contains('/') && !detail.contains(' '),
+            "sanitize_token must strip delimiters and spaces: {detail}"
+        );
+
+        let audit_dir = logger.dir().to_path_buf();
+        let report = verify_audit_chain(&audit_dir).unwrap();
+        assert_eq!(report.entries_verified, 3);
+        assert_eq!(report.last_seq, 3);
+
+        // Tampering with detailCode must break the SHA-256 hash chain.
+        let active = audit_dir.join(AUDIT_ACTIVE_FILE);
+        let original = fs::read_to_string(&active).unwrap();
+        let tampered =
+            original.replacen(r#""detailCode":"saved""#, r#""detailCode":"tampered""#, 1);
+        assert_ne!(original, tampered);
+        fs::write(&active, &tampered).unwrap();
+        assert!(verify_audit_chain(&audit_dir).is_err());
     }
 }

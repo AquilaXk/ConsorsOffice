@@ -144,6 +144,54 @@ pub fn release_url_ok(url: &str) -> bool {
         && url.bytes().all(|b| b.is_ascii_graphic())
 }
 
+fn same_origin(left: &str, right: &str) -> bool {
+    match (tauri::Url::parse(left), tauri::Url::parse(right)) {
+        (Ok(a), Ok(b)) => a.origin() == b.origin(),
+        _ => false,
+    }
+}
+
+/// Policy-aware release page validation: permits the default GitHub prefix or the configured
+/// internal mirror origin, always requiring HTTPS without credentials and a host allowed by the
+/// active `NetworkMode`.
+pub fn release_url_ok_for_policy(
+    url: &str,
+    policy: &crate::enterprise_policy::EnterprisePolicy,
+) -> bool {
+    if url.len() > MAX_URL_LEN || !url.bytes().all(|b| b.is_ascii_graphic()) {
+        return false;
+    }
+    let Ok(parsed) = tauri::Url::parse(url) else {
+        return false;
+    };
+    if parsed.scheme() != "https"
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.fragment().is_some()
+    {
+        return false;
+    }
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    if !crate::enterprise_policy::host_allowed_for_network_mode(host, policy.network_mode, false) {
+        return false;
+    }
+    if release_url_ok(url) {
+        return true;
+    }
+    policy
+        .updates
+        .releases_api_url
+        .as_deref()
+        .is_some_and(|api| same_origin(url, api))
+        || policy
+            .updates
+            .download_prefix
+            .as_deref()
+            .is_some_and(|prefix| same_origin(url, prefix))
+}
+
 /// A newer release: its version text and release page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Available {
@@ -167,6 +215,16 @@ pub fn parse_release(
     body: &[u8],
     current: impl Into<Running>,
 ) -> Result<Option<Available>, String> {
+    parse_release_with_policy(body, current, None)
+}
+
+/// Reads an API response using `policy` (when provided) to authorize an internal mirror's release
+/// page origin and enforce `NetworkMode`.
+pub fn parse_release_with_policy(
+    body: &[u8],
+    current: impl Into<Running>,
+    policy: Option<&crate::enterprise_policy::EnterprisePolicy>,
+) -> Result<Option<Available>, String> {
     if body.len() as u64 > MAX_BODY_BYTES {
         return Err("업데이트 확인 응답이 너무 큽니다.".to_string());
     }
@@ -181,7 +239,11 @@ pub fn parse_release(
     if !is_newer(version, current.into()) {
         return Ok(None);
     }
-    if !release_url_ok(&release.html_url) {
+    let url_ok = match policy {
+        Some(policy) => release_url_ok_for_policy(&release.html_url, policy),
+        None => release_url_ok(&release.html_url),
+    };
+    if !url_ok {
         return Err("업데이트 확인 응답의 주소가 올바르지 않습니다.".to_string());
     }
     Ok(Some(Available {
@@ -224,10 +286,17 @@ impl UpdateRecord {
 
     /// Drops a remembered release that is not newer than `current` or whose address is not ours (the
     /// file may have been edited).
-    fn sanitized(mut self, current: Running) -> Self {
+    fn sanitized_for_policy(
+        mut self,
+        current: Running,
+        policy: Option<&crate::enterprise_policy::EnterprisePolicy>,
+    ) -> Self {
         let keep = self.available.as_ref().is_some_and(|a| {
-            parse_version(a.version.as_bytes()).is_some_and(|v| is_newer(v, current))
-                && release_url_ok(&a.url)
+            let url_ok = match policy {
+                Some(policy) => release_url_ok_for_policy(&a.url, policy),
+                None => release_url_ok(&a.url),
+            };
+            parse_version(a.version.as_bytes()).is_some_and(|v| is_newer(v, current)) && url_ok
         });
         if !keep {
             self.available = None;
@@ -236,7 +305,11 @@ impl UpdateRecord {
     }
 }
 
-fn read_record(path: &Path, current: Running) -> UpdateRecord {
+fn read_record(
+    path: &Path,
+    current: Running,
+    policy: Option<&crate::enterprise_policy::EnterprisePolicy>,
+) -> UpdateRecord {
     let bytes = std::fs::File::open(path).ok().and_then(|file| {
         let mut buf = Vec::new();
         file.take(MAX_RECORD_BYTES + 1)
@@ -248,7 +321,7 @@ fn read_record(path: &Path, current: Running) -> UpdateRecord {
         .filter(|b| b.len() as u64 <= MAX_RECORD_BYTES)
         .and_then(|b| serde_json::from_slice::<UpdateRecord>(&b).ok())
         .unwrap_or_default()
-        .sanitized(current)
+        .sanitized_for_policy(current, policy)
 }
 
 /// What the page sees. `status` is `idle`, `checking`, `up-to-date`, `check-error`, `available`,
@@ -304,8 +377,16 @@ impl UpdateService {
             current.version[0], current.version[1], current.version[2]
         );
         let path = data_dir.map(|dir| dir.join(RECORD_FILE));
+        let policy_res = crate::enterprise_policy::runtime_policy();
         let record = match (&path, active) {
-            (Some(path), true) => read_record(path, current),
+            (Some(path), true) => match &policy_res {
+                Ok(policy) => read_record(path, current, Some(policy)),
+                Err(_) => {
+                    let mut record = read_record(path, current, None);
+                    record.available = None;
+                    record
+                }
+            },
             _ => UpdateRecord::default(),
         };
         Self {
@@ -353,11 +434,25 @@ impl UpdateService {
     }
 
     fn shown_available(&self) -> Option<Available> {
+        let policy_res = crate::enterprise_policy::runtime_policy();
+        self.shown_available_with_policy(policy_res.as_ref().map_err(String::as_str))
+    }
+
+    pub(crate) fn shown_available_with_policy(
+        &self,
+        policy_res: Result<&crate::enterprise_policy::EnterprisePolicy, &str>,
+    ) -> Option<Available> {
         if !self.active {
             return None;
         }
+        let Ok(policy) = policy_res else {
+            return None;
+        };
+        if policy.updates_blocked_by_policy() {
+            return None;
+        }
         let manual = self.lock_manual().phase.clone();
-        match manual {
+        let candidate = match manual {
             ManualCheck::Available(avail) => Some(avail),
             ManualCheck::Idle | ManualCheck::Failed(_) => {
                 let record = self.lock();
@@ -368,16 +463,49 @@ impl UpdateService {
                     .cloned()
             }
             ManualCheck::Checking | ManualCheck::UpToDate => None,
-        }
+        };
+        candidate.filter(|a| release_url_ok_for_policy(&a.url, policy))
     }
 
     pub fn view(&self) -> UpdateNoticeView {
+        let policy_res = crate::enterprise_policy::runtime_policy();
+        self.view_with_policy(policy_res.as_ref().map_err(String::as_str))
+    }
+
+    pub(crate) fn view_with_policy(
+        &self,
+        policy_res: Result<&crate::enterprise_policy::EnterprisePolicy, &str>,
+    ) -> UpdateNoticeView {
+        let Ok(policy) = policy_res else {
+            return UpdateNoticeView {
+                status: "idle",
+                version: None,
+                enabled: false,
+                supported: false,
+                downloaded_bytes: None,
+                total_bytes: None,
+                message: None,
+            };
+        };
+        if policy.updates_blocked_by_policy() {
+            return UpdateNoticeView {
+                status: "idle",
+                version: None,
+                enabled: false,
+                supported: false,
+                downloaded_bytes: None,
+                total_bytes: None,
+                message: None,
+            };
+        }
         let (enabled, record_available) = {
             let record = self.lock();
             let available = record
                 .available
                 .as_ref()
-                .filter(|_| record.enabled && self.active)
+                .filter(|a| {
+                    record.enabled && self.active && release_url_ok_for_policy(&a.url, policy)
+                })
                 .cloned();
             (record.enabled, available)
         };
@@ -405,8 +533,10 @@ impl UpdateService {
                 view.version = Some(self.current_text.clone());
             }
             ManualCheck::Available(avail) => {
-                view.status = "available";
-                view.version = Some(avail.version);
+                if release_url_ok_for_policy(&avail.url, policy) {
+                    view.status = "available";
+                    view.version = Some(avail.version);
+                }
             }
             ManualCheck::Failed(message) => {
                 if let Some(avail) = record_available {
@@ -471,8 +601,20 @@ impl UpdateService {
 
     /// The release page to open, only while a notice is shown.
     pub fn release_url(&self) -> Option<String> {
-        self.shown_available()
-            .filter(|a| release_url_ok(&a.url))
+        let policy_res = crate::enterprise_policy::runtime_policy();
+        self.release_url_with_policy(policy_res.as_ref().map_err(String::as_str))
+    }
+
+    pub(crate) fn release_url_with_policy(
+        &self,
+        policy_res: Result<&crate::enterprise_policy::EnterprisePolicy, &str>,
+    ) -> Option<String> {
+        let policy = policy_res.ok()?;
+        if policy.updates_blocked_by_policy() {
+            return None;
+        }
+        self.shown_available_with_policy(Ok(policy))
+            .filter(|a| release_url_ok_for_policy(&a.url, policy))
             .map(|a| a.url)
     }
 
@@ -505,6 +647,24 @@ impl UpdateService {
         now: u64,
         fetch: impl FnOnce() -> Result<Option<Vec<u8>>, String>,
     ) -> Result<(), String> {
+        let policy = crate::enterprise_policy::runtime_policy().map_err(|_| {
+            crate::audit_log::record_security_event(
+                "update.check",
+                "updater",
+                "blocked",
+                "policy_error",
+            );
+            "기업 정책 설정을 확인하지 못해 업데이트 확인을 차단했습니다.".to_string()
+        })?;
+        if policy.updates_blocked_by_policy() {
+            crate::audit_log::record_security_event(
+                "update.check",
+                "updater",
+                "blocked",
+                "policy_blocked",
+            );
+            return Err("기업 정책에 따라 업데이트 확인이 차단되었습니다.".to_string());
+        }
         {
             let mut record = self.lock();
             if !self.active || !record.enabled || !record.is_due(now) {
@@ -513,9 +673,51 @@ impl UpdateService {
             record.last_check = now;
             self.persist(&record);
         }
+        let fetch = || {
+            fetch().inspect_err(|_| {
+                crate::audit_log::record_security_event(
+                    "update.check",
+                    "updater",
+                    "error",
+                    "fetch_error",
+                );
+            })
+        };
         let found = match fetch()? {
-            Some(body) => parse_release(&body, self.current)?,
-            None => None,
+            Some(body) => match parse_release_with_policy(&body, self.current, Some(&policy)) {
+                Ok(avail) => {
+                    let detail = if avail.is_some() {
+                        "available"
+                    } else {
+                        "up_to_date"
+                    };
+                    crate::audit_log::record_security_event(
+                        "update.check",
+                        "updater",
+                        "ok",
+                        detail,
+                    );
+                    avail
+                }
+                Err(err) => {
+                    crate::audit_log::record_security_event(
+                        "update.check",
+                        "updater",
+                        "error",
+                        "parse_error",
+                    );
+                    return Err(err);
+                }
+            },
+            None => {
+                crate::audit_log::record_security_event(
+                    "update.check",
+                    "updater",
+                    "ok",
+                    "up_to_date",
+                );
+                None
+            }
         };
         let mut record = self.lock();
         record.available = found;
@@ -556,14 +758,86 @@ impl UpdateService {
         if !self.active {
             return;
         }
-        let (available_update, next_manual) = match fetched {
-            Ok(Some(body)) => match parse_release(&body, self.current) {
-                Ok(Some(avail)) => (Some(Some(avail.clone())), ManualCheck::Available(avail)),
-                Ok(None) => (Some(None), ManualCheck::UpToDate),
-                Err(err) => (None, ManualCheck::Failed(err)),
+        let (available_update, next_manual) = match crate::enterprise_policy::runtime_policy() {
+            Err(_) => {
+                crate::audit_log::record_security_event(
+                    "update.check",
+                    "updater",
+                    "blocked",
+                    "policy_error",
+                );
+                (
+                    None,
+                    ManualCheck::Failed(
+                        "기업 정책 설정을 확인하지 못해 업데이트 확인을 차단했습니다.".to_string(),
+                    ),
+                )
+            }
+            Ok(policy) if policy.updates_blocked_by_policy() => {
+                crate::audit_log::record_security_event(
+                    "update.check",
+                    "updater",
+                    "blocked",
+                    "policy_blocked",
+                );
+                (
+                    None,
+                    ManualCheck::Failed(
+                        "기업 정책에 따라 업데이트 확인이 차단되었습니다.".to_string(),
+                    ),
+                )
+            }
+            Ok(policy) => match fetched {
+                Ok(Some(body)) => {
+                    match parse_release_with_policy(&body, self.current, Some(&policy)) {
+                        Ok(Some(avail)) => {
+                            crate::audit_log::record_security_event(
+                                "update.check",
+                                "updater",
+                                "ok",
+                                "available",
+                            );
+                            (Some(Some(avail.clone())), ManualCheck::Available(avail))
+                        }
+                        Ok(None) => {
+                            crate::audit_log::record_security_event(
+                                "update.check",
+                                "updater",
+                                "ok",
+                                "up_to_date",
+                            );
+                            (Some(None), ManualCheck::UpToDate)
+                        }
+                        Err(err) => {
+                            crate::audit_log::record_security_event(
+                                "update.check",
+                                "updater",
+                                "error",
+                                "parse_error",
+                            );
+                            (None, ManualCheck::Failed(err))
+                        }
+                    }
+                }
+                Ok(None) => {
+                    crate::audit_log::record_security_event(
+                        "update.check",
+                        "updater",
+                        "ok",
+                        "up_to_date",
+                    );
+                    (Some(None), ManualCheck::UpToDate)
+                }
+                Err(err) => {
+                    crate::audit_log::record_security_event(
+                        "update.check",
+                        "updater",
+                        "error",
+                        "fetch_error",
+                    );
+                    (None, ManualCheck::Failed(err))
+                }
             },
-            Ok(None) => (Some(None), ManualCheck::UpToDate),
-            Err(err) => (None, ManualCheck::Failed(err)),
         };
         {
             let mut record = self.lock();
@@ -921,13 +1195,24 @@ pub(crate) fn fetch_release_with_policy(
         .ok()
         .filter(|parsed| url_allowed(parsed, https_only))
         .ok_or_else(|| "허용되지 않는 업데이트 주소입니다.".to_string())?;
-    if https_only && policy.network_mode != consorsoffice_app::copilot::types::NetworkMode::Cloud {
-        return Err("네트워크 분리 정책에 따라 외부 업데이트 확인이 차단되었습니다.".to_string());
-    }
     let host = url
         .host_str()
         .ok_or_else(|| "허용되지 않는 업데이트 주소입니다.".to_string())?;
     let tls_host = strip_ipv6_brackets(host);
+    if https_only {
+        if !policy.updates.allow_updates {
+            return Err("기업 정책에 따라 업데이트 확인이 비활성화되었습니다.".to_string());
+        }
+        if !crate::enterprise_policy::host_allowed_for_network_mode(
+            tls_host,
+            policy.network_mode,
+            false,
+        ) {
+            return Err(
+                "네트워크 분리 정책에 따라 외부 업데이트 확인이 차단되었습니다.".to_string(),
+            );
+        }
+    }
     let port = url
         .port_or_known_default()
         .ok_or_else(|| "허용되지 않는 업데이트 주소입니다.".to_string())?;
@@ -963,11 +1248,30 @@ pub(crate) fn fetch_release_with_policy(
         .map_err(|_| FETCH_FAILED.to_string())?,
         None => {
             let addrs: Vec<SocketAddr> = if https_only {
-                (tls_host, port)
+                let resolved: Vec<SocketAddr> = (tls_host, port)
                     .to_socket_addrs()
                     .map_err(|_| FETCH_FAILED.to_string())?
                     .take(32)
-                    .collect()
+                    .collect();
+                if policy.network_mode != consorsoffice_app::copilot::types::NetworkMode::Cloud {
+                    let allowed_all = !resolved.is_empty()
+                        && resolved.iter().all(|addr| match policy.network_mode {
+                            consorsoffice_app::copilot::types::NetworkMode::LoopbackOnly => {
+                                consorsoffice_app::copilot::ssrf::is_exact_loopback_ip(addr.ip())
+                            }
+                            consorsoffice_app::copilot::types::NetworkMode::LanOnly => {
+                                consorsoffice_app::copilot::ssrf::is_lan_or_loopback_ip(addr.ip())
+                            }
+                            consorsoffice_app::copilot::types::NetworkMode::Cloud => true,
+                        });
+                    if !allowed_all {
+                        return Err(
+                            "네트워크 분리 정책에 따라 외부 업데이트 확인이 차단되었습니다."
+                                .to_string(),
+                        );
+                    }
+                }
+                resolved
             } else {
                 vec![SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port)]
             };
@@ -1004,10 +1308,25 @@ pub(crate) fn fetch_release_with_policy(
     }
 }
 
-/// The real check: HTTPS only, against the project's releases API. `None` means there is no
-/// release yet (HTTP 404).
+/// The real check: HTTPS only, against the configured mirror or the project's releases API.
+/// `None` means there is no release yet (HTTP 404).
 fn fetch_latest_release(app_version: &str) -> Result<Option<Vec<u8>>, String> {
-    fetch_release(RELEASES_API, true, app_version)
+    let policy = crate::enterprise_policy::runtime_policy()
+        .map_err(|message| format!("기업 정책 설정을 적용하지 못했습니다: {message}"))?;
+    if policy.updates_blocked_by_policy() {
+        crate::audit_log::record_security_event(
+            "update.check",
+            "updater",
+            "blocked",
+            "policy_blocked",
+        );
+        return Err("기업 정책에 따라 업데이트 확인이 차단되었습니다.".to_string());
+    }
+    if let Some(mirror_url) = policy.updates.releases_api_url.as_deref() {
+        fetch_release_with_policy(mirror_url, true, app_version, &policy)
+    } else {
+        fetch_release(RELEASES_API, true, app_version)
+    }
 }
 
 fn unix_now() -> u64 {
@@ -1020,12 +1339,7 @@ fn should_spawn_background_check(
     policy_res: Result<&crate::enterprise_policy::EnterprisePolicy, &str>,
     smoke_mode: bool,
 ) -> bool {
-    !smoke_mode
-        && matches!(
-            policy_res,
-            Ok(policy)
-                if policy.network_mode == consorsoffice_app::copilot::types::NetworkMode::Cloud
-        )
+    !smoke_mode && matches!(policy_res, Ok(policy) if !policy.updates_blocked_by_policy())
 }
 
 /// Creates the service (the page can always ask for its state) and, unless this is the smoke run,
@@ -1098,6 +1412,17 @@ pub fn check_for_updates(
     app: AppHandle,
     service: State<'_, Arc<UpdateService>>,
 ) -> Result<UpdateNoticeView, String> {
+    let policy = crate::enterprise_policy::runtime_policy()
+        .map_err(|_| "기업 정책 설정을 확인하지 못해 업데이트 확인을 차단했습니다.".to_string())?;
+    if policy.updates_blocked_by_policy() {
+        crate::audit_log::record_security_event(
+            "update.check",
+            "updater",
+            "blocked",
+            "policy_blocked",
+        );
+        return Err("기업 정책에 따라 업데이트 확인이 차단되었습니다.".to_string());
+    }
     if let Some(generation) = service.begin_manual_check()? {
         let worker = Arc::clone(service.inner());
         let app_version = app.package_info().version.to_string();
@@ -1134,6 +1459,18 @@ pub async fn open_release_page(
     _caller: ShellCaller,
     service: State<'_, Arc<UpdateService>>,
 ) -> Result<(), String> {
+    let policy = crate::enterprise_policy::runtime_policy().map_err(|_| {
+        "기업 정책 설정을 확인하지 못해 릴리스 페이지를 열 수 없습니다.".to_string()
+    })?;
+    if policy.updates_blocked_by_policy() {
+        crate::audit_log::record_security_event(
+            "update.check",
+            "updater",
+            "blocked",
+            "policy_blocked",
+        );
+        return Err("기업 정책에 따라 릴리스 페이지를 열 수 없습니다.".to_string());
+    }
     let url = service
         .release_url()
         .ok_or_else(|| "열 수 있는 릴리스 페이지가 없습니다.".to_string())?;

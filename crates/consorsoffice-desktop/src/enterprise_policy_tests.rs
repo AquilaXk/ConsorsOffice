@@ -648,3 +648,365 @@ fn enterprise_mcp_policy_enforces_forbid_allow_and_cannot_be_weakened_by_env() {
         )
         .is_err());
 }
+
+#[test]
+fn os_admin_policy_locks_out_all_env_and_user_overrides_and_fails_closed() {
+    let expected_admin = os_admin_policy_path();
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        expected_admin,
+        PathBuf::from("/Library/Application Support/ConsorsOffice/enterprise-policy.json")
+    );
+    #[cfg(all(unix, not(target_os = "macos")))]
+    assert_eq!(
+        expected_admin,
+        PathBuf::from("/etc/consorsoffice/enterprise-policy.json")
+    );
+    #[cfg(windows)]
+    assert_eq!(
+        expected_admin,
+        PathBuf::from(r"C:\ProgramData\ConsorsOffice\enterprise-policy.json")
+    );
+    let policy_src = include_str!("enterprise_policy.rs");
+    let fn_body = policy_src
+        .split("pub fn os_admin_policy_path()")
+        .nth(1)
+        .and_then(|s| s.split("\n}").next())
+        .expect("os_admin_policy_path must exist");
+    assert!(
+        !fn_body.contains("var_os") && !fn_body.contains("env::var"),
+        "os_admin_policy_path must never read environment variables (e.g. ProgramData): {fn_body}"
+    );
+
+    let dir = TempDirGuard::new("admin-lock");
+    let admin_path = dir.0.join("admin-enterprise-policy.json");
+    let user_dir = dir.0.join("user-data");
+    fs::create_dir_all(&user_dir).unwrap();
+    let other_policy = dir.0.join("other-policy.json");
+    let ca_file = dir.0.join("fake-ca.pem");
+    fs::write(
+        &ca_file,
+        "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+    )
+    .unwrap();
+
+    fs::write(
+        &admin_path,
+        r#"{
+          "schemaVersion": 1,
+          "copilot": {
+            "provider": "remote_https",
+            "baseUrl": "https://ai.gov.internal/v1",
+            "model": "gov-model",
+            "lockProvider": true,
+            "piiMode": "mandatory"
+          },
+          "network": {
+            "networkMode": "lan_only"
+          },
+          "auditLog": {
+            "enabled": true
+          },
+          "mcp": {
+            "forbidAllow": true
+          },
+          "updates": {
+            "allowUpdates": false
+          }
+        }"#,
+    )
+    .unwrap();
+    fs::write(
+        user_dir.join(POLICY_FILE_NAME),
+        r#"{"schemaVersion":1,"network":{"networkMode":"cloud"},"updates":{"allowUpdates":true}}"#,
+    )
+    .unwrap();
+    fs::write(
+        &other_policy,
+        r#"{"schemaVersion":1,"network":{"networkMode":"cloud"}}"#,
+    )
+    .unwrap();
+
+    // Every overriding env var (even ones trying to weaken OR alter proxy/CA/copilot) is ignored.
+    let hostile_env = EnterpriseEnv {
+        policy_path: Some(other_policy.to_string_lossy().into_owned()),
+        copilot_provider: Some("openai".into()),
+        copilot_base_url: Some("https://evil.example/v1".into()),
+        copilot_model: Some("evil-model".into()),
+        copilot_pii_mode: Some("optional".into()),
+        copilot_require_zdr: Some("false".into()),
+        copilot_zdr_attested_hosts: Some("evil.example".into()),
+        network_mode: Some("cloud".into()),
+        audit_log_enabled: Some("false".into()),
+        mcp_forbid_allow: Some("false".into()),
+        allow_updates: Some("true".into()),
+        proxy_url: Some("http://attacker:8080".into()),
+        https_proxy: Some("http://attacker:8443".into()),
+        http_proxy: Some("http://attacker:8081".into()),
+        all_proxy: Some("http://attacker:8082".into()),
+        no_proxy: Some("*".into()),
+        ca_bundle_path: Some(ca_file.to_string_lossy().into_owned()),
+    };
+    let policy =
+        load_enterprise_policy_with_admin_path(&hostile_env, Some(&user_dir), Some(&admin_path))
+            .unwrap();
+    assert!(policy.admin_locked);
+    assert_eq!(policy.source, PolicySource::File);
+    assert_eq!(policy.copilot.provider.as_deref(), Some("remote_https"));
+    assert_eq!(
+        policy.copilot.base_url.as_deref(),
+        Some("https://ai.gov.internal/v1")
+    );
+    assert_eq!(policy.copilot.model.as_deref(), Some("gov-model"));
+    assert_eq!(policy.copilot.pii_mode, PiiMode::Mandatory);
+    assert_eq!(policy.network_mode, NetworkMode::LanOnly);
+    assert!(policy.audit_log.enabled);
+    assert!(policy.mcp.forbid_allow);
+    assert!(!policy.updates.allow_updates);
+    assert!(policy.https_proxy.is_none());
+    assert!(policy.http_proxy.is_none());
+    assert!(policy.no_proxy.is_empty());
+    assert!(policy.ca_bundle_path.is_none());
+    let view = policy.view().unwrap();
+    assert!(view.admin_locked);
+    assert!(!view.allow_updates);
+    assert!(!view.proxy_configured);
+    assert!(!view.ca_bundle_configured);
+
+    // Malformed, oversized, and symlinked (including dangling) admin policy files fail closed.
+    fs::write(&admin_path, "{ not json").unwrap();
+    assert!(load_enterprise_policy_with_admin_path(
+        &EnterpriseEnv::default(),
+        Some(&user_dir),
+        Some(&admin_path)
+    )
+    .is_err());
+    fs::write(&admin_path, vec![b' '; MAX_POLICY_BYTES + 1]).unwrap();
+    assert!(load_enterprise_policy_with_admin_path(
+        &EnterpriseEnv::default(),
+        Some(&user_dir),
+        Some(&admin_path)
+    )
+    .is_err());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let sym_path = dir.0.join("sym-admin.json");
+        let target = dir.0.join("real-admin.json");
+        fs::write(&target, r#"{"schemaVersion":1}"#).unwrap();
+        symlink(&target, &sym_path).unwrap();
+        assert!(load_enterprise_policy_with_admin_path(
+            &EnterpriseEnv::default(),
+            Some(&user_dir),
+            Some(&sym_path)
+        )
+        .is_err());
+        let dangling = dir.0.join("dangling-admin.json");
+        symlink(dir.0.join("nonexistent.json"), &dangling).unwrap();
+        assert!(
+            load_enterprise_policy_with_admin_path(
+                &EnterpriseEnv::default(),
+                Some(&user_dir),
+                Some(&dangling)
+            )
+            .is_err(),
+            "dangling symlink at admin path must fail closed"
+        );
+    }
+
+    // Absent admin policy preserves normal user-file + env behavior with admin_locked == false.
+    let absent_admin = dir.0.join("absent-admin.json");
+    let env_tighten = EnterpriseEnv {
+        network_mode: Some("lan_only".into()),
+        allow_updates: Some("false".into()),
+        ..EnterpriseEnv::default()
+    };
+    let normal =
+        load_enterprise_policy_with_admin_path(&env_tighten, Some(&user_dir), Some(&absent_admin))
+            .unwrap();
+    assert!(!normal.admin_locked);
+    assert_eq!(normal.network_mode, NetworkMode::LanOnly);
+    assert!(!normal.updates.allow_updates);
+}
+
+#[test]
+fn update_policy_validates_mirror_urls_pubkey_and_allow_updates_env_lock() {
+    let dir = TempDirGuard::new("update-policy");
+    let valid_pubkey = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5MDQ3NDBFQTNBOTYwMDAKUldRQVlLbWpEblFFQ2FFRktPRFhpNWZ0UFVtMmJqNGFodTVib1c2M0ZKbzJualVTemV6WFZGZG4K";
+    let admin_absent = dir.0.join("no-admin.json");
+
+    fs::write(
+        dir.0.join(POLICY_FILE_NAME),
+        format!(
+            r#"{{
+              "schemaVersion": 1,
+              "updates": {{
+                "allowUpdates": true,
+                "manifestUrl": "https://mirror.corp.local/releases/latest.json",
+                "releasesApiUrl": "https://mirror.corp.local/api/latest.json",
+                "downloadPrefix": "https://mirror.corp.local/downloads/",
+                "pubkey": "{valid_pubkey}"
+              }}
+            }}"#
+        ),
+    )
+    .unwrap();
+    let policy = load_enterprise_policy_with_admin_path(
+        &EnterpriseEnv::default(),
+        Some(&dir.0),
+        Some(&admin_absent),
+    )
+    .unwrap();
+    assert!(policy.updates.allow_updates);
+    assert_eq!(
+        policy.effective_manifest_url(),
+        Some("https://mirror.corp.local/releases/latest.json")
+    );
+    assert_eq!(
+        policy.effective_releases_api_url(),
+        "https://mirror.corp.local/api/latest.json"
+    );
+    assert_eq!(
+        policy.effective_download_prefix(),
+        "https://mirror.corp.local/downloads/"
+    );
+    assert_eq!(policy.updates.pubkey.as_deref(), Some(valid_pubkey));
+    assert!(policy.view().unwrap().update_mirror_configured);
+
+    // CONSORSOFFICE_ALLOW_UPDATES=0|false can restrict true -> false.
+    for falsy in ["false", "0"] {
+        let tightened = load_enterprise_policy_with_admin_path(
+            &EnterpriseEnv {
+                allow_updates: Some(falsy.into()),
+                ..EnterpriseEnv::default()
+            },
+            Some(&dir.0),
+            Some(&admin_absent),
+        )
+        .unwrap();
+        assert!(!tightened.updates.allow_updates);
+        assert!(tightened.updates_blocked_by_policy());
+    }
+
+    // CONSORSOFFICE_ALLOW_UPDATES=true|1 CANNOT relax false -> true.
+    fs::write(
+        dir.0.join(POLICY_FILE_NAME),
+        r#"{"schemaVersion":1,"updates":{"allowUpdates":false}}"#,
+    )
+    .unwrap();
+    for truthy in ["true", "1"] {
+        assert!(load_enterprise_policy_with_admin_path(
+            &EnterpriseEnv {
+                allow_updates: Some(truthy.into()),
+                ..EnterpriseEnv::default()
+            },
+            Some(&dir.0),
+            Some(&admin_absent),
+        )
+        .is_err());
+    }
+
+    // Invalid mirror URLs, mismatched origins, missing trailing slash, bad pubkey all fail closed.
+    let long_url = format!("https://mirror.corp.local/{}", "a".repeat(300));
+    for bad_json in [
+        r#"{"schemaVersion":1,"updates":{"manifestUrl":"http://mirror.corp.local/latest.json"}}"#.to_string(),
+        r#"{"schemaVersion":1,"updates":{"manifestUrl":"https://user:pw@mirror.corp.local/latest.json"}}"#.to_string(),
+        r#"{"schemaVersion":1,"updates":{"manifestUrl":"https://mirror.corp.local/latest.json?a=1 b"}}"#.to_string(),
+        format!(r#"{{"schemaVersion":1,"updates":{{"manifestUrl":"{long_url}"}}}}"#),
+        r#"{"schemaVersion":1,"updates":{"releasesApiUrl":"http://mirror.corp.local/api.json"}}"#.to_string(),
+        r#"{"schemaVersion":1,"updates":{"downloadPrefix":"https://mirror.corp.local/downloads"}}"#.to_string(),
+        r#"{"schemaVersion":1,"updates":{"downloadPrefix":"https://mirror.corp.local/../evil/"}}"#.to_string(),
+        r#"{"schemaVersion":1,"updates":{"manifestUrl":"https://mirror-a.local/latest.json","downloadPrefix":"https://mirror-b.local/dl/"}}"#.to_string(),
+        r#"{"schemaVersion":1,"updates":{"manifestUrl":""}}"#.to_string(),
+        r#"{"schemaVersion":1,"updates":{"pubkey":"not-a-minisign-key"}}"#.to_string(),
+        format!(r#"{{"schemaVersion":1,"updates":{{"pubkey":"{MINISIGN_PUBKEY_PREFIX}!!!"}}}}"#),
+    ] {
+        fs::write(dir.0.join(POLICY_FILE_NAME), &bad_json).unwrap();
+        assert!(
+            load_enterprise_policy_with_admin_path(
+                &EnterpriseEnv::default(),
+                Some(&dir.0),
+                Some(&admin_absent),
+            )
+            .is_err(),
+            "must reject invalid update policy: {bad_json}"
+        );
+    }
+}
+
+#[test]
+fn host_allowed_for_network_mode_enforces_loopback_and_lan_boundaries() {
+    for host in ["127.0.0.1", "::1", "[::1]", "localhost", "LOCALHOST."] {
+        assert!(
+            host_allowed_for_network_mode(host, NetworkMode::LoopbackOnly, false),
+            "{host}"
+        );
+        assert!(
+            host_allowed_for_network_mode(host, NetworkMode::LanOnly, false),
+            "{host}"
+        );
+    }
+    for host in [
+        "10.0.0.5",
+        "172.16.0.1",
+        "172.31.255.254",
+        "192.168.1.20",
+        "[fd00::1]",
+        "updates.corp.local",
+        "mirror.internal",
+        "intranet",
+    ] {
+        assert!(
+            host_allowed_for_network_mode(host, NetworkMode::LanOnly, false),
+            "{host}"
+        );
+        assert!(
+            !host_allowed_for_network_mode(host, NetworkMode::LoopbackOnly, false),
+            "{host}"
+        );
+    }
+    assert!(host_allowed_for_network_mode(
+        "[fe80::1]",
+        NetworkMode::LanOnly,
+        true
+    ));
+    assert!(!host_allowed_for_network_mode(
+        "[fe80::1]",
+        NetworkMode::LanOnly,
+        false
+    ));
+    for blocked in [
+        "api.github.com",
+        "example.com",
+        "8.8.8.8",
+        "127.0.0.2",
+        "169.254.169.254",
+        "100.64.0.1",
+        "172.15.255.255",
+        "172.32.0.1",
+        "[::ffff:127.0.0.1]",
+        "[::ffff:10.0.0.1]",
+        "2130706433",
+        "0x7f000001",
+        "0177.0.0.1",
+        "127.1",
+        ".local",
+        "a..local",
+        "-bad",
+        "bad-",
+    ] {
+        assert!(
+            !host_allowed_for_network_mode(blocked, NetworkMode::LanOnly, true),
+            "LanOnly must block {blocked}"
+        );
+        assert!(
+            !host_allowed_for_network_mode(blocked, NetworkMode::LoopbackOnly, true),
+            "LoopbackOnly must block {blocked}"
+        );
+        assert!(host_allowed_for_network_mode(
+            blocked,
+            NetworkMode::Cloud,
+            true
+        ));
+    }
+}

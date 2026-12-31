@@ -39,6 +39,9 @@ use tauri_plugin_updater::UpdaterExt;
 /// Every update package must come from the project's release downloads.
 pub const DOWNLOAD_URL_PREFIX: &str =
     "https://github.com/AquilaXk/ConsorsOffice/releases/download/";
+/// Default signed update manifest endpoint pinned in `tauri.conf.json`.
+pub const DEFAULT_MANIFEST_URL: &str =
+    "https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/latest.json";
 /// Largest accepted package (bytes); a longer download is dropped while it runs. The plugin grows one
 /// `Vec` while it downloads, so the memory near the limit is about twice this (the old buffer and the
 /// grown one).
@@ -67,6 +70,9 @@ const NETWORK_FAILED: &str =
     "업데이트 정보를 가져오지 못했습니다. 네트워크를 확인하고 다시 시도하세요.";
 const INSTALL_FAILED: &str =
     "업데이트를 설치하지 못했습니다. 다시 시도하거나 릴리스 페이지에서 받아 설치하세요.";
+const POLICY_BLOCKED: &str = "기업 정책에 따라 업데이트 설치가 차단되었습니다.";
+const CA_BUNDLE_UNSUPPORTED: &str =
+    "사용자 지정 CA 인증서 번들이 설정된 환경에서는 자동 업데이트를 지원하지 않습니다. 릴리스 페이지에서 받아 설치하세요.";
 
 /// Where the install is. `Failed` keeps the announced version so "try again" and the card can name it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -159,9 +165,14 @@ pub fn within_limit(downloaded: u64, announced: Option<u64>) -> bool {
     downloaded <= MAX_PACKAGE_BYTES && announced.is_none_or(|total| total <= MAX_PACKAGE_BYTES)
 }
 
-/// What `latest.json` announced must be the release the check found: the same `x.y.z` version and a
-/// package under the project's release downloads.
-pub fn verify_candidate(announced: &str, url: &tauri::Url, expected: &str) -> Result<(), String> {
+/// Validates the candidate version and HTTPS download address against an explicit verified prefix
+/// (either [`DOWNLOAD_URL_PREFIX`] or the administrator-configured internal mirror prefix).
+pub fn verify_candidate_with_prefix(
+    announced: &str,
+    url: &tauri::Url,
+    expected: &str,
+    download_prefix: &str,
+) -> Result<(), String> {
     let same_version = match (
         parse_version(announced.as_bytes()),
         parse_version(expected.as_bytes()),
@@ -169,10 +180,94 @@ pub fn verify_candidate(announced: &str, url: &tauri::Url, expected: &str) -> Re
         (Some(announced), Some(expected)) => announced == expected,
         _ => false,
     };
-    if same_version && url.scheme() == "https" && url.as_str().starts_with(DOWNLOAD_URL_PREFIX) {
+    let prefix_ok = !download_prefix.is_empty()
+        && download_prefix.starts_with("https://")
+        && download_prefix.ends_with('/')
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.as_str().starts_with(download_prefix);
+    if same_version && url.scheme() == "https" && prefix_ok {
         Ok(())
     } else {
         Err(MISMATCH.to_string())
+    }
+}
+
+/// Verifies update-install enablement, manifest/download hosts against `NetworkMode`, and CA bundle
+/// compatibility with `tauri-plugin-updater` (which keeps `reqwest` un-re-exported).
+pub(crate) fn check_update_install_policy(
+    policy: &crate::enterprise_policy::EnterprisePolicy,
+) -> Result<tauri::Url, &'static str> {
+    if !policy.updates.allow_updates {
+        return Err(POLICY_BLOCKED);
+    }
+    let manifest_raw = policy
+        .effective_manifest_url()
+        .unwrap_or(DEFAULT_MANIFEST_URL);
+    let manifest_url = tauri::Url::parse(manifest_raw).map_err(|_| POLICY_BLOCKED)?;
+    if manifest_url.scheme() != "https"
+        || !manifest_url.username().is_empty()
+        || manifest_url.password().is_some()
+    {
+        return Err(POLICY_BLOCKED);
+    }
+    let manifest_host = manifest_url.host_str().ok_or(POLICY_BLOCKED)?;
+    if !crate::enterprise_policy::host_allowed_for_network_mode(
+        manifest_host,
+        policy.network_mode,
+        false,
+    ) {
+        return Err(POLICY_BLOCKED);
+    }
+    let prefix_url =
+        tauri::Url::parse(policy.effective_download_prefix()).map_err(|_| POLICY_BLOCKED)?;
+    if prefix_url.scheme() != "https"
+        || !prefix_url.as_str().ends_with('/')
+        || !prefix_url.username().is_empty()
+        || prefix_url.password().is_some()
+    {
+        return Err(POLICY_BLOCKED);
+    }
+    let prefix_host = prefix_url.host_str().ok_or(POLICY_BLOCKED)?;
+    if !crate::enterprise_policy::host_allowed_for_network_mode(
+        prefix_host,
+        policy.network_mode,
+        false,
+    ) {
+        return Err(POLICY_BLOCKED);
+    }
+    if policy.ca_bundle_path.is_some() {
+        return Err(CA_BUNDLE_UNSUPPORTED);
+    }
+    Ok(manifest_url)
+}
+
+/// Resolves `(explicit_proxy_url, disable_system_proxy)` for the updater's HTTP client.
+pub(crate) fn resolve_updater_proxy(
+    policy: &crate::enterprise_policy::EnterprisePolicy,
+    endpoint_url: &tauri::Url,
+) -> Result<(Option<tauri::Url>, bool), String> {
+    let host = endpoint_url
+        .host_str()
+        .ok_or_else(|| POLICY_BLOCKED.to_string())?;
+    let port = endpoint_url.port_or_known_default().unwrap_or(443);
+    match policy.proxy_for(host, port, true)? {
+        Some(_) => {
+            let raw = policy
+                .proxy_url_for(true)
+                .ok_or_else(|| POLICY_BLOCKED.to_string())?;
+            let parsed = tauri::Url::parse(raw).map_err(|_| POLICY_BLOCKED.to_string())?;
+            if parsed.scheme() != "http" {
+                return Err(POLICY_BLOCKED.to_string());
+            }
+            Ok((Some(parsed), false))
+        }
+        None => {
+            let disable_system = policy.network_mode
+                != consorsoffice_app::copilot::types::NetworkMode::Cloud
+                || policy.proxy_url_for(true).is_some();
+            Ok((None, disable_system))
+        }
     }
 }
 
@@ -268,16 +363,60 @@ impl Package for UpdatePackage {
     }
 }
 
+fn load_allowed_install_policy(
+) -> Result<(crate::enterprise_policy::EnterprisePolicy, tauri::Url), String> {
+    let policy = crate::enterprise_policy::runtime_policy().map_err(|_| {
+        crate::audit_log::record_security_event(
+            "update.install",
+            "updater",
+            "blocked",
+            "policy_error",
+        );
+        POLICY_BLOCKED.to_string()
+    })?;
+    let endpoint_url = check_update_install_policy(&policy).map_err(|msg| {
+        let code = if msg == CA_BUNDLE_UNSUPPORTED {
+            "ca_bundle_unsupported"
+        } else {
+            "policy_blocked"
+        };
+        crate::audit_log::record_security_event("update.install", "updater", "blocked", code);
+        msg.to_string()
+    })?;
+    Ok((policy, endpoint_url))
+}
+
 /// Asks `latest.json` for the package of this installation and checks it is the announced release.
 async fn find_update(app: &AppHandle, expected: &str) -> Result<UpdatePackage, String> {
+    let (policy, endpoint_url) = load_allowed_install_policy()?;
+    let (proxy_url, disable_system_proxy) =
+        resolve_updater_proxy(&policy, &endpoint_url).map_err(|_| {
+            crate::audit_log::record_security_event(
+                "update.install",
+                "updater",
+                "blocked",
+                "policy_blocked",
+            );
+            POLICY_BLOCKED.to_string()
+        })?;
     let report = |error: tauri_plugin_updater::Error| {
         eprintln!("update check: {error}");
         failure_message(&error)
     };
     let exit_app = app.clone();
-    let updater = app
-        .updater_builder()
-        .timeout(CHECK_TIMEOUT)
+    let mut builder = app.updater_builder().timeout(CHECK_TIMEOUT);
+    if policy.effective_manifest_url().is_some() {
+        builder = builder.endpoints(vec![endpoint_url]).map_err(report)?;
+    }
+    if let Some(pubkey) = &policy.updates.pubkey {
+        builder = builder.pubkey(pubkey.clone());
+    }
+    if let Some(proxy_url) = proxy_url {
+        builder = builder.proxy(proxy_url);
+    } else if disable_system_proxy {
+        builder = builder.no_proxy();
+    }
+    let updater = builder
         .on_before_exit(move || {
             if let Some(windows) = exit_app.try_state::<AppWindows>() {
                 windows.persist_geometry();
@@ -290,7 +429,26 @@ async fn find_update(app: &AppHandle, expected: &str) -> Result<UpdatePackage, S
         .await
         .map_err(report)?
         .ok_or_else(|| NO_UPDATE.to_string())?;
-    verify_candidate(&update.version, &update.download_url, expected)?;
+    let dl_host = update
+        .download_url
+        .host_str()
+        .ok_or_else(|| MISMATCH.to_string())?;
+    if !crate::enterprise_policy::host_allowed_for_network_mode(dl_host, policy.network_mode, false)
+    {
+        crate::audit_log::record_security_event(
+            "update.install",
+            "updater",
+            "blocked",
+            "policy_blocked",
+        );
+        return Err(POLICY_BLOCKED.to_string());
+    }
+    verify_candidate_with_prefix(
+        &update.version,
+        &update.download_url,
+        expected,
+        policy.effective_download_prefix(),
+    )?;
     update.timeout = Some(DOWNLOAD_TIMEOUT);
     Ok(UpdatePackage(update))
 }
@@ -310,6 +468,23 @@ async fn drive(app: AppHandle, service: Arc<UpdateService>, version: String) {
         }
         Err(message) => Err(message),
     };
+    match &outcome {
+        Err(_) => crate::audit_log::record_security_event(
+            "update.install",
+            "updater",
+            "error",
+            "install_error",
+        ),
+        Ok(()) if any_unsaved(&app) => crate::audit_log::record_security_event(
+            "update.install",
+            "updater",
+            "ok",
+            "held_unsaved",
+        ),
+        Ok(()) => {
+            crate::audit_log::record_security_event("update.install", "updater", "ok", "installed")
+        }
+    }
     match outcome {
         Err(message) => service.install.fail(&version, message),
         // A change made while the package was installing holds the restart (Windows has already
@@ -330,6 +505,7 @@ pub fn install_update(
     if cfg!(debug_assertions) {
         return Err(DEBUG_BUILD.to_string());
     }
+    let _ = load_allowed_install_policy()?;
     let version = service.begin_install(any_unsaved(&app))?;
     let worker = Arc::clone(&service);
     tauri::async_runtime::spawn(drive(app, worker, version));
@@ -345,6 +521,10 @@ mod tests {
 
     fn url(text: &str) -> tauri::Url {
         tauri::Url::parse(text).unwrap()
+    }
+
+    fn verify_candidate(announced: &str, url: &tauri::Url, expected: &str) -> Result<(), String> {
+        verify_candidate_with_prefix(announced, url, expected, DOWNLOAD_URL_PREFIX)
     }
 
     const PACKAGE_URL: &str =
@@ -758,5 +938,103 @@ mod tests {
         ] {
             assert!(commands.contains(token), "window geometry: {token}");
         }
+    }
+
+    #[test]
+    fn updater_policy_enforces_allow_updates_mirror_prefix_proxy_and_ca_bundle_fail_closed() {
+        use crate::enterprise_policy::{EnterprisePolicy, UpdatePolicy};
+        use consorsoffice_app::copilot::types::NetworkMode;
+
+        // Default cloud policy allows pinned GitHub manifest endpoint.
+        let cloud = EnterprisePolicy::default();
+        assert_eq!(
+            check_update_install_policy(&cloud).unwrap().as_str(),
+            DEFAULT_MANIFEST_URL
+        );
+
+        // allowUpdates=false blocks even in cloud mode.
+        let disabled = EnterprisePolicy {
+            updates: UpdatePolicy {
+                allow_updates: false,
+                ..UpdatePolicy::default()
+            },
+            ..EnterprisePolicy::default()
+        };
+        assert_eq!(check_update_install_policy(&disabled), Err(POLICY_BLOCKED));
+
+        // lan_only without mirror blocks GitHub default manifest.
+        let lan_default = EnterprisePolicy {
+            network_mode: NetworkMode::LanOnly,
+            ..EnterprisePolicy::default()
+        };
+        assert_eq!(
+            check_update_install_policy(&lan_default),
+            Err(POLICY_BLOCKED)
+        );
+
+        // lan_only with matching internal mirror passes policy and prefix verification.
+        let lan_mirror = EnterprisePolicy {
+            network_mode: NetworkMode::LanOnly,
+            updates: UpdatePolicy {
+                allow_updates: true,
+                manifest_url: Some("https://updates.corp.local/latest.json".into()),
+                download_prefix: Some("https://updates.corp.local/packages/".into()),
+                ..UpdatePolicy::default()
+            },
+            ..EnterprisePolicy::default()
+        };
+        let endpoint = check_update_install_policy(&lan_mirror).unwrap();
+        assert_eq!(endpoint.as_str(), "https://updates.corp.local/latest.json");
+        assert!(verify_candidate_with_prefix(
+            "1.2.0",
+            &url("https://updates.corp.local/packages/app-1.2.0.dmg"),
+            "1.2.0",
+            lan_mirror.effective_download_prefix(),
+        )
+        .is_ok());
+        assert!(verify_candidate_with_prefix(
+            "1.2.0",
+            &url("https://updates.corp.local/packages-evil/app-1.2.0.dmg"),
+            "1.2.0",
+            lan_mirror.effective_download_prefix(),
+        )
+        .is_err());
+        assert!(verify_candidate_with_prefix(
+            "1.2.0",
+            &url("https://updates.corp.local/packages/app-1.2.0.dmg"),
+            "1.2.0",
+            "https://updates.corp.local/packages",
+        )
+        .is_err());
+
+        // Custom CA bundle fails closed cleanly because tauri-plugin-updater keeps reqwest private.
+        let with_ca = EnterprisePolicy {
+            ca_bundle_path: Some(std::path::PathBuf::from("/etc/ssl/corp-ca.pem")),
+            ..EnterprisePolicy::default()
+        };
+        assert_eq!(
+            check_update_install_policy(&with_ca),
+            Err(CA_BUNDLE_UNSUPPORTED)
+        );
+
+        // Proxy resolution wires explicit proxy and disables system proxy on NO_PROXY / lan_only.
+        let with_proxy = EnterprisePolicy {
+            https_proxy: Some("http://proxy.corp.example:8080".into()),
+            no_proxy: vec![".corp.local".into()],
+            ..EnterprisePolicy::default()
+        };
+        let (proxy_url, disable_sys) =
+            resolve_updater_proxy(&with_proxy, &url(DEFAULT_MANIFEST_URL)).unwrap();
+        assert_eq!(
+            proxy_url.unwrap().as_str(),
+            "http://proxy.corp.example:8080/"
+        );
+        assert!(!disable_sys);
+        let (bypassed, disable_sys_bypass) = resolve_updater_proxy(&with_proxy, &endpoint).unwrap();
+        assert!(bypassed.is_none());
+        assert!(disable_sys_bypass);
+        let (lan_proxy, lan_disable_sys) = resolve_updater_proxy(&lan_mirror, &endpoint).unwrap();
+        assert!(lan_proxy.is_none());
+        assert!(lan_disable_sys);
     }
 }

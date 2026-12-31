@@ -1047,3 +1047,107 @@ fn manual_check_preserves_prerelease_version_text_and_guard_recovers_from_panic(
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn enterprise_policy_hides_cached_github_release_and_supports_internal_lan_mirror() {
+    use crate::enterprise_policy::{EnterprisePolicy, UpdatePolicy};
+    use consorsoffice_app::copilot::types::NetworkMode;
+
+    let dir = scratch("policy-cached-mirror");
+    let service = UpdateService::new(Some(&dir), true, current_version("0.3.0"));
+    service
+        .check(NOW, || Ok(Some(release_json("v0.4.0", RELEASE_URL, ""))))
+        .unwrap();
+    assert_eq!(service.view().status, "available");
+    assert_eq!(service.release_url().as_deref(), Some(RELEASE_URL));
+
+    // Switching policy to allowUpdates=false, lan_only, loopback_only, or policy error MUST hide
+    // cached GitHub update-check.json so neither install nor open_release_page can use it.
+    let disabled = EnterprisePolicy {
+        updates: UpdatePolicy {
+            allow_updates: false,
+            ..UpdatePolicy::default()
+        },
+        ..EnterprisePolicy::default()
+    };
+    let lan_no_mirror = EnterprisePolicy {
+        network_mode: NetworkMode::LanOnly,
+        ..EnterprisePolicy::default()
+    };
+    let lb_no_mirror = EnterprisePolicy {
+        network_mode: NetworkMode::LoopbackOnly,
+        ..EnterprisePolicy::default()
+    };
+    for (label, policy_res) in [
+        ("allowUpdates=false", Ok(&disabled)),
+        ("lan_only without mirror", Ok(&lan_no_mirror)),
+        ("loopback_only without mirror", Ok(&lb_no_mirror)),
+        ("policy load error", Err("broken")),
+    ] {
+        assert_eq!(
+            service.shown_available_with_policy(policy_res),
+            None,
+            "{label}: shown_available must hide cached release"
+        );
+        assert_eq!(
+            service.release_url_with_policy(policy_res),
+            None,
+            "{label}: release_url must be None"
+        );
+        let view = service.view_with_policy(policy_res);
+        assert_eq!(view.status, "idle", "{label}");
+        assert_eq!(view.version, None, "{label}");
+        assert!(!view.supported, "{label}");
+        assert!(!should_spawn_background_check(policy_res, false), "{label}");
+    }
+
+    // Internal mirror in lan_only is permitted for both background check and release page parsing,
+    // while GitHub and unrelated hosts stay blocked.
+    let lan_mirror = EnterprisePolicy {
+        network_mode: NetworkMode::LanOnly,
+        updates: UpdatePolicy {
+            allow_updates: true,
+            releases_api_url: Some("https://updates.corp.local/api/latest.json".into()),
+            download_prefix: Some("https://updates.corp.local/downloads/".into()),
+            ..UpdatePolicy::default()
+        },
+        ..EnterprisePolicy::default()
+    };
+    assert!(should_spawn_background_check(Ok(&lan_mirror), false));
+    assert!(
+        fetch_release_with_policy(RELEASES_API, true, "0.3.0", &lan_mirror)
+            .unwrap_err()
+            .contains("차단")
+    );
+    let mirror_body = release_json("v0.5.0", "https://updates.corp.local/releases/v0.5.0", "");
+    let parsed =
+        parse_release_with_policy(&mirror_body, current_version("0.3.0"), Some(&lan_mirror))
+            .unwrap()
+            .unwrap();
+    assert_eq!(parsed.version, "0.5.0");
+    assert_eq!(parsed.url, "https://updates.corp.local/releases/v0.5.0");
+    assert!(parse_release_with_policy(
+        &release_json("v0.5.0", "https://evil.local/releases/v0.5.0", ""),
+        current_version("0.3.0"),
+        Some(&lan_mirror),
+    )
+    .is_err());
+
+    // Internal mirror on loopback host is permitted in loopback_only; LAN IP is still rejected.
+    let lb_mirror = EnterprisePolicy {
+        network_mode: NetworkMode::LoopbackOnly,
+        updates: UpdatePolicy {
+            allow_updates: true,
+            releases_api_url: Some("https://127.0.0.1:8443/latest.json".into()),
+            ..UpdatePolicy::default()
+        },
+        ..EnterprisePolicy::default()
+    };
+    assert!(should_spawn_background_check(Ok(&lb_mirror), false));
+    assert!(
+        fetch_release_with_policy("https://10.0.0.5/latest.json", true, "0.3.0", &lb_mirror)
+            .is_err()
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -15,6 +15,9 @@
 
 use crate::audit_log::AuditLogConfig;
 use consorsoffice_app::copilot::cache::is_google_ai_studio_host;
+use consorsoffice_app::copilot::ssrf::{
+    is_disallowed_lan_hostname, is_exact_loopback_ip, is_lan_or_loopback_ip,
+};
 use consorsoffice_app::copilot::types::{CopilotEnterpriseGuard, NetworkMode, PiiMode};
 use consorsoffice_formats::base64_codec;
 use serde::{Deserialize, Serialize};
@@ -33,6 +36,8 @@ pub const ENV_COPILOT_ZDR_ATTESTED_HOSTS: &str = "CONSORSOFFICE_COPILOT_ZDR_ATTE
 pub const ENV_NETWORK_MODE: &str = "CONSORSOFFICE_NETWORK_MODE";
 pub const ENV_AUDIT_LOG_ENABLED: &str = "CONSORSOFFICE_AUDIT_LOG_ENABLED";
 pub const ENV_MCP_FORBID_ALLOW: &str = "CONSORSOFFICE_MCP_FORBID_ALLOW";
+pub const ENV_ALLOW_UPDATES: &str = "CONSORSOFFICE_ALLOW_UPDATES";
+pub const MINISIGN_PUBKEY_PREFIX: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6";
 pub const MAX_POLICY_BYTES: usize = 64 * 1024;
 pub const MAX_CA_BUNDLE_BYTES: usize = 1024 * 1024;
 pub const MAX_CA_CERTS: usize = 32;
@@ -42,6 +47,25 @@ const MAX_MCP_DENIED_TOOLS: usize = 128;
 const MAX_PROXY_URL_BYTES: usize = 2_048;
 const MAX_NO_PROXY_ENTRIES: usize = 128;
 const MAX_HOST_BYTES: usize = 255;
+const MAX_UPDATE_URL_BYTES: usize = 300;
+const MAX_UPDATE_PUBKEY_BYTES: usize = 256;
+
+/// OS administrator-managed policy path checked before user-writable locations.
+/// Uses fixed canonical paths without reading user-controllable environment variables.
+pub fn os_admin_policy_path() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        PathBuf::from("/Library/Application Support/ConsorsOffice").join(POLICY_FILE_NAME)
+    }
+    #[cfg(windows)]
+    {
+        PathBuf::from(r"C:\ProgramData\ConsorsOffice").join(POLICY_FILE_NAME)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        PathBuf::from("/etc/consorsoffice").join(POLICY_FILE_NAME)
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EnterpriseEnv {
@@ -55,6 +79,7 @@ pub struct EnterpriseEnv {
     pub network_mode: Option<String>,
     pub audit_log_enabled: Option<String>,
     pub mcp_forbid_allow: Option<String>,
+    pub allow_updates: Option<String>,
     pub proxy_url: Option<String>,
     pub https_proxy: Option<String>,
     pub http_proxy: Option<String>,
@@ -77,6 +102,7 @@ impl EnterpriseEnv {
             network_mode: get(ENV_NETWORK_MODE),
             audit_log_enabled: get(ENV_AUDIT_LOG_ENABLED),
             mcp_forbid_allow: get(ENV_MCP_FORBID_ALLOW),
+            allow_updates: get(ENV_ALLOW_UPDATES),
             proxy_url: get(ENV_PROXY),
             https_proxy: get("HTTPS_PROXY").or_else(|| get("https_proxy")),
             http_proxy: get("HTTP_PROXY").or_else(|| get("http_proxy")),
@@ -95,6 +121,35 @@ struct PolicyFile {
     network: PolicyNetwork,
     audit_log: PolicyAuditLog,
     mcp: PolicyMcp,
+    #[serde(default)]
+    updates: PolicyUpdates,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct PolicyUpdates {
+    #[serde(default = "default_true")]
+    allow_updates: bool,
+    manifest_url: Option<String>,
+    releases_api_url: Option<String>,
+    download_prefix: Option<String>,
+    pubkey: Option<String>,
+}
+
+impl Default for PolicyUpdates {
+    fn default() -> Self {
+        Self {
+            allow_updates: true,
+            manifest_url: None,
+            releases_api_url: None,
+            download_prefix: None,
+            pubkey: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,6 +229,36 @@ pub struct EnterpriseMcpPolicy {
     pub denied_tools: Vec<(String, String)>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdatePolicy {
+    pub allow_updates: bool,
+    pub manifest_url: Option<String>,
+    pub releases_api_url: Option<String>,
+    pub download_prefix: Option<String>,
+    pub pubkey: Option<String>,
+}
+
+impl Default for UpdatePolicy {
+    fn default() -> Self {
+        Self {
+            allow_updates: true,
+            manifest_url: None,
+            releases_api_url: None,
+            download_prefix: None,
+            pubkey: None,
+        }
+    }
+}
+
+impl UpdatePolicy {
+    pub fn has_mirror(&self) -> bool {
+        self.manifest_url.is_some()
+            || self.releases_api_url.is_some()
+            || self.download_prefix.is_some()
+            || self.pubkey.is_some()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct EnterprisePolicy {
     pub copilot: EnterpriseCopilot,
@@ -183,6 +268,10 @@ pub struct EnterprisePolicy {
     pub audit_log: AuditLogConfig,
     /// Enterprise approval constraints for local external MCP tools.
     pub mcp: EnterpriseMcpPolicy,
+    /// Enterprise updater enablement and optional internal mirror configuration.
+    pub updates: UpdatePolicy,
+    /// True when loaded from the OS administrator-protected policy path (env overrides ignored).
+    pub admin_locked: bool,
     /// Explicit proxy URL for HTTPS requests (`CONSORSOFFICE_PROXY` / policy / `HTTPS_PROXY` / `ALL_PROXY`).
     pub https_proxy: Option<String>,
     /// Explicit proxy URL for HTTP requests (`CONSORSOFFICE_PROXY` / policy / `HTTP_PROXY` / `ALL_PROXY`).
@@ -213,10 +302,11 @@ impl PolicySource {
 }
 
 /// The safe, non-secret projection of the policy exposed to prefs snapshots and the UI.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct EnterprisePolicyView {
     pub managed: bool,
+    pub admin_locked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -232,10 +322,40 @@ pub struct EnterprisePolicyView {
     pub audit_log_enabled: bool,
     pub audit_log_max_file_bytes: u64,
     pub audit_log_max_files: u8,
+    #[serde(default = "default_true")]
+    pub allow_updates: bool,
+    pub update_mirror_configured: bool,
     pub proxy_configured: bool,
     pub proxy_locked_by_admin: bool,
     pub ca_bundle_configured: bool,
     pub source: String,
+}
+
+impl Default for EnterprisePolicyView {
+    fn default() -> Self {
+        Self {
+            managed: false,
+            admin_locked: false,
+            provider: None,
+            base_url: None,
+            model: None,
+            lock_provider: false,
+            allowed_hosts: Vec::new(),
+            pii_mode: String::new(),
+            require_zdr: false,
+            zdr_attested_hosts: Vec::new(),
+            network_mode: String::new(),
+            audit_log_enabled: false,
+            audit_log_max_file_bytes: 0,
+            audit_log_max_files: 0,
+            allow_updates: true,
+            update_mirror_configured: false,
+            proxy_configured: false,
+            proxy_locked_by_admin: false,
+            ca_bundle_configured: false,
+            source: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,7 +368,8 @@ pub struct ProxyEndpoint {
 
 impl EnterprisePolicy {
     pub fn has_any_config(&self) -> bool {
-        self.copilot.provider.is_some()
+        self.admin_locked
+            || self.copilot.provider.is_some()
             || self.copilot.base_url.is_some()
             || self.copilot.model.is_some()
             || self.copilot.lock_provider
@@ -261,10 +382,47 @@ impl EnterprisePolicy {
             || self.mcp.forbid_allow
             || !self.mcp.allowed_server_ids.is_empty()
             || !self.mcp.denied_tools.is_empty()
+            || !self.updates.allow_updates
+            || self.updates.has_mirror()
             || self.https_proxy.is_some()
             || self.http_proxy.is_some()
             || !self.no_proxy.is_empty()
             || self.ca_bundle_path.is_some()
+    }
+
+    pub fn effective_releases_api_url(&self) -> &str {
+        self.updates
+            .releases_api_url
+            .as_deref()
+            .unwrap_or(crate::update_check::RELEASES_API)
+    }
+
+    pub fn effective_manifest_url(&self) -> Option<&str> {
+        self.updates.manifest_url.as_deref()
+    }
+
+    pub fn effective_download_prefix(&self) -> &str {
+        self.updates
+            .download_prefix
+            .as_deref()
+            .unwrap_or(crate::update_install::DOWNLOAD_URL_PREFIX)
+    }
+
+    /// True when policy disables updates or blocks the effective releases API host.
+    pub fn updates_blocked_by_policy(&self) -> bool {
+        if !self.updates.allow_updates {
+            return true;
+        }
+        let Ok(url) = tauri::Url::parse(self.effective_releases_api_url()) else {
+            return true;
+        };
+        if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+            return true;
+        }
+        let Some(host) = url.host_str() else {
+            return true;
+        };
+        !host_allowed_for_network_mode(host, self.network_mode, false)
     }
 
     pub fn mcp_approval_policy(
@@ -305,14 +463,18 @@ impl EnterprisePolicy {
             return None;
         }
         Some(EnterprisePolicyView {
-            managed: self.copilot.provider.is_some()
+            managed: self.admin_locked
+                || self.copilot.provider.is_some()
                 || self.copilot.base_url.is_some()
                 || self.copilot.model.is_some()
                 || self.copilot.lock_provider
                 || self.copilot.pii_mode != PiiMode::Optional
                 || self.copilot.require_zdr
                 || self.network_mode != NetworkMode::Cloud
-                || self.audit_log.enabled,
+                || self.audit_log.enabled
+                || !self.updates.allow_updates
+                || self.updates.has_mirror(),
+            admin_locked: self.admin_locked,
             provider: self.copilot.provider.clone(),
             base_url: self.copilot.base_url.clone(),
             model: self.copilot.model.clone(),
@@ -325,6 +487,8 @@ impl EnterprisePolicy {
             audit_log_enabled: self.audit_log.enabled,
             audit_log_max_file_bytes: self.audit_log.max_file_bytes,
             audit_log_max_files: self.audit_log.max_files,
+            allow_updates: self.updates.allow_updates,
+            update_mirror_configured: self.updates.has_mirror(),
             proxy_configured: self.https_proxy.is_some() || self.http_proxy.is_some(),
             proxy_locked_by_admin: self.proxy_from_admin
                 && (self.https_proxy.is_some() || self.http_proxy.is_some()),
@@ -407,6 +571,119 @@ fn is_loopback_or_localhost(host: &str) -> bool {
         return true;
     }
     host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+fn is_link_local_ipv6(ip: Ipv6Addr) -> bool {
+    ip.to_ipv4_mapped().is_none() && (ip.segments()[0] & 0xFFC0) == 0xFE80
+}
+
+fn is_valid_single_label_hostname(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 63
+        && !host.contains('.')
+        && !host.starts_with('-')
+        && !host.ends_with('-')
+        && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// Checks whether a URL host is permitted under `mode` (reusing `copilot::ssrf` IP classifiers).
+/// `allow_link_local_v6` permits `fe80::/10` in `LanOnly` (used by local browser link opening).
+pub fn host_allowed_for_network_mode(
+    host: &str,
+    mode: NetworkMode,
+    allow_link_local_v6: bool,
+) -> bool {
+    let bare = strip_ipv6_brackets(host.trim());
+    if bare.is_empty() || bare.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        return false;
+    }
+    let bare = bare.strip_suffix('.').unwrap_or(bare);
+    if bare.is_empty() || bare.ends_with('.') {
+        return false;
+    }
+    match mode {
+        NetworkMode::Cloud => true,
+        NetworkMode::LoopbackOnly => {
+            bare.eq_ignore_ascii_case("localhost")
+                || bare.parse::<IpAddr>().is_ok_and(is_exact_loopback_ip)
+        }
+        NetworkMode::LanOnly => {
+            if bare.eq_ignore_ascii_case("localhost") {
+                return true;
+            }
+            if let Ok(ip) = bare.parse::<IpAddr>() {
+                return is_lan_or_loopback_ip(ip)
+                    || (allow_link_local_v6
+                        && matches!(ip, IpAddr::V6(v6) if is_link_local_ipv6(v6)));
+            }
+            let lower = bare.to_ascii_lowercase();
+            if is_disallowed_lan_hostname(&lower) || lower.contains("..") {
+                return false;
+            }
+            if lower.len() > ".local".len() && lower.ends_with(".local") {
+                return !lower.starts_with('.')
+                    && lower
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+            }
+            if lower.len() > ".internal".len() && lower.ends_with(".internal") {
+                return !lower.starts_with('.')
+                    && lower
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
+            }
+            is_valid_single_label_hostname(&lower)
+        }
+    }
+}
+
+fn validate_update_url(
+    raw: &str,
+    label: &str,
+    require_prefix_slash: bool,
+) -> Result<tauri::Url, String> {
+    let cleaned = clean_text(raw, MAX_UPDATE_URL_BYTES, label)?;
+    if cleaned.is_empty() {
+        return Err(format!("{label} 값이 비어 있습니다."));
+    }
+    if !cleaned.starts_with("https://")
+        || !cleaned.bytes().all(|b| b.is_ascii_graphic())
+        || cleaned.contains(['\\', '#', '@'])
+    {
+        return Err(format!(
+            "{label} 값은 자격 증명·공백 없는 https:// 주소여야 합니다."
+        ));
+    }
+    if require_prefix_slash
+        && (!cleaned.ends_with('/') || cleaned.split('/').any(|seg| seg == ".."))
+    {
+        return Err(format!(
+            "{label} 값은 '..' 없이 '/'로 끝나는 https:// 접두사여야 합니다."
+        ));
+    }
+    let parsed = tauri::Url::parse(&cleaned)
+        .map_err(|_| format!("{label} 주소 형식이 올바르지 않습니다."))?;
+    if parsed.scheme() != "https"
+        || parsed.host_str().is_none_or(str::is_empty)
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || parsed.fragment().is_some()
+        || (require_prefix_slash && parsed.query().is_some())
+    {
+        return Err(format!("{label} 주소 형식이 올바르지 않습니다."));
+    }
+    Ok(parsed)
+}
+
+fn validate_update_pubkey(raw: &str) -> Result<String, String> {
+    let cleaned = clean_text(raw, MAX_UPDATE_PUBKEY_BYTES, "업데이트 공개키")?;
+    if !cleaned.starts_with(MINISIGN_PUBKEY_PREFIX)
+        || !cleaned.bytes().all(|b| b.is_ascii_graphic())
+        || base64_codec::decode(&cleaned).is_none()
+    {
+        return Err("업데이트 공개키 형식이 올바르지 않습니다.".to_string());
+    }
+    Ok(cleaned)
 }
 
 fn clean_text(raw: &str, max: usize, label: &str) -> Result<String, String> {
@@ -543,34 +820,65 @@ fn validate_ca_bundle_path(raw: &str) -> Result<Option<PathBuf>, String> {
     Ok(Some(path))
 }
 
-/// Loads the effective policy from a policy file and environment overrides.
+/// Loads the effective policy, prioritizing an OS administrator-managed policy file over
+/// user-writable locations and environment overrides.
 pub fn load_enterprise_policy(
     env: &EnterpriseEnv,
     app_data_dir: Option<&Path>,
 ) -> Result<EnterprisePolicy, String> {
+    let admin_path = os_admin_policy_path();
+    load_enterprise_policy_with_admin_path(env, app_data_dir, Some(&admin_path))
+}
+
+pub(crate) fn load_enterprise_policy_with_admin_path(
+    env: &EnterpriseEnv,
+    app_data_dir: Option<&Path>,
+    admin_policy_path: Option<&Path>,
+) -> Result<EnterprisePolicy, String> {
     let mut policy = EnterprisePolicy::default();
     let mut file_policy = PolicyFile::default();
     let mut used_file = false;
+    let mut admin_locked = false;
 
-    let explicit_path = env
-        .policy_path
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let file_path: Option<PathBuf> = match explicit_path {
-        Some(raw) => Some(PathBuf::from(clean_text(
-            raw,
-            2_048,
-            "기업 정책 파일 경로",
-        )?)),
-        None => app_data_dir
-            .map(|dir| dir.join(POLICY_FILE_NAME))
-            .filter(|path| path.exists()),
-    };
-    if let Some(path) = file_path {
-        file_policy = read_policy_file(&path)?;
-        used_file = true;
+    if let Some(admin_path) = admin_policy_path {
+        match fs::symlink_metadata(admin_path) {
+            Ok(_) => {
+                file_policy = read_policy_file(admin_path)?;
+                used_file = true;
+                admin_locked = true;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => {
+                return Err("운영체제 관리자 정책 파일을 확인할 수 없습니다.".to_string());
+            }
+        }
     }
+
+    let empty_env = EnterpriseEnv::default();
+    let env = if admin_locked { &empty_env } else { env };
+
+    if !admin_locked {
+        let explicit_path = env
+            .policy_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let file_path: Option<PathBuf> = match explicit_path {
+            Some(raw) => Some(PathBuf::from(clean_text(
+                raw,
+                2_048,
+                "기업 정책 파일 경로",
+            )?)),
+            None => app_data_dir
+                .map(|dir| dir.join(POLICY_FILE_NAME))
+                .filter(|path| path.exists()),
+        };
+        if let Some(path) = file_path {
+            file_policy = read_policy_file(&path)?;
+            used_file = true;
+        }
+    }
+    policy.admin_locked = admin_locked;
 
     // Copilot policy: environment overrides file values.
     let provider = env
@@ -840,6 +1148,63 @@ pub fn load_enterprise_policy(
         forbid_allow: mcp_forbid_allow,
         allowed_server_ids: mcp_allowed_servers,
         denied_tools: mcp_denied_tools,
+    };
+
+    let allow_updates = match env
+        .allow_updates
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(raw) => {
+            let env_allow = parse_env_bool(raw, "updates.allowUpdates")?;
+            if used_file && !file_policy.updates.allow_updates && env_allow {
+                return Err(
+                    "환경 변수는 기업 정책 파일의 업데이트 비활성화(updates.allowUpdates)를 해제할 수 없습니다."
+                        .to_string(),
+                );
+            }
+            env_allow
+        }
+        None => file_policy.updates.allow_updates,
+    };
+    let manifest_parsed = file_policy
+        .updates
+        .manifest_url
+        .as_deref()
+        .map(|raw| validate_update_url(raw, "업데이트 매니페스트 URL", false))
+        .transpose()?;
+    let releases_api_parsed = file_policy
+        .updates
+        .releases_api_url
+        .as_deref()
+        .map(|raw| validate_update_url(raw, "업데이트 확인 URL", false))
+        .transpose()?;
+    let download_prefix_parsed = file_policy
+        .updates
+        .download_prefix
+        .as_deref()
+        .map(|raw| validate_update_url(raw, "업데이트 다운로드 접두사", true))
+        .transpose()?;
+    if let (Some(manifest), Some(prefix)) = (&manifest_parsed, &download_prefix_parsed) {
+        if manifest.origin() != prefix.origin() {
+            return Err(
+                "업데이트 다운로드 접두사는 매니페스트 URL과 같은 출처여야 합니다.".to_string(),
+            );
+        }
+    }
+    let pubkey = file_policy
+        .updates
+        .pubkey
+        .as_deref()
+        .map(validate_update_pubkey)
+        .transpose()?;
+    policy.updates = UpdatePolicy {
+        allow_updates,
+        manifest_url: manifest_parsed.map(|u| u.to_string()),
+        releases_api_url: releases_api_parsed.map(|u| u.to_string()),
+        download_prefix: download_prefix_parsed.map(|u| u.to_string()),
+        pubkey,
     };
 
     // Network policy: explicit env proxy > policy file > standard proxy env variables.

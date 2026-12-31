@@ -356,6 +356,7 @@ impl SaveOutcome {
     /// A save reports the file name and the folder of the saved document (PD-1117, the documented
     /// exception to PD-088); other files' directories and error text never reach the page.
     pub fn saved(path: &Path, bytes: usize) -> Self {
+        crate::audit_log::record_security_event("doc.save", "document", "ok", "saved");
         Self {
             status: "saved",
             name: path.file_name().map(|n| n.to_string_lossy().into_owned()),
@@ -368,6 +369,7 @@ impl SaveOutcome {
     /// the externally modified original file untouched (PD-541). Reports the recovery file's name
     /// and folder (PD-1117).
     pub fn conflict_saved(recovery_path: &Path, bytes: usize) -> Self {
+        crate::audit_log::record_security_event("doc.save", "document", "ok", "conflict_saved");
         Self {
             status: "conflict_saved",
             name: recovery_path

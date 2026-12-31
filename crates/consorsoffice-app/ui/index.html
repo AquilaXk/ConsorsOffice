@@ -4979,20 +4979,20 @@
     <dialog id="doc-options-dialog" class="tool-dialog" aria-labelledby="doc-opt-title"><template>
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-opt-title">옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-tabs" role="tablist" aria-label="옵션">
-          <button type="button" class="dialog-tab active" role="tab" aria-selected="true" data-opt-tab="general">일반</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="display">표시</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="proofing">언어 교정</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="save">저장</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="language">언어</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="accessibility">접근성</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="advanced">고급</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="ribbon">리본 사용자 지정</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="quick">빠른 실행 도구 모음</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="addins">추가 기능</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="trust">보안 센터</button>
+        <div class="dialog-tabs" role="tablist" aria-label="옵션" aria-orientation="vertical">
+          <button id="doc-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="doc-opt-panel-general" data-opt-tab="general" tabindex="0">일반</button>
+          <button id="doc-opt-tab-display" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-display" data-opt-tab="display" tabindex="-1">표시</button>
+          <button id="doc-opt-tab-proofing" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-proofing" data-opt-tab="proofing" tabindex="-1">언어 교정</button>
+          <button id="doc-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-save" data-opt-tab="save" tabindex="-1">저장</button>
+          <button id="doc-opt-tab-language" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-language" data-opt-tab="language" tabindex="-1">언어</button>
+          <button id="doc-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-accessibility" data-opt-tab="accessibility" tabindex="-1">접근성</button>
+          <button id="doc-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-advanced" data-opt-tab="advanced" tabindex="-1">고급</button>
+          <button id="doc-opt-tab-ribbon" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-ribbon" data-opt-tab="ribbon" tabindex="-1">리본 사용자 지정</button>
+          <button id="doc-opt-tab-quick" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-quick" data-opt-tab="quick" tabindex="-1">빠른 실행 도구 모음</button>
+          <button id="doc-opt-tab-addins" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-addins" data-opt-tab="addins" tabindex="-1">추가 기능</button>
+          <button id="doc-opt-tab-trust" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="doc-opt-panel-trust" data-opt-tab="trust" tabindex="-1">보안 센터</button>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="표시" data-opt-panel="display" hidden>
+        <div id="doc-opt-panel-display" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-display" data-opt-panel="display" hidden>
           <fieldset class="dialog-group">
             <legend>페이지 표시 옵션</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-show-page-gap" type="checkbox" checked /><span>인쇄 모양 보기에서 페이지 사이의 공백 표시</span></label></div>
@@ -5020,7 +5020,7 @@
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-update-links" type="checkbox" /><span>인쇄 전 연결된 데이터 업데이트</span></label></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="일반" data-opt-panel="general">
+        <div id="doc-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-general" data-opt-panel="general">
           <fieldset class="dialog-group">
             <legend>사용자 인터페이스 옵션</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-mini-toolbar" type="checkbox" /><span>선택 영역에 미니 도구 모음 표시</span></label></div>
@@ -5039,7 +5039,7 @@
             <div class="dialog-row"><button type="button" id="btn-doc-opt-general-privacy" class="dialog-btn" data-button-width="lg">개인 정보 설정…</button></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="언어 교정" data-opt-panel="proofing" hidden>
+        <div id="doc-opt-panel-proofing" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-proofing" data-opt-panel="proofing" hidden>
           <fieldset class="dialog-group">
             <legend>자동 고침 옵션</legend>
             <div class="dialog-row"><button type="button" id="btn-doc-opt-ac-open" class="dialog-btn" data-button-width="xl">자동 고침 옵션(A)…</button></div>
@@ -5068,7 +5068,7 @@
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-hide-current" type="checkbox" /><span>현재 문서에서만 맞춤법 오류 숨기기(S)</span></label></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="저장" data-opt-panel="save" hidden>
+        <div id="doc-opt-panel-save" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-save" data-opt-panel="save" hidden>
           <fieldset class="dialog-group">
             <legend>문서 저장</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-autosave-cloud" type="checkbox" checked /><span>기본적으로 DOC에서 클라우드에 저장된 파일 자동 저장</span></label></div>
@@ -5097,7 +5097,7 @@
             <div class="dialog-row"><button type="button" id="btn-doc-opt-save-cache-delete" class="dialog-btn" data-button-width="xl">캐시된 파일 삭제(D)</button></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="언어" data-opt-panel="language" hidden>
+        <div id="doc-opt-panel-language" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-language" data-opt-panel="language" hidden>
           <fieldset class="dialog-group doc-opt-lang-group">
             <legend>ConsorsOffice 표시 언어</legend>
             <div class="doc-opt-lang-dual">
@@ -5124,7 +5124,7 @@
             <div class="dialog-status-row"><span id="doc-opt-authoring-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="접근성" data-opt-panel="accessibility" hidden>
+        <div id="doc-opt-panel-accessibility" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-accessibility" data-opt-panel="accessibility" hidden>
           <fieldset class="dialog-group">
             <legend>다른 사람이 문서에 액세스할 수 있도록 설정</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-live" type="checkbox" /><span>작업 중 접근성 검사 계속 실행</span></label></div>
@@ -5145,7 +5145,7 @@
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-expand-headings" type="checkbox" /><span>문서를 열 때 모든 제목 확장</span></label></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="고급" data-opt-panel="advanced" hidden>
+        <div id="doc-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-advanced" data-opt-panel="advanced" hidden>
           <fieldset class="dialog-group">
             <legend>편집 옵션</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-typing-replaces" type="checkbox" checked /><span>입력할 때 선택한 텍스트를 지우고 쓰기</span></label></div>
@@ -5282,7 +5282,7 @@
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-adv-layout-line-break-rules" type="checkbox" /><span>줄 바꿈 규칙 사용</span></label></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="리본 사용자 지정" data-opt-panel="ribbon" hidden>
+        <div id="doc-opt-panel-ribbon" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-ribbon" data-opt-panel="ribbon" hidden>
           <fieldset class="dialog-group">
             <legend>리본 메뉴 사용자 지정</legend>
             <div class="doc-opt-ribbon-dual">
@@ -5354,7 +5354,7 @@
             <div class="dialog-status-row"><span id="doc-opt-ribbon-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="빠른 실행 도구 모음" data-opt-panel="quick" hidden>
+        <div id="doc-opt-panel-quick" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-quick" data-opt-panel="quick" hidden>
           <fieldset class="dialog-group">
             <legend>빠른 실행 도구 모음 사용자 지정</legend>
             <div class="doc-opt-qat-dual">
@@ -5429,7 +5429,7 @@
             <div class="dialog-status-row"><span id="doc-opt-quick-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           </fieldset>
         </div>
-        <div class="dialog-body office-opt-addins" role="tabpanel" aria-label="추가 기능" data-opt-panel="addins" hidden>
+        <div id="doc-opt-panel-addins" class="dialog-body office-opt-addins" role="tabpanel" aria-labelledby="doc-opt-tab-addins" data-opt-panel="addins" hidden>
           <div class="office-opt-addins-intro">
             <span class="office-opt-addins-intro-glyph" data-icon="opt-addins" aria-hidden="true"></span>
             <span class="office-opt-addins-intro-text">ConsorsOffice 추가 기능을 보고 관리합니다.</span>
@@ -5478,7 +5478,7 @@
             <button type="button" id="btn-doc-opt-addins-go" class="dialog-btn" data-accesskey="g" data-button-width="md" disabled title="오프라인 환경에서는 추가 기능 관리 대화상자를 지원하지 않습니다">이동(<span class="dialog-key">G</span>)…</button>
           </div>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="보안 센터" data-opt-panel="trust" hidden>
+        <div id="doc-opt-panel-trust" class="dialog-body" role="tabpanel" aria-labelledby="doc-opt-tab-trust" data-opt-panel="trust" hidden>
           <fieldset class="dialog-group">
             <legend>문서 관련 설정</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-privacy-warn-review" type="checkbox" /><span>추적된 변경 내용이나 메모가 포함된 파일을 인쇄, 저장 또는 보내기 전에 경고 표시</span></label></div>

@@ -564,6 +564,7 @@
   }
 
   let sheetCached = null;
+  let sheetFontSyncGuard = false;
   let slideCached = null;
   let sheetRibbonCustomizer = null;
   let slideRibbonCustomizer = null;
@@ -1744,14 +1745,8 @@
       "btn-sheet-opt-ok",
       () => {
         const prev = getSheetOptions();
-        const genFontVal = kit.val("sheet-opt-font-size");
-        const a11yFontVal = kit.val("sheet-opt-a11y-font-size");
-        const rawFont =
-          genFontVal === String(prev.defaultFontSizePt) && a11yFontVal && a11yFontVal !== String(prev.defaultFontSizePt)
-            ? a11yFontVal
-            : genFontVal;
         const next = normalizeSheetOptions({
-          defaultFontSizePt: rawFont,
+          defaultFontSizePt: kit.val("sheet-opt-font-size"),
           newSheetCount: kit.val("sheet-opt-sheet-count"),
           userName: kit.val("sheet-opt-user-name"),
           calcMode: kit.val("sheet-opt-calc-mode"),
@@ -1855,21 +1850,20 @@
           const fb = doc.getElementById("status-command-feedback");
           if (fb) fb.textContent = "무시한 오류를 원래대로 되돌렸습니다";
         });
-        let syncingFont = false;
         doc.getElementById("sheet-opt-a11y-font-size")?.addEventListener("change", () => {
-          if (syncingFont) return;
+          if (sheetFontSyncGuard) return;
           const sel = doc.getElementById("sheet-opt-a11y-font-size");
           const inp = doc.getElementById("sheet-opt-font-size");
           if (!sel || !inp || inp.value === sel.value) return;
-          syncingFont = true;
+          sheetFontSyncGuard = true;
           try {
             dlgKit?.setVal?.("sheet-opt-font-size", sel.value);
           } finally {
-            syncingFont = false;
+            sheetFontSyncGuard = false;
           }
         });
         doc.getElementById("sheet-opt-font-size")?.addEventListener("change", () => {
-          if (syncingFont) return;
+          if (sheetFontSyncGuard) return;
           const inp = doc.getElementById("sheet-opt-font-size");
           const sel = doc.getElementById("sheet-opt-a11y-font-size");
           if (!inp || !sel) return;
@@ -1878,17 +1872,22 @@
           const str = String(parsed);
           if (sel.value === str) return;
           if (!Array.from(sel.querySelectorAll?.("option") || []).some((o) => o.value === str)) return;
-          syncingFont = true;
+          sheetFontSyncGuard = true;
           try {
             dlgKit?.setSelect?.("sheet-opt-a11y-font-size", str);
           } finally {
-            syncingFont = false;
+            sheetFontSyncGuard = false;
           }
         });
       },
     );
     if (!activateTab) return false;
-    syncSheetForm(doc, kit);
+    sheetFontSyncGuard = true;
+    try {
+      syncSheetForm(doc, kit);
+    } finally {
+      sheetFontSyncGuard = false;
+    }
     const savedSheetOpts = getSheetOptions();
     sheetRibbonCustomizer?.load?.(savedSheetOpts.ribbonCustomization);
     sheetQuickController?.load?.(savedSheetOpts);

@@ -6103,12 +6103,12 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-opt-display-add-dialog .dialog-status-row:has(> :empty),
 #doc-opt-authoring-add-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-options-dialog .custom-select[data-select-id="doc-opt-save-fmt"] { width: var(--control-width-xl); }
-#doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-sound-scheme"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-language"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-paste-mode"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-ruler-unit"] { width: var(--control-width-lg); }
 #doc-options-dialog .custom-select[data-select-id="doc-opt-theme"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-office-background"] { width: var(--control-width-md); }
+#doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-sound-scheme"] { width: var(--control-width-md); }
 /* PD-1171: DOC·SHEET·SLIDE 옵션 ▸ 추가 기능 탭 — 안내 줄·목록 표·4구역 빈 상태·세부 정보·관리 행. */
 :is(#doc-options-dialog, #sheet-options-dialog, #slide-options-dialog) .office-opt-addins { display: flex; flex-direction: column; min-width: 0; }
 :is(#doc-options-dialog, #sheet-options-dialog, #slide-options-dialog) .office-opt-addins-intro { display: flex; align-items: center; gap: var(--label-control-gap); min-width: 0; color: var(--color-text); font-size: var(--control-font-size); line-height: var(--control-height-sm); }

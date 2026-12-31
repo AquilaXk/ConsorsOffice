@@ -1222,12 +1222,26 @@
         const on = tab.dataset.optTab === tabName;
         tab.classList.toggle("active", on);
         tab.setAttribute("aria-selected", on ? "true" : "false");
+        tab.tabIndex = on ? 0 : -1;
       }
       for (const panel of panels) panel.hidden = panel.dataset.optPanel !== tabName;
     };
-    for (const tab of tabs) {
+    tabs.forEach((tab, idx) => {
       tab.addEventListener("click", () => activateTab(tab.dataset.optTab || "general"));
-    }
+      tab.addEventListener("keydown", (ev) => {
+        let nextIdx = -1;
+        if (ev.key === "ArrowRight" || ev.key === "ArrowDown") nextIdx = (idx + 1) % tabs.length;
+        else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (ev.key === "Home") nextIdx = 0;
+        else if (ev.key === "End") nextIdx = tabs.length - 1;
+        else return;
+        ev.preventDefault();
+        const next = tabs[nextIdx];
+        if (!next) return;
+        activateTab(next.dataset.optTab || "general");
+        next.focus?.();
+      });
+    });
 
     // PD-1150: 언어 교정 탭 ▸ 자동 고침 옵션 대화상자(자동 고침 · 입력할 때 자동 서식).
     let draftReplacements = (options.autoCorrectReplacements || []).map((pair) => ({ ...pair }));

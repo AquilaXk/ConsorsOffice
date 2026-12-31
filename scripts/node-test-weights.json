@@ -746,6 +746,7 @@
   "test-webui-slide-anim-icons-pd1134.mjs": 1,
   "test-webui-sheet-slide-new-window-shared-buffer-pd1135.mjs": 3,
   "test-webui-doc-options-accessibility-pd1136.mjs": 1,
+  "test-webui-options-accessibility-complete-pd1172.mjs": 1,
   "test-webui-hwp-new-window-shared-buffer-pd1137.mjs": 2,
   "test-webui-hwp-window-list-pd1138.mjs": 2,
   "test-webui-base-board-new-window-shared-buffer-pd1139.mjs": 3,

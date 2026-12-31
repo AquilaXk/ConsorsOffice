@@ -12,6 +12,17 @@
   const KIND_OF = { DOC: "doc", HWP: "doc", SHEET: "sheet", SLIDE: "slide", BASE: "base", BOARD: "board", PDF: "pdf" };
   const FIND_ONLY_KINDS = new Set(["board", "pdf"]);
   const LAYOUT_OF = { DOC: "word", SHEET: "sheet", SLIDE: "slide", PDF: "pdf" };
+  // Each reference window has its own visual button order; the buttons are reordered in the DOM so the
+  // Tab order matches the left-to-right (horizontal) or top-to-bottom (vertical) layout. Hidden buttons
+  // do not take part in Tab order.
+  const FLOW_FOOTER_ORDER = ["highlightBtn", "clearHighlightBtn", "replaceButtons", "allBtn", "prevBtn", "nextBtn", "cancelBtn", "switchReplaceBtn"];
+  const FOOTER_ORDER = {
+    word: FLOW_FOOTER_ORDER,
+    sheet: FLOW_FOOTER_ORDER,
+    legacy: FLOW_FOOTER_ORDER,
+    slide: ["highlightBtn", "clearHighlightBtn", "allBtn", "prevBtn", "nextBtn", "cancelBtn", "replaceButtons", "switchReplaceBtn"],
+    pdf: ["highlightBtn", "clearHighlightBtn", "replaceButtons", "allBtn", "prevBtn", "cancelBtn", "nextBtn", "switchReplaceBtn"],
+  };
   // Matches on each side of the current one that get an on-screen highlight range.
   const NEAR_WINDOW = 1000;
   const MAX_HIGHLIGHT_ALL = 2000;
@@ -55,6 +66,7 @@
       sheetRange: byId("find-sheet-range"), wholeRow: byId("find-opt-whole-row"), wholeBox: byId("find-opt-whole"),
       byteRow: byId("find-opt-byte-row"), formulaBox: byId("find-opt-formula"), workbookBox: byId("find-opt-workbook"),
       optionsToggle: byId("btn-find-options-toggle"),
+      footer: byId(DIALOG_ID)?.querySelector(".find-footer"),
       highlightBtn: byId("btn-find-highlight"), clearHighlightBtn: byId("btn-find-clear-highlight"),
       replaceButtons: byId("find-replace-buttons"), prevBtn: byId("btn-find-prev"), nextBtn: byId("btn-find-next"),
       allBtn: byId("btn-find-all"), cancelBtn: byId("btn-find-cancel"), switchReplaceBtn: byId("btn-find-switch-replace"),
@@ -311,6 +323,15 @@
       if (el) el.textContent = text;
     }
 
+    function applyFooterOrder(els, layout) {
+      const footer = els.footer;
+      if (!footer) return;
+      const ordered = (FOOTER_ORDER[layout] || FOOTER_ORDER.legacy).map((key) => els[key]).filter(Boolean);
+      const current = [...footer.children];
+      if (ordered.length === current.length && ordered.every((node, index) => current[index] === node)) return;
+      for (const node of ordered) footer.appendChild(node);
+    }
+
     function applyMode(mode) {
       const els = ui();
       const { title, replaceLabel, replaceRow, replaceButtons, replaceBtn, replaceAllBtn, sheetOptions: optionsRow } = els;
@@ -379,6 +400,7 @@
       if (els.allBtn) els.allBtn.hidden = !(layout === "sheet" && !replacing);
       if (els.switchReplaceBtn) els.switchReplaceBtn.hidden = !(layout === "slide" && !replacing);
       if (els.prevBtn) els.prevBtn.hidden = layout !== "legacy";
+      applyFooterOrder(els, layout);
       syncSheetSelects();
     }
 

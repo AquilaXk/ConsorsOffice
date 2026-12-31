@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { analyzeDialog, measureDialog } from "./dialog-layout.mjs";
+import { analyzeDialog, analyzeFooterOrder, collectDialog, CONTROL_SELECTOR, measureDialog, NON_BOX_TAGS, ROW_SELECTOR } from "./dialog-layout.mjs";
 import { REPO, paste } from "./support.mjs";
 import { KNOWN_DIALOG_VIOLATIONS } from "./dialog-known.mjs";
 
@@ -1345,6 +1345,16 @@ function layoutStep([name, dialogId, opens]) {
   }];
 }
 
+/** The footer-order rules alone, for the find/replace footer of formats whose other dialog rules are outside this step. */
+function footerOrderStep([name, dialogId, opens]) {
+  return [`dialog footer order: ${name}`, async (page) => {
+    for (const open of opens) await open(page);
+    await page.waitForSelector(`#${dialogId}[open]`);
+    const found = analyzeFooterOrder(await page.evaluate(collectDialog, [dialogId, ROW_SELECTOR, CONTROL_SELECTOR, NON_BOX_TAGS]));
+    if (found.length) throw new Error(`${name}: ${found.map((v) => v.message).join("; ")}`);
+  }];
+}
+
 /** A slide dialog through the opener the double click and the ribbon use (`slide-dialogs.js`), with the element it edits. */
 const slideDialog = (opener, element) => (page) => page.evaluate(([name, spec]) => {
   const canvas = window.__CONSORSOFFICE_SLIDE_CANVAS__;
@@ -1483,6 +1493,8 @@ export const BOARD_DIALOGS = [
 
 export const sheetDialogSteps = [
   ...SHEET_DIALOGS.map(layoutStep),
+  footerOrderStep(["찾기", "find-dialog", [click('[data-studio-menu-cmd="find"]')]]),
+  footerOrderStep(["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]]),
   // PD-1083: the places tree and recent email list scroll long addresses horizontally with no row ellipsis or clipping.
   ["하이퍼링크 주소 목록: 긴 주소는 말줄임 없이 가로로 스크롤된다", async (page) => {
     await page.waitForSelector('#pane-sheet td[data-cell]');
@@ -1576,6 +1588,8 @@ export const sheetDialogSteps = [
 ];
 export const docDialogSteps = [
   ...DOC_DIALOGS.map(layoutStep),
+  footerOrderStep(["찾기", "find-dialog", [click('[data-studio-menu-cmd="find"]')]]),
+  footerOrderStep(["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]]),
   ["대화상자 키: 페이지 설정 입력칸 Enter가 확인을 실행한다", async (page) => {
     await page.waitForSelector("#doc-editor");
     await page.waitForFunction(() => Boolean(window.__CONSORSOFFICE_DOC_RUNS_UI__));
@@ -1587,7 +1601,21 @@ export const docDialogSteps = [
     assert.equal(await page.evaluate(() => document.activeElement?.id === "doc-editor"), true, "페이지 설정 확인 뒤 포커스가 편집기로 돌아온다");
   }],
 ];
-export const slideDialogSteps = SLIDE_DIALOGS.map(layoutStep);
-export const pdfDialogSteps = PDF_DIALOGS.map(layoutStep);
-export const baseDialogSteps = BASE_DIALOGS.map(layoutStep);
-export const boardDialogSteps = BOARD_DIALOGS.map(layoutStep);
+export const slideDialogSteps = [
+  ...SLIDE_DIALOGS.map(layoutStep),
+  footerOrderStep(["찾기", "find-dialog", [click('[data-studio-menu-cmd="find"]')]]),
+  footerOrderStep(["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]]),
+];
+export const pdfDialogSteps = [
+  ...PDF_DIALOGS.map(layoutStep),
+  footerOrderStep(["찾기", "find-dialog", [click('[data-studio-menu-cmd="find"]')]]),
+];
+export const baseDialogSteps = [
+  ...BASE_DIALOGS.map(layoutStep),
+  footerOrderStep(["찾기", "find-dialog", [click('[data-studio-menu-cmd="find"]')]]),
+  footerOrderStep(["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]]),
+];
+export const boardDialogSteps = [
+  ...BOARD_DIALOGS.map(layoutStep),
+  footerOrderStep(["찾기", "find-dialog", [click('[data-studio-menu-cmd="find"]')]]),
+];

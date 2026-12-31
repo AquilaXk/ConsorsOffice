@@ -430,7 +430,9 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #find-dialog[data-find-layout="pdf"] .dialog-wrap { height: var(--modal-find-pdf-height); }
 #find-dialog[data-find-layout="word"] .find-body, #find-dialog[data-find-layout="sheet"] .find-body, #find-dialog[data-find-layout="slide"] .find-body, #find-dialog[data-find-layout="pdf"] .find-body { position: absolute; left: 0; right: 9px; top: 24px; bottom: 0; padding: 0; }
 #find-dialog[data-find-layout="word"] .find-body, #find-dialog[data-find-layout="sheet"] .find-body { right: var(--modal-find-footer-right); }
-#find-dialog[data-find-layout="word"] .find-footer, #find-dialog[data-find-layout="sheet"] .find-footer, #find-dialog[data-find-layout="slide"] .find-footer, #find-dialog[data-find-layout="pdf"] .find-footer { position: absolute; left: 0; right: 0; top: 24px; bottom: 0; padding: 0; display: block; pointer-events: none; }
+/* The footer follows the 24px title row in normal flow (its padding places the button row at the reference y); it stays
+   positioned above the absolute body so the buttons receive pointers, and every button is placed by flow order, not CSS order. */
+#find-dialog[data-find-layout="word"] .find-footer, #find-dialog[data-find-layout="sheet"] .find-footer, #find-dialog[data-find-layout="slide"] .find-footer, #find-dialog[data-find-layout="pdf"] .find-footer { position: relative; padding: 0; display: block; pointer-events: none; }
 #find-dialog[data-find-layout="word"] .find-footer > *, #find-dialog[data-find-layout="sheet"] .find-footer > *, #find-dialog[data-find-layout="slide"] .find-footer > *, #find-dialog[data-find-layout="pdf"] .find-footer > *,
 #find-dialog[data-find-layout="word"] #find-replace-buttons > *, #find-dialog[data-find-layout="sheet"] #find-replace-buttons > *, #find-dialog[data-find-layout="slide"] #find-replace-buttons > * { pointer-events: auto; }
 #find-dialog[data-find-layout="word"] .find-row, #find-dialog[data-find-layout="sheet"] .find-row, #find-dialog[data-find-layout="slide"] .find-row, #find-dialog[data-find-layout="pdf"] .find-row { display: block; position: absolute; inset: 0; margin: 0; pointer-events: none; }
@@ -486,10 +488,9 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #find-dialog[data-find-layout="sheet"] .find-status-row { left: 17px; top: 235px; width: calc(100% - 17px); }
 #find-dialog[data-find-layout="sheet"] .find-footer { display: flex; align-items: flex-start; justify-content: flex-end; gap: var(--modal-find-button-gap); padding: var(--modal-find-sheet-footer-top) var(--modal-find-footer-right) 0 0; }
 #find-dialog[data-find-layout="sheet"] .find-footer .dialog-btn { position: static; flex: 0 0 auto; padding: 0 var(--space-2); }
-#find-dialog[data-find-layout="sheet"] #btn-find-all, #find-dialog[data-find-layout="sheet"] #btn-find-replace { order: 1; min-width: var(--modal-find-sheet-replace-width); }
-#find-dialog[data-find-layout="sheet"] #btn-find-replace-all { order: 2; min-width: var(--modal-find-sheet-replace-all-width); }
-#find-dialog[data-find-layout="sheet"] #btn-find-next { order: 3; min-width: var(--modal-find-sheet-button-width); }
-#find-dialog[data-find-layout="sheet"] #btn-find-cancel { order: 4; min-width: var(--modal-find-sheet-button-width); }
+#find-dialog[data-find-layout="sheet"] #btn-find-all, #find-dialog[data-find-layout="sheet"] #btn-find-replace { min-width: var(--modal-find-sheet-replace-width); }
+#find-dialog[data-find-layout="sheet"] #btn-find-replace-all { min-width: var(--modal-find-sheet-replace-all-width); }
+#find-dialog[data-find-layout="sheet"] #btn-find-next, #find-dialog[data-find-layout="sheet"] #btn-find-cancel { min-width: var(--modal-find-sheet-button-width); }
 #find-dialog.find-sheet-collapsed #find-sheet-options > :not(#btn-find-options-toggle), #find-dialog.find-sheet-collapsed #find-opt-case-row { display: none; }
 
 /* Slide 540×216 find / 540×280 replace */
@@ -505,11 +506,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #find-dialog[data-find-layout="slide"][data-find-replacing="true"] #find-opt-half-row { top: 227px; }
 #find-dialog[data-find-layout="slide"] .find-status-row { left: 9px; top: 73px; width: 410px; }
 #find-dialog[data-find-layout="slide"][data-find-replacing="true"] .find-status-row { top: 131px; }
-#find-dialog[data-find-layout="slide"] .find-footer .dialog-btn { position: absolute; right: 9px; width: auto; min-width: var(--modal-find-slide-button-width); padding: 0 var(--space-2); }
-#find-dialog[data-find-layout="slide"] #btn-find-next { top: 27px; }
-#find-dialog[data-find-layout="slide"] #btn-find-cancel { top: 61px; }
-#find-dialog[data-find-layout="slide"] #btn-find-replace, #find-dialog[data-find-layout="slide"] #btn-find-switch-replace { top: 95px; }
-#find-dialog[data-find-layout="slide"] #btn-find-replace-all { top: 129px; }
+#find-dialog[data-find-layout="slide"] .find-footer { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-5); padding: var(--modal-find-slide-footer-top) var(--modal-find-slide-footer-right) 0 0; }
+#find-dialog[data-find-layout="slide"] .find-footer .dialog-btn { position: static; flex: 0 0 auto; width: auto; min-width: var(--modal-find-slide-button-width); padding: 0 var(--space-2); }
 
 /* PDF 366×174 */
 #find-dialog[data-find-layout="pdf"] #find-query-row > .dialog-label { left: 7px; top: 21px; width: calc(105px - 7px - var(--label-control-gap)); text-align: right; }
@@ -521,8 +519,6 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #find-dialog[data-find-layout="pdf"] .find-status-row { left: 7px; top: 115px; width: 170px; overflow: hidden; }
 #find-dialog[data-find-layout="pdf"] .find-footer { display: flex; align-items: flex-start; justify-content: flex-end; gap: var(--modal-find-button-gap-pdf); padding: var(--modal-find-pdf-footer-top) var(--modal-find-pdf-footer-right) 0 0; }
 #find-dialog[data-find-layout="pdf"] .find-footer .dialog-btn { position: static; flex: 0 0 auto; min-width: var(--modal-find-pdf-button-width); padding: 0 var(--space-2); }
-#find-dialog[data-find-layout="pdf"] #btn-find-cancel { order: 1; }
-#find-dialog[data-find-layout="pdf"] #btn-find-next { order: 2; }
 
 /* Hidden elements stay hidden after the layout display rules. */
 #find-dialog.find-dialog [hidden], #find-dialog[data-find-layout] [hidden], #find-dialog[data-find-layout] .find-body .custom-select[hidden] { display: none; }

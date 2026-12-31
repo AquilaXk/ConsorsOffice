@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { footerButtonsFromHtml, footerOrderViolations } from "./footer-order.mjs";
-import { analyzeDialog } from "./webkit-dom/dialog-layout.mjs";
+import { footerButtonsFromHtml, footerOrderViolations, footerVisualOrderViolations } from "./footer-order.mjs";
+import { analyzeDialog, analyzeFooterOrder } from "./webkit-dom/dialog-layout.mjs";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { switchModule } from "./test-support/modules.mjs";
 
 // Dialog footer button order guard (PD-999, PD-1000): every footer across formats puts cancel/dismiss
 // before confirm/primary, and DOM order matches visual order and Tab order. Covers the static
@@ -64,11 +66,31 @@ test("footer order rule flags reversals, close after confirm, and visual reorder
     button("취소", { close: true, x: 100, visible: true }),
     button("확인", { primary: true, x: 180, visible: true }),
   ]), []);
+  const verticalOk = footerVisualOrderViolations([
+    button("다음 찾기", { x: 972, y: 132, visible: true }),
+    button("닫기", { x: 972, y: 166, visible: true }),
+    button("바꾸기", { x: 972, y: 200, visible: true }),
+  ]);
+  assert.deepEqual(verticalOk, []);
+  const verticalBad = footerVisualOrderViolations([
+    button("바꾸기", { x: 972, y: 200, visible: true }),
+    button("다음 찾기", { x: 972, y: 132, visible: true }),
+  ], "find-footer-visual-order");
+  assert.ok(verticalBad.some((v) => v.rule === "find-footer-visual-order"), "a stacked column is checked top to bottom");
   const analyzed = analyzeDialog({
     dialogId: "probe", controls: [], units: [], clipped: [], classes: [], labels: [],
     footerButtons: [button("확인", { primary: true, x: 180, visible: true }), button("취소", { close: true, x: 100, visible: true })],
+    findFooterButtons: [button("다음 찾기", { x: 986, y: 220, visible: true }), button("취소", { x: 912, y: 220, visible: true })],
   });
   assert.ok(analyzed.some((v) => v.key.includes(" footer-order ")) && analyzed.some((v) => v.key.includes(" footer-visual-order ")), "the WebKit dialog audit reports both footer rules");
+  assert.ok(analyzed.some((v) => v.key.includes(" find-footer-visual-order ")), "the WebKit dialog audit reports find footer visual order");
+  const footerOnly = analyzeFooterOrder({
+    dialogId: "probe",
+    footerButtons: [button("취소", { close: true, x: 100, visible: true }), button("확인", { primary: true, x: 180, visible: true })],
+    findFooterButtons: [button("취소", { x: 912, y: 220, visible: true }), button("다음 찾기", { x: 986, y: 220, visible: true })],
+  });
+  assert.deepEqual(footerOnly, [], "the lightweight footer step reports nothing in order");
+  assert.ok(analyzeFooterOrder({ dialogId: "probe", findFooterButtons: [button("다음 찾기", { x: 986, y: 220, visible: true }), button("취소", { x: 912, y: 220, visible: true })] }).some((v) => v.key.includes(" find-footer-visual-order ")));
 });
 
 /** The static templates keep DOM order equal to source order, cancel before confirm, with no allowlist. */
@@ -85,7 +107,7 @@ test("index.html dialog footers follow cancel -> confirm with no allowlist", () 
   assert.deepEqual(violations, []);
 });
 
-/** No CSS `order`, row-reverse or rtl may make the visual order differ from the DOM/Tab order of footer buttons. */
+/** No CSS `order`, row-reverse, column-reverse or rtl may make the visual order differ from the DOM/Tab order of footer buttons. */
 test("no stylesheet reorders dialog footer buttons away from DOM order", () => {
   const files = fs.readdirSync(UI_DIR).filter((name) => name.endsWith(".css"));
   const rules = [];
@@ -94,13 +116,133 @@ test("no stylesheet reorders dialog footer buttons away from DOM order", () => {
     for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const selector = match[1].trim();
       const body = match[2];
-      if (!/dialog-footer/.test(selector)) continue;
-      if (/(?:^|;)\s*order\s*:\s*(?!0(?:\s|;|$))/.test(body) || /flex-direction\s*:\s*row-reverse/.test(body) || /(?:^|;)\s*direction\s*:\s*rtl/.test(body)) {
+      if (!/(?:dialog-footer|find-footer)/.test(selector)) continue;
+      if (/(?:^|;)\s*order\s*:\s*(?!0(?:\s|;|$))/.test(body) || /flex-direction\s*:\s*(?:row|column)-reverse/.test(body) || /(?:^|;)\s*direction\s*:\s*rtl/.test(body)) {
         rules.push(`${name}: ${selector} { ${body.trim().slice(0, 120)} }`);
       }
     }
   }
   assert.deepEqual(rules, []);
+});
+
+/** The find/replace footer buttons are placed by flow order and the per-layout DOM order, never by per-button coordinates or CSS order. */
+test("find/replace footer buttons have no per-button coordinates or CSS order", () => {
+  const shell = fs.readFileSync(path.join(UI_DIR, "shell.css"), "utf8");
+  const ids = ["highlight", "clear-highlight", "replace", "replace-all", "prev", "next", "all", "cancel", "switch-replace"];
+  const offenders = [];
+  for (const id of ids) {
+    const re = new RegExp(`#btn-find-${id}(?![a-z-])[^{]*\\{([^{}]*)\\}`, "g");
+    for (const match of shell.matchAll(re)) {
+      if (/(?:^|;)\s*(?:position\s*:\s*absolute|top\s*:|right\s*:|order\s*:)/.test(match[1])) offenders.push(`#btn-find-${id}: { ${match[1].trim().slice(0, 100)} }`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+  const layout = shell.match(/#find-dialog\[data-find-layout="slide"\] \.find-footer \{[^}]*\}/)?.[0] ?? "";
+  assert.match(layout, /display:\s*flex;[^}]*flex-direction:\s*column;/);
+  assert.match(layout, /padding:\s*var\(--modal-find-slide-footer-top\) var\(--modal-find-slide-footer-right\)/);
+});
+
+/** The find footer template keeps a canonical DOM order and no tabindex override; the script reorders it per layout. */
+test("find footer template keeps canonical button order and native Tab order", () => {
+  const html = read("crates/consorsoffice-app/ui/index.html");
+  const start = html.indexOf('<div class="find-footer">');
+  assert.ok(start >= 0, "the find footer exists");
+  const end = html.indexOf("</template>", start);
+  const fragment = html.slice(start, end);
+  const ids = [...fragment.matchAll(/<button\b[^>]*\bid="([^"]+)"/g)].map((match) => match[1]);
+  assert.deepEqual(ids, [
+    "btn-find-highlight", "btn-find-clear-highlight", "btn-find-replace", "btn-find-replace-all",
+    "btn-find-all", "btn-find-prev", "btn-find-next", "btn-find-cancel", "btn-find-switch-replace",
+  ]);
+  assert.doesNotMatch(fragment, /\btabindex=/i, "footer buttons keep the DOM order as their Tab order");
+  const source = read("crates/consorsoffice-app/ui/find-replace.js");
+  assert.match(source, /const FLOW_FOOTER_ORDER = \["highlightBtn", "clearHighlightBtn", "replaceButtons", "allBtn", "prevBtn", "nextBtn", "cancelBtn", "switchReplaceBtn"\];/);
+  for (const layout of ["word", "sheet", "legacy"]) assert.match(source, new RegExp(`${layout}:\\s*FLOW_FOOTER_ORDER`), `find footer order for ${layout}`);
+  for (const layout of ["slide", "pdf"]) assert.match(source, new RegExp(`${layout}:\\s*\\[`), `find footer order for ${layout}`);
+});
+
+test("find/replace footer keeps DOM and Tab order aligned with the visible layout in every format and mode", async () => {
+  const h = await createWorkspaceHarness();
+  await flushAsyncTurns(8);
+  const byId = (id) => h.document.getElementById(id);
+  const dlg = byId("find-dialog");
+  const ctrl = (key, extra = {}) => h.sandbox.dispatchWindowKeydown({ key, ctrlKey: true, ...extra });
+  const ids = () => Array.from(h.document.querySelectorAll("#find-dialog .find-footer .dialog-btn"))
+    .filter((el) => !el.hidden && !el.closest("[hidden]"))
+    .map((el) => ({ id: el.id, tabindex: el.getAttribute("tabindex") }));
+  const expect = (expected) => {
+    const buttons = ids();
+    assert.deepEqual(buttons.map((b) => b.id), expected);
+    assert.deepEqual(buttons.map((b) => b.tabindex), expected.map(() => null), "native buttons keep DOM order as Tab order");
+  };
+
+  ctrl("f");
+  expect(["btn-find-highlight", "btn-find-clear-highlight", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+  ctrl("h");
+  expect(["btn-find-replace", "btn-find-replace-all", "btn-find-next", "btn-find-cancel"]);
+  byId("find-tab-find").click();
+  expect(["btn-find-highlight", "btn-find-clear-highlight", "btn-find-next", "btn-find-cancel"]);
+  byId("find-tab-replace").click();
+  expect(["btn-find-replace", "btn-find-replace-all", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+
+  byId("doc-editor").dataset.eoDocFlavor = "pages";
+  h.sandbox.dispatchWindowKeydown({ key: "f", ctrlKey: true, altKey: true });
+  await flushAsyncTurns(4);
+  expect(["btn-find-replace", "btn-find-replace-all", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+  byId("doc-editor").dataset.eoDocFlavor = "";
+
+  switchModule(h.document, "SHEET");
+  await flushAsyncTurns(6);
+  ctrl("f");
+  expect(["btn-find-all", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+  ctrl("h");
+  expect(["btn-find-replace", "btn-find-replace-all", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+
+  switchModule(h.document, "SLIDE");
+  await flushAsyncTurns(6);
+  ctrl("f");
+  expect(["btn-find-next", "btn-find-cancel", "btn-find-switch-replace"]);
+  byId("btn-find-switch-replace").click();
+  expect(["btn-find-next", "btn-find-cancel", "btn-find-replace", "btn-find-replace-all"]);
+  dlg.close();
+  ctrl("h");
+  expect(["btn-find-next", "btn-find-cancel", "btn-find-replace", "btn-find-replace-all"]);
+  dlg.close();
+
+  switchModule(h.document, "PDF");
+  await flushAsyncTurns(6);
+  ctrl("f");
+  expect(["btn-find-cancel", "btn-find-next"]);
+  dlg.close();
+
+  switchModule(h.document, "BASE");
+  await flushAsyncTurns(6);
+  ctrl("f");
+  expect(["btn-find-prev", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+  ctrl("h");
+  expect(["btn-find-replace", "btn-find-replace-all", "btn-find-prev", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+
+  switchModule(h.document, "BOARD");
+  await flushAsyncTurns(6);
+  ctrl("f");
+  expect(["btn-find-prev", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+
+  switchModule(h.document, "HWP");
+  await flushAsyncTurns(6);
+  ctrl("f");
+  expect(["btn-find-prev", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
+  ctrl("F2");
+  expect(["btn-find-replace", "btn-find-replace-all", "btn-find-prev", "btn-find-next", "btn-find-cancel"]);
+  dlg.close();
 });
 
 /** Script-built footers use the same order: cancel before confirm/apply, with auxiliary buttons on the left. */
@@ -176,4 +318,18 @@ test("HWP dialog footers put cancel before confirm", () => {
   }
   const missing = read("apps/hwp-studio/src/command/missing-bundle.ts");
   assert.match(missing, /footer\.insertBefore\(cancel, confirm\)/, "missing-bundle dialogs enforce cancel -> confirm");
+});
+
+/** The HWP editor's non-modal find/replace window keeps its search row before the replace row and no CSS reorder. */
+test("HWP find/replace window keeps its search row before the replace row in DOM and visual order", () => {
+  const find = read("apps/hwp-studio/src/upstream/ui/find-dialog.ts");
+  const prev = find.indexOf("btnRow.appendChild(prevBtn)");
+  const next = find.indexOf("btnRow.appendChild(nextBtn)");
+  const replace = find.indexOf("this.replaceButtonRow.appendChild(replaceBtn)");
+  const replaceAll = find.indexOf("this.replaceButtonRow.appendChild(replaceAllBtn)");
+  assert.ok(prev >= 0 && next > prev, "이전 before 다음");
+  assert.ok(replace >= 0 && replaceAll > replace, "바꾸기 before 모두 바꾸기");
+  assert.ok(find.indexOf("this.wrap.appendChild(btnRow)") < find.indexOf("this.wrap.appendChild(this.replaceButtonRow)"), "search row before replace row");
+  const css = read("apps/hwp-studio/src/upstream/styles/find-dialog.css");
+  assert.doesNotMatch(css, /(?:^|[;{])\s*(?:order\s*:|flex-direction\s*:\s*(?:row|column)-reverse|direction\s*:\s*rtl)/);
 });

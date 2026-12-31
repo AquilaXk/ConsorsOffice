@@ -150,7 +150,7 @@ test("Sheet find/replace has the reference tabs, three option lists, checkboxes 
   assert.deepEqual(Array.from(byId(h, "find-sheet-search").querySelectorAll("option"), (o) => o.textContent), ["행", "열"]);
   assert.deepEqual(Array.from(byId(h, "find-sheet-range").querySelectorAll("option"), (o) => o.textContent), ["시트", "통합문서"]);
   assert.equal(byId(h, "find-sheet-search").querySelectorAll("option")[1].disabled, true);
-  assert.deepEqual(shownButtons(h), [["btn-find-next", "다음 찾기"], ["btn-find-all", "모두 찾기"], ["btn-find-cancel", "닫기"]]);
+  assert.deepEqual(shownButtons(h), [["btn-find-all", "모두 찾기"], ["btn-find-next", "다음 찾기"], ["btn-find-cancel", "닫기"]]);
   assert.equal(byId(h, "find-replace-row").hidden, true);
 
   byId(h, "find-sheet-lookin").value = "formulas";
@@ -198,8 +198,8 @@ test("Slide find and replace swap the reference two windows, and PDF uses the fi
   assert.equal(byId(h, "find-dialog-title").textContent, "바꾸기");
   assert.deepEqual(visibleLabels(h), ["찾을 내용:", "바꿀 내용:"]);
   assert.deepEqual(shownButtons(h), [
-    ["btn-find-replace", "바꾸기"], ["btn-find-replace-all", "모두 바꾸기"],
     ["btn-find-next", "다음 찾기"], ["btn-find-cancel", "닫기"],
+    ["btn-find-replace", "바꾸기"], ["btn-find-replace-all", "모두 바꾸기"],
   ]);
   dlg.close();
 
@@ -211,7 +211,7 @@ test("Slide find and replace swap the reference two windows, and PDF uses the fi
   assert.deepEqual(visibleLabels(h), ["찾을 내용:", "검색 옵션", "검색:"]);
   assert.deepEqual(visibleChecks(h), []);
   assert.deepEqual(Array.from(byId(h, "find-direction").querySelectorAll("option"), (o) => o.textContent), ["아래쪽으로", "위쪽으로"]);
-  assert.deepEqual(shownButtons(h), [["btn-find-next", "다음 찾기"], ["btn-find-cancel", "취소"]]);
+  assert.deepEqual(shownButtons(h), [["btn-find-cancel", "취소"], ["btn-find-next", "다음 찾기"]]);
   assert.equal(byId(h, "find-replace-row").hidden, true);
   dlg.close();
 });

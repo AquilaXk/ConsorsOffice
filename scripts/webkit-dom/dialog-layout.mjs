@@ -23,7 +23,7 @@ import { analyzeBoxInsets, collectBoxInsets } from "./box-inset.mjs";
 import { analyzeBoxWidths, collectBoxWidths } from "./box-width.mjs";
 import { analyzeBoxTruncations, collectBoxTruncations } from "./box-truncation.mjs";
 import { analyzeButtonWidths, collectButtons } from "./button-width.mjs";
-import { footerOrderViolations } from "../footer-order.mjs";
+import { footerOrderViolations, footerVisualOrderViolations } from "../footer-order.mjs";
 
 /** Row containers whose controls must line up. */
 export const ROW_SELECTOR = ".dialog-row, .dialog-footer, .dialog-btn-group, .find-buttons";
@@ -36,7 +36,7 @@ export const CONTROL_SELECTOR = [
 ].join(", ");
 const TOLERANCE_PX = 0.5;
 const MAX_UNIT_GAP_PX = 16;
-const NON_BOX_TAGS = ["INPUT", "TEXTAREA", "SELECT", "OPTION", "svg", "path"];
+export const NON_BOX_TAGS = ["INPUT", "TEXTAREA", "SELECT", "OPTION", "svg", "path"];
 
 export { tokenSizes };
 
@@ -137,9 +137,34 @@ export function collectDialog([dialogId, rowSelector, controlSelector, nonBoxTag
       hidden: !visible,
       visible,
       x: rect.left,
+      y: rect.top,
+      tabIndex: el.tabIndex,
     };
   });
-  return { dialogId, controls, units, clipped, classes, labels, footerButtons };
+  // The non-modal find/replace footer has no cancel -> confirm pair; it only needs DOM, visual and Tab order to agree.
+  const findFooterButtons = [...dialog.querySelectorAll(".find-footer .dialog-btn")].map((el) => {
+    const rect = el.getBoundingClientRect();
+    const visible = shown(el);
+    return {
+      id: el.id || "",
+      text: el.textContent.replace(/\s+/g, " ").trim(),
+      hidden: !visible,
+      visible,
+      x: rect.left,
+      y: rect.top,
+      tabIndex: el.tabIndex,
+    };
+  });
+  return { dialogId, controls, units, clipped, classes, labels, footerButtons, findFooterButtons };
+}
+
+/** Violations of the modal footer order and the find/replace footer visual order of one collected dialog. */
+export function analyzeFooterOrder(raw) {
+  const out = [];
+  const add = (v) => out.push({ key: `${raw.dialogId} ${v.rule} ${v.element}`, message: `#${raw.dialogId} ${v.rule} ${v.element}: ${v.message}` });
+  for (const v of footerOrderViolations(raw.footerButtons ?? [])) add(v);
+  for (const v of footerVisualOrderViolations(raw.findFooterButtons ?? [], "find-footer-visual-order")) add(v);
+  return out;
 }
 
 const DIALOG_TOKENS = readTokenMap(fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"), "utf8"));
@@ -259,8 +284,6 @@ export function analyzeDialog(raw, tokens = { height: tokenSizes("control-height
   for (const v of analyzeBoxTruncations(dialogId, raw.boxTruncations ?? [], { allowUnresolvable: true })) {
     out.push({ key: v.key, message: v.message });
   }
-  for (const v of footerOrderViolations(raw.footerButtons ?? [])) {
-    add(v.rule, v.element, v.message);
-  }
+  out.push(...analyzeFooterOrder(raw));
   return out;
 }

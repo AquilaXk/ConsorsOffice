@@ -1,6 +1,8 @@
 // Dialog footer button order standard (PD-999, PD-1000): every footer puts cancel/dismiss before
 // the confirm/primary action, and the DOM order matches the visual left-to-right order and Tab order.
-// Shared by the static guard (test-webui-footer-order.mjs) and the WebKit dialog audit (dialog-layout.mjs).
+// The finding/replace window is non-modal and has no confirm pair; its footer keeps the DOM, visual
+// and Tab order equal for each reference layout (PD-596). Shared by the static guard
+// (test-webui-footer-order.mjs) and the WebKit dialog audit (dialog-layout.mjs).
 
 const CONFIRM_LABELS = new Set([
   "확인", "예", "삽입", "넣기", "열기", "실행", "저장", "만들기", "지움", "마침", "설치",
@@ -16,10 +18,44 @@ export function normalizeFooterLabel(text) {
     .trim();
 }
 
+const finite = (value) => typeof value === "number" && Number.isFinite(value);
+
+/**
+ * Visual order of the visible footer buttons against their DOM order.
+ * Horizontal rows go left to right (x); a button stacked under the previous one (same x) goes top to
+ * bottom (y), which covers the vertical slide button column.
+ */
+export function footerVisualOrderViolations(buttons, rule = "footer-visual-order") {
+  const list = Array.isArray(buttons) ? buttons.map((button) => ({ ...button, label: normalizeFooterLabel(button.text) })) : [];
+  const out = [];
+  let previous = null;
+  for (const button of list) {
+    const visible = button.visible ?? !button.hidden;
+    if (!visible || !finite(button.x)) continue;
+    const y = finite(button.y) ? button.y : null;
+    if (previous) {
+      const stacked = previous.y !== null && y !== null && Math.abs(button.x - previous.x) <= 0.5;
+      const backwards = stacked ? y + 0.5 < previous.y : button.x + 0.5 < previous.x;
+      if (backwards) {
+        const name = button.id || button.label || "footer";
+        out.push({
+          rule,
+          element: name,
+          message: stacked
+            ? `DOM order "${previous.label}" y=${Math.round(previous.y)} is not the visual top-to-bottom order with "${button.label}" y=${Math.round(y)}`
+            : `DOM order "${previous.label}" x=${Math.round(previous.x)} is not the visual left-to-right order with "${button.label}" x=${Math.round(button.x)}`,
+        });
+      }
+    }
+    previous = { x: button.x, y, label: button.label || button.id || "footer" };
+  }
+  return out;
+}
+
 /**
  * Violations of one footer's button list.
- * Each button: `{ text, id?, primary?, close?, hidden?, visible?, x? }`.
- * `visible` defaults to `!hidden`; `x` is only read for the visual-order check.
+ * Each button: `{ text, id?, primary?, close?, hidden?, visible?, x?, y? }`.
+ * `visible` defaults to `!hidden`; `x` and `y` are only read for the visual-order check.
  */
 export function footerOrderViolations(buttons) {
   const list = Array.isArray(buttons) ? buttons.map((button) => ({ ...button, label: normalizeFooterLabel(button.text) })) : [];
@@ -49,19 +85,7 @@ export function footerOrderViolations(buttons) {
     }
   }
 
-  let previous = null;
-  for (const button of list) {
-    const visible = button.visible ?? !button.hidden;
-    if (!visible || typeof button.x !== "number" || !Number.isFinite(button.x)) continue;
-    if (previous && button.x + 0.5 < previous.x) {
-      out.push({
-        rule: "footer-visual-order",
-        element: button.id || button.label || "footer",
-        message: `DOM order "${previous.label}" x=${Math.round(previous.x)} is not the visual left-to-right order with "${button.label}" x=${Math.round(button.x)}`,
-      });
-    }
-    previous = button;
-  }
+  out.push(...footerVisualOrderViolations(list));
   return out;
 }
 

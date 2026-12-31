@@ -5688,7 +5688,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="sheet-theme-fonts"],
 .custom-select[data-select-id="sheet-analysis-tool"],
 .custom-select[data-select-id="sheet-opt-calc-mode"],
-.custom-select[data-select-id="sheet-opt-save-fmt"],
 .custom-select[data-select-id="sheet-opt-a11y-screentip-style"],
 .custom-select[data-select-id="doc-design-fonts"],
 .custom-select[data-select-id="doc-restrict-edit"],
@@ -5718,8 +5717,11 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="slide-colors-bg"],
 .custom-select[data-select-id="slide-qs-preset"],
 .custom-select[data-select-id="slide-shape-type"],
-.custom-select[data-select-id="slide-opt-save-fmt"],
 .custom-select[data-select-id="slide-opt-a11y-screentip-style"] { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
+/* PD-1167: SHEET·SLIDE 옵션 저장 탭 형식 콤보는 공통 lg(200px) 토큰으로 고정한다.
+   ODS/ODP 선택지를 포함한 모든 선택지가 말줄임 없이 들어가며 행 끝까지 늘어나지 않는다. */
+#sheet-options-dialog .custom-select[data-select-id="sheet-opt-save-fmt"],
+#slide-options-dialog .custom-select[data-select-id="slide-opt-save-fmt"] { flex: 0 0 var(--control-width-lg); width: var(--control-width-lg); min-width: 0; }
 /* PD-994: long-choice combos in wide dialogs and toolbars use --control-width-lg (200px) so values fit without stretching to full row width. */
 #sheet-numfmt-dialog .custom-select.dialog-select[data-select-id="sheet-font-family-select"],
 .tool-dialog .custom-select.dialog-select[data-select-id="sheet-shape-kind"],

@@ -64,12 +64,21 @@ test("PD-991 CSS token reassignments stay strictly on shared width tokens withou
   // Long-choice combos in compact/standard dialogs use --control-width-full.
   for (const id of [
     "sheet-spark-min-mode", "sheet-spark-max-mode", "sheet-spark-empty-mode",
-    "sheet-theme-fonts", "sheet-analysis-tool", "sheet-opt-calc-mode", "sheet-opt-save-fmt",
+    "sheet-theme-fonts", "sheet-analysis-tool", "sheet-opt-calc-mode",
     "doc-design-fonts", "doc-restrict-edit", "doc-env-size", "doc-rule-kind", "doc-shape-type",
     "copilot-provider-kind", "copilot-mcp-target",
-    "slide-colors-scheme", "slide-colors-bg", "slide-qs-preset", "slide-shape-type", "slide-opt-save-fmt",
+    "slide-colors-scheme", "slide-colors-bg", "slide-qs-preset", "slide-shape-type",
   ]) {
     assert.match(SHELL, new RegExp(`data-select-id="${id}"`), `long-choice combo ${id} is registered in shared full-width rule`);
+  }
+  // PD-1167: SHEET·SLIDE save-format combos use the shared lg width token instead of stretching to full row width.
+  for (const [dialogId, id] of [["sheet-options-dialog", "sheet-opt-save-fmt"], ["slide-options-dialog", "slide-opt-save-fmt"]]) {
+    assert.match(
+      SHELL,
+      new RegExp(`#${dialogId} \\.custom-select\\[data-select-id="${id}"\\][^{]*\\{[^}]*flex: 0 0 var\\(--control-width-lg\\);[^}]*width: var\\(--control-width-lg\\);`),
+      `save format combo ${id} is pinned to --control-width-lg`,
+    );
+    assert.doesNotMatch(SHELL, new RegExp(`data-select-id="${id}"[^{]*\\{[^}]*width: var\\(--control-width-full\\)`));
   }
   assert.match(SHELL, /#doc-field-dialog \.doc-fld-props \.custom-select[^}]*width: var\(--control-width-full\);/);
   assert.match(SHELL, /#slide-size-dialog \.slide-size-row > \.custom-select\.dialog-select \{[^}]*width: var\(--control-width-full\);/);

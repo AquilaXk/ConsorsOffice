@@ -38,6 +38,7 @@
 
 - 문서 옵션의 `언어 교정` 탭은 자동 고침 옵션(치환 목록·대소문자·요일·Caps Lock·서수·대시)과 검사 옵션(대문자·숫자·주소 무시, 반복 단어 플래그, 현재 문서 숨김 등)을 `consorsoffice.doc-options`에 저장해 규칙 검사 규칙 표에 반영하며, 사전 기반 검사·문법 제안 엔진은 여전히 범위 밖이다(`crates/consorsoffice-app/ui/doc-options.js`, `crates/consorsoffice-app/ui/index.html`, PD-1150).
 - 슬라이드 옵션의 `언어 교정` 탭은 자동 고침 옵션(치환 목록·대소문자·요일·Caps Lock·한/영·자동 서식)과 검사 옵션(대문자·숫자·주소 무시, 반복 단어 플래그, 입력 시 검사·오류 숨기기·혼동 단어·문법 표시)을 `consorsoffice.slide-options`에 저장하며 규칙 검사 규칙 표와 별개다(`crates/consorsoffice-app/ui/office-options.js`, `crates/consorsoffice-app/ui/index.html`, PD-1155).
+- 시트 옵션의 `언어 교정` 탭은 자동 고침 옵션(치환 목록·대소문자·요일·Caps Lock·한/영·자동 서식)과 검사 옵션(대문자·숫자·주소 무시, 반복 단어 플래그, 사용할 사전의 언어 `ko-KR`)을 `consorsoffice.sheet-options`에 저장하며 규칙 검사 규칙 표와 별개다(`crates/consorsoffice-app/ui/office-options.js`, `crates/consorsoffice-app/ui/index.html`, PD-1166).
 - 사전 기반 맞춤법 옵션은 `옵션 ▸ 언어` 등과 함께 `없음` 행으로 분리되어 있다(PD-570, `docs/parity/doc.md`).
 - 검토 탭의 오프라인 규칙 검사 대화상자는 PD-515·PD-517에서 실제 동작으로 연결했고, 홈 스트립 단추는 `doc.spell-check` 명령을 그대로 부른다.
 - 계약 시험은 `scripts/test-spellcheck-contract.mjs`다.

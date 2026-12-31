@@ -352,7 +352,7 @@ export const sheetP1Pd493Steps = [
       document.querySelector('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]').click();
     });
     await page.waitForSelector("#sheet-options-dialog[open]");
-    for (const tab of ["general", "formulas", "save", "accessibility", "advanced", "ribbon"]) {
+    for (const tab of ["general", "formulas", "proofing", "save", "accessibility", "advanced", "ribbon"]) {
       if (tab !== "general") await page.click(`#sheet-options-dialog [data-sheet-opt-tab="${tab}"]`);
       const violations = analyzeDialog(await measureDialog(page, "sheet-options-dialog"));
       assert.deepEqual(violations.map((v) => v.message), [], `sheet-options-dialog (${tab}) layout guard`);

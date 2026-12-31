@@ -5441,6 +5441,7 @@
         <div class="dialog-tabs" role="tablist" aria-label="옵션" aria-orientation="vertical">
           <button id="sheet-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="sheet-opt-panel-general" data-sheet-opt-tab="general" tabindex="0">일반</button>
           <button id="sheet-opt-tab-formulas" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-formulas" data-sheet-opt-tab="formulas" tabindex="-1">수식</button>
+          <button id="sheet-opt-tab-proofing" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-proofing" data-sheet-opt-tab="proofing" tabindex="-1">언어 교정</button>
           <button id="sheet-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-save" data-sheet-opt-tab="save" tabindex="-1">저장</button>
           <button id="sheet-opt-tab-accessibility" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-accessibility" data-sheet-opt-tab="accessibility" tabindex="-1">접근성</button>
           <button id="sheet-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-advanced" data-sheet-opt-tab="advanced" tabindex="-1">고급</button>
@@ -5518,6 +5519,28 @@
                 <label class="dialog-checkbox"><input id="sheet-opt-rule-dv-error" type="checkbox" /><span>표 데이터 유효성 오류</span></label>
                 <label class="dialog-checkbox"><input id="sheet-opt-rule-misleading-formats" type="checkbox" /><span>잘못된 숫자 형식</span></label>
               </div>
+            </div>
+          </fieldset>
+        </div>
+        <div id="sheet-opt-panel-proofing" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-proofing" data-sheet-opt-panel="proofing" hidden>
+          <fieldset class="dialog-group sheet-opt-proof-section">
+            <legend>자동 고침 옵션</legend>
+            <div class="dialog-row sheet-opt-proof-row">
+              <span class="sheet-opt-proof-desc">스프레드시트에서 텍스트를 수정하거나 서식을 지정하는 방법을 선택합니다.</span>
+              <button type="button" id="btn-sheet-opt-ac-open" class="dialog-btn" data-button-width="lg">자동 고침 옵션…</button>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group sheet-opt-proof-section">
+            <legend>ConsorsOffice 프로그램에서 맞춤법 검사</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-proof-ignore-uppercase" type="checkbox" checked /><span>대문자로 된 단어 건너뛰기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-proof-ignore-numbers" type="checkbox" checked /><span>숫자가 있는 단어 건너뛰기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-proof-ignore-addresses" type="checkbox" checked /><span>인터넷 주소와 파일 경로 건너뛰기</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-proof-flag-repeated" type="checkbox" checked /><span>외국어: 반복되는 단어에 플래그 설정</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-proof-main-wordlist" type="checkbox" /><span>기본 사전에 있는 단어로만 추천</span></label></div>
+            <div class="dialog-row"><button type="button" id="btn-sheet-opt-custom-dictionary" class="dialog-btn" data-button-width="lg" disabled>사용자 지정 사전…</button></div>
+            <div class="dialog-row sheet-opt-proof-inline">
+              <label class="dialog-label" for="sheet-opt-proof-language">사용할 사전의 언어:</label>
+              <select id="sheet-opt-proof-language" class="sb-combo dialog-select" aria-label="사용할 사전의 언어"><option value="ko-KR">한국어</option></select>
             </div>
           </fieldset>
         </div>

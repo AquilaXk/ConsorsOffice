@@ -8,7 +8,7 @@ import { createMemoryStorage, switchModule } from "./test-support/modules.mjs";
 
 // PD-1155: SLIDE 옵션 ▸ 언어 교정 탭 한국어 실캡처 1:1 정렬,
 // 자동 고침 옵션 하위 대화상자(2탭·치환 목록 추가/삭제·취소 드래프트 폐기),
-// 맞춤법·문법 검사 옵션과 fail-closed 영속화. SHEET 옵션은 변경하지 않는다.
+// 맞춤법·문법 검사 옵션과 fail-closed 영속화. SHEET 탭은 PD-1166에서 나중에 추가했다.
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 const SLIDE_KEY = "consorsoffice.slide-options";
@@ -111,34 +111,26 @@ test("PD-1155 SLIDE proofing tab matches Korean real capture 1:1 with three sect
   assert.equal(byId(h, "slide-opt-proof-hide-errors").disabled, false);
 });
 
-test("PD-1155 SHEET options stay unchanged with no language proofing tab or panel", async () => {
+test("PD-1155 SHEET exclusion is superseded by the PD-1166 SHEET proofing tab", async () => {
   const h = await openMod("SHEET");
-  await openOptions(h, "SHEET", "general");
+  await openOptions(h, "SHEET", "proofing");
   const dlg = byId(h, "sheet-options-dialog");
   assert.equal(dlg.open, true);
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent.trim()),
-    ["일반", "수식", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"],
-    "SHEET keeps its seven tabs without 언어 교정",
+    ["일반", "수식", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"],
+    "SHEET adds 언어 교정 as its third tab",
   );
-  assert.equal(dlg.querySelector('[data-sheet-opt-tab="proofing"]'), null);
-  assert.equal(dlg.querySelector('[data-sheet-opt-panel="proofing"]'), null);
-  assert.equal(byId(h, "btn-sheet-opt-ac-open"), null);
-  assert.equal(byId(h, "sheet-opt-autocorrect-dialog"), null);
+  assert.ok(dlg.querySelector('[data-sheet-opt-tab="proofing"]'));
+  assert.ok(dlg.querySelector('[data-sheet-opt-panel="proofing"]'));
+  assert.ok(byId(h, "btn-sheet-opt-ac-open"));
   const opts = h.host.__CONSORSOFFICE_OFFICE_OPTIONS__.getSheetOptions();
-  for (const key of [
-    "autoCorrectShowOptionsButton",
-    "autoCorrectReplacements",
-    "autoFormatHyperlinks",
-    "proofIgnoreUppercase",
-    "proofHideErrors",
-    "proofMarkGrammar",
-  ]) {
-    assert.equal(Object.hasOwn(opts, key), false, `SHEET options do not gain ${key}`);
+  for (const key of ["autoCorrectShowOptionsButton", "autoCorrectReplacements", "autoFormatHyperlinks", "proofIgnoreUppercase", "proofLanguage"]) {
+    assert.equal(Object.hasOwn(opts, key), true, `SHEET options gain ${key}`);
   }
   await confirm(h, "btn-sheet-opt-ok");
   const stored = JSON.parse(h.localStorage.getItem(SHEET_KEY));
-  assert.equal(Object.hasOwn(stored, "proofIgnoreUppercase"), false, "SHEET storage gains no proofing keys");
+  assert.equal(Object.hasOwn(stored, "proofIgnoreUppercase"), true, "SHEET storage keeps proofing keys");
 });
 
 test("PD-1155 auto-correct dialog matches Korean real capture 1:1 and its draft applies on confirm", async () => {

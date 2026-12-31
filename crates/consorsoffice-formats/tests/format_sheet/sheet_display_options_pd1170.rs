@@ -6,7 +6,10 @@ use consorsoffice_formats::{
     OdfCodec, OoxmlCodec, SheetStyling, ViewState, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
-fn sheets() -> Vec<(String, Vec<(u32, u32, String)>)> {
+type Cell = (u32, u32, String);
+type Sheet = (String, Vec<Cell>);
+
+fn sheets() -> Vec<Sheet> {
     ["Plain", "Display"]
         .iter()
         .map(|name| (name.to_string(), vec![(0, 0, "1".to_string())]))

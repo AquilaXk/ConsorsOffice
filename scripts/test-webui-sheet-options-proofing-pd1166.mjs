@@ -56,15 +56,15 @@ const AC_LABELS = [
   "다음 목록에 있는 내용대로 자동으로 바꾸기(T)",
 ];
 
-test("PD-1166 SHEET proofing tab matches Korean real capture with eight tabs, two sections, and dictionary language", async () => {
+test("PD-1166 SHEET proofing tab matches Korean real capture with ten tabs, two sections, and dictionary language", async () => {
   const h = await openMod();
   await openOptions(h, "proofing");
   const dlg = byId(h, "sheet-options-dialog");
   assert.equal(dlg.open, true);
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-tab")].map((t) => t.textContent.trim()),
-    ["일반", "수식", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음"],
-    "SHEET left navigation adds 언어 교정 right after 수식",
+    ["일반", "수식", "데이터", "언어 교정", "저장", "접근성", "고급", "리본 사용자 지정", "빠른 실행 도구 모음", "추가 기능"],
+    "SHEET left navigation adds 데이터 and 언어 교정 after 수식",
   );
 
   const panel = dlg.querySelector('[data-sheet-opt-panel="proofing"]');

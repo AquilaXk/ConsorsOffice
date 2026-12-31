@@ -5715,7 +5715,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="slide-colors-scheme"],
 .custom-select[data-select-id="slide-colors-bg"],
 .custom-select[data-select-id="slide-qs-preset"],
-.custom-select[data-select-id="slide-shape-type"],
+.custom-select[data-select-id="slide-shape-type"] { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
 /* PD-1167: SHEET·SLIDE 옵션 저장 탭 형식 콤보는 공통 lg(200px) 토큰으로 고정한다.
    ODS/ODP 선택지를 포함한 모든 선택지가 말줄임 없이 들어가며 행 끝까지 늘어나지 않는다. */
 #sheet-options-dialog .custom-select[data-select-id="sheet-opt-save-fmt"],
@@ -7271,12 +7271,13 @@ body.sheet-split-resizing {
 #doc-toc-fig-options-dialog .doc-toc-fig-opt-method { color: var(--color-text); font-size: var(--font-size-sm); }
 #doc-toc-fig-options-dialog .doc-toc-fig-opt-check { margin-left: 0; }
 #doc-toc-fig-options-dialog .doc-toc-fig-opt-row { margin: 0; gap: var(--label-control-gap); }
-#doc-toc-fig-options-dialog .doc-toc-fig-opt-style-row { display: flex; align-items: center; }
+#doc-toc-fig-options-dialog .doc-toc-fig-opt-style-row,
+#doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row { display: grid; grid-template-columns: var(--modal-doc-box-width-md) auto; align-items: center; justify-content: start; }
+#doc-toc-fig-options-dialog .doc-toc-fig-opt-style-row .doc-toc-fig-opt-check { justify-content: flex-end; }
 #doc-toc-fig-options-dialog .doc-toc-fig-opt-style-row .dialog-select { width: var(--modal-doc-box-width-md); }
 #doc-toc-fig-options-dialog .doc-toc-fig-opt-fields-row { display: flex; align-items: center; }
-#doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row { display: flex; align-items: center; }
-#doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row .dialog-label { flex: 0 0 auto; width: auto; min-width: 0; text-align: left; }
-#doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row .dialog-select { flex: 0 0 auto; width: var(--control-width-sm); }
+#doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row .dialog-label { width: auto; min-width: 0; text-align: right; }
+#doc-toc-fig-options-dialog .doc-toc-fig-opt-id-row .dialog-select { width: var(--modal-doc-box-width-sm); }
 #doc-toc-fig-options-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-toc-fig-options-dialog .dialog-footer { gap: var(--modal-toc-button-gap); }
 

@@ -209,7 +209,7 @@ test("SHEET 검토 탭: 번역·메모 4종·메모 표시 2종·보호 3종과 
   assert.equal(dialog.open, false);
 });
 
-test("SHEET 보기 탭: 읽기·발표·편안하게 화면보기 토글, 체크 5종 두 열, 틀 고정", async () => {
+test("SHEET 보기 탭: 읽기·발표·편안하게 화면보기 토글, 체크 6종 두 열, 틀 고정", async () => {
   const h = await openSheet("w-sheet-identical-view");
   await openTab(h, "view");
   const d = h.document;
@@ -239,7 +239,7 @@ test("SHEET 보기 탭: 읽기·발표·편안하게 화면보기 토글, 체크
   assert.equal(app.dataset.sheetComfort, undefined);
   assert.deepEqual(
     [...d.querySelectorAll('#eo-ribbon-tab-body input[data-eo-ribbon-setting^="sheet-"]')].map((i) => i.getAttribute("aria-label")),
-    ["눈금선", "머리글", "선택 셀 행/열 표시", "페이지 나누기", "0 값이 있는 셀에 0 표시"],
+    ["눈금선", "수식 입력줄", "머리글", "선택 셀 행/열 표시", "페이지 나누기", "0 값이 있는 셀에 0 표시"],
   );
 });
 

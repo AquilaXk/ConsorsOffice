@@ -820,3 +820,230 @@ fn update_check_blocks_external_github_requests_under_lan_only_and_loopback_only
     assert!(should_spawn_background_check(Ok(&cloud), false));
     assert!(!should_spawn_background_check(Ok(&cloud), true));
 }
+
+#[test]
+fn manual_check_bypasses_24h_cooldown_updates_last_check_and_reports_results() {
+    let dir = scratch("manual-results");
+    let service = UpdateService::new(Some(&dir), true, current_version("0.3.0"));
+    // Run daily check first (same version -> idle, sets last_check = NOW).
+    service
+        .check(NOW, || Ok(Some(release_json("v0.3.0", RELEASE_URL, ""))))
+        .unwrap();
+    assert_eq!(service.view().status, "idle");
+
+    // Inside the 24h cooldown window, daily check skips fetch, but manual check runs immediately.
+    let daily_calls = Cell::new(0);
+    service
+        .check(NOW + 60, || {
+            daily_calls.set(daily_calls.get() + 1);
+            Ok(None)
+        })
+        .unwrap();
+    assert_eq!(daily_calls.get(), 0);
+
+    // 1. Up-to-date response (same version).
+    let view = service
+        .check_manual(NOW + 120, || {
+            Ok(Some(release_json("v0.3.0", RELEASE_URL, "")))
+        })
+        .unwrap();
+    assert_eq!(view.status, "up-to-date");
+    assert_eq!(view.version.as_deref(), Some("0.3.0"));
+    assert_eq!(view.message, None);
+    let stored = std::fs::read_to_string(dir.join(RECORD_FILE)).unwrap();
+    assert!(
+        stored.contains(&format!("\"last_check\":{}", NOW + 120)),
+        "manual check updates last_check: {stored}"
+    );
+
+    // 2. 404 (Ok(None)) also yields up-to-date and clears available.
+    let view = service.check_manual(NOW + 180, || Ok(None)).unwrap();
+    assert_eq!(view.status, "up-to-date");
+    assert_eq!(view.version.as_deref(), Some("0.3.0"));
+
+    // 3. Newer release yields available and persists to record.
+    let view = service
+        .check_manual(NOW + 240, || {
+            Ok(Some(release_json("v0.4.0", RELEASE_URL, "")))
+        })
+        .unwrap();
+    assert_eq!(view.status, "available");
+    assert_eq!(view.version.as_deref(), Some("0.4.0"));
+    assert_eq!(service.release_url().as_deref(), Some(RELEASE_URL));
+    let restored = UpdateService::new(Some(&dir), true, current_version("0.3.0"));
+    assert_eq!(restored.view().status, "available");
+    assert_eq!(restored.view().version.as_deref(), Some("0.4.0"));
+
+    // 4. Fetch failure when no release is known yields check-error.
+    let fresh_dir = scratch("manual-fail-fresh");
+    let fresh = UpdateService::new(Some(&fresh_dir), true, current_version("0.3.0"));
+    let view = fresh
+        .check_manual(NOW + 260, || Err("네트워크 오류".to_string()))
+        .unwrap();
+    assert_eq!(view.status, "check-error");
+    assert_eq!(view.version.as_deref(), Some("0.3.0"));
+    assert_eq!(view.message.as_deref(), Some("네트워크 오류"));
+    let view = fresh
+        .check_manual(NOW + 280, || Ok(Some(b"{ bad json".to_vec())))
+        .unwrap();
+    assert_eq!(view.status, "check-error");
+    assert_eq!(view.version.as_deref(), Some("0.3.0"));
+    assert!(view.message.is_some());
+    let _ = std::fs::remove_dir_all(&fresh_dir);
+
+    // 5. Fetch failure / malformed response when record.available exists keeps available installable + surfaces message.
+    let view = service
+        .check_manual(NOW + 300, || Err("네트워크 오류".to_string()))
+        .unwrap();
+    assert_eq!(view.status, "available");
+    assert_eq!(view.version.as_deref(), Some("0.4.0"));
+    assert_eq!(view.message.as_deref(), Some("네트워크 오류"));
+    assert_eq!(service.release_url().as_deref(), Some(RELEASE_URL));
+    assert_eq!(service.begin_install(false), Ok("0.4.0".to_string()));
+    service.install.fail("0.4.0", "취소".into());
+    let restored_after_err = UpdateService::new(Some(&dir), true, current_version("0.3.0"));
+    assert_eq!(restored_after_err.view().status, "available");
+    assert_eq!(restored_after_err.view().version.as_deref(), Some("0.4.0"));
+
+    // Malformed response also preserves persisted available release and release_url.
+    let view = restored_after_err
+        .check_manual(NOW + 360, || Ok(Some(b"{ bad json".to_vec())))
+        .unwrap();
+    assert_eq!(view.status, "available");
+    assert_eq!(view.version.as_deref(), Some("0.4.0"));
+    assert!(view.message.is_some());
+    assert_eq!(
+        restored_after_err.release_url().as_deref(),
+        Some(RELEASE_URL)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn manual_check_dedupes_concurrent_runs_refuses_inactive_or_installing_and_works_when_disabled() {
+    let dir = scratch("manual-guards");
+    // Inactive (smoke mode) refuses manual check.
+    let inactive = UpdateService::new(Some(&dir), false, current_version("0.3.0"));
+    let inactive_err = inactive.check_manual(NOW, || Ok(None)).unwrap_err();
+    assert!(inactive_err.contains("지원하지 않습니다"), "{inactive_err}");
+    assert_eq!(inactive.view().status, "idle");
+
+    let service = UpdateService::new(Some(&dir), true, current_version("0.3.0"));
+    // Concurrent check deduplication: while Checking, second begin_manual_check returns Ok(None).
+    let gen1 = service
+        .begin_manual_check()
+        .unwrap()
+        .expect("first manual check starts");
+    assert_eq!(service.view().status, "checking");
+    assert_eq!(service.view().version.as_deref(), Some("0.3.0"));
+    assert_eq!(service.begin_manual_check(), Ok(None));
+    let skipped = Cell::new(false);
+    let mid = service
+        .check_manual(NOW + 10, || {
+            skipped.set(true);
+            Ok(None)
+        })
+        .unwrap();
+    assert!(!skipped.get(), "concurrent manual check must not run fetch");
+    assert_eq!(mid.status, "checking");
+    service.finish_manual_check(NOW + 20, gen1, Ok(None));
+    assert_eq!(service.view().status, "up-to-date");
+
+    // Works even when auto-check is switched off, and allows install + release_url.
+    service.set_enabled(false);
+    let found = service
+        .check_manual(NOW + 30, || {
+            Ok(Some(release_json("v0.5.0", RELEASE_URL, "")))
+        })
+        .unwrap();
+    assert_eq!(found.status, "available");
+    assert_eq!(found.version.as_deref(), Some("0.5.0"));
+    assert!(!found.enabled);
+    assert_eq!(service.release_url().as_deref(), Some(RELEASE_URL));
+
+    // Turning notifications off clears manual Available so the notice card hides.
+    service.set_enabled(false);
+    assert_eq!(service.view().status, "idle");
+    assert_eq!(service.release_url(), None);
+
+    // Turning notifications off while Checking prevents stale Available from popping up.
+    let gen_race = service
+        .begin_manual_check()
+        .unwrap()
+        .expect("manual check starts");
+    assert_eq!(service.view().status, "checking");
+    service.set_enabled(false);
+    assert_eq!(service.view().status, "idle");
+    service.finish_manual_check(
+        NOW + 35,
+        gen_race,
+        Ok(Some(release_json("v0.6.0", RELEASE_URL, ""))),
+    );
+    assert_eq!(
+        service.view().status,
+        "idle",
+        "stale in-flight manual check must not pop up after set_enabled(false)"
+    );
+
+    // Re-run manual check while disabled, then begin_install succeeds and blocks manual checks during install & Installed.
+    service
+        .check_manual(NOW + 40, || {
+            Ok(Some(release_json("v0.5.0", RELEASE_URL, "")))
+        })
+        .unwrap();
+    assert_eq!(service.begin_install(false), Ok("0.5.0".to_string()));
+    service.install.downloading("0.5.0", 10, Some(100));
+    assert_eq!(service.begin_manual_check(), Ok(None));
+    assert_eq!(service.view().status, "downloading");
+    service.install.installing("0.5.0");
+    assert_eq!(service.begin_manual_check(), Ok(None));
+    assert_eq!(service.view().status, "installing");
+    service.install.installed("0.5.0");
+    assert_eq!(service.begin_manual_check(), Ok(None));
+    let before_installed_record = std::fs::read_to_string(dir.join(RECORD_FILE)).unwrap();
+    let installed_view = service
+        .check_manual(NOW + 999, || Ok(None))
+        .expect("installed phase skips manual check cleanly");
+    assert_eq!(installed_view.status, "installed");
+    assert_eq!(
+        std::fs::read_to_string(dir.join(RECORD_FILE)).unwrap(),
+        before_installed_record,
+        "Phase::Installed must not bump last_check"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn manual_check_preserves_prerelease_version_text_and_guard_recovers_from_panic() {
+    let dir = scratch("manual-prerelease-guard");
+    let service = Arc::new(
+        UpdateService::new(Some(&dir), true, current_version("0.3.0-rc.1"))
+            .with_version_text("0.3.0-rc.1"),
+    );
+    let view = service.check_manual(NOW, || Ok(None)).unwrap();
+    assert_eq!(view.status, "up-to-date");
+    assert_eq!(view.version.as_deref(), Some("0.3.0-rc.1"));
+
+    // Simulate a worker panic while holding ManualCheckGuard: Checking must not remain stuck.
+    let gen_panic = service
+        .begin_manual_check()
+        .unwrap()
+        .expect("manual check starts");
+    assert_eq!(service.view().status, "checking");
+    let worker = Arc::clone(&service);
+    let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let _guard = ManualCheckGuard::new(worker, gen_panic);
+        panic!("simulated worker panic");
+    }));
+    assert!(res.is_err());
+    let after_panic = service.view();
+    assert_eq!(after_panic.status, "check-error");
+    assert_eq!(after_panic.version.as_deref(), Some("0.3.0-rc.1"));
+    assert_eq!(after_panic.message.as_deref(), Some(FETCH_FAILED));
+    // Subsequent manual check can start cleanly after recovery.
+    assert!(service.begin_manual_check().unwrap().is_some());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -27,6 +27,7 @@ macro_rules! sc {
 /// Every custom item of the menu bar, in menu order.
 pub const BASE_ITEMS: &[MenuItemSpec] = &[
     item("app:about", "ConsorsOffice 정보", None, "about"),
+    item("app:check-updates", "업데이트 확인…", None, "check-updates"),
     item("file:new", "새로 만들기", Some("CmdOrCtrl+N"), "file-new"),
     item("file:new-doc", "문서 (DOCX)", None, "window-new:doc"),
     item(
@@ -784,6 +785,7 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
         Some("CmdOrCtrl+/"),
         "studio-cmd:palette",
     ),
+    item("help:check-updates", "업데이트 확인", None, "check-updates"),
     item(
         "help:update-check",
         "업데이트 확인 알림",

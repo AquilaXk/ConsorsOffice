@@ -807,6 +807,7 @@ const APP: MenuSpec = menu(
     "ConsorsOffice",
     &[
         "app:about",
+        "app:check-updates",
         S,
         SERVICES,
         S,
@@ -828,4 +829,4 @@ const WINDOW: MenuSpec = menu(
     ],
 );
 /// 도움말: the About item lives in the application menu.
-const HELP: MenuSpec = menu("도움말", &["help:update-check"]);
+const HELP: MenuSpec = menu("도움말", &["help:check-updates", "help:update-check"]);

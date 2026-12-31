@@ -989,3 +989,51 @@ fn the_document_table_menu_lists_every_word_table_item_in_page_order_after_the_s
         assert_eq!(label_for(MenuKind::Doc, spec(id)), label, "{id}");
     }
 }
+
+#[test]
+fn manual_update_check_items_live_in_app_and_help_menus_and_disable_when_unsupported() {
+    assert_eq!(spec("app:check-updates").label, "업데이트 확인…");
+    assert_eq!(spec("app:check-updates").action, "check-updates");
+    assert_eq!(spec("help:check-updates").label, "업데이트 확인");
+    assert_eq!(spec("help:check-updates").action, "check-updates");
+    for kind in MenuKind::ALL {
+        let app_lines = lines_of(kind, "ConsorsOffice");
+        assert_eq!(app_lines[0], "app:about", "{kind:?}");
+        assert_eq!(app_lines[1], "app:check-updates", "{kind:?}");
+        let help_lines = lines_of(kind, "도움말");
+        let check_pos = help_lines
+            .iter()
+            .position(|line| *line == "help:check-updates")
+            .unwrap_or_else(|| panic!("{kind:?} 도움말 missing help:check-updates"));
+        let toggle_pos = help_lines
+            .iter()
+            .position(|line| *line == "help:update-check")
+            .unwrap_or_else(|| panic!("{kind:?} 도움말 missing help:update-check"));
+        assert_eq!(
+            check_pos + 1,
+            toggle_pos,
+            "{kind:?} help:check-updates precedes help:update-check"
+        );
+    }
+    let make_view = |update_check| MenuView {
+        theme: "system",
+        disabled_mask: ItemMask::default(),
+        update_check,
+        toolbar_labels: true,
+        sheet_formula_bar: true,
+        sheet_headings: true,
+    };
+    let unsupported = effective_disabled_mask(&make_view(None));
+    let supported = effective_disabled_mask(&make_view(Some(false)));
+    for id in ["app:check-updates", "help:check-updates"] {
+        let idx = item_index(id).expect(id);
+        assert!(
+            unsupported.contains(idx),
+            "{id} disabled when update_check is None"
+        );
+        assert!(
+            !supported.contains(idx),
+            "{id} enabled when update_check is Some(_)"
+        );
+    }
+}

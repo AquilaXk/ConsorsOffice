@@ -25,6 +25,7 @@
     ...(host.__CONSORSOFFICE_NATIVE_MENU_SHEET__?.ACTIONS || {}),
     ...(host.__CONSORSOFFICE_NATIVE_MENU_SLIDE__?.ACTIONS || {}),
     "app:about": "about",
+    "app:check-updates": "check-updates",
     "file:new": "file-new",
     "file:new-doc": "window-new:doc",
     "file:new-pages": "window-new:pages",
@@ -297,6 +298,7 @@
     "tool:pdf-splitmerge": "studio-cmd:pdf-mod-splitmerge",
     "tool:pdf-tooffice": "studio-cmd:pdf-mod-tooffice",
     "tool:palette": "studio-cmd:palette",
+    "help:check-updates": "check-updates",
     "help:update-check": "update-check",
   });
 
@@ -358,6 +360,7 @@
       "view-toolbar-labels": () => click("[data-view-toolbar-labels]"),
       "window-new": (kind) => click(`[data-window-new="${kind.toUpperCase()}"]`),
       theme: (mode) => click(`[data-theme-mode-choice="${mode}"]`),
+      "check-updates": () => click("[data-update-check-now]"),
       "update-check": () => click("[data-update-check-toggle]"),
     };
   }
@@ -441,6 +444,7 @@
   // finding, opening the navigation pane, copying, zooming, theme, printing, opening another document/window and closing the window.
   const DOC_READING_ALLOWED_NATIVE_IDS = new Set([
     "app:about",
+    "app:check-updates",
     "file:new", "file:new-doc", "file:new-pages", "file:new-hwp", "file:new-sheet", "file:new-slide",
     "file:new-base", "file:new-board", "file:new-pdf", "file:new-conv",
     "file:open", "file:open-recent", "file:print", "file:print-preview", "file:close",
@@ -448,6 +452,7 @@
     "view:doc-reading", "view:doc-fullscreen", "view:outline",
     "view:zoom-in", "view:zoom-out", "view:zoom-100", "view:zoom-fit-page", "view:zoom-fit-width",
     "view:theme-system", "view:theme-light", "view:theme-dark", "view:theme-toggle",
+    "help:check-updates",
     "help:update-check",
   ]);
 

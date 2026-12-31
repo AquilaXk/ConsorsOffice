@@ -222,6 +222,7 @@ const PAGE_ITEM_SELECTORS = {
   export: (fmt) => `.md-item[data-export-format="${fmt}"]`,
   "export-dialog": () => ".md-item[data-export-dialog]",
   theme: (mode) => `[data-theme-mode-choice="${mode}"]`,
+  "check-updates": () => "[data-update-check-now]",
   "update-check": () => "[data-update-check-toggle]",
 };
 
@@ -281,6 +282,7 @@ function pageMenuItemActions() {
     else if (attr("data-export-format")) found.push(`export:${attr("data-export-format")}`);
     else if (attr("data-theme-mode-choice")) found.push(`theme:${attr("data-theme-mode-choice")}`);
     else if (attr("data-hwp-web-cmd")) found.push("hwp-editor");
+    else if (tag.includes("data-update-check-now")) found.push("check-updates");
     else if (tag.includes("data-update-check-toggle")) found.push("update-check");
     else {
       const own = Object.keys(OWN_ACTIONS).find((name) => tag.includes(name));

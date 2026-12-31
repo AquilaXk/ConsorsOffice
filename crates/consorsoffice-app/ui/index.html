@@ -1527,6 +1527,7 @@
           <div class="menu-item" data-menu="help">
             <button type="button" class="studio-menu-item menu-title" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu-cat="home">도움말</button>
             <div class="menu-dropdown" role="menu" aria-label="도움말">
+              <div class="md-item" data-update-check-now="true" role="menuitem" hidden tabindex="-1"><span class="md-label">업데이트 확인</span></div>
               <div class="md-item" data-update-check-toggle="true" role="menuitemcheckbox" aria-checked="true" hidden tabindex="-1"><span class="md-icon"></span><span class="md-label">업데이트 확인 알림</span></div>
               <div class="md-item" data-about-open="true" role="menuitem" tabindex="-1"><span class="md-label">제품 정보…</span></div>
             </div>
@@ -10637,7 +10638,7 @@
         </table>
         <div class="about-license-note">전체 목록: THIRD_PARTY_NOTICES.md</div>
         </div>
-        <div class="dialog-footer"><button type="button" id="btn-about-close" class="dialog-btn dialog-btn-primary">닫기</button></div>
+        <div class="dialog-footer"><button type="button" id="btn-about-update-check" class="dialog-btn" data-update-check-now="true" hidden>업데이트 확인</button><button type="button" id="btn-about-close" class="dialog-btn dialog-btn-primary">닫기</button></div>
       </div>
     </template></dialog>
 

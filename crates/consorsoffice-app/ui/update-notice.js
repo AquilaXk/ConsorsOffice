@@ -23,12 +23,12 @@
   // right after start, so it looks again once more when the network answer has had time to arrive.
   const FIRST_LOOK_DELAY_MS = 3000;
   const RECHECK_DELAY_MS = 15000;
-  // While a download or install runs the shell is asked for the progress this often.
+  // While a check, download or install runs the shell is asked for the progress this often.
   const WATCH_INTERVAL_MS = 700;
   const ESCAPE_KEY = "Escape";
-  const STATUSES = ["available", "downloading", "installing", "installed", "error"];
-  // A card the user may hide; the progress of a running install stays visible.
-  const DISMISSIBLE = ["available", "installed", "error"];
+  const STATUSES = ["available", "checking", "up-to-date", "check-error", "downloading", "installing", "installed", "error"];
+  // A card the user may hide; the progress of a running check or install stays visible.
+  const DISMISSIBLE = ["available", "up-to-date", "check-error", "installed", "error"];
 
   function el(document, tag, className) {
     const node = document.createElement(tag);
@@ -74,9 +74,11 @@
     let dismissedKey = null;
     let pending = false;
     let watching = false;
+    let refreshed = false;
     // An action failure (release page or start install) belongs to the state it happened in; a shell
     // state change clears it so an old sentence never sits on the next card.
     let actionError = null;
+    const boundTriggers = new WeakSet();
 
     const noticeKey = () => (DISMISSIBLE.includes(view.status) ? view.status + ":" + view.version : null);
 
@@ -108,6 +110,34 @@
         await bridge.openReleasePage();
       } catch (err) {
         showError(err);
+      }
+      pending = false;
+      render();
+    }
+
+    async function checkForUpdates() {
+      if (pending) return;
+      const aboutDialog = document.getElementById("about-dialog");
+      if (aboutDialog?.open && typeof aboutDialog.close === "function") aboutDialog.close();
+      dismissedKey = null;
+      actionError = null;
+      pending = true;
+      render();
+      try {
+        setView(await bridge.checkForUpdates());
+      } catch (err) {
+        const msg = err?.message || String(err);
+        if (view.status === "idle" || view.status === "up-to-date" || view.status === "check-error") {
+          actionError = null;
+          view = {
+            ...view,
+            status: "check-error",
+            version: view.version || "",
+            message: msg,
+          };
+        } else {
+          showError(err);
+        }
       }
       pending = false;
       render();
@@ -149,11 +179,36 @@
       node.hidden = !text;
     }
 
+    function isBusy() {
+      return pending || view.status === "checking" || view.status === "downloading" || view.status === "installing";
+    }
+
+    function bindCheckTrigger(item) {
+      if (!item || boundTriggers.has(item)) return;
+      boundTriggers.add(item);
+      item.addEventListener("click", () => {
+        if (item.getAttribute("aria-disabled") === "true" || (item.tagName === "BUTTON" && item.disabled)) return;
+        for (const open of document.querySelectorAll(".menu-item.open")) open.classList.remove("open");
+        void checkForUpdates();
+      });
+    }
+
+    function syncCheckTriggers() {
+      const busy = isBusy();
+      for (const item of document.querySelectorAll("[data-update-check-now]")) {
+        item.hidden = !view.supported;
+        if (busy) item.setAttribute("aria-disabled", "true");
+        else item.removeAttribute("aria-disabled");
+        if (item.tagName === "BUTTON") item.disabled = busy;
+      }
+    }
+
     function renderToggles() {
       for (const item of document.querySelectorAll("[data-update-check-toggle]")) {
         item.hidden = !view.supported;
         item.setAttribute("aria-checked", String(view.enabled));
       }
+      syncCheckTriggers();
     }
 
     function render() {
@@ -173,7 +228,7 @@
       }
       root.hidden = false;
       root.dataset.state = view.status;
-      setText(error, actionError || "");
+      setText(error, actionError || (view.status === "available" ? view.message : "") || "");
       const releaseButton = () => button("릴리스 페이지", false, () => void openReleasePage());
       const laterButton = (label) => button(label, false, dismiss);
       if (view.status === "available") {
@@ -181,6 +236,21 @@
         body.textContent = "";
         setText(meta, "");
         actions.replaceChildren(button("설치하고 다시 시작", true, () => void installUpdate()), releaseButton(), laterButton("나중에"));
+      } else if (view.status === "checking") {
+        title.textContent = "업데이트 확인 중";
+        body.textContent = "새 버전을 확인하고 있습니다.";
+        setText(meta, "");
+        actions.replaceChildren();
+      } else if (view.status === "up-to-date") {
+        title.textContent = "최신 버전입니다";
+        body.textContent = "현재 버전 " + view.version;
+        setText(meta, "");
+        actions.replaceChildren(laterButton("닫기"));
+      } else if (view.status === "check-error") {
+        title.textContent = "업데이트 확인 실패";
+        body.textContent = view.message || "업데이트 정보를 가져오지 못했습니다.";
+        setText(meta, "");
+        actions.replaceChildren(button("다시 시도", true, () => void checkForUpdates()), laterButton("닫기"));
       } else if (view.status === "downloading") {
         title.textContent = "버전 " + view.version + " 준비 중";
         body.textContent = "업데이트 파일을 내려받고 있습니다.";
@@ -222,9 +292,9 @@
       render();
     }
 
-    // Looks again soon while a download or install runs (one timer at a time).
+    // Looks again soon while a check, download or install runs (one timer at a time).
     function watch() {
-      if (watching || (view.status !== "downloading" && view.status !== "installing")) return;
+      if (watching || (view.status !== "checking" && view.status !== "downloading" && view.status !== "installing")) return;
       watching = true;
       env.setTimeout(() => {
         watching = false;
@@ -233,6 +303,7 @@
     }
 
     async function refresh() {
+      refreshed = true;
       try {
         setView(await bridge.getUpdateNotice());
       } catch {
@@ -264,6 +335,18 @@
           void toggleCheck();
         });
       }
+      for (const item of document.querySelectorAll("[data-update-check-now]")) {
+        bindCheckTrigger(item);
+      }
+      const bindAboutTrigger = () => {
+        const btn = document.getElementById("btn-about-update-check");
+        if (btn) bindCheckTrigger(btn);
+        syncCheckTriggers();
+        if (!refreshed) void refresh();
+      };
+      const lazy = env.__CONSORSOFFICE_DIALOG_LAZY__ || host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate("about-dialog", bindAboutTrigger, document);
+      else bindAboutTrigger();
       env.setTimeout(() => void refresh(), FIRST_LOOK_DELAY_MS);
       env.setTimeout(() => void refresh(), RECHECK_DELAY_MS);
       env.addEventListener?.("focus", () => void refresh());

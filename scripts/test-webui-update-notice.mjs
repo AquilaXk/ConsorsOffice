@@ -201,7 +201,7 @@ test("the help menu switch turns the check off in the shell and reflects the ans
   assert.equal(card.hidden, true, "no notice while the check is off");
 });
 
-test("the card is built from tokens only, the reference app's module names its source, and the shell grants exactly the four commands", () => {
+test("the card is built from tokens only, the reference app's module names its source, and the shell grants the five update commands", () => {
   const css = read("crates/consorsoffice-app/ui/home.css");
   const rules = rulesFor(css, [".update-notice"]);
   assert.ok(rules.length >= 8, "the card rules were found");
@@ -224,10 +224,11 @@ test("the card is built from tokens only, the reference app's module names its s
   assert.ok(js.includes("Edward Kim"));
   assert.ok(read("THIRD_PARTY_NOTICES.md").includes("ui/update-notice.js"));
   const permissions = JSON.parse(read("crates/consorsoffice-desktop/capabilities/main-window.json")).permissions;
-  for (const name of ["allow-get-update-notice", "allow-set-update-check", "allow-open-release-page", "allow-install-update"]) assert.ok(permissions.includes(name), name);
+  for (const name of ["allow-get-update-notice", "allow-check-for-updates", "allow-set-update-check", "allow-open-release-page", "allow-install-update"]) assert.ok(permissions.includes(name), name);
   assert.equal(permissions.some((name) => name.startsWith("updater:")), false, "the updater plugin's own commands are not granted to a page");
   const html = read("crates/consorsoffice-app/ui/index.html");
   assert.match(html, /data-update-check-toggle="true"[^>]*\bhidden\b/, "the switch is hidden until the shell supports it");
+  assert.match(html, /data-update-check-now="true"[^>]*\bhidden\b/, "the manual check trigger is hidden until the shell supports it");
 });
 
 const INSTALLING = (extra) => VIEW("1.2.0", true, extra);
@@ -332,4 +333,168 @@ test("a state the page does not know, or one without a version, shows no card", 
     await flushAsyncTurns(10);
     assert.equal(card.hidden, true, JSON.stringify(view));
   }
+});
+
+test("manual update check triggers from Help menu and About dialog (preserving lazy hydration), polls checking -> up-to-date/check-error, and clears prior dismissal", async () => {
+  const calls = [];
+  const state = { view: VIEW(null, true) };
+  let nextCheckResponse = () => ({ status: "checking", version: "0.3.0", enabled: true, supported: true });
+  const commands = {
+    ...IDLE_COMMANDS,
+    get_update_notice: (args) => { calls.push(["get_update_notice", args]); return state.view; },
+    set_update_check: (args) => { calls.push(["set_update_check", args]); state.view = VIEW(null, args.enabled); return state.view; },
+    check_for_updates: (args) => { calls.push(["check_for_updates", args]); state.view = nextCheckResponse(); return state.view; },
+    open_release_page: (args) => { calls.push(["open_release_page", args]); return null; },
+    install_update: (args) => { calls.push(["install_update", args]); return state.view; },
+  };
+  const { document, host, userClick, advanceTimers } = await createWorkspaceHarness({ search: "?module=DOC&win=w-manual-upd", shellCommands: commands });
+  const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+  assert.equal(lazy.isPending("about-dialog", document), true, "about-dialog stays unhydrated at boot");
+
+  advanceTimers(FIRST_LOOK_MS);
+  await flushAsyncTurns(10);
+  assert.equal(lazy.isPending("about-dialog", document), true, "about-dialog stays unhydrated after initial refresh");
+
+  const card = document.querySelector(".update-notice");
+  const pill = document.querySelector(".update-pill");
+  const menuItem = document.querySelector('.menu-dropdown[aria-label="도움말"] [data-update-check-now]');
+  assert.ok(menuItem, "Help menu has manual check item");
+  assert.equal(menuItem.hidden, false, "Help menu check item is visible when supported");
+  assert.equal(menuItem.querySelector(".md-label").textContent, "업데이트 확인");
+
+  // Open About dialog -> hydrates lazily and shows #btn-about-update-check left of #btn-about-close.
+  const aboutDlg = document.getElementById("about-dialog");
+  aboutDlg.showModal();
+  assert.equal(lazy.isHydrated("about-dialog", document), true);
+  const aboutBtn = document.getElementById("btn-about-update-check");
+  assert.ok(aboutBtn, "About dialog has update check button");
+  assert.equal(aboutBtn.hidden, false, "About dialog update check button is visible when supported");
+  assert.equal(aboutBtn.textContent, "업데이트 확인");
+  assert.deepEqual(
+    [...aboutBtn.parentElement.children].map((node) => node.id),
+    ["btn-about-update-check", "btn-about-close"],
+    "update check button sits left of close button",
+  );
+
+  // Clicking #btn-about-update-check closes About dialog, invokes check_for_updates, shows checking card, and disables triggers.
+  userClick(aboutBtn);
+  await flushAsyncTurns(10);
+  assert.equal(aboutDlg.open, false, "clicking update check closes About dialog so the card is not obscured");
+  assert.deepEqual(calls.filter((c) => c[0] === "check_for_updates"), [["check_for_updates", {}]]);
+  assert.equal(card.hidden, false);
+  assert.equal(card.dataset.state, "checking");
+  assert.equal(card.querySelector(".update-notice__title").textContent, "업데이트 확인 중");
+  assert.equal(card.querySelector(".update-notice__body").textContent, "새 버전을 확인하고 있습니다.");
+  assert.equal(card.querySelectorAll(".update-notice__button").length, 0);
+  assert.equal(pill.hidden, true, "pill stays hidden while checking");
+  assert.equal(menuItem.getAttribute("aria-disabled"), "true");
+  assert.equal(aboutBtn.disabled, true);
+  card.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopPropagation() {} });
+  assert.equal(card.hidden, false, "checking state cannot be dismissed with Escape");
+
+  // Poll transitions checking -> up-to-date -> close via Escape / 닫기.
+  state.view = { status: "up-to-date", version: "0.3.0", enabled: true, supported: true };
+  advanceTimers(WATCH_MS);
+  await flushAsyncTurns(10);
+  assert.equal(card.dataset.state, "up-to-date");
+  assert.equal(card.querySelector(".update-notice__title").textContent, "최신 버전입니다");
+  assert.equal(card.querySelector(".update-notice__body").textContent, "현재 버전 0.3.0");
+  assert.deepEqual([...card.querySelectorAll(".update-notice__button")].map((b) => b.textContent), ["닫기"]);
+  assert.equal(pill.hidden, true);
+  assert.equal(aboutBtn.disabled, false);
+  assert.equal(menuItem.getAttribute("aria-disabled"), null);
+
+  // Dismiss up-to-date card via 닫기 button.
+  userClick(card.querySelector(".update-notice__button"));
+  assert.equal(card.hidden, true);
+
+  // Re-checking via Help menu clears previous dismissal and handles check-error with 다시 시도.
+  nextCheckResponse = () => ({ status: "check-error", version: "0.3.0", enabled: true, supported: true, message: "네트워크 분리 정책에 따라 외부 업데이트 확인이 차단되었습니다." });
+  userClick(menuItem);
+  await flushAsyncTurns(10);
+  assert.equal(card.hidden, false, "manual check clears previous dismissal");
+  assert.equal(card.dataset.state, "check-error");
+  assert.equal(card.querySelector(".update-notice__title").textContent, "업데이트 확인 실패");
+  assert.equal(card.querySelector(".update-notice__body").textContent, "네트워크 분리 정책에 따라 외부 업데이트 확인이 차단되었습니다.");
+  const errBtns = [...card.querySelectorAll(".update-notice__button")];
+  assert.deepEqual(errBtns.map((b) => b.textContent), ["다시 시도", "닫기"]);
+
+  // Retry button invokes check_for_updates again and shows available release.
+  nextCheckResponse = () => VIEW("0.4.0", true);
+  userClick(errBtns[0]);
+  await flushAsyncTurns(10);
+  assert.equal(calls.filter((c) => c[0] === "check_for_updates").length, 3);
+  assert.equal(card.dataset.state, "available");
+  assert.equal(card.querySelector(".update-notice__title").textContent, "새 버전 0.4.0 사용 가능");
+  assert.equal(pill.hidden, false);
+
+  // Dismiss available card, then manually re-check via native menu -> card re-appears for same version.
+  userClick(card.querySelectorAll(".update-notice__button")[2]);
+  assert.equal(card.hidden, true);
+  assert.equal(pill.hidden, true);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("app:check-updates"), true);
+  await flushAsyncTurns(10);
+  assert.equal(calls.filter((c) => c[0] === "check_for_updates").length, 4);
+  assert.equal(card.hidden, false, "manual re-check re-shows previously dismissed available version");
+  assert.equal(pill.hidden, false);
+
+  // Verify capability permission allow-check-for-updates is declared.
+  const permissions = JSON.parse(read("crates/consorsoffice-desktop/capabilities/main-window.json")).permissions;
+  assert.ok(permissions.includes("allow-check-for-updates"), "capability includes allow-check-for-updates");
+});
+
+test("manual check rejection from up-to-date/check-error replaces body cleanly without stacking errors, and available+message keeps install and pill active", async () => {
+  const calls = [];
+  const state = { view: { status: "up-to-date", version: "0.3.0", enabled: true, supported: true } };
+  let checkBehavior = () => { throw new Error("첫 번째 확인 실패"); };
+  const commands = {
+    ...IDLE_COMMANDS,
+    get_update_notice: (args) => { calls.push(["get_update_notice", args]); return state.view; },
+    set_update_check: (args) => { calls.push(["set_update_check", args]); return state.view; },
+    check_for_updates: (args) => { calls.push(["check_for_updates", args]); return checkBehavior(); },
+    open_release_page: (args) => { calls.push(["open_release_page", args]); return null; },
+    install_update: (args) => { calls.push(["install_update", args]); return state.view; },
+  };
+  const { document, userClick, advanceTimers } = await createWorkspaceHarness({ search: "?module=DOC&win=w-manual-err", shellCommands: commands });
+  advanceTimers(FIRST_LOOK_MS);
+  await flushAsyncTurns(10);
+
+  const card = document.querySelector(".update-notice");
+  const pill = document.querySelector(".update-pill");
+  const menuItem = document.querySelector('.menu-dropdown[aria-label="도움말"] [data-update-check-now]');
+  assert.equal(card.dataset.state, "up-to-date");
+
+  // 1. Rejection from up-to-date transitions cleanly to check-error with hidden .update-notice__error.
+  userClick(menuItem);
+  await flushAsyncTurns(10);
+  assert.equal(card.dataset.state, "check-error");
+  assert.equal(card.querySelector(".update-notice__title").textContent, "업데이트 확인 실패");
+  assert.equal(card.querySelector(".update-notice__body").textContent, "첫 번째 확인 실패");
+  assert.equal(card.querySelector(".update-notice__error").hidden, true, "no duplicate red error line on check-error");
+
+  // 2. Repeated rejection from check-error replaces body cleanly without stacking .update-notice__error.
+  checkBehavior = () => { throw new Error("두 번째 확인 실패"); };
+  userClick(card.querySelector(".update-notice__button--primary"));
+  await flushAsyncTurns(10);
+  assert.equal(card.dataset.state, "check-error");
+  assert.equal(card.querySelector(".update-notice__body").textContent, "두 번째 확인 실패");
+  assert.equal(card.querySelector(".update-notice__error").hidden, true, "repeated rejection still keeps error line hidden");
+
+  // 3. Available view carrying a manual check error message keeps install/release buttons and pill active while showing the message.
+  checkBehavior = () => {
+    state.view = VIEW("0.4.0", true, { message: "네트워크 오류" });
+    return state.view;
+  };
+  userClick(card.querySelector(".update-notice__button--primary"));
+  await flushAsyncTurns(10);
+  assert.equal(card.dataset.state, "available");
+  assert.equal(card.querySelector(".update-notice__title").textContent, "새 버전 0.4.0 사용 가능");
+  assert.equal(card.querySelector(".update-notice__error").hidden, false);
+  assert.equal(card.querySelector(".update-notice__error").textContent, "네트워크 오류");
+  assert.equal(pill.hidden, false, "pill stays visible when an update is already available");
+  const availBtns = [...card.querySelectorAll(".update-notice__button")];
+  assert.deepEqual(availBtns.map((b) => b.textContent), ["설치하고 다시 시작", "릴리스 페이지", "나중에"]);
+  userClick(availBtns[0]);
+  await flushAsyncTurns(10);
+  assert.equal(calls.filter((c) => c[0] === "install_update").length, 1, "install still works from available+message card");
 });

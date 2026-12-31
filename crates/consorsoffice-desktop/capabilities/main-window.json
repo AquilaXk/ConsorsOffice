@@ -19,6 +19,7 @@
     "allow-read-system-font",
     "allow-list-font-styles",
     "allow-get-update-notice",
+    "allow-check-for-updates",
     "allow-set-update-check",
     "allow-open-release-page",
     "allow-open-link",

@@ -177,6 +177,7 @@ const SHEET_FORMULA_BAR_ID: &str = "sheet:view-formula-bar";
 const SHEET_HEADINGS_ID: &str = "sheet:view-headings";
 const TOOLBAR_LABELS_ID: &str = "view:toolbar-labels";
 const UPDATE_CHECK_ID: &str = "help:update-check";
+const CHECK_UPDATES_IDS: [&str; 2] = ["app:check-updates", "help:check-updates"];
 const THEME_ITEMS: [(&str, &str); 3] = [
     ("system", "view:theme-system"),
     ("light", "view:theme-light"),
@@ -439,6 +440,20 @@ impl MenuSyncState {
     }
 }
 
+/// Effective disabled mask applied to plain items, including update triggers disabled when
+/// update checks are unsupported in this environment (`PD-1156`).
+fn effective_disabled_mask(view: &MenuView) -> ItemMask {
+    let mut mask = view.disabled_mask;
+    if view.update_check.is_none() {
+        for id in CHECK_UPDATES_IDS {
+            if let Some(index) = item_index(id) {
+                mask.insert(index);
+            }
+        }
+    }
+    mask
+}
+
 /// Shows `view` on the bar: grays out the unusable items and sets the marks of the check items.
 /// Items whose state matches `state` are skipped.
 pub fn sync<R: Runtime>(
@@ -446,6 +461,7 @@ pub fn sync<R: Runtime>(
     view: &MenuView,
     state: &mut MenuSyncState,
 ) -> tauri::Result<()> {
+    let effective_mask = effective_disabled_mask(view);
     let mut failed = None;
     for_each_item(menu, &mut |item| {
         let id = item.id().as_ref();
@@ -469,7 +485,7 @@ pub fn sync<R: Runtime>(
                 let Some(index) = item_index(id) else {
                     return;
                 };
-                let disabled = view.disabled_mask.contains(index);
+                let disabled = effective_mask.contains(index);
                 if !state.needs_enabled_update(index, disabled) {
                     return;
                 }
@@ -480,7 +496,7 @@ pub fn sync<R: Runtime>(
         failed = failed.take().or(result.err());
     })?;
     if failed.is_none() {
-        state.disabled_mask = view.disabled_mask;
+        state.disabled_mask = effective_mask;
         state.applied = true;
     }
     failed.map_or(Ok(()), Err)

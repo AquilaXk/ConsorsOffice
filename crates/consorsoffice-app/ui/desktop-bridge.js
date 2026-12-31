@@ -59,6 +59,7 @@
   // install or to open the release page (it passes no address and no package).
   const UPDATE_COMMANDS = Object.freeze({
     get: "get_update_notice",
+    check: "check_for_updates",
     set: "set_update_check",
     open: "open_release_page",
     install: "install_update",
@@ -327,6 +328,7 @@
     remove: (id) => callShell(RECOVERY_COMMANDS.remove, { id: String(id) }),
   });
   const getUpdateNotice = () => callShell(UPDATE_COMMANDS.get, {});
+  const checkForUpdates = () => callShell(UPDATE_COMMANDS.check, {});
   const setUpdateCheck = (enabled) => callShell(UPDATE_COMMANDS.set, { enabled: Boolean(enabled) });
   const openReleasePage = () => callShell(UPDATE_COMMANDS.open, {});
   const installUpdate = () => callShell(UPDATE_COMMANDS.install, {});
@@ -362,5 +364,5 @@
     return callShell(command, args || {});
   }
 
-  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, mcpRegister, mcpClient, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, pickNewDocumentPath, pickFileLink, createNewDocumentLink, openFileLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
+  host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, mcpRegister, mcpClient, getUpdateNotice, checkForUpdates, setUpdateCheck, openReleasePage, installUpdate, openLink, pickNewDocumentPath, pickFileLink, createNewDocumentLink, openFileLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

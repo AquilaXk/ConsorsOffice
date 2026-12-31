@@ -18,6 +18,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "read_system_font",
     "list_font_styles",
     "get_update_notice",
+    "check_for_updates",
     "set_update_check",
     "open_release_page",
     "open_link",

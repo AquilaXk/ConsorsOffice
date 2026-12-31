@@ -358,7 +358,10 @@ const REVIEW_HWP: MenuSpec = menu(
         "edit:track-reject-all",
     ],
 );
-const HELP_HWP: MenuSpec = menu("도움말", &["help:help", "help:update-check"]);
+const HELP_HWP: MenuSpec = menu(
+    "도움말",
+    &["help:help", "help:check-updates", "help:update-check"],
+);
 const TOOL_HWP: MenuSpec = menu(
     "도구",
     &[

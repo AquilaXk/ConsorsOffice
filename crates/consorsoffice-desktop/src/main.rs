@@ -899,6 +899,7 @@ fn main() {
             font_catalog::read_system_font,
             font_styles::list_font_styles,
             update_check::get_update_notice,
+            update_check::check_for_updates,
             update_check::set_update_check,
             update_check::open_release_page,
             open_link::open_link,

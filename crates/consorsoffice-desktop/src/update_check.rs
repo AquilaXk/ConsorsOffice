@@ -251,9 +251,9 @@ fn read_record(path: &Path, current: Running) -> UpdateRecord {
         .sanitized(current)
 }
 
-/// What the page sees. `status` is `idle`, `available`, `downloading`, `installing`, `installed`
-/// (restart held for unsaved changes) or `error` (`message` says why); the byte counts belong to
-/// `downloading`.
+/// What the page sees. `status` is `idle`, `checking`, `up-to-date`, `check-error`, `available`,
+/// `downloading`, `installing`, `installed` (restart held for unsaved changes) or `error`
+/// (`message` says why); the byte counts belong to `downloading`.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateNoticeView {
@@ -266,13 +266,32 @@ pub struct UpdateNoticeView {
     pub message: Option<String>,
 }
 
+/// Session-only state of a user-initiated manual update check (PD-1156).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum ManualCheck {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available(Available),
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct ManualState {
+    phase: ManualCheck,
+    generation: u64,
+}
+
 /// The update state of the running app.
 pub struct UpdateService {
     record: Mutex<UpdateRecord>,
+    manual: Mutex<ManualState>,
     path: Option<PathBuf>,
     /// False in the smoke run and when there is no app data folder: nothing is checked or stored.
     active: bool,
     current: Running,
+    current_text: String,
     /// The signed install in progress, if any (not stored: a restart starts clean).
     pub install: InstallProgress,
 }
@@ -280,6 +299,10 @@ pub struct UpdateService {
 impl UpdateService {
     pub fn new(data_dir: Option<&Path>, active: bool, current: impl Into<Running>) -> Self {
         let current = current.into();
+        let current_text = format!(
+            "{}.{}.{}",
+            current.version[0], current.version[1], current.version[2]
+        );
         let path = data_dir.map(|dir| dir.join(RECORD_FILE));
         let record = match (&path, active) {
             (Some(path), true) => read_record(path, current),
@@ -287,15 +310,32 @@ impl UpdateService {
         };
         Self {
             record: Mutex::new(record),
+            manual: Mutex::new(ManualState::default()),
             path,
             active: active && data_dir.is_some(),
             current,
+            current_text,
             install: InstallProgress::default(),
         }
     }
 
+    /// Overrides the displayed running version string (e.g. preserving `-rc.1` pre-release suffixes).
+    pub fn with_version_text(mut self, text: &str) -> Self {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            self.current_text = trimmed.to_string();
+        }
+        self
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, UpdateRecord> {
         self.record
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn lock_manual(&self) -> std::sync::MutexGuard<'_, ManualState> {
+        self.manual
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -312,25 +352,80 @@ impl UpdateService {
         }
     }
 
+    fn shown_available(&self) -> Option<Available> {
+        if !self.active {
+            return None;
+        }
+        let manual = self.lock_manual().phase.clone();
+        match manual {
+            ManualCheck::Available(avail) => Some(avail),
+            ManualCheck::Idle | ManualCheck::Failed(_) => {
+                let record = self.lock();
+                record
+                    .available
+                    .as_ref()
+                    .filter(|_| record.enabled)
+                    .cloned()
+            }
+            ManualCheck::Checking | ManualCheck::UpToDate => None,
+        }
+    }
+
     pub fn view(&self) -> UpdateNoticeView {
-        let record = self.lock();
-        let available = record
-            .available
-            .as_ref()
-            .filter(|_| record.enabled && self.active);
+        let (enabled, record_available) = {
+            let record = self.lock();
+            let available = record
+                .available
+                .as_ref()
+                .filter(|_| record.enabled && self.active)
+                .cloned();
+            (record.enabled, available)
+        };
+        let manual = if self.active {
+            self.lock_manual().phase.clone()
+        } else {
+            ManualCheck::Idle
+        };
         let mut view = UpdateNoticeView {
-            status: if available.is_some() {
-                "available"
-            } else {
-                "idle"
-            },
-            version: available.map(|a| a.version.clone()),
-            enabled: record.enabled,
+            status: "idle",
+            version: None,
+            enabled,
             supported: self.active,
             downloaded_bytes: None,
             total_bytes: None,
             message: None,
         };
+        match manual {
+            ManualCheck::Checking => {
+                view.status = "checking";
+                view.version = Some(self.current_text.clone());
+            }
+            ManualCheck::UpToDate => {
+                view.status = "up-to-date";
+                view.version = Some(self.current_text.clone());
+            }
+            ManualCheck::Available(avail) => {
+                view.status = "available";
+                view.version = Some(avail.version);
+            }
+            ManualCheck::Failed(message) => {
+                if let Some(avail) = record_available {
+                    view.status = "available";
+                    view.version = Some(avail.version);
+                    view.message = Some(message);
+                } else {
+                    view.status = "check-error";
+                    view.version = Some(self.current_text.clone());
+                    view.message = Some(message);
+                }
+            }
+            ManualCheck::Idle => {
+                if let Some(avail) = record_available {
+                    view.status = "available";
+                    view.version = Some(avail.version);
+                }
+            }
+        }
         match self.install.phase() {
             Phase::Idle => {}
             Phase::Downloading {
@@ -342,14 +437,17 @@ impl UpdateService {
                 view.version = Some(version);
                 view.downloaded_bytes = Some(downloaded);
                 view.total_bytes = total;
+                view.message = None;
             }
             Phase::Installing { version } => {
                 view.status = "installing";
                 view.version = Some(version);
+                view.message = None;
             }
             Phase::Installed { version } => {
                 view.status = "installed";
                 view.version = Some(version);
+                view.message = None;
             }
             Phase::Failed { version, message } => {
                 view.status = "error";
@@ -363,36 +461,40 @@ impl UpdateService {
     /// Starts the signed install of the release the notice shows; returns its version. Refused when
     /// no notice is shown, one install is running, or `unsaved` windows exist.
     pub fn begin_install(&self, unsaved: bool) -> Result<String, String> {
-        let version = {
-            let record = self.lock();
-            record
-                .available
-                .as_ref()
-                .filter(|_| record.enabled && self.active)
-                .map(|available| available.version.clone())
-        }
-        .ok_or_else(|| NOTHING_TO_INSTALL.to_string())?;
+        let version = self
+            .shown_available()
+            .map(|available| available.version)
+            .ok_or_else(|| NOTHING_TO_INSTALL.to_string())?;
         self.install.begin(&version, unsaved)?;
         Ok(version)
     }
 
     /// The release page to open, only while a notice is shown.
     pub fn release_url(&self) -> Option<String> {
-        let record = self.lock();
-        record
-            .available
-            .as_ref()
-            .filter(|a| record.enabled && self.active && release_url_ok(&a.url))
-            .map(|a| a.url.clone())
+        self.shown_available()
+            .filter(|a| release_url_ok(&a.url))
+            .map(|a| a.url)
     }
 
     pub fn set_enabled(&self, enabled: bool) {
         if !self.active {
             return;
         }
-        let mut record = self.lock();
-        record.enabled = enabled;
-        self.persist(&record);
+        {
+            let mut record = self.lock();
+            record.enabled = enabled;
+            self.persist(&record);
+        }
+        if !enabled {
+            let mut manual = self.lock_manual();
+            if matches!(
+                manual.phase,
+                ManualCheck::Available(_) | ManualCheck::Checking
+            ) {
+                manual.generation = manual.generation.wrapping_add(1);
+                manual.phase = ManualCheck::Idle;
+            }
+        }
     }
 
     /// Runs one check if it is switched on and due. `fetch` returns the API response body, or `None`
@@ -419,6 +521,62 @@ impl UpdateService {
         record.available = found;
         self.persist(&record);
         Ok(())
+    }
+
+    /// Begins a user-initiated manual update check (PD-1156). Returns `Ok(Some(generation))` when a
+    /// new check should run, `Ok(None)` when a check or install/pending-restart is already active,
+    /// or `Err` when update checks are unsupported in this environment.
+    pub fn begin_manual_check(&self) -> Result<Option<u64>, String> {
+        if !self.active {
+            return Err("이 환경에서는 업데이트 확인을 지원하지 않습니다.".to_string());
+        }
+        if matches!(
+            self.install.phase(),
+            Phase::Downloading { .. } | Phase::Installing { .. } | Phase::Installed { .. }
+        ) {
+            return Ok(None);
+        }
+        let mut manual = self.lock_manual();
+        if matches!(manual.phase, ManualCheck::Checking) {
+            return Ok(None);
+        }
+        manual.generation = manual.generation.wrapping_add(1);
+        manual.phase = ManualCheck::Checking;
+        Ok(Some(manual.generation))
+    }
+
+    /// Records the outcome of a manual update check and updates the persisted cooldown timestamp.
+    /// Manual UI state is updated only if `generation` still matches the active check.
+    pub fn finish_manual_check(
+        &self,
+        now: u64,
+        generation: u64,
+        fetched: Result<Option<Vec<u8>>, String>,
+    ) {
+        if !self.active {
+            return;
+        }
+        let (available_update, next_manual) = match fetched {
+            Ok(Some(body)) => match parse_release(&body, self.current) {
+                Ok(Some(avail)) => (Some(Some(avail.clone())), ManualCheck::Available(avail)),
+                Ok(None) => (Some(None), ManualCheck::UpToDate),
+                Err(err) => (None, ManualCheck::Failed(err)),
+            },
+            Ok(None) => (Some(None), ManualCheck::UpToDate),
+            Err(err) => (None, ManualCheck::Failed(err)),
+        };
+        {
+            let mut record = self.lock();
+            record.last_check = now;
+            if let Some(available) = available_update {
+                record.available = available;
+            }
+            self.persist(&record);
+        }
+        let mut manual = self.lock_manual();
+        if manual.generation == generation {
+            manual.phase = next_manual;
+        }
     }
 }
 
@@ -875,11 +1033,10 @@ fn should_spawn_background_check(
 pub fn start(app: &AppHandle, smoke_mode: bool) {
     let dir = app.path().app_data_dir().ok();
     let app_version = app.package_info().version.to_string();
-    let service = Arc::new(UpdateService::new(
-        dir.as_deref(),
-        !smoke_mode,
-        current_version(&app_version),
-    ));
+    let service = Arc::new(
+        UpdateService::new(dir.as_deref(), !smoke_mode, current_version(&app_version))
+            .with_version_text(&app_version),
+    );
     app.manage(Arc::clone(&service));
     let policy_res = crate::enterprise_policy::runtime_policy();
     if !should_spawn_background_check(policy_res.as_ref().map_err(String::as_str), smoke_mode) {
@@ -898,6 +1055,64 @@ pub fn get_update_notice(
     service: State<'_, Arc<UpdateService>>,
 ) -> UpdateNoticeView {
     service.view()
+}
+
+struct ManualCheckGuard {
+    service: Arc<UpdateService>,
+    generation: u64,
+    armed: bool,
+}
+
+impl ManualCheckGuard {
+    fn new(service: Arc<UpdateService>, generation: u64) -> Self {
+        Self {
+            service,
+            generation,
+            armed: true,
+        }
+    }
+
+    fn complete(mut self, now: u64, fetched: Result<Option<Vec<u8>>, String>) {
+        self.armed = false;
+        self.service
+            .finish_manual_check(now, self.generation, fetched);
+    }
+}
+
+impl Drop for ManualCheckGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            self.service.finish_manual_check(
+                unix_now(),
+                self.generation,
+                Err(FETCH_FAILED.to_string()),
+            );
+        }
+    }
+}
+
+/// Starts a user-initiated manual update check in the background (PD-1156). Zero page arguments.
+#[tauri::command]
+pub fn check_for_updates(
+    _caller: ShellCaller,
+    app: AppHandle,
+    service: State<'_, Arc<UpdateService>>,
+) -> Result<UpdateNoticeView, String> {
+    if let Some(generation) = service.begin_manual_check()? {
+        let worker = Arc::clone(service.inner());
+        let app_version = app.package_info().version.to_string();
+        let spawn_result = std::thread::Builder::new()
+            .name("eo-update-check".into())
+            .spawn(move || {
+                let guard = ManualCheckGuard::new(worker, generation);
+                let fetched = fetch_latest_release(&app_version);
+                guard.complete(unix_now(), fetched);
+            });
+        if spawn_result.is_err() {
+            service.finish_manual_check(unix_now(), generation, Err(FETCH_FAILED.to_string()));
+        }
+    }
+    Ok(service.view())
 }
 
 #[tauri::command]
@@ -926,6 +1141,22 @@ pub async fn open_release_page(
         .await
         .map_err(|_| "브라우저를 열지 못했습니다.".to_string())?
         .map_err(|_| "브라우저를 열지 못했습니다.".to_string())
+}
+
+#[cfg(test)]
+impl UpdateService {
+    /// Runs a manual update check synchronously with a caller-supplied fetcher (for tests).
+    pub fn check_manual(
+        &self,
+        now: u64,
+        fetch: impl FnOnce() -> Result<Option<Vec<u8>>, String>,
+    ) -> Result<UpdateNoticeView, String> {
+        if let Some(generation) = self.begin_manual_check()? {
+            let fetched = fetch();
+            self.finish_manual_check(now, generation, fetched);
+        }
+        Ok(self.view())
+    }
 }
 
 #[cfg(test)]

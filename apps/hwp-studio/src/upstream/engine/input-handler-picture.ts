@@ -1167,10 +1167,6 @@ export function cleanupPictureResizeDrag(this: any): void {
 
 export function updatePictureMoveDrag(this: any, e: MouseEvent): void {
   if (!this.pictureMoveState) return;
-  if (this.pictureMoveState.ref?.noteRef) {
-    cancelPictureMoveDrag.call(this);
-    return;
-  }
   const zoom = this.viewportManager.getZoom();
   const sc = this.container.querySelector('#scroll-content');
   if (!sc) return;

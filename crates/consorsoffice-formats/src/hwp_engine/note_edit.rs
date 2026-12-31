@@ -14,6 +14,10 @@ use hwp2x::{ColorRef, HwpUnit};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use super::note_props::{
+    allowed_extended_keys, collect_extended_patch, merge_stored_props, note_props_for,
+    note_props_key,
+};
 use super::session::{
     parse_table_page_break_value, HwpEditorSession, HwpEquationProperties,
     HwpTablePropertiesReport, MAX_EQUATION_SCRIPT_LEN, MAX_TABLE_CELL_SPACING_HU,
@@ -93,6 +97,44 @@ struct ResolvedLocation {
     control_idx: usize,
     note_para_idx: usize,
     run_idx: usize,
+    actual_kind: ObjectKind,
+}
+
+/// Resolves a control ordinal inside a note paragraph for the requested object kind. A note text
+/// box is exposed by the page layout as a `shape` item, so a shape request without a matching
+/// shape falls back to the text-box ordinal.
+fn resolve_note_control(
+    paragraph: &Paragraph,
+    requested: ObjectKind,
+    inner_control_idx: usize,
+) -> Option<(usize, ObjectKind)> {
+    let mut ordinal = 0usize;
+    for (run_idx, run) in paragraph.runs.iter().enumerate() {
+        let Some(control) = &run.control else {
+            continue;
+        };
+        if requested.matches(control) {
+            if ordinal == inner_control_idx {
+                return Some((run_idx, requested));
+            }
+            ordinal += 1;
+        }
+    }
+    if matches!(requested, ObjectKind::Shape { line: false }) {
+        let mut ordinal = 0usize;
+        for (run_idx, run) in paragraph.runs.iter().enumerate() {
+            let Some(control) = &run.control else {
+                continue;
+            };
+            if matches!(control, InlineControl::TextBox(_)) {
+                if ordinal == inner_control_idx {
+                    return Some((run_idx, ObjectKind::TextBox));
+                }
+                ordinal += 1;
+            }
+        }
+    }
+    None
 }
 
 fn invalid(message: impl Into<String>) -> ConsorsOfficeError {
@@ -143,25 +185,19 @@ fn resolve_location(
         .paragraphs
         .get(note_ref.note_para_idx)
         .ok_or_else(|| invalid("각주·미주 안 문단 주소가 범위를 벗어났습니다."))?;
-    let mut control_ordinal = 0usize;
-    for (run_idx, run) in paragraph.runs.iter().enumerate() {
-        let Some(control) = &run.control else {
-            continue;
-        };
-        if kind.matches(control) {
-            if control_ordinal == note_ref.inner_control_idx {
-                return Ok(ResolvedLocation {
-                    section_idx: note_ref.section_idx,
-                    para_idx: note_ref.para_idx,
-                    control_idx: note_ref.control_idx,
-                    note_para_idx: note_ref.note_para_idx,
-                    run_idx,
-                });
-            }
-            control_ordinal += 1;
-        }
-    }
-    Err(invalid("각주·미주 안에서 해당 개체를 찾지 못했습니다."))
+    let Some((run_idx, actual_kind)) =
+        resolve_note_control(paragraph, kind, note_ref.inner_control_idx)
+    else {
+        return Err(invalid("각주·미주 안에서 해당 개체를 찾지 못했습니다."));
+    };
+    Ok(ResolvedLocation {
+        section_idx: note_ref.section_idx,
+        para_idx: note_ref.para_idx,
+        control_idx: note_ref.control_idx,
+        note_para_idx: note_ref.note_para_idx,
+        run_idx,
+        actual_kind,
+    })
 }
 
 fn wrap_name(mode: TextWrapMode) -> &'static str {
@@ -269,6 +305,7 @@ impl HwpEditorSession {
     ) -> Result<Value, ConsorsOfficeError> {
         let kind = ObjectKind::parse(object_type)?;
         let location = self.resolve_note_location(note_ref, kind)?;
+        let actual_kind = location.actual_kind;
         let doc = self.inner.document();
         let note = note_at(doc, &location)?;
         let paragraph = &note.paragraphs[location.note_para_idx];
@@ -276,7 +313,7 @@ impl HwpEditorSession {
             .control
             .as_ref()
             .ok_or_else(|| invalid("각주·미주 안 개체를 찾지 못했습니다."))?;
-        let props = match (kind, control) {
+        let mut props = match (actual_kind, control) {
             (ObjectKind::Table, InlineControl::Table(table)) => {
                 table_props_json(self.inner.revision(), note_ref, location, table)
             }
@@ -291,7 +328,7 @@ impl HwpEditorSession {
             }),
             (ObjectKind::Shape { .. }, InlineControl::Shape(shape)) => {
                 json!({
-                    "objectType": kind.as_str(),
+                    "objectType": actual_kind.as_str(),
                     "kind": shape_kind_name(shape.kind),
                     "width": shape.width.raw(),
                     "height": shape.height.raw(),
@@ -326,6 +363,20 @@ impl HwpEditorSession {
             }),
             _ => return Err(invalid("각주·미주 안 개체 종류가 주소와 맞지 않습니다.")),
         };
+        if let Some(map) = props.as_object_mut() {
+            if let Some(stored) = note_props_for(
+                &self.note_object_props,
+                &note_ref.kind,
+                note_ref.section_idx,
+                note_ref.para_idx,
+                note_ref.control_idx,
+                location.note_para_idx,
+                actual_kind.as_str(),
+                note_ref.inner_control_idx,
+            ) {
+                merge_stored_props(map, stored);
+            }
+        }
         Ok(json!({ "ok": true, "properties": props }))
     }
 
@@ -338,7 +389,12 @@ impl HwpEditorSession {
     ) -> Result<Value, ConsorsOfficeError> {
         let kind = ObjectKind::parse(object_type)?;
         let location = self.resolve_note_location(note_ref, kind)?;
-        validate_note_patch(self.inner.document(), &location, kind, patch)?;
+        let actual_kind = location.actual_kind;
+        validate_note_patch(self.inner.document(), &location, patch)?;
+        let patch_obj = patch
+            .as_object()
+            .ok_or_else(|| invalid("개체 속성 요청은 JSON 객체여야 합니다."))?;
+        let extended = collect_extended_patch(actual_kind.as_str(), patch_obj)?;
         {
             let doc = self.inner.core_mut().document_mut();
             let note = note_at_mut(doc, &location)?;
@@ -351,10 +407,8 @@ impl HwpEditorSession {
                 .control
                 .as_mut()
                 .ok_or_else(|| invalid("각주·미주 안 개체를 찾지 못했습니다."))?;
-            let obj = patch
-                .as_object()
-                .ok_or_else(|| invalid("개체 속성 요청은 JSON 객체여야 합니다."))?;
-            match (kind, control) {
+            let obj = patch_obj;
+            match (actual_kind, control) {
                 (ObjectKind::Table, InlineControl::Table(table)) => {
                     apply_table_patch(table, obj)?;
                 }
@@ -382,6 +436,26 @@ impl HwpEditorSession {
                 _ => return Err(invalid("각주·미주 안 개체 종류가 주소와 맞지 않습니다.")),
             }
             paragraph.line_segs.clear();
+        }
+        if !extended.is_empty() {
+            let key = note_props_key(
+                &note_ref.kind,
+                note_ref.section_idx,
+                note_ref.para_idx,
+                note_ref.control_idx,
+                location.note_para_idx,
+                actual_kind.as_str(),
+                note_ref.inner_control_idx,
+            );
+            let entry = self
+                .note_object_props
+                .entry(key)
+                .or_insert_with(|| Value::Object(serde_json::Map::new()));
+            if let Some(map) = entry.as_object_mut() {
+                for (key, value) in extended {
+                    map.insert(key, value);
+                }
+            }
         }
         self.commit_note_mutation();
         self.get_note_object_properties(note_ref, object_type)
@@ -418,6 +492,16 @@ impl HwpEditorSession {
     ) -> Result<Value, ConsorsOfficeError> {
         let kind = ObjectKind::parse(object_type)?;
         let location = self.resolve_note_location(note_ref, kind)?;
+        let actual_kind = location.actual_kind;
+        let old_key = note_props_key(
+            &note_ref.kind,
+            note_ref.section_idx,
+            note_ref.para_idx,
+            note_ref.control_idx,
+            location.note_para_idx,
+            actual_kind.as_str(),
+            note_ref.inner_control_idx,
+        );
         let insert_at = {
             let doc = self.inner.core_mut().document_mut();
             let note = note_at_mut(doc, &location)?;
@@ -455,9 +539,27 @@ impl HwpEditorSession {
                 .runs
                 .iter()
                 .take(insert_at)
-                .filter(|run| run.control.as_ref().is_some_and(|ctrl| kind.matches(ctrl)))
+                .filter(|run| {
+                    run.control
+                        .as_ref()
+                        .is_some_and(|ctrl| actual_kind.matches(ctrl))
+                })
                 .count()
         };
+        let new_key = note_props_key(
+            &note_ref.kind,
+            note_ref.section_idx,
+            note_ref.para_idx,
+            note_ref.control_idx,
+            target_note_para_idx,
+            actual_kind.as_str(),
+            inner_control_idx,
+        );
+        if old_key != new_key {
+            if let Some(value) = self.note_object_props.remove(&old_key) {
+                self.note_object_props.insert(new_key, value);
+            }
+        }
         let moved_ref = HwpNoteRef {
             kind: note_ref.kind.clone(),
             section_idx: note_ref.section_idx,
@@ -482,6 +584,16 @@ impl HwpEditorSession {
     ) -> Result<Value, ConsorsOfficeError> {
         let kind = ObjectKind::parse(object_type)?;
         let location = self.resolve_note_location(note_ref, kind)?;
+        let actual_kind = location.actual_kind;
+        let key = note_props_key(
+            &note_ref.kind,
+            note_ref.section_idx,
+            note_ref.para_idx,
+            note_ref.control_idx,
+            location.note_para_idx,
+            actual_kind.as_str(),
+            note_ref.inner_control_idx,
+        );
         {
             let doc = self.inner.core_mut().document_mut();
             let note = note_at_mut(doc, &location)?;
@@ -500,11 +612,12 @@ impl HwpEditorSession {
             }
             paragraph.line_segs.clear();
         }
+        self.note_object_props.remove(&key);
         self.commit_note_mutation();
         Ok(json!({
             "ok": true,
             "deleted": true,
-            "objectType": kind.as_str(),
+            "objectType": actual_kind.as_str(),
         }))
     }
 
@@ -524,12 +637,29 @@ impl HwpEditorSession {
             .as_ref()
             .ok_or_else(|| invalid("각주·미주 안 개체를 찾지 못했습니다."))?;
         let (text, serialized) = clipboard_payload(control)?;
-        Ok(json!({
+        let stored = note_props_for(
+            &self.note_object_props,
+            &note_ref.kind,
+            note_ref.section_idx,
+            note_ref.para_idx,
+            note_ref.control_idx,
+            location.note_para_idx,
+            location.actual_kind.as_str(),
+            note_ref.inner_control_idx,
+        )
+        .map(|props| Value::Object(props.clone()));
+        let mut payload = json!({
             "ok": true,
-            "objectType": kind.as_str(),
+            "objectType": location.actual_kind.as_str(),
             "text": text,
             "object": serialized,
-        }))
+        });
+        if let Some(stored) = stored {
+            if let Some(map) = payload.as_object_mut() {
+                map.insert("extendedProperties".to_string(), stored);
+            }
+        }
+        Ok(payload)
     }
 
     /// Copies and removes a note-scoped object.
@@ -715,15 +845,28 @@ fn table_page_break_code(page_break: TablePageBreak) -> u8 {
     }
 }
 
+fn require_note_keys(
+    obj: &serde_json::Map<String, Value>,
+    legacy: &[&str],
+    kind: ObjectKind,
+    label: &str,
+) -> Result<(), ConsorsOfficeError> {
+    let mut allowed: Vec<&str> = legacy.to_vec();
+    allowed.extend_from_slice(allowed_extended_keys(kind.as_str()));
+    require_known_keys(obj, &allowed, label)?;
+    collect_extended_patch(kind.as_str(), obj)?;
+    Ok(())
+}
+
 fn validate_note_patch(
     doc: &hwp2x::Document,
     location: &ResolvedLocation,
-    kind: ObjectKind,
     patch: &Value,
 ) -> Result<(), ConsorsOfficeError> {
     let Some(obj) = patch.as_object() else {
         return Err(invalid("개체 속성 요청은 JSON 객체여야 합니다."));
     };
+    let kind = location.actual_kind;
     let note = note_at(doc, location)?;
     let paragraph = &note.paragraphs[location.note_para_idx];
     let control = paragraph.runs[location.run_idx]
@@ -732,7 +875,7 @@ fn validate_note_patch(
         .ok_or_else(|| invalid("각주·미주 안 개체를 찾지 못했습니다."))?;
     match (kind, control) {
         (ObjectKind::Table, InlineControl::Table(_)) => {
-            require_known_keys(
+            require_note_keys(
                 obj,
                 &[
                     "width",
@@ -747,6 +890,7 @@ fn validate_note_patch(
                     "outerMarginBottom",
                     "textWrap",
                 ],
+                kind,
                 "표",
             )?;
             validate_common_units(obj)?;
@@ -770,9 +914,10 @@ fn validate_note_patch(
             let _ = optional_bool(obj, "repeatHeader")?;
         }
         (ObjectKind::Picture, InlineControl::Picture(_)) => {
-            require_known_keys(
+            require_note_keys(
                 obj,
                 &["width", "height", "treatAsChar", "textWrap", "description"],
+                kind,
                 "그림",
             )?;
             validate_common_units(obj)?;
@@ -787,7 +932,7 @@ fn validate_note_patch(
             let _ = optional_bool(obj, "treatAsChar")?;
         }
         (ObjectKind::Shape { .. }, InlineControl::Shape(_)) => {
-            require_known_keys(
+            require_note_keys(
                 obj,
                 &[
                     "width",
@@ -800,6 +945,7 @@ fn validate_note_patch(
                     "strokeWidth",
                     "fillColor",
                 ],
+                kind,
                 "도형",
             )?;
             validate_common_units(obj)?;
@@ -832,9 +978,10 @@ fn validate_note_patch(
             let _ = optional_bool(obj, "treatAsChar")?;
         }
         (ObjectKind::TextBox, InlineControl::TextBox(_)) => {
-            require_known_keys(
+            require_note_keys(
                 obj,
                 &["width", "height", "treatAsChar", "textWrap"],
+                kind,
                 "글상자",
             )?;
             validate_common_units(obj)?;
@@ -844,7 +991,7 @@ fn validate_note_patch(
             let _ = optional_bool(obj, "treatAsChar")?;
         }
         (ObjectKind::Equation, InlineControl::Equation(_)) => {
-            require_known_keys(
+            require_note_keys(
                 obj,
                 &[
                     "script",
@@ -854,6 +1001,7 @@ fn validate_note_patch(
                     "height",
                     "treatAsChar",
                 ],
+                kind,
                 "수식",
             )?;
             validate_common_units(obj)?;
@@ -887,7 +1035,7 @@ fn validate_note_patch(
             let _ = optional_bool(obj, "treatAsChar")?;
         }
         (ObjectKind::Chart, InlineControl::Chart(_)) => {
-            require_known_keys(obj, &["width", "height"], "차트")?;
+            require_note_keys(obj, &["width", "height"], kind, "차트")?;
             validate_common_units(obj)?;
         }
         _ => return Err(invalid("각주·미주 안 개체 종류가 주소와 맞지 않습니다.")),

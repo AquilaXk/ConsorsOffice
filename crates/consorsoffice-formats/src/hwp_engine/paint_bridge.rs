@@ -446,11 +446,11 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                     decorations.insert(
                         "rotated".to_string(),
                         json!({
-                            "angle_deg": number(op, "angle_deg")
+                            "angleDeg": number(op, "angle_deg")
                                 .or_else(|| number(op, "angleDeg"))
                                 .unwrap_or(0.0),
-                            "pivot_x": x,
-                            "pivot_y": y,
+                            "pivotX": x,
+                            "pivotY": y,
                         }),
                     );
                 }

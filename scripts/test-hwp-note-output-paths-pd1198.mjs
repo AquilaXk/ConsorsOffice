@@ -134,7 +134,12 @@ test("note object properties prefetch, normalize and filter patches", async () =
   });
   await bridge.flushPendingOps();
   const pictureSet = calls.find((c) => c.op === "setNoteObjectProperties");
-  assert.deepEqual(pictureSet.patch, { width: 3000, description: "수정" });
+  assert.deepEqual(pictureSet.patch, {
+    width: 3000,
+    description: "수정",
+    horzOffset: 999,
+    rotationAngle: 45,
+  });
   assert.deepEqual(pictureSet.noteRef, NOTE_REF);
 
   const shape = await bridge.prefetchNoteObjectProperties(NOTE_REF, "shape");
@@ -319,7 +324,7 @@ test("studio routes note object edits through noteRef instead of root addresses"
   assert.match(handler, /findNoteTableAtClick/);
   assert.match(handler, /prefetchNoteObjectProperties\(nr, 'table'\)/);
   const tableHandler = read("apps/hwp-studio/src/upstream/engine/input-handler-table.ts");
-  assert.match(tableHandler, /getNoteTableProperties/);
+  assert.match(tableHandler, /getNoteObjectProperties\(ref\.noteRef, 'table'\)/);
   assert.match(tableHandler, /resizeNoteObject|setNoteObjectProperties/);
   const keyboard = read("apps/hwp-studio/src/upstream/engine/input-handler-keyboard.ts");
   assert.match(keyboard, /deleteSelectedObject[\s\S]{0,500}deleteNoteObject/);

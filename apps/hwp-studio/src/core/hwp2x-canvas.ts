@@ -47,6 +47,8 @@ export interface Hwp2xPaintOp {
   mime?: string;
   data_base64?: string;
   label?: string;
+  angle_deg?: number;
+  angleDeg?: number;
 }
 
 export interface Hwp2xLayerPlane {
@@ -273,7 +275,8 @@ export function paintHwp2xLayerTree(
           ctx.fill();
           break;
         }
-        case 'textRun': {
+        case 'textRun':
+        case 'rotatedTextRun': {
           const text = op.text ?? '';
           if (!text) break;
           const sizePx = op.font_size_px && op.font_size_px > 0 ? op.font_size_px : 13.33;
@@ -285,24 +288,38 @@ export function paintHwp2xLayerTree(
           ctx.textBaseline = 'alphabetic';
           const x = op.x ?? 0;
           const y = op.y ?? 0;
-          ctx.fillText(text, x, y);
+          const angleDeg = op.op === 'rotatedTextRun'
+            ? (typeof op.angle_deg === 'number' ? op.angle_deg : (typeof op.angleDeg === 'number' ? op.angleDeg : 0))
+            : 0;
+          const rotated = Math.abs(angleDeg) > 1e-6;
+          if (rotated) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angleDeg * Math.PI / 180);
+            ctx.fillText(text, 0, 0);
+          } else {
+            ctx.fillText(text, x, y);
+          }
           const runWidth = op.width_px && op.width_px > 0 ? op.width_px : ctx.measureText(text).width;
+          const baseY = rotated ? 0 : y;
+          const baseX = rotated ? 0 : x;
           if (op.underline) {
             ctx.strokeStyle = cssColor(op.color);
             ctx.lineWidth = Math.max(0.75, sizePx * 0.06);
             ctx.beginPath();
-            ctx.moveTo(x, y + sizePx * 0.14);
-            ctx.lineTo(x + runWidth, y + sizePx * 0.14);
+            ctx.moveTo(baseX, baseY + sizePx * 0.14);
+            ctx.lineTo(baseX + runWidth, baseY + sizePx * 0.14);
             ctx.stroke();
           }
           if (op.strikeout) {
             ctx.strokeStyle = cssColor(op.color);
             ctx.lineWidth = Math.max(0.75, sizePx * 0.06);
             ctx.beginPath();
-            ctx.moveTo(x, y - sizePx * 0.3);
-            ctx.lineTo(x + runWidth, y - sizePx * 0.3);
+            ctx.moveTo(baseX, baseY - sizePx * 0.3);
+            ctx.lineTo(baseX + runWidth, baseY - sizePx * 0.3);
             ctx.stroke();
           }
+          if (rotated) ctx.restore();
           break;
         }
         case 'drawImage': {

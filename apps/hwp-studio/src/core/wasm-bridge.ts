@@ -4706,27 +4706,58 @@ export class WasmBridge {
   }
 
   private noteObjectPatchFor(objectType: string, patch: Record<string, unknown>): Record<string, unknown> {
+    const pictureExt = [
+      'sizeProtect', 'vertRelTo', 'vertAlign', 'horzRelTo', 'horzAlign', 'vertOffset', 'horzOffset',
+      'restrictInPage', 'allowOverlap', 'rotationAngle', 'horzFlip', 'vertFlip', 'originalWidth',
+      'originalHeight', 'cropLeft', 'cropTop', 'cropRight', 'cropBottom', 'paddingLeft', 'paddingTop',
+      'paddingRight', 'paddingBottom', 'outerMarginLeft', 'outerMarginTop', 'outerMarginRight',
+      'outerMarginBottom', 'borderColor', 'borderWidth', 'hasCaption', 'captionDirection',
+      'captionVertAlign', 'captionWidth', 'captionSpacing', 'captionMaxWidth', 'captionIncludeMargin',
+      'brightness', 'contrast', 'effect', 'transparency', 'shadowType', 'shadowColor', 'shadowOffsetX',
+      'shadowOffsetY', 'shadowTransparency', 'reflectionEnabled', 'reflectionSize',
+      'reflectionDistance', 'glowEnabled', 'glowColor', 'glowTransparency', 'glowSize',
+      'softEdgeEnabled', 'softEdgeSize',
+    ];
+    const shapeExt = [
+      'sizeProtect', 'vertRelTo', 'vertAlign', 'horzRelTo', 'horzAlign', 'restrictInPage',
+      'allowOverlap', 'rotationAngle', 'horzFlip', 'vertFlip', 'outerMarginLeft', 'outerMarginTop',
+      'outerMarginRight', 'outerMarginBottom', 'hasCaption', 'captionDirection', 'captionVertAlign',
+      'captionWidth', 'captionSpacing', 'captionMaxWidth', 'captionIncludeMargin', 'borderColor',
+      'borderWidth', 'borderAttr', 'borderOutlineStyle', 'lineType', 'lineEndShape', 'arrowStart',
+      'arrowEnd', 'arrowStartSize', 'arrowEndSize', 'tbMarginLeft', 'tbMarginRight', 'tbMarginTop',
+      'tbMarginBottom', 'tbVerticalAlign', 'roundRate', 'fillType', 'fillBgColor', 'fillPatColor',
+      'fillPatType', 'fillAlpha', 'gradientType', 'gradientAngle', 'gradientCenterX',
+      'gradientCenterY', 'gradientBlur', 'gradientStartColor', 'gradientEndColor', 'shadowType',
+      'shadowColor', 'shadowOffsetX', 'shadowOffsetY', 'shadowTransparency', 'reflectionEnabled',
+      'reflectionSize', 'reflectionDistance', 'glowEnabled', 'glowColor', 'glowTransparency',
+      'glowSize', 'softEdgeEnabled', 'softEdgeSize', 'description',
+    ];
+    const tableExt = [
+      'horzOffset', 'vertOffset', 'horzRelTo', 'vertRelTo', 'horzAlign', 'vertAlign',
+      'sizeProtect', 'restrictInPage', 'allowOverlap',
+    ];
     const allowed = new Set<string>(
       objectType === 'picture'
-        ? ['width', 'height', 'treatAsChar', 'textWrap', 'description']
+        ? ['width', 'height', 'treatAsChar', 'textWrap', 'description', ...pictureExt]
         : objectType === 'table'
           ? ['width', 'height', 'treatAsChar', 'repeatHeader', 'pageBreak', 'cellSpacing',
-             'outerMarginLeft', 'outerMarginRight', 'outerMarginTop', 'outerMarginBottom', 'textWrap']
+             'outerMarginLeft', 'outerMarginRight', 'outerMarginTop', 'outerMarginBottom', 'textWrap',
+             ...tableExt]
           : objectType === 'equation'
             ? ['script', 'fontSize', 'color', 'width', 'height', 'treatAsChar']
             : ['width', 'height', 'treatAsChar', 'textWrap', 'horzOffset', 'vertOffset',
-               'strokeColor', 'strokeWidth', 'fillColor'],
+               'strokeColor', 'strokeWidth', 'fillColor', ...shapeExt],
     );
     const out: Record<string, unknown> = {};
+    const shapeAlias = objectType === 'shape' || objectType === 'line' || objectType === 'textbox';
     for (const [key, value] of Object.entries(patch ?? {})) {
+      if (shapeAlias) {
+        if (key === 'borderColor') { out.strokeColor = value; continue; }
+        if (key === 'borderWidth') { out.strokeWidth = value; continue; }
+        if (key === 'fillBgColor') { out.fillColor = typeof value === 'number' ? value : null; continue; }
+      }
       if (allowed.has(key)) {
         out[key] = value;
-        continue;
-      }
-      if ((objectType === 'shape' || objectType === 'line')) {
-        if (key === 'borderColor') out.strokeColor = value;
-        else if (key === 'borderWidth') out.strokeWidth = value;
-        else if (key === 'fillBgColor') out.fillColor = typeof value === 'number' ? value : null;
       }
     }
     return out;

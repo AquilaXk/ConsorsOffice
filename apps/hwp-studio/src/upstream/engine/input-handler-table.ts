@@ -702,10 +702,12 @@ export function moveSelectedTable(this: any, key: 'ArrowUp' | 'ArrowDown' | 'Arr
 
   if (ref.noteRef) {
     try {
-      const props = this.wasm.getNoteTableProperties(ref.noteRef);
+      const cached = this.wasm.getNoteObjectProperties(ref.noteRef, 'table');
+      const baseH = typeof cached.horzOffset === 'number' ? cached.horzOffset : 0;
+      const baseV = typeof cached.vertOffset === 'number' ? cached.vertOffset : 0;
       this.wasm.setNoteObjectProperties(ref.noteRef, 'table', {
-        outerMarginLeft: Math.max(0, props.outerLeft + deltaH),
-        outerMarginTop: Math.max(0, props.outerTop + deltaV),
+        horzOffset: baseH + deltaH,
+        vertOffset: baseV + deltaV,
       });
       this.eventBus.emit('document-changed');
       this.renderTableObjectSelection();
@@ -735,7 +737,7 @@ export function moveSelectedTable(this: any, key: 'ArrowUp' | 'ArrowDown' | 'Arr
 export function moveSelectedPicture(this: any, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): void {
   const refs = this.cursor.getSelectedPictureRefs();
   const ref = this.cursor.getSelectedPictureRef();
-  if (!ref || ref.noteRef) return;
+  if (!ref) return;
 
   const step = Math.round(this.gridStepMm * 7200 / 25.4); // mm → HWPUNIT
   let deltaH = 0;
@@ -749,6 +751,34 @@ export function moveSelectedPicture(this: any, key: 'ArrowUp' | 'ArrowDown' | 'A
 
   // 다중 선택: 모든 선택된 개체를 동일 delta만큼 이동
   const targets = refs.length > 1 ? refs : [ref];
+  if (ref.noteRef) {
+    try {
+      const applyOffsets = () => {
+        for (const r of targets) {
+          const props = getObjectProperties.call(this, r);
+          const baseH = typeof props.horzOffset === 'number' ? props.horzOffset : 0;
+          const baseV = typeof props.vertOffset === 'number' ? props.vertOffset : 0;
+          setObjectProperties.call(this, r, {
+            horzOffset: baseH + deltaH,
+            vertOffset: baseV + deltaV,
+          });
+        }
+      };
+      this.executeOperation({
+        kind: 'snapshot',
+        operationType: 'moveNoteObjectOffset',
+        operation: () => {
+          applyOffsets();
+          return this.cursor.getPosition();
+        },
+      });
+      this.eventBus.emit('document-changed');
+      this.renderPictureObjectSelection();
+    } catch (err) {
+      console.warn('[InputHandler] 각주·미주 개체 이동 실패:', err);
+    }
+    return;
+  }
   try {
     for (const r of targets) {
       const props = getObjectProperties.call(this, r);

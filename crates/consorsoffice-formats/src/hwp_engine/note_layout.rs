@@ -28,7 +28,7 @@
 //!   anchored inside headers or footers (which v1 never collects) are laid out once on the first
 //!   page where their header/footer applies.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use hwp2x::model::{ColumnDef, Document, InlineControl, Paragraph, Run, Section, VerticalTextMode};
 use hwp2x::{EditorSession, HwpUnit};
@@ -43,6 +43,8 @@ use super::control_layout::{
     page_section_from_tree, parse_rendered_page, Anchor, ChartRect, HwpControlLayoutItem,
     HwpNoteControlRef,
 };
+use super::note_props::NoteObjectProps;
+use super::note_render::{apply_note_object_props, RenderFrame, SliceObjectCtx};
 use super::render::host_hwp_font_env;
 
 /// v1 label text run: 10px Noto Serif KR, rgb(51, 65, 85), baseline `slot_top + 10`.
@@ -350,9 +352,11 @@ fn enumerate_notes(doc: &Document) -> Vec<NoteInstance> {
 
 #[derive(Debug, Clone)]
 struct NoteSlice {
-    /// Slice height in page pixels from `origin_y`.
+    /// Height in page pixels from `origin_y`.
     height: f64,
     origin_y: f64,
+    /// First note paragraph index represented by this slice.
+    para_base: usize,
     /// Rendered ops by layer (`behindText` | `body` | `inFrontOfText`) in temp page coordinates.
     ops: Vec<(String, Value)>,
     items: Vec<HwpControlLayoutItem>,
@@ -491,24 +495,35 @@ fn strip_marker_chart_content(tree: &mut Value, marker_rects: &[Anchor]) -> Opti
 /// Lays out one note's paragraphs in a private single-section v1 session, one slice per private
 /// page. `content_height` overrides the private page content height (used to split a note into
 /// smaller slices that fit the space left above the body flow); `None` keeps the section page.
-fn layout_note_slices(
+#[allow(
+    clippy::too_many_arguments,
+    reason = "paragraph range and page height thread the layout"
+)]
+fn layout_note_slices_range(
     doc: &Document,
     section: &Section,
     note: &NoteInstance,
+    para_start: usize,
+    para_len: usize,
+    with_prefix: bool,
     content_height: Option<f64>,
 ) -> Option<Vec<NoteSlice>> {
-    if note.paragraphs.is_empty() {
+    let end = para_start.checked_add(para_len)?;
+    let source = note.paragraphs.get(para_start..end)?;
+    if source.is_empty() {
         return None;
     }
-    let mut paragraphs = note.paragraphs.clone();
-    let prefix = format!("{}) ", note.number);
-    let char_shape_id = paragraphs
-        .first()
-        .and_then(|para| para.runs.first())
-        .map(|run| run.char_shape_id)
-        .unwrap_or(0);
-    if let Some(first) = paragraphs.first_mut() {
-        first.runs.insert(0, Run::text(char_shape_id, prefix));
+    let mut paragraphs = source.to_vec();
+    if with_prefix {
+        let prefix = format!("{}) ", note.number);
+        let char_shape_id = paragraphs
+            .first()
+            .and_then(|para| para.runs.first())
+            .map(|run| run.char_shape_id)
+            .unwrap_or(0);
+        if let Some(first) = paragraphs.first_mut() {
+            first.runs.insert(0, Run::text(char_shape_id, prefix));
+        }
     }
 
     let mut temp_section = section.clone();
@@ -628,6 +643,7 @@ fn layout_note_slices(
         slices.push(NoteSlice {
             height: (max_y - min_y).max(1.0),
             origin_y: min_y,
+            para_base: para_start,
             ops: rendered_ops,
             items,
         });
@@ -639,20 +655,24 @@ fn layout_note_slices(
 }
 
 /// Translates a note slice's control items to real page coordinates and note addresses.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "translation threads note, slice and chart state"
+)]
 fn translate_note_items(
     doc: &Document,
     charts: &[HwpChartRef],
     note: &NoteInstance,
-    slice: &NoteSlice,
-    slot_top: f64,
+    para_base: usize,
+    items: &[HwpControlLayoutItem],
+    dy: f64,
     out: &mut Vec<HwpControlLayoutItem>,
     chart_rects: &mut Vec<Anchor>,
 ) {
-    let dy = slot_top - slice.origin_y;
-    for item in &slice.items {
+    for item in items {
         if item.kind == "ole" {
             let temp_container = item.chart_container.clone().unwrap_or_default();
-            let temp_para = item.para_idx.unwrap_or(0);
+            let temp_para = item.para_idx.unwrap_or(0) + para_base;
             let temp_control = item.control_idx.unwrap_or(0);
             let mut container = note.anchor_path.clone();
             container.push(HwpChartContainerRef {
@@ -697,12 +717,13 @@ fn translate_note_items(
         }
         real.sec_idx = Some(note.section);
         real.para_idx = Some(note.root_paragraph);
+        let note_para_idx = item.para_idx.unwrap_or(0) + para_base;
         real.note_ref = Some(HwpNoteControlRef {
             kind: note.kind.as_str(),
             section_idx: note.section,
             para_idx: note.root_paragraph,
             control_idx: note.note_ordinal,
-            note_para_idx: item.para_idx.unwrap_or(0),
+            note_para_idx,
             inner_control_idx: item.control_idx.unwrap_or(0),
         });
         real.header_footer = None;
@@ -711,7 +732,7 @@ fn translate_note_items(
             note.section,
             note.root_paragraph,
             note.note_ordinal,
-            item.para_idx.unwrap_or(0),
+            note_para_idx,
             item.control_idx.unwrap_or(0),
         ];
         out.push(real);
@@ -1112,11 +1133,12 @@ struct LayoutBuilder<'a> {
     doc: &'a Document,
     instances: &'a [NoteInstance],
     charts: &'a [HwpChartRef],
+    note_props: &'a NoteObjectProps,
     inner_count: usize,
     inner_pages: &'a [PageData],
     virtual_pages: Vec<VirtualNotePage>,
     slots: BTreeMap<usize, (NoteAreaMode, Vec<PlacedSlot>)>,
-    slice_cache: HashMap<(usize, u64), Vec<NoteSlice>>,
+    slice_cache: HashMap<(usize, usize, usize, bool, u64), Vec<NoteSlice>>,
 }
 
 impl<'a> LayoutBuilder<'a> {
@@ -1124,14 +1146,39 @@ impl<'a> LayoutBuilder<'a> {
         height.to_bits()
     }
 
-    fn cached_slices(&mut self, note_idx: usize, content_height: f64) -> Option<Vec<NoteSlice>> {
-        let key = (note_idx, Self::tick_bits(content_height));
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "paragraph range and page height thread the cache"
+    )]
+    fn cached_slices(
+        &mut self,
+        note_idx: usize,
+        para_start: usize,
+        para_len: usize,
+        with_prefix: bool,
+        content_height: f64,
+    ) -> Option<Vec<NoteSlice>> {
+        let key = (
+            note_idx,
+            para_start,
+            para_len,
+            with_prefix,
+            Self::tick_bits(content_height),
+        );
         if let Some(hit) = self.slice_cache.get(&key) {
             return Some(hit.clone());
         }
         let note = &self.instances[note_idx];
         let section = self.doc.sections.get(note.section)?;
-        let slices = layout_note_slices(self.doc, section, note, Some(content_height))?;
+        let slices = layout_note_slices_range(
+            self.doc,
+            section,
+            note,
+            para_start,
+            para_len,
+            with_prefix,
+            Some(content_height),
+        )?;
         self.slice_cache.insert(key, slices.clone());
         Some(slices)
     }
@@ -1181,13 +1228,15 @@ impl<'a> LayoutBuilder<'a> {
         candidate: Option<&LabelCandidate>,
         start_pos: usize,
     ) -> bool {
-        let note = &self.instances[note_idx];
-        let Some(geom) = section_geometry(self.doc, note.section) else {
+        let section_idx = self.instances[note_idx].section;
+        let para_count = self.instances[note_idx].paragraphs.len();
+        let Some(geom) = section_geometry(self.doc, section_idx) else {
             return false;
         };
         let full_h = geom.full_content_height();
         let natural_limit = mode.slice_limit(full_h);
-        let Some(mut slices) = self.cached_slices(note_idx, natural_limit) else {
+        let Some(mut slices) = self.cached_slices(note_idx, 0, para_count, true, natural_limit)
+        else {
             return false;
         };
         if slices.is_empty() {
@@ -1220,7 +1269,8 @@ impl<'a> LayoutBuilder<'a> {
             if next_h >= chosen_h - 0.01 {
                 break;
             }
-            let Some(next_slices) = self.cached_slices(note_idx, next_h) else {
+            let Some(next_slices) = self.cached_slices(note_idx, 0, para_count, true, next_h)
+            else {
                 break;
             };
             if next_slices.is_empty() || next_slices.len() > MAX_NOTE_SLICES {
@@ -1230,13 +1280,31 @@ impl<'a> LayoutBuilder<'a> {
             slices = next_slices;
         }
 
+        let first_need = slices
+            .first()
+            .map(|slice| slice.height.max(NOTE_SLOT_MIN))
+            .unwrap_or(0.0);
+        if let Some(host) = hosts.get(start_pos) {
+            let cap = mode.max_new_slot_height(host.budget, self.page_slots(host.page_index));
+            if first_need > cap + 0.01 && cap + 0.01 >= NOTE_SLOT_MIN && para_count > 1 {
+                return self.place_typeset_note_chunked(
+                    mode,
+                    hosts,
+                    note_idx,
+                    source_page,
+                    candidate,
+                    start_pos,
+                );
+            }
+        }
+
         let mut pos = start_pos;
         for (slice_index, slice) in slices.iter().enumerate() {
             let need = slice.height.max(NOTE_SLOT_MIN);
             let mut placed = false;
             for _ in 0..(hosts.len().saturating_add(MAX_VIRTUAL_NOTE_PAGES + 1)) {
                 if pos >= hosts.len() {
-                    let Some(virtual_host) = self.create_virtual_host(note.section) else {
+                    let Some(virtual_host) = self.create_virtual_host(section_idx) else {
                         return false;
                     };
                     hosts.push(virtual_host);
@@ -1273,6 +1341,118 @@ impl<'a> LayoutBuilder<'a> {
             }
         }
         true
+    }
+
+    /// Splits a multi-paragraph note at paragraph boundaries so the leading paragraphs stay on
+    /// the anchor page when the private layout minimum page height (20mm) would push the whole
+    /// note to the next page. Only paragraph-boundary splits are attempted; a single paragraph
+    /// taller than the remaining space still moves whole.
+    #[allow(clippy::too_many_arguments, reason = "placement threads host state")]
+    fn place_typeset_note_chunked(
+        &mut self,
+        mode: NoteAreaMode,
+        hosts: &mut Vec<HostPage>,
+        note_idx: usize,
+        source_page: Option<usize>,
+        candidate: Option<&LabelCandidate>,
+        start_pos: usize,
+    ) -> bool {
+        let section_idx = self.instances[note_idx].section;
+        let para_count = self.instances[note_idx].paragraphs.len();
+        let Some(geom) = section_geometry(self.doc, section_idx) else {
+            return false;
+        };
+        let content_h = mode.slice_limit(geom.full_content_height());
+        let mut queue: VecDeque<(usize, usize, bool)> = VecDeque::new();
+        queue.push_back((0, para_count, true));
+        let mut pos = start_pos;
+        let mut first_placed = false;
+        while let Some((para_start, para_len, piece_first)) = queue.pop_front() {
+            let Some(slices) =
+                self.cached_slices(note_idx, para_start, para_len, piece_first, content_h)
+            else {
+                return first_placed;
+            };
+            if slices.is_empty() || slices.len() > MAX_NOTE_SLICES {
+                return first_placed;
+            }
+            let mut restarted = false;
+            for (slice_index, slice) in slices.iter().enumerate() {
+                let need = slice.height.max(NOTE_SLOT_MIN);
+                let mut placed = false;
+                for _ in 0..(hosts.len().saturating_add(MAX_VIRTUAL_NOTE_PAGES + 2)) {
+                    if pos >= hosts.len() {
+                        let Some(virtual_host) = self.create_virtual_host(section_idx) else {
+                            return first_placed;
+                        };
+                        hosts.push(virtual_host);
+                    }
+                    let host = hosts[pos];
+                    let cap =
+                        mode.max_new_slot_height(host.budget, self.page_slots(host.page_index));
+                    if cap + 0.01 >= need {
+                        let first = piece_first && slice_index == 0;
+                        self.ensure_slot(
+                            mode,
+                            host.page_index,
+                            PlacedSlot {
+                                height: need,
+                                content: SlotContent::Typeset {
+                                    note_idx,
+                                    slice: slice.clone(),
+                                    first,
+                                    source_page: if first { source_page } else { None },
+                                    op_index: if first {
+                                        candidate.map(|c| c.op_index)
+                                    } else {
+                                        None
+                                    },
+                                },
+                            },
+                        );
+                        placed = true;
+                        first_placed = first_placed || first;
+                        break;
+                    }
+                    if slice_index == 0 && para_len > 1 && cap + 0.01 >= NOTE_SLOT_MIN {
+                        let mut split_k = 0usize;
+                        for k in 1..para_len {
+                            let Some(prefix) =
+                                self.cached_slices(note_idx, para_start, k, piece_first, content_h)
+                            else {
+                                break;
+                            };
+                            if prefix.len() != 1 {
+                                break;
+                            }
+                            let height = prefix[0].height.max(NOTE_SLOT_MIN);
+                            if height <= cap + 0.01 {
+                                split_k = k;
+                            } else {
+                                break;
+                            }
+                        }
+                        if split_k > 0 {
+                            queue.push_front((para_start + split_k, para_len - split_k, false));
+                            queue.push_front((para_start, split_k, piece_first));
+                            restarted = true;
+                            break;
+                        }
+                    }
+                    pos += 1;
+                }
+                if restarted {
+                    break;
+                }
+                if !placed {
+                    return first_placed;
+                }
+            }
+            if restarted {
+                continue;
+            }
+        }
+        first_placed
     }
 
     #[allow(clippy::too_many_arguments, reason = "placement threads host state")]
@@ -1325,7 +1505,10 @@ fn host_start(hosts: &[HostPage], anchor_page: usize) -> usize {
 }
 
 /// Builds note typesetting plans for every page of the session's current document.
-pub(crate) fn build_note_layout(session: &EditorSession) -> NoteLayout {
+pub(crate) fn build_note_layout(
+    session: &EditorSession,
+    note_props: &NoteObjectProps,
+) -> NoteLayout {
     let doc = session.document();
     let inner_count = session.page_count();
     let instances = enumerate_notes(doc);
@@ -1462,6 +1645,7 @@ pub(crate) fn build_note_layout(session: &EditorSession) -> NoteLayout {
         doc,
         instances: &instances,
         charts: &charts,
+        note_props,
         inner_count,
         inner_pages: &pages,
         virtual_pages: Vec::new(),
@@ -1674,9 +1858,25 @@ fn finalize_layout(builder: &mut LayoutBuilder<'_>, inner_count: usize) -> NoteL
                 } => {
                     let note = &builder.instances[*note_idx];
                     let dy = slot_top - slice.origin_y;
+                    let mut slice_ops = slice.ops.clone();
+                    let mut slice_items = slice.items.clone();
+                    let ctx = SliceObjectCtx {
+                        note_kind: note.kind.as_str(),
+                        section: note.section,
+                        root_para: note.root_paragraph,
+                        control_idx: note.note_ordinal,
+                        paragraphs: &note.paragraphs,
+                        props: builder.note_props,
+                    };
+                    let frame = RenderFrame {
+                        page_w: geom.page_w,
+                        page_h: geom.page_h,
+                        final_dy: dy,
+                    };
+                    apply_note_object_props(&mut slice_ops, &mut slice_items, &ctx, &frame);
                     let mut body_ops = Vec::new();
                     let mut other_ops = Vec::new();
-                    for (plane, mut op) in slice.ops.clone() {
+                    for (plane, mut op) in slice_ops {
                         shift_op_y(&mut op, dy);
                         if plane == "body" {
                             body_ops.push(op);
@@ -1710,8 +1910,9 @@ fn finalize_layout(builder: &mut LayoutBuilder<'_>, inner_count: usize) -> NoteL
                         builder.doc,
                         builder.charts,
                         note,
-                        slice,
-                        slot_top,
+                        slice.para_base,
+                        &slice_items,
+                        dy,
                         &mut plan.controls,
                         &mut plan.chart_rects,
                     );

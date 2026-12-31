@@ -36,6 +36,9 @@ use super::memo::{
 use super::note_layout::{
     apply_note_plan, build_note_layout, note_signature, virtual_page_tree, NoteLayout,
 };
+use super::note_props::{
+    patch_hwp5_note_meta, patch_hwpx_note_meta, read_note_meta, NoteObjectProps,
+};
 use super::{
     detect_hwp_security_level, host_hwp_font_env, infer_hwp_format, is_hwp_distribution,
     is_hwp_encrypted, map_hwp2x_error, parse_hwp_bytes_with_limits, pd262_parse_limits,
@@ -809,6 +812,7 @@ struct SnapshotEntry {
     memo_shapes: Vec<HwpMemoShape>,
     memo_shapes_explicit: bool,
     next_memo_id: u32,
+    note_object_props: NoteObjectProps,
     bytes: usize,
 }
 
@@ -857,6 +861,7 @@ pub struct HwpEditorSession {
     memo_shapes: Vec<HwpMemoShape>,
     memo_shapes_explicit: bool,
     next_memo_id: u32,
+    pub(crate) note_object_props: NoteObjectProps,
     layout_extras: Mutex<Option<Arc<LayoutExtras>>>,
 }
 
@@ -896,6 +901,7 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
+            note_object_props: NoteObjectProps::new(),
             layout_extras: Mutex::new(None),
         }
     }
@@ -927,12 +933,16 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
+            note_object_props: NoteObjectProps::new(),
             layout_extras: Mutex::new(None),
         }
     }
 
     /// Wraps an already parsed and normalized document for layout-only output rendering.
-    pub(crate) fn from_document_for_layout(doc: Document) -> Self {
+    pub(crate) fn from_document_for_layout(
+        doc: Document,
+        note_object_props: NoteObjectProps,
+    ) -> Self {
         let inner = EditorSession::from_document(doc, "", false, host_hwp_font_env());
         let estimated_bytes = estimate_document_bytes(inner.document(), BASELINE_SESSION_BYTES);
         Self {
@@ -954,6 +964,7 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
+            note_object_props,
             layout_extras: Mutex::new(None),
         }
     }
@@ -998,6 +1009,7 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
+            note_object_props: NoteObjectProps::new(),
             layout_extras: Mutex::new(None),
         };
         if !has_secret && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
@@ -1022,6 +1034,9 @@ impl HwpEditorSession {
                     session.refresh_estimated_bytes();
                 }
             }
+        }
+        if !has_secret {
+            session.note_object_props = read_note_meta(bytes)?;
         }
         if session.estimated_bytes == 0 {
             let doc_bytes = estimate_document_bytes(session.inner.document(), session.base_bytes);
@@ -1112,6 +1127,7 @@ impl HwpEditorSession {
             memo_shapes: self.memo_shapes.clone(),
             memo_shapes_explicit: self.memo_shapes_explicit,
             next_memo_id: self.next_memo_id,
+            note_object_props: self.note_object_props.clone(),
             bytes: needed,
         });
         self.snapshot_bytes = self.snapshot_bytes.saturating_add(needed);
@@ -1136,6 +1152,7 @@ impl HwpEditorSession {
         self.memo_shapes = entry.memo_shapes;
         self.memo_shapes_explicit = entry.memo_shapes_explicit;
         self.next_memo_id = entry.next_memo_id;
+        self.note_object_props = entry.note_object_props;
         self.invalidate_layout_extras();
         let _ = self.refresh_estimated_bytes();
         true
@@ -1346,11 +1363,12 @@ impl HwpEditorSession {
             .inner
             .export_hwp()
             .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))?;
-        if document_has_chart(self.inner.document()) {
-            patch_hwp5_chart_records(&raw)
+        let patched = if document_has_chart(self.inner.document()) {
+            patch_hwp5_chart_records(&raw)?
         } else {
-            Ok(raw)
-        }
+            raw
+        };
+        patch_hwp5_note_meta(&patched, &self.note_object_props)
     }
 
     /// Exports HWP 5.0 distribution (view-only, `/ViewText` encrypted) bytes.
@@ -1511,15 +1529,17 @@ impl HwpEditorSession {
         } else {
             patch_hwpx_chart_parts(&raw, &charts)?
         };
-        if self.memos.is_empty() && !self.memo_shapes_explicit {
-            return repack_hwpx_with_ratio_guard(&raw);
-        }
-        let patched = patch_hwpx_with_memos(
-            &raw,
-            &self.memos,
-            &self.memo_shapes,
-            self.memo_shapes_explicit,
-        )?;
+        let raw = if self.memos.is_empty() && !self.memo_shapes_explicit {
+            raw
+        } else {
+            patch_hwpx_with_memos(
+                &raw,
+                &self.memos,
+                &self.memo_shapes,
+                self.memo_shapes_explicit,
+            )?
+        };
+        let patched = patch_hwpx_note_meta(&raw, &self.note_object_props)?;
         repack_hwpx_with_ratio_guard(&patched)
     }
 
@@ -1908,7 +1928,7 @@ impl HwpEditorSession {
 
     pub(crate) fn layout_extras(&self) -> Result<Arc<LayoutExtras>, ConsorsOfficeError> {
         let refs = collect_chart_refs(self.inner.document());
-        let key = layout_extras_key(&self.inner, &refs);
+        let key = layout_extras_key(&self.inner, &refs, &self.note_object_props);
         if let Ok(cache) = self.layout_extras.lock() {
             if let Some(cached) = cache.as_ref() {
                 if cached.key == key {
@@ -1923,7 +1943,7 @@ impl HwpEditorSession {
             .map(|reference| chart_by_ref(doc, reference).is_some_and(is_empty_chart))
             .collect();
         let chart_map = build_chart_layout_map(doc, page_count);
-        let note_layout = build_note_layout(&self.inner);
+        let note_layout = build_note_layout(&self.inner, &self.note_object_props);
         let extras = Arc::new(LayoutExtras {
             key,
             chart_map,
@@ -4141,7 +4161,11 @@ fn layout_mix_bytes(hash: &mut u64, bytes: &[u8]) {
 
 /// Fast structural/chart/note fingerprint paired with the editor revision so direct model
 /// mutations (chart data edits, memo anchors) never reuse stale layout extras.
-fn layout_extras_key(session: &EditorSession, refs: &[HwpChartRef]) -> u64 {
+fn layout_extras_key(
+    session: &EditorSession,
+    refs: &[HwpChartRef],
+    note_props: &NoteObjectProps,
+) -> u64 {
     let doc = session.document();
     let mut hash = session.revision();
     layout_mix(&mut hash, doc.sections.len() as u64);
@@ -4172,6 +4196,10 @@ fn layout_extras_key(session: &EditorSession, refs: &[HwpChartRef]) -> u64 {
         }
     }
     layout_mix(&mut hash, note_signature(doc));
+    for (key, value) in note_props {
+        layout_mix_bytes(&mut hash, key.as_bytes());
+        layout_mix_bytes(&mut hash, value.to_string().as_bytes());
+    }
     hash
 }
 

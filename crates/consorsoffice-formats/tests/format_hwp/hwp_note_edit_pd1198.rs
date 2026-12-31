@@ -329,7 +329,7 @@ fn note_object_properties_edit_only_the_note_object() {
         .set_note_object_properties(
             &footnote0,
             "picture",
-            &json!({ "width": 1234, "rotationAngle": 45 }),
+            &json!({ "width": 1234, "rotationAngle": 400 }),
         )
         .is_err());
     assert_eq!(

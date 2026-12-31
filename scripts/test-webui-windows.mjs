@@ -327,13 +327,32 @@ test("the window bridge never hands a file system path to the page", async () =>
   assert.deepEqual(shell.named("open_file_in_new_window")[0].args, {});
 });
 
-test("opening a file from the start window closes the start window", async () => {
+test("opening documents from the start window keeps the home hub window open", async () => {
+  const entries = [{ id: "r1", name: "지난 문서.docx", kind: "DOC" }];
   const { document, shell, userClick } = await openWindow("?module=START&win=main", {
     open_file_in_new_window: () => ({ status: "opened" }),
+    open_document_window: () => ({ status: "opened" }),
+    open_recent_document: () => ({ status: "opened" }),
+    list_recent_documents: () => entries,
   });
+  userClick(document.querySelector('#home-screen [data-window-new="HWP"]'));
+  await flushAsyncTurns();
+  assert.deepEqual(shell.named("open_document_window")[0].args, { kind: "HWP" });
+  assert.equal(shell.named("close_current_window").length, 0, "new document keeps the hub");
+
   userClick(document.querySelector("#home-screen [data-file-open]"));
   await flushAsyncTurns();
-  assert.equal(shell.named("close_current_window").length, 1);
+  assert.equal(shell.named("open_file_in_new_window").length, 1);
+  assert.equal(shell.named("close_current_window").length, 0, "opening a file keeps the hub");
+
+  const card = document.querySelector('#home-screen .home-recent-card[data-recent-id="r1"]');
+  assert.ok(card, "the recent card is rendered");
+  userClick(card);
+  await flushAsyncTurns();
+  assert.deepEqual(shell.named("open_recent_document")[0].args, { id: "r1" });
+  assert.equal(shell.named("close_current_window").length, 0, "opening a recent document keeps the hub");
+  assert.equal(document.getElementById("app").dataset.windowKind, "start");
+  assert.equal(document.getElementById("home-screen").hidden, false);
 });
 
 test("a cancelled open dialog keeps the start window", async () => {
@@ -343,6 +362,32 @@ test("a cancelled open dialog keeps the start window", async () => {
   userClick(document.querySelector("#home-screen [data-file-open]"));
   await flushAsyncTurns();
   assert.equal(shell.named("close_current_window").length, 0);
+});
+
+test("skipping the start screen opens a real document window and closes the empty hub", async () => {
+  const storage = createMemoryStorage({
+    "consorsoffice.doc-options": JSON.stringify({ showStartScreen: false }),
+  });
+  const { document, shell } = await openWindow("?module=START&win=main", {
+    open_document_window: () => ({ status: "opened" }),
+  }, { localStorage: storage });
+  assert.deepEqual(shell.named("open_document_window")[0].args, { kind: "DOC" });
+  assert.equal(shell.named("close_current_window").length, 1);
+  assert.equal(document.getElementById("app").dataset.windowKind, "start", "the placeholder hub never becomes a document");
+  assert.equal(document.getElementById("home-screen"), null, "no home screen is mounted when it is skipped");
+});
+
+test("a failed skip-start document open falls back to the home hub", async () => {
+  const storage = createMemoryStorage({
+    "consorsoffice.doc-options": JSON.stringify({ showStartScreen: false }),
+  });
+  const { document, shell } = await openWindow("?module=START&win=main", {
+    open_document_window: () => { throw new Error("한도 초과"); },
+  }, { localStorage: storage });
+  assert.equal(shell.named("open_document_window").length, 1);
+  assert.equal(shell.named("close_current_window").length, 0);
+  assert.equal(document.getElementById("app").dataset.windowKind, "start");
+  assert.equal(document.getElementById("home-screen").hidden, false);
 });
 
 test("File menu 닫기 asks with the native prompt before discarding unsaved changes", async () => {

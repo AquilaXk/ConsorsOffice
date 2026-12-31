@@ -711,7 +711,7 @@ fn create_registered_window_with_options(
     Ok(())
 }
 
-/// The first window: the start screen, or the HWP window of `--smoke`. Uses the fixed primary label.
+/// The first window: the home hub, or the HWP window of `--smoke`. Uses the fixed primary label.
 pub fn create_primary_window(app: &AppHandle, kind: WindowKind) -> Result<(), String> {
     let state = app.state::<AppWindows>();
     locked(&state.registry).register(PRIMARY_LABEL, kind);
@@ -1041,7 +1041,6 @@ fn open_path_with_token(
     if let Some(label) = existing {
         focus::focus_window_with_token(app, &label, token);
         state.remember(app, &shown);
-        close_empty_start_windows(app);
         return Ok(OpenOutcome::FOCUSED);
     }
     check_window_limit(&locked(&state.registry))?;
@@ -1055,7 +1054,6 @@ fn open_path_with_token(
         if let Some(owner) = registry.find_by_path(&key).map(String::from) {
             drop(registry);
             focus::focus_window_with_token(app, &owner, token);
-            close_empty_start_windows(app);
             return Ok(OpenOutcome::FOCUSED);
         }
         check_window_limit(&registry)?;
@@ -1064,7 +1062,6 @@ fn open_path_with_token(
             registry.remove(&label);
             drop(registry);
             focus::focus_window_with_token(app, &owner, token);
-            close_empty_start_windows(app);
             return Ok(OpenOutcome::FOCUSED);
         }
     }
@@ -1089,7 +1086,6 @@ fn open_path_with_token(
     }
     state.remember(app, &shown);
     crate::os_recent::note_recent_document(app, &shown);
-    close_empty_start_windows(app);
     Ok(OpenOutcome::OPENED)
 }
 
@@ -1158,28 +1154,6 @@ fn open_size_refusal(kind: WindowKind, name: &str) -> String {
 fn open_failure(reason: &str, path: &Path, err: &std::io::Error) -> String {
     eprintln!("open: {reason} ({}): {err}", display_name(path));
     format!("{reason} ({})", display_name(path))
-}
-
-/// A document window exists now, so a start window with nothing in it has done its job (the page
-/// closes its own start window after the opens it starts; this covers the ones Rust starts).
-fn close_empty_start_windows(app: &AppHandle) {
-    let state = app.state::<AppWindows>();
-    let labels = locked(&state.registry).empty_start_labels();
-    if labels.is_empty() {
-        return;
-    }
-    {
-        let mut suppressed = locked(&state.suppressed_reveals);
-        for label in &labels {
-            suppressed.insert(label.clone());
-        }
-    }
-    for window in labels
-        .iter()
-        .filter_map(|label| app.get_webview_window(label))
-    {
-        let _ = window.close();
-    }
 }
 
 /// A document saved under a new path belongs to that path from now on (re-opening focuses it).

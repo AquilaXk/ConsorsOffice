@@ -1,14 +1,16 @@
-//! Window model of the desktop shell (PD-088): one window per document. This module holds the
-//! pure state and rules (kinds, launch URLs, titles, the path registry, the pending-open queue and
-//! the close decision); `window_commands.rs` wires them to Tauri. File system paths live only here
-//! and in `recent.rs`: nothing in this module is ever serialized to the WebView with a path in it.
+//! Window model of the desktop shell (PD-088, PD-1164): one window per document, beside the home
+//! hub window, which stays open while documents open and close in their own windows. This module
+//! holds the pure state and rules (kinds, launch URLs, titles, the path registry, the pending-open
+//! queue and the close decision); `window_commands.rs` wires them to Tauri. File system paths live
+//! only here and in `recent.rs`: nothing in this module is ever serialized to the WebView with a
+//! path in it.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// What a window hosts. `Start` is a regular-size window showing the start screen (PD-098); the
-/// others are document windows.
+/// What a window hosts. `Start` is a regular-size window showing the home hub (PD-098), which stays
+/// open beside the document windows (PD-1164); the others are document windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
     Start,
@@ -705,17 +707,6 @@ impl WindowRegistry {
         self.windows.len()
     }
 
-    /// Start windows with nothing in them: no document and no unsaved state. The page closes its own
-    /// start window once it opens a document; this is the same rule for the opens Rust starts
-    /// (drag and drop, Finder, a second launch).
-    pub fn empty_start_labels(&self) -> Vec<String> {
-        self.windows
-            .iter()
-            .filter(|(_, w)| w.kind == WindowKind::Start && !w.dirty && w.path_key.is_none())
-            .map(|(label, _)| label.clone())
-            .collect()
-    }
-
     pub fn document_window_count(&self) -> usize {
         self.windows
             .values()
@@ -723,7 +714,7 @@ impl WindowRegistry {
             .count()
     }
 
-    /// Labels of the document windows (everything but the start screen) in a stable order.
+    /// Labels of the document windows (everything but the home hub) in a stable order.
     pub fn document_labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = self
             .windows
@@ -1235,15 +1226,23 @@ mod tests {
     }
 
     #[test]
-    fn only_empty_start_windows_are_listed_for_cleanup() {
+    fn the_home_hub_window_stays_open_alongside_document_windows() {
         let mut registry = WindowRegistry::default();
-        registry.register("main", WindowKind::Start);
+        registry.register(PRIMARY_LABEL, WindowKind::Start);
         registry.register("doc-1", WindowKind::Doc);
-        registry.register("doc-2", WindowKind::Start);
-        assert!(registry.claim_path("doc-2", "k".into()).is_ok());
-        registry.register("doc-3", WindowKind::Start);
-        registry.set_state("doc-3", "x", true);
-        assert_eq!(registry.empty_start_labels(), vec!["main".to_string()]);
+        registry.register("doc-2", WindowKind::Sheet);
+        assert_eq!(registry.len(), 3, "the hub and both documents are open");
+        assert_eq!(registry.document_labels(), vec!["doc-1", "doc-2"]);
+        assert_eq!(registry.kind(PRIMARY_LABEL), Some(WindowKind::Start));
+
+        // Closing a document leaves the hub and the other document alone; closing the hub leaves
+        // every document window alone.
+        assert!(registry.remove("doc-1"));
+        assert_eq!(registry.kind(PRIMARY_LABEL), Some(WindowKind::Start));
+        assert_eq!(registry.document_labels(), vec!["doc-2"]);
+        assert!(registry.remove(PRIMARY_LABEL));
+        assert_eq!(registry.kind("doc-2"), Some(WindowKind::Sheet));
+        assert_eq!(registry.document_labels(), vec!["doc-2"]);
     }
 
     #[test]

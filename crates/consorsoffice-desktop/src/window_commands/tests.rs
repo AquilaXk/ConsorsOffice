@@ -1310,3 +1310,26 @@ fn open_dialog_filter_includes_dotx_and_matches_window_kind() {
         );
     }
 }
+
+#[test]
+fn opening_documents_never_closes_the_home_hub_window() {
+    let source = include_str!("../window_commands.rs")
+        .split("#[cfg(test)]")
+        .next()
+        .unwrap();
+    assert!(
+        !source.contains("empty_start_labels"),
+        "the hub window is never cleaned up after an open (PD-1164)"
+    );
+    let open = &source[source.find("fn open_path_with_token").unwrap()..];
+    let open = &open[..open.find("\nfn read_open_target").unwrap()];
+    assert!(
+        !open.contains(".close()"),
+        "opening or focusing a document leaves every other window alone"
+    );
+    let bridge = include_str!("../../../consorsoffice-app/ui/window-bridge.js");
+    assert!(
+        !bridge.contains("finishStartWindow"),
+        "the page keeps the hub window open after opening documents (PD-1164)"
+    );
+}

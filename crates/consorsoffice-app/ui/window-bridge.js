@@ -216,18 +216,13 @@
       env.open(popupUrl(kind, id, handoff, recover, shared), "eo-" + id, POPUP_FEATURES);
     }
 
-    // The start window has done its job once a document window exists.
-    function finishStartWindow() {
-      if (isStart && desktopAvailable()) void closeWindow();
-    }
-
+    // The home hub window stays open while documents open in their own windows (PD-1164).
     async function newDocument(kind, recoverId) {
       const wanted = String(kind || "").toUpperCase();
       if (!NEW_KINDS.includes(wanted)) throw new Error("알 수 없는 문서 종류입니다: " + kind);
       const recover = ID_PATTERN.test(String(recoverId || "")) ? String(recoverId) : "";
       if (desktopAvailable()) {
         await shell("openDocumentWindow", recover ? { kind: wanted, recover } : { kind: wanted });
-        finishStartWindow();
         return true;
       }
       if (popupAvailable()) {
@@ -250,7 +245,6 @@
       if (!saved) return false;
       if (desktopAvailable()) {
         await shell("openDocumentWindow", sharedGroup ? { kind, recover: id, sharedGroup } : { kind, recover: id });
-        finishStartWindow();
       } else {
         openPopup(kind, "", id, sharedGroup);
       }
@@ -347,11 +341,7 @@
     }
 
     async function openFile() {
-      if (desktopAvailable()) {
-        const res = await shell("openFileInNewWindow", {});
-        if (res && (res.status === "opened" || res.status === "focused")) finishStartWindow();
-        return res;
-      }
+      if (desktopAvailable()) return shell("openFileInNewWindow", {});
       if (popupAvailable()) return pickFileForPopup();
       return null;
     }
@@ -363,7 +353,6 @@
       if (res && (res.status === "opened" || res.status === "focused")) {
         if (home?.undismissRecent) home.undismissRecent(key);
         else host.__CONSORSOFFICE_HOME_UNDISMISS__?.(env, key);
-        finishStartWindow();
       }
       return res;
     }
@@ -681,20 +670,41 @@
 
     // A window shows the one module chosen at launch (or the start screen); no module switcher exists.
     // 옵션 ▸ 접근성 ▸ 이 응용 프로그램을 시작할 때 시작 화면 표시 (PD-1136, PD-1147):
-    // off skips the start screen into DOC, SHEET, or SLIDE.
+    // off skips the start screen into DOC, SHEET, or SLIDE. In the desktop shell that target is a
+    // real document window: the placeholder hub never hosts a document (PD-1164).
     async function applyLaunch(activatePane) {
       const skipDoc = host.__CONSORSOFFICE_DOC_OPTIONS__?.showStartScreen?.() === false;
       const skipSheet = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetShowStartScreen?.() === false;
       const skipSlide = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideShowStartScreen?.() === false;
-      if (!isStart || skipDoc || skipSheet || skipSlide) {
+      if (isStart && (skipDoc || skipSheet || skipSlide)) {
+        const targetMod = skipDoc ? "DOC" : skipSheet ? "SHEET" : "SLIDE";
+        if (desktopAvailable()) {
+          try {
+            await shell("openDocumentWindow", { kind: targetMod });
+          } catch (err) {
+            feedback("새 문서를 열지 못했습니다: " + (err?.message || String(err)));
+            return mountHome();
+          }
+          const shellEl = document.getElementById("app");
+          if (shellEl) shellEl.dataset.windowKind = "start";
+          await closeWindow();
+          return;
+        }
+        if (targetMod !== activeKind()) await activatePane(targetMod);
+        return;
+      }
+      if (!isStart) {
         if (launch.flavor === "pages" && module === "DOC") {
           const docEditor = document.getElementById("doc-editor");
           if (docEditor) docEditor.dataset.eoDocFlavor = "pages";
         }
-        const targetMod = isStart ? (skipDoc ? "DOC" : skipSheet ? "SHEET" : "SLIDE") : module;
-        if (targetMod !== activeKind()) await activatePane(targetMod);
+        if (module !== activeKind()) await activatePane(module);
         return;
       }
+      mountHome();
+    }
+
+    function mountHome() {
       const shellEl = document.getElementById("app");
       if (shellEl) shellEl.dataset.windowKind = "start";
       const create = host.__CONSORSOFFICE_CREATE_HOME_SCREEN__;

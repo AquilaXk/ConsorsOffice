@@ -76,7 +76,7 @@ pub(crate) fn focus_existing_window(app: &AppHandle, activation_token: Option<St
 }
 
 /// Restores a minimized window when the user clicks the macOS Dock icon with no visible windows,
-/// or opens a fresh Start window if no window remains.
+/// or opens a fresh home hub window if no window remains.
 #[cfg(target_os = "macos")]
 pub fn reopen_on_dock_click(app: &AppHandle) {
     if let Some(label) = pick_existing_window_label(app) {

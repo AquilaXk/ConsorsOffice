@@ -137,9 +137,29 @@ export async function press(page, target, { pause = 220, ...options } = {}) {
   return at;
 }
 
-/** Opens a menu of the menu bar and presses one of its entries by label. */
+/** Opens a ribbon tab or classic menu bar of the menu and presses one of its entries by label. */
 export async function chooseMenu(page, menu, entry) {
   // `:text-is()` matches the whole text exactly, so no pattern is built from the label.
+  const ribbonTab = page.locator(`#eo-ribbon-tabs .eo-ribbon-tab:visible:text-is(${JSON.stringify(menu)})`).first();
+  if ((await ribbonTab.count()) > 0) {
+    await press(page, ribbonTab);
+    await sleep(250);
+    const byLabel = page.locator(`#eo-ribbon-tab-body .eo-ribbon-btn:visible[aria-label=${JSON.stringify(entry)}]`).first();
+    if ((await byLabel.count()) > 0) {
+      await press(page, byLabel);
+      return;
+    }
+    const exact = page.locator(`#eo-ribbon-tab-body .eo-ribbon-btn:visible:text-is(${JSON.stringify(entry)})`).first();
+    if ((await exact.count()) > 0) {
+      await press(page, exact);
+      return;
+    }
+    const chartType = page.locator('#eo-ribbon-tab-body .eo-ribbon-btn:visible[data-eo-ribbon-target="eo-action:sheet-chart:column"]').first();
+    if (entry === "차트" && (await chartType.count()) > 0) {
+      await press(page, chartType);
+      return;
+    }
+  }
   await press(page, page.locator(`.studio-menubar .menu-title:visible:text-is(${JSON.stringify(menu)})`));
   await sleep(250);
   await press(page, page.locator(`.menu-dropdown .md-label:visible:text-is(${JSON.stringify(entry)})`));

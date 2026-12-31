@@ -18,7 +18,7 @@ export async function openSample(page) {
   await press(page, studio.locator('.menu-item[data-menu="file"] .menu-title'));
   await sleep(300);
   const picked = page.waitForEvent("filechooser", { timeout: 8000 });
-  await press(page, studio.locator('.menu-item[data-menu="file"] .md-item', { hasText: /^열기/ }));
+  await press(page, studio.locator('.menu-item[data-menu="file"] .md-item', { hasText: /^(불러오기|열기)/ }));
   await (await picked).setFiles(HWP_SAMPLE);
   await page.waitForFunction(() => /열기 완료/.test(document.getElementById("status-command-feedback")?.textContent || ""), undefined, { timeout: READY_MS });
   await sleep(2200);

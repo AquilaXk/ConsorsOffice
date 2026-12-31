@@ -8,13 +8,14 @@
 // or set EO_COPILOT_BASE_URL + EO_COPILOT_MODEL for a local loopback OpenAI-compatible server. Missing credentials fail closed when `copilot` is requested.
 // Output (default docs-site/public/media): shots/<module>-<light|dark>.webp and .png (the content part of the window cut to 16:10, 1280 px wide),
 // shots/<module>-<scheme>-800.webp (tiles and narrow screens), clips/<id>.mp4 .webm .webp (poster) and clips/<id>-dark.* (the dark scheme),
-// clips/hero.gif (sheet) and clips/copilot.gif (copilot, when recorded). Every file's path and size is printed at the end.
+// clips/hero.gif (sheet) and clips/copilot.gif (copilot, when recorded), plus the 1600x1000 social preview `docs-site/public/og.png` from the sheet capture.
+// Every file's path and size is printed at the end.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CLIPS, recordClip } from "./site-media/clips.mjs";
 import { hasCopilotCredentials, startCopilotModelSession } from "./site-media/copilot-bridge.mjs";
-import { detectRecordingCrop, durationOf, encodeClip, encodeGif, encodeShot, encodeShotSmall } from "./site-media/encode.mjs";
+import { detectRecordingCrop, durationOf, encodeClip, encodeGif, encodeOg, encodeShot, encodeShotSmall } from "./site-media/encode.mjs";
 import { ensureDir, kb, sizeOf, startSession } from "./site-media/lib.mjs";
 import { SCALE, SHOTS, exportSamplePdf, takeShot } from "./site-media/shots.mjs";
 import { REPO } from "./webkit-dom/support.mjs";
@@ -75,6 +76,9 @@ async function captureShots(session, options, work, written, pdfPath) {
       const cut = { crop: shot.crop, scale: SCALE };
       written.push(...encodeShot(raw, path.join(shotDir, `${shot.id}-${scheme}`), cut));
       written.push(encodeShotSmall(raw, path.join(shotDir, `${shot.id}-${scheme}-800.webp`), cut));
+      if (shot.id === "sheet" && scheme === "light" && path.resolve(options.out) === path.join(REPO, "docs-site/public/media")) {
+        written.push(encodeOg(raw, path.join(REPO, "docs-site/public/og.png"), {}));
+      }
       fs.rmSync(raw);
       console.log(`shot ${shot.id} ${scheme}`);
     }

@@ -64,6 +64,11 @@ export async function insertSlideChart(page, pace) {
 export async function richDeck(page, pace) {
   await writeSlide(page, pace, ["노트와 파일 판매 증가", "펜 신제품 출시 첫 달 반영", "클립은 대용량 상자로 이동", "전체 판매량 약 8% 증가"]);
   await insertSlideChart(page, pace);
+  const homeTab = page.locator("#eo-ribbon-tab-slide-home:visible").first();
+  if ((await homeTab.count()) > 0) {
+    await press(page, homeTab);
+    await sleep(300);
+  }
   for (const [title, bullets] of [
     ["다음 분기 계획", ["노트 재고 20% 확대", "클립 묶음 상품 전환", "월말 판매 현황 점검", "파일 색상 두 가지 추가"]],
     ["일정", ["1월: 재고 확보", "2월: 묶음 상품 출시", "3월: 판매 결과 점검"]],

@@ -5,7 +5,7 @@ description: HWP 5.0, HWPX KS X 6101, HWT, HWTX 열기와 편집.
 
 한글 창은 HWP, HWPX, HWT, HWTX를 열고 편집합니다. 파싱과 렌더링은 [rhwp](https://github.com/edwardkim/rhwp) 기반 편집기가 맡고, 이 편집기가 앱 창 안에 들어 있습니다.
 
-![한글 창에서 연 HWP 문서의 표지](shot:hwp)
+![한글 창에서 연 HWP 문서](shot:hwp)
 
 | 형식 | 규격 |
 | --- | --- |

@@ -289,7 +289,6 @@ export const BASE_TURN_RESPONSE_FORMAT = {
                 type: "array",
                 items: {
                   type: "object",
-                  additionalProperties: { type: "string" },
                 },
               },
               view: { type: "string", enum: ["grid", "kanban", "calendar"] },
@@ -594,6 +593,17 @@ function sendJson(res, status, payload) {
   res.end(body);
 }
 
+const BASE_RECORD_FIELDS = Object.freeze(["제목", "상태", "마감일", "금액", "우선순위"]);
+
+/** Declares the BASE demo table fields on the record item schema so Gemini structured output keeps map keys. */
+function withBaseRecordFields(format) {
+  const records = format?.json_schema?.schema?.properties?.operations?.items?.properties?.records;
+  if (records?.items?.type === "object" && !records.items.properties) {
+    records.items.properties = Object.fromEntries(BASE_RECORD_FIELDS.map((field) => [field, { type: "string" }]));
+  }
+  return format;
+}
+
 /**
  * Starts a loopback-only (`127.0.0.1`) OpenAI-compatible HTTP bridge forwarding to Google's OpenAI-compatible Gemini endpoint.
  * `upstreamBaseUrl` and `fetchImpl` are injectable for automated tests.
@@ -640,6 +650,12 @@ export async function startGeminiLoopbackBridge({
           return;
         }
         const autoResponseFormat = !parsed.response_format && !parsed.tools ? responseFormatForChatRequest(parsed) : null;
+        // Gemini's structured output drops keys of free-form objects, which empties BASE record maps;
+        // declare the demo table's fields on the record schema so the model keeps them as keys.
+        const isBaseEdit = Array.isArray(parsed.messages) && parsed.messages.some((msg) => msg?.role === "system" && typeof msg.content === "string" && msg.content.includes("편집 모드(BASE)"));
+        const baseResponseFormat = isBaseEdit && !parsed.tools
+          ? withBaseRecordFields(structuredClone(parsed.response_format || BASE_TURN_RESPONSE_FORMAT))
+          : null;
         const acceptHeader = String(req.headers?.accept || "").toLowerCase();
         const wantsStream = parsed.stream === true && acceptHeader.includes("text/event-stream");
         const forwarded = {
@@ -647,7 +663,11 @@ export async function startGeminiLoopbackBridge({
           model: cleanModel,
           stream: wantsStream,
           ...(resolvedEffort && !parsed.reasoning_effort ? { reasoning_effort: resolvedEffort } : {}),
-          ...(autoResponseFormat ? { response_format: autoResponseFormat } : {}),
+          ...(baseResponseFormat
+            ? { response_format: baseResponseFormat }
+            : autoResponseFormat
+              ? { response_format: autoResponseFormat }
+              : {}),
         };
         const MAX_429_RETRIES = 2;
         let upstream;
@@ -727,6 +747,10 @@ export async function startGeminiLoopbackBridge({
       }
       sendJson(res, 404, { error: { message: `unsupported endpoint: ${req.method} ${pathname}` } });
     } catch (err) {
+      if (res.headersSent) {
+        res.destroy?.();
+        return;
+      }
       const status = err?.statusCode === 413 ? 413 : 502;
       sendJson(res, status, { error: { message: scrubSecret(err?.message || "bridge error", cleanKey) } });
     }

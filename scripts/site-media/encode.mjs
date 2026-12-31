@@ -120,6 +120,12 @@ export function encodeShot(rawPng, outBase, { crop, scale, width = 1280, webpQua
   return [`${outBase}.webp`, `${outBase}.png`];
 }
 
+/** The 1600x1000 social preview (`docs-site/public/og.png`) from a full-window raw capture, as a palette PNG to match the site's other screenshots. */
+export function encodeOg(rawPng, outFile, { width = 1600, height = 1000 }) {
+  run(MAGICK, [rawPng, "-filter", "Lanczos", "-resize", `${width}x${height}`, "-strip", "-dither", "None", "-colors", "256", "-define", "png:compression-level=9", `PNG8:${outFile}`]);
+  return outFile;
+}
+
 /** A smaller WebP of the same cut (tiles and the srcset candidate for narrow screens). */
 export function encodeShotSmall(rawPng, outFile, { crop, scale, width = 800, webpQuality = 80 }) {
   const scaled = `${outFile}.scaled.png`;
@@ -133,7 +139,7 @@ export function encodeShotSmall(rawPng, outFile, { crop, scale, width = 800, web
  * Cuts `source` (the browser's recording) from `start` for `length` seconds and writes outBase.mp4, outBase.webm and the poster outBase.webp.
  * The poster is a frame near the end, where the work is on screen.
  */
-export function encodeClip(source, outBase, { start, length, width = 1280, crfMp4 = 28, crfWebm = 40, crop } = {}) {
+export function encodeClip(source, outBase, { start, length, width = 1280, crfMp4 = 30, crfWebm = 44, crop } = {}) {
   const resolvedCrop = crop === undefined ? detectRecordingCrop(source, start + Math.min(length * 0.5, 1)) : crop;
   const vfPrefix = resolvedCrop ? `${resolvedCrop},` : "";
   const cut = ["-ss", start.toFixed(2), "-i", source, "-t", length.toFixed(2), "-an", "-vf", `${vfPrefix}fps=25,scale=${width}:-2:flags=lanczos`];

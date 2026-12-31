@@ -69,7 +69,7 @@
 <table>
   <tr>
     <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-doc.gif" alt="문서 창에서 코파일럿이 5개 문단 보고서를 수정하고 인라인 diff 개별 수락과 불릿·요약 표를 반영하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 문서</b> · 인라인 개별 수락과 불릿·표 편집</sub></td>
-    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-hwp.gif" alt="한글 창에서 코파일럿이 HWP 표지 날짜 수정과 2027년 계획 문단 추가 변경안을 오버레이로 검토하고 모두 수락으로 반영하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 한글</b> · HWP 인라인 검토·모두 수락</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-hwp.gif" alt="한글 창에서 코파일럿이 HWP 문서에 2026. 12. 분기별 실행 일정과 2027년 핵심 목표 두 문단 추가 변경안을 오버레이로 검토하고 모두 수락으로 반영하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 한글</b> · HWP 인라인 검토·모두 수락</sub></td>
     <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-slide.gif" alt="슬라이드 창에서 코파일럿 커서가 새 전략 슬라이드를 만들고 제목·핵심 과제와 우측 막대 차트를 실시간으로 작성한 뒤 유지하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 슬라이드</b> · 라이브 커서 작성과 차트 삽입</sub></td>
   </tr>
 </table>
@@ -84,7 +84,7 @@
     <td><a href="https://aquilaxk.github.io/ConsorsOffice/features/pdf/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs-site/public/media/shots/pdf-dark.png" /><img src="docs-site/public/media/shots/pdf-light.png" alt="PDF 스튜디오에서 연 PDF 문서" /></picture></a><br /><sub><b>PDF</b> · 보기와 주석</sub></td>
   </tr>
   <tr>
-    <td><a href="https://aquilaxk.github.io/ConsorsOffice/features/hwp/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs-site/public/media/shots/hwp-dark.png" /><img src="docs-site/public/media/shots/hwp-light.png" alt="한글 창에서 연 HWP 문서의 표지" /></picture></a><br /><sub><b>한글</b> · HWP 열기와 편집</sub></td>
+    <td><a href="https://aquilaxk.github.io/ConsorsOffice/features/hwp/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs-site/public/media/shots/hwp-dark.png" /><img src="docs-site/public/media/shots/hwp-light.png" alt="한글 창에서 연 HWP 문서" /></picture></a><br /><sub><b>한글</b> · HWP 열기와 편집</sub></td>
     <td><a href="https://aquilaxk.github.io/ConsorsOffice/features/base-board/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs-site/public/media/shots/base-dark.png" /><img src="docs-site/public/media/shots/base-light.png" alt="가져온 작업 목록을 데이터시트로 보여 주는 BASE 창" /></picture></a><br /><sub><b>BASE</b> · 데이터시트 보기</sub></td>
   </tr>
   <tr>
@@ -93,7 +93,7 @@
   </tr>
   <tr>
     <td><a href="https://aquilaxk.github.io/ConsorsOffice/features/convert/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs-site/public/media/shots/convert-dark.png" /><img src="docs-site/public/media/shots/convert-light.png" alt="Markdown 파일을 DOCX로 바꾼 포맷 변환기 결과" /></picture></a><br /><sub><b>변환</b> · 포맷 변환기</sub></td>
-    <td><a href="https://aquilaxk.github.io/ConsorsOffice/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs-site/public/media/shots/home-dark.png" /><img src="docs-site/public/media/shots/home-light.png" alt="모듈 선택 카드가 놓인 ConsorsOffice 홈 화면" /></picture></a><br /><sub><b>홈</b> · 모듈 선택</sub></td>
+    <td><a href="https://aquilaxk.github.io/ConsorsOffice/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs-site/public/media/shots/home-dark.png" /><img src="docs-site/public/media/shots/home-light.png" alt="템플릿 카드와 최근 문서가 놓인 ConsorsOffice 홈 화면" /></picture></a><br /><sub><b>홈</b> · 템플릿과 최근 문서</sub></td>
   </tr>
 </table>
 

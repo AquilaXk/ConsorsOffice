@@ -13,8 +13,14 @@ const ITEMS = ["노트 재고를 20% 늘립니다.", "클립은 묶음 상품으
 
 const line = (page) => (key) => page.keyboard.press(key);
 
-/** Picks a style of the style box: the pointer goes to the box, the choice is made as a keyboard user would. */
+/** Picks a style from the home ribbon's style gallery (or the classic style box when the ribbon is absent). */
 async function pickStyle(page, value) {
+  const tile = page.locator(`.eo-style-tile:visible[data-style=${JSON.stringify(value)}]`).first();
+  if ((await tile.count()) > 0) {
+    await press(page, tile);
+    await sleep(300);
+    return;
+  }
   await glide(page, "#doc-style-select");
   await sleep(200);
   await page.selectOption("#doc-style-select", value);

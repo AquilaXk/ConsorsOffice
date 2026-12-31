@@ -129,7 +129,7 @@ cargo test -p consorsoffice-desktop
 
 ### 사이트·README 스크린샷과 시연 영상
 
-`node scripts/capture-site-media.mjs`가 실제 앱을 위 WebKit 하네스로 조작해 `docs-site/public/media/`의 스크린샷(모듈 10종, 라이트·다크, WebP·PNG)과 시연 클립(라이트·다크 각각 mp4·webm·포스터, README용 GIF)을 다시 만듭니다. 준비물은 WebKit 시험과 같고(엔진 빌드, `EO_PW_DIR`, `PLAYWRIGHT_BROWSERS_PATH`, 편집기 번들, rhwp 체크아웃) 인코더로 `ffmpeg`·`cwebp`·ImageMagick이 필요합니다. `--only shots|clips`, `--ids doc,sheet`로 일부만 다시 만들 수 있고 입력 샘플은 `docs/media-src/`에 있습니다.
+`node scripts/capture-site-media.mjs`가 실제 앱을 위 WebKit 하네스로 조작해 `docs-site/public/media/`의 스크린샷(모듈 10종, 라이트·다크, WebP·PNG)과 시연 클립(라이트·다크 각각 mp4·webm·포스터, README용 GIF), 소셜 미리보기 `docs-site/public/og.png`(시트 화면 1600×1000)를 다시 만듭니다. 준비물은 WebKit 시험과 같고(엔진 빌드, `EO_PW_DIR`, `PLAYWRIGHT_BROWSERS_PATH`, 편집기 번들, rhwp 체크아웃) 인코더로 `ffmpeg`·`cwebp`·ImageMagick이 필요합니다. `--only shots|clips`, `--ids doc,sheet`로 일부만 다시 만들 수 있고 입력 샘플은 `docs/media-src/`에 있습니다.
 
 ### 한글 편집기 번들 준비
 

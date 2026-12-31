@@ -767,6 +767,10 @@
         clickMenu('#menu-bar .md-item[data-sheet-act="view-gridlines"]');
         ribbonScheduleSync();
       }),
+      ribbonCheck("수식 입력줄", "sheet-formula-bar", () => {
+        clickMenu('#menu-bar .md-item[data-sheet-act="view-formula-bar"]');
+        ribbonScheduleSync();
+      }),
       ribbonCheck("머리글", "sheet-headings", () => {
         clickMenu('#menu-bar .md-item[data-sheet-act="view-headings"]');
         ribbonScheduleSync();
@@ -786,8 +790,8 @@
       }),
     ];
     checks.forEach((item, index) => {
-      const col = index < 2 ? 1 : 2;
-      const rowIndex = index < 2 ? index + 1 : index - 1;
+      const col = index < 3 ? 1 : 2;
+      const rowIndex = index < 3 ? index + 1 : index - 2;
       item.wrap.style.gridColumn = String(col);
       item.wrap.style.gridRow = String(rowIndex);
     });

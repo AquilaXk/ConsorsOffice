@@ -509,8 +509,13 @@
     }
 
     function toggleSnap() {
-      snapEnabled = !snapEnabled;
+      const next = !snapEnabled;
       hideSnapGuides();
+      if (typeof host.__CONSORSOFFICE_OFFICE_OPTIONS__?.setSlideSnapToGuides === "function") {
+        host.__CONSORSOFFICE_OFFICE_OPTIONS__.setSlideSnapToGuides(next);
+      } else {
+        snapEnabled = next;
+      }
       say(snapEnabled ? "스마트 가이드: 켬" : "스마트 가이드: 끔");
       return snapEnabled;
     }

@@ -7805,9 +7805,9 @@
   "use strict";
 
   // What each sheet remembers about how it was left (PD-208): the selected cells, the zoom and how far it
-  // is scrolled. It is the `view` of a sheet in the open answer and the save request, `{ active: [row, col],
-  // range: [row1, col1, row2, col2], zoom, top: [row, col], grid: false }`, 1-based, a key left out at its default
-  // (A1, A1, 100, A1, gridlines shown). The store is kept apart from the layout on purpose: a view is not an undo step and
+  // is scrolled, and how the sheet draws its display (PD-444, PD-1170): `{ active: [row, col],
+  // range: [row1, col1, row2, col2], zoom, top: [row, col], grid: false, headings: false, formulas: true }`,
+  // 1-based, a key left out at its default (A1, A1, 100, A1, gridlines shown, headings shown, values shown). The store is kept apart from the layout on purpose: a view is not an undo step and
   // does not make the document unsaved, as in the spreadsheet program, so no history snapshot holds it.
   // A sheet that is renamed or copied hands its view to the new name; the old name keeps its entry, so an undo that gives
   // the name back (or the sheet back, after a deletion or a copy that goes) finds the view where it was, and an insert
@@ -7841,6 +7841,9 @@
     if (isCell(json?.top, rows, cols) && (json.top[0] !== 1 || json.top[1] !== 1)) out.top = [...json.top];
     // Gridlines are shown unless the sheet says `grid: false` (PD-444).
     if (json?.grid === false) out.grid = false;
+    // Headings are shown unless the sheet says `headings: false`; formulas are hidden unless `formulas: true` (PD-1170).
+    if (json?.headings === false) out.headings = false;
+    if (json?.formulas === true) out.formulas = true;
     // Workbook view mode (`normal` default omitted, `pageBreakPreview`, `pageLayout`) (PD-470).
     if (json?.mode === "pageBreakPreview" || json?.mode === "pageLayout") out.mode = json.mode;
     return out;
@@ -7874,8 +7877,10 @@
   const getAll = () => structuredClone({ ...bySheet });
 
   // The view of a sheet as the grid has it now: `selection` is the input's `{ ar, ac, cr, cc }`, `top` the first
-  // scrolled `{ row, col }`, `zoom` percent, `grid` false for a sheet shown without gridlines, and `mode` for workbook view.
-  function fromLive({ selection, top, zoom, grid, mode }) {
+  // scrolled `{ row, col }`, `zoom` percent, `grid` false for a sheet shown without gridlines, `headings` false for
+  // a sheet without headers, `formulas` true for a sheet that shows formulas instead of values, and `mode` for
+  // workbook view.
+  function fromLive({ selection, top, zoom, grid, mode, headings, formulas }) {
     const range = [Math.min(selection.ar, selection.cr), Math.min(selection.ac, selection.cc), Math.max(selection.ar, selection.cr), Math.max(selection.ac, selection.cc)];
     return {
       active: [selection.ar, selection.ac],
@@ -7883,6 +7888,8 @@
       zoom,
       top: [top.row, top.col],
       ...(grid === false ? { grid } : {}),
+      ...(headings === false ? { headings: false } : {}),
+      ...(formulas === true ? { formulas: true } : {}),
       ...(mode === "pageBreakPreview" || mode === "pageLayout" ? { mode } : {}),
     };
   }
@@ -7893,6 +7900,24 @@
     const view = { ...bySheet[name] };
     if (shown) delete view.grid;
     else view.grid = false;
+    set(name, view);
+  }
+
+  // The row and column headings of a sheet: shown unless its view says `headings: false` (PD-1170).
+  const headingsShown = (name) => bySheet[name]?.headings !== false;
+  function setHeadingsShown(name, shown) {
+    const view = { ...bySheet[name] };
+    if (shown !== false) delete view.headings;
+    else view.headings = false;
+    set(name, view);
+  }
+
+  // Formula display of a sheet: values unless its view says `formulas: true` (PD-1170).
+  const formulasShown = (name) => bySheet[name]?.formulas === true;
+  function setFormulasShown(name, shown) {
+    const view = { ...bySheet[name] };
+    if (shown === true) view.formulas = true;
+    else delete view.formulas;
     set(name, view);
   }
 
@@ -7921,7 +7946,10 @@
     };
   }
 
-  host.__CONSORSOFFICE_SHEET_VIEW_STATE__ = { MIN_ZOOM, MAX_ZOOM, get, set, remove, copy, replaceAll, getAll, fromLive, toLive, gridShown, setGridShown, viewMode, setViewMode };
+  host.__CONSORSOFFICE_SHEET_VIEW_STATE__ = {
+    MIN_ZOOM, MAX_ZOOM, get, set, remove, copy, replaceAll, getAll, fromLive, toLive,
+    gridShown, setGridShown, headingsShown, setHeadingsShown, formulasShown, setFormulasShown, viewMode, setViewMode,
+  };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
 ;
 
@@ -31428,6 +31456,9 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     const headingsHidden = new Set();
     // 수식 > 수식 표시 (Ctrl+`, PD-400) belongs to a sheet like the headings; the cells draw it (`sheet-grid-text.js`).
     const formulasShown = new Set();
+    // The last choice the window and the view store agreed on, for each sheet (PD-1170).
+    const syncedHeadings = new Map();
+    const syncedFormulas = new Map();
     const gridText = host.__CONSORSOFFICE_SHEET_GRID_TEXT__;
     // 보기 > 눈금선 (PD-444) and 보기 > 통합 문서 보기 (PD-428, PD-470) live in the sheet's view state.
     const viewState = host.__CONSORSOFFICE_SHEET_VIEW_STATE__;
@@ -31569,12 +31600,53 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       }
     }
 
+    // The headings and formula display of a sheet live in its view state, so a file opens and saves them
+    // with the gridlines and the window view mode (PD-1170). A changed local choice is written out; a
+    // restored view (another sheet, an opened file) is read in. Returns the display now shown.
+    function syncDisplayChoice(sheet, local, stored, synced, setter) {
+      const last = synced.get(sheet);
+      if (last !== undefined && local !== last) {
+        if (stored !== local) setter?.(sheet, local);
+        synced.set(sheet, local);
+        return local;
+      }
+      synced.set(sheet, stored);
+      return stored;
+    }
+
+    function syncDisplayState(sheet) {
+      const storedHeadings = viewState?.headingsShown ? viewState.headingsShown(sheet) : !headingsHidden.has(sheet);
+      const headings = syncDisplayChoice(sheet, !headingsHidden.has(sheet), storedHeadings, syncedHeadings, viewState?.setHeadingsShown);
+      if (headings) headingsHidden.delete(sheet);
+      else headingsHidden.add(sheet);
+      const storedFormulas = viewState?.formulasShown ? viewState.formulasShown(sheet) : formulasShown.has(sheet);
+      const formulas = syncDisplayChoice(sheet, formulasShown.has(sheet), storedFormulas, syncedFormulas, viewState?.setFormulasShown);
+      if (formulas) formulasShown.add(sheet);
+      else formulasShown.delete(sheet);
+      return { headings, formulas };
+    }
+
+    function setHeadingsChoice(name, shown) {
+      if (shown) headingsHidden.delete(name);
+      else headingsHidden.add(name);
+      viewState?.setHeadingsShown?.(name, shown);
+      syncedHeadings.set(name, shown);
+    }
+
+    function setFormulasChoice(name, shown) {
+      if (shown) formulasShown.add(name);
+      else formulasShown.delete(name);
+      viewState?.setFormulasShown?.(name, shown);
+      syncedFormulas.set(name, shown);
+    }
+
     // Puts the window as the settings say; runs when the window opens and after another sheet is shown.
     function refresh() {
       const bar = document.getElementById("sheet-formula-bar");
       if (bar) bar.hidden = !formulaBarShown;
       const sheet = getActiveSheetName();
-      const headings = !headingsHidden.has(sheet);
+      const display = syncDisplayState(sheet);
+      const headings = display.headings;
       grid.setHeadersShown(headings);
       setChecked("view-formula-bar", formulaBarShown);
       setChecked("view-headings", headings);
@@ -31582,7 +31654,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       setChecked("view-gridlines", gridlines);
       const table = document.getElementById("sheet-grid");
       if (table) table.dataset.gridlines = gridlines ? "on" : "off";
-      const formulas = formulasShown.has(sheet);
+      const formulas = display.formulas;
       setChecked("view-formulas", formulas);
       const mode = viewState?.viewMode ? viewState.viewMode(sheet) : "normal";
       const breakPreview = mode === "pageBreakPreview";
@@ -31632,10 +31704,10 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 
     function toggleFormulas() {
       const name = getActiveSheetName();
-      if (formulasShown.has(name)) formulasShown.delete(name);
-      else formulasShown.add(name);
+      const shown = !formulasShown.has(name);
+      setFormulasChoice(name, shown);
       refresh();
-      say(formulasShown.has(name) ? "수식 표시" : "수식 표시 해제");
+      say(shown ? "수식 표시" : "수식 표시 해제");
       return Promise.resolve(true);
     }
 
@@ -31649,10 +31721,10 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 
     function toggleHeadings() {
       const name = getActiveSheetName();
-      if (headingsHidden.has(name)) headingsHidden.delete(name);
-      else headingsHidden.add(name);
+      const shown = headingsHidden.has(name);
+      setHeadingsChoice(name, shown);
       refresh();
-      say(headingsHidden.has(name) ? "머리글 숨김" : "머리글 표시");
+      say(shown ? "머리글 표시" : "머리글 숨김");
       return Promise.resolve(true);
     }
 
@@ -31680,15 +31752,11 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 
     host.__CONSORSOFFICE_SHEET_VIEW_OPTIONS_LIVE__ = {
       setFormulasShown: (shown) => {
-        const name = getActiveSheetName();
-        if (shown === true) formulasShown.add(name);
-        else formulasShown.delete(name);
+        setFormulasChoice(getActiveSheetName(), shown === true);
         refresh();
       },
       setHeadingsShown: (shown) => {
-        const name = getActiveSheetName();
-        if (shown === false) headingsHidden.add(name);
-        else headingsHidden.delete(name);
+        setHeadingsChoice(getActiveSheetName(), shown !== false);
         refresh();
       },
       setFormulaBarShown: (shown) => {
@@ -56539,7 +56607,18 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     function capture(name = getActiveSheetName()) {
       if (!name || !showing()) return;
       const zoom = zoomApi()?.current() ?? 100;
-      viewApi.set(name, viewApi.fromLive({ selection: input.getSelection(), top: topLeft(name), zoom, grid: viewApi.gridShown(name), mode: viewApi.viewMode(name) }));
+      viewApi.set(
+        name,
+        viewApi.fromLive({
+          selection: input.getSelection(),
+          top: topLeft(name),
+          zoom,
+          grid: viewApi.gridShown(name),
+          headings: viewApi.headingsShown(name),
+          formulas: viewApi.formulasShown(name),
+          mode: viewApi.viewMode(name),
+        }),
+      );
     }
 
     function restore(name = getActiveSheetName()) {

@@ -38,6 +38,9 @@
     const headingsHidden = new Set();
     // 수식 > 수식 표시 (Ctrl+`, PD-400) belongs to a sheet like the headings; the cells draw it (`sheet-grid-text.js`).
     const formulasShown = new Set();
+    // The last choice the window and the view store agreed on, for each sheet (PD-1170).
+    const syncedHeadings = new Map();
+    const syncedFormulas = new Map();
     const gridText = host.__CONSORSOFFICE_SHEET_GRID_TEXT__;
     // 보기 > 눈금선 (PD-444) and 보기 > 통합 문서 보기 (PD-428, PD-470) live in the sheet's view state.
     const viewState = host.__CONSORSOFFICE_SHEET_VIEW_STATE__;
@@ -179,12 +182,53 @@
       }
     }
 
+    // The headings and formula display of a sheet live in its view state, so a file opens and saves them
+    // with the gridlines and the window view mode (PD-1170). A changed local choice is written out; a
+    // restored view (another sheet, an opened file) is read in. Returns the display now shown.
+    function syncDisplayChoice(sheet, local, stored, synced, setter) {
+      const last = synced.get(sheet);
+      if (last !== undefined && local !== last) {
+        if (stored !== local) setter?.(sheet, local);
+        synced.set(sheet, local);
+        return local;
+      }
+      synced.set(sheet, stored);
+      return stored;
+    }
+
+    function syncDisplayState(sheet) {
+      const storedHeadings = viewState?.headingsShown ? viewState.headingsShown(sheet) : !headingsHidden.has(sheet);
+      const headings = syncDisplayChoice(sheet, !headingsHidden.has(sheet), storedHeadings, syncedHeadings, viewState?.setHeadingsShown);
+      if (headings) headingsHidden.delete(sheet);
+      else headingsHidden.add(sheet);
+      const storedFormulas = viewState?.formulasShown ? viewState.formulasShown(sheet) : formulasShown.has(sheet);
+      const formulas = syncDisplayChoice(sheet, formulasShown.has(sheet), storedFormulas, syncedFormulas, viewState?.setFormulasShown);
+      if (formulas) formulasShown.add(sheet);
+      else formulasShown.delete(sheet);
+      return { headings, formulas };
+    }
+
+    function setHeadingsChoice(name, shown) {
+      if (shown) headingsHidden.delete(name);
+      else headingsHidden.add(name);
+      viewState?.setHeadingsShown?.(name, shown);
+      syncedHeadings.set(name, shown);
+    }
+
+    function setFormulasChoice(name, shown) {
+      if (shown) formulasShown.add(name);
+      else formulasShown.delete(name);
+      viewState?.setFormulasShown?.(name, shown);
+      syncedFormulas.set(name, shown);
+    }
+
     // Puts the window as the settings say; runs when the window opens and after another sheet is shown.
     function refresh() {
       const bar = document.getElementById("sheet-formula-bar");
       if (bar) bar.hidden = !formulaBarShown;
       const sheet = getActiveSheetName();
-      const headings = !headingsHidden.has(sheet);
+      const display = syncDisplayState(sheet);
+      const headings = display.headings;
       grid.setHeadersShown(headings);
       setChecked("view-formula-bar", formulaBarShown);
       setChecked("view-headings", headings);
@@ -192,7 +236,7 @@
       setChecked("view-gridlines", gridlines);
       const table = document.getElementById("sheet-grid");
       if (table) table.dataset.gridlines = gridlines ? "on" : "off";
-      const formulas = formulasShown.has(sheet);
+      const formulas = display.formulas;
       setChecked("view-formulas", formulas);
       const mode = viewState?.viewMode ? viewState.viewMode(sheet) : "normal";
       const breakPreview = mode === "pageBreakPreview";
@@ -242,10 +286,10 @@
 
     function toggleFormulas() {
       const name = getActiveSheetName();
-      if (formulasShown.has(name)) formulasShown.delete(name);
-      else formulasShown.add(name);
+      const shown = !formulasShown.has(name);
+      setFormulasChoice(name, shown);
       refresh();
-      say(formulasShown.has(name) ? "수식 표시" : "수식 표시 해제");
+      say(shown ? "수식 표시" : "수식 표시 해제");
       return Promise.resolve(true);
     }
 
@@ -259,10 +303,10 @@
 
     function toggleHeadings() {
       const name = getActiveSheetName();
-      if (headingsHidden.has(name)) headingsHidden.delete(name);
-      else headingsHidden.add(name);
+      const shown = headingsHidden.has(name);
+      setHeadingsChoice(name, shown);
       refresh();
-      say(headingsHidden.has(name) ? "머리글 숨김" : "머리글 표시");
+      say(shown ? "머리글 표시" : "머리글 숨김");
       return Promise.resolve(true);
     }
 
@@ -290,15 +334,11 @@
 
     host.__CONSORSOFFICE_SHEET_VIEW_OPTIONS_LIVE__ = {
       setFormulasShown: (shown) => {
-        const name = getActiveSheetName();
-        if (shown === true) formulasShown.add(name);
-        else formulasShown.delete(name);
+        setFormulasChoice(getActiveSheetName(), shown === true);
         refresh();
       },
       setHeadingsShown: (shown) => {
-        const name = getActiveSheetName();
-        if (shown === false) headingsHidden.add(name);
-        else headingsHidden.delete(name);
+        setHeadingsChoice(getActiveSheetName(), shown !== false);
         refresh();
       },
       setFormulaBarShown: (shown) => {

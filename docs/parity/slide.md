@@ -139,7 +139,7 @@
 | 보기 ▸ 표시 | 눈금자 | 눈금자 | 같음 | ui/slide-guides.js, ui/ribbon-tabs.js, PD-503 | 기본 표시. 스테이지 바깥 가로 20pt·세로 25pt 눈금자, 슬라이드 중심 0 기준 |
 | 보기 ▸ 표시 | 눈금선 | 눈금선 | 같음 | ui/slide-guides.js | |
 | 보기 ▸ 표시 | 안내선 | 안내선 | 같음 | ui/slide-guides.js | |
-| 보기 ▸ 표시 | 스마트 가이드 | 스마트 가이드 | 같음 | ui/slide-snap.js | |
+| 보기 ▸ 표시 | 스마트 가이드 | 스마트 가이드 | 같음 | ui/slide-snap.js, ui/slide-canvas-controller.js, ui/ribbon-tabs.js, ui/office-options.js, PD-1170 | 보기 메뉴·리본 보기 탭 체크·옵션 ▸ 고급 `눈금 및 안내선에 개체 맞춤`이 `consorsoffice.slide-options`의 `snapToGuides` 하나를 공유한다 |
 | 보기 ▸ 확대/축소 | 확대/축소 | ≠ 확대·축소 | 같음 | ui/zoom-range.js | |
 | 보기 ▸ 확대/축소 | 창 크기에 맞춤 | ≠ 창 크기에 맞춤·슬라이드 너비에 맞춤 | 같음 | ui/zoom-range.js, ui/print-preview.js, PD-551 | 공식 항목은 `창 크기에 맞춤` 하나이고, 너비 맞춤은 참조 앱의 `슬라이드 너비에 맞춤`을 쓴다. 인쇄 미리 보기·메뉴·상태 표시줄의 확대 맞춤 문구를 슬라이드 용어로 분기했다 |
 | 보기 ▸ 컬러/회색조 | 컬러·회색조·흑백 | 컬러/회색조 ▸ 컬러·회색조·흑백 | 같음 | ui/slide-view-color.js, ui/office-print.js, ui/export-dialog.js, pdf_slide.rs, PD-449, PD-488 | 슬라이드 편집·슬라이드 정렬 화면뿐 아니라 인쇄(`컬러/회색조/흑백` 선택)와 PDF 내보내기(`SlideColorMode` 루미넌스 변환)에도 반영한다. 새 창은 컬러로 시작한다. `컬러/회색조`·`컬러`·`회색조`·`흑백` 이름은 공식 한국어 도움말 3쪽(출처 56~58)에서 확인하지 못해 검색 근거 없음(PD-640), 현재 표기를 유지한다 |

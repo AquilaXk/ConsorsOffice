@@ -136,8 +136,8 @@ impl SheetViewMode {
     }
 }
 
-/// Per-worksheet active selection, zoom level, scroll origin, gridline display, and view mode (`sheetView`, PD-208, PD-444, PD-470).
-/// All bounds are validated fail-closed rather than clamped on load.
+/// Per-worksheet active selection, zoom level, scroll origin, display toggles, and view mode (`sheetView`,
+/// PD-208, PD-444, PD-470, PD-1170). All bounds are validated fail-closed rather than clamped on load.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ViewState {
     pub active: (u32, u32),
@@ -146,6 +146,10 @@ pub struct ViewState {
     pub top_left: (u32, u32),
     /// The sheet is shown without gridlines (`sheetView@showGridLines="0"`, ODS `ShowGrid` false; PD-444).
     pub grid_hidden: bool,
+    /// The sheet hides row and column headings (`sheetView@showRowColHeaders="0"`, ODS `ShowHeadings` false; PD-1170).
+    pub headings_hidden: bool,
+    /// The sheet shows formulas instead of values (`sheetView@showFormulas="1"`, ODS `ShowFormulas` true; PD-1170).
+    pub formulas_shown: bool,
     /// Active workbook view mode (`sheetView@view`: normal, pageBreakPreview, pageLayout; PD-470).
     pub view_mode: SheetViewMode,
 }

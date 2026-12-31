@@ -258,7 +258,7 @@
     proofFlagRepeated: true,
     proofMainWordListOnly: false,
     proofLanguage: "ko-KR",
-    // 고급 (PD-1165)
+    // 고급 (PD-1170)
     ...SHEET_ADV_DEFAULTS,
   });
 
@@ -299,7 +299,7 @@
     proofHideErrors: true,
     proofConfusedWords: false,
     proofMarkGrammar: true,
-    // 고급 (PD-1165)
+    // 고급 (PD-1170)
     ...SLIDE_ADV_DEFAULTS,
   });
 
@@ -2005,6 +2005,22 @@
     return next.showZeros;
   }
 
+  function setSlideSnapToGuides(shown, document = host.document) {
+    if (typeof shown !== "boolean") return getSlideOptions().snapToGuides;
+    const prev = getSlideOptions();
+    if (prev.snapToGuides === shown) {
+      host.__CONSORSOFFICE_SLIDE_CANVAS__?.setSnapEnabled?.(shown);
+      return shown;
+    }
+    const next = normalizeSlideOptions({ ...prev, snapToGuides: shown });
+    slideCached = next;
+    persistJson(SLIDE_STORAGE_KEY, next);
+    host.__CONSORSOFFICE_SLIDE_CANVAS__?.setSnapEnabled?.(next.snapToGuides);
+    syncModuleDomOptions("SLIDE", document);
+    host.__CONSORSOFFICE_RIBBON_TABS__?.scheduleSync?.();
+    return next.snapToGuides;
+  }
+
   function setSlideSkipTransitionOnBack(skip, document = host.document) {
     if (typeof skip !== "boolean") return getSlideOptions().skipTransitionOnBack;
     const next = normalizeSlideOptions({ ...getSlideOptions(), skipTransitionOnBack: skip });
@@ -2183,6 +2199,7 @@
     getSlideRibbonCustomizer: () => slideRibbonCustomizer,
     playSlideFeedbackSound,
     setSheetShowZeros,
+    setSlideSnapToGuides,
     setSlideSkipTransitionOnBack,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -217,8 +217,10 @@
         scheduleSync();
       }),
       makeCheck("도형 맞춤 시 스마트 가이드 표시", "slide-smart", (on) => {
+        const options = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
         const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
-        if (canvas?.isSnapEnabled?.() !== on) canvas?.toggleSnap?.();
+        if (typeof options?.setSlideSnapToGuides === "function") options.setSlideSnapToGuides(on);
+        else if (canvas?.isSnapEnabled?.() !== on) canvas?.toggleSnap?.();
         scheduleSync();
       }),
     ];
@@ -312,6 +314,7 @@
       const grid = document.getElementById("sheet-grid");
       let on = false;
       if (key === "sheet-gridlines") on = grid?.dataset.gridlines !== "off";
+      else if (key === "sheet-formula-bar") on = document.getElementById("sheet-formula-bar")?.hidden !== true;
       else if (key === "sheet-headings") on = grid?.dataset.headings !== "off";
       else if (key === "sheet-axis") on = pane?.dataset.axisHighlight !== "off";
       else if (key === "sheet-page-breaks") on = pane?.dataset.pageBreakPreview === "on" || pane?.dataset.pageLayout === "on";

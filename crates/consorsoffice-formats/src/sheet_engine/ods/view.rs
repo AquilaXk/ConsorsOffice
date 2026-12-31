@@ -236,6 +236,16 @@ pub(crate) fn settings_xml(sheets: &[&str], stylings: &[SheetStyling]) -> Option
             } else {
                 ""
             };
+            let headings = if view.headings_hidden {
+                "<config:config-item config:name=\"ShowHeadings\" config:type=\"boolean\">false</config:config-item>"
+            } else {
+                ""
+            };
+            let formulas = if view.formulas_shown {
+                "<config:config-item config:name=\"ShowFormulas\" config:type=\"boolean\">true</config:config-item>"
+            } else {
+                ""
+            };
             let view_mode = match view.view_mode {
                 SheetViewMode::Normal => "",
                 SheetViewMode::PageBreakPreview => {
@@ -247,17 +257,17 @@ pub(crate) fn settings_xml(sheets: &[&str], stylings: &[SheetStyling]) -> Option
             };
             let _ = write!(
                 xml,
-                "<config:config-item-map-entry config:name=\"{}\">{}{}{}{}{}{}{}{}{}{grid}{view_mode}</config:config-item-map-entry>",
-                XmlSanitizer::escape(name),
-                item("CursorPositionX", "int", view.active.1),
-                item("CursorPositionY", "int", view.active.0),
-                item("HorizontalSplitMode", "short", if cols > 0 { 2 } else { 0 }),
-                item("VerticalSplitMode", "short", if rows > 0 { 2 } else { 0 }),
-                item("HorizontalSplitPosition", "int", cols),
-                item("VerticalSplitPosition", "int", rows),
-                positions,
-                item("ZoomType", "short", 0),
-                item("ZoomValue", "int", u32::from(view.zoom.unwrap_or(100))),
+                "<config:config-item-map-entry config:name=\"{name}\">{cx}{cy}{hmode}{vmode}{hpos}{vpos}{positions}{zoom_type}{zoom_value}{grid}{headings}{formulas}{view_mode}</config:config-item-map-entry>",
+                name = XmlSanitizer::escape(name),
+                cx = item("CursorPositionX", "int", view.active.1),
+                cy = item("CursorPositionY", "int", view.active.0),
+                hmode = item("HorizontalSplitMode", "short", if cols > 0 { 2 } else { 0 }),
+                vmode = item("VerticalSplitMode", "short", if rows > 0 { 2 } else { 0 }),
+                hpos = item("HorizontalSplitPosition", "int", cols),
+                vpos = item("VerticalSplitPosition", "int", rows),
+                positions = positions,
+                zoom_type = item("ZoomType", "short", 0),
+                zoom_value = item("ZoomValue", "int", u32::from(view.zoom.unwrap_or(100))),
             );
         }
         xml.push_str("</config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set>");
@@ -319,6 +329,8 @@ fn table_view(values: &HashMap<String, i64>) -> TableView {
                 .and_then(|&n| u32::try_from(n).ok())
                 .and_then(ViewState::zoom_of),
             grid_hidden: values.get("ShowGrid") == Some(&0),
+            headings_hidden: values.get("ShowHeadings") == Some(&0),
+            formulas_shown: values.get("ShowFormulas") == Some(&1),
             view_mode,
             top_left: (get("PositionBottom", ROWS).unwrap_or(0), scroll_col),
             ..ViewState::selecting(cursor, cursor, cursor)

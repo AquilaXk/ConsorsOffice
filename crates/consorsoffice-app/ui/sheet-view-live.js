@@ -66,7 +66,18 @@
     function capture(name = getActiveSheetName()) {
       if (!name || !showing()) return;
       const zoom = zoomApi()?.current() ?? 100;
-      viewApi.set(name, viewApi.fromLive({ selection: input.getSelection(), top: topLeft(name), zoom, grid: viewApi.gridShown(name), mode: viewApi.viewMode(name) }));
+      viewApi.set(
+        name,
+        viewApi.fromLive({
+          selection: input.getSelection(),
+          top: topLeft(name),
+          zoom,
+          grid: viewApi.gridShown(name),
+          headings: viewApi.headingsShown(name),
+          formulas: viewApi.formulasShown(name),
+          mode: viewApi.viewMode(name),
+        }),
+      );
     }
 
     function restore(name = getActiveSheetName()) {

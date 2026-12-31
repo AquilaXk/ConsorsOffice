@@ -47,6 +47,8 @@ pub(crate) struct ViewScan {
     views_seen: u8,
     zoom: Option<u16>,
     grid_hidden: bool,
+    headings_hidden: bool,
+    formulas_shown: bool,
     view_mode: SheetViewMode,
     sheet_top_left: Option<(u32, u32)>,
     pane_top_left: Option<(u32, u32)>,
@@ -120,6 +122,8 @@ impl ViewScan {
             .and_then(|v| v.trim().parse::<u32>().ok())
             .and_then(ViewState::zoom_of);
         self.grid_hidden = off(attrs, "showGridLines");
+        self.headings_hidden = off(attrs, "showRowColHeaders");
+        self.formulas_shown = matches!(attrs.get("showFormulas").as_deref(), Some("1" | "true"));
         self.view_mode = SheetViewMode::from_xlsx(attrs.get("view").as_deref());
         self.sheet_top_left = attrs
             .get("topLeftCell")
@@ -172,6 +176,8 @@ impl ViewScan {
         ViewState {
             zoom: self.zoom,
             grid_hidden: self.grid_hidden,
+            headings_hidden: self.headings_hidden,
+            formulas_shown: self.formulas_shown,
             view_mode: self.view_mode,
             top_left: top_left.unwrap_or_default(),
             ..selected
@@ -401,6 +407,12 @@ pub(crate) fn sheet_views_xml(freeze: Option<Freeze>, view: &ViewState) -> Strin
     xml.push_str("<sheetViews><sheetView");
     if view.grid_hidden {
         xml.push_str(" showGridLines=\"0\"");
+    }
+    if view.headings_hidden {
+        xml.push_str(" showRowColHeaders=\"0\"");
+    }
+    if view.formulas_shown {
+        xml.push_str(" showFormulas=\"1\"");
     }
     if let Some(mode) = view.view_mode.xlsx() {
         let _ = write!(xml, " view=\"{mode}\"");
@@ -750,6 +762,27 @@ mod tests {
             "{xml}"
         );
         assert_eq!(scan(&xml).state(), scrolled);
+    }
+
+    #[test]
+    fn hidden_headings_and_shown_formulas_are_read_and_written() {
+        let view =
+            state_of(r#"<sheetView showRowColHeaders="0" showFormulas="1" workbookViewId="0"/>"#);
+        assert!(view.headings_hidden);
+        assert!(view.formulas_shown);
+        let xml = sheet_views_xml(None, &view);
+        assert!(xml.contains("showRowColHeaders=\"0\""), "{xml}");
+        assert!(xml.contains("showFormulas=\"1\""), "{xml}");
+        assert_eq!(state_of(&xml), view);
+        // The defaults write nothing, and any other spelling is ignored.
+        let shown =
+            state_of(r#"<sheetView showRowColHeaders="1" showFormulas="0" workbookViewId="0"/>"#);
+        assert!(shown.is_default());
+        assert_eq!(sheet_views_xml(None, &shown), "");
+        for bad in [r#"showRowColHeaders="no""#, r#"showFormulas="yes""#] {
+            let view = state_of(&format!("<sheetView {bad}/>"));
+            assert!(view.is_default(), "{bad}");
+        }
     }
 
     #[test]

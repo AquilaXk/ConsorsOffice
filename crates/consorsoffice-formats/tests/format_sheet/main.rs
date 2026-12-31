@@ -24,6 +24,7 @@ mod sheet_default_col_px_pd305;
 mod sheet_default_col_width_pd303;
 mod sheet_default_row_height;
 mod sheet_defaults_formats_pd308;
+mod sheet_display_options_pd1170;
 mod sheet_extensions_pd428;
 mod sheet_external_links;
 mod sheet_filter_roundtrip;

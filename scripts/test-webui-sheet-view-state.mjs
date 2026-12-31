@@ -302,3 +302,68 @@ test("보기 > 눈금선 hides the lines of one sheet, comes from the file and g
   assert.equal(one.A.view.grid, false);
   assert.equal(one.B.view, undefined, "a sheet with its lines shown carries no view key");
 });
+
+test("a view keeps hidden headings as `headings: false` and shown formulas as `formulas: true` (PD-1170)", async () => {
+  const { host } = await createWorkspaceHarness({ transformHtml: demoHtml });
+  const store = host.__CONSORSOFFICE_SHEET_VIEW_STATE__;
+  store.set("d", { headings: false, formulas: true });
+  assert.deepEqual(store.get("d"), { headings: false, formulas: true });
+  for (const none of [{ headings: true }, { headings: 0 }, { headings: "no" }, { formulas: false }, { formulas: 1 }, { formulas: null }]) {
+    store.set("n", none);
+    assert.equal(store.get("n"), null, JSON.stringify(none));
+  }
+  assert.equal(store.headingsShown("d"), false);
+  assert.equal(store.headingsShown("never"), true);
+  assert.equal(store.formulasShown("d"), true);
+  assert.equal(store.formulasShown("never"), false);
+  store.set("v", { active: [2, 3], zoom: 120, grid: false });
+  store.setHeadingsShown("v", false);
+  store.setFormulasShown("v", true);
+  assert.deepEqual(store.get("v"), { active: [2, 3], zoom: 120, grid: false, headings: false, formulas: true });
+  store.setHeadingsShown("v", true);
+  store.setFormulasShown("v", false);
+  assert.deepEqual(store.get("v"), { active: [2, 3], zoom: 120, grid: false });
+  const live = { selection: { ar: 1, ac: 1, cr: 1, cc: 1 }, zoom: 100, top: { row: 1, col: 1 } };
+  assert.deepEqual(store.fromLive({ ...live, headings: false, formulas: true }), { active: [1, 1], range: [1, 1, 1, 1], zoom: 100, top: [1, 1], headings: false, formulas: true });
+  assert.equal("headings" in store.fromLive({ ...live, headings: true }), false);
+  assert.equal("formulas" in store.fromLive({ ...live, formulas: false }), false);
+});
+
+test("보기 > 머리글 and 수식 표시 come from the file, stay with their sheet and go into the save request (PD-1170)", async () => {
+  const h = await open();
+  await h.openBook([
+    { name: "A", cells: { A1: "1" }, view: { headings: false, formulas: true } },
+    { name: "B", cells: { A1: "2" } },
+  ]);
+  const table = () => h.document.getElementById("sheet-grid");
+  const headings = () => h.document.querySelector('.md-item[data-sheet-act="view-headings"]');
+  const formulas = () => h.document.querySelector('.md-item[data-sheet-act="view-formulas"]');
+  const showsFormulas = () => h.host.__CONSORSOFFICE_SHEET_GRID_TEXT__.showsFormulas();
+  assert.equal(table().dataset.headings, "off", "the file hides the sheet's headings");
+  assert.equal(headings().getAttribute("aria-checked"), "false");
+  assert.equal(formulas().getAttribute("aria-checked"), "true");
+  assert.equal(showsFormulas(), true, "the file shows formulas instead of values");
+  await h.go("B");
+  assert.notEqual(table().dataset.headings, "off", "another sheet keeps its own headings");
+  assert.equal(headings().getAttribute("aria-checked"), "true");
+  assert.equal(formulas().getAttribute("aria-checked"), "false");
+  assert.equal(showsFormulas(), false);
+  h.userClick(headings());
+  await flushAsyncTurns(10);
+  assert.equal(table().dataset.headings, "off");
+  h.userClick(formulas());
+  await flushAsyncTurns(10);
+  assert.equal(showsFormulas(), true);
+  const saved = await h.saved();
+  assert.deepEqual(saved.A.view, { headings: false, formulas: true });
+  assert.deepEqual(saved.B.view, { headings: false, formulas: true });
+  await h.go("A");
+  assert.equal(table().dataset.headings, "off");
+  assert.equal(showsFormulas(), true);
+  h.userClick(headings());
+  await flushAsyncTurns(10);
+  h.userClick(formulas());
+  await flushAsyncTurns(10);
+  const cleared = await h.saved();
+  assert.equal(cleared.A.view, undefined, "shown headings and values carry no view keys");
+});

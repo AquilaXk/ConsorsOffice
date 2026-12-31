@@ -8,9 +8,11 @@
 //! "foldedCols": [...], "openRows": [[first, last, level], ...], "openCols": [...], "summaryAbove": bool,
 //! "summaryLeft": bool}`, 1-based and inclusive; a level is 1 to 7 and a folded run lies inside a group. `openRows`
 //! and `openCols` list the groups left open inside folded ones (each a whole group of its level, in the folded runs). Input over a limit is refused, not trimmed.
-//! `view`: `{"active": [row, col], "range": [row1, col1, row2, col2], "zoom": percent, "top": [row, col]}`,
-//! 1-based; the selected cell, the selected range that holds it, the zoom (10 to 400) and the first row and
-//! column the scrolling part shows. Each key is left out at its default (A1, A1, 100, A1).
+//! `view`: `{"active": [row, col], "range": [row1, col1, row2, col2], "zoom": percent, "top": [row, col],
+//! "grid": false, "headings": false, "formulas": true, "mode": "pageLayout"}`,
+//! 1-based; the selected cell, the selected range that holds it, the zoom (10 to 400), the first row and
+//! column the scrolling part shows, whether gridlines and headings are hidden and formulas are shown, and the
+//! workbook view mode. Each key is left out at its default (A1, A1, 100, A1, shown, shown, hidden, normal).
 
 use crate::sheet_layout_json::runs_json;
 use consorsoffice_formats::{
@@ -232,6 +234,12 @@ pub(crate) fn parse_view_state(v: &StrictJsonValue) -> Result<ViewState, Consors
     if let Some(v) = field("grid") {
         view.grid_hidden = !v.as_bool().ok_or_else(|| bad("view.grid"))?;
     }
+    if let Some(v) = field("headings") {
+        view.headings_hidden = !v.as_bool().ok_or_else(|| bad("view.headings"))?;
+    }
+    if let Some(v) = field("formulas") {
+        view.formulas_shown = v.as_bool().ok_or_else(|| bad("view.formulas"))?;
+    }
     if let Some(v) = field("mode") {
         view.view_mode = v
             .as_str()
@@ -388,6 +396,14 @@ pub(crate) fn view_json(view: &ViewState) -> String {
         let _ = write!(out, "{sep}\"grid\":false");
         sep = ",";
     }
+    if view.headings_hidden {
+        let _ = write!(out, "{sep}\"headings\":false");
+        sep = ",";
+    }
+    if view.formulas_shown {
+        let _ = write!(out, "{sep}\"formulas\":true");
+        sep = ",";
+    }
     if view.view_mode != SheetViewMode::Normal {
         let _ = write!(out, "{sep}\"mode\":\"{}\"", view.view_mode.as_str());
     }
@@ -475,6 +491,34 @@ mod tests {
             r#"{"view":{"grid":0}}"#,
             r#"{"view":{"grid":"off"}}"#,
             r#"{"view":{"grid":null}}"#,
+        ] {
+            assert!(read(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn headings_and_formulas_round_trip_through_json_and_only_their_defaults_are_left_out() {
+        for text in [
+            r#"{"view":{"headings":false}}"#,
+            r#"{"view":{"formulas":true}}"#,
+            r#"{"view":{"active":[2,2],"grid":false,"headings":false,"formulas":true,"mode":"pageLayout"}}"#,
+        ] {
+            let styling = read(text).unwrap();
+            let mut out = String::new();
+            write_view(&mut out, &styling);
+            assert_eq!(format!("{{{}}}", &out[1..]), text);
+        }
+        let defaults = read(r#"{"view":{"headings":true,"formulas":false}}"#).unwrap();
+        assert!(!defaults.view.headings_hidden);
+        assert!(!defaults.view.formulas_shown);
+        let mut out = String::new();
+        write_view(&mut out, &defaults);
+        assert_eq!(out, "");
+        for bad in [
+            r#"{"view":{"headings":0}}"#,
+            r#"{"view":{"headings":"no"}}"#,
+            r#"{"view":{"formulas":1}}"#,
+            r#"{"view":{"formulas":null}}"#,
         ] {
             assert!(read(bad).is_err(), "{bad}");
         }

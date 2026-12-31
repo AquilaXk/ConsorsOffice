@@ -186,11 +186,13 @@ test("C29 SHEET 보기 탭은 보기 모드·확대와 체크박스를 상태바
   for (const label of ["읽기 모드", "발표 모드", "편안하게 화면보기"]) assert.equal(ribbonButton(document, label).disabled, false, `${label}: 구현`);
   const grid = document.getElementById("sheet-grid");
   const gridlines = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-gridlines"]');
+  const formulaBar = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-formula-bar"]');
   const headings = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-headings"]');
   const axis = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-axis"]');
   const zeros = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-zeros"]');
   const breaks = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-page-breaks"]');
   assert.equal(gridlines.checked, true);
+  assert.equal(formulaBar.checked, true);
   assert.equal(headings.checked, true);
   assert.equal(axis.checked, true);
   assert.equal(zeros.checked, true);
@@ -198,6 +200,11 @@ test("C29 SHEET 보기 탭은 보기 모드·확대와 체크박스를 상태바
   assert.equal(grid.dataset.gridlines, "off");
   await toggleCheck(gridlines);
   assert.equal(grid.dataset.gridlines, "on");
+  await toggleCheck(formulaBar);
+  assert.equal(document.getElementById("sheet-formula-bar").hidden, true, "SHEET 보기 수식 입력줄이 입력줄을 숨긴다");
+  assert.equal(document.querySelector('.md-item[data-sheet-act="view-formula-bar"]').getAttribute("aria-checked"), "false");
+  await toggleCheck(formulaBar);
+  assert.equal(document.getElementById("sheet-formula-bar").hidden, false);
   await toggleCheck(headings);
   assert.equal(grid.dataset.headings, "off");
   await toggleCheck(headings);

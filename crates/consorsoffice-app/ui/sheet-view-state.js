@@ -2,9 +2,9 @@
   "use strict";
 
   // What each sheet remembers about how it was left (PD-208): the selected cells, the zoom and how far it
-  // is scrolled. It is the `view` of a sheet in the open answer and the save request, `{ active: [row, col],
-  // range: [row1, col1, row2, col2], zoom, top: [row, col], grid: false }`, 1-based, a key left out at its default
-  // (A1, A1, 100, A1, gridlines shown). The store is kept apart from the layout on purpose: a view is not an undo step and
+  // is scrolled, and how the sheet draws its display (PD-444, PD-1170): `{ active: [row, col],
+  // range: [row1, col1, row2, col2], zoom, top: [row, col], grid: false, headings: false, formulas: true }`,
+  // 1-based, a key left out at its default (A1, A1, 100, A1, gridlines shown, headings shown, values shown). The store is kept apart from the layout on purpose: a view is not an undo step and
   // does not make the document unsaved, as in the spreadsheet program, so no history snapshot holds it.
   // A sheet that is renamed or copied hands its view to the new name; the old name keeps its entry, so an undo that gives
   // the name back (or the sheet back, after a deletion or a copy that goes) finds the view where it was, and an insert
@@ -38,6 +38,9 @@
     if (isCell(json?.top, rows, cols) && (json.top[0] !== 1 || json.top[1] !== 1)) out.top = [...json.top];
     // Gridlines are shown unless the sheet says `grid: false` (PD-444).
     if (json?.grid === false) out.grid = false;
+    // Headings are shown unless the sheet says `headings: false`; formulas are hidden unless `formulas: true` (PD-1170).
+    if (json?.headings === false) out.headings = false;
+    if (json?.formulas === true) out.formulas = true;
     // Workbook view mode (`normal` default omitted, `pageBreakPreview`, `pageLayout`) (PD-470).
     if (json?.mode === "pageBreakPreview" || json?.mode === "pageLayout") out.mode = json.mode;
     return out;
@@ -71,8 +74,10 @@
   const getAll = () => structuredClone({ ...bySheet });
 
   // The view of a sheet as the grid has it now: `selection` is the input's `{ ar, ac, cr, cc }`, `top` the first
-  // scrolled `{ row, col }`, `zoom` percent, `grid` false for a sheet shown without gridlines, and `mode` for workbook view.
-  function fromLive({ selection, top, zoom, grid, mode }) {
+  // scrolled `{ row, col }`, `zoom` percent, `grid` false for a sheet shown without gridlines, `headings` false for
+  // a sheet without headers, `formulas` true for a sheet that shows formulas instead of values, and `mode` for
+  // workbook view.
+  function fromLive({ selection, top, zoom, grid, mode, headings, formulas }) {
     const range = [Math.min(selection.ar, selection.cr), Math.min(selection.ac, selection.cc), Math.max(selection.ar, selection.cr), Math.max(selection.ac, selection.cc)];
     return {
       active: [selection.ar, selection.ac],
@@ -80,6 +85,8 @@
       zoom,
       top: [top.row, top.col],
       ...(grid === false ? { grid } : {}),
+      ...(headings === false ? { headings: false } : {}),
+      ...(formulas === true ? { formulas: true } : {}),
       ...(mode === "pageBreakPreview" || mode === "pageLayout" ? { mode } : {}),
     };
   }
@@ -90,6 +97,24 @@
     const view = { ...bySheet[name] };
     if (shown) delete view.grid;
     else view.grid = false;
+    set(name, view);
+  }
+
+  // The row and column headings of a sheet: shown unless its view says `headings: false` (PD-1170).
+  const headingsShown = (name) => bySheet[name]?.headings !== false;
+  function setHeadingsShown(name, shown) {
+    const view = { ...bySheet[name] };
+    if (shown !== false) delete view.headings;
+    else view.headings = false;
+    set(name, view);
+  }
+
+  // Formula display of a sheet: values unless its view says `formulas: true` (PD-1170).
+  const formulasShown = (name) => bySheet[name]?.formulas === true;
+  function setFormulasShown(name, shown) {
+    const view = { ...bySheet[name] };
+    if (shown === true) view.formulas = true;
+    else delete view.formulas;
     set(name, view);
   }
 
@@ -118,5 +143,8 @@
     };
   }
 
-  host.__CONSORSOFFICE_SHEET_VIEW_STATE__ = { MIN_ZOOM, MAX_ZOOM, get, set, remove, copy, replaceAll, getAll, fromLive, toLive, gridShown, setGridShown, viewMode, setViewMode };
+  host.__CONSORSOFFICE_SHEET_VIEW_STATE__ = {
+    MIN_ZOOM, MAX_ZOOM, get, set, remove, copy, replaceAll, getAll, fromLive, toLive,
+    gridShown, setGridShown, headingsShown, setHeadingsShown, formulasShown, setFormulasShown, viewMode, setViewMode,
+  };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

@@ -150,11 +150,16 @@ fn color_json(value: Option<&Value>) -> Value {
             .unwrap_or(0)
             .min(255)
     };
+    let alpha = value
+        .and_then(|c| c.get("a"))
+        .and_then(Value::as_u64)
+        .unwrap_or(255)
+        .min(255);
     json!({
         "r": channel("r"),
         "g": channel("g"),
         "b": channel("b"),
-        "a": 255,
+        "a": alpha,
     })
 }
 
@@ -162,15 +167,52 @@ fn rect_json(x: f64, y: f64, width: f64, height: f64) -> Value {
     json!({ "x": x, "y": y, "width": width.max(0.0), "height": height.max(0.0) })
 }
 
-fn stroke_json(width: f64) -> Value {
+fn dash_array_for(style: Option<&str>, width: f64) -> Vec<f64> {
+    let w = width.max(1.0);
+    match style.unwrap_or("Solid").to_ascii_lowercase().as_str() {
+        "dashed" | "dash" | "longdash" => vec![w * 4.0, w * 2.0],
+        "dotted" | "dot" => vec![w, w * 2.0],
+        "dashdot" => vec![w * 4.0, w * 2.0, w, w * 2.0],
+        "dashdotdot" => vec![w * 4.0, w * 2.0, w, w * 2.0, w, w * 2.0],
+        "circledot" => vec![w, w * 2.0],
+        _ => Vec::new(),
+    }
+}
+
+fn cap_json(cap: Option<&str>) -> &'static str {
+    match cap.map(str::to_ascii_lowercase).as_deref() {
+        Some("round") => "round",
+        Some("square") => "square",
+        _ => "butt",
+    }
+}
+
+fn stroke_json_style(width: f64, style: Option<&str>, cap: Option<&str>) -> Value {
     json!({
         "width": width.max(0.0),
-        "dash_array": [],
+        "dash_array": dash_array_for(style, width),
         "dash_offset": 0.0,
-        "cap": "butt",
+        "cap": cap_json(cap),
         "join": "miter",
         "miter_limit": 4.0,
     })
+}
+
+fn hatch_style_camel(style: Option<&str>) -> &'static str {
+    match style.unwrap_or("Horizontal") {
+        "Vertical" | "vertical" => "vertical",
+        "BackSlash" | "backSlash" => "backSlash",
+        "Slash" | "slash" => "slash",
+        "Cross" | "cross" => "cross",
+        "CrossDiagonal" | "crossDiagonal" => "crossDiagonal",
+        _ => "horizontal",
+    }
+}
+
+fn text_angle(op: &Value) -> f64 {
+    number(op, "angle_deg")
+        .or_else(|| number(op, "angleDeg"))
+        .unwrap_or(0.0)
 }
 
 fn solid_brush(color: Value) -> Value {
@@ -260,6 +302,25 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                 continue;
             }
         }
+        if kind == "transformPush" {
+            pending_hint = None;
+            out.push(json!({ "cmd": "save" }));
+            out.push(json!({
+                "cmd": "concatTransform",
+                "a": number(op, "a").unwrap_or(1.0),
+                "b": number(op, "b").unwrap_or(0.0),
+                "c": number(op, "c").unwrap_or(0.0),
+                "d": number(op, "d").unwrap_or(1.0),
+                "e": number(op, "e").unwrap_or(0.0),
+                "f": number(op, "f").unwrap_or(0.0),
+            }));
+            continue;
+        }
+        if kind == "transformPop" {
+            pending_hint = None;
+            out.push(json!({ "cmd": "restore" }));
+            continue;
+        }
         let take_hint =
             |slot: &mut Option<(u64, i64, bool)>| slot.take().unwrap_or((100, 0, false));
         let command = match kind {
@@ -340,7 +401,7 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                     "brush": {
                         "brush": "hatchPattern",
                         "data": {
-                            "kind": string(op, "style").unwrap_or("horizontal"),
+                            "kind": hatch_style_camel(string(op, "style")),
                             "fg": color_json(op.get("fg")),
                             "bg": bg,
                             "spacing_pt": 6.0,
@@ -349,17 +410,36 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                     },
                 })
             }
+            "strokeRect" => {
+                pending_hint = None;
+                let x = number(op, "x")?;
+                let y = number(op, "y")?;
+                let w = number(op, "width")?;
+                let h = number(op, "height")?;
+                let stroke_width = number(op, "stroke_width").unwrap_or(1.0);
+                json!({
+                    "cmd": "strokeRect",
+                    "rect": rect_json(x, y, w, h),
+                    "stroke": stroke_json_style(
+                        stroke_width,
+                        string(op, "style"),
+                        string(op, "cap"),
+                    ),
+                    "color": color_json(op.get("color")),
+                })
+            }
             "strokeLine" => {
                 pending_hint = None;
                 let raw_style = string(op, "style").unwrap_or("Solid");
                 let style = border_line_style(raw_style);
+                let width = number(op, "width").unwrap_or(1.0);
                 json!({
                     "cmd": "strokeLine",
                     "x1": number(op, "x1")?,
                     "y1": number(op, "y1")?,
                     "x2": number(op, "x2")?,
                     "y2": number(op, "y2")?,
-                    "stroke": stroke_json(number(op, "width").unwrap_or(1.0)),
+                    "stroke": stroke_json_style(width, Some(raw_style), string(op, "cap")),
                     "color": color_json(op.get("color")),
                     "border_style": style,
                 })
@@ -373,7 +453,11 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                 let stroke = match op.get("stroke") {
                     Some(Value::Null) | None => Value::Null,
                     Some(c) => json!([
-                        stroke_json(number(op, "stroke_width").unwrap_or(1.0)),
+                        stroke_json_style(
+                            number(op, "stroke_width").unwrap_or(1.0),
+                            string(op, "style"),
+                            string(op, "cap"),
+                        ),
                         color_json(Some(c)),
                     ]),
                 };
@@ -403,7 +487,11 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                 json!({
                     "cmd": "strokePath",
                     "path": { "verbs": path_verbs(cmds)? },
-                    "stroke": stroke_json(number(op, "width").unwrap_or(1.0)),
+                    "stroke": stroke_json_style(
+                        number(op, "width").unwrap_or(1.0),
+                        string(op, "style"),
+                        string(op, "cap"),
+                    ),
                     "color": color_json(op.get("color")),
                 })
             }
@@ -442,13 +530,12 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                         json!({ "style": "single", "color": null }),
                     );
                 }
-                if kind == "rotatedTextRun" {
+                let flipped = flag(op, "flip_h") || flag(op, "flip_v");
+                if kind == "rotatedTextRun" && !flipped {
                     decorations.insert(
                         "rotated".to_string(),
                         json!({
-                            "angleDeg": number(op, "angle_deg")
-                                .or_else(|| number(op, "angleDeg"))
-                                .unwrap_or(0.0),
+                            "angleDeg": text_angle(op),
                             "pivotX": x,
                             "pivotY": y,
                         }),
@@ -482,16 +569,31 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                 json!({
                     "cmd": "pushClip",
                     "shape": {
-                        "rect": rect_json(
+                        "kind": "rect",
+                        "data": rect_json(
                             number(op, "x")?,
                             number(op, "y")?,
                             number(op, "width")?,
                             number(op, "height")?,
-                        )
+                        ),
                     },
                 })
             }
-            "clipPop" => {
+            "clipPathPush" => {
+                pending_hint = None;
+                let cmds = op.get("cmds").and_then(Value::as_array)?;
+                json!({
+                    "cmd": "pushClip",
+                    "shape": {
+                        "kind": "vectorPath",
+                        "data": {
+                            "path": { "verbs": path_verbs(cmds)? },
+                            "fill_rule": "nonZero",
+                        },
+                    },
+                })
+            }
+            "clipPop" | "clipPathPop" => {
                 pending_hint = None;
                 json!({ "cmd": "popClip" })
             }
@@ -511,6 +613,30 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
             }
             _ => return None,
         };
+        if matches!(kind, "textRun" | "rotatedTextRun")
+            && (flag(op, "flip_h") || flag(op, "flip_v"))
+        {
+            let x = number(op, "x").unwrap_or(0.0);
+            let y = number(op, "y").unwrap_or(0.0);
+            let angle = text_angle(op).to_radians();
+            let (sin_a, cos_a) = angle.sin_cos();
+            let sx = if flag(op, "flip_h") { -1.0 } else { 1.0 };
+            let sy = if flag(op, "flip_v") { -1.0 } else { 1.0 };
+            let a = cos_a * sx;
+            let b = sin_a * sx;
+            let c = -sin_a * sy;
+            let d = cos_a * sy;
+            let e = x - a * x - c * y;
+            let f = y - b * x - d * y;
+            out.push(json!({ "cmd": "save" }));
+            out.push(json!({
+                "cmd": "concatTransform",
+                "a": a, "b": b, "c": c, "d": d, "e": e, "f": f,
+            }));
+            out.push(command);
+            out.push(json!({ "cmd": "restore" }));
+            continue;
+        }
         out.push(command);
     }
     Some(out)

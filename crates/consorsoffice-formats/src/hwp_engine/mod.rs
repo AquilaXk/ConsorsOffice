@@ -24,6 +24,7 @@ pub(crate) mod note_output;
 pub(crate) mod note_props;
 pub(crate) mod note_render;
 pub(crate) mod note_render_image;
+mod note_render_style;
 pub(crate) mod paint_bridge;
 mod preflight;
 pub mod render;

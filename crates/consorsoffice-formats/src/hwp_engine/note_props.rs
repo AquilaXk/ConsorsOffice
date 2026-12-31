@@ -17,11 +17,16 @@
 use std::collections::BTreeMap;
 use std::io::Cursor;
 
+use hwp2x::model::{Document, InlineControl, Paragraph, ShapeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::encrypt::{
+    decrypt_distribution_note_meta, decrypt_hwp5_note_stream, encrypt_distribution_note_meta,
+};
 use crate::{
-    ConsorsOfficeError, FormatDetector, Ole2ContainerCodec, ZipArchiveCodec, ZipSecurityPolicy,
+    ConsorsOfficeError, DocumentFormat, FormatDetector, Ole2ContainerCodec, Ole2SecurityGuard,
+    ZipArchiveCodec, ZipSecurityPolicy,
 };
 
 /// HWPX package part holding the note-object property record.
@@ -75,6 +80,7 @@ pub(crate) const PICTURE_EXT_KEYS: &[&str] = &[
     "captionSpacing",
     "captionMaxWidth",
     "captionIncludeMargin",
+    "captionText",
     "brightness",
     "contrast",
     "effect",
@@ -118,6 +124,7 @@ pub(crate) const SHAPE_EXT_KEYS: &[&str] = &[
     "captionSpacing",
     "captionMaxWidth",
     "captionIncludeMargin",
+    "captionText",
     "borderColor",
     "borderWidth",
     "borderAttr",
@@ -187,6 +194,7 @@ pub(crate) const TEXTBOX_EXT_KEYS: &[&str] = &[
     "captionSpacing",
     "captionMaxWidth",
     "captionIncludeMargin",
+    "captionText",
     "borderColor",
     "borderWidth",
     "strokeColor",
@@ -409,7 +417,7 @@ fn normalize_ext_value(key: &str, value: &Value) -> Result<Value, ConsorsOfficeE
         }
         "effect" => expect_enum(key, value, &["RealPic", "GrayScale", "BlackWhite"]),
         "fillType" => expect_enum(key, value, &["none", "solid", "gradient"]),
-        "description" | "borderOutlineStyle" => expect_text(key, value),
+        "description" | "borderOutlineStyle" | "captionText" => expect_text(key, value),
         _ => Err(invalid(key, "은(는) 각주·미주 개체 확장 속성이 아닙니다.")),
     }
 }
@@ -451,6 +459,11 @@ pub(crate) fn note_props_key(
 }
 
 /// Looks up stored extended properties for a note object address.
+///
+/// Lookups use the exact object type: a shape and a text box with the same ordinal can coexist in
+/// one note paragraph, so cross-type fallback would leak one object's fields onto the other.
+/// Legacy shape keys created before the text-box projection prediction are renamed by
+/// [`migrate_note_props_for_document`] when the document opens.
 #[allow(
     clippy::too_many_arguments,
     reason = "address threads note and object ordinals"
@@ -476,6 +489,219 @@ pub(crate) fn note_props_for<'a>(
             inner_control_idx,
         ))
         .and_then(Value::as_object)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ParsedNotePropKey {
+    note_kind: String,
+    section: usize,
+    root_para: usize,
+    control_idx: usize,
+    note_para: usize,
+    object_type: String,
+    inner_control_idx: usize,
+}
+
+fn parse_note_props_key(key: &str) -> Option<ParsedNotePropKey> {
+    let mut parts = key.split(':');
+    let note_kind = parts.next()?.to_string();
+    if !matches!(note_kind.as_str(), "footnote" | "endnote") {
+        return None;
+    }
+    let section = parts.next()?.parse().ok()?;
+    let root_para = parts.next()?.parse().ok()?;
+    let control_idx = parts.next()?.parse().ok()?;
+    let note_para = parts.next()?.parse().ok()?;
+    let object_type = parts.next()?.to_string();
+    let inner_control_idx = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some(ParsedNotePropKey {
+        note_kind,
+        section,
+        root_para,
+        control_idx,
+        note_para,
+        object_type,
+        inner_control_idx,
+    })
+}
+
+fn note_paragraphs_for<'a>(doc: &'a Document, key: &ParsedNotePropKey) -> Option<&'a [Paragraph]> {
+    if key.root_para == u32::MAX as usize {
+        // Header/footer note addresses use a sentinel root; they are laid out once and managed
+        // through read-only session metadata, so migration leaves their keys untouched.
+        return None;
+    }
+    let section = doc.sections.get(key.section)?;
+    let root = section.paragraphs.get(key.root_para)?;
+    let expected_endnote = key.note_kind == "endnote";
+    let mut ordinal = 0usize;
+    for run in &root.runs {
+        let Some(InlineControl::Footnote(note)) = &run.control else {
+            continue;
+        };
+        if note.is_endnote != expected_endnote {
+            continue;
+        }
+        if ordinal == key.control_idx {
+            return Some(note.paragraphs.as_slice());
+        }
+        ordinal += 1;
+    }
+    None
+}
+
+/// Shape-with-paragraph conversion predicate mirroring `hwp2x` legacy shape projection.
+fn shape_projects_as_textbox(shape: &hwp2x::model::ShapeObject) -> bool {
+    matches!(shape.kind, ShapeKind::Rectangle)
+        && shape.paragraphs.iter().any(|paragraph| {
+            !paragraph.plain_text().trim().is_empty()
+                || paragraph.runs.iter().any(|run| run.control.is_some())
+        })
+}
+
+/// Maps an object type/ordinal in the live document to the address it will have after `hwp2x`
+/// serializes and re-parses the paragraph (`ShapeObject` rectangles with text become text boxes).
+fn predicted_object_address(
+    paragraph: &Paragraph,
+    requested_type: &str,
+    requested_inner: usize,
+) -> Option<(&'static str, usize)> {
+    let (mut orig_shape, mut orig_textbox, mut orig_line) = (0usize, 0usize, 0usize);
+    let (mut pred_shape, mut pred_textbox, mut pred_line) = (0usize, 0usize, 0usize);
+    for run in &paragraph.runs {
+        let Some(control) = &run.control else {
+            continue;
+        };
+        match control {
+            InlineControl::TextBox(_) => {
+                if requested_type == "textbox" && requested_inner == orig_textbox {
+                    return Some(("textbox", pred_textbox));
+                }
+                orig_textbox += 1;
+                pred_textbox += 1;
+            }
+            InlineControl::Shape(shape) if matches!(shape.kind, ShapeKind::Line) => {
+                if requested_type == "line" && requested_inner == orig_line {
+                    return Some(("line", pred_line));
+                }
+                orig_line += 1;
+                pred_line += 1;
+            }
+            InlineControl::Shape(shape) => {
+                if requested_type == "shape" && requested_inner == orig_shape {
+                    if shape_projects_as_textbox(shape) {
+                        return Some(("textbox", pred_textbox));
+                    }
+                    return Some(("shape", pred_shape));
+                }
+                orig_shape += 1;
+                if shape_projects_as_textbox(shape) {
+                    pred_textbox += 1;
+                } else {
+                    pred_shape += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Rewrites metadata keys to the addresses the document will have after an HWP5/HWPX round-trip.
+/// Used on export so a paragraph-bearing rectangle reopens with its stored properties attached
+/// to the text box `hwp2x` projects it into.
+pub(crate) fn note_props_for_export(doc: &Document, props: &NoteObjectProps) -> NoteObjectProps {
+    let mut out = NoteObjectProps::new();
+    for (key, value) in props {
+        let Some(parsed) = parse_note_props_key(key) else {
+            out.insert(key.clone(), value.clone());
+            continue;
+        };
+        let predicted = note_paragraphs_for(doc, &parsed)
+            .and_then(|paragraphs| paragraphs.get(parsed.note_para))
+            .and_then(|paragraph| {
+                predicted_object_address(paragraph, &parsed.object_type, parsed.inner_control_idx)
+            });
+        let target_key = match predicted {
+            Some((object_type, inner)) => note_props_key(
+                &parsed.note_kind,
+                parsed.section,
+                parsed.root_para,
+                parsed.control_idx,
+                parsed.note_para,
+                object_type,
+                inner,
+            ),
+            None => key.clone(),
+        };
+        out.insert(target_key, value.clone());
+    }
+    out
+}
+
+/// Migrates legacy `shape` keys whose rectangle reopened as a text box because it had paragraphs.
+pub(crate) fn migrate_note_props_for_document(doc: &Document, props: &mut NoteObjectProps) {
+    if props.is_empty() {
+        return;
+    }
+    let keys: Vec<String> = props.keys().cloned().collect();
+    let mut moves: Vec<(String, String)> = Vec::new();
+    for key in keys {
+        let Some(parsed) = parse_note_props_key(&key) else {
+            continue;
+        };
+        if parsed.object_type != "shape" {
+            continue;
+        }
+        let Some(paragraphs) = note_paragraphs_for(doc, &parsed) else {
+            continue;
+        };
+        let Some(paragraph) = paragraphs.get(parsed.note_para) else {
+            continue;
+        };
+        let shape_count = paragraph
+            .runs
+            .iter()
+            .filter(|run| {
+                matches!(
+                    &run.control,
+                    Some(InlineControl::Shape(shape)) if !matches!(shape.kind, ShapeKind::Line)
+                )
+            })
+            .count();
+        if parsed.inner_control_idx < shape_count {
+            continue;
+        }
+        let textbox_count = paragraph
+            .runs
+            .iter()
+            .filter(|run| matches!(&run.control, Some(InlineControl::TextBox(_))))
+            .count();
+        if parsed.inner_control_idx >= textbox_count {
+            continue;
+        }
+        let new_key = note_props_key(
+            &parsed.note_kind,
+            parsed.section,
+            parsed.root_para,
+            parsed.control_idx,
+            parsed.note_para,
+            "textbox",
+            parsed.inner_control_idx,
+        );
+        if props.contains_key(&new_key) {
+            continue;
+        }
+        moves.push((key, new_key));
+    }
+    for (old_key, new_key) in moves {
+        if let Some(value) = props.remove(&old_key) {
+            props.insert(new_key, value);
+        }
+    }
 }
 
 /// Merges stored extended values into a properties JSON object for dialog reads.
@@ -564,31 +790,104 @@ fn zip_policy() -> ZipSecurityPolicy {
     }
 }
 
+fn looks_like_json(data: &[u8]) -> bool {
+    let trimmed = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(data);
+    trimmed
+        .iter()
+        .find(|&&b| !b.is_ascii_whitespace())
+        .is_some_and(|&b| b == b'{')
+}
+
 /// Reads note-object extended properties from raw HWP 5.0 / HWPX bytes.
 ///
-/// Returns an empty map when the container carries no `EoNoteMeta` stream/part.
-pub(crate) fn read_note_meta(bytes: &[u8]) -> Result<NoteObjectProps, ConsorsOfficeError> {
+/// Password-protected HWP 5.0 streams and ODF-encrypted HWPX parts are decrypted with `password`;
+/// distribution HWP 5.0 documents use the fixed distribution key block. Returns an empty map when
+/// the container carries no `EoNoteMeta` stream/part. Tampered ciphertext fails closed.
+pub(crate) fn read_note_meta(
+    bytes: &[u8],
+    password: Option<&str>,
+) -> Result<NoteObjectProps, ConsorsOfficeError> {
     if bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
         let entries = ZipArchiveCodec::unpack(bytes, &zip_policy())?;
         let Some(entry) = entries
-            .into_iter()
+            .iter()
             .find(|entry| entry.path.eq_ignore_ascii_case(HWPX_NOTE_META_PART))
         else {
             return Ok(BTreeMap::new());
         };
-        return parse_meta_bytes(&entry.data);
+        if looks_like_json(&entry.data) {
+            return parse_meta_bytes(&entry.data);
+        }
+        let Some(pw) = password.filter(|pw| !pw.is_empty()) else {
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+                DocumentFormat::Hwpx,
+            ));
+        };
+        let manifest = entries
+            .iter()
+            .find(|entry| entry.path.eq_ignore_ascii_case("META-INF/manifest.xml"))
+            .ok_or_else(|| meta_error("암호화된 HWPX에 manifest.xml이 없습니다."))?;
+        let Some(plain) = super::preflight::decrypt_hwpx_manifest_entry(
+            &manifest.data,
+            &entry.data,
+            HWPX_NOTE_META_PART,
+            pw,
+            MAX_NOTE_META_BYTES,
+        )?
+        else {
+            return Err(meta_error(
+                "암호화된 HWPX manifest에 각주 메타데이터 항목이 없습니다.",
+            ));
+        };
+        return parse_meta_bytes(&plain);
     }
     if bytes.starts_with(&FormatDetector::OLE2_MAGIC) {
         let streams = Ole2ContainerCodec::unpack(bytes)?;
         let Some(stream) = streams
-            .into_iter()
+            .iter()
             .find(|stream| stream.name.trim_start_matches('/') == HWP5_NOTE_META_STREAM)
         else {
             return Ok(BTreeMap::new());
         };
-        return parse_meta_bytes(&stream.data);
+        let flags = streams
+            .iter()
+            .find(|s| s.name.eq_ignore_ascii_case("FileHeader"))
+            .and_then(|header| header.data.get(36..40))
+            .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            .unwrap_or(0);
+        let plain = if flags & Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED != 0 {
+            let Some(pw) = password.filter(|pw| !pw.is_empty()) else {
+                return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
+                    DocumentFormat::Hwp,
+                ));
+            };
+            decrypt_hwp5_note_stream(&streams, pw, &stream.data)?
+        } else if flags & Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION != 0 {
+            decrypt_distribution_note_meta(&stream.data)?
+        } else {
+            stream.data.clone()
+        };
+        return parse_meta_bytes(&plain);
     }
     Ok(BTreeMap::new())
+}
+
+fn patch_hwp5_note_stream(bytes: &[u8], payload: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let streams = Ole2ContainerCodec::unpack(bytes)?;
+    let mut updated: Vec<(String, Vec<u8>)> = Vec::with_capacity(streams.len() + 1);
+    let mut replaced = false;
+    for stream in streams {
+        if stream.name.trim_start_matches('/') == HWP5_NOTE_META_STREAM {
+            updated.push((stream.name, payload.to_vec()));
+            replaced = true;
+        } else {
+            updated.push((stream.name, stream.data));
+        }
+    }
+    if !replaced {
+        updated.push((HWP5_NOTE_META_STREAM.to_string(), payload.to_vec()));
+    }
+    Ole2ContainerCodec::pack(&updated)
 }
 
 /// Adds or replaces the `EoNoteMeta` OLE2 stream on exported HWP 5.0 bytes.
@@ -600,21 +899,20 @@ pub(crate) fn patch_hwp5_note_meta(
         return Ok(bytes.to_vec());
     }
     let data = serialize_meta(props)?;
-    let streams = Ole2ContainerCodec::unpack(bytes)?;
-    let mut updated: Vec<(String, Vec<u8>)> = Vec::with_capacity(streams.len() + 1);
-    let mut replaced = false;
-    for stream in streams {
-        if stream.name.trim_start_matches('/') == HWP5_NOTE_META_STREAM {
-            updated.push((stream.name, data.clone()));
-            replaced = true;
-        } else {
-            updated.push((stream.name, stream.data));
-        }
+    patch_hwp5_note_stream(bytes, &data)
+}
+
+/// Adds or replaces the distribution-encrypted `EoNoteMeta` stream on HWP 5.0 distribution bytes.
+pub(crate) fn patch_hwp5_distribution_note_meta(
+    bytes: &[u8],
+    props: &NoteObjectProps,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    if props.is_empty() {
+        return Ok(bytes.to_vec());
     }
-    if !replaced {
-        updated.push((HWP5_NOTE_META_STREAM.to_string(), data));
-    }
-    Ole2ContainerCodec::pack(&updated)
+    let data = serialize_meta(props)?;
+    let encrypted = encrypt_distribution_note_meta(&data)?;
+    patch_hwp5_note_stream(bytes, &encrypted)
 }
 
 /// Adds or replaces the `Contents/eo-note-meta.json` part on exported HWPX bytes.
@@ -698,5 +996,119 @@ mod tests {
             note_props_key("footnote", 1, 2, 3, 4, "picture", 5),
             "footnote:1:2:3:4:picture:5"
         );
+    }
+
+    #[test]
+    fn legacy_shape_meta_migrates_to_textbox_after_roundtrip() {
+        use super::super::session::HwpEditorSession;
+        use hwp2x::model::{
+            FootnoteObject, InlineControl, Paragraph, Run, TextBoxObject, TextWrapMode,
+        };
+        use hwp2x::HwpUnit;
+        let mut session = HwpEditorSession::create_blank(None);
+        {
+            let doc = session.editor_mut().core_mut().document_mut();
+            let textbox = TextBoxObject {
+                width: HwpUnit::from_mm(30.0),
+                height: HwpUnit::from_mm(10.0),
+                border_fill_id: 1,
+                treat_as_char: false,
+                wrap_mode: TextWrapMode::TopAndBottom,
+                paragraphs: vec![Paragraph::from_text("왕복 글상자")],
+            };
+            let mut note = Paragraph::default();
+            note.runs
+                .push(Run::control(0, InlineControl::TextBox(Box::new(textbox))));
+            let root = &mut doc.sections[0].paragraphs[0];
+            root.runs.push(Run::control(
+                0,
+                InlineControl::Footnote(Box::new(FootnoteObject {
+                    number: 1,
+                    is_endnote: false,
+                    paragraphs: vec![note],
+                })),
+            ));
+        }
+        let doc = session.editor().document().clone();
+        let mut props = NoteObjectProps::new();
+        props.insert(
+            note_props_key("footnote", 0, 0, 0, 0, "shape", 0),
+            json!({"shadowType": 1}),
+        );
+        migrate_note_props_for_document(&doc, &mut props);
+        assert!(!props.contains_key("footnote:0:0:0:0:shape:0"));
+        assert_eq!(props["footnote:0:0:0:0:textbox:0"]["shadowType"], 1);
+        assert!(note_props_for(&props, "footnote", 0, 0, 0, 0, "textbox", 0).is_some());
+        // Lookups stay type-exact after migration: a shape key cannot leak onto a text box.
+        props.clear();
+        props.insert(
+            note_props_key("footnote", 0, 0, 0, 0, "shape", 0),
+            json!({"shadowType": 2}),
+        );
+        assert!(note_props_for(&props, "footnote", 0, 0, 0, 0, "textbox", 0).is_none());
+        assert_eq!(
+            note_props_for(&props, "footnote", 0, 0, 0, 0, "shape", 0).unwrap()["shadowType"],
+            2
+        );
+    }
+
+    #[test]
+    fn export_prediction_shifts_textbox_ordinals_for_paragraph_shapes() {
+        use super::super::session::HwpEditorSession;
+        use hwp2x::model::{
+            FootnoteObject, InlineControl, Paragraph, Run, ShapeKind, ShapeObject, TextBoxObject,
+            TextWrapMode,
+        };
+        use hwp2x::{ColorRef, HwpUnit};
+        let mut session = HwpEditorSession::create_blank(None);
+        {
+            let doc = session.editor_mut().core_mut().document_mut();
+            let shape = ShapeObject {
+                kind: ShapeKind::Rectangle,
+                width: HwpUnit::from_mm(30.0),
+                height: HwpUnit::from_mm(12.0),
+                stroke_color: ColorRef::BLACK,
+                stroke_width: HwpUnit::from_mm(0.25),
+                fill_color: Some(ColorRef::WHITE),
+                paragraphs: vec![Paragraph::from_text("도형 글자")],
+                ..ShapeObject::default()
+            };
+            let textbox = TextBoxObject {
+                width: HwpUnit::from_mm(28.0),
+                height: HwpUnit::from_mm(10.0),
+                border_fill_id: 1,
+                treat_as_char: false,
+                wrap_mode: TextWrapMode::TopAndBottom,
+                paragraphs: vec![Paragraph::from_text("글상자")],
+            };
+            let mut note = Paragraph::default();
+            note.runs
+                .push(Run::control(0, InlineControl::Shape(Box::new(shape))));
+            note.runs
+                .push(Run::control(0, InlineControl::TextBox(Box::new(textbox))));
+            let root = &mut doc.sections[0].paragraphs[0];
+            root.runs.push(Run::control(
+                0,
+                InlineControl::Footnote(Box::new(FootnoteObject {
+                    number: 1,
+                    is_endnote: false,
+                    paragraphs: vec![note],
+                })),
+            ));
+        }
+        let doc = session.editor().document().clone();
+        let mut props = NoteObjectProps::new();
+        props.insert(
+            note_props_key("footnote", 0, 0, 0, 0, "shape", 0),
+            json!({"shadowType": 1}),
+        );
+        props.insert(
+            note_props_key("footnote", 0, 0, 0, 0, "textbox", 0),
+            json!({"roundRate": 15}),
+        );
+        let export = note_props_for_export(&doc, &props);
+        assert_eq!(export["footnote:0:0:0:0:textbox:0"]["shadowType"], 1);
+        assert_eq!(export["footnote:0:0:0:0:textbox:1"]["roundRate"], 15);
+        assert!(!export.contains_key("footnote:0:0:0:0:shape:0"));
     }
 }

@@ -43,6 +43,9 @@ use super::chart::{chart_by_ref, collect_chart_refs, HwpChartContainerRef, HwpCh
 pub struct HwpControlLayoutItem {
     #[serde(rename = "type")]
     pub kind: &'static str,
+    /// Exact model object type for note-scoped objects (`textbox` is exposed as `shape` in `type`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object_kind: Option<&'static str>,
     pub x: f64,
     pub y: f64,
     pub w: f64,
@@ -103,6 +106,9 @@ pub struct HwpNoteControlRef {
     pub control_idx: usize,
     pub note_para_idx: usize,
     pub inner_control_idx: usize,
+    /// Exact note object type for the selection (for example `shape` or `textbox`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub object_type: Option<&'static str>,
 }
 
 /// Selection address of an object inside a header or footer sub-list.
@@ -715,6 +721,8 @@ enum Placement {
 #[derive(Debug, Clone)]
 struct Prepared {
     kind: &'static str,
+    /// Exact model object type used to distinguish a text box from a shape.
+    object_kind: &'static str,
     control_idx: usize,
     wrap: Option<&'static str>,
     plane: i32,
@@ -959,6 +967,7 @@ fn prepare_controls(
                     };
                     prepared.push(Prepared {
                         kind: "equation",
+                        object_kind: "equation",
                         control_idx: idx,
                         wrap: None,
                         plane: 2,
@@ -978,6 +987,7 @@ fn prepare_controls(
                     deferred_total += block_h;
                     prepared.push(Prepared {
                         kind: "equation",
+                        object_kind: "equation",
                         control_idx: idx,
                         wrap: None,
                         plane: 2,
@@ -1028,6 +1038,7 @@ fn prepare_controls(
                 };
                 prepared.push(Prepared {
                     kind: "image",
+                    object_kind: "picture",
                     control_idx: idx,
                     wrap: Some(wrap),
                     plane,
@@ -1077,6 +1088,7 @@ fn prepare_controls(
                 };
                 prepared.push(Prepared {
                     kind: "shape",
+                    object_kind: "textbox",
                     control_idx: idx,
                     wrap: Some(wrap),
                     plane,
@@ -1137,6 +1149,7 @@ fn prepare_controls(
                     .flatten();
                 prepared.push(Prepared {
                     kind: if is_line { "line" } else { "shape" },
+                    object_kind: if is_line { "line" } else { "shape" },
                     control_idx: idx,
                     wrap: Some(wrap),
                     plane,
@@ -1156,6 +1169,7 @@ fn prepare_controls(
                 deferred_total += block_h;
                 prepared.push(Prepared {
                     kind: "ole",
+                    object_kind: "chart",
                     control_idx: idx,
                     wrap: None,
                     plane: 2,
@@ -1181,6 +1195,7 @@ fn prepare_controls(
                 deferred_total += block_h;
                 prepared.push(Prepared {
                     kind: "image",
+                    object_kind: "picture",
                     control_idx: idx,
                     wrap: None,
                     plane: 2,
@@ -1305,6 +1320,7 @@ fn emit_paragraph_controls(
         };
         out.push(HwpControlLayoutItem {
             kind: item.kind,
+            object_kind: Some(item.object_kind),
             x,
             y,
             w: w.max(0.0),
@@ -1511,6 +1527,7 @@ fn push_chart_layout_item(
     let reference = &target.reference;
     let mut item = HwpControlLayoutItem {
         kind: "ole",
+        object_kind: Some("chart"),
         x: rect.x,
         y: rect.y,
         w: rect.w,
@@ -1549,6 +1566,7 @@ fn push_chart_layout_item(
             control_idx: note_step.control,
             note_para_idx: note_step.paragraph,
             inner_control_idx: reference.control,
+            object_type: Some("chart"),
         });
         let entries: Vec<HwpCellPathEntry> = reference
             .container
@@ -1991,6 +2009,7 @@ pub(crate) fn compute_page_control_layout_with(
         };
         out.push(HwpControlLayoutItem {
             kind: "table",
+            object_kind: Some("table"),
             x: table.anchor.x,
             y: table.anchor.y,
             w: table.anchor.w,

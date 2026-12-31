@@ -588,10 +588,14 @@ export interface NoteControlRef {
   controlIdx: number;
   noteParaIdx: number;
   innerControlIdx: number;
+  /** Exact note-scoped object type exposed by the layout (`shape`, `textbox`, ...). */
+  objectType?: string;
 }
 
 export interface ControlLayoutItem {
   type: 'table' | 'image' | 'shape' | 'equation' | 'group' | 'line' | 'ole';
+  /** Exact note object type when the layout exposes more detail than `type`. */
+  objectKind?: string;
   x: number;
   y: number;
   w: number;

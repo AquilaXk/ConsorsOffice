@@ -34,7 +34,23 @@ export interface Hwp2xPaintOp {
   width?: number;
   height?: number;
   color?: Hwp2xColor;
+  fill?: Hwp2xColor | null;
+  stroke?: Hwp2xColor | null;
+  fg?: Hwp2xColor;
+  bg?: Hwp2xColor | null;
   style?: string;
+  cap?: string;
+  stroke_width?: number;
+  angle_deg?: number;
+  stops?: Array<[number, Hwp2xColor]>;
+  flip_h?: boolean;
+  flip_v?: boolean;
+  a?: number;
+  b?: number;
+  c?: number;
+  d?: number;
+  e?: number;
+  f?: number;
   cmds?: Hwp2xPathCmd[];
   text?: string;
   font_family?: string;
@@ -47,7 +63,6 @@ export interface Hwp2xPaintOp {
   mime?: string;
   data_base64?: string;
   label?: string;
-  angle_deg?: number;
   angleDeg?: number;
 }
 
@@ -175,10 +190,18 @@ function tracePath(ctx: CanvasRenderingContext2D, cmds: readonly Hwp2xPathCmd[])
         ctx.lineTo(cmd.x ?? 0, cmd.y ?? 0);
         break;
       case 'quadTo':
-        ctx.quadraticCurveTo(cmd.cx ?? 0, cmd.cy ?? 0, cmd.x ?? 0, cmd.y ?? 0);
+        ctx.quadraticCurveTo(cmd.cx ?? cmd.x1 ?? 0, cmd.cy ?? cmd.y1 ?? 0, cmd.x ?? 0, cmd.y ?? 0);
         break;
       case 'cubicTo':
-        ctx.bezierCurveTo(cmd.cx1 ?? 0, cmd.cy1 ?? 0, cmd.cx2 ?? 0, cmd.cy2 ?? 0, cmd.x ?? 0, cmd.y ?? 0);
+      case 'curveTo':
+        ctx.bezierCurveTo(
+          cmd.cx1 ?? cmd.x1 ?? 0,
+          cmd.cy1 ?? cmd.y1 ?? 0,
+          cmd.cx2 ?? cmd.x2 ?? 0,
+          cmd.cy2 ?? cmd.y2 ?? 0,
+          cmd.x ?? 0,
+          cmd.y ?? 0,
+        );
         break;
       case 'close':
         ctx.closePath();
@@ -229,6 +252,7 @@ export function paintHwp2xLayerTree(
   for (const layer of tree.layers ?? []) {
     if (!matchesPlaneFilter(layer.plane, filter)) continue;
     let clipDepth = 0;
+    let transformDepth = 0;
     for (const op of layer.ops ?? []) {
       switch (op.op) {
         case 'fillRect': {
@@ -236,10 +260,96 @@ export function paintHwp2xLayerTree(
           ctx.fillRect(op.x ?? 0, op.y ?? 0, op.width ?? 0, op.height ?? 0);
           break;
         }
+        case 'fillGradient': {
+          const x = op.x ?? 0;
+          const y = op.y ?? 0;
+          const w = op.width ?? 0;
+          const h = op.height ?? 0;
+          const rad = ((op.angle_deg ?? 0) * Math.PI) / 180;
+          const sinA = Math.sin(rad);
+          const cosA = Math.cos(rad);
+          const grad = ctx.createLinearGradient(
+            x + w * (0.5 - 0.5 * cosA),
+            y + h * (0.5 - 0.5 * sinA),
+            x + w * (0.5 + 0.5 * cosA),
+            y + h * (0.5 + 0.5 * sinA),
+          );
+          for (const stop of op.stops ?? []) {
+            const offset = Math.max(0, Math.min(1, Array.isArray(stop) ? Number(stop[0]) || 0 : 0));
+            const color = Array.isArray(stop) ? stop[1] : undefined;
+            grad.addColorStop(offset, cssColor(color as Hwp2xColor | undefined));
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, w, h);
+          break;
+        }
+        case 'fillHatch': {
+          const x = op.x ?? 0;
+          const y = op.y ?? 0;
+          const w = op.width ?? 0;
+          const h = op.height ?? 0;
+          if (op.bg) {
+            ctx.fillStyle = cssColor(op.bg);
+            ctx.fillRect(x, y, w, h);
+          }
+          const style = String(op.style ?? 'Horizontal');
+          const spacing = 6;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, y, w, h);
+          ctx.clip();
+          ctx.strokeStyle = cssColor(op.fg, '#000000');
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          for (let offset = spacing; offset < w + h; offset += spacing) {
+            if (style === 'Vertical' || style === 'vertical') {
+              ctx.moveTo(x + offset, y);
+              ctx.lineTo(x + offset, y + h);
+            } else if (style === 'Horizontal' || style === 'horizontal') {
+              ctx.moveTo(x, y + offset);
+              ctx.lineTo(x + w, y + offset);
+            } else if (style === 'Slash' || style === 'slash') {
+              ctx.moveTo(x + offset, y);
+              ctx.lineTo(x + offset - h, y + h);
+            } else if (style === 'BackSlash' || style === 'backSlash') {
+              ctx.moveTo(x + offset - h, y);
+              ctx.lineTo(x + offset, y + h);
+            } else {
+              ctx.moveTo(x + offset, y);
+              ctx.lineTo(x + offset - h, y + h);
+              ctx.moveTo(x + offset - h, y);
+              ctx.lineTo(x + offset, y + h);
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+          break;
+        }
+        case 'transformPush': {
+          ctx.save();
+          transformDepth += 1;
+          ctx.transform(
+            op.a ?? 1,
+            op.b ?? 0,
+            op.c ?? 0,
+            op.d ?? 1,
+            op.e ?? 0,
+            op.f ?? 0,
+          );
+          break;
+        }
+        case 'transformPop': {
+          if (transformDepth > 0) {
+            ctx.restore();
+            transformDepth -= 1;
+          }
+          break;
+        }
         case 'strokeRect': {
-          const lw = Math.max(0.25, op.width ?? 1);
+          const lw = Math.max(0.25, op.stroke_width ?? 1);
           ctx.strokeStyle = cssColor(op.color);
           ctx.lineWidth = lw;
+          ctx.lineCap = op.cap === 'round' ? 'round' : op.cap === 'square' ? 'square' : 'butt';
           ctx.setLineDash(dashForStyle(op.style, lw));
           ctx.strokeRect(op.x ?? 0, op.y ?? 0, op.width ?? 0, op.height ?? 0);
           ctx.setLineDash([]);
@@ -249,6 +359,7 @@ export function paintHwp2xLayerTree(
           const lw = Math.max(0.25, op.width ?? 1);
           ctx.strokeStyle = cssColor(op.color);
           ctx.lineWidth = lw;
+          ctx.lineCap = op.cap === 'round' ? 'round' : op.cap === 'square' ? 'square' : 'butt';
           ctx.setLineDash(dashForStyle(op.style, lw));
           ctx.beginPath();
           ctx.moveTo(op.x1 ?? 0, op.y1 ?? 0);
@@ -262,6 +373,7 @@ export function paintHwp2xLayerTree(
           const lw = Math.max(0.25, op.width ?? 1);
           ctx.strokeStyle = cssColor(op.color);
           ctx.lineWidth = lw;
+          ctx.lineCap = op.cap === 'round' ? 'round' : op.cap === 'square' ? 'square' : 'butt';
           ctx.setLineDash(dashForStyle(op.style, lw));
           tracePath(ctx, op.cmds);
           ctx.stroke();
@@ -273,6 +385,31 @@ export function paintHwp2xLayerTree(
           ctx.fillStyle = cssColor(op.color);
           tracePath(ctx, op.cmds);
           ctx.fill();
+          break;
+        }
+        case 'drawEllipse': {
+          ctx.beginPath();
+          ctx.ellipse(
+            op.cx ?? 0,
+            op.cy ?? 0,
+            Math.max(0, op.rx ?? 0),
+            Math.max(0, op.ry ?? 0),
+            0,
+            0,
+            Math.PI * 2,
+          );
+          if (op.fill) {
+            ctx.fillStyle = cssColor(op.fill as Hwp2xColor);
+            ctx.fill();
+          }
+          if (op.stroke) {
+            const lw = Math.max(0.25, op.stroke_width ?? 1);
+            ctx.strokeStyle = cssColor(op.stroke as Hwp2xColor);
+            ctx.lineWidth = lw;
+            ctx.setLineDash(dashForStyle(op.style, lw));
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
           break;
         }
         case 'textRun':
@@ -291,18 +428,21 @@ export function paintHwp2xLayerTree(
           const angleDeg = op.op === 'rotatedTextRun'
             ? (typeof op.angle_deg === 'number' ? op.angle_deg : (typeof op.angleDeg === 'number' ? op.angleDeg : 0))
             : 0;
-          const rotated = Math.abs(angleDeg) > 1e-6;
-          if (rotated) {
+          const flipH = op.flip_h === true;
+          const flipV = op.flip_v === true;
+          const transformed = Math.abs(angleDeg) > 1e-6 || flipH || flipV;
+          if (transformed) {
             ctx.save();
             ctx.translate(x, y);
-            ctx.rotate(angleDeg * Math.PI / 180);
+            if (Math.abs(angleDeg) > 1e-6) ctx.rotate(angleDeg * Math.PI / 180);
+            if (flipH || flipV) ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
             ctx.fillText(text, 0, 0);
           } else {
             ctx.fillText(text, x, y);
           }
           const runWidth = op.width_px && op.width_px > 0 ? op.width_px : ctx.measureText(text).width;
-          const baseY = rotated ? 0 : y;
-          const baseX = rotated ? 0 : x;
+          const baseY = transformed ? 0 : y;
+          const baseX = transformed ? 0 : x;
           if (op.underline) {
             ctx.strokeStyle = cssColor(op.color);
             ctx.lineWidth = Math.max(0.75, sizePx * 0.06);
@@ -319,7 +459,7 @@ export function paintHwp2xLayerTree(
             ctx.lineTo(baseX + runWidth, baseY - sizePx * 0.3);
             ctx.stroke();
           }
-          if (rotated) ctx.restore();
+          if (transformed) ctx.restore();
           break;
         }
         case 'drawImage': {
@@ -338,7 +478,16 @@ export function paintHwp2xLayerTree(
           ctx.clip();
           break;
         }
-        case 'clipPop': {
+        case 'clipPathPush': {
+          if (!op.cmds?.length) break;
+          ctx.save();
+          clipDepth += 1;
+          tracePath(ctx, op.cmds);
+          ctx.clip();
+          break;
+        }
+        case 'clipPop':
+        case 'clipPathPop': {
           if (clipDepth > 0) {
             ctx.restore();
             clipDepth -= 1;
@@ -352,6 +501,10 @@ export function paintHwp2xLayerTree(
     while (clipDepth > 0) {
       ctx.restore();
       clipDepth -= 1;
+    }
+    while (transformDepth > 0) {
+      ctx.restore();
+      transformDepth -= 1;
     }
   }
   ctx.restore();

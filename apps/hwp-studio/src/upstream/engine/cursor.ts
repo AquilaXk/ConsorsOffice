@@ -34,6 +34,7 @@ type PictureSelectionRef = {
   ppi: number;
   ci: number;
   type: 'image' | 'shape' | 'equation' | 'group' | 'line' | 'ole';
+  objectKind?: string;
   cellIdx?: number;
   cellParaIdx?: number;
   outerTableControlIdx?: number;

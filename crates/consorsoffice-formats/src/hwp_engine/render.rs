@@ -482,7 +482,7 @@ pub fn layout_hwp_bytes(
     let effective = rewritten.as_deref().unwrap_or(bytes);
     let mut doc = parse_hwp_bytes_with_limits(effective, None, &render_parse_limits())?;
     normalize_doc_for_layout(&mut doc);
-    let note_props = super::note_props::read_note_meta(effective)?;
+    let note_props = super::note_props::read_note_meta(effective, None)?;
     let session = super::session::HwpEditorSession::from_document_for_layout(doc, note_props);
     session.output_paint_document(profile)
 }

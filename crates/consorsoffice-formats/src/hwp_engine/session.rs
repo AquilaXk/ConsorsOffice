@@ -37,6 +37,7 @@ use super::note_layout::{
     apply_note_plan, build_note_layout, note_signature, virtual_page_tree, NoteLayout,
 };
 use super::note_props::{
+    migrate_note_props_for_document, note_props_for_export, patch_hwp5_distribution_note_meta,
     patch_hwp5_note_meta, patch_hwpx_note_meta, read_note_meta, NoteObjectProps,
 };
 use super::{
@@ -941,8 +942,9 @@ impl HwpEditorSession {
     /// Wraps an already parsed and normalized document for layout-only output rendering.
     pub(crate) fn from_document_for_layout(
         doc: Document,
-        note_object_props: NoteObjectProps,
+        mut note_object_props: NoteObjectProps,
     ) -> Self {
+        migrate_note_props_for_document(&doc, &mut note_object_props);
         let inner = EditorSession::from_document(doc, "", false, host_hwp_font_env());
         let estimated_bytes = estimate_document_bytes(inner.document(), BASELINE_SESSION_BYTES);
         Self {
@@ -985,6 +987,9 @@ impl HwpEditorSession {
         )
         .map_err(|err| classify_open_error(err, password_protected, secret.is_some()))?;
         mark_distribution_document(&mut doc, bytes);
+        let mut note_object_props =
+            read_note_meta(bytes, secret.as_ref().map(ZeroizingSecret::as_str))?;
+        migrate_note_props_for_document(&doc, &mut note_object_props);
         let digest = sha256_digest_hex(bytes);
         let base_bytes = bytes.len().saturating_mul(2).max(BASELINE_SESSION_BYTES);
         let security_level = detect_hwp_security_level(bytes).unwrap_or_default();
@@ -1009,7 +1014,7 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
-            note_object_props: NoteObjectProps::new(),
+            note_object_props,
             layout_extras: Mutex::new(None),
         };
         if !has_secret && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
@@ -1034,9 +1039,6 @@ impl HwpEditorSession {
                     session.refresh_estimated_bytes();
                 }
             }
-        }
-        if !has_secret {
-            session.note_object_props = read_note_meta(bytes)?;
         }
         if session.estimated_bytes == 0 {
             let doc_bytes = estimate_document_bytes(session.inner.document(), session.base_bytes);
@@ -1368,7 +1370,8 @@ impl HwpEditorSession {
         } else {
             raw
         };
-        patch_hwp5_note_meta(&patched, &self.note_object_props)
+        let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
+        patch_hwp5_note_meta(&patched, &export_props)
     }
 
     /// Exports HWP 5.0 distribution (view-only, `/ViewText` encrypted) bytes.
@@ -1381,7 +1384,12 @@ impl HwpEditorSession {
         &self,
         opts: super::HwpDistributionOptions,
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
-        super::serialize_document_to_hwp5_distribution_with_options(self.inner.document(), opts)
+        let bytes = super::serialize_document_to_hwp5_distribution_with_options(
+            self.inner.document(),
+            opts,
+        )?;
+        let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
+        patch_hwp5_distribution_note_meta(&bytes, &export_props)
     }
 
     /// Session-scoped description text for `문서 정보 ▸ 문서 요약 ▸ 설명`.
@@ -1539,7 +1547,8 @@ impl HwpEditorSession {
                 self.memo_shapes_explicit,
             )?
         };
-        let patched = patch_hwpx_note_meta(&raw, &self.note_object_props)?;
+        let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
+        let patched = patch_hwpx_note_meta(&raw, &export_props)?;
         repack_hwpx_with_ratio_guard(&patched)
     }
 

@@ -7,16 +7,22 @@
 //! crypto_write.rs`, `parser/hwp5/crypto.rs`, `parser/hwpx/crypto.rs`) on top of the public
 //! `EncryptOptions`, applied to our already-patched plain serialization.
 
-use aes::cipher::{block_padding::Pkcs7, BlockModeEncrypt, KeyIvInit};
+use aes::cipher::{
+    block_padding::Pkcs7, BlockCipherDecrypt, BlockCipherEncrypt, BlockModeDecrypt,
+    BlockModeEncrypt, KeyInit, KeyIvInit,
+};
+use aes::Aes128;
 use base64::Engine as _;
-use cbc::Encryptor;
+use cbc::{Decryptor, Encryptor};
 use hwp2x::{CipherAlgorithm, EncryptOptions, KdfHash};
 use sha1::Sha1;
 use sha2::{Digest as _, Sha256};
+use subtle::ConstantTimeEq as _;
 
 use super::preflight::{pbkdf2_hmac_sha1, pbkdf2_hmac_sha256};
 use crate::{
-    ConsorsOfficeError, Ole2ContainerCodec, Ole2SecurityGuard, ZipArchiveCodec, ZipSecurityPolicy,
+    ConsorsOfficeError, Ole2ContainerCodec, Ole2SecurityGuard, Ole2StreamEntry, ZipArchiveCodec,
+    ZipSecurityPolicy,
 };
 
 const URI_AES128_CBC: &str = "http://www.w3.org/2001/04/xmlenc#aes128-cbc";
@@ -81,6 +87,24 @@ enum StreamCipher {
 }
 
 impl StreamCipher {
+    fn decrypt(&self, ciphertext: &[u8], iv: &[u8; 16]) -> Result<Vec<u8>, ConsorsOfficeError> {
+        if ciphertext.is_empty() || !ciphertext.len().is_multiple_of(16) {
+            return Err(export_error("암호문 길이가 AES 블록 크기와 맞지 않습니다."));
+        }
+        let mut buf = ciphertext.to_vec();
+        let plain = match self {
+            Self::Aes128(key) => Decryptor::<aes::Aes128>::new_from_slices(key, iv)
+                .map_err(|_| export_error("AES-128-CBC 초기화에 실패했습니다."))?
+                .decrypt_padded::<Pkcs7>(&mut buf)
+                .map_err(|_| export_error("AES-128-CBC 복호화에 실패했습니다."))?,
+            Self::Aes256(key) => Decryptor::<aes::Aes256>::new_from_slices(key, iv)
+                .map_err(|_| export_error("AES-256-CBC 초기화에 실패했습니다."))?
+                .decrypt_padded::<Pkcs7>(&mut buf)
+                .map_err(|_| export_error("AES-256-CBC 복호화에 실패했습니다."))?,
+        };
+        Ok(plain.to_vec())
+    }
+
     fn encrypt(&self, plaintext: &[u8], iv: &[u8; 16]) -> Result<Vec<u8>, ConsorsOfficeError> {
         let mut buf = vec![0u8; plaintext.len() + 16];
         buf[..plaintext.len()].copy_from_slice(plaintext);
@@ -193,6 +217,7 @@ pub(crate) fn encrypt_hwp5_cfb(
         } else if normalized.eq_ignore_ascii_case("DocInfo")
             || normalized.starts_with("BodyText/")
             || normalized.starts_with("BinData/")
+            || normalized.eq_ignore_ascii_case("EoNoteMeta")
         {
             let encrypted = cipher.encrypt(&stream.data, &iv)?;
             updated.push((stream.name, encrypted));
@@ -388,4 +413,193 @@ pub(crate) fn encrypt_hwpx_package(
     let manifest = manifest_xml(&odf_entries);
     out.push(("META-INF/manifest.xml".to_string(), manifest.into_bytes()));
     ZipArchiveCodec::pack_compressed(&out)
+}
+
+/// Decrypts a password-protected HWP 5.0 `EoNoteMeta` stream using the document's `EncryptVersion=4`
+/// parameters (`/EncryptionInfo` or `FileHeader[48..]`). Fails closed when the verifier does not
+/// match or the ciphertext cannot be unpadded.
+pub(crate) fn decrypt_hwp5_note_stream(
+    streams: &[Ole2StreamEntry],
+    password: &str,
+    ciphertext: &[u8],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let header = streams
+        .iter()
+        .find(|stream| stream.name.eq_ignore_ascii_case("FileHeader"))
+        .ok_or_else(|| export_error("HWP 5.0 FileHeader 스트림이 없습니다."))?;
+    if header.data.len() < 48 {
+        return Err(export_error("HWP 5.0 FileHeader 길이가 짧습니다."));
+    }
+    let encrypt_version = u32::from_le_bytes([
+        header.data[44],
+        header.data[45],
+        header.data[46],
+        header.data[47],
+    ]);
+    if encrypt_version != 4 {
+        return Err(export_error(
+            "각주 메타데이터 복호화는 HWP 5.0 EncryptVersion=4만 지원합니다.",
+        ));
+    }
+    let params = streams
+        .iter()
+        .find(|stream| stream.name.eq_ignore_ascii_case("EncryptionInfo"))
+        .map(|stream| stream.data.as_slice())
+        .filter(|data| data.len() >= 44)
+        .or_else(|| header.data.get(48..).filter(|data| data.len() >= 44))
+        .ok_or_else(|| export_error("HWP 5.0 암호화 파라미터가 없습니다."))?;
+    let iterations = u32::from_le_bytes(params[0..4].try_into().unwrap_or([0; 4]));
+    let key_bits = u32::from_le_bytes(params[4..8].try_into().unwrap_or([0; 4]));
+    let hash_code = u32::from_le_bytes(params[8..12].try_into().unwrap_or([0; 4]));
+    if iterations == 0 || (key_bits != 128 && key_bits != 256) {
+        return Err(export_error("HWP 5.0 암호화 파라미터가 유효하지 않습니다."));
+    }
+    let mut salt = [0u8; 16];
+    let mut iv = [0u8; 16];
+    salt.copy_from_slice(&params[12..28]);
+    iv.copy_from_slice(&params[28..44]);
+    let verifier = &params[44..];
+    let dk_len = if key_bits == 256 { 32 } else { 16 };
+    let password_utf16: Vec<u8> = password.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let dk = if hash_code == 0 {
+        pbkdf2_hmac_sha256(&password_utf16, &salt, iterations, dk_len)
+    } else {
+        pbkdf2_hmac_sha1(&password_utf16, &salt, iterations, dk_len)
+    };
+    let mut verifier_input = Vec::with_capacity(dk.len() + salt.len());
+    verifier_input.extend_from_slice(&dk);
+    verifier_input.extend_from_slice(&salt);
+    let digest = if hash_code == 0 {
+        Sha256::digest(&verifier_input).to_vec()
+    } else {
+        Sha1::digest(&verifier_input).to_vec()
+    };
+    if verifier.len() != digest.len() || !bool::from(verifier.ct_eq(digest.as_slice())) {
+        return Err(ConsorsOfficeError::WrongPassword);
+    }
+    let cipher = if key_bits == 256 {
+        let mut key = [0u8; 32];
+        key.copy_from_slice(&dk);
+        StreamCipher::Aes256(key)
+    } else {
+        let mut key = [0u8; 16];
+        key.copy_from_slice(&dk);
+        StreamCipher::Aes128(key)
+    };
+    cipher.decrypt(ciphertext, &iv)
+}
+
+struct MsvcLcg {
+    state: u32,
+}
+
+impl MsvcLcg {
+    fn new(seed: u32) -> Self {
+        Self { state: seed }
+    }
+
+    fn next_rand(&mut self) -> u32 {
+        self.state = self.state.wrapping_mul(214_013).wrapping_add(2_531_011);
+        (self.state >> 16) & 0x7FFF
+    }
+}
+
+const DISTRIBUTION_NOTE_SEED: u32 = 0x454F_4E4D;
+const DISTRIBUTION_NOTE_KEY: &[u8; 16] = b"EoNoteMetaKey16!";
+
+/// Encrypts a note metadata payload with the HWP 5.0 distribution stream envelope
+/// (`DISTRIBUTE_DOC_DATA` 256-byte masked key block + AES-128-ECB payload).
+pub(crate) fn encrypt_distribution_note_meta(
+    payload: &[u8],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let seed = DISTRIBUTION_NOTE_SEED;
+    let mut plain_dist = [0u8; 256];
+    plain_dist[0..4].copy_from_slice(&seed.to_le_bytes());
+    let key_offset = 4 + ((seed & 0x0F) as usize);
+    plain_dist[key_offset..key_offset + 16].copy_from_slice(DISTRIBUTION_NOTE_KEY);
+    let mut rng = MsvcLcg::new(seed);
+    let mut masked = plain_dist;
+    let mut mask_val = 0u8;
+    let mut repeat = 0usize;
+    for (pos, slot) in masked.iter_mut().enumerate() {
+        if repeat == 0 {
+            mask_val = (rng.next_rand() & 0xFF) as u8;
+            repeat = ((rng.next_rand() & 0x0F) as usize) + 1;
+        }
+        if pos >= 4 {
+            *slot = plain_dist[pos] ^ mask_val;
+        }
+        repeat -= 1;
+    }
+    let mut out = Vec::with_capacity(260 + payload.len() + 16);
+    let record_header: u32 = 28 | (256u32 << 20);
+    out.extend_from_slice(&record_header.to_le_bytes());
+    out.extend_from_slice(&masked);
+    let cipher = Aes128::new_from_slice(DISTRIBUTION_NOTE_KEY)
+        .map_err(|_| export_error("배포용 각주 메타 암호화 초기화에 실패했습니다."))?;
+    let pad_len = (16 - (payload.len() % 16)) % 16;
+    let mut padded = payload.to_vec();
+    padded.resize(payload.len() + pad_len, 0u8);
+    for chunk in padded.as_chunks::<16>().0 {
+        let mut block = aes::Block::from(*chunk);
+        cipher.encrypt_block(&mut block);
+        out.extend_from_slice(&block);
+    }
+    Ok(out)
+}
+
+/// Decrypts a distribution-encrypted `EoNoteMeta` stream, validating the key block and payload.
+pub(crate) fn decrypt_distribution_note_meta(raw: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
+    if raw.len() < 260 {
+        return Err(export_error("배포용 각주 메타데이터 길이가 짧습니다."));
+    }
+    let header = u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+    let tag = header & 0x3FF;
+    let size = (header >> 20) & 0xFFF;
+    if tag != 28 || size != 256 {
+        return Err(export_error(
+            "배포용 각주 메타데이터 헤더가 올바르지 않습니다.",
+        ));
+    }
+    let dist_data = &raw[4..260];
+    let seed = u32::from_le_bytes([dist_data[0], dist_data[1], dist_data[2], dist_data[3]]);
+    let mut rng = MsvcLcg::new(seed);
+    let mut unmasked = [0u8; 256];
+    unmasked[..4].copy_from_slice(&dist_data[..4]);
+    let mut mask_val = 0u8;
+    let mut repeat = 0usize;
+    for pos in 0..256 {
+        if repeat == 0 {
+            mask_val = (rng.next_rand() & 0xFF) as u8;
+            repeat = ((rng.next_rand() & 0x0F) as usize) + 1;
+        }
+        if pos >= 4 {
+            unmasked[pos] = dist_data[pos] ^ mask_val;
+        }
+        repeat -= 1;
+    }
+    let key_offset = 4 + ((seed & 0x0F) as usize);
+    let mut key = [0u8; 16];
+    key.copy_from_slice(&unmasked[key_offset..key_offset + 16]);
+    let cipher = Aes128::new_from_slice(&key)
+        .map_err(|_| export_error("배포용 각주 메타 복호화 초기화에 실패했습니다."))?;
+    let encrypted = &raw[260..];
+    if encrypted.is_empty() || !encrypted.len().is_multiple_of(16) {
+        return Err(export_error(
+            "배포용 각주 메타 암호문 길이가 올바르지 않습니다.",
+        ));
+    }
+    let mut out = Vec::with_capacity(encrypted.len());
+    for chunk in encrypted.as_chunks::<16>().0 {
+        let mut block = aes::Block::from(*chunk);
+        cipher.decrypt_block(&mut block);
+        out.extend_from_slice(&block);
+    }
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    if out.is_empty() {
+        return Err(export_error("배포용 각주 메타 복호문이 비어 있습니다."));
+    }
+    Ok(out)
 }

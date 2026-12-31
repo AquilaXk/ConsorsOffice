@@ -22,6 +22,7 @@ type PictureObjectRef = {
   ppi: number;
   ci: number;
   type: 'image' | 'shape' | 'equation' | 'group' | 'line' | 'ole';
+  objectKind?: string;
   cellIdx?: number;
   cellParaIdx?: number;
   outerTableControlIdx?: number;
@@ -187,6 +188,7 @@ function controlToRef(ctrl: any, pageIndex?: number): PictureObjectRef {
     return lineControlReference(ctrl, pageIndex);
   }
   return { sec: ctrl.secIdx, ppi: ctrl.paraIdx, ci: ctrl.controlIdx, type: ctrl.type,
+    objectKind: ctrl.objectKind,
     cellIdx: ctrl.cellIdx, cellParaIdx: ctrl.cellParaIdx, outerTableControlIdx: ctrl.outerTableControlIdx,
     cellPath: ctrl.cellPath, noteRef: ctrl.noteRef, headerFooter: ctrl.headerFooter,
     chartContainer: ctrl.chartContainer, missing: ctrl.missing, pageIndex };
@@ -252,7 +254,27 @@ export function promptAssignPictureImage(this: any, ref: PictureObjectRef): void
 }
 
 /** Maps a studio selection ref type to the engine note-scoped object type. */
-export function noteObjectTypeForRef(ref: { type?: string }): string {
+export function noteObjectTypeForRef(ref: { type?: string; objectKind?: string; noteRef?: { objectType?: unknown } }): string {
+  const hinted = ref.noteRef?.objectType ?? ref.objectKind;
+  if (typeof hinted === 'string') {
+    switch (hinted) {
+      case 'picture':
+      case 'image':
+        return 'picture';
+      case 'equation': return 'equation';
+      case 'line': return 'line';
+      case 'chart':
+      case 'ole':
+        return 'chart';
+      case 'table': return 'table';
+      case 'textbox': return 'textbox';
+      case 'shape':
+      case 'group':
+        return 'shape';
+      default:
+        break;
+    }
+  }
   switch (ref.type) {
     case 'image': return 'picture';
     case 'equation': return 'equation';

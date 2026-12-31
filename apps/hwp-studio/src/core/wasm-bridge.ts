@@ -975,6 +975,9 @@ export class WasmBridge {
         w: w as number,
         h: h as number,
       };
+      if (typeof entry.objectKind === 'string' && entry.objectKind.length <= 32) {
+        control.objectKind = entry.objectKind;
+      }
       const secIdx = entry.secIdx;
       if (typeof secIdx === 'number' && Number.isInteger(secIdx)) control.secIdx = secIdx;
       const paraIdx = entry.paraIdx;
@@ -1032,6 +1035,9 @@ export class WasmBridge {
             controlIdx: note.controlIdx as number,
             noteParaIdx: note.noteParaIdx as number,
             innerControlIdx: note.innerControlIdx as number,
+            ...(typeof note.objectType === 'string' && note.objectType.length <= 32
+              ? { objectType: note.objectType }
+              : {}),
           };
         }
       }
@@ -4655,6 +4661,7 @@ export class WasmBridge {
       vertOffset: numOr(raw.vertOffset, 0),
       horzOffset: numOr(raw.horzOffset, 0),
       description: strOr(raw.description, ''),
+      captionText: strOr(raw.captionText, ''),
       sizeProtect: false,
       restrictInPage: true,
       allowOverlap: false,
@@ -4713,7 +4720,7 @@ export class WasmBridge {
       'paddingRight', 'paddingBottom', 'outerMarginLeft', 'outerMarginTop', 'outerMarginRight',
       'outerMarginBottom', 'borderColor', 'borderWidth', 'hasCaption', 'captionDirection',
       'captionVertAlign', 'captionWidth', 'captionSpacing', 'captionMaxWidth', 'captionIncludeMargin',
-      'brightness', 'contrast', 'effect', 'transparency', 'shadowType', 'shadowColor', 'shadowOffsetX',
+      'captionText', 'brightness', 'contrast', 'effect', 'transparency', 'shadowType', 'shadowColor', 'shadowOffsetX',
       'shadowOffsetY', 'shadowTransparency', 'reflectionEnabled', 'reflectionSize',
       'reflectionDistance', 'glowEnabled', 'glowColor', 'glowTransparency', 'glowSize',
       'softEdgeEnabled', 'softEdgeSize',
@@ -4722,7 +4729,7 @@ export class WasmBridge {
       'sizeProtect', 'vertRelTo', 'vertAlign', 'horzRelTo', 'horzAlign', 'restrictInPage',
       'allowOverlap', 'rotationAngle', 'horzFlip', 'vertFlip', 'outerMarginLeft', 'outerMarginTop',
       'outerMarginRight', 'outerMarginBottom', 'hasCaption', 'captionDirection', 'captionVertAlign',
-      'captionWidth', 'captionSpacing', 'captionMaxWidth', 'captionIncludeMargin', 'borderColor',
+      'captionWidth', 'captionSpacing', 'captionMaxWidth', 'captionIncludeMargin', 'captionText', 'borderColor',
       'borderWidth', 'borderAttr', 'borderOutlineStyle', 'lineType', 'lineEndShape', 'arrowStart',
       'arrowEnd', 'arrowStartSize', 'arrowEndSize', 'tbMarginLeft', 'tbMarginRight', 'tbMarginTop',
       'tbMarginBottom', 'tbVerticalAlign', 'roundRate', 'fillType', 'fillBgColor', 'fillPatColor',

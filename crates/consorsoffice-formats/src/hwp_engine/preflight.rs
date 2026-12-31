@@ -470,12 +470,12 @@ fn entry_checksum_matches(data: &[u8], info: &ManifestEncryptionEntry) -> bool {
     }
 }
 
-fn starts_with_xml_tag(bytes: &[u8]) -> bool {
+fn starts_with_structured_text(bytes: &[u8]) -> bool {
     let trimmed = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     trimmed
         .iter()
         .find(|&&b| !b.is_ascii_whitespace())
-        .is_some_and(|&b| b == b'<')
+        .is_some_and(|&b| matches!(b, b'<' | b'{' | b'['))
 }
 
 fn attr_value(e: &quick_xml::events::BytesStart<'_>, local_name: &str) -> Option<String> {
@@ -736,7 +736,7 @@ fn decrypt_and_verify_xml_entry(
             Ok(inf) if pre_match || entry_checksum_matches(&inf, info) => return Some(Ok(inf)),
             Ok(_) => {}
             Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Some(Err(e)),
-            Err(_) if pre_match && starts_with_xml_tag(&dec) => return Some(Ok(dec)),
+            Err(_) if pre_match && starts_with_structured_text(&dec) => return Some(Ok(dec)),
             Err(_) => {}
         }
     }
@@ -747,6 +747,56 @@ fn decrypt_and_verify_xml_entry(
         Ok(_) => None,
         Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => Some(Err(e)),
         Err(_) => None,
+    }
+}
+
+/// Decrypts one ODF-encrypted HWPX entry (for example `Contents/eo-note-meta.json`) using the
+/// manifest parameters and password. Returns `Ok(None)` when the manifest does not encrypt the
+/// requested path; a listed entry that fails verification returns an error (fail-closed).
+pub(crate) fn decrypt_hwpx_manifest_entry(
+    manifest_xml: &[u8],
+    ciphertext: &[u8],
+    target_path: &str,
+    password: &str,
+    cap: usize,
+) -> Result<Option<Vec<u8>>, ConsorsOfficeError> {
+    let entries = parse_manifest_encryption_entries(manifest_xml)?;
+    let target = target_path.trim_start_matches('/');
+    let Some(info) = entries.iter().find(|entry| {
+        entry
+            .full_path
+            .trim_start_matches('/')
+            .eq_ignore_ascii_case(target)
+    }) else {
+        return Ok(None);
+    };
+    if info.iv.len() != 16 || info.iterations == 0 {
+        return Err(ConsorsOfficeError::CorruptedContainer(
+            "HWPX 암호화 항목 파라미터가 올바르지 않습니다.".to_string(),
+        ));
+    }
+    let iv: [u8; 16] = info.iv.as_slice().try_into().unwrap_or([0; 16]);
+    let start_key: Vec<u8> = match info.start_key_hash {
+        HwpxHash::None => password.as_bytes().to_vec(),
+        HwpxHash::Sha1 => sha1::Sha1::digest(password.as_bytes()).to_vec(),
+        HwpxHash::Sha256 => sha2::Sha256::digest(password.as_bytes()).to_vec(),
+    };
+    let key_len = match info.cipher {
+        HwpxCipher::Aes128Cbc => 16,
+        HwpxCipher::Aes256Cbc => 32,
+    };
+    let key = match info.kdf_hash {
+        HwpxHash::Sha256 => pbkdf2_hmac_sha256(&start_key, &info.salt, info.iterations, key_len),
+        HwpxHash::Sha1 | HwpxHash::None => {
+            pbkdf2_hmac_sha1(&start_key, &info.salt, info.iterations, key_len)
+        }
+    };
+    match decrypt_and_verify_xml_entry(ciphertext, &key, &iv, info, cap) {
+        Some(Ok(plain)) => Ok(Some(plain)),
+        Some(Err(err)) => Err(err),
+        None => Err(ConsorsOfficeError::CorruptedContainer(
+            "HWPX 암호화 각주 메타데이터 검증에 실패했습니다.".to_string(),
+        )),
     }
 }
 

@@ -143,6 +143,25 @@ fn sample_bilinear(image: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
     out
 }
 
+fn apply_soft_edge(image: &mut RgbaImage, size_percent: i64) {
+    if size_percent <= 0 {
+        return;
+    }
+    let (w, h) = image.dimensions();
+    let radius = ((w.min(h) as f64) * (size_percent.clamp(0, 100) as f64) / 100.0 * 0.18).max(1.0);
+    for y in 0..h {
+        for x in 0..w {
+            let edge = x.min(y).min(w - 1 - x).min(h - 1 - y) as f64;
+            if edge >= radius {
+                continue;
+            }
+            let factor = (edge / radius).clamp(0.0, 1.0);
+            let p = image.get_pixel_mut(x, y);
+            p[3] = (f64::from(p[3]) * factor).round() as u8;
+        }
+    }
+}
+
 fn rotate_rgba(image: RgbaImage, angle_deg: f64) -> RgbaImage {
     let angle = angle_deg.rem_euclid(360.0);
     if angle.abs() < 1e-6 || (angle - 360.0).abs() < 1e-6 {
@@ -174,8 +193,7 @@ fn rotate_rgba(image: RgbaImage, angle_deg: f64) -> RgbaImage {
     out
 }
 
-/// Applies crop/effects/flip/rotation/shift to one `drawImage` op in place. Unsupported image
-/// data leaves the pixels untouched and still applies the offset shift.
+/// Applies padding/crop/effects/flip/rotation/shift to one `drawImage` op in place.
 pub(crate) fn transform_picture_op(
     op: &mut Map<String, Value>,
     props: &Map<String, Value>,
@@ -183,6 +201,25 @@ pub(crate) fn transform_picture_op(
     shift_y: f64,
     model_size: (i32, i32),
 ) {
+    let padded = |key: &str| fnum(props, key).max(0.0) / 75.0;
+    let pad_l = padded("paddingLeft");
+    let pad_t = padded("paddingTop");
+    let pad_r = padded("paddingRight");
+    let pad_b = padded("paddingBottom");
+    let (Some(orig_x), Some(orig_y), Some(orig_w), Some(orig_h)) = (
+        op.get("x").and_then(Value::as_f64),
+        op.get("y").and_then(Value::as_f64),
+        op.get("width").and_then(Value::as_f64),
+        op.get("height").and_then(Value::as_f64),
+    ) else {
+        shift_op(op, shift_x, shift_y);
+        return;
+    };
+    let inner_x = orig_x + pad_l;
+    let inner_y = orig_y + pad_t;
+    let inner_w = (orig_w - pad_l - pad_r).max(1.0);
+    let inner_h = (orig_h - pad_t - pad_b).max(1.0);
+
     let mime = op.get("mime").and_then(Value::as_str).unwrap_or("");
     let encoded = op
         .get("data_base64")
@@ -190,7 +227,10 @@ pub(crate) fn transform_picture_op(
         .unwrap_or("")
         .to_string();
     if encoded.is_empty() || encoded.len() > MAX_IMAGE_BASE64_CHARS {
-        shift_op(op, shift_x, shift_y);
+        op.insert("x".to_string(), json!(inner_x + shift_x));
+        op.insert("y".to_string(), json!(inner_y + shift_y));
+        op.insert("width".to_string(), json!(inner_w));
+        op.insert("height".to_string(), json!(inner_h));
         return;
     }
     let Some(bytes) = base64::engine::general_purpose::STANDARD
@@ -205,7 +245,10 @@ pub(crate) fn transform_picture_op(
         lower_mime.as_str(),
         "image/png" | "image/jpeg" | "image/jpg" | "image/bmp" | "image/x-ms-bmp"
     ) {
-        shift_op(op, shift_x, shift_y);
+        op.insert("x".to_string(), json!(inner_x + shift_x));
+        op.insert("y".to_string(), json!(inner_y + shift_y));
+        op.insert("width".to_string(), json!(inner_w));
+        op.insert("height".to_string(), json!(inner_h));
         return;
     }
     let Ok(decoded) = image::load_from_memory(&bytes) else {
@@ -226,6 +269,13 @@ pub(crate) fn transform_picture_op(
     let mut processed = cropped;
     apply_effects(&mut processed, props);
     if props
+        .get("softEdgeEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        apply_soft_edge(&mut processed, fnum(props, "softEdgeSize") as i64);
+    }
+    if props
         .get("horzFlip")
         .and_then(Value::as_bool)
         .unwrap_or(false)
@@ -241,20 +291,11 @@ pub(crate) fn transform_picture_op(
     }
 
     let rotation = fnum(props, "rotationAngle");
-    let (Some(orig_x), Some(orig_y), Some(orig_w), Some(orig_h)) = (
-        op.get("x").and_then(Value::as_f64),
-        op.get("y").and_then(Value::as_f64),
-        op.get("width").and_then(Value::as_f64),
-        op.get("height").and_then(Value::as_f64),
-    ) else {
-        shift_op(op, shift_x, shift_y);
-        return;
-    };
     let rotated = if rotation.abs() > 1e-6 {
-        let target_w = (orig_w * ROTATE_SUPERSAMPLE)
+        let target_w = (inner_w * ROTATE_SUPERSAMPLE)
             .round()
             .clamp(1.0, f64::from(MAX_ROTATE_TARGET_PX)) as u32;
-        let target_h = (orig_h * ROTATE_SUPERSAMPLE)
+        let target_h = (inner_h * ROTATE_SUPERSAMPLE)
             .round()
             .clamp(1.0, f64::from(MAX_ROTATE_TARGET_PX)) as u32;
         let resized = if processed.width() == target_w && processed.height() == target_h {
@@ -270,15 +311,26 @@ pub(crate) fn transform_picture_op(
         let rotated = rotate_rgba(resized, rotation);
         let draw_w = f64::from(rotated.width()) / ROTATE_SUPERSAMPLE;
         let draw_h = f64::from(rotated.height()) / ROTATE_SUPERSAMPLE;
-        let center_x = orig_x + orig_w * 0.5 + shift_x;
-        let center_y = orig_y + orig_h * 0.5 + shift_y;
+        let outer_cx = orig_x + orig_w * 0.5;
+        let outer_cy = orig_y + orig_h * 0.5;
+        let inner_cx = inner_x + inner_w * 0.5;
+        let inner_cy = inner_y + inner_h * 0.5;
+        let rad = rotation.to_radians();
+        let (sin_a, cos_a) = rad.sin_cos();
+        let dx = inner_cx - outer_cx;
+        let dy = inner_cy - outer_cy;
+        let center_x = outer_cx + dx * cos_a - dy * sin_a + shift_x;
+        let center_y = outer_cy + dx * sin_a + dy * cos_a + shift_y;
         op.insert("x".to_string(), json!(center_x - draw_w * 0.5));
         op.insert("y".to_string(), json!(center_y - draw_h * 0.5));
         op.insert("width".to_string(), json!(draw_w));
         op.insert("height".to_string(), json!(draw_h));
         rotated
     } else {
-        shift_op(op, shift_x, shift_y);
+        op.insert("x".to_string(), json!(inner_x + shift_x));
+        op.insert("y".to_string(), json!(inner_y + shift_y));
+        op.insert("width".to_string(), json!(inner_w));
+        op.insert("height".to_string(), json!(inner_h));
         processed
     };
     if let Some(png) = encode_png_bytes(&rotated) {
@@ -288,4 +340,61 @@ pub(crate) fn transform_picture_op(
             json!(base64::engine::general_purpose::STANDARD.encode(png)),
         );
     }
+}
+
+/// Builds a mirrored, faded copy of the final picture bitmap below the object box.
+pub(crate) fn picture_reflection_op(
+    final_op: &Map<String, Value>,
+    props: &Map<String, Value>,
+    outer_rect: (f64, f64, f64, f64),
+) -> Option<Value> {
+    if !props
+        .get("reflectionEnabled")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let size = fnum(props, "reflectionSize").clamp(0.0, 100.0);
+    if size <= 0.0 {
+        return None;
+    }
+    let encoded = final_op.get("data_base64").and_then(Value::as_str)?;
+    let mime = final_op
+        .get("mime")
+        .and_then(Value::as_str)
+        .unwrap_or("image/png");
+    if !mime.eq_ignore_ascii_case("image/png") {
+        return None;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(encoded)
+        .ok()?;
+    let image = image::load_from_memory(&bytes).ok()?.to_rgba8();
+    if image.width() == 0 || image.height() == 0 {
+        return None;
+    }
+    let flipped = imageops::flip_vertical(&image);
+    let crop_h = ((f64::from(flipped.height()) * size / 100.0).round() as u32)
+        .max(1)
+        .min(flipped.height());
+    let mut reflection = imageops::crop_imm(&flipped, 0, 0, flipped.width(), crop_h).to_image();
+    for pixel in reflection.pixels_mut() {
+        pixel[3] = (f64::from(pixel[3]) * 0.35).round() as u8;
+    }
+    let png = encode_png_bytes(&reflection)?;
+    let (outer_x, outer_y, outer_w, outer_h) = outer_rect;
+    let gap = fnum(props, "reflectionDistance").clamp(0.0, 100.0) / 100.0 * outer_h * 0.25;
+    let draw_w = outer_w.max(1.0);
+    let draw_h =
+        (draw_w * (reflection.height() as f64 / reflection.width().max(1) as f64)).max(1.0);
+    Some(json!({
+        "op": "drawImage",
+        "x": outer_x,
+        "y": outer_y + outer_h + gap,
+        "width": draw_w,
+        "height": draw_h,
+        "mime": "image/png",
+        "data_base64": base64::engine::general_purpose::STANDARD.encode(png),
+    }))
 }

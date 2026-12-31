@@ -379,7 +379,7 @@ fn shift_op_y(op: &mut Value, dy: f64) {
     if let Some(cmds) = obj.get_mut("cmds").and_then(Value::as_array_mut) {
         for cmd in cmds {
             if let Some(cmd_obj) = cmd.as_object_mut() {
-                for key in ["y", "cy", "cy1", "cy2"] {
+                for key in ["y", "y1", "y2", "cy", "cy1", "cy2"] {
                     if let Some(value) = cmd_obj.get_mut(key) {
                         if let Some(number) = value.as_f64() {
                             *value = json!(number + dy);
@@ -725,7 +725,9 @@ fn translate_note_items(
             control_idx: note.note_ordinal,
             note_para_idx,
             inner_control_idx: item.control_idx.unwrap_or(0),
+            object_type: item.object_kind.or(Some(item.kind)),
         });
+        real.object_kind = item.object_kind.or(real.object_kind);
         real.header_footer = None;
         real.chart_container = None;
         real.stable_index = vec![

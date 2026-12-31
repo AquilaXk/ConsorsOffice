@@ -6,6 +6,7 @@ import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mj
 import { createFakeClock, settle } from "./test-support/fake-clock.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
+import { withoutAtRuleBlocks } from "./test-support/css-rules.mjs";
 
 // PD-534: 3-stage edit playback, AI agent Presence (non-human identity, states, exit animation),
 // action-unit MCP-compatible tool registry + pre-apply self-review, and SLIDE/BOARD spatial cursor & camera panning.
@@ -1412,7 +1413,7 @@ test("tool registry validates whitespace search, reversed range, empty slide.add
 });
 
 test("PD-531 + PD-534: dark/light Presence header badge meets WCAG AA contrast and shrinks safely in dense dock", () => {
-  const tokensCss = fs.readFileSync(UI("tokens.css"), "utf8");
+  const tokensCss = withoutAtRuleBlocks(fs.readFileSync(UI("tokens.css"), "utf8"));
   const copilotCss = fs.readFileSync(UI("copilot.css"), "utf8");
   const darkIdx = tokensCss.lastIndexOf(':root[data-theme-effective="dark"]');
   const lightBlock = tokensCss.slice(0, darkIdx);

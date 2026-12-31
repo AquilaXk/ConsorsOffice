@@ -56,6 +56,7 @@ test("tracked in-place save keeps the conflict recovery path wired end to end", 
   assert.match(saveFile, /while asked_about\.state != DiskState::Unchanged/);
   assert.match(saveFile, /if questions == MAX_CONFIRMATIONS \{\s*let \(recovery_path, written\) =\s*crate::conflict_recovery::write_conflict_copy\(path, bytes, fallback_data_dir\)\?;/);
   assert.match(saveFile, /ConflictAction::SaveConflictCopy => \{\s*let \(recovery_path, written\) =\s*crate::conflict_recovery::write_conflict_copy\(path, bytes, fallback_data_dir\)\?;/);
+  assert.match(main, /audit_log::record_security_event\("doc\.save", "document", "ok", "conflict_saved"\);\s*Ok\(SaveOutcome::conflict_saved\(&recovery_path, written\.bytes\)\)/);
   assert.match(saveFile, /pub fn conflict_saved\(recovery_path: &Path, bytes: usize\) -> Self \{\s*Self \{\s*status: "conflict_saved",\s*name: recovery_path\s*\.file_name\(\)/);
 
   // Rust: exclusive creation, suffix/collision bounds, fallback directory, and symlink/credential guards.

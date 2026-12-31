@@ -4,11 +4,12 @@ import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
+import { withoutAtRuleBlocks } from "./test-support/css-rules.mjs";
 
 // 5단계(C13·C08·C09·C10·C11·C12·C23): 상태바, 로컬 백스테이지, 단축키 표기, 상황 메뉴, 대화상자 배치.
 
 const UI = (name) => readText(fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url)));
-const TOKENS = UI("tokens.css");
+const TOKENS = withoutAtRuleBlocks(UI("tokens.css"));
 const SHELL = UI("shell.css");
 const HTML = UI("index.html");
 

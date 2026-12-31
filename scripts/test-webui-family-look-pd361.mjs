@@ -7,6 +7,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { studioItem, switchModule } from "./test-support/modules.mjs";
 import { createSelection, rangeOf } from "./test-support/doc-run-harness.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
+import { withoutAtRuleBlocks } from "./test-support/css-rules.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readUi = (rel) => fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui", rel), "utf8");
@@ -54,7 +55,7 @@ function extractTokens(cssBlock) {
 }
 
 test("PD-361: light and dark tokens satisfy WCAG AA contrast for primary buttons, text, and paper guides", () => {
-  const tokensCss = readUi("tokens.css");
+  const tokensCss = withoutAtRuleBlocks(readUi("tokens.css"));
   const splitIdx = tokensCss.lastIndexOf(':root[data-theme-effective="dark"]');
   assert.ok(splitIdx > 0, "tokens.css defines dark overrides");
   const light = extractTokens(tokensCss.slice(0, splitIdx));
@@ -227,7 +228,8 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   assert.doesNotMatch(stylesCss, /\.slide-thumb-title\.is-empty\s*\{[^}]*opacity:/);
   // The send button is primary on primary-foreground; the dark theme swaps both to the values of the chat UI it ports (PD-388).
   assert.match(copilotCss, /\.eo-copilot-send-btn\s*\{[^}]*background:\s*var\(--copilot-primary\);[^}]*color:\s*var\(--copilot-primary-foreground\)/s);
-  const darkTokens = readUi("tokens.css").slice(readUi("tokens.css").lastIndexOf(':root[data-theme-effective="dark"]'));
+  const tokensThemeCss = withoutAtRuleBlocks(readUi("tokens.css"));
+  const darkTokens = tokensThemeCss.slice(tokensThemeCss.lastIndexOf(':root[data-theme-effective="dark"]'));
   assert.match(darkTokens, /--copilot-primary:\s*oklch\(0\.92 /);
   assert.match(darkTokens, /--copilot-primary-foreground:\s*oklch\(0\.21 /);
   assert.match(contentCss, /\.app-shell\[data-module="HWP"\] #doc-editor\[data-eo-hf-edit\] > section\[data-eo-hf="header"\]::after/);

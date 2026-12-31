@@ -54,6 +54,7 @@ pub const PICTURE_EXT_KEYS: &[&str] = &[
     "captionSpacing",
     "captionMaxWidth",
     "captionIncludeMargin",
+    "captionText",
     "brightness",
     "contrast",
     "effect",
@@ -99,6 +100,7 @@ pub const SHAPE_EXT_KEYS: &[&str] = &[
     "captionSpacing",
     "captionMaxWidth",
     "captionIncludeMargin",
+    "captionText",
     "borderColor",
     "borderWidth",
     "borderAttr",
@@ -229,7 +231,7 @@ fn validate_ext_value(key: &str, value: &Value) -> Result<Option<Value>, Consors
             &["RealPic", "GrayScale", "BlackWhite", "Pattern8x8"],
         )?,
         "fillType" => expect_enum(key, value, &["none", "solid", "gradient"])?,
-        "description" => expect_text(key, value)?,
+        "description" | "captionText" => expect_text(key, value)?,
         "width" | "height" | "cropLeft" | "cropTop" | "cropRight" | "cropBottom"
         | "paddingLeft" | "paddingTop" | "paddingRight" | "paddingBottom" | "borderWidth"
         | "captionWidth" | "captionSpacing" | "captionMaxWidth" | "originalWidth"
@@ -304,6 +306,19 @@ pub fn overlay_ext(map: &mut Map<String, Value>, ext: Option<&Value>) {
 /// pictures use their binary item id, shapes use their geometry kind and points, text boxes
 /// use their border/fill id. Size, offsets, wrap mode, stroke and fill are intentionally
 /// excluded because `setPictureProperties`/`setShapeProperties` mutate them.
+fn textbox_geometry_fingerprint(tb: &hwp2x::model::TextBoxObject) -> String {
+    // Text boxes have no model id; size, character-flow flag and wrap mode survive text edits
+    // and are re-keyed by the property setter when the dialog changes them. Paragraph content
+    // is intentionally excluded so editing the text keeps extended properties attached.
+    format!(
+        "g{}:{}:{}:{:?}",
+        tb.width.raw(),
+        tb.height.raw(),
+        u8::from(tb.treat_as_char),
+        tb.wrap_mode
+    )
+}
+
 fn object_fingerprint(control: &InlineControl) -> Option<(&'static str, String)> {
     match control {
         InlineControl::Picture(pic) => Some(("picture", format!("p{}", pic.bin_item_id))),
@@ -314,19 +329,27 @@ fn object_fingerprint(control: &InlineControl) -> Option<(&'static str, String)>
             }
             Some(("shape", format!("s{:?}|{points}", shape.kind)))
         }
-        InlineControl::TextBox(tb) => {
-            let text = tb
-                .paragraphs
-                .iter()
-                .map(hwp2x::model::Paragraph::plain_text)
-                .collect::<Vec<_>>()
-                .join("\n");
-            Some((
-                "textbox",
-                format!("t{}|{}", tb.paragraphs.len(), fingerprint_digest(&text)),
-            ))
-        }
+        InlineControl::TextBox(tb) => Some(("textbox", textbox_geometry_fingerprint(tb))),
         _ => None,
+    }
+}
+
+/// Legacy PD-1203 textbox fingerprint (paragraph count + content hash), used only to migrate or
+/// read stored `obj:v2:...:textbox:...` entries written before PD-1204.
+fn legacy_textbox_fingerprint(tb: &hwp2x::model::TextBoxObject) -> String {
+    let text = tb
+        .paragraphs
+        .iter()
+        .map(hwp2x::model::Paragraph::plain_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!("t{}|{}", tb.paragraphs.len(), fingerprint_digest(&text))
+}
+
+fn legacy_object_fingerprint(control: &InlineControl) -> Option<(&'static str, String)> {
+    match control {
+        InlineControl::TextBox(tb) => Some(("textbox", legacy_textbox_fingerprint(tb))),
+        _ => object_fingerprint(control),
     }
 }
 
@@ -346,7 +369,8 @@ fn stable_key_from_fingerprint(
     digest: &str,
     occurrence: usize,
 ) -> String {
-    format!("obj:v2:{section}:{kind}:{digest}:{occurrence}")
+    let version = if kind == "textbox" { "v3" } else { "v2" };
+    format!("obj:{version}:{section}:{kind}:{digest}:{occurrence}")
 }
 
 /// Computes the stable metadata key for the `ordinal`-th control of `kind` in `(section, para)`.
@@ -393,6 +417,45 @@ pub(crate) fn stable_object_key(
     None
 }
 
+/// Computes the legacy PD-1203 `obj:v2:...:textbox:...` key for one textbox.
+fn legacy_textbox_key(
+    doc: &Document,
+    section: usize,
+    para: usize,
+    ordinal: usize,
+) -> Option<String> {
+    let target = doc.sections.get(section)?.paragraphs.get(para)?;
+    target
+        .runs
+        .iter()
+        .filter_map(|run| run.control.as_ref())
+        .filter(|control| matches!(control, InlineControl::TextBox(_)))
+        .nth(ordinal)?;
+    let mut occurrences: HashMap<String, usize> = HashMap::new();
+    for (pi, paragraph) in doc.sections.get(section)?.paragraphs.iter().enumerate() {
+        let mut ord = 0usize;
+        for run in &paragraph.runs {
+            let Some(control) = run.control.as_ref() else {
+                continue;
+            };
+            let Some((ctrl_kind, fp)) = legacy_object_fingerprint(control) else {
+                continue;
+            };
+            if ctrl_kind != "textbox" {
+                continue;
+            }
+            let digest = fingerprint_digest(&fp);
+            let seen = *occurrences.entry(digest.clone()).or_insert(0);
+            if pi == para && ord == ordinal {
+                return Some(format!("obj:v2:{section}:textbox:{digest}:{seen}"));
+            }
+            *occurrences.entry(digest).or_insert(0) = seen + 1;
+            ord += 1;
+        }
+    }
+    None
+}
+
 /// Looks up extended properties for a control using its stable object key.
 pub(crate) fn lookup_object_ext<'a>(
     props: &'a BTreeMap<String, Value>,
@@ -406,7 +469,14 @@ pub(crate) fn lookup_object_ext<'a>(
         return None;
     }
     let key = stable_object_key(doc, section, para, kind, ordinal)?;
-    props.get(&key)
+    if let Some(value) = props.get(&key) {
+        return Some(value);
+    }
+    if kind == "textbox" {
+        let legacy = legacy_textbox_key(doc, section, para, ordinal)?;
+        return props.get(&legacy);
+    }
+    None
 }
 
 fn parse_legacy_key(key: &str) -> Option<(usize, usize, &str, usize)> {
@@ -441,15 +511,66 @@ pub(crate) fn migrate_legacy_object_props(doc: &Document, props: &mut BTreeMap<S
             ))
         })
         .collect();
-    if legacy.is_empty() {
-        return;
-    }
     for (old_key, section, para, kind, ordinal, value) in legacy {
         props.remove(&old_key);
         let Some(new_key) = stable_object_key(doc, section, para, &kind, ordinal) else {
             continue;
         };
         props.entry(new_key).or_insert(value);
+    }
+    migrate_legacy_textbox_keys(doc, props);
+}
+
+/// Moves stored PD-1203 content-hash textbox keys (`obj:v2:...:textbox:...`) to the content-
+/// independent PD-1204 geometry keys (`obj:v3:...:textbox:...`). Entries whose content no longer
+/// matches any textbox are dropped (they were already unreachable under the legacy key).
+fn migrate_legacy_textbox_keys(doc: &Document, props: &mut BTreeMap<String, Value>) {
+    let legacy_keys: Vec<String> = props
+        .keys()
+        .filter(|key| {
+            key.starts_with("obj:v2:")
+                && key.split(':').nth(3).is_some_and(|kind| kind == "textbox")
+        })
+        .cloned()
+        .collect();
+    if legacy_keys.is_empty() {
+        return;
+    }
+    let mut mapping: HashMap<String, String> = HashMap::new();
+    for (section_idx, section) in doc.sections.iter().enumerate() {
+        let mut occurrences: HashMap<String, usize> = HashMap::new();
+        for (para_idx, paragraph) in section.paragraphs.iter().enumerate() {
+            let mut ord = 0usize;
+            for run in &paragraph.runs {
+                let Some(control) = run.control.as_ref() else {
+                    continue;
+                };
+                if !matches!(control, InlineControl::TextBox(_)) {
+                    continue;
+                }
+                let Some((_, legacy_fp)) = legacy_object_fingerprint(control) else {
+                    continue;
+                };
+                let legacy_digest = fingerprint_digest(&legacy_fp);
+                let legacy_seen = *occurrences.entry(legacy_digest.clone()).or_insert(0);
+                let legacy_key =
+                    format!("obj:v2:{section_idx}:textbox:{legacy_digest}:{legacy_seen}");
+                *occurrences.entry(legacy_digest).or_insert(0) = legacy_seen + 1;
+                if let Some(new_key) = stable_object_key(doc, section_idx, para_idx, "textbox", ord)
+                {
+                    mapping.insert(legacy_key, new_key);
+                }
+                ord += 1;
+            }
+        }
+    }
+    for old_key in legacy_keys {
+        let Some(value) = props.remove(&old_key) else {
+            continue;
+        };
+        if let Some(new_key) = mapping.get(&old_key) {
+            props.entry(new_key.clone()).or_insert(value);
+        }
     }
 }
 
@@ -561,6 +682,76 @@ mod tests {
             lookup_object_ext(&props, &doc, 0, 2, "picture", 0),
             Some(&json!({ "rotationAngle": 30 }))
         );
+    }
+
+    #[test]
+    fn textbox_key_survives_content_edit_and_migrates_legacy_v2_key() {
+        use hwp2x::model::TextBoxObject;
+        let mut doc = Document::new_blank();
+        let mut tb = TextBoxObject {
+            width: HwpUnit::from_mm(50.0),
+            height: HwpUnit::from_mm(20.0),
+            border_fill_id: 0,
+            treat_as_char: true,
+            wrap_mode: TextWrapMode::TopAndBottom,
+            paragraphs: vec![Paragraph::from_text("글상자")],
+        };
+        doc.sections[0].paragraphs[0].runs = vec![Run::control(
+            0,
+            InlineControl::TextBox(Box::new(tb.clone())),
+        )];
+        let key = stable_object_key(&doc, 0, 0, "textbox", 0).expect("textbox key");
+        assert!(key.starts_with("obj:v3:0:textbox:"));
+        let legacy_key = legacy_textbox_key(&doc, 0, 0, 0).expect("legacy key");
+        assert!(legacy_key.starts_with("obj:v2:0:textbox:"));
+        let mut props = BTreeMap::new();
+        props.insert(key.clone(), json!({ "tbMarginLeft": 900 }));
+        tb.paragraphs = vec![Paragraph::from_text("고친 글상자 내용")];
+        doc.sections[0].paragraphs[0].runs = vec![Run::control(
+            0,
+            InlineControl::TextBox(Box::new(tb.clone())),
+        )];
+        assert_eq!(
+            stable_object_key(&doc, 0, 0, "textbox", 0).as_deref(),
+            Some(key.as_str())
+        );
+        assert_eq!(
+            lookup_object_ext(&props, &doc, 0, 0, "textbox", 0),
+            Some(&json!({ "tbMarginLeft": 900 }))
+        );
+        // Legacy v2 entries written from the old content hash resolve through migration when the
+        // content is unchanged, while content edits keep the v3 key stable.
+        let mut legacy_props = BTreeMap::new();
+        legacy_props.insert(legacy_key.clone(), json!({ "tbMarginLeft": 750 }));
+        let original = TextBoxObject {
+            width: HwpUnit::from_mm(50.0),
+            height: HwpUnit::from_mm(20.0),
+            border_fill_id: 0,
+            treat_as_char: true,
+            wrap_mode: TextWrapMode::TopAndBottom,
+            paragraphs: vec![Paragraph::from_text("글상자")],
+        };
+        doc.sections[0].paragraphs[0].runs =
+            vec![Run::control(0, InlineControl::TextBox(Box::new(original)))];
+        migrate_legacy_object_props(&doc, &mut legacy_props);
+        assert!(!legacy_props.contains_key(&legacy_key));
+        assert_eq!(
+            legacy_props.get(&key),
+            Some(&json!({ "tbMarginLeft": 750 }))
+        );
+        // Geometry change yields a new key (session setter re-keys the entry).
+        let resized = TextBoxObject {
+            width: HwpUnit::from_mm(70.0),
+            height: HwpUnit::from_mm(20.0),
+            border_fill_id: 0,
+            treat_as_char: true,
+            wrap_mode: TextWrapMode::TopAndBottom,
+            paragraphs: vec![Paragraph::from_text("글상자")],
+        };
+        doc.sections[0].paragraphs[0].runs =
+            vec![Run::control(0, InlineControl::TextBox(Box::new(resized)))];
+        let resized_key = stable_object_key(&doc, 0, 0, "textbox", 0).expect("resized key");
+        assert_ne!(resized_key, key);
     }
 
     #[test]

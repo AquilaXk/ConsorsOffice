@@ -896,6 +896,39 @@ fn parse_cell_path_steps(value: &Value) -> Result<Vec<HwpCellPathStep>, ConsorsO
     Ok(out)
 }
 
+fn req_cell_path_target(
+    obj: &Map<String, Value>,
+) -> Result<(usize, usize, Vec<HwpCellPathStep>), ConsorsOfficeError> {
+    let section = req_usize(obj, &["section", "sectionIndex", "sectionIdx"])?;
+    let para = req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"])?;
+    let raw = obj
+        .get("cellPath")
+        .or_else(|| obj.get("cell_path"))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("cellPath 필드가 필요합니다.".to_string())
+        })?;
+    let cell_path = parse_cell_path_steps(raw)?;
+    if cell_path.is_empty() {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "cellPath가 비어 있습니다.".to_string(),
+        ));
+    }
+    Ok((section, para, cell_path))
+}
+
+fn parse_optional_note_ref(
+    obj: &Map<String, Value>,
+) -> Result<Option<HwpNoteRef>, ConsorsOfficeError> {
+    match obj.get("noteRef").or_else(|| obj.get("note_ref")) {
+        Some(Value::Null) | None => Ok(None),
+        Some(value) => serde_json::from_value::<HwpNoteRef>(value.clone())
+            .map(Some)
+            .map_err(|err| {
+                ConsorsOfficeError::InvalidArgument(format!("noteRef 형식 오류: {err}"))
+            }),
+    }
+}
+
 fn parse_equation_address(obj: &Map<String, Value>) -> Result<EquationAddress, ConsorsOfficeError> {
     let section = req_usize(obj, &["section", "sectionIndex", "sectionIdx"])?;
     let para = req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"])?;
@@ -2431,6 +2464,23 @@ fn try_dispatch_query(
                         .get_table_cell_bboxes_json(section, para, table_index)
                         .map_err(map_session_command_error)?;
                     let bboxes = parse_raw_json_value(&raw)?;
+                    Ok(json!({ "ok": true, "bboxes": bboxes }))
+                },
+            ))
+        }
+        "getTableCellBboxesByPath" => {
+            let (section, para, cell_path) = match req_cell_path_target(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let bboxes =
+                        session.get_table_cell_bboxes_at_path(section, para, &cell_path)?;
                     Ok(json!({ "ok": true, "bboxes": bboxes }))
                 },
             ))
@@ -4860,6 +4910,35 @@ fn try_dispatch_mutation(
                 },
                 _ => Vec::new(),
             };
+            let note_ref = match parse_optional_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            if let Some(note_ref) = note_ref {
+                if !cell_path.is_empty() {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "메모 대상에 cellPath와 noteRef를 함께 넣을 수 없습니다.".to_string(),
+                    )));
+                }
+                return Some(run_mutation(
+                    reg,
+                    session_id,
+                    owner,
+                    now,
+                    delta_opts,
+                    move |session| {
+                        let id = session.insert_memo_at_note_ref(
+                            &note_ref,
+                            start_char,
+                            end_char,
+                            &author,
+                            &text,
+                            date.as_deref(),
+                        )?;
+                        Ok(Some(json!({ "ok": true, "id": id })))
+                    },
+                ));
+            }
             Some(run_mutation(
                 reg,
                 session_id,
@@ -4954,6 +5033,263 @@ fn try_dispatch_mutation(
                 move |session| {
                     let saved = session.update_memo_shape(&shape)?;
                     Ok(Some(json!({ "ok": true, "shape": saved })))
+                },
+            ))
+        }
+        "insertTextInCellByPath"
+        | "deleteTextInCellByPath"
+        | "splitParagraphInCellByPath"
+        | "mergeParagraphInCellByPath"
+        | "insertTableRowAtPath"
+        | "deleteTableRowAtPath"
+        | "insertTableColumnAtPath"
+        | "deleteTableColumnAtPath"
+        | "mergeTableCellsAtPath"
+        | "splitTableCellAtPath"
+        | "setTablePropertiesAtPath" => {
+            let (section, para, cell_path) = match req_cell_path_target(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let op_name = op.to_string();
+            let parsed = match op_name.as_str() {
+                "insertTextInCellByPath" => {
+                    let char_offset =
+                        get_usize(obj, &["charOffset", "char_offset", "offset"]).unwrap_or(0);
+                    let text = match req_str(obj, &["text"]) {
+                        Ok(v) => v.to_string(),
+                        Err(err) => return Some(error_json(&err)),
+                    };
+                    Ok((
+                        "text",
+                        parse_raw_json_value("null").unwrap_or(Value::Null),
+                        char_offset,
+                        text,
+                    ))
+                }
+                "deleteTextInCellByPath" => {
+                    let char_offset =
+                        get_usize(obj, &["charOffset", "char_offset", "offset"]).unwrap_or(0);
+                    let len = get_usize(obj, &["len", "length", "count"]).unwrap_or(0);
+                    Ok((
+                        "text",
+                        json!({"offset": char_offset, "len": len}),
+                        0,
+                        String::new(),
+                    ))
+                }
+                "splitParagraphInCellByPath" => {
+                    let char_offset =
+                        get_usize(obj, &["charOffset", "char_offset", "offset"]).unwrap_or(0);
+                    Ok(("split", Value::Null, char_offset, String::new()))
+                }
+                "mergeParagraphInCellByPath" => Ok(("merge", Value::Null, 0, String::new())),
+                "insertTableRowAtPath" => {
+                    let at_row = get_usize(obj, &["atRow", "at_row", "row"]).unwrap_or(0);
+                    Ok((
+                        "insertRow",
+                        json!({"atRow": at_row, "below": get_bool(obj, &["below"])}),
+                        0,
+                        String::new(),
+                    ))
+                }
+                "deleteTableRowAtPath" => {
+                    let row = get_usize(obj, &["row"]).unwrap_or(0);
+                    Ok(("deleteRow", json!({"row": row}), 0, String::new()))
+                }
+                "insertTableColumnAtPath" => {
+                    let at_col = get_usize(obj, &["atCol", "at_col", "col"]).unwrap_or(0);
+                    Ok((
+                        "insertCol",
+                        json!({"atCol": at_col, "right": get_bool(obj, &["right"])}),
+                        0,
+                        String::new(),
+                    ))
+                }
+                "deleteTableColumnAtPath" => {
+                    let col = get_usize(obj, &["col"]).unwrap_or(0);
+                    Ok(("deleteCol", json!({"col": col}), 0, String::new()))
+                }
+                "mergeTableCellsAtPath" => {
+                    let r1 = get_usize(obj, &["r1"]).unwrap_or(0);
+                    let c1 = get_usize(obj, &["c1"]).unwrap_or(0);
+                    let r2 = get_usize(obj, &["r2"]).unwrap_or(0);
+                    let c2 = get_usize(obj, &["c2"]).unwrap_or(0);
+                    Ok((
+                        "mergeCells",
+                        json!({"r1": r1, "c1": c1, "r2": r2, "c2": c2}),
+                        0,
+                        String::new(),
+                    ))
+                }
+                "splitTableCellAtPath" => {
+                    let row = get_usize(obj, &["row"]).unwrap_or(0);
+                    let col = get_usize(obj, &["col"]).unwrap_or(0);
+                    let split_rows =
+                        get_usize(obj, &["splitRows", "split_rows"]).unwrap_or(1) as u16;
+                    let split_cols =
+                        get_usize(obj, &["splitCols", "split_cols"]).unwrap_or(1) as u16;
+                    Ok((
+                        "splitCell",
+                        json!({"row": row, "col": col, "splitRows": split_rows, "splitCols": split_cols}),
+                        0,
+                        String::new(),
+                    ))
+                }
+                _ => {
+                    let props_obj = obj
+                        .get("properties")
+                        .and_then(Value::as_object)
+                        .unwrap_or(obj);
+                    let page_break = match parse_optional_page_break(props_obj) {
+                        Ok(v) => v,
+                        Err(err) => return Some(error_json(&err)),
+                    };
+                    let cell_spacing_hu = match parse_optional_cell_spacing(props_obj) {
+                        Ok(v) => v,
+                        Err(err) => return Some(error_json(&err)),
+                    };
+                    let treat_as_char = get_bool(props_obj, &["treatAsChar", "treat_as_char"]);
+                    let repeat_header = get_bool(props_obj, &["repeatHeader", "repeat_header"]);
+                    Ok((
+                        "setProps",
+                        json!({
+                            "pageBreak": page_break,
+                            "cellSpacingHu": cell_spacing_hu,
+                            "treatAsChar": treat_as_char,
+                            "repeatHeader": repeat_header,
+                        }),
+                        0,
+                        String::new(),
+                    ))
+                }
+            };
+            let (kind, data, char_offset, text) = match parsed {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| match kind {
+                    "text" => {
+                        let raw = if op_name == "insertTextInCellByPath" {
+                            session.insert_text_in_cell_at_path(
+                                section,
+                                para,
+                                &cell_path,
+                                char_offset,
+                                &text,
+                            )?
+                        } else {
+                            let offset = char_offset
+                                .max(data.get("offset").and_then(Value::as_u64).unwrap_or(0)
+                                    as usize);
+                            let len = data.get("len").and_then(Value::as_u64).unwrap_or(0) as usize;
+                            session.delete_text_in_cell_at_path(
+                                section, para, &cell_path, offset, len,
+                            )?
+                        };
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "split" => {
+                        let raw = session.split_paragraph_in_cell_at_path(
+                            section,
+                            para,
+                            &cell_path,
+                            char_offset,
+                        )?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "merge" => {
+                        let raw =
+                            session.merge_paragraph_in_cell_at_path(section, para, &cell_path)?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "insertRow" => {
+                        let at_row =
+                            data.get("atRow").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let raw =
+                            session.insert_table_row_at_path(section, para, &cell_path, at_row)?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "deleteRow" => {
+                        let row = data.get("row").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let raw =
+                            session.delete_table_row_at_path(section, para, &cell_path, row)?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "insertCol" => {
+                        let at_col =
+                            data.get("atCol").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let raw = session
+                            .insert_table_column_at_path(section, para, &cell_path, at_col)?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "deleteCol" => {
+                        let col = data.get("col").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let raw =
+                            session.delete_table_column_at_path(section, para, &cell_path, col)?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "mergeCells" => {
+                        let r1 = data.get("r1").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let c1 = data.get("c1").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let r2 = data.get("r2").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let c2 = data.get("c2").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let raw = session
+                            .merge_table_cells_at_path(section, para, &cell_path, r1, c1, r2, c2)?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    "splitCell" => {
+                        let row = data.get("row").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let col = data.get("col").and_then(Value::as_u64).unwrap_or(0) as usize;
+                        let split_rows =
+                            data.get("splitRows").and_then(Value::as_u64).unwrap_or(1) as u16;
+                        let split_cols =
+                            data.get("splitCols").and_then(Value::as_u64).unwrap_or(1) as u16;
+                        let raw = session.split_table_cell_at_path(
+                            section, para, &cell_path, row, col, split_rows, split_cols,
+                        )?;
+                        Ok(Some(parse_raw_json_value(&raw)?))
+                    }
+                    _ => {
+                        let page_break = match data.get("pageBreak") {
+                            None | Some(Value::Null) => None,
+                            Some(value) => {
+                                Some(parse_table_page_break_value(value).map_err(|err| {
+                                    ConsorsOfficeError::InvalidArgument(err.to_string())
+                                })?)
+                            }
+                        };
+                        let cell_spacing_hu = data
+                            .get("cellSpacingHu")
+                            .and_then(Value::as_i64)
+                            .and_then(|v| i32::try_from(v).ok());
+                        let treat_as_char = data.get("treatAsChar").and_then(Value::as_bool);
+                        let repeat_header = data.get("repeatHeader").and_then(Value::as_bool);
+                        let report = session.set_table_properties_at_path(
+                            section,
+                            para,
+                            &cell_path,
+                            treat_as_char,
+                            repeat_header,
+                            page_break,
+                            cell_spacing_hu,
+                        )?;
+                        let mut val = serde_json::to_value(&report).map_err(|err| {
+                            ConsorsOfficeError::CorruptedContainer(format!(
+                                "표 속성 직렬화 오류: {err}"
+                            ))
+                        })?;
+                        if let Some(map) = val.as_object_mut() {
+                            map.insert("ok".to_string(), Value::Bool(true));
+                        }
+                        Ok(Some(val))
+                    }
                 },
             ))
         }

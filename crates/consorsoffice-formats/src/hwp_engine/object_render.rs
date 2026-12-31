@@ -13,10 +13,12 @@
 //!   Canvas2D renderer and the conversion below understand them; all other consumers ignore
 //!   unknown ops.
 //!
-//! Boundaries confirmed against the public `hwp2x` 0.5.8 model: caption text (`hasCaption` and
-//! caption spacing/direction settings) is not exposed on the legacy objects, so captions are
-//! persisted but not drawn. EMF/WMF payloads cannot be decoded by the `image` crate feature set
-//! (`png`, `jpeg`), so bitmap-only effects fall back to border/shadow rendering for them.
+//! Caption text is stored in the extended property map (`captionText`) and drawn beside the
+//! object according to direction, spacing, width and vertical alignment. GIF/WebP bitmap payloads
+//! are decoded through the `image` crate before tone/crop/rotation effects are baked; EMF/WMF
+//! controls are vector op streams emitted by the `hwp2x` v1 layout (`emf::parse_emf_to_ops`) and
+//! the `image` crate has no EMF/WMF decoder, so pixel effects cannot apply to them without a
+//! rasterizer (confirmed boundary; border/shadow still render for legacy picture payloads).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -341,10 +343,9 @@ fn plane_name_for_code(plane: i32) -> &'static str {
 // ---------------------------------------------------------------------------
 
 fn decode_image_op(op: &Value) -> Option<RgbaImage> {
-    let mime = op.get("mime").and_then(Value::as_str).unwrap_or("");
-    if !(mime.contains("png") || mime.contains("jpeg") || mime.contains("jpg")) {
-        return None;
-    }
+    // Decode by payload signature so GIF/WebP payloads (including ones whose legacy mime label
+    // says image/png) get the same crop/flip/tone/effect pipeline as PNG/JPEG. SVG and vector
+    // metafile payloads (EMF/WMF) fail here and keep the legacy op unchanged.
     let b64 = op.get("data_base64").and_then(Value::as_str)?;
     let bytes = base64::engine::general_purpose::STANDARD.decode(b64).ok()?;
     let img = image::load_from_memory(&bytes).ok()?;
@@ -640,6 +641,149 @@ fn gradient_angle(ext: &Map<String, Value>) -> f64 {
     }
 }
 
+/// HWP shape gradient presets 5..=7 (from center / classic / narcissus) are radial-family
+/// fills; 1..=4 are linear presets (conch/horizontal/right diagonal/left diagonal).
+fn is_radial_gradient(gradient_type: i64) -> bool {
+    matches!(gradient_type, 5..=7)
+}
+
+fn radial_gradient_radius(x: f64, y: f64, w: f64, h: f64, cx: f64, cy: f64) -> f64 {
+    [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+        .into_iter()
+        .map(|(px, py)| (px - cx).hypot(py - cy))
+        .fold(1.0f64, f64::max)
+        .max(1.0)
+}
+fn caption_font(doc: &Document) -> (String, f64, hwp2x::ColorRef, bool, bool) {
+    let cs = doc.doc_info.char_shape(0);
+    let family = doc.doc_info.font_name(cs.font_ids[0]).trim();
+    let family = if family.is_empty() {
+        "Noto Sans KR".to_string()
+    } else {
+        family.to_string()
+    };
+    let size_px = cs.base_size.to_px().clamp(6.0, 200.0);
+    (family, size_px, cs.text_color, cs.bold, cs.italic)
+}
+
+fn caption_char_width(ch: char, font_size: f64) -> f64 {
+    if ch == ' ' {
+        font_size * 0.32
+    } else if ch == '\t' {
+        font_size * 1.2
+    } else if ch.is_ascii() {
+        font_size * 0.56
+    } else {
+        font_size
+    }
+}
+
+fn wrap_caption_text(text: &str, max_width: f64, font_size: f64) -> Vec<String> {
+    let limit = max_width.max(font_size);
+    let mut lines = Vec::new();
+    for raw_line in text.split(['\n', '\r']) {
+        let mut current = String::new();
+        let mut width = 0.0f64;
+        for ch in raw_line.chars() {
+            let cw = caption_char_width(ch, font_size);
+            if !current.is_empty() && width + cw > limit {
+                lines.push(std::mem::take(&mut current));
+                width = 0.0;
+                if ch == ' ' {
+                    continue;
+                }
+            }
+            current.push(ch);
+            width += cw;
+        }
+        lines.push(current);
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+fn caption_line_width(line: &str, font_size: f64) -> f64 {
+    line.chars()
+        .map(|ch| caption_char_width(ch, font_size))
+        .sum()
+}
+
+/// Emits caption text runs relative to `box_geom` in the page CSS pixel frame.
+fn emit_caption_ops(
+    out: &mut Vec<Value>,
+    doc: &Document,
+    ext: &Map<String, Value>,
+    box_geom: (f64, f64, f64, f64),
+) {
+    let Some(text) = sval(ext, "captionText") else {
+        return;
+    };
+    if text.trim().is_empty() || !bval(ext, "hasCaption").unwrap_or(true) {
+        return;
+    }
+    let (x, y, w, h) = box_geom;
+    if ![x, y, w, h].iter().all(|v| v.is_finite()) || w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let direction = sval(ext, "captionDirection").unwrap_or("Bottom");
+    let vert = sval(ext, "captionVertAlign").unwrap_or("Top");
+    let spacing = fnum(ext, "captionSpacing").unwrap_or(0.0).max(0.0) / HU_PER_PX;
+    let mut width = match fnum(ext, "captionWidth") {
+        Some(hu) if hu > 0.0 => hu / HU_PER_PX,
+        _ => w,
+    };
+    if let Some(max_hu) = fnum(ext, "captionMaxWidth").filter(|v| *v > 0.0) {
+        width = width.min(max_hu / HU_PER_PX);
+    }
+    let width = width.max(8.0);
+    let (family, font_size, color, bold, italic) = caption_font(doc);
+    let line_height = (font_size * 1.4).max(font_size + 2.0);
+    let lines = wrap_caption_text(text, width, font_size);
+    let block_h = lines.len() as f64 * line_height;
+    let (origin_x, top) = match direction {
+        "Top" => (x, y - spacing - block_h),
+        "Left" => (
+            x - spacing - width,
+            match vert {
+                "Center" => y + (h - block_h) * 0.5,
+                "Bottom" => y + h - block_h,
+                _ => y,
+            },
+        ),
+        "Right" => (
+            x + w + spacing,
+            match vert {
+                "Center" => y + (h - block_h) * 0.5,
+                "Bottom" => y + h - block_h,
+                _ => y,
+            },
+        ),
+        _ => (x, y + h + spacing),
+    };
+    for (index, line) in lines.iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let baseline = top + index as f64 * line_height + font_size * 0.8;
+        out.push(json!({
+            "op": "textRun",
+            "x": origin_x,
+            "y": baseline,
+            "text": line,
+            "font_family": family,
+            "font_size_px": font_size,
+            "bold": bold,
+            "italic": italic,
+            "color": color_ref_obj(color, 255),
+            "width_px": caption_line_width(line, font_size),
+            "underline": false,
+            "strikeout": false,
+        }));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Op generation for shapes / text boxes
 // ---------------------------------------------------------------------------
@@ -650,7 +794,10 @@ struct FillSpec {
     pat: hwp2x::ColorRef,
     pat_type: i64,
     alpha: u8,
+    grad_type: i64,
     grad_angle: f64,
+    grad_center_x: f64,
+    grad_center_y: f64,
     grad_start: hwp2x::ColorRef,
     grad_end: hwp2x::ColorRef,
 }
@@ -683,7 +830,14 @@ fn fill_spec(ext: &Map<String, Value>, shape: Option<&hwp2x::model::ShapeObject>
         alpha: inum(ext, "fillAlpha")
             .map(|v| v.clamp(0, 255) as u8)
             .unwrap_or(255),
+        grad_type: inum(ext, "gradientType").unwrap_or(1),
         grad_angle: gradient_angle(ext),
+        grad_center_x: fnum(ext, "gradientCenterX")
+            .unwrap_or(50.0)
+            .clamp(0.0, 100.0),
+        grad_center_y: fnum(ext, "gradientCenterY")
+            .unwrap_or(50.0)
+            .clamp(0.0, 100.0),
         grad_start: inum(ext, "gradientStartColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
@@ -743,15 +897,28 @@ fn emit_fill_ops(
     }
     if fill.kind == "gradient" {
         out.push(json!({"op": "clipPathPush", "cmds": path}));
-        out.push(json!({
-            "op": "fillGradient",
-            "x": x, "y": y, "width": w, "height": h,
-            "angle_deg": fill.grad_angle,
-            "stops": [
-                [0.0, color_ref_obj(fill.grad_start, fill.alpha)],
-                [1.0, color_ref_obj(fill.grad_end, fill.alpha)],
-            ],
-        }));
+        let stops = json!([
+            [0.0, color_ref_obj(fill.grad_start, fill.alpha)],
+            [1.0, color_ref_obj(fill.grad_end, fill.alpha)],
+        ]);
+        if is_radial_gradient(fill.grad_type) {
+            let cx = x + w * fill.grad_center_x / 100.0;
+            let cy = y + h * fill.grad_center_y / 100.0;
+            let r = radial_gradient_radius(x, y, w, h, cx, cy);
+            out.push(json!({
+                "op": "fillRadialGradient",
+                "x": x, "y": y, "width": w, "height": h,
+                "cx": cx, "cy": cy, "r": r,
+                "stops": stops,
+            }));
+        } else {
+            out.push(json!({
+                "op": "fillGradient",
+                "x": x, "y": y, "width": w, "height": h,
+                "angle_deg": fill.grad_angle,
+                "stops": stops,
+            }));
+        }
         out.push(json!({"op": "clipPathPop"}));
         return;
     }
@@ -1018,7 +1185,13 @@ fn shape_op_matches(op: &Value, target: (f64, f64, f64, f64), line: bool) -> boo
     }
     if !matches!(
         kind,
-        "fillRect" | "fillPath" | "strokePath" | "drawEllipse" | "fillGradient" | "fillHatch"
+        "fillRect"
+            | "fillPath"
+            | "strokePath"
+            | "drawEllipse"
+            | "fillGradient"
+            | "fillRadialGradient"
+            | "fillHatch"
     ) {
         return false;
     }
@@ -1027,6 +1200,7 @@ fn shape_op_matches(op: &Value, target: (f64, f64, f64, f64), line: bool) -> boo
 
 fn apply_picture_augmentation(
     tree: &mut Value,
+    doc: &Document,
     item: &HwpControlLayoutItem,
     ext: &Map<String, Value>,
     _pic: &hwp2x::model::PictureObject,
@@ -1194,6 +1368,7 @@ fn apply_picture_augmentation(
             "color": color_ref_obj(color, 255),
         }));
     }
+    emit_caption_ops(&mut replacement, doc, ext, (box_x, box_y, box_w, box_h));
 
     if replacement.is_empty() {
         return false;
@@ -1208,6 +1383,7 @@ fn apply_picture_augmentation(
 
 fn apply_shape_augmentation(
     tree: &mut Value,
+    doc: &Document,
     item: &HwpControlLayoutItem,
     ext: &Map<String, Value>,
     shape: &hwp2x::model::ShapeObject,
@@ -1323,6 +1499,7 @@ fn apply_shape_augmentation(
         replacement.extend(body);
     }
     replacement.extend(after);
+    emit_caption_ops(&mut replacement, doc, ext, box_geom);
     if replacement.is_empty() {
         replacement.push(json!({"op": "fillPath", "cmds": path, "color": color_ref_obj(hwp2x::ColorRef::BLACK, 0)}));
     }
@@ -1383,6 +1560,7 @@ fn apply_line_augmentation(
 
 fn apply_textbox_augmentation(
     tree: &mut Value,
+    doc: &Document,
     item: &HwpControlLayoutItem,
     ext: &Map<String, Value>,
     _tb: &hwp2x::model::TextBoxObject,
@@ -1453,6 +1631,7 @@ fn apply_textbox_augmentation(
                             | "strokePath"
                             | "strokeRect"
                             | "fillGradient"
+                            | "fillRadialGradient"
                             | "fillHatch"
                     )
             };
@@ -1490,7 +1669,81 @@ fn apply_textbox_augmentation(
         return false;
     };
     let last = end.min(ops.len().saturating_sub(1));
-    let original: Vec<Value> = ops[start..=last].to_vec();
+    let mut original: Vec<Value> = ops[start..=last].to_vec();
+    let has_text_layout_override = [
+        "tbMarginLeft",
+        "tbMarginRight",
+        "tbMarginTop",
+        "tbMarginBottom",
+        "tbVerticalAlign",
+    ]
+    .iter()
+    .any(|key| ext.contains_key(*key));
+    let mut inner_clip: Option<(f64, f64, f64, f64)> = None;
+    let text_shift = if has_text_layout_override {
+        let mut min_x = f64::INFINITY;
+        let mut min_top = f64::INFINITY;
+        let mut max_bottom = f64::NEG_INFINITY;
+        let mut any_text = false;
+        for op in &original {
+            let kind = op.get("op").and_then(Value::as_str).unwrap_or("");
+            if !matches!(kind, "textRun" | "rotatedTextRun") {
+                continue;
+            }
+            let (Some(x), Some(y)) = (finite_field(op, "x"), finite_field(op, "y")) else {
+                continue;
+            };
+            let font_size = finite_field(op, "font_size_px").unwrap_or(13.33).max(1.0);
+            min_x = min_x.min(x);
+            min_top = min_top.min(y - font_size * 0.8);
+            max_bottom = max_bottom.max(y + font_size * 0.25);
+            any_text = true;
+        }
+        if any_text {
+            let margin = |key: &str| -> f64 {
+                fnum(ext, key)
+                    .map(|hu| hu / HU_PER_PX)
+                    .unwrap_or(8.0)
+                    .max(0.0)
+            };
+            let ml = margin("tbMarginLeft");
+            let mr = margin("tbMarginRight");
+            let mt = margin("tbMarginTop");
+            let mb = margin("tbMarginBottom");
+            let inner_h = (target.3 - mt - mb).max(1.0);
+            let inner_w = (target.2 - ml - mr).max(1.0);
+            inner_clip = Some((target.0 + ml, target.1 + mt, inner_w, inner_h));
+            let block_h = (max_bottom - min_top).max(0.0);
+            let vshift = match sval(ext, "tbVerticalAlign").unwrap_or("Top") {
+                "Center" => ((inner_h - block_h) * 0.5).max(0.0),
+                "Bottom" => (inner_h - block_h).max(0.0),
+                _ => 0.0,
+            };
+            Some((target.0 + ml - min_x, target.1 + mt + vshift - min_top))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let mut shifted_text_count = 0usize;
+    if let Some((dx, dy)) = text_shift {
+        for op in &mut original {
+            let kind = op.get("op").and_then(Value::as_str).unwrap_or("");
+            if !matches!(kind, "textRun" | "rotatedTextRun") {
+                continue;
+            }
+            if let Some(map) = op.as_object_mut() {
+                if let Some(x) = map.get("x").and_then(Value::as_f64) {
+                    map.insert("x".to_string(), json!(x + dx));
+                }
+                if let Some(y) = map.get("y").and_then(Value::as_f64) {
+                    map.insert("y".to_string(), json!(y + dy));
+                }
+            }
+            shifted_text_count += 1;
+        }
+    }
     let mut rewritten: Vec<Value> = Vec::with_capacity(original.len() + 4);
     let mut fill_inserted = false;
     let mut border_inserted = !(has_border_override && border_line_type > 0 && border_width > 0.0);
@@ -1502,7 +1755,12 @@ fn apply_textbox_augmentation(
     for op in original {
         let name = op.get("op").and_then(Value::as_str).unwrap_or("");
         let matches_box = op_bbox(&op).is_some_and(|bb| bbox_close(bb, target, 8.0));
-        if matches_box && matches!(name, "fillRect" | "fillPath" | "fillGradient" | "fillHatch") {
+        if matches_box
+            && matches!(
+                name,
+                "fillRect" | "fillPath" | "fillGradient" | "fillRadialGradient" | "fillHatch"
+            )
+        {
             if has_fill_override {
                 if !fill_inserted {
                     emit_fill_ops(&mut rewritten, &fill, target, &path);
@@ -1544,10 +1802,36 @@ fn apply_textbox_augmentation(
         local.entry("lineType").or_insert_with(|| json!(1));
         insert_border(&mut rewritten, &local);
     }
+    if shifted_text_count > 0 {
+        // Clip only the text runs to the margin box so the textbox fill/border stay visible.
+        let (cx, cy, cw, ch) = inner_clip.unwrap_or(target);
+        let is_text = |op: &Value| {
+            matches!(
+                op.get("op").and_then(Value::as_str),
+                Some("textRun") | Some("rotatedTextRun")
+            )
+        };
+        let first_text = rewritten.iter().position(is_text);
+        let last_text = rewritten.iter().rposition(is_text);
+        if let (Some(first), Some(last)) = (first_text, last_text) {
+            rewritten.insert(last + 1, json!({"op": "clipPop"}));
+            rewritten.insert(
+                first,
+                json!({
+                    "op": "clipRectPush",
+                    "x": cx,
+                    "y": cy,
+                    "width": cw,
+                    "height": ch,
+                }),
+            );
+        }
+    }
     if let Some(matrix) = transform {
         rewritten.insert(0, transform_push_op(matrix));
         rewritten.push(transform_pop_op());
     }
+    emit_caption_ops(&mut rewritten, doc, ext, target);
     ops.splice(start..=last, rewritten);
     true
 }
@@ -1581,13 +1865,13 @@ pub(crate) fn augment_page_tree(
         };
         let applied = match &entry.object {
             ResolvedObject::Picture { pic, .. } => {
-                apply_picture_augmentation(tree, entry.item, ext, pic)
+                apply_picture_augmentation(tree, doc, entry.item, ext, pic)
             }
             ResolvedObject::Shape { shape, .. } => {
-                apply_shape_augmentation(tree, entry.item, ext, shape)
+                apply_shape_augmentation(tree, doc, entry.item, ext, shape)
             }
             ResolvedObject::TextBox { tb, .. } => {
-                apply_textbox_augmentation(tree, entry.item, ext, tb)
+                apply_textbox_augmentation(tree, doc, entry.item, ext, tb)
             }
         };
         changed |= applied;
@@ -1683,13 +1967,8 @@ fn map_path_cmds(cmds: &[Value]) -> Vec<Value> {
         .collect()
 }
 
-fn linear_gradient_brush(x: f64, y: f64, w: f64, h: f64, angle_deg: f64, stops: &Value) -> Value {
-    let rad = angle_deg.to_radians();
-    let (sin_a, cos_a) = rad.sin_cos();
-    let cx = x + w * 0.5;
-    let cy = y + h * 0.5;
-    let half = 0.5 * (w * cos_a.abs() + h * sin_a.abs());
-    let mapped: Vec<Value> = stops
+fn paint_stops(stops: &Value) -> Vec<Value> {
+    stops
         .as_array()
         .map(|list| {
             list.iter()
@@ -1701,7 +1980,15 @@ fn linear_gradient_brush(x: f64, y: f64, w: f64, h: f64, angle_deg: f64, stops: 
                 })
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn linear_gradient_brush(x: f64, y: f64, w: f64, h: f64, angle_deg: f64, stops: &Value) -> Value {
+    let rad = angle_deg.to_radians();
+    let (sin_a, cos_a) = rad.sin_cos();
+    let cx = x + w * 0.5;
+    let cy = y + h * 0.5;
+    let half = 0.5 * (w * cos_a.abs() + h * sin_a.abs());
     json!({
         "brush": "linearGradient",
         "data": {
@@ -1709,7 +1996,7 @@ fn linear_gradient_brush(x: f64, y: f64, w: f64, h: f64, angle_deg: f64, stops: 
             "y0": cy - sin_a * half,
             "x1": cx + cos_a * half,
             "y1": cy + sin_a * half,
-            "stops": mapped,
+            "stops": paint_stops(stops),
         }
     })
 }
@@ -1739,6 +2026,25 @@ fn v1_op_to_paint_command(
             let angle = fnum_from(op, "angle_deg").unwrap_or(0.0);
             let stops = op.get("stops")?;
             let brush = linear_gradient_brush(x, y, w, h, angle, stops);
+            Some(json!({"cmd": "fillRect", "rect": rect, "brush": brush}))
+        }
+        "fillRadialGradient" => {
+            let rect = rect_json(op)?;
+            let cx = finite_field(op, "cx")?;
+            let cy = finite_field(op, "cy")?;
+            let r = finite_field(op, "r")?.max(1.0);
+            let stops = paint_stops(op.get("stops")?);
+            let brush = json!({
+                "brush": "radialGradient",
+                "data": {
+                    "cx": cx,
+                    "cy": cy,
+                    "r": r,
+                    "fx": cx,
+                    "fy": cy,
+                    "stops": stops,
+                }
+            });
             Some(json!({"cmd": "fillRect", "rect": rect, "brush": brush}))
         }
         "fillHatch" => {

@@ -3,7 +3,8 @@ import type { HyperlinkTarget } from './hyperlink';
 /** `getMemoList()` 경로 항목. 글상자는 칸 번호 없이 0번 칸으로 다룬다. */
 export type MemoPathEntry =
   | { type: 'cell'; controlIndex: number; cellIndex: number; paraIndex: number }
-  | { type: 'textbox'; controlIndex: number; paraIndex: number };
+  | { type: 'textbox'; controlIndex: number; paraIndex: number }
+  | { type: 'note'; kind: 'footnote' | 'endnote'; controlIndex: number; noteParaIndex: number };
 
 /** `getMemoList()` 항목의 기준 글자 위치. 위치를 알 수 없는 메모는 null 이다. */
 export interface MemoAnchor {
@@ -32,13 +33,26 @@ export function touchesMemoAnchor(
 }
 
 export function memoAnchorMatchesTarget(memo: MemoAnchor, target: HyperlinkTarget): boolean {
+  const path = memo.path ?? [];
+  if (target.noteRef) {
+    const nr = target.noteRef;
+    const note = path.find((entry) => entry.type === 'note');
+    return note?.type === 'note'
+      && note.kind === nr.kind
+      && note.controlIndex === nr.controlIdx
+      && note.noteParaIndex === nr.noteParaIdx
+      && memo.sectionIndex === nr.sectionIdx
+      && (memo.paraIndex === null || memo.paraIndex === nr.paraIdx);
+  }
+  if (path.some((entry) => entry.type === 'note')) return false;
   return memo.sectionIndex === target.section && memo.paraIndex === target.para
-    && sameCellPath(memo.path ?? [], target.cellPath);
+    && sameCellPath(path, target.cellPath);
 }
 
 function sameCellPath(path: readonly MemoPathEntry[], cellPath: readonly [number, number, number][]): boolean {
   return path.length === cellPath.length && path.every((entry, i) => {
     const [controlIndex, cellIndex, paraIndex] = cellPath[i];
+    if (entry.type === 'note') return false;
     return entry.controlIndex === controlIndex
       && (entry.type === 'cell' ? entry.cellIndex : 0) === cellIndex
       && entry.paraIndex === paraIndex;

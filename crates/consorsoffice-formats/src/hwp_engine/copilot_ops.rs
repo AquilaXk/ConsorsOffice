@@ -4,13 +4,15 @@
 use hwp2x::model::{
     Alignment, BorderLineStyle, CharShape, Document, FontFace, HeadingKind, InlineControl,
     LineSpacingKind, OutlineType, ParaShape, ParaVerticalAlign, Paragraph, Run, ShadowType,
-    SymMark, TableCell, UnderlineKind,
+    SymMark, Table, TableCell, TablePageBreak, TableRow, UnderlineKind,
 };
 use hwp2x::{ColorRef, HwpUnit};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::session::HwpEditorSession;
+use super::session::{
+    HwpCellPathStep, HwpEditorSession, HwpTablePropertiesReport, MAX_TABLE_CELL_SPACING_HU,
+};
 use crate::ConsorsOfficeError;
 
 /// Fail-Closed ceiling on total `CharShape` or `ParaShape` entries created in a document.
@@ -25,6 +27,8 @@ pub const MAX_DOC_FONTS: usize = 1_024;
 pub const MAX_FONT_NAME_CHARS: usize = 256;
 /// Fail-Closed ceiling on paragraphs targeted by a single body para-format range request.
 pub const MAX_PARA_FORMAT_RANGE: usize = 10_000;
+/// Matches the engine's per-cell text byte ceiling.
+const MAX_TABLE_CELL_TEXT_BYTES: usize = 1_048_576;
 
 const MIN_FONT_SIZE_PT: f64 = 1.0;
 const MAX_FONT_SIZE_PT: f64 = 1_000.0;
@@ -1378,6 +1382,219 @@ fn split_runs_at_char(runs: Vec<Run>, char_offset: usize) -> (Vec<Run>, Vec<Run>
     (left, right)
 }
 
+fn text_run_char_len(para: &Paragraph) -> usize {
+    para.runs
+        .iter()
+        .filter(|r| r.control.is_none())
+        .map(|r| r.text.chars().count())
+        .sum()
+}
+
+fn insert_text_preserving_runs_compat(para: &mut Paragraph, char_offset: usize, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let (mut left, right) = split_runs_at_char(std::mem::take(&mut para.runs), char_offset);
+    let cs = left
+        .last()
+        .or_else(|| right.first())
+        .map(|r| r.char_shape_id)
+        .unwrap_or(0);
+    left.push(Run::text(cs, text));
+    left.extend(right);
+    coalesce_text_runs(&mut left);
+    para.runs = left;
+    para.line_segs.clear();
+}
+
+fn delete_text_preserving_runs_compat(para: &mut Paragraph, char_offset: usize, char_len: usize) {
+    if char_len == 0 {
+        return;
+    }
+    let (mut left, rest) = split_runs_at_char(std::mem::take(&mut para.runs), char_offset);
+    let (removed, right) = split_runs_at_char(rest, char_len);
+    for run in removed {
+        if run.control.is_some() {
+            left.push(run);
+        }
+    }
+    left.extend(right);
+    coalesce_text_runs(&mut left);
+    para.runs = left;
+    para.line_segs.clear();
+}
+
+fn cell_ref_at_path<'a>(
+    doc: &'a Document,
+    section: usize,
+    para: usize,
+    cell_path: &[HwpCellPathStep],
+) -> Result<&'a TableCell, ConsorsOfficeError> {
+    let Some(last) = cell_path.last() else {
+        return Err(invalid_arg("셀 경로가 비어 있습니다."));
+    };
+    let prefix = &cell_path[..cell_path.len() - 1];
+    let parent_para = super::session::paragraph_at_cell_path(doc, section, para, prefix)?;
+    let tbl = parent_para
+        .tables()
+        .nth(last.control_index)
+        .ok_or_else(|| {
+            invalid_arg(format!(
+                "표 컨트롤({})을 찾을 수 없습니다.",
+                last.control_index
+            ))
+        })?;
+    let cols = usize::from(tbl.col_count.max(1));
+    let row = last.cell_index / cols;
+    let col = last.cell_index % cols;
+    if row >= tbl.rows.len() || col >= cols {
+        return Err(invalid_arg(format!(
+            "표 셀 위치({row},{col})가 범위를 벗어났습니다."
+        )));
+    }
+    if let Some(exact) = tbl
+        .rows
+        .iter()
+        .flat_map(|r| r.cells.iter())
+        .find(|c| usize::from(c.row) == row && usize::from(c.col) == col)
+    {
+        return Ok(exact);
+    }
+    tbl.rows
+        .iter()
+        .flat_map(|r| r.cells.iter())
+        .find(|c| {
+            let r0 = usize::from(c.row);
+            let c0 = usize::from(c.col);
+            let rs = usize::from(c.row_span.max(1));
+            let cs = usize::from(c.col_span.max(1));
+            row >= r0 && row < r0 + rs && col >= c0 && col < c0 + cs
+        })
+        .ok_or_else(|| invalid_arg(format!("표 셀({row},{col})을 찾을 수 없습니다.")))
+}
+
+fn cell_mut_at_path<'a>(
+    doc: &'a mut Document,
+    section: usize,
+    para: usize,
+    cell_path: &[HwpCellPathStep],
+) -> Result<&'a mut TableCell, ConsorsOfficeError> {
+    let Some(last) = cell_path.last() else {
+        return Err(invalid_arg("셀 경로가 비어 있습니다."));
+    };
+    let prefix = &cell_path[..cell_path.len() - 1];
+    let parent_para = super::session::paragraph_at_cell_path_mut(doc, section, para, prefix)?;
+    let tbl = parent_para
+        .tables_mut()
+        .nth(last.control_index)
+        .ok_or_else(|| {
+            invalid_arg(format!(
+                "표 컨트롤({})을 찾을 수 없습니다.",
+                last.control_index
+            ))
+        })?;
+    let cols = usize::from(tbl.col_count.max(1));
+    let row = last.cell_index / cols;
+    let col = last.cell_index % cols;
+    if row >= tbl.rows.len() || col >= cols {
+        return Err(invalid_arg(format!(
+            "표 셀 위치({row},{col})가 범위를 벗어났습니다."
+        )));
+    }
+    let mut found: Option<(usize, usize)> = None;
+    'exact: for (ri, trow) in tbl.rows.iter().enumerate() {
+        for (ci, cell) in trow.cells.iter().enumerate() {
+            if usize::from(cell.row) == row && usize::from(cell.col) == col {
+                found = Some((ri, ci));
+                break 'exact;
+            }
+        }
+    }
+    if found.is_none() {
+        'span: for (ri, trow) in tbl.rows.iter().enumerate() {
+            for (ci, cell) in trow.cells.iter().enumerate() {
+                let r0 = usize::from(cell.row);
+                let c0 = usize::from(cell.col);
+                let rs = usize::from(cell.row_span.max(1));
+                let cs = usize::from(cell.col_span.max(1));
+                if row >= r0 && row < r0 + rs && col >= c0 && col < c0 + cs {
+                    found = Some((ri, ci));
+                    break 'span;
+                }
+            }
+        }
+    }
+    let (ri, ci) =
+        found.ok_or_else(|| invalid_arg(format!("표 셀({row},{col})을 찾을 수 없습니다.")))?;
+    Ok(&mut tbl.rows[ri].cells[ci])
+}
+
+fn table_ref_at_path<'a>(
+    doc: &'a Document,
+    section: usize,
+    para: usize,
+    cell_path: &[HwpCellPathStep],
+) -> Result<&'a Table, ConsorsOfficeError> {
+    let Some(last) = cell_path.last() else {
+        return Err(invalid_arg("셀 경로가 비어 있습니다."));
+    };
+    let prefix = &cell_path[..cell_path.len() - 1];
+    let parent_para = super::session::paragraph_at_cell_path(doc, section, para, prefix)?;
+    parent_para.tables().nth(last.control_index).ok_or_else(|| {
+        invalid_arg(format!(
+            "표 컨트롤({})을 찾을 수 없습니다.",
+            last.control_index
+        ))
+    })
+}
+
+fn table_mut_at_path<'a>(
+    doc: &'a mut Document,
+    section: usize,
+    para: usize,
+    cell_path: &[HwpCellPathStep],
+) -> Result<&'a mut Table, ConsorsOfficeError> {
+    let Some(last) = cell_path.last() else {
+        return Err(invalid_arg("셀 경로가 비어 있습니다."));
+    };
+    let prefix = &cell_path[..cell_path.len() - 1];
+    let parent_para = super::session::paragraph_at_cell_path_mut(doc, section, para, prefix)?;
+    parent_para
+        .tables_mut()
+        .nth(last.control_index)
+        .ok_or_else(|| {
+            invalid_arg(format!(
+                "표 컨트롤({})을 찾을 수 없습니다.",
+                last.control_index
+            ))
+        })
+}
+
+fn reindex_table_compat(tbl: &mut Table) {
+    let total_cols = usize::from(tbl.col_count.max(1));
+    let mut occupied: Vec<Vec<bool>> = vec![vec![false; total_cols]; tbl.rows.len()];
+    for (r_idx, row) in tbl.rows.iter_mut().enumerate() {
+        let mut c_cursor = 0usize;
+        for cell in &mut row.cells {
+            while c_cursor < total_cols && occupied[r_idx][c_cursor] {
+                c_cursor += 1;
+            }
+            cell.row = r_idx as u16;
+            cell.col = c_cursor as u16;
+            let rs = usize::from(cell.row_span.max(1));
+            let cs = usize::from(cell.col_span.max(1));
+            for dr in 0..rs {
+                for dc in 0..cs {
+                    if r_idx + dr < occupied.len() && c_cursor + dc < total_cols {
+                        occupied[r_idx + dr][c_cursor + dc] = true;
+                    }
+                }
+            }
+            c_cursor += cs;
+        }
+    }
+}
+
 fn resolve_body_para(
     doc: &Document,
     section: usize,
@@ -2098,6 +2315,585 @@ impl HwpEditorSession {
         let revision = self.editor().revision();
         Ok(format!(
             "{{\"ok\":true,\"revision\":{revision},\"cellPara\":{cell_para},\"charOffset\":{merge_offset},\"paragraphCount\":{count}}}"
+        ))
+    }
+
+    /// Resolves rendered cell bounding boxes for a cell-addressed path (nested tables).
+    pub fn get_table_cell_bboxes_at_path(
+        &self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+    ) -> Result<Vec<Value>, ConsorsOfficeError> {
+        if cell_path.is_empty() {
+            return Err(invalid_arg("셀 경로가 비어 있습니다."));
+        }
+        super::nested_layout::table_cell_bboxes_at_path(self.editor(), section, para, cell_path)?
+            .ok_or_else(|| invalid_arg("셀 경로에 표 주소가 없습니다."))
+    }
+
+    /// Inserts text into a cell paragraph addressed by a full cell path.
+    pub fn insert_text_in_cell_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        char_offset: usize,
+        text: &str,
+    ) -> Result<String, ConsorsOfficeError> {
+        if cell_path.is_empty() {
+            return Err(invalid_arg("셀 경로가 비어 있습니다."));
+        }
+        if text.len() > MAX_TABLE_CELL_TEXT_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "셀 텍스트({}바이트)가 허용 상한({MAX_TABLE_CELL_TEXT_BYTES}바이트)을 초과했습니다.",
+                text.len()
+            )));
+        }
+        let max_off = {
+            let doc = self.editor().document();
+            let cp = super::session::paragraph_at_cell_path(doc, section, para, cell_path)?;
+            text_run_char_len(cp)
+        };
+        if char_offset > max_off {
+            return Err(invalid_arg(format!(
+                "charOffset({char_offset})가 셀 문단 길이({max_off})를 벗어났습니다."
+            )));
+        }
+        self.commit_staged_doc_mutation("셀 텍스트 입력", section, para, |doc| {
+            let cp = super::session::paragraph_at_cell_path_mut(doc, section, para, cell_path)?;
+            insert_text_preserving_runs_compat(cp, char_offset, text);
+            Ok(())
+        })?;
+        let revision = self.editor().revision();
+        Ok(format!("{{\"ok\":true,\"revision\":{revision}}}"))
+    }
+
+    /// Deletes characters from a cell paragraph addressed by a full cell path.
+    pub fn delete_text_in_cell_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        char_offset: usize,
+        len: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        if cell_path.is_empty() {
+            return Err(invalid_arg("셀 경로가 비어 있습니다."));
+        }
+        let max_off = {
+            let doc = self.editor().document();
+            let cp = super::session::paragraph_at_cell_path(doc, section, para, cell_path)?;
+            text_run_char_len(cp)
+        };
+        let end = char_offset
+            .checked_add(len)
+            .ok_or_else(|| invalid_arg("charOffset + len 오버플로입니다."))?;
+        if end > max_off {
+            return Err(invalid_arg(format!(
+                "삭제 범위 {char_offset}..{end}가 셀 문단 길이({max_off})를 벗어났습니다."
+            )));
+        }
+        self.commit_staged_doc_mutation("셀 텍스트 삭제", section, para, |doc| {
+            let cp = super::session::paragraph_at_cell_path_mut(doc, section, para, cell_path)?;
+            delete_text_preserving_runs_compat(cp, char_offset, len);
+            Ok(())
+        })?;
+        let revision = self.editor().revision();
+        Ok(format!("{{\"ok\":true,\"revision\":{revision}}}"))
+    }
+
+    /// Splits a cell paragraph addressed by a full cell path at `char_offset`.
+    pub fn split_paragraph_in_cell_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        char_offset: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        let Some(last) = cell_path.last() else {
+            return Err(invalid_arg("셀 경로가 비어 있습니다."));
+        };
+        let target_para_idx = last.para_index;
+        {
+            let doc = self.editor().document();
+            let cell = cell_ref_at_path(doc, section, para, cell_path)?;
+            if cell.paragraphs.len() >= MAX_CELL_PARAGRAPHS {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "셀 내 문단 수가 보안 상한({MAX_CELL_PARAGRAPHS})을 초과했습니다."
+                )));
+            }
+            let cp = cell.paragraphs.get(target_para_idx).ok_or_else(|| {
+                invalid_arg(format!(
+                    "셀 문단 번호({target_para_idx})가 범위를 벗어났습니다(문단 수: {}).",
+                    cell.paragraphs.len()
+                ))
+            })?;
+            let len = paragraph_text_char_len(cp);
+            if char_offset > len {
+                return Err(invalid_arg(format!(
+                    "charOffset({char_offset})가 셀 문단 길이({len})를 벗어났습니다."
+                )));
+            }
+        }
+        let count =
+            self.commit_staged_doc_mutation("셀 문단 나누기", section, para, |doc| {
+                let cell = cell_mut_at_path(doc, section, para, cell_path)?;
+                let old_para = &mut cell.paragraphs[target_para_idx];
+                let para_shape_id = old_para.para_shape_id;
+                let style_id = old_para.style_id;
+                let taken = std::mem::take(&mut old_para.runs);
+                let (left_runs, right_runs) = split_runs_at_char(taken, char_offset);
+                old_para.runs = left_runs;
+                old_para.line_segs.clear();
+                let tail = Paragraph {
+                    id: 0,
+                    para_shape_id,
+                    style_id,
+                    page_break: false,
+                    column_break: false,
+                    runs: right_runs,
+                    line_segs: Vec::new(),
+                };
+                cell.paragraphs.insert(target_para_idx + 1, tail);
+                Ok(cell.paragraphs.len())
+            })?;
+        let revision = self.editor().revision();
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{revision},\"cellPara\":{},\"paragraphCount\":{count}}}",
+            target_para_idx + 1
+        ))
+    }
+
+    /// Merges the next paragraph into the target cell paragraph addressed by a full cell path.
+    pub fn merge_paragraph_in_cell_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+    ) -> Result<String, ConsorsOfficeError> {
+        let Some(last) = cell_path.last() else {
+            return Err(invalid_arg("셀 경로가 비어 있습니다."));
+        };
+        let cell_para = last.para_index;
+        {
+            let doc = self.editor().document();
+            let cell = cell_ref_at_path(doc, section, para, cell_path)?;
+            if cell_para.saturating_add(1) >= cell.paragraphs.len() {
+                return Err(invalid_arg(format!(
+                    "병합할 다음 셀 문단({})이 없습니다(문단 수: {}).",
+                    cell_para + 1,
+                    cell.paragraphs.len()
+                )));
+            }
+        }
+        let (merge_offset, count) =
+            self.commit_staged_doc_mutation("셀 문단 합치기", section, para, |doc| {
+                let cell = cell_mut_at_path(doc, section, para, cell_path)?;
+                let next_para = cell.paragraphs.remove(cell_para + 1);
+                let target = &mut cell.paragraphs[cell_para];
+                let merge_offset = paragraph_text_char_len(target);
+                target.runs.extend(next_para.runs);
+                coalesce_text_runs(&mut target.runs);
+                target.line_segs.clear();
+                Ok((merge_offset, cell.paragraphs.len()))
+            })?;
+        let revision = self.editor().revision();
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{revision},\"cellPara\":{cell_para},\"charOffset\":{merge_offset},\"paragraphCount\":{count}}}"
+        ))
+    }
+
+    /// Inserts a row into the innermost table addressed by a cell path.
+    pub fn insert_table_row_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        at_row: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        let (rows, cols) =
+            self.commit_staged_doc_mutation("표 줄 추가", section, para, |doc| {
+                let tbl = table_mut_at_path(doc, section, para, cell_path)?;
+                let pos = at_row.min(tbl.rows.len());
+                let col_w = HwpUnit::new(tbl.width.raw() / i32::from(tbl.col_count.max(1)));
+                let cells = (0..tbl.col_count)
+                    .map(|c| TableCell::simple(c, pos as u16, col_w, ""))
+                    .collect();
+                tbl.rows.insert(pos, TableRow { cells });
+                tbl.row_count = tbl.rows.len() as u16;
+                reindex_table_compat(tbl);
+                Ok((tbl.rows.len(), usize::from(tbl.col_count)))
+            })?;
+        let revision = self.editor().revision();
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{revision},\"rowCount\":{rows},\"colCount\":{cols},\"cellCount\":{}}}",
+            rows * cols
+        ))
+    }
+
+    /// Deletes a row from the innermost table addressed by a cell path.
+    pub fn delete_table_row_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        row: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        let (rows, cols) =
+            self.commit_staged_doc_mutation("표 줄 지우기", section, para, |doc| {
+                let tbl = table_mut_at_path(doc, section, para, cell_path)?;
+                if row >= tbl.rows.len() || tbl.rows.len() <= 1 {
+                    return Err(invalid_arg(format!("표 줄({row})을 지울 수 없습니다.")));
+                }
+                for (r_idx, r) in tbl.rows.iter_mut().enumerate() {
+                    if r_idx < row {
+                        for cell in &mut r.cells {
+                            if r_idx + usize::from(cell.row_span) > row && cell.row_span > 1 {
+                                cell.row_span -= 1;
+                            }
+                        }
+                    }
+                }
+                tbl.rows.remove(row);
+                tbl.row_count = tbl.rows.len() as u16;
+                reindex_table_compat(tbl);
+                Ok((tbl.rows.len(), usize::from(tbl.col_count)))
+            })?;
+        let revision = self.editor().revision();
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{revision},\"rowCount\":{rows},\"colCount\":{cols},\"cellCount\":{}}}",
+            rows * cols
+        ))
+    }
+
+    /// Inserts a column into the innermost table addressed by a cell path.
+    pub fn insert_table_column_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        at_col: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        let (rows, cols) =
+            self.commit_staged_doc_mutation("표 칸 추가", section, para, |doc| {
+                let tbl = table_mut_at_path(doc, section, para, cell_path)?;
+                let new_cols = tbl.col_count + 1;
+                let col_w = HwpUnit::new(tbl.width.raw() / i32::from(new_cols.max(1)));
+                for (ri, row) in tbl.rows.iter_mut().enumerate() {
+                    let pos = at_col.min(row.cells.len());
+                    row.cells
+                        .insert(pos, TableCell::simple(pos as u16, ri as u16, col_w, ""));
+                    for c in &mut row.cells {
+                        c.width = HwpUnit::new(col_w.raw() * i32::from(c.col_span.max(1)));
+                    }
+                }
+                tbl.col_count = new_cols;
+                reindex_table_compat(tbl);
+                Ok((tbl.rows.len(), usize::from(tbl.col_count)))
+            })?;
+        let revision = self.editor().revision();
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{revision},\"rowCount\":{rows},\"colCount\":{cols},\"cellCount\":{}}}",
+            rows * cols
+        ))
+    }
+
+    /// Deletes a column from the innermost table addressed by a cell path.
+    pub fn delete_table_column_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        col: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        let (rows, cols) =
+            self.commit_staged_doc_mutation("표 칸 지우기", section, para, |doc| {
+                let tbl = table_mut_at_path(doc, section, para, cell_path)?;
+                if col >= usize::from(tbl.col_count) || tbl.col_count <= 1 {
+                    return Err(invalid_arg(format!("표 칸({col})을 지울 수 없습니다.")));
+                }
+                for row in &mut tbl.rows {
+                    let mut removed = false;
+                    if let Some(pos) = row.cells.iter().position(|c| usize::from(c.col) == col) {
+                        if row.cells[pos].col_span > 1 {
+                            row.cells[pos].col_span -= 1;
+                        } else {
+                            row.cells.remove(pos);
+                        }
+                        removed = true;
+                    }
+                    if !removed {
+                        for c in &mut row.cells {
+                            let start = usize::from(c.col);
+                            let end = start + usize::from(c.col_span.max(1));
+                            if col > start && col < end && c.col_span > 1 {
+                                c.col_span -= 1;
+                                break;
+                            }
+                        }
+                    }
+                }
+                tbl.col_count -= 1;
+                reindex_table_compat(tbl);
+                Ok((tbl.rows.len(), usize::from(tbl.col_count)))
+            })?;
+        let revision = self.editor().revision();
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{revision},\"rowCount\":{rows},\"colCount\":{cols},\"cellCount\":{}}}",
+            rows * cols
+        ))
+    }
+
+    /// Sets table properties on the innermost table addressed by a cell path.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the cellPath and table-property options mirror the IPC contract fields"
+    )]
+    pub fn set_table_properties_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        treat_as_char: Option<bool>,
+        repeat_header: Option<bool>,
+        page_break: Option<TablePageBreak>,
+        cell_spacing_hu: Option<i32>,
+    ) -> Result<HwpTablePropertiesReport, ConsorsOfficeError> {
+        let Some(last) = cell_path.last() else {
+            return Err(invalid_arg("셀 경로가 비어 있습니다."));
+        };
+        if let Some(spacing) = cell_spacing_hu {
+            if !(0..=MAX_TABLE_CELL_SPACING_HU).contains(&spacing) {
+                return Err(invalid_arg(format!(
+                    "cellSpacing({spacing})은 0..={MAX_TABLE_CELL_SPACING_HU} 범위여야 합니다."
+                )));
+            }
+        }
+        // Validate the table exists before staging.
+        {
+            let doc = self.editor().document();
+            let _ = table_ref_at_path(doc, section, para, cell_path)?;
+        }
+        self.commit_staged_doc_mutation("표 속성 변경", section, para, |doc| {
+            let tbl = table_mut_at_path(doc, section, para, cell_path)?;
+            if let Some(rh) = repeat_header {
+                tbl.repeat_header = rh;
+            }
+            if let Some(pb) = page_break {
+                tbl.page_break = pb;
+            }
+            if let Some(cs) = cell_spacing_hu {
+                tbl.cell_spacing = HwpUnit::new(cs);
+            }
+            if let Some(tac) = treat_as_char {
+                tbl.treat_as_char = tac;
+            }
+            Ok(())
+        })?;
+        let table = {
+            let doc = self.editor().document();
+            table_ref_at_path(doc, section, para, cell_path)?.clone()
+        };
+        Ok(super::session::table_properties_report(
+            self.editor().revision(),
+            section,
+            para,
+            last.control_index,
+            &table,
+        ))
+    }
+
+    /// Merges a rectangular range inside the innermost table addressed by a cell path.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the merge rectangle corners are separate engine and IPC fields"
+    )]
+    pub fn merge_table_cells_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        r1: usize,
+        c1: usize,
+        r2: usize,
+        c2: usize,
+    ) -> Result<String, ConsorsOfficeError> {
+        self.commit_staged_doc_mutation("셀 합치기", section, para, |doc| {
+            let tbl = table_mut_at_path(doc, section, para, cell_path)?;
+            let (r_lo, r_hi) = (r1.min(r2), r1.max(r2));
+            let (c_lo, c_hi) = (c1.min(c2), c1.max(c2));
+            if r_hi >= tbl.rows.len() || c_hi >= usize::from(tbl.col_count) {
+                return Err(invalid_arg("셀 합치기 범위가 표 범위를 벗어났습니다."));
+            }
+            if r_lo == r_hi && c_lo == c_hi {
+                return Ok(());
+            }
+            let mut extra_paras: Vec<Paragraph> = Vec::new();
+            let mut merged_width_raw = 0i32;
+            let mut merged_height_raw = 0i32;
+            for (r, row_obj) in tbl.rows.iter_mut().enumerate().take(r_hi + 1).skip(r_lo) {
+                if let Some(first_c) = row_obj.cells.iter().find(|c| usize::from(c.col) == c_lo) {
+                    merged_height_raw += first_c.height.raw();
+                }
+                let mut kept_cells = Vec::new();
+                for cell in row_obj.cells.drain(..) {
+                    let cc = usize::from(cell.col);
+                    if cc >= c_lo && cc <= c_hi {
+                        if r == r_lo {
+                            merged_width_raw += cell.width.raw();
+                        }
+                        if r == r_lo && cc == c_lo {
+                            kept_cells.push(cell);
+                        } else {
+                            for p in cell.paragraphs {
+                                if !p.plain_text().is_empty() {
+                                    extra_paras.push(p);
+                                }
+                            }
+                        }
+                    } else {
+                        kept_cells.push(cell);
+                    }
+                }
+                row_obj.cells = kept_cells;
+            }
+            if let Some(anchor) = tbl.rows[r_lo]
+                .cells
+                .iter_mut()
+                .find(|c| usize::from(c.col) == c_lo)
+            {
+                anchor.col_span = (c_hi - c_lo + 1) as u16;
+                anchor.row_span = (r_hi - r_lo + 1) as u16;
+                if merged_width_raw > 0 {
+                    anchor.width = HwpUnit::new(merged_width_raw);
+                }
+                if merged_height_raw > 0 {
+                    anchor.height = HwpUnit::new(merged_height_raw);
+                }
+                anchor.paragraphs.extend(extra_paras);
+            }
+            Ok(())
+        })?;
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{}}}",
+            self.editor().revision()
+        ))
+    }
+
+    /// Splits (or unmerges) a cell inside the innermost table addressed by a cell path.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "row/column/split counts match the engine command fields"
+    )]
+    pub fn split_table_cell_at_path(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        row: usize,
+        col: usize,
+        split_rows: u16,
+        split_cols: u16,
+    ) -> Result<String, ConsorsOfficeError> {
+        self.commit_staged_doc_mutation("셀 나누기", section, para, |doc| {
+            let tbl = table_mut_at_path(doc, section, para, cell_path)?;
+            let target_r = row;
+            if target_r >= tbl.rows.len() {
+                return Err(invalid_arg(format!(
+                    "표 줄({target_r})이 표 범위를 벗어났습니다."
+                )));
+            }
+            let pos = tbl.rows[target_r]
+                .cells
+                .iter()
+                .position(|c| usize::from(c.col) == col)
+                .ok_or_else(|| invalid_arg(format!("표 셀({row},{col})을 찾을 수 없습니다.")))?;
+            let old_cs = tbl.rows[target_r].cells[pos].col_span.max(1);
+            let old_rs = tbl.rows[target_r].cells[pos].row_span.max(1);
+            let want_cols = split_cols.max(1);
+            let want_rows = split_rows.max(1);
+            if old_cs > 1 || old_rs > 1 {
+                let start_col = tbl.rows[target_r].cells[pos].col;
+                let each_w =
+                    HwpUnit::new(tbl.rows[target_r].cells[pos].width.raw() / i32::from(old_cs));
+                let each_h =
+                    HwpUnit::new(tbl.rows[target_r].cells[pos].height.raw() / i32::from(old_rs));
+                tbl.rows[target_r].cells[pos].col_span = 1;
+                tbl.rows[target_r].cells[pos].row_span = 1;
+                tbl.rows[target_r].cells[pos].width = each_w;
+                tbl.rows[target_r].cells[pos].height = each_h;
+                for k in 1..old_cs {
+                    tbl.rows[target_r].cells.insert(
+                        pos + usize::from(k),
+                        TableCell::simple(start_col + k, target_r as u16, each_w, ""),
+                    );
+                }
+                for dr in 1..old_rs {
+                    let rr = target_r + usize::from(dr);
+                    if rr < tbl.rows.len() {
+                        for k in 0..old_cs {
+                            let c_num = start_col + k;
+                            let insert_at = tbl.rows[rr].cells.partition_point(|c| c.col < c_num);
+                            tbl.rows[rr]
+                                .cells
+                                .insert(insert_at, TableCell::simple(c_num, rr as u16, each_w, ""));
+                        }
+                    }
+                }
+            } else {
+                if want_cols > 1 {
+                    let start_col = tbl.rows[target_r].cells[pos].col;
+                    let each_w = HwpUnit::new(
+                        tbl.rows[target_r].cells[pos].width.raw() / i32::from(want_cols),
+                    );
+                    tbl.rows[target_r].cells[pos].width = each_w;
+                    for k in 1..want_cols {
+                        tbl.rows[target_r].cells.insert(
+                            pos + usize::from(k),
+                            TableCell::simple(start_col + k, target_r as u16, each_w, ""),
+                        );
+                    }
+                    for (ri, r_obj) in tbl.rows.iter_mut().enumerate() {
+                        if ri == target_r {
+                            continue;
+                        }
+                        if let Some(c) = r_obj.cells.iter_mut().find(|c| c.col == start_col) {
+                            c.col_span += want_cols - 1;
+                        }
+                    }
+                    tbl.col_count += want_cols - 1;
+                }
+                if want_rows > 1 {
+                    let each_h = HwpUnit::new(
+                        tbl.rows[target_r].cells[pos].height.raw() / i32::from(want_rows),
+                    );
+                    tbl.rows[target_r].cells[pos].height = each_h;
+                    let col_w = tbl.rows[target_r].cells[pos].width;
+                    let start_col = tbl.rows[target_r].cells[pos].col;
+                    for k in 1..want_rows {
+                        let new_cell = TableCell::simple(
+                            start_col,
+                            (target_r + usize::from(k)) as u16,
+                            col_w,
+                            "",
+                        );
+                        tbl.rows.insert(
+                            target_r + usize::from(k),
+                            TableRow {
+                                cells: vec![new_cell],
+                            },
+                        );
+                    }
+                    tbl.row_count = tbl.rows.len() as u16;
+                }
+            }
+            reindex_table_compat(tbl);
+            Ok(())
+        })?;
+        Ok(format!(
+            "{{\"ok\":true,\"revision\":{}}}",
+            self.editor().revision()
         ))
     }
 

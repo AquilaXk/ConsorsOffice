@@ -433,7 +433,13 @@ fn build_cached_table_entries(
             .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
             .unwrap_or_else(|| Value::Array(Vec::new()))
     } else {
-        Value::Array(Vec::new())
+        Value::Array(super::nested_layout::cell_path_bboxes_for_cache(
+            inner,
+            section,
+            outer_para,
+            paragraph_path,
+            table_index,
+        ))
     };
     let total_cells = rows.saturating_mul(cols);
     if total_cells > MAX_CACHE_CELLS_PER_TABLE {
@@ -2010,6 +2016,10 @@ impl HwpEditorSession {
                     }
                 }
             }
+            if matches!(path.first(), Some(HwpMemoPathEntry::Note { .. })) {
+                let offset = memo.start_char_idx.unwrap_or(0);
+                return self.memo_page_for(memo.section_index, para, offset);
+            }
             return 0;
         }
         let offset = memo.start_char_idx.unwrap_or(0);
@@ -2183,6 +2193,112 @@ impl HwpEditorSession {
             number: id,
         });
         self.invalidate_layout_extras();
+        self.sync_memo_anchors();
+        let _ = self.refresh_estimated_bytes();
+        Ok(id)
+    }
+
+    /// Inserts a memo anchored to a paragraph inside a footnote or endnote addressed by `noteRef`.
+    pub fn insert_memo_at_note_ref(
+        &mut self,
+        note_ref: &HwpNoteRef,
+        start_char: usize,
+        end_char: usize,
+        author: &str,
+        text: &str,
+        date: Option<&str>,
+    ) -> Result<u32, ConsorsOfficeError> {
+        self.sync_memo_anchors();
+        let author = author.trim();
+        let text = text.trim_end_matches(['\r', '\n']);
+        if text.trim().is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 내용을 입력해 주세요.".to_string(),
+            ));
+        }
+        if author.len() > MAX_HW_MEMO_META_BYTES || text.len() > MAX_HW_MEMO_TEXT_BYTES {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 내용 또는 작성자가 허용 길이를 초과했습니다.".to_string(),
+            ));
+        }
+        if self.memos.len() >= MAX_HW_MEMOS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "메모 수가 한도({MAX_HW_MEMOS})을 초과했습니다."
+            )));
+        }
+        if end_char < start_char {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 범위가 올바르지 않습니다.".to_string(),
+            ));
+        }
+        let kind = match note_ref.kind.trim().to_ascii_lowercase().as_str() {
+            "footnote" => "footnote",
+            "endnote" => "endnote",
+            other => {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "각주 구분({other})이 올바르지 않습니다."
+                )))
+            }
+        };
+        let target_len = {
+            let doc = self.inner.document();
+            paragraph_at_note_ref(doc, note_ref)?
+                .plain_text()
+                .chars()
+                .count()
+        };
+        if end_char > target_len {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "메모 범위가 각주 문단 길이를 넘습니다.".to_string(),
+            ));
+        }
+        let memo_path = vec![HwpMemoPathEntry::Note {
+            kind: kind.to_string(),
+            control_index: note_ref.control_idx,
+            note_para_index: note_ref.note_para_idx,
+        }];
+        let end = end_char;
+        let overlaps = self.memos.iter().any(|memo| {
+            memo.section_index == note_ref.section_idx
+                && memo.para_index == Some(note_ref.para_idx)
+                && memo_matches_cell_path(memo, &memo_path)
+                && memo.start_char_idx.unwrap_or(0) < end
+                && start_char < memo.end_char_idx.unwrap_or(start_char)
+        });
+        if overlaps {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "선택한 범위에 이미 메모가 있습니다.".to_string(),
+            ));
+        }
+        let id = self.next_memo_id.max(1);
+        self.next_memo_id = id.checked_add(1).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("메모 번호 범위를 초과했습니다.".to_string())
+        })?;
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let para = paragraph_at_note_ref_mut(doc, note_ref)?;
+            wrap_paragraph_range(para, start_char, end, id, author);
+        }
+        let index = self.memos.len();
+        let page = self.memo_page_for(note_ref.section_idx, note_ref.para_idx, start_char);
+        self.memos.push(HwpMemo {
+            id,
+            index,
+            parent_id: None,
+            author: author.to_string(),
+            date: date.map(str::to_string).filter(|s| !s.trim().is_empty()),
+            text: text.to_string(),
+            page,
+            section_index: note_ref.section_idx,
+            para_index: Some(note_ref.para_idx),
+            start_char_idx: Some(start_char),
+            end_char_idx: Some(end),
+            path: Some(memo_path),
+            editable: true,
+            read_only_reason: None,
+            shape_id: 1,
+            number: id,
+        });
         self.sync_memo_anchors();
         let _ = self.refresh_estimated_bytes();
         Ok(id)
@@ -4107,7 +4223,21 @@ impl HwpEditorSession {
             }
             paragraph.line_segs.clear();
         }
-        store_object_ext(&mut self.object_props, &key, ext);
+        let new_key = if kind == "textbox" {
+            stable_object_key(self.inner.document(), section, para, kind, ordinal).ok_or_else(
+                || {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "도형 컨트롤({ci})을 찾을 수 없습니다."
+                    ))
+                },
+            )?
+        } else {
+            key.clone()
+        };
+        if new_key != key {
+            self.object_props.remove(&key);
+        }
+        store_object_ext(&mut self.object_props, &new_key, ext);
         self.commit_direct_mutation()?;
         self.get_shape_properties(section, para, ci)
     }
@@ -5121,7 +5251,7 @@ fn find_table(
     })
 }
 
-fn table_properties_report(
+pub(crate) fn table_properties_report(
     document_generation: u64,
     section: usize,
     para: usize,
@@ -6329,6 +6459,7 @@ fn default_picture_props_json(pic: &hwp2x::model::PictureObject) -> Value {
             "captionSpacing": 0,
             "captionMaxWidth": 0,
             "captionIncludeMargin": false,
+            "captionText": "",
         }),
         serde_json::json!({
             "shadowType": 0,
@@ -6408,6 +6539,7 @@ fn default_shape_props_json(shape: &hwp2x::model::ShapeObject) -> Value {
             "captionSpacing": 0,
             "captionMaxWidth": 0,
             "captionIncludeMargin": false,
+            "captionText": "",
         }),
         serde_json::json!({
             "fillType": if shape.fill_color.is_some() { "solid" } else { "none" },
@@ -6491,6 +6623,7 @@ fn textbox_props_json(tb: &hwp2x::model::TextBoxObject, ext: Option<&Value>) -> 
             "captionSpacing": 0,
             "captionMaxWidth": 0,
             "captionIncludeMargin": false,
+            "captionText": "",
         }),
         serde_json::json!({
             "borderColor": 0,

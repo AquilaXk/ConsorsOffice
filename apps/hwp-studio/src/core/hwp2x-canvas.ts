@@ -283,6 +283,24 @@ export function paintHwp2xLayerTree(
           ctx.fillRect(x, y, w, h);
           break;
         }
+        case 'fillRadialGradient': {
+          const x = op.x ?? 0;
+          const y = op.y ?? 0;
+          const w = op.width ?? 0;
+          const h = op.height ?? 0;
+          const cx = op.cx ?? x + w * 0.5;
+          const cy = op.cy ?? y + h * 0.5;
+          const r = Math.max(1, op.r ?? Math.max(w, h) * 0.5);
+          const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+          for (const stop of op.stops ?? []) {
+            const offset = Math.max(0, Math.min(1, Array.isArray(stop) ? Number(stop[0]) || 0 : 0));
+            const color = Array.isArray(stop) ? stop[1] : undefined;
+            grad.addColorStop(offset, cssColor(color as Hwp2xColor | undefined));
+          }
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, w, h);
+          break;
+        }
         case 'fillHatch': {
           const x = op.x ?? 0;
           const y = op.y ?? 0;

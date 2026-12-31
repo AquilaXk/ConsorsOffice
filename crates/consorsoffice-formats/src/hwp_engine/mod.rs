@@ -19,6 +19,7 @@ pub(crate) mod hwpx_parts;
 pub(crate) mod hwpx_rich;
 mod hwpx_unpack;
 pub mod memo;
+pub(crate) mod nested_layout;
 pub(crate) mod note_edit;
 pub(crate) mod note_equation;
 pub(crate) mod note_layout;

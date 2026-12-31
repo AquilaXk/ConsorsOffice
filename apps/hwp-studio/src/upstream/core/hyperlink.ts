@@ -1,9 +1,11 @@
-import type { DocumentPosition } from './types';
+import type { DocumentPosition, NoteControlRef } from './types';
 
 export interface HyperlinkTarget {
   section: number;
   para: number;
   cellPath: [number, number, number][];
+  /** 각주/미주 문단 메모 대상을 noteRef 주소로 지정할 때만 쓴다. */
+  noteRef?: NoteControlRef;
 }
 export interface HyperlinkInfo {
   fieldId: number;

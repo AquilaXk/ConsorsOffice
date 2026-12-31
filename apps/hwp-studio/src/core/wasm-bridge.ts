@@ -259,9 +259,16 @@ interface NormalizedCellStep {
 }
 
 function normalizeCellPath(value: unknown): NormalizedCellStep[] {
-  const parsed = typeof value === 'string'
-    ? (() => { try { return JSON.parse(value) as unknown; } catch { return null; } })()
-    : value;
+  let parsed: unknown;
+  if (typeof value === 'string') {
+    try {
+      parsed = parseWasmJson(value, (item): item is unknown => true, 'cellPath');
+    } catch {
+      return [];
+    }
+  } else {
+    parsed = value;
+  }
   if (!Array.isArray(parsed)) return [];
   const out: NormalizedCellStep[] = [];
   for (const item of parsed) {
@@ -282,6 +289,14 @@ function normalizeCellPath(value: unknown): NormalizedCellStep[] {
     }
   }
   return out;
+}
+
+function rpcCellPath(path: NormalizedCellStep[]): CellPathEntry[] {
+  return path.map((step) => ({
+    controlIndex: step.controlIndex,
+    cellIndex: step.cellIndex,
+    cellParaIndex: step.cellParaIndex,
+  }));
 }
 
 function compareNumericKeys(a: number[], b: number[]): number {
@@ -1171,7 +1186,7 @@ export class WasmBridge {
         if (
           (note.kind === 'footnote' || note.kind === 'endnote')
           && [note.sectionIdx, note.paraIdx, note.controlIdx, note.noteParaIdx, note.innerControlIdx]
-            .every((value) => typeof value === 'number' && Number.isInteger(value))
+            .every((value) => typeof value === 'number' && Number.isInteger(value) && (value as number) >= 0)
         ) {
           control.noteRef = {
             kind: note.kind,
@@ -4142,8 +4157,22 @@ export class WasmBridge {
 
   insertTextInCellByPath(sec: number, ppi: number, pathJson: string, offset: number, text: string): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.insertTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset, text);
+    if (parsed) return this.insertTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset, text);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const resolved = this.resolveCellPathContext(sec, ppi, path);
+    if (!resolved) return UNSUPPORTED_JSON;
+    const last = path[path.length - 1];
+    while (resolved.cell.paragraphs.length <= last.cellParaIndex) resolved.cell.paragraphs.push('');
+    const chars = [...(resolved.cell.paragraphs[last.cellParaIndex] ?? '')];
+    const clamped = Math.max(0, Math.min(chars.length, offset));
+    chars.splice(clamped, 0, ...text);
+    resolved.cell.paragraphs[last.cellParaIndex] = chars.join('');
+    this.enqueueMutationOp('insertTextInCellByPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), charOffset: clamped, text,
+    }, true);
+    return JSON.stringify({ ok: true, charOffset: clamped + [...text].length });
   }
 
   insertTextInCellDeferredPagination(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, offset: number, text: string): DeferredCellTextMutationResult {
@@ -4168,8 +4197,20 @@ export class WasmBridge {
 
   deleteTextInCellByPath(sec: number, ppi: number, pathJson: string, offset: number, count: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    if (!parsed) return UNSUPPORTED_JSON;
-    return this.deleteTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset, count);
+    if (parsed) return this.deleteTextInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, offset, count);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const resolved = this.resolveCellPathContext(sec, ppi, path);
+    if (!resolved) return UNSUPPORTED_JSON;
+    const last = path[path.length - 1];
+    const chars = [...(resolved.cell.paragraphs[last.cellParaIndex] ?? '')];
+    chars.splice(Math.max(0, Math.min(chars.length, offset)), Math.max(0, count));
+    resolved.cell.paragraphs[last.cellParaIndex] = chars.join('');
+    this.enqueueMutationOp('deleteTextInCellByPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), charOffset: offset, len: count,
+    }, true);
+    return JSON.stringify({ ok: true, charOffset: offset });
   }
 
   deleteTextInCellDeferredPagination(sec: number, ppi: number, ci: number, cellIdx: number, cellPara: number, offset: number, count: number): DeferredCellTextMutationResult {
@@ -4216,7 +4257,31 @@ export class WasmBridge {
     }, true);
     return JSON.stringify({ ok: true, paraIdx: cellPara + 1 });
   }
-  splitParagraphInCellByPath(): string { return UNSUPPORTED_JSON; }
+  splitParagraphInCellByPath(sec: number, ppi: number, pathJson: string, charOffset: number, _removedParaMeta?: RemovedParaMeta): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (parsed) return this.splitParagraphInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex, charOffset);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const resolved = this.resolveCellPathContext(sec, ppi, path);
+    if (!resolved) return UNSUPPORTED_JSON;
+    const last = path[path.length - 1];
+    const paraIdx = last.cellParaIndex;
+    if (!Number.isInteger(paraIdx) || paraIdx < 0 || paraIdx >= 256) {
+      return JSON.stringify({ ok: false, error: '셀 문단 번호가 허용 범위(0..255)를 벗어났습니다.' });
+    }
+    const cell = resolved.cell;
+    while (cell.paragraphs.length <= paraIdx) cell.paragraphs.push('');
+    const chars = [...cell.paragraphs[paraIdx]];
+    const splitAt = Math.max(0, Math.min(chars.length, charOffset));
+    cell.paragraphs.splice(paraIdx, 1, chars.slice(0, splitAt).join(''), chars.slice(splitAt).join(''));
+    cell.paragraphControls.splice(paraIdx, 1, [], []);
+    cell.paragraphTables.splice(paraIdx, 1, new Map(), new Map());
+    this.enqueueMutationOp('splitParagraphInCellByPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), charOffset: splitAt,
+    }, true);
+    return JSON.stringify({ ok: true, paraIdx: paraIdx + 1, paragraphCount: cell.paragraphs.length });
+  }
   mergeParagraphInCell(
     sectionIndex: number,
     parentPara: number,
@@ -4247,7 +4312,32 @@ export class WasmBridge {
     }, true);
     return JSON.stringify({ ok: true, paraIdx: cellPara - 1, charOffset: prevLen });
   }
-  mergeParagraphInCellByPath(): string { return UNSUPPORTED_JSON; }
+  mergeParagraphInCellByPath(sec: number, ppi: number, pathJson: string): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (parsed) return this.mergeParagraphInCell(sec, ppi, parsed.controlIndex, parsed.cellIndex, parsed.cellParaIndex);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const resolved = this.resolveCellPathContext(sec, ppi, path);
+    if (!resolved) return UNSUPPORTED_JSON;
+    const last = path[path.length - 1];
+    const paraIdx = last.cellParaIndex;
+    const cell = resolved.cell;
+    if (paraIdx <= 0) {
+      return JSON.stringify({ ok: false, error: '첫 번째 셀 문단은 이전 문단과 합칠 수 없습니다.' });
+    }
+    if (paraIdx >= cell.paragraphs.length) return UNSUPPORTED_JSON;
+    const prev = cell.paragraphs[paraIdx - 1] ?? '';
+    const prevLen = [...prev].length;
+    cell.paragraphs[paraIdx - 1] = prev + (cell.paragraphs[paraIdx] ?? '');
+    cell.paragraphs.splice(paraIdx, 1);
+    cell.paragraphControls.splice(paraIdx, 1);
+    cell.paragraphTables.splice(paraIdx, 1);
+    this.enqueueMutationOp('mergeParagraphInCellByPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path),
+    }, true);
+    return JSON.stringify({ ok: true, paraIdx: paraIdx - 1, charOffset: prevLen, paragraphCount: cell.paragraphs.length });
+  }
   deleteRangeInCell(): string { return UNSUPPORTED_JSON; }
   deleteRangeInCellByPath(): string { return UNSUPPORTED_JSON; }
 
@@ -4260,7 +4350,19 @@ export class WasmBridge {
   }
   insertTableRowByPath(sec: number, ppi: number, pathJson: string, row: number, below: boolean): string {
     const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.insertTableRow(sec, ppi, parsed.controlIndex, row, below) : UNSUPPORTED_JSON;
+    if (parsed) return this.insertTableRow(sec, ppi, parsed.controlIndex, row, below);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const table = this.cachedTableForPath(sec, ppi, path);
+    if (!table) return UNSUPPORTED_JSON;
+    const atRow = below ? row + 1 : row;
+    table.rowCount += 1;
+    table.cellCount = table.rowCount * table.colCount;
+    this.enqueueMutationOp('insertTableRowAtPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), atRow,
+    }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensionsByPath(sec, ppi, pathJson) });
   }
 
   deleteTableRow(sectionIndex: number, parentPara: number, controlIndex: number, row: number): string {
@@ -4272,7 +4374,18 @@ export class WasmBridge {
   }
   deleteTableRowByPath(sec: number, ppi: number, pathJson: string, row: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.deleteTableRow(sec, ppi, parsed.controlIndex, row) : UNSUPPORTED_JSON;
+    if (parsed) return this.deleteTableRow(sec, ppi, parsed.controlIndex, row);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const table = this.cachedTableForPath(sec, ppi, path);
+    if (!table || table.rowCount <= 1 || row < 0 || row >= table.rowCount) return UNSUPPORTED_JSON;
+    table.rowCount -= 1;
+    table.cellCount = table.rowCount * table.colCount;
+    this.enqueueMutationOp('deleteTableRowAtPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), row,
+    }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensionsByPath(sec, ppi, pathJson) });
   }
 
   insertTableColumn(sectionIndex: number, parentPara: number, controlIndex: number, col: number, right: boolean): string {
@@ -4284,7 +4397,19 @@ export class WasmBridge {
   }
   insertTableColumnByPath(sec: number, ppi: number, pathJson: string, col: number, right: boolean): string {
     const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.insertTableColumn(sec, ppi, parsed.controlIndex, col, right) : UNSUPPORTED_JSON;
+    if (parsed) return this.insertTableColumn(sec, ppi, parsed.controlIndex, col, right);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const table = this.cachedTableForPath(sec, ppi, path);
+    if (!table) return UNSUPPORTED_JSON;
+    const atCol = right ? col + 1 : col;
+    table.colCount += 1;
+    table.cellCount = table.rowCount * table.colCount;
+    this.enqueueMutationOp('insertTableColumnAtPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), atCol,
+    }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensionsByPath(sec, ppi, pathJson) });
   }
 
   deleteTableColumn(sectionIndex: number, parentPara: number, controlIndex: number, col: number): string {
@@ -4296,7 +4421,18 @@ export class WasmBridge {
   }
   deleteTableColumnByPath(sec: number, ppi: number, pathJson: string, col: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.deleteTableColumn(sec, ppi, parsed.controlIndex, col) : UNSUPPORTED_JSON;
+    if (parsed) return this.deleteTableColumn(sec, ppi, parsed.controlIndex, col);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const table = this.cachedTableForPath(sec, ppi, path);
+    if (!table || table.colCount <= 1 || col < 0 || col >= table.colCount) return UNSUPPORTED_JSON;
+    table.colCount -= 1;
+    table.cellCount = table.rowCount * table.colCount;
+    this.enqueueMutationOp('deleteTableColumnAtPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), col,
+    }, true);
+    return JSON.stringify({ ok: true, ...this.getTableDimensionsByPath(sec, ppi, pathJson) });
   }
 
   mergeTableCells(sec: number, ppi: number, ci: number, r1: number, c1: number, r2: number, c2: number): string {
@@ -4306,7 +4442,15 @@ export class WasmBridge {
   }
   mergeTableCellsByPath(sec: number, ppi: number, pathJson: string, r1: number, c1: number, r2: number, c2: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.mergeTableCells(sec, ppi, parsed.controlIndex, r1, c1, r2, c2) : UNSUPPORTED_JSON;
+    if (parsed) return this.mergeTableCells(sec, ppi, parsed.controlIndex, r1, c1, r2, c2);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    if (!this.cachedTableForPath(sec, ppi, path)) return UNSUPPORTED_JSON;
+    this.enqueueMutationOp('mergeTableCellsAtPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), r1, c1, r2, c2,
+    }, true);
+    return JSON.stringify({ ok: true });
   }
 
   splitTableCell(sec: number, ppi: number, ci: number, row: number, col: number, splitRows = 2, splitCols = 1): string {
@@ -4319,7 +4463,15 @@ export class WasmBridge {
   }
   splitTableCellIntoByPath(sec: number, ppi: number, pathJson: string, row: number, col: number, rows: number, cols: number): string {
     const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.splitTableCell(sec, ppi, parsed.controlIndex, row, col, rows, cols) : UNSUPPORTED_JSON;
+    if (parsed) return this.splitTableCell(sec, ppi, parsed.controlIndex, row, col, rows, cols);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    if (!this.cachedTableForPath(sec, ppi, path)) return UNSUPPORTED_JSON;
+    this.enqueueMutationOp('splitTableCellAtPath', {
+      section: sec, para: ppi, cellPath: rpcCellPath(path), row, col, splitRows: rows, splitCols: cols,
+    }, true);
+    return JSON.stringify({ ok: true });
   }
   splitTableCellsInRange(): string { return UNSUPPORTED_JSON; }
   splitTableCellsInRangeByPath(): string { return UNSUPPORTED_JSON; }
@@ -4519,7 +4671,50 @@ export class WasmBridge {
     propsRaw: Partial<TableProperties> | Record<string, unknown> | string,
   ): string {
     const parsed = parseSingleCellPath(pathJson);
-    return parsed ? this.setTableProperties(sec, ppi, parsed.controlIndex, propsRaw) : UNSUPPORTED_JSON;
+    if (parsed) return this.setTableProperties(sec, ppi, parsed.controlIndex, propsRaw);
+    const path = normalizeCellPath(pathJson);
+    if (path.length === 0) return UNSUPPORTED_JSON;
+    this.requireSessionId();
+    const cached = this.cachedTableForPath(sec, ppi, path);
+    if (!cached) return UNSUPPORTED_JSON;
+    const props = typeof propsRaw === 'string'
+      ? parseWasmRecord(propsRaw, 'setTableProperties')
+      : (isRecord(propsRaw) ? propsRaw : {});
+    const payload: Record<string, unknown> = {
+      section: sec,
+      para: ppi,
+      cellPath: rpcCellPath(path),
+    };
+    if (typeof props.treatAsChar === 'boolean') {
+      payload.treatAsChar = props.treatAsChar;
+      cached.treatAsChar = props.treatAsChar;
+    }
+    if (typeof props.repeatHeader === 'boolean') {
+      payload.repeatHeader = props.repeatHeader;
+      cached.repeatHeader = props.repeatHeader;
+    }
+    if (props.pageBreak !== undefined) {
+      const pb = props.pageBreak;
+      if (pb === 0 || pb === 'None' || pb === 'none') {
+        payload.pageBreak = 'None';
+        cached.pageBreak = 0;
+      } else if (pb === 1 || pb === 'Cell' || pb === 'cell') {
+        payload.pageBreak = 'Cell';
+        cached.pageBreak = 1;
+      } else if (pb === 2 || pb === 'Table' || pb === 'table') {
+        payload.pageBreak = 'Table';
+        cached.pageBreak = 2;
+      } else {
+        return JSON.stringify({ ok: false, error: '지원하지 않는 pageBreak 값입니다.' });
+      }
+    }
+    if (typeof props.cellSpacing === 'number' && Number.isFinite(props.cellSpacing)) {
+      const spacing = Math.trunc(props.cellSpacing);
+      payload.cellSpacing = spacing;
+      cached.cellSpacing = spacing;
+    }
+    this.enqueueMutationOp('setTablePropertiesAtPath', payload, true);
+    return JSON.stringify({ ok: true, ...this.getTablePropertiesByPath(sec, ppi, pathJson) });
   }
   getTableSignature(): string { return ''; }
   getCellProperties(): CellProperties { return {} as CellProperties; }
@@ -5042,7 +5237,9 @@ export class WasmBridge {
   getPictureProperties(sec: number, para: number, ci: number): PictureProperties | null {
     const control = this.pictureControlAt(Number(sec), Number(para), Number(ci));
     if (!control || !isRecord(control.pictureProps)) return null;
-    return control.pictureProps as unknown as PictureProperties;
+    const props = {} as PictureProperties;
+    Object.assign(props, control.pictureProps);
+    return props;
   }
   setPictureProperties(sec: number, para: number, ci: number, patch: Record<string, unknown>): string {
     this.requireSessionId();
@@ -5071,7 +5268,9 @@ export class WasmBridge {
   getShapeProperties(sec: number, para: number, ci: number): ShapeProperties | null {
     const control = this.shapeControlAt(Number(sec), Number(para), Number(ci));
     if (!control || !isRecord(control.shapeProps)) return null;
-    return control.shapeProps as unknown as ShapeProperties;
+    const props = {} as ShapeProperties;
+    Object.assign(props, control.shapeProps);
+    return props;
   }
   setShapeProperties(sec: number, para: number, ci: number, patch: Record<string, unknown>): string {
     this.requireSessionId();
@@ -6033,11 +6232,29 @@ export class WasmBridge {
     const startOffset = current.startCharIdx ?? 0;
     const endOffset = Math.max(startOffset, current.endCharIdx ?? startOffset);
     const pathEntries = Array.isArray(current.path) ? current.path : [];
+    const noteEntry = pathEntries.find((entry) => entry.type === 'note');
+    if (noteEntry && noteEntry.type === 'note') {
+      const rect = this.getCursorRectInNote(
+        current.sectionIndex,
+        current.paraIndex,
+        noteEntry.controlIndex,
+        noteEntry.noteParaIndex,
+        startOffset,
+      );
+      if (!rect) return null;
+      const start: DocumentPosition = {
+        sectionIndex: current.sectionIndex,
+        paragraphIndex: current.paraIndex,
+        charOffset: startOffset,
+      };
+      const end: DocumentPosition = { ...start, charOffset: endOffset };
+      return { start, end, rect, highlight: [] };
+    }
     if (pathEntries.length > 0) {
       const tuplePath = pathEntries.map((entry) => [
         entry.controlIndex,
         entry.type === 'cell' ? entry.cellIndex : 0,
-        entry.paraIndex,
+        entry.type === 'note' ? entry.noteParaIndex : entry.paraIndex,
       ]);
       const pathJson = JSON.stringify(tuplePath);
       const rect = this.getCursorRectByPath(current.sectionIndex, current.paraIndex, pathJson, startOffset);
@@ -6046,7 +6263,7 @@ export class WasmBridge {
       const cellPath: CellPathEntry[] = pathEntries.map((entry) => ({
         controlIndex: entry.controlIndex,
         cellIndex: entry.type === 'cell' ? entry.cellIndex : 0,
-        cellParaIndex: entry.paraIndex,
+        cellParaIndex: entry.type === 'note' ? entry.noteParaIndex : entry.paraIndex,
       }));
       const start: DocumentPosition = {
         sectionIndex: current.sectionIndex,
@@ -6103,6 +6320,69 @@ export class WasmBridge {
     }
     const paraIndex = target.para;
     const cellPath = normalizeCellPath(target.cellPath ?? []);
+    if (target.noteRef) {
+      if (cellPath.length > 0) {
+        return JSON.stringify({ ok: false, code: 'memo_unsupported_place', message: '각주 주소와 셀 경로를 함께 쓸 수 없습니다.' });
+      }
+      const nr = target.noteRef;
+      if ((nr.kind !== 'footnote' && nr.kind !== 'endnote')
+        || !Number.isInteger(nr.controlIdx) || nr.controlIdx < 0
+        || !Number.isInteger(nr.noteParaIdx) || nr.noteParaIdx < 0) {
+        return JSON.stringify({ ok: false, code: 'memo_unsupported_place', message: '각주 주소가 올바르지 않습니다.' });
+      }
+      const noteMemoPath = [{
+        type: 'note' as const,
+        kind: nr.kind,
+        controlIndex: nr.controlIdx,
+        noteParaIndex: nr.noteParaIdx,
+      }];
+      const overlaps = this._memos.some((memo) => {
+        const existing = memo.path ?? [];
+        const entry = existing[0];
+        return memo.sectionIndex === nr.sectionIdx
+          && memo.paraIndex === nr.paraIdx
+          && existing.length === 1
+          && entry?.type === 'note'
+          && entry.kind === nr.kind
+          && entry.controlIndex === nr.controlIdx
+          && entry.noteParaIndex === nr.noteParaIdx
+          && (memo.startCharIdx ?? 0) < end && start < (memo.endCharIdx ?? start);
+      });
+      if (overlaps) {
+        return JSON.stringify({ ok: false, code: 'memo_overlap', message: '선택한 범위에 이미 메모가 있습니다.' });
+      }
+      const id = this._nextMemoId;
+      this._nextMemoId = id + 1;
+      const date = new Date().toISOString();
+      this._memos = [...this._memos, {
+        id,
+        index: this._memos.length,
+        parentId: null,
+        author: authorText,
+        date,
+        text: body,
+        page: 0,
+        editable: true,
+        readOnlyReason: null,
+        sectionIndex: nr.sectionIdx,
+        paraIndex: nr.paraIdx,
+        startCharIdx: start,
+        endCharIdx: Math.max(start, end),
+        path: noteMemoPath,
+      }];
+      this.onMemosChanged?.();
+      this.enqueueMutationOp('insertMemo', {
+        section: nr.sectionIdx,
+        para: nr.paraIdx,
+        startChar: start,
+        endChar: Math.max(start, end),
+        author: authorText,
+        text: body,
+        date,
+        noteRef: { ...nr, innerControlIdx: nr.innerControlIdx ?? 0 },
+      }, true);
+      return JSON.stringify({ ok: true, id });
+    }
     const memoPath = cellPath.map((step) => ({
       type: 'cell' as const,
       controlIndex: step.controlIndex,

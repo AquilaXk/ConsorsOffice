@@ -76,6 +76,14 @@ pub enum HwpMemoPathEntry {
         #[serde(rename = "paraIndex", alias = "para_index")]
         para_index: usize,
     },
+    Note {
+        #[serde(rename = "kind")]
+        kind: String,
+        #[serde(rename = "controlIndex", alias = "control_index")]
+        control_index: usize,
+        #[serde(rename = "noteParaIndex", alias = "note_para_index")]
+        note_para_index: usize,
+    },
 }
 
 /// Memo callout shape definition from `<hh:memoPr>` / `<hh:memoShape>`.
@@ -836,6 +844,7 @@ fn scan_memo_anchors_in_paragraph(
     let mut pos = 0usize;
     let mut table_ord = 0usize;
     let mut textbox_ord = 0usize;
+    let mut footnote_ord = 0usize;
     for run in &para.runs {
         if !run.text.is_empty() {
             pos = pos.saturating_add(run.text.chars().count());
@@ -903,6 +912,25 @@ fn scan_memo_anchors_in_paragraph(
                         path.pop();
                     }
                 }
+                InlineControl::Footnote(note) => {
+                    let ci = footnote_ord;
+                    footnote_ord += 1;
+                    let kind = if note.is_endnote {
+                        "endnote"
+                    } else {
+                        "footnote"
+                    };
+                    for (np_index, np) in note.paragraphs.iter().enumerate() {
+                        path.push(HwpMemoPathEntry::Note {
+                            kind: kind.to_string(),
+                            control_index: ci,
+                            note_para_index: np_index,
+                        });
+                        scan_memo_anchors_in_paragraph(np, section_idx, para_idx, path, anchors);
+                        path.pop();
+                    }
+                    pos = pos.saturating_add(format!("[{}]", note.number).chars().count());
+                }
                 _ => {}
             }
         }
@@ -962,6 +990,11 @@ fn strip_memo_fields_recursive(para: &mut hwp2x::model::Paragraph) {
                     strip_memo_fields_recursive(tp);
                 }
             }
+            Some(InlineControl::Footnote(note)) => {
+                for np in &mut note.paragraphs {
+                    strip_memo_fields_recursive(np);
+                }
+            }
             _ => {}
         }
     }
@@ -1013,6 +1046,25 @@ fn memo_target_paragraph_mut<'a>(
                     })
                     .nth(*control_index)?;
                 current = textbox.paragraphs.get_mut(*tb_para)?;
+            }
+            HwpMemoPathEntry::Note {
+                kind,
+                control_index,
+                note_para_index,
+            } => {
+                let want_endnote = kind.trim().eq_ignore_ascii_case("endnote");
+                let note = current
+                    .runs
+                    .iter_mut()
+                    .filter_map(|run| match &mut run.control {
+                        Some(InlineControl::Footnote(note)) => Some(note.as_mut()),
+                        _ => None,
+                    })
+                    .nth(*control_index)?;
+                if note.is_endnote != want_endnote {
+                    return None;
+                }
+                current = note.paragraphs.get_mut(*note_para_index)?;
             }
         }
     }
@@ -1244,6 +1296,11 @@ fn remove_memo_field_recursive(para: &mut hwp2x::model::Paragraph, memo_id: u32)
             Some(InlineControl::TextBox(tb)) => {
                 for tp in &mut tb.paragraphs {
                     removed |= remove_memo_field_recursive(tp, memo_id);
+                }
+            }
+            Some(InlineControl::Footnote(note)) => {
+                for np in &mut note.paragraphs {
+                    removed |= remove_memo_field_recursive(np, memo_id);
                 }
             }
             _ => {}

@@ -724,6 +724,7 @@ export interface ShapeProperties {
   captionSpacing?: number;
   captionMaxWidth?: number;
   captionIncludeMargin?: boolean;
+  captionText?: string;
   shadowType?: number;
   shadowColor?: number;
   shadowOffsetX?: number;
@@ -823,6 +824,7 @@ export interface PictureProperties {
   captionSpacing: number;
   captionMaxWidth: number;
   captionIncludeMargin: boolean;
+  captionText?: string;
   shadowType?: number;
   shadowColor?: number;
   shadowOffsetX?: number;

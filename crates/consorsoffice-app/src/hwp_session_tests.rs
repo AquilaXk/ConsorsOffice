@@ -3623,3 +3623,217 @@ fn nested_cell_note_header_equation_and_cell_hyperlink_rpcs() {
     );
     assert_eq!(deleted_header["ok"], true, "{deleted_header}");
 }
+
+#[test]
+fn nested_cell_rpc_ops_and_note_ref_memo() {
+    use consorsoffice_formats::hwp_engine::encode_standard_base64;
+    use hwp2x::model::{EquationObject, FootnoteObject, InlineControl, Paragraph, Run, Table};
+    use hwp2x::HwpUnit;
+
+    let mut fixture = HwpEditorSession::create_blank(Some("rpc-nested.hwp".to_string()));
+    {
+        let doc = fixture.editor_mut().core_mut().document_mut();
+        let mut inner = Table::new_grid(1, 1, 2, HwpUnit::from_mm(40.0));
+        if let Some(cell) = inner.cell_mut(0, 1) {
+            cell.paragraphs = vec![Paragraph::from_text("안쪽 셀 ")];
+        }
+        let mut outer = Table::new_grid(1, 1, 2, HwpUnit::from_mm(80.0));
+        if let Some(cell) = outer.cell_mut(0, 1) {
+            cell.paragraphs = vec![
+                Paragraph::from_text("바깥 셀 "),
+                Paragraph {
+                    runs: vec![Run::control(0, InlineControl::Table(Box::new(inner)))],
+                    ..Paragraph::default()
+                },
+            ];
+        }
+        let footnote = FootnoteObject {
+            number: 1,
+            is_endnote: false,
+            paragraphs: vec![Paragraph::from_text("각주 본문 ")],
+        };
+        let paragraph = &mut doc.sections[0].paragraphs[0];
+        paragraph.runs = vec![
+            Run::text(0, "본문 "),
+            Run::control(0, InlineControl::Table(Box::new(outer))),
+            Run::control(0, InlineControl::Footnote(Box::new(footnote))),
+            Run::control(0, InlineControl::Equation(EquationObject::new("a+b"))),
+        ];
+        fixture.editor_mut().core_mut().invalidate_caches();
+    }
+    let bytes = fixture.export_hwp().expect("fixture export");
+
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let opened = call(
+        &reg,
+        "win-rpc",
+        json!({
+            "op": "openBytes",
+            "fileName": "rpc-nested.hwp",
+            "bytesBase64": encode_standard_base64(&bytes),
+        }),
+        now,
+    );
+    assert_eq!(opened["ok"], true, "{opened}");
+    let sid = opened["sessionId"].as_str().expect("sessionId").to_string();
+    let nested_cell = json!([
+        { "controlIndex": 0, "cellIndex": 1, "cellParaIndex": 1 },
+        { "controlIndex": 0, "cellIndex": 1, "cellParaIndex": 0 }
+    ]);
+
+    let bboxes = call(
+        &reg,
+        "win-rpc",
+        json!({
+            "op": "getTableCellBboxesByPath",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": nested_cell,
+        }),
+        now,
+    );
+    assert_eq!(bboxes["ok"], true, "{bboxes}");
+    let list = bboxes["bboxes"].as_array().expect("bboxes array");
+    assert_eq!(list.len(), 2, "nested table has two cell boxes");
+    assert!(list[0]["width_mm"].as_f64().unwrap() > 5.0);
+
+    let inserted = call(
+        &reg,
+        "win-rpc",
+        json!({
+            "op": "insertTextInCellByPath",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": nested_cell,
+            "charOffset": 0,
+            "text": "추가 ",
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(inserted["ok"], true, "{inserted}");
+    assert_eq!(inserted["result"]["ok"], true, "{inserted}");
+    let nested_text = &inserted["editorCache"]["sections"][0]["paragraphs"][0]["tables"][0]
+        ["cells"][1]["paragraphTables"][1][0]["cells"][1]["paragraphs"][0];
+    assert_eq!(nested_text, "추가 안쪽 셀 ", "{inserted}");
+
+    let deleted = call(
+        &reg,
+        "win-rpc",
+        json!({
+            "op": "deleteTextInCellByPath",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": nested_cell,
+            "charOffset": 0,
+            "len": 3,
+        }),
+        now,
+    );
+    assert_eq!(deleted["ok"], true, "{deleted}");
+
+    let table_path = json!([
+        { "controlIndex": 0, "cellIndex": 1, "cellParaIndex": 1 },
+        { "controlIndex": 0, "cellIndex": 0, "cellParaIndex": 0 }
+    ]);
+    let row = call(
+        &reg,
+        "win-rpc",
+        json!({
+            "op": "insertTableRowAtPath",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": table_path,
+            "atRow": 1,
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(row["ok"], true, "{row}");
+    let nested_table = &row["editorCache"]["sections"][0]["paragraphs"][0]["tables"][0]["cells"][1]
+        ["paragraphTables"][1][0];
+    assert_eq!(nested_table["dims"]["rows"], 2, "{row}");
+
+    let props = call(
+        &reg,
+        "win-rpc",
+        json!({
+            "op": "setTablePropertiesAtPath",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": table_path,
+            "treatAsChar": false,
+            "repeatHeader": false,
+            "pageBreak": "None",
+            "cellSpacing": 250,
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(props["ok"], true, "{props}");
+    assert_eq!(props["result"]["treatAsChar"], false, "{props}");
+    assert_eq!(props["result"]["cellSpacing"], 250, "{props}");
+
+    let memo = call(
+        &reg,
+        "win-rpc",
+        json!({
+            "op": "insertMemo",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "noteRef": {
+                "kind": "footnote",
+                "sectionIdx": 0,
+                "paraIdx": 0,
+                "controlIdx": 0,
+                "noteParaIdx": 0,
+                "innerControlIdx": 0,
+            },
+            "startChar": 0,
+            "endChar": 2,
+            "author": "검토자",
+            "text": "각주 메모",
+        }),
+        now,
+    );
+    assert_eq!(memo["ok"], true, "{memo}");
+    assert_eq!(memo["result"]["ok"], true, "{memo}");
+    let memo_id = memo["result"]["id"].as_u64().expect("memo id");
+    let memos = call(
+        &reg,
+        "win-rpc",
+        json!({ "op": "getMemos", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(memos["ok"], true, "{memos}");
+    let entry = memos["memos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"].as_u64() == Some(memo_id))
+        .unwrap_or_else(|| panic!("note memo missing: {memos}"));
+    assert_eq!(entry["text"], "각주 메모");
+    assert_eq!(entry["path"][0]["type"], "note");
+    assert_eq!(entry["path"][0]["kind"], "footnote");
+    assert_eq!(entry["path"][0]["controlIndex"], 0);
+    assert_eq!(entry["path"][0]["noteParaIndex"], 0);
+
+    let panel_guard =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/hwp-host.js"))
+            .expect("hwp-host.js");
+    for op in [
+        "getTableCellBboxesByPath",
+        "insertTextInCellByPath",
+        "insertTableRowAtPath",
+        "setTablePropertiesAtPath",
+    ] {
+        assert!(panel_guard.contains(op), "host allow-list contains {op}");
+    }
+}

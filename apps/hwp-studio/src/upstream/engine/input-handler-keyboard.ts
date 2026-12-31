@@ -1269,7 +1269,7 @@ export function onKeyDown(this: any, e: KeyboardEvent): void {
     // Enter → 글상자 내부 텍스트 편집 진입
     if (e.key === 'Enter') {
       const ref = this.cursor.getSelectedPictureRef();
-      if (ref && ref.type === 'shape') {
+      if (ref && ref.type === 'shape' && !ref.noteRef) {
         e.preventDefault();
         this.cursor.exitPictureObjectSelection();
         this.pictureObjectRenderer?.clear();
@@ -1988,6 +1988,7 @@ export function onCopy(this: any, e: ClipboardEvent): boolean {
   if (this.cursor.isInPictureObjectSelection()) {
     const ref = this.cursor.getSelectedPictureRef();
     if (ref) {
+      if (ref.noteRef) return false;
       e.preventDefault();
       if (!e.clipboardData) return false;
       try {

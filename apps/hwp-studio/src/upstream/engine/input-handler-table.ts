@@ -720,7 +720,7 @@ export function moveSelectedTable(this: any, key: 'ArrowUp' | 'ArrowDown' | 'Arr
 export function moveSelectedPicture(this: any, key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'): void {
   const refs = this.cursor.getSelectedPictureRefs();
   const ref = this.cursor.getSelectedPictureRef();
-  if (!ref) return;
+  if (!ref || ref.noteRef) return;
 
   const step = Math.round(this.gridStepMm * 7200 / 25.4); // mm → HWPUNIT
   let deltaH = 0;

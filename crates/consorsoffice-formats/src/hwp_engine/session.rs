@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::atomic::{compiler_fence, Ordering};
+use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use hwp2x::model::{InlineControl, Paragraph, Table, TablePageBreak, TextWrapMode};
@@ -17,17 +18,22 @@ use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 
 use super::chart::{
-    chart_by_ref_mut, chart_kind_name, collect_chart_refs, collect_charts_in_render_order,
-    format_chart_number, parse_chart_kind, patch_hwp5_chart_records, patch_hwpx_chart_parts,
+    chart_by_ref, chart_by_ref_mut, chart_kind_name, collect_chart_refs,
+    collect_charts_in_render_order, format_chart_number, parse_chart_kind,
+    patch_hwp5_chart_records, patch_hwpx_chart_parts,
 };
 pub use super::chart::{HwpChartContainerRef, HwpChartRef};
-use super::control_layout::{compute_page_control_layout, HwpControlLayoutItem};
+use super::chart_layout::{
+    build_chart_layout_map, inject_empty_chart_frames, is_empty_chart, ChartLayoutMap,
+};
+use super::control_layout::{compute_page_control_layout_with, HwpControlLayoutItem};
 use super::encrypt::{encrypt_hwp5_cfb, encrypt_hwpx_package};
 use super::memo::{
     collect_memo_anchors, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
     remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoShape,
     MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_TEXT_BYTES,
 };
+use super::note_layout::{apply_note_plan, build_note_plans, note_signature, NotePagePlan};
 use super::{
     detect_hwp_security_level, host_hwp_font_env, infer_hwp_format, is_hwp_distribution,
     is_hwp_encrypted, map_hwp2x_error, parse_hwp_bytes_with_limits, pd262_parse_limits,
@@ -849,6 +855,15 @@ pub struct HwpEditorSession {
     memo_shapes: Vec<HwpMemoShape>,
     memo_shapes_explicit: bool,
     next_memo_id: u32,
+    layout_extras: Mutex<Option<Arc<LayoutExtras>>>,
+}
+
+/// Cached chart frame map and note typesetting plans for one document revision.
+struct LayoutExtras {
+    key: u64,
+    chart_map: ChartLayoutMap,
+    empty_charts: Vec<bool>,
+    note_plans: Vec<Option<NotePagePlan>>,
 }
 
 impl HwpEditorSession {
@@ -879,6 +894,7 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
+            layout_extras: Mutex::new(None),
         }
     }
 
@@ -909,6 +925,7 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
+            layout_extras: Mutex::new(None),
         }
     }
 
@@ -952,6 +969,7 @@ impl HwpEditorSession {
             memo_shapes: vec![HwpMemoShape::default()],
             memo_shapes_explicit: false,
             next_memo_id: 1,
+            layout_extras: Mutex::new(None),
         };
         if !has_secret && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
             let (memos, shapes) = parse_hwpx_memos(bytes)?;
@@ -1089,6 +1107,7 @@ impl HwpEditorSession {
         self.memo_shapes = entry.memo_shapes;
         self.memo_shapes_explicit = entry.memo_shapes_explicit;
         self.next_memo_id = entry.next_memo_id;
+        self.invalidate_layout_extras();
         let _ = self.refresh_estimated_bytes();
         true
     }
@@ -1682,6 +1701,7 @@ impl HwpEditorSession {
             shape_id: 1,
             number: id,
         });
+        self.invalidate_layout_extras();
         let _ = self.refresh_estimated_bytes();
         Ok(id)
     }
@@ -1722,6 +1742,7 @@ impl HwpEditorSession {
         for (index, item) in self.memos.iter_mut().enumerate() {
             item.index = index;
         }
+        self.invalidate_layout_extras();
         let _ = self.refresh_estimated_bytes();
         Ok(())
     }
@@ -1753,14 +1774,91 @@ impl HwpEditorSession {
         &self,
         page_index: usize,
     ) -> Result<Vec<HwpControlLayoutItem>, ConsorsOfficeError> {
+        let (_, controls) = self.build_page_layout(page_index)?;
+        Ok(controls)
+    }
+
+    /// Returns the page layer tree the studio draws: the raw v1 page tree plus note paragraph
+    /// typesetting ops and empty-chart outer frames for the current document revision.
+    pub fn get_page_layer_tree_augmented(
+        &self,
+        page_index: usize,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let (tree, _) = self.build_page_layout(page_index)?;
+        Ok(tree)
+    }
+
+    /// Builds the augmented page layer tree together with its selectable control layout.
+    pub fn build_page_layout(
+        &self,
+        page_index: usize,
+    ) -> Result<(Value, Vec<HwpControlLayoutItem>), ConsorsOfficeError> {
         let raw = self
             .inner
             .get_page_layer_tree_json(page_index)
             .map_err(map_session_command_error)?;
-        let tree: Value = serde_json::from_str(&raw).map_err(|err| {
+        let mut tree: Value = serde_json::from_str(&raw).map_err(|err| {
             ConsorsOfficeError::CorruptedContainer(format!("페이지 레이아웃 JSON 오류: {err}"))
         })?;
-        compute_page_control_layout(&self.inner, page_index, &tree)
+        let extras = self.layout_extras()?;
+        inject_empty_chart_frames(
+            page_index,
+            &mut tree,
+            &extras.chart_map,
+            &extras.empty_charts,
+        );
+        let plan = extras
+            .note_plans
+            .get(page_index)
+            .and_then(|plan| plan.as_ref());
+        if let Some(plan) = plan {
+            apply_note_plan(&mut tree, plan);
+        }
+        let controls = compute_page_control_layout_with(
+            &self.inner,
+            page_index,
+            &tree,
+            Some(&extras.chart_map),
+            plan,
+        )?;
+        Ok((tree, controls))
+    }
+
+    /// Drops cached chart frames and note plans after a direct document mutation.
+    fn invalidate_layout_extras(&self) {
+        if let Ok(mut cache) = self.layout_extras.lock() {
+            *cache = None;
+        }
+    }
+
+    fn layout_extras(&self) -> Result<Arc<LayoutExtras>, ConsorsOfficeError> {
+        let refs = collect_chart_refs(self.inner.document());
+        let key = layout_extras_key(&self.inner, &refs);
+        if let Ok(cache) = self.layout_extras.lock() {
+            if let Some(cached) = cache.as_ref() {
+                if cached.key == key {
+                    return Ok(cached.clone());
+                }
+            }
+        }
+        let doc = self.inner.document();
+        let page_count = self.inner.page_count();
+        let empty_charts: Vec<bool> = refs
+            .iter()
+            .map(|reference| chart_by_ref(doc, reference).is_some_and(is_empty_chart))
+            .collect();
+        let chart_map = build_chart_layout_map(doc, page_count);
+        let note_plans = build_note_plans(&self.inner);
+        let extras = Arc::new(LayoutExtras {
+            key,
+            chart_map,
+            empty_charts,
+            note_plans,
+        });
+        if let Ok(mut cache) = self.layout_extras.lock() {
+            *cache = Some(extras.clone());
+        }
+        Ok(extras)
     }
 
     /// Builds a full hydration snapshot for initial load or `getSnapshot`.
@@ -1783,16 +1881,13 @@ impl HwpEditorSession {
         let mut initial_control_layouts = BTreeMap::new();
         let mut page_infos = Vec::with_capacity(page_count);
         for page_idx in 0..page_count {
-            let tree_val = if page_idx < tree_cap {
-                self.inner
-                    .get_page_layer_tree_json(page_idx)
-                    .ok()
-                    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+            let built = if page_idx < tree_cap {
+                self.build_page_layout(page_idx).ok()
             } else {
                 None
             };
-            let (width, height) = tree_val
-                .as_ref()
+            let tree_ref = built.as_ref().map(|(tree, _)| tree);
+            let (width, height) = tree_ref
                 .map(|v| {
                     (
                         v.get("widthPx")
@@ -1813,10 +1908,8 @@ impl HwpEditorSession {
                 height,
                 section_index: 0,
             });
-            if let Some(val) = tree_val {
-                if let Ok(controls) = compute_page_control_layout(&self.inner, page_idx, &val) {
-                    initial_control_layouts.insert(page_idx, controls);
-                }
+            if let Some((val, controls)) = built {
+                initial_control_layouts.insert(page_idx, controls);
                 initial_layer_trees.insert(page_idx, val);
             }
         }
@@ -2139,6 +2232,7 @@ impl HwpEditorSession {
             if !updated {
                 return Ok(invalid("notFound", "chart not found"));
             }
+            self.invalidate_layout_extras();
             let _ = self.refresh_estimated_bytes();
         }
         Ok(serde_json::json!({
@@ -2364,6 +2458,7 @@ impl HwpEditorSession {
                 "상호 참조 필드를 기록하지 못했습니다.".to_string(),
             ));
         }
+        self.invalidate_layout_extras();
         Ok(serde_json::json!({ "ok": true, "charOffset": end }).to_string())
     }
 
@@ -2580,15 +2675,9 @@ impl HwpEditorSession {
                 dirty_pages.iter().copied().take(cap).collect()
             };
             for page_idx in pages_to_fetch {
-                if let Ok(raw) = self.inner.get_page_layer_tree_json(page_idx) {
-                    if let Ok(val) = serde_json::from_str::<Value>(&raw) {
-                        if let Ok(controls) =
-                            compute_page_control_layout(&self.inner, page_idx, &val)
-                        {
-                            layouts.insert(page_idx, controls);
-                        }
-                        map.insert(page_idx, val);
-                    }
+                if let Ok((val, controls)) = self.build_page_layout(page_idx) {
+                    layouts.insert(page_idx, controls);
+                    map.insert(page_idx, val);
                 }
             }
             (Some(map), Some(layouts))
@@ -3914,6 +4003,67 @@ fn extract_table_header_summary(tbl: &Table) -> String {
 /// Helper for callers to inspect the container format of raw bytes.
 pub fn infer_session_format(bytes: &[u8]) -> DocumentFormat {
     infer_hwp_format(bytes)
+}
+
+fn layout_mix(hash: &mut u64, value: u64) {
+    *hash ^= value
+        .wrapping_add(0x9e37_79b9_7f4a_7c15)
+        .wrapping_add(*hash << 6)
+        .wrapping_add(*hash >> 2);
+}
+
+fn layout_mix_bytes(hash: &mut u64, bytes: &[u8]) {
+    layout_mix(hash, bytes.len() as u64);
+    for chunk in bytes.chunks(8) {
+        let mut buf = [0u8; 8];
+        buf[..chunk.len()].copy_from_slice(chunk);
+        layout_mix(hash, u64::from_le_bytes(buf));
+    }
+}
+
+/// Fast structural/chart/note fingerprint paired with the editor revision so direct model
+/// mutations (chart data edits, memo anchors) never reuse stale layout extras.
+fn layout_extras_key(session: &EditorSession, refs: &[HwpChartRef]) -> u64 {
+    let doc = session.document();
+    let mut hash = session.revision();
+    layout_mix(&mut hash, doc.sections.len() as u64);
+    for section in &doc.sections {
+        layout_mix(&mut hash, section.paragraphs.len() as u64);
+        layout_mix(&mut hash, section.headers.len() as u64);
+        layout_mix(&mut hash, section.footers.len() as u64);
+        for paragraph in &section.paragraphs {
+            layout_mix(&mut hash, paragraph.runs.len() as u64);
+        }
+    }
+    for reference in refs {
+        let Some(chart) = chart_by_ref(doc, reference) else {
+            continue;
+        };
+        layout_mix(&mut hash, chart_kind_discriminant(chart.kind));
+        layout_mix(&mut hash, chart.width.raw() as u64);
+        layout_mix(&mut hash, chart.height.raw() as u64);
+        layout_mix_bytes(&mut hash, chart.title.as_bytes());
+        for category in &chart.categories {
+            layout_mix_bytes(&mut hash, category.as_bytes());
+        }
+        for series in &chart.series {
+            layout_mix_bytes(&mut hash, series.name.as_bytes());
+            for value in &series.values {
+                layout_mix(&mut hash, value.to_bits());
+            }
+        }
+    }
+    layout_mix(&mut hash, note_signature(doc));
+    hash
+}
+
+fn chart_kind_discriminant(kind: hwp2x::model::ChartKind) -> u64 {
+    match kind {
+        hwp2x::model::ChartKind::Column => 1,
+        hwp2x::model::ChartKind::Bar => 2,
+        hwp2x::model::ChartKind::Line => 3,
+        hwp2x::model::ChartKind::Pie => 4,
+    }
 }
 
 #[cfg(test)]

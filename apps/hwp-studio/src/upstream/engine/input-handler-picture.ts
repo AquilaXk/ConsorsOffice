@@ -67,6 +67,17 @@ function sameChartContainerPath(a: unknown, b: unknown): boolean {
   });
 }
 
+function sameNoteRef(a: any, b: any): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return a.kind === b.kind
+    && a.sectionIdx === b.sectionIdx
+    && a.paraIdx === b.paraIdx
+    && a.controlIdx === b.controlIdx
+    && a.noteParaIdx === b.noteParaIdx
+    && a.innerControlIdx === b.innerControlIdx;
+}
+
 function matchesControlRef(ctrl: any, ref: PictureObjectRef, layoutType: string): boolean {
   if (ctrl.type !== layoutType ||
       ctrl.secIdx !== ref.sec ||
@@ -74,6 +85,9 @@ function matchesControlRef(ctrl: any, ref: PictureObjectRef, layoutType: string)
       ctrl.controlIdx !== ref.ci) {
     return false;
   }
+  // Multiple notes anchored in the same paragraph share (sec, ppi, inner ci); the note
+  // address disambiguates their nested objects.
+  if (!sameNoteRef(ctrl.noteRef, ref.noteRef)) return false;
   if (ref.chartContainer !== undefined) {
     if (!sameChartContainerPath(ctrl.chartContainer, ref.chartContainer)) return false;
   }
@@ -184,6 +198,7 @@ function controlToRef(ctrl: any, pageIndex?: number): PictureObjectRef {
  * 개체 틀 크기는 유지된다 (HWP placeholder 는 틀에 그림을 맞춤).
  */
 export function promptAssignPictureImage(this: any, ref: PictureObjectRef): void {
+  if (ref.noteRef) return;
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'image/png,image/jpeg,image/gif,image/bmp,image/webp';
@@ -540,6 +555,9 @@ export function isShapeBorderClick(this: any,
 
 /** 개체 속성을 타입에 따라 조회한다. */
 export function getObjectProperties(this: any, ref: PictureObjectRef): any {
+  // Footnote/endnote objects are rendered and selectable, but the engine has no note-scoped
+  // property command yet; fail closed instead of editing the body control at the root address.
+  if (ref.noteRef) throw new Error('각주·미주 안의 개체 속성은 지원하지 않습니다.');
   if (ref.type === 'shape' || ref.type === 'line' || ref.type === 'group' || ref.type === 'ole') {
     if (hasCellPath(ref)) {
       return this.wasm.getCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
@@ -563,6 +581,7 @@ export function getObjectProperties(this: any, ref: PictureObjectRef): any {
 
 /** 개체 속성을 타입에 따라 변경한다. */
 export function setObjectProperties(this: any, ref: PictureObjectRef, props: Record<string, unknown>): void {
+  if (ref.noteRef) throw new Error('각주·미주 안의 개체 속성은 지원하지 않습니다.');
   if (ref.type === 'shape' || ref.type === 'line' || ref.type === 'group' || ref.type === 'ole') {
     if (hasCellPath(ref)) {
       this.wasm.setCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci, props);
@@ -592,6 +611,7 @@ export function setObjectProperties(this: any, ref: PictureObjectRef, props: Rec
 /** 크기 고정 개체인지 조회한다. 조회 실패 시 기존 조작 흐름을 막지 않는다. */
 export function isObjectSizeProtected(this: any, ref: PictureObjectRef | null | undefined): boolean {
   if (!ref) return false;
+  if (ref.noteRef) return true;
   try {
     const props = getObjectProperties.call(this, ref);
     return !!props?.sizeProtect;
@@ -602,6 +622,7 @@ export function isObjectSizeProtected(this: any, ref: PictureObjectRef | null | 
 
 /** 개체를 타입에 따라 삭제한다. */
 export function deleteObjectControl(this: any, ref: PictureObjectRef): void {
+  if (ref.noteRef) throw new Error('각주·미주 안의 개체는 삭제할 수 없습니다.');
   if (ref.type === 'shape' || ref.type === 'group' || ref.type === 'line' || ref.type === 'ole') {
     if (hasCellPath(ref)) {
       this.wasm.deleteCellShapeControlByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
@@ -630,7 +651,7 @@ export function deleteObjectControl(this: any, ref: PictureObjectRef): void {
 export function resizeSelectedPicture(this: any, key: ArrowKey): void {
   const refs = this.cursor.getSelectedPictureRefs();
   const ref = this.cursor.getSelectedPictureRef();
-  if (!ref) return;
+  if (!ref || ref.noteRef) return;
 
   const step = Math.round(this.gridStepMm * 7200 / 25.4); // mm → HWPUNIT
   const targets = refs.length > 1 ? refs : [ref];
@@ -810,6 +831,10 @@ function calcResizedBboxRotated(
 
 export function updatePictureResizeDrag(this: any, e: MouseEvent): void {
   if (!this.pictureResizeState || !this.pictureObjectRenderer) return;
+  if (this.pictureResizeState.ref?.noteRef) {
+    this.cleanupPictureResizeDrag();
+    return;
+  }
   const zoom = this.viewportManager.getZoom();
   const state = this.pictureResizeState;
   // Tiny TextBox handles overlap their text. A click without pointer movement
@@ -1100,6 +1125,10 @@ export function cleanupPictureResizeDrag(this: any): void {
 
 export function updatePictureMoveDrag(this: any, e: MouseEvent): void {
   if (!this.pictureMoveState) return;
+  if (this.pictureMoveState.ref?.noteRef) {
+    cancelPictureMoveDrag.call(this);
+    return;
+  }
   const zoom = this.viewportManager.getZoom();
   const sc = this.container.querySelector('#scroll-content');
   if (!sc) return;
@@ -1246,6 +1275,10 @@ function relocatePictureToDropPage(this: any, state: any): boolean {
 /** 회전 드래그 중: 마우스 각도에 따라 실시간 회전 적용 */
 export function updatePictureRotateDrag(this: any, e: MouseEvent): void {
   if (!this.pictureRotateState) return;
+  if (this.pictureRotateState.ref?.noteRef) {
+    this.pictureRotateState = null;
+    return;
+  }
   if (isObjectSizeProtected.call(this, this.pictureRotateState.ref)) {
     this.isPictureRotateDragging = false;
     this.pictureRotateState = null;

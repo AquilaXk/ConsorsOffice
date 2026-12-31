@@ -164,12 +164,10 @@ fn stroke_rect_bounds(op: &Value) -> Option<(f64, f64, f64, f64)> {
     ))
 }
 
-fn chart_frames(session: &HwpEditorSession, page: usize) -> Vec<(f64, f64, f64, f64)> {
-    let tree: Value =
-        serde_json::from_str(&session.editor().get_page_layer_tree_json(page).unwrap()).unwrap();
+fn chart_frames_from_tree(tree: &Value) -> Vec<(f64, f64, f64, f64)> {
     let mut out = Vec::new();
     for plane in ["behindText", "body", "inFrontOfText"] {
-        let ops = layer_ops(&tree, plane);
+        let ops = layer_ops(tree, plane);
         for pair in ops.windows(2) {
             let (fill, stroke) = (&pair[0], &pair[1]);
             let white = fill["op"] == "fillRect"
@@ -207,6 +205,16 @@ fn chart_frames(session: &HwpEditorSession, page: usize) -> Vec<(f64, f64, f64, 
     out
 }
 
+fn chart_frames(session: &HwpEditorSession, page: usize) -> Vec<(f64, f64, f64, f64)> {
+    let tree: Value =
+        serde_json::from_str(&session.editor().get_page_layer_tree_json(page).unwrap()).unwrap();
+    chart_frames_from_tree(&tree)
+}
+
+fn augmented_chart_frames(session: &HwpEditorSession, page: usize) -> Vec<(f64, f64, f64, f64)> {
+    chart_frames_from_tree(&session.get_page_layer_tree_augmented(page).unwrap())
+}
+
 fn ole_items(items: &[HwpControlLayoutItem]) -> Vec<&HwpControlLayoutItem> {
     items.iter().filter(|item| item.kind == "ole").collect()
 }
@@ -222,11 +230,17 @@ fn nested_chart_frames_match_v1_rendered_rects_and_addresses() {
     let oles = ole_items(&items);
     assert_eq!(
         oles.len(),
-        5,
-        "five rendered charts have click frames: {oles:?}"
+        6,
+        "six rendered charts (including the footnote chart) have click frames: {oles:?}"
     );
-    let frames = chart_frames(&session, 0);
+    let frames = augmented_chart_frames(&session, 0);
     assert_eq!(frames.len(), oles.len());
+    let raw_frames = chart_frames(&session, 0);
+    assert_eq!(
+        raw_frames.len(),
+        5,
+        "the raw v1 tree still renders only the five body/table/textbox/furniture charts"
+    );
 
     for item in &oles {
         assert!(
@@ -315,20 +329,34 @@ fn nested_chart_frames_match_v1_rendered_rects_and_addresses() {
         json!([{ "controlIdx": 0, "cellIdx": 0, "cellParaIdx": 0 }])
     );
 
-    // The v1 footnote flow draws only a plain-text label (no chart ops), so the footnote
-    // chart keeps its list/edit address but has no rendered frame to click.
+    // The note typesetting pass now lays out the footnote paragraph, translates its chart
+    // frame into the footnote area and exposes the note address for selection/editing.
     assert_eq!(
         refs[5]["container"],
         json!([{ "kind": "footnote", "control": 0, "paragraph": 0 }])
     );
+    let footnote = oles
+        .iter()
+        .find(|item| {
+            item.chart_container
+                .as_ref()
+                .is_some_and(|c| c.first().is_some_and(|s| s.kind == "footnote"))
+        })
+        .expect("footnote chart click frame");
+    assert_eq!(
+        serde_json::to_value(footnote.chart_container.as_ref().unwrap()).unwrap(),
+        json!([{ "kind": "footnote", "control": 0, "paragraph": 0 }])
+    );
+    let note = footnote.note_ref.as_ref().expect("note ref");
+    assert_eq!(note.kind, "footnote");
+    assert_eq!(note.section_idx, 0);
+    assert_eq!(note.para_idx, 0);
+    assert_eq!(note.control_idx, 0);
+    assert_eq!(note.note_para_idx, 0);
+    assert_eq!(note.inner_control_idx, 0);
     assert!(
-        !oles.iter().any(|item| item.sec_idx == Some(0)
-            && item.para_idx == Some(0)
-            && item.chart_container.as_ref().is_some_and(|c| {
-                c.first()
-                    .is_some_and(|s| s.kind == "footnote" || s.kind == "endnote")
-            })),
-        "unrendered footnote charts are not given guessed click boxes"
+        footnote.y < 1010.0,
+        "footnote chart sits in the page footnote area"
     );
 }
 

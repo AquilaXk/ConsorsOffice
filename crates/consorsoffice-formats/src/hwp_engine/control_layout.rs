@@ -115,11 +115,11 @@ pub struct HwpHeaderFooterRef {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Anchor {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+pub(crate) struct Anchor {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) w: f64,
+    pub(crate) h: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -226,27 +226,27 @@ fn is_floating_wrap(mode: TextWrapMode) -> bool {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct ChartRect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-    plane: i32,
-    order: usize,
-    end_order: usize,
+pub(crate) struct ChartRect {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) w: f64,
+    pub(crate) h: f64,
+    pub(crate) plane: i32,
+    pub(crate) order: usize,
+    pub(crate) end_order: usize,
 }
 
 #[derive(Debug, Clone)]
-struct RenderedText {
-    x: f64,
-    y: f64,
-    order: usize,
-    text: String,
+pub(crate) struct RenderedText {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) order: usize,
+    pub(crate) text: String,
 }
 
 /// Rendered v1 page evidence used only where the public model cannot give the exact box.
 #[derive(Debug, Default)]
-struct RenderedPage {
+pub(crate) struct RenderedPage {
     /// Closed `strokePath` rectangles (text box borders, shapes) in absolute page coordinates.
     rects: Vec<Anchor>,
     /// `textRun` insertion points, used to tell a text box border from an empty shape outline.
@@ -254,12 +254,12 @@ struct RenderedPage {
     /// Math glyph runs (`Latin Modern Math`) as `(x, baseline_y, width)`.
     math_glyphs: Vec<(f64, f64, f64)>,
     /// Chart outer rectangles (`white fillRect` + `#868686` 1px `strokePath` pair) in paint order.
-    charts: Vec<ChartRect>,
+    pub(crate) charts: Vec<ChartRect>,
     /// Rendered text runs across all layers, used to match a drawn chart to its model entry.
-    texts: Vec<RenderedText>,
+    pub(crate) texts: Vec<RenderedText>,
 }
 
-fn parse_rendered_page(tree: &Value) -> RenderedPage {
+pub(crate) fn parse_rendered_page(tree: &Value) -> RenderedPage {
     let mut page = RenderedPage::default();
     let Some(layers) = tree.get("layers").and_then(Value::as_array) else {
         return page;
@@ -369,7 +369,12 @@ fn color_is(op: &Value, r: u8, g: u8, b: u8) -> bool {
 }
 
 /// Recognizes the two ops `render_chart_model` emits first for the chart outer frame.
-fn detect_chart_rect(fill: &Value, stroke: &Value, plane: i32, order: usize) -> Option<ChartRect> {
+pub(crate) fn detect_chart_rect(
+    fill: &Value,
+    stroke: &Value,
+    plane: i32,
+    order: usize,
+) -> Option<ChartRect> {
     if fill.get("op").and_then(Value::as_str) != Some("fillRect")
         || stroke.get("op").and_then(Value::as_str) != Some("strokePath")
         || !color_is(fill, 255, 255, 255)
@@ -1349,10 +1354,6 @@ struct ChartTargetInfo {
     header_footer: Option<(&'static str, usize)>,
 }
 
-fn is_renderable_chart(chart: &ChartObject) -> bool {
-    !chart.series.is_empty() || !chart.title.trim().is_empty()
-}
-
 fn tokenize_chart(chart: &ChartObject) -> Vec<(String, u32)> {
     let mut tokens = Vec::new();
     let mut seen = HashSet::new();
@@ -1383,11 +1384,9 @@ fn build_chart_targets(doc: &Document) -> Vec<ChartTargetInfo> {
         let Some(chart) = chart_by_ref(doc, &reference) else {
             continue;
         };
-        if !is_renderable_chart(chart) {
-            continue;
-        }
-        // The v1 footnote/endnote flow emits a plain-text label only; neither note body
-        // paragraphs nor their inline objects have a rendered frame to click.
+        // Note containers are laid out by `note_layout` so their charts (and nested objects)
+        // get frames and addresses from the note paragraph typesetting pass instead of the
+        // generic body/header/footer matcher.
         if reference
             .container
             .iter()
@@ -1433,7 +1432,7 @@ fn hf_applies(
         .is_some_and(|hf| hf.target.matches_page(page_index))
 }
 
-fn page_section_from_tree(tree: &Value, doc: &Document) -> usize {
+pub(crate) fn page_section_from_tree(tree: &Value, doc: &Document) -> usize {
     if let Some(ops) = tree.get("debugOps").and_then(Value::as_array) {
         for op in ops {
             if let Some((sec, _, _)) = op
@@ -1537,7 +1536,24 @@ fn push_chart_layout_item(
         chart_container: Some(reference.container.clone()),
     };
     if let Some(first) = reference.container.first() {
-        if matches!(first.kind, "header" | "footer") {
+        if matches!(first.kind, "footnote" | "endnote") {
+            item.note_ref = Some(HwpNoteControlRef {
+                kind: first.kind,
+                section_idx: reference.section,
+                para_idx: reference.paragraph,
+                control_idx: first.control,
+                note_para_idx: first.paragraph,
+                inner_control_idx: reference.control,
+            });
+            let entries: Vec<HwpCellPathEntry> = reference
+                .container
+                .iter()
+                .filter_map(cell_path_entry)
+                .collect();
+            if !entries.is_empty() {
+                item.cell_path = Some(entries);
+            }
+        } else if matches!(first.kind, "header" | "footer") {
             item.para_idx = Some(first.paragraph);
             item.header_footer = Some(HwpHeaderFooterRef {
                 kind: if first.kind == "header" {
@@ -1653,6 +1669,35 @@ fn classify_body_candidate(
     best_para.map(|(_, sec, para)| GroupKey::Para(sec, para))
 }
 
+/// Emits one chart selection item for a known reference and frame rectangle.
+pub(crate) fn emit_chart_item_for_ref(
+    doc: &Document,
+    reference: &HwpChartRef,
+    rect: ChartRect,
+    out: &mut Vec<HwpControlLayoutItem>,
+) -> bool {
+    let Some(chart) = chart_by_ref(doc, reference) else {
+        return false;
+    };
+    let header_footer = reference
+        .container
+        .first()
+        .and_then(|step| match step.kind {
+            "header" => Some(("header", step.control)),
+            "footer" => Some(("footer", step.control)),
+            _ => None,
+        });
+    let target = ChartTargetInfo {
+        reference: reference.clone(),
+        height_px: chart.height.to_px().max(80.0),
+        raw_width_px: chart.width.to_px(),
+        tokens: tokenize_chart(chart),
+        header_footer,
+    };
+    push_chart_layout_item(out, &target, rect);
+    true
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "chart frame matching threads the page anchors and layout boxes"
@@ -1665,11 +1710,9 @@ fn emit_rendered_chart_controls(
     paragraph_anchors: &HashMap<(usize, usize), Anchor>,
     shape_boxes: &[ShapeBox],
     table_boxes: &[(GroupKey, Anchor)],
+    chart_map: Option<&super::chart_layout::ChartLayoutMap>,
     out: &mut Vec<HwpControlLayoutItem>,
 ) {
-    if rendered.charts.is_empty() {
-        return;
-    }
     let targets = build_chart_targets(doc);
     if targets.is_empty() {
         return;
@@ -1691,6 +1734,36 @@ fn emit_rendered_chart_controls(
         })
         .collect();
     if eligible.is_empty() {
+        return;
+    }
+    if let Some(map) = chart_map.filter(|map| map.valid) {
+        // Exact document-order chart frames: the marker pass renders every chart from the same
+        // model so identical, overlapping, split-paragraph and repeated furniture charts pair
+        // deterministically by document order instead of signature or band guesses.
+        for &ti in &eligible {
+            let target = &targets[ti];
+            let frames = map.frames_for(page_index, target.reference.index);
+            if frames.len() != 1 {
+                continue;
+            }
+            let frame = frames[0];
+            push_chart_layout_item(
+                out,
+                target,
+                ChartRect {
+                    x: frame.rect.x,
+                    y: frame.rect.y,
+                    w: frame.rect.w,
+                    h: frame.rect.h,
+                    plane: frame.plane,
+                    order: 0,
+                    end_order: 0,
+                },
+            );
+        }
+        return;
+    }
+    if rendered.charts.is_empty() {
         return;
     }
 
@@ -1870,11 +1943,23 @@ fn emit_rendered_chart_controls(
     }
 }
 
-/// Builds the selectable control layout for one page from its v1 layer tree.
+/// Builds the selectable control layout for one page from its raw v1 layer tree.
 pub(crate) fn compute_page_control_layout(
     session: &EditorSession,
     page_index: usize,
     tree: &Value,
+) -> Result<Vec<HwpControlLayoutItem>, ConsorsOfficeError> {
+    compute_page_control_layout_with(session, page_index, tree, None, None)
+}
+
+/// Builds the selectable control layout for one page, using the cached chart frame map and
+/// note paragraph plan computed for the current document revision.
+pub(crate) fn compute_page_control_layout_with(
+    session: &EditorSession,
+    page_index: usize,
+    tree: &Value,
+    chart_map: Option<&super::chart_layout::ChartLayoutMap>,
+    note_plan: Option<&super::note_layout::NotePagePlan>,
 ) -> Result<Vec<HwpControlLayoutItem>, ConsorsOfficeError> {
     let doc = session.document();
     let (paragraph_anchors, table_anchors) = parse_debug_ops(tree);
@@ -1985,7 +2070,11 @@ pub(crate) fn compute_page_control_layout(
         &paragraph_anchors,
         &shape_boxes,
         &table_boxes,
+        chart_map,
         &mut out,
     );
+    if let Some(plan) = note_plan {
+        out.extend(plan.controls.iter().cloned());
+    }
     Ok(out)
 }

@@ -1406,12 +1406,7 @@ fn try_dispatch_query(
                 owner,
                 now,
                 move |session| {
-                    let raw = session
-                        .editor()
-                        .get_page_layer_tree_json(page_index)
-                        .map_err(map_session_command_error)?;
-                    let layer_tree = parse_raw_json_value(&raw)?;
-                    let control_layout = session.get_page_control_layout(page_index)?;
+                    let (layer_tree, control_layout) = session.build_page_layout(page_index)?;
                     Ok(json!({
                         "ok": true,
                         "pageIndex": page_index,

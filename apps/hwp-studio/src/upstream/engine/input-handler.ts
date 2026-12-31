@@ -2034,6 +2034,16 @@ export class InputHandler {
       ];
     }
 
+    // Footnote/endnote objects: only chart data editing is addressable by note ref; other
+    // object commands would fall back to the body control at the root paragraph address.
+    if (ref?.noteRef) {
+      if (ref.type === 'ole' && this.isChartDataEditable(ref)) {
+        return [
+          { type: 'command', commandId: 'insert:chart-data-edit', label: t('menu.context.chartDataEdit') },
+        ];
+      }
+      return [];
+    }
     const items: ContextMenuItem[] = [
       { type: 'command', commandId: 'edit:cut' },
       { type: 'command', commandId: 'edit:copy' },

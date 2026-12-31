@@ -6,6 +6,7 @@
 
 pub(crate) mod char_fx;
 pub(crate) mod chart;
+pub(crate) mod chart_layout;
 pub(crate) mod control_layout;
 pub mod copilot_ops;
 pub(crate) mod encrypt;
@@ -17,6 +18,7 @@ pub(crate) mod hwpx_parts;
 pub(crate) mod hwpx_rich;
 mod hwpx_unpack;
 pub mod memo;
+pub(crate) mod note_layout;
 mod preflight;
 pub mod render;
 pub mod session;

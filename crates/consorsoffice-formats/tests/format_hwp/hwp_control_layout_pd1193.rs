@@ -357,11 +357,24 @@ fn cell_note_and_unindexed_controls_stay_fail_closed() {
     }
     let items = layout_items(&session);
     assert_eq!(items.iter().filter(|item| item.kind == "table").count(), 1);
-    assert_eq!(
-        items.iter().filter(|item| item.kind == "equation").count(),
-        0,
-        "cell and note equations are outside the public v1 layout/command surface"
-    );
+    // The note paragraph typesetting pass lays out the note equation and exposes its address;
+    // the equation inside a table cell remains outside the v1 layout/command surface.
+    let equations: Vec<&HwpControlLayoutItem> = items
+        .iter()
+        .filter(|item| item.kind == "equation")
+        .collect();
+    assert_eq!(equations.len(), 1);
+    let note = equations[0]
+        .note_ref
+        .as_ref()
+        .expect("note equation carries its note address");
+    assert_eq!(note.kind, "footnote");
+    assert_eq!(note.section_idx, 0);
+    assert_eq!(note.para_idx, 0);
+    assert_eq!(note.control_idx, 0);
+    assert_eq!(note.note_para_idx, 0);
+    assert_eq!(note.inner_control_idx, 0);
+    assert!(equations[0].cell_path.is_none());
     // Native chart controls surface as `ole` refs; legacy OLE promotion remains fail-closed in
     // the studio bridge contract test.
     assert_eq!(items.iter().filter(|item| item.kind == "ole").count(), 1);

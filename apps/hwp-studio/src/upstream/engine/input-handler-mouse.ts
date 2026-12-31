@@ -1614,6 +1614,12 @@ export function onDblClick(this: any, e: MouseEvent): void {
   // 객체 선택 중 더블클릭
   if (this.cursor.isInPictureObjectSelection()) {
     const ref = this.cursor.getSelectedPictureRef();
+    // Footnote/endnote objects: only chart data editing is supported; other object dialogs
+    // cannot address note controls and must not fall back to the root paragraph address.
+    if (ref?.noteRef && ref.type !== 'ole') {
+      e.preventDefault();
+      return;
+    }
     // [Task #2230] 그림 미지정 placeholder → 그림 지정 (파일 선택)
     if (ref && ref.type === 'image' && ref.missing) {
       e.preventDefault();
@@ -1637,6 +1643,10 @@ export function onDblClick(this: any, e: MouseEvent): void {
       if (editable) {
         e.preventDefault();
         this.eventBus.emit('chart-data-edit-request');
+        return;
+      }
+      if (ref.noteRef) {
+        e.preventDefault();
         return;
       }
       // 한/글 5.x 수식은 OLE로 저장된다. 차트가 아닌 OLE는 명령 쪽에서 Contents를

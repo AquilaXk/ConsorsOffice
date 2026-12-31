@@ -458,6 +458,23 @@ function sameChartContainer(a: ChartContainerRefJson[], b: ChartContainerRefJson
   return true;
 }
 
+
+function matchesNoteRef(
+  chart: ChartRefJson,
+  container: ChartContainerRefJson[],
+  ref: ChartTargetRef,
+): boolean {
+  const note = ref.noteRef;
+  if (!note || container.length < 1) return false;
+  const step = container[0];
+  if (step.kind !== note.kind) return false;
+  if (note.sectionIdx !== undefined && note.sectionIdx !== ref.sec) return false;
+  if (note.paraIdx !== undefined && chart.paragraph !== note.paraIdx) return false;
+  if (note.noteParaIdx !== undefined && step.paragraph !== note.noteParaIdx) return false;
+  if (note.controlIdx !== undefined && step.control !== note.controlIdx) return false;
+  return chart.control === (note.innerControlIdx ?? ref.ci);
+}
+
 function matchesOne(chart: ChartRefJson, ref: ChartTargetRef): boolean {
   if (chart.section !== ref.sec) return false;
   const container = chart.container ?? [];
@@ -472,6 +489,11 @@ function matchesOne(chart: ChartRefJson, ref: ChartTargetRef): boolean {
         && first.kind === hf.kind
         && first.control === hf.outerControlIdx
         && chart.paragraph === hf.outerParaIdx;
+    }
+    if (ref.noteRef) {
+      // A selection carrying both paths must agree on the note address; conflicting fields
+      // fail closed instead of editing whichever chart the container path happens to name.
+      if (!matchesNoteRef(chart, container, ref)) return false;
     }
     return chart.paragraph === ref.ppi;
   }
@@ -489,15 +511,8 @@ function matchesOne(chart: ChartRefJson, ref: ChartTargetRef): boolean {
   }
 
   if (ref.noteRef) {
-    const note = ref.noteRef;
     if (container.length !== 1) return false;
-    const step = container[0];
-    if (step.kind !== note.kind) return false;
-    if (note.sectionIdx !== undefined && note.sectionIdx !== ref.sec) return false;
-    if (note.paraIdx !== undefined && chart.paragraph !== note.paraIdx) return false;
-    if (note.noteParaIdx !== undefined && step.paragraph !== note.noteParaIdx) return false;
-    if (note.controlIdx !== undefined && step.control !== note.controlIdx) return false;
-    return chart.control === (note.innerControlIdx ?? ref.ci);
+    return matchesNoteRef(chart, container, ref);
   }
 
   if (ref.cellPath && ref.cellPath.length > 0) {

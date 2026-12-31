@@ -99,7 +99,7 @@
   --ruler-tick-short: 3px;
 
   /* 상태바 배율 슬라이더: 표준 데스크톱 오피스 상태바의 100px 트랙·1px 선·5×11px 손잡이와
-     8×8px -/+ 글리프 기준 */
+     20px 버튼 안 8×8px -/+ 글리프(클릭 영역=버튼 상자) 기준 */
   --zoom-slider-track: #616161;
   --zoom-slider-thumb: #616161;
   --zoom-slider-glyph: #242424;

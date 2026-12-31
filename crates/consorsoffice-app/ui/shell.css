@@ -177,15 +177,11 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .statusbar-zoom-btn[aria-pressed="true"] { background: var(--ui-selected); color: var(--accent-ink); border-color: var(--ui-border-strong); }
 :root[data-theme-effective="dark"] .statusbar-zoom-btn[aria-pressed="true"] { color: var(--ui-text); }
 .statusbar-zoom-btn .eo-icon { width: 18px; height: 18px; stroke-width: 1.5; }
-/* 상태바 배율의 -/+ 단추: 20px 상자에 8×8px 선형 글리프, 24px 포인터 영역은 투명 확장으로 유지한다. */
+/* 상태바 배율의 -/+ 단추: 20px 상자 안에 8×8px 선형 글리프를 가진 20px 아이콘을 두고, 버튼 상자가 곧 클릭 영역이다. */
 #btn-zoom-out,
-#btn-zoom-in { position: relative; width: var(--zoom-slider-button-size); height: var(--zoom-slider-button-size); color: var(--zoom-slider-glyph); }
-#btn-zoom-out::after,
-#btn-zoom-in::after { content: ""; position: absolute; inset: -2px; }
+#btn-zoom-in { width: var(--zoom-slider-button-size); height: var(--zoom-slider-button-size); color: var(--zoom-slider-glyph); }
 #btn-zoom-out .eo-icon,
-#btn-zoom-in .eo-icon { width: var(--control-height-sm); height: var(--control-height-sm); stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
-#btn-zoom-out .eo-icon { transform: translateX(3px); }
-#btn-zoom-in .eo-icon { transform: translateX(-3px); }
+#btn-zoom-in .eo-icon { width: var(--zoom-slider-button-size); height: var(--zoom-slider-button-size); stroke-width: 1.2; stroke-linecap: butt; stroke-linejoin: miter; }
 .statusbar-view-btn .eo-icon,
 .statusbar-slide-fit-btn .eo-icon { width: var(--space-8); height: var(--space-8); stroke-width: 1.5; }
 .statusbar-view-btn { width: var(--statusbar-view-btn-width); height: var(--statusbar-view-btn-height); }

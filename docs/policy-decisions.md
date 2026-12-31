@@ -17331,3 +17331,18 @@
 - **Alternatives rejected** HWP 전용 예외 목록을 늘려 감사에서 제외하기(위반 은폐 금지), 대화상자별 푸터/라벨 폭을 리터럴로 패치하기(토큰 규격 위반), `dialog-footer` 순서를 CSS `row-reverse`로만 뒤집기(DOM·키보드 순서 불일치).
 - **Verified by** `node --test scripts/test-webui-modal-hwp-pd947.mjs scripts/test-webui-hwp-truncation-pd992.mjs scripts/test-hwp-stylebar-combo-height.mjs scripts/test-hwp-studio.mjs scripts/test-webui-hwp-paragraph-unit-pd1162.mjs scripts/test-design-guard.mjs scripts/test-hwp-document-info-pd564.mjs scripts/test-hwp-security-settings.mjs scripts/test-hwp-skin-settings.mjs`, 런타임 감사 라이트·다크 666단계/1824타깃/위반 0(후속 문단 모양 4탭 포함 재검사 별도 보고), HWP 대화상자 라이트·다크 2x 캡처 80장 확대 검사, 상세 보고서 `.scratch/report-hwp-button-box-width.md`·`.scratch/report-hwp-paragraph-unit-clip.md`.
 - **Revisit when** HWP 스튜디오가 업스트림 대화상자 구조를 바꾸거나 병렬 브랜치와 `PD-1162` 번호가 겹쳐 통합 시 재번호가 필요할 때.
+
+## PD-1163: 확대·축소 -/+ 버튼과 SVG 아이콘 분리 배치 전수 수정 및 아이콘 버튼 정렬 가드 (2026-12-31)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `0be2122b2`; UI: `crates/consorsoffice-app/ui/{icons.js,shell.css,tokens.css}`, 시험: `scripts/webkit-dom/{icon-buttons.mjs,zoom.mjs,run.mjs}`, 보고서: `.scratch/report-zoom-button-svg.md`).
+- **Context** 상태바 확대·축소 `-`/`+` 버튼이 20×20 상자에 24px 원본 소스 돋보기 SVG를 `translateX(±3px)`로 밀고 `::after inset:-2px`로 클릭 영역만 넓혀, 버튼 중심과 SVG 중심이 ±3px 어긋나고 파란 원본 아이콘이 토큰 색 선형 글리프를 덮는 상태였다. 같은 패턴(버튼과 아이콘 분리 배치)이 다른 아이콘 버튼에 있는지 전 모듈 재감사가 필요했다.
+- **Decision (`PD-1163`)**
+  1. **-/+ 버튼=아이콘=클릭 영역 20×20**: `shell.css`의 -/+ 규칙에서 `position:relative`, `::after inset:-2px`, `translateX(±3px)`, 24px 아이콘을 제거하고 버튼 20×20·`.eo-icon` 20×20·`stroke-width:1.2`·butt/miter로 맞춘다. 아이콘은 `--zoom-slider-button-size`와 `--zoom-slider-glyph`를 그대로 쓴다.
+  2. **선형 8px 글리프 유지**: `icons.js`의 `zoom-step-in`/`zoom-step-out` 선형 경로를 7.2~16.8로 넓혀 20px 아이콘에서 8px 글리프가 되게 하고, `COLOR_ICONS`에서 두 이름을 지워 소스 돋보기가 선형 글리프를 덮지 않게 한다.
+  3. **전 모듈 런타임 가드**: `scripts/webkit-dom/icon-buttons.mjs`에 단일 SVG 아이콘 버튼과 -/+ 버튼의 중심 편차·버튼 내부·클릭 영역·유사 요소·토큰 색을 측정하는 가드를 두고, `zoom.mjs`의 DOC·SHEET·SLIDE 스텝과 `run.mjs`의 START·BASE·BOARD·PDF 스텝에 연결해 `EO_ONLY=zoom`과 전체 실행에서 7개 모듈을 검사한다. 수정 전 엔진에서 DOC·SHEET·SLIDE의 dx=±3, inside=false 위반을 검출했다.
+  4. **재감사 결과 처리**: 전 모듈 169개 아이콘 버튼 중 수정 후 편차 0을 확인했고, SLIDE `btn-slide-style-textcolor`만 테두리 박스 기준 dy=-1.5이나 3px 색상 스와치 내용 영역 기준 0인 의도된 배치로 남긴다. HWP 업스트림 스프라이트 `-`/`+`는 24×24 버튼 안 18×18 스프라이트(+3,+3)로 이미 중앙 정렬되어 수정하지 않는다.
+- **Why** 상태바 -/+가 버튼·SVG·클릭 영역 세 가지가 서로 다른 상자와 색으로 그려졌다. 세 가지를 하나의 20×20 아이콘 버튼으로 결합하고, 다른 아이콘 버튼까지 런타임에서 감시해 같은 분리 배치가 다시 생기지 않게 한다.
+- **Trade-offs** SLIDE 글꼴 색 버튼의 3px 스와치는 내용 영역을 줄여 테두리 박스 중심 기준 -1.5px로 보이지만, 스와치와 아이콘이 붙지 않게 하는 현재 배치를 유지한다. HWP는 별도 업스트림 스프라이트 구조라 엔진 런타임 가드 대상에서 제외하고 실제 엔진 확인으로 검증한다.
+- **Alternatives rejected** `::after`의 24px 클릭 확장을 유지하기, 파란 소스 돋보기를 그대로 쓰기, 24px 아이콘을 20px 버튼 밖으로 밀어 맞추기, HWP 스프라이트까지 엔진 아이콘 체계로 바꾸기.
+- **Verified by** `cargo build -p consorsoffice-app`, `node scripts/design-guard.mjs`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`(6168 통과), `EO_ONLY=zoom node scripts/webkit-dom/run.mjs`(7개 모듈 가드 포함 전 스텝 통과), 전체 WebKit DOM 607 통과(무관한 HWP 코파일럿 타임아웃 1건은 `EO_ONLY=hwp` 재실행 38 통과), 라이트·다크 3x 전/후 캡처 육안 검수, 상세 보고서 `.scratch/report-zoom-button-svg.md`.
+- **Revisit when** 상태바 아이콘 버튼 공통 크기 토큰이 바뀌거나, HWP가 자체 스프라이트를 엔진 SVG 아이콘으로 전환하거나, SLIDE 글꼴 색 스와치 표시 방식을 바꿀 때.

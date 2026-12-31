@@ -15,6 +15,7 @@ import { controlGallerySteps } from "./control-gallery.mjs";
 import { baseDialogSteps, boardDialogSteps, docDialogSteps, pdfDialogSteps, sheetDialogSteps, slideDialogSteps } from "./dialogs.mjs";
 import { docRightPanelPd548Steps } from "./right-panels-pd548.mjs";
 import { docSteps } from "./doc.mjs";
+import { iconButtonGuardStep } from "./icon-buttons.mjs";
 import { docPd451Steps } from "./doc-pd451.mjs";
 import { docPd457Steps } from "./doc-pd457.mjs";
 import { docCitePd560Steps } from "./doc-cite-pd560.mjs";
@@ -72,14 +73,14 @@ import {
 const onlyMode = parseOnlyMode(process.env.EO_ONLY);
 const shard = parseShardSpec(process.env.EO_SHARD);
 const everything = [
-  { module: "START", steps: [...startPd494Steps] },
+  { module: "START", steps: [...startPd494Steps, iconButtonGuardStep("START", { requireZoom: false })] },
   { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetNewWindowPd1135Steps, ...sheetWindowSplitPd1142Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetPhase5Steps, ...sheetPhase6Steps, ...sheetOfficialUxFixSteps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
   { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docCitePd560Steps, ...docPagesPd471Steps, ...docRightPanelPd548Steps, ...docTablePageSteps, ...docReviewPd549Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPhase6Steps, ...docOfficialUxFixSteps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...pagesNewWindowPd1140Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotAdvPd553Steps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...copilotPd528Steps, ...copilotCursorPagesSteps, ...docDialogSteps, ...controlGallerySteps] },
   { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpMemoPd1113Steps, ...hwpMissingBundleSteps, ...hwpNewWindowPd1137Steps, ...hwpWindowListPd1152Steps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps] },
   { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slideNewWindowPd1135Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...slidePhase5Steps, ...slidePhase6Steps, ...slideOfficialUxFixSteps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps, ...slideShapeFormatSteps] },
-  { module: "BASE", steps: [...baseSteps, ...baseNewWindowPd1139Steps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps] },
-  { module: "BOARD", steps: [...boardNewWindowPd1139Steps, ...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
-  { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps, ...pdfNewWindowPd1140Steps, ...pdfSplitViewPd1141Steps, ...copilotCursorPdfSteps] },
+  { module: "BASE", steps: [...baseSteps, ...baseNewWindowPd1139Steps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps, iconButtonGuardStep("BASE")] },
+  { module: "BOARD", steps: [...boardNewWindowPd1139Steps, ...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps, iconButtonGuardStep("BOARD")] },
+  { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps, ...pdfNewWindowPd1140Steps, ...pdfSplitViewPd1141Steps, ...copilotCursorPdfSteps, iconButtonGuardStep("PDF")] },
 ];
 // EO_ONLY=zoom runs zoom steps alone; EO_ONLY=hwp runs all HWP steps alone; EO_ONLY=hwp-sort runs the 도구 ▸ 정렬 steps alone; EO_ONLY=gallery runs the control gallery snapshot and ARIA steps alone; EO_ONLY=prepush runs the pre-push WebKit regression steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps; EO_ONLY=pd492 runs PD-492 steps; EO_ONLY=pd494 runs PD-494 steps; EO_ONLY=cursorp2 runs the HWP, PDF, and Pages cursor P2 steps alone.
 const onlyNames =

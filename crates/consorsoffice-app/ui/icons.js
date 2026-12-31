@@ -207,8 +207,8 @@
     percent: ["M19 5L5 19", circle(7.5, 7.5, 2.5), circle(16.5, 16.5, 2.5)],
     plus: ["M12 4.5V19.5", "M4.5 12H19.5"],
     minus: ["M4.5 12H19.5"],
-    "zoom-step-in": ["M8 12H16", "M12 8V16"],
-    "zoom-step-out": ["M8 12H16"],
+    "zoom-step-in": ["M7.2 12H16.8", "M12 7.2V16.8"],
+    "zoom-step-out": ["M7.2 12H16.8"],
     close: ["M6 6l12 12", "M18 6L6 18"],
     sun: [circle(12, 12, 4), "M12 3v2", "M12 19v2", "M3 12h2", "M19 12h2", "M5.6 5.600l1.4 1.4", "M17 17l1.4 1.4", "M5.6 18.400L7 17", "M17 7l1.4-1.4"],
     moon: ["M20 14.500A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.500z"],
@@ -1560,6 +1560,8 @@
     COLOR_ICONS["pen-lasso"] = PEN_LASSO_ICON;
     // The three linear chevrons keep the one common stroke path (PD-779) over any source drawing of the same name.
     for (const name of ["chevron-down", "chevron-up", "chevron-right"]) delete COLOR_ICONS[name];
+    // The status bar -/+ buttons keep the linear 8px glyph over the source magnifier drawings.
+    for (const name of ["zoom-step-in", "zoom-step-out"]) delete COLOR_ICONS[name];
     Object.freeze(COLOR_ICONS);
     ICONS = Object.freeze({ ...STROKE_ICONS, ...COLOR_ICONS, ...SOURCE_GLYPHS });
     iconDataReady = true;

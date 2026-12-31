@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { iconButtonGuardStep } from "./icon-buttons.mjs";
 import { slideStagePoint } from "./support.mjs";
 
 // The screen zoom (`stage.style.zoom` of the canvas, `card.style.zoom` of the print preview) in a real browser engine.
@@ -12,6 +13,7 @@ import { slideStagePoint } from "./support.mjs";
 
 const EDITOR = "#doc-editor";
 const SLIDE = "#slide-stage-box";
+
 const td = (ref) => `#pane-sheet td[data-cell="${ref}"]`;
 const th = (col) => `#pane-sheet th[data-col="${col}"]`;
 const setZoom = async (page, percent) => {
@@ -214,6 +216,8 @@ export const zoomSteps = {
       assert.equal(await page.evaluate(() => window.__ZOOM_DRAG__.commits), settledCommits, "no delayed commit follows the release");
       console.log(`     engine: doc zoom drag inputs=${mid.inputs}, canvas commits while dragging=${mid.commits}, final=${after.value}%`);
     }],
+
+    iconButtonGuardStep("DOC"),
   ],
 
   sheet: [
@@ -287,6 +291,8 @@ export const zoomSteps = {
       assert.equal(after.zoom, `${after.value}%`);
       console.log(`     engine: sheet zoom drag left ${trace.map((t) => t.value).join(",")}, slider x ${geom.x.toFixed(2)}`);
     }],
+
+    iconButtonGuardStep("SHEET"),
   ],
 
   slide: [
@@ -388,5 +394,7 @@ export const zoomSteps = {
       assert.deepEqual(selected, [a], `zoomed marquee selected [${selected}] instead of only [${a}] (excluding ${b})`);
       await page.keyboard.press("Escape");
     }],
+
+    iconButtonGuardStep("SLIDE"),
   ],
 };

@@ -666,6 +666,7 @@ select:focus-visible,
 .sheet-grid td.pivot-toggle { position: relative; padding-left: 20px; }
 .sheet-grid td.pivot-toggle::after { content: "−"; position: absolute; left: 3px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--ui-border); background: var(--ui-surface); color: var(--ui-text); font-size: 10px; line-height: 10px; text-align: center; cursor: pointer; pointer-events: none; }
 .sheet-grid td.pivot-toggle.pivot-toggle-collapsed::after { content: "+"; }
+.sheet-grid td.pivot-indent { white-space: pre; }
 .sheet-grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sheet-grid td.in-range { background: var(--table-selection-fill); }
 .sheet-grid td.selected-cell { outline: 2px solid var(--table-selection-stroke); outline-offset: -2px; background: var(--accent-sheet-soft); }

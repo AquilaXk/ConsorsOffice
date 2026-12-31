@@ -98,6 +98,19 @@
         autoBreaks = computeAutoBreaks(page, maxR + 1, maxC + 1, colWidth, rowHeight);
       }
       const hasMerges = Boolean(!empty && layout?.merges && layout.merges.length > 0);
+      const pivotOptionCache = new WeakMap();
+      const pivotPaintInfo = (pv) => {
+        let info = pivotOptionCache.get(pv);
+        if (!info) {
+          const opts = pivotModel?.normalizePivotOptions?.(pv.options) || {};
+          const lay = pivotModel?.normalizePivotLayout?.(pv.layout) || {};
+          const classic = opts.classicLayout === true;
+          const report = classic && lay.reportLayout === "compact" ? "tabular" : lay.reportLayout;
+          info = { compact: report === "compact", indent: opts.indent > 0 };
+          pivotOptionCache.set(pv, info);
+        }
+        return info;
+      };
       for (const td of tdByPacked.values()) {
         const r = td._row;
         const c = td._col;
@@ -116,13 +129,27 @@
         td.classList.toggle("filter-head", head);
         td.classList.toggle("filter-on", on);
         // The row-label cell of a pivot group carries its expand/collapse button when the pivot shows them.
-        let pivotToggle = null;
-        if (pivots && pivotModel?.pivotToggleAt) {
-          const anchor = layoutApi.pivotAt(name, r, c);
-          pivotToggle = anchor ? pivotModel.pivotToggleAt(anchor, td.dataset.cell) : null;
-        }
+        const pivotAnchor = pivots ? layoutApi.pivotAt(name, r, c) : null;
+        const pivotToggle =
+          pivotAnchor && pivotModel?.pivotToggleAt ? pivotModel.pivotToggleAt(pivotAnchor, td.dataset.cell) : null;
         td.classList.toggle("pivot-toggle", Boolean(pivotToggle));
         td.classList.toggle("pivot-toggle-collapsed", Boolean(pivotToggle && !pivotToggle.expanded));
+        // Pivot cells carry their contextual tooltip and the compact row-label indent marker.
+        if (pivots) {
+          const tip =
+            pivotAnchor && pivotModel?.pivotTooltipAt
+              ? pivotModel.pivotTooltipAt(pivotAnchor, td.dataset.cell)
+              : null;
+          if (tip) td.setAttribute("title", tip);
+          else if (td.hasAttribute?.("title")) td.removeAttribute("title");
+          let pivotIndent = false;
+          if (pivotAnchor) {
+            const info = pivotPaintInfo(pivotAnchor);
+            const box = layoutApi.pivotBox(pivotAnchor);
+            pivotIndent = info.compact && info.indent && c === box.c1 && r > box.r1;
+          }
+          td.classList.toggle("pivot-indent", pivotIndent);
+        }
         // The totals-row cells of a table carry the function list's arrow while selected (PD-232).
         const table = tableStyle?.tableAt(name, r, c);
         td.classList.toggle("totals-cell", Boolean(table && table.totals === true && layoutApi.tableBox(table).r2 === r));

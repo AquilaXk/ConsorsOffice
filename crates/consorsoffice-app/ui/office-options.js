@@ -1901,6 +1901,8 @@
       reportLayout: "sheet-opt-layout-report-layout",
       repeatLabels: "sheet-opt-layout-repeat-labels",
       blankRows: "sheet-opt-layout-blank-rows",
+      applyTarget: "sheet-opt-layout-apply-target",
+      applyBtn: "btn-sheet-opt-layout-apply",
       reset: "btn-sheet-opt-layout-reset",
       ok: "btn-sheet-opt-layout-ok",
       status: "sheet-opt-layout-status",
@@ -1939,6 +1941,62 @@
       pivotDefaultRepeatLabels: checkedOf(ids.repeatLabels),
       pivotDefaultBlankRows: checkedOf(ids.blankRows),
     });
+
+    const layoutFromDraft = (opts) => ({
+      subtotals: opts.pivotDefaultSubtotals,
+      includeFiltered: opts.pivotDefaultIncludeFiltered,
+      grandTotals: opts.pivotDefaultGrandTotals,
+      reportLayout: opts.pivotDefaultReportLayout,
+      repeatLabels: opts.pivotDefaultRepeatLabels,
+      blankRows: opts.pivotDefaultBlankRows,
+    });
+
+    const activeSheetPivots = () => {
+      const sheet = runtime.getActiveSheetName?.() || "";
+      return { sheet, pivots: host.__CONSORSOFFICE_SHEET_LAYOUT__?.pivotsOf?.(sheet) || [] };
+    };
+
+    const fillApplyTargets = () => {
+      const sel = doc.getElementById(ids.applyTarget);
+      if (!sel) return;
+      const names = activeSheetPivots().pivots.map((p) => String(p?.name || "")).filter(Boolean);
+      const prev = sel.value;
+      sel.replaceChildren();
+      if (names.length === 0) {
+        const none = doc.createElement("option");
+        none.value = "";
+        none.textContent = "(피벗 테이블 없음)";
+        sel.appendChild(none);
+        sel.value = "";
+      } else {
+        for (const name of names) {
+          const opt = doc.createElement("option");
+          opt.value = name;
+          opt.textContent = name;
+          sel.appendChild(opt);
+        }
+        sel.value = names.includes(prev) ? prev : names[0];
+      }
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
+    };
+
+    const applyLayoutToPivot = async () => {
+      const name = String(doc.getElementById(ids.applyTarget)?.value || "");
+      const { sheet, pivots } = activeSheetPivots();
+      if (!name || !pivots.some((p) => p?.name === name)) {
+        setStatus("적용할 피벗 테이블이 없습니다.");
+        return;
+      }
+      const current = readDom();
+      draft = current;
+      const ok = await host.__CONSORSOFFICE_SHEET_PIVOT__?.updatePivotOptions?.(
+        sheet,
+        name,
+        { layout: layoutFromDraft(current) },
+        "기본 레이아웃 적용"
+      );
+      setStatus(ok ? "피벗 테이블 '" + name + "'에 레이아웃을 적용했습니다." : "레이아웃을 적용하지 못했습니다.");
+    };
 
     const syncDom = () => {
       const setSelect = (id, value) => {
@@ -2052,6 +2110,7 @@
         setStatus("");
         host.__CONSORSOFFICE_SHEET_PIVOT__?.openPivotOptionsDialog?.(pivot);
       });
+      doc.getElementById(ids.applyBtn)?.addEventListener("click", () => void applyLayoutToPivot());
       doc.getElementById(ids.reset)?.addEventListener("click", () => {
         draft = { ...PIVOT_LAYOUT_DEFAULTS };
         syncDom();
@@ -2071,6 +2130,7 @@
       kit?.openDialog?.(dialogId);
       bind();
       kit?.setVal?.(ids.importRange, selectionRef());
+      fillApplyTargets();
       syncDom();
       doc.getElementById(ids.importRange)?.focus?.();
     };

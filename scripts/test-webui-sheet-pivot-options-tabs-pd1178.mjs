@@ -472,7 +472,7 @@ test("PD-1178 default layout dialog matches captured labels, persists fail-close
   assert.equal(byId(h, "sheet-opt-layout-title").textContent.trim(), "기본 레이아웃 편집");
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim()),
-    ["레이아웃 가져오기", "부분합", "총합계", "보고서 레이아웃", "빈 행"],
+    ["레이아웃 가져오기", "부분합", "총합계", "보고서 레이아웃", "빈 행", "피벗 테이블에 적용"],
   );
   assert.deepEqual(
     [...dlg.querySelectorAll(".dialog-checkbox > span")].map((el) => el.textContent.trim()),

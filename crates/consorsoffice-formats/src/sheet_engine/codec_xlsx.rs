@@ -917,8 +917,10 @@ pub fn unpack_xlsx_via_xlsx6(
 }
 
 /// Decodes password-protected OOXML `.xlsx` through `xlsx6` enforcing PD-262 limits
-/// (`spinCount <= 1_000_000`), and restores our workbook custom sort lists extension
-/// (`eo:customLists`) that the `xlsx6` parser does not map.
+/// (`spinCount <= 1_000_000`), and restores our workbook metadata extension (`eo:customLists`
+/// and the watch list) that the `xlsx6` parser does not map. The `[MS-OFFCRYPTO]` container is
+/// extracted by our OLE2 reader, which supports DIFAT chains and mini streams beyond the
+/// `xlsx6` container reader's inline 109-FAT-sector and flat-container limits.
 pub fn unpack_encrypted_xlsx_via_xlsx6(
     bytes: &[u8],
     password: &str,
@@ -927,8 +929,20 @@ pub fn unpack_encrypted_xlsx_via_xlsx6(
     let crypto_limits = consorsoffice_agile_crypto_limits();
     let ooxml_limits = consorsoffice_ooxml_limits();
     crate::verify_encrypted_ooxml_container(bytes)?;
-    let plain = xlsx6::decrypt_agile_ooxml_bytes(bytes, password, crypto_limits)
-        .map_err(map_crypto_error)?;
+    let streams = crate::ooxml_crypto::unpack_offcrypto_streams(bytes)?;
+    let plain = if streams.ver_major == xlsx6::ooxml::AGILE_VERSION_MAJOR
+        && streams.ver_minor == xlsx6::ooxml::AGILE_VERSION_MINOR
+    {
+        xlsx6::ooxml::decrypt_agile_streams(
+            &streams.enc_info,
+            &streams.enc_pkg,
+            password,
+            crypto_limits,
+        )
+        .map_err(map_crypto_error)?
+    } else {
+        crate::ooxml_crypto::decrypt_ooxml(bytes, password)?
+    };
     crate::ZipArchiveCodec::verify(&plain, &crate::ZipSecurityPolicy::default())?;
     let parts = xlsx6::ooxml::read_opc_zip_with_limits(&plain, &ooxml_limits.zip)
         .map_err(map_ooxml_error)?;
@@ -954,9 +968,13 @@ pub fn unpack_encrypted_xlsx_via_xlsx6(
     let eng = Xlsx6Workbook::from_xlsx_bytes_with_limits(&plain, &ooxml_limits)
         .map_err(map_ooxml_error)?;
     let (sheets, mut stylings) = extract_from_xlsx6_workbook(&eng, with_styling);
+    let sheet_names: Vec<String> = sheets.iter().map(|(name, _)| name.clone()).collect();
+    let watches =
+        super::xlsx::xlsx_sheet_meta::read_workbook_watch_ext(workbook_xml, &sheet_names)?;
     if with_styling {
         if let Some((_, first)) = stylings.first_mut() {
             first.custom_lists = custom_lists;
+            first.watch_list = watches;
         }
     }
     Ok((sheets, stylings))
@@ -964,7 +982,9 @@ pub fn unpack_encrypted_xlsx_via_xlsx6(
 
 /// Encrypts an `.xlsx` workbook with ECMA-376 Agile AES-256-CBC + SHA-512, injecting the
 /// workbook custom sort lists extension (`eo:customLists`) into the `xlsx6`-built package before
-/// encryption so encrypted files keep the lists on reopen.
+/// encryption so encrypted files keep the lists on reopen. The Agile streams are produced by
+/// `xlsx6` and packed into our flat OLE2 container, which grows through DIFAT sectors past the
+/// `xlsx6` container writer's 109-FAT-sector limit.
 pub fn pack_encrypted_xlsx_via_xlsx6(
     sheets: &[OdsUnpacked],
     caches: &[XlsxFormulaCache],
@@ -999,13 +1019,20 @@ pub fn pack_encrypted_xlsx_via_xlsx6(
         secret_key: key_val.to_vec(),
         hmac_key: hmac_key.to_vec(),
     };
-    xlsx6::encrypt_agile_ooxml_bytes(
+    let streams = xlsx6::ooxml::encrypt_agile_streams(
         &plain,
         password,
         AgileEncryptionProfile::AES256_SHA512,
         &entropy,
     )
-    .map_err(map_crypto_error)
+    .map_err(map_crypto_error)?;
+    crate::Ole2ContainerCodec::pack_flat(&[
+        ("EncryptionInfo".to_string(), streams.encryption_info_stream),
+        (
+            "EncryptedPackage".to_string(),
+            streams.encrypted_package_stream,
+        ),
+    ])
 }
 
 /// Injects `eo:customLists` into `xl/workbook.xml`, inflating and recompressing only that entry;

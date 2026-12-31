@@ -536,6 +536,12 @@ impl ZipArchiveCodec {
     /// entry's local header and compressed payload is copied verbatim and only its central
     /// directory offset is patched. Fails closed when the target is missing or duplicated, when
     /// the archive layout is invalid, or when the new payload exceeds the policy budget.
+    ///
+    /// Integrity of copied entries: stored entries are CRC-checked here without decompressing;
+    /// deflate entries are not inflated here because that would defeat the partial recompression,
+    /// so their compressed bytes are copied as-is and their CRC/inflate integrity is enforced
+    /// fail-closed whenever the result is read through [`Self::verify`] or [`Self::unpack`]. The
+    /// only caller passes a freshly encoded `xlsx6` package.
     pub(crate) fn replace_entry(
         bytes: &[u8],
         target: &str,
@@ -656,6 +662,16 @@ impl ZipArchiveCodec {
                 } else {
                     header_end
                 };
+                let payload = &bytes[payload_start..payload_start + record.comp_size];
+                if record.method == Self::METHOD_STORE {
+                    let actual_crc = Self::crc32(payload);
+                    if actual_crc != record.expected_crc {
+                        return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                            "ZIP 엔트리({}) CRC-32 체크섬 불일치 (expected: {:#010x}, actual: {:#010x})",
+                            record.path, record.expected_crc, actual_crc
+                        )));
+                    }
+                }
                 let mut local = bytes[record.local_offset..header_end].to_vec();
                 let flags = record.local_flags & !0x0008;
                 local[6..8].copy_from_slice(&flags.to_le_bytes());
@@ -663,7 +679,7 @@ impl ZipArchiveCodec {
                 local[18..22].copy_from_slice(&(record.comp_size as u32).to_le_bytes());
                 local[22..26].copy_from_slice(&(record.uncomp_size as u32).to_le_bytes());
                 out.extend_from_slice(&local);
-                out.extend_from_slice(&bytes[payload_start..payload_start + record.comp_size]);
+                out.extend_from_slice(payload);
                 let mut central = bytes[record.central_start..record.central_end].to_vec();
                 let central_flags = read_u16_le(&central, 8)? & !0x0008;
                 central[8..10].copy_from_slice(&central_flags.to_le_bytes());
@@ -693,14 +709,7 @@ impl ZipArchiveCodec {
         out.extend_from_slice(&(cd_size as u32).to_le_bytes());
         out.extend_from_slice(&(cd_start as u32).to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes());
-        debug_assert!(Self::verify(
-            &out,
-            &ZipSecurityPolicy {
-                max_compression_ratio: f64::INFINITY,
-                ..ZipSecurityPolicy::default()
-            }
-        )
-        .is_ok());
+        debug_assert!(Self::verify_structure(&out, policy).is_ok());
         Ok(out)
     }
 

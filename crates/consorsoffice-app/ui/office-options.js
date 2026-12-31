@@ -2228,6 +2228,8 @@
     let bound = false;
     let scope = "workbook";
     let draft = [];
+    // Session-scoped draft for the SHEET options dialog: confirms stay here only while that dialog
+    // is open, persist on its confirm, and are discarded on its cancel/close and on app restart.
     let pendingGlobalLists = null;
     let selected = { type: "builtin", index: 0 };
     let statusText = "";
@@ -2595,6 +2597,11 @@
           sheetCustomListsController?.resetGlobalPending?.();
           sheetRibbonCustomizer?.closeMenus?.();
         });
+        // Some environments close the dialog without dispatching `close`; cancel and title close
+        // still drop the pending draft immediately.
+        for (const closer of dialog.querySelectorAll("[data-dialog-close]")) {
+          closer.addEventListener("click", () => sheetCustomListsController?.resetGlobalPending?.());
+        }
         doc.getElementById("sheet-opt-a11y-sound")?.addEventListener("change", () =>
           syncSoundSchemeControl(doc, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme")
         );

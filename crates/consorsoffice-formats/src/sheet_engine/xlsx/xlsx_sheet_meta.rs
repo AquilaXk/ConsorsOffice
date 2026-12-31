@@ -418,34 +418,64 @@ pub(crate) fn read_workbook_custom_lists_ext(
     Ok(lists)
 }
 
+/// Reads workbook-level watch entries from both extension layouts: our `<eo:watchItem>`
+/// elements and the `xlsx6` engine's `<watchWindow><watch r="…"/>` layout, deduplicated in
+/// document order so files round-trip across the two save paths.
 pub(crate) fn read_workbook_watch_ext(
     wb_xml: &str,
     sheet_names: &[String],
 ) -> Result<Vec<WorkbookWatchItem>, ConsorsOfficeError> {
     let mut reader = XmlReader::unbounded(wb_xml);
-    let mut items = Vec::new();
+    let mut items: Vec<WorkbookWatchItem> = Vec::new();
     let name_refs: Vec<&str> = sheet_names.iter().map(String::as_str).collect();
+    let mut in_watch_window = false;
+    let mut push_item = |raw_sheet: &str, raw_ref: &str| -> Result<(), ConsorsOfficeError> {
+        let (r, c) = parse_strict_cell_coord(raw_ref, LAST_ROW, LAST_COL)
+            .ok_or_else(|| invalid(format!("잘못된 조사식 셀 참조: {raw_ref}")))?;
+        let item = WorkbookWatchItem {
+            sheet: raw_sheet.trim().to_string(),
+            cell_ref: format_cell_coord(r, c),
+        };
+        validate_watch_items(std::slice::from_ref(&item), &name_refs, LAST_ROW, LAST_COL)?;
+        let duplicate = items.iter().any(|existing| {
+            existing.sheet.eq_ignore_ascii_case(&item.sheet) && existing.cell_ref == item.cell_ref
+        });
+        if duplicate {
+            return Ok(());
+        }
+        if items.len() >= MAX_WATCH_ITEMS {
+            return Err(budget(format!(
+                "조사식 항목 수가 한도({MAX_WATCH_ITEMS})를 초과했습니다."
+            )));
+        }
+        items.push(item);
+        Ok(())
+    };
     while let Some(ev) = reader.next_event()? {
-        if let XmlEvent::Start { name, attrs } = ev {
-            if loc(name) == "watchItem" {
-                if items.len() >= MAX_WATCH_ITEMS {
-                    return Err(budget(format!(
-                        "조사식 항목 수가 한도({MAX_WATCH_ITEMS})를 초과했습니다."
-                    )));
+        match ev {
+            XmlEvent::Start { name, attrs } => match loc(name) {
+                "watchWindow" => in_watch_window = true,
+                "watchItem" => {
+                    let raw_sheet = attr(&attrs, "sheet")
+                        .ok_or_else(|| invalid("조사식 항목에 시트 이름이 없습니다."))?;
+                    let raw_ref = attr(&attrs, "ref")
+                        .ok_or_else(|| invalid("조사식 항목에 셀 참조가 없습니다."))?;
+                    push_item(&raw_sheet, &raw_ref)?;
                 }
-                let raw_sheet = attr(&attrs, "sheet")
-                    .ok_or_else(|| invalid("조사식 항목에 시트 이름이 없습니다."))?;
-                let raw_ref = attr(&attrs, "ref")
-                    .ok_or_else(|| invalid("조사식 항목에 셀 참조가 없습니다."))?;
-                let (r, c) = parse_strict_cell_coord(&raw_ref, LAST_ROW, LAST_COL)
-                    .ok_or_else(|| invalid(format!("잘못된 조사식 셀 참조: {raw_ref}")))?;
-                let item = WorkbookWatchItem {
-                    sheet: raw_sheet.trim().to_string(),
-                    cell_ref: format_cell_coord(r, c),
-                };
-                validate_watch_items(std::slice::from_ref(&item), &name_refs, LAST_ROW, LAST_COL)?;
-                items.push(item);
+                "watch" if in_watch_window => {
+                    let raw_sheet = attr(&attrs, "sheet")
+                        .ok_or_else(|| invalid("조사식 항목에 시트 이름이 없습니다."))?;
+                    let raw_ref = attr(&attrs, "r")
+                        .or_else(|| attr(&attrs, "ref"))
+                        .ok_or_else(|| invalid("조사식 항목에 셀 참조가 없습니다."))?;
+                    push_item(&raw_sheet, &raw_ref)?;
+                }
+                _ => {}
+            },
+            XmlEvent::End(name) if loc(name) == "watchWindow" => {
+                in_watch_window = false;
             }
+            _ => {}
         }
     }
     Ok(items)

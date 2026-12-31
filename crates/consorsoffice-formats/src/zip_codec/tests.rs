@@ -343,3 +343,93 @@ fn replace_entry_recompresses_only_the_target_and_keeps_other_payloads() {
     }
     assert!(ZipArchiveCodec::replace_entry(&archive, "missing.xml", b"x", &policy).is_err());
 }
+
+#[test]
+fn replace_entry_rejects_tampered_stored_entry_crc() {
+    let entries = vec![
+        (
+            "xl/workbook.xml".to_string(),
+            b"<workbook><sheets/></workbook>".to_vec(),
+        ),
+        (
+            "xl/media/image.png".to_string(),
+            b"stored-image-payload-not-compressed".to_vec(),
+        ),
+    ];
+    let archive = ZipArchiveCodec::pack_compressed(&entries).unwrap();
+    let policy = ZipSecurityPolicy::default();
+    let record = ZipArchiveCodec::collect_records(&archive, &policy)
+        .unwrap()
+        .into_iter()
+        .find(|record| record.path == "xl/media/image.png")
+        .unwrap();
+    assert_eq!(record.method, ZipArchiveCodec::METHOD_STORE);
+    let mut tampered = archive.clone();
+    tampered[record.data_start] ^= 0xFF;
+    let err = ZipArchiveCodec::replace_entry(
+        &tampered,
+        "xl/workbook.xml",
+        b"<workbook><sheets><sheet name=\"A\"/></sheets></workbook>",
+        &policy,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(&err, crate::ConsorsOfficeError::CorruptedContainer(msg) if msg.contains("CRC-32")),
+        "stored non-target tamper must fail closed in replace_entry: {err:?}"
+    );
+}
+
+#[test]
+fn replace_entry_preserves_tampered_deflate_entry_and_read_rejects_it() {
+    let entries = vec![
+        (
+            "xl/workbook.xml".to_string(),
+            b"<workbook><sheets/></workbook>".to_vec(),
+        ),
+        (
+            "xl/worksheets/sheet1.xml".to_string(),
+            b"<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>123</v></c></row></sheetData></worksheet>"
+                .repeat(30),
+        ),
+    ];
+    let archive = ZipArchiveCodec::pack_compressed(&entries).unwrap();
+    let policy = ZipSecurityPolicy::default();
+    let record = ZipArchiveCodec::collect_records(&archive, &policy)
+        .unwrap()
+        .into_iter()
+        .find(|record| record.path == "xl/worksheets/sheet1.xml")
+        .unwrap();
+    assert_eq!(record.method, ZipArchiveCodec::METHOD_DEFLATE);
+    // Corrupt the CRC metadata consistently in both local and central records while leaving the
+    // compressed payload intact, so structure validation accepts the tampered input.
+    let mut tampered = archive.clone();
+    let wrong_crc = record.expected_crc ^ 0xFFFF_FFFF;
+    tampered[record.local_offset + 14..record.local_offset + 18]
+        .copy_from_slice(&wrong_crc.to_le_bytes());
+    tampered[record.central_start + 16..record.central_start + 20]
+        .copy_from_slice(&wrong_crc.to_le_bytes());
+    ZipArchiveCodec::verify_structure(&tampered, &policy).unwrap();
+
+    let updated = ZipArchiveCodec::replace_entry(
+        &tampered,
+        "xl/workbook.xml",
+        b"<workbook><sheets><sheet name=\"A\"/></sheets></workbook>",
+        &policy,
+    )
+    .expect("deflate entries are copied without inflating in replace_entry");
+    let err = ZipArchiveCodec::unpack(&updated, &policy).unwrap_err();
+    assert!(
+        matches!(&err, crate::ConsorsOfficeError::CorruptedContainer(msg) if msg.contains("CRC-32")),
+        "tampered deflate CRC metadata must be rejected at the read boundary: {err:?}"
+    );
+    // The tampered compressed bytes themselves were copied verbatim.
+    let updated_record = ZipArchiveCodec::collect_records(&updated, &policy)
+        .unwrap()
+        .into_iter()
+        .find(|record| record.path == "xl/worksheets/sheet1.xml")
+        .unwrap();
+    assert_eq!(
+        &updated[updated_record.data_start..updated_record.data_start + updated_record.comp_size],
+        &tampered[record.data_start..record.data_start + record.comp_size]
+    );
+}

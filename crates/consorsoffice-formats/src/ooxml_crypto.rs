@@ -450,14 +450,18 @@ fn decrypt_agile(
     Ok(plain)
 }
 
-struct OffcryptoStreams {
-    enc_info: Vec<u8>,
-    enc_pkg: Vec<u8>,
-    ver_major: u16,
-    ver_minor: u16,
+pub(crate) struct OffcryptoStreams {
+    pub(crate) enc_info: Vec<u8>,
+    pub(crate) enc_pkg: Vec<u8>,
+    pub(crate) ver_major: u16,
+    pub(crate) ver_minor: u16,
 }
 
-fn unpack_offcrypto_streams(ole2_bytes: &[u8]) -> Result<OffcryptoStreams, ConsorsOfficeError> {
+/// Extracts and bounds-checks the `EncryptionInfo` and `EncryptedPackage` streams through our
+/// OLE2 reader, which walks DIFAT chains and mini streams as well as flat containers.
+pub(crate) fn unpack_offcrypto_streams(
+    ole2_bytes: &[u8],
+) -> Result<OffcryptoStreams, ConsorsOfficeError> {
     if ole2_bytes.is_empty() {
         return Err(ConsorsOfficeError::EmptyPayload);
     }

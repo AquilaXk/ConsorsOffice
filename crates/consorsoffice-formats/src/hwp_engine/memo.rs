@@ -324,7 +324,7 @@ fn parse_section_memos(
     section_index: usize,
     out: &mut Vec<HwpMemo>,
 ) -> Result<(), ConsorsOfficeError> {
-    let mut reader = XmlReader::new(xml);
+    let reader = XmlReader::new(xml);
     let mut stack: Vec<&str> = Vec::new();
     let mut para_nesting: usize = 0;
     let mut next_para: usize = 0;
@@ -333,10 +333,7 @@ fn parse_section_memos(
     let mut active: Vec<MemoBuilder> = Vec::new();
     let mut sublist_depth: usize = 0;
 
-    loop {
-        let Some(event) = reader.next() else {
-            break;
-        };
+    for event in reader {
         match event? {
             XmlEvent::Start { name, attrs } => {
                 let local = local_name(name);
@@ -691,16 +688,14 @@ fn patch_section_xml(
                     open_memo_field = Some((span.start, fid, chosen));
                 }
             }
-            XmlEvent::End(name) => {
-                if local_name(name) == "fieldBegin" {
-                    if let Some((start, fid, chosen)) = open_memo_field.take() {
-                        let end = reader.last_event_span().end;
-                        let replacement = match chosen {
-                            Some(memo) => build_memo_field_xml(&fid, &memo),
-                            None => neutral_memo_field_xml(&fid),
-                        };
-                        edits.push((start, end, replacement));
-                    }
+            XmlEvent::End(name) if local_name(name) == "fieldBegin" => {
+                if let Some((start, fid, chosen)) = open_memo_field.take() {
+                    let end = reader.last_event_span().end;
+                    let replacement = match chosen {
+                        Some(memo) => build_memo_field_xml(&fid, &memo),
+                        None => neutral_memo_field_xml(&fid),
+                    };
+                    edits.push((start, end, replacement));
                 }
             }
             _ => {}

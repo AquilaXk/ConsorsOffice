@@ -1873,8 +1873,12 @@ impl HwpEditorSession {
                 let new_id = intern_para_shape(doc, ps)?;
                 id_map.push((old_id, new_id));
             }
-            for p_idx in start_p..=end_p {
-                let p = &mut doc.sections[section].paragraphs[p_idx];
+            for p in doc.sections[section]
+                .paragraphs
+                .iter_mut()
+                .take(end_p + 1)
+                .skip(start_p)
+            {
                 if let Some((_, new_id)) = id_map.iter().find(|(old, _)| *old == p.para_shape_id) {
                     p.para_shape_id = *new_id;
                     p.line_segs.clear();

@@ -1953,6 +1953,31 @@ export class InputHandler {
    * 클릭 좌표 근처에 표가 있는지 확인한다 (표 바깥에서 클릭한 경우).
    * 페이지 레이아웃의 실제 표 컨트롤 인덱스를 우선 사용하고, 보조로 주변 문단을 검사한다.
    */
+  /** Note-scoped table under the pointer (note tables cannot enter cell editing). */
+  private findNoteTableAtClick(
+    pageIdx: number,
+    pageX: number,
+    pageY: number,
+  ): { sec: number; ppi: number; ci: number; noteRef: any; pageIndex: number } | null {
+    try {
+      const controls = this.wasm.getPageControlLayout(pageIdx).controls;
+      for (const item of controls) {
+        if (item.type !== 'table' || !item.noteRef) continue;
+        if (pageX >= item.x && pageX <= item.x + item.w
+          && pageY >= item.y && pageY <= item.y + item.h) {
+          return {
+            sec: item.secIdx ?? 0,
+            ppi: item.paraIdx ?? 0,
+            ci: item.controlIdx ?? 0,
+            noteRef: item.noteRef,
+            pageIndex: pageIdx,
+          };
+        }
+      }
+    } catch { /* 레이아웃 조회 실패 */ }
+    return null;
+  }
+
   private findTableByOuterClick(
     pageIdx: number,
     pageX: number, pageY: number,
@@ -1994,6 +2019,17 @@ export class InputHandler {
 
   /** 표 객체 선택 상태 컨텍스트 메뉴 항목 */
   private getTableObjectContextMenuItems(): ContextMenuItem[] {
+    const selectedTable = this.cursor.getSelectedTableRef();
+    if (selectedTable?.noteRef) {
+      return [
+        { type: 'command', commandId: 'edit:cut' },
+        { type: 'command', commandId: 'edit:copy' },
+        { type: 'separator' },
+        { type: 'command', commandId: 'table:cell-props', label: t('menu.context.tableProperties') },
+        { type: 'separator' },
+        { type: 'command', commandId: 'edit:delete' },
+      ];
+    }
     return [
       { type: 'command', commandId: 'edit:cut' },
       { type: 'command', commandId: 'edit:copy' },
@@ -2037,12 +2073,33 @@ export class InputHandler {
     // Footnote/endnote objects: only chart data editing is addressable by note ref; other
     // object commands would fall back to the body control at the root paragraph address.
     if (ref?.noteRef) {
-      if (ref.type === 'ole' && this.isChartDataEditable(ref)) {
-        return [
-          { type: 'command', commandId: 'insert:chart-data-edit', label: t('menu.context.chartDataEdit') },
-        ];
+      const noteItems: ContextMenuItem[] = [
+        { type: 'command', commandId: 'edit:cut' },
+        { type: 'command', commandId: 'edit:copy' },
+        { type: 'separator' },
+      ];
+      if (ref.type === 'equation' || ref.type === 'ole') {
+        noteItems.push(
+          {
+            type: 'command',
+            commandId: 'insert:equation-edit',
+            label: ref.type === 'ole' ? t('menu.context.equationConvertEdit') : t('menu.context.equationEdit'),
+          },
+          { type: 'separator' },
+        );
       }
-      return [];
+      if (ref.type === 'ole' && this.isChartDataEditable(ref)) {
+        noteItems.push(
+          { type: 'command', commandId: 'insert:chart-data-edit', label: t('menu.context.chartDataEdit') },
+          { type: 'separator' },
+        );
+      }
+      noteItems.push(
+        { type: 'command', commandId: 'insert:picture-props', label: t('menu.context.objectProperties') },
+        { type: 'separator' },
+        { type: 'command', commandId: 'insert:picture-delete', label: t('menu.context.objectDelete') },
+      );
+      return noteItems;
     }
     const items: ContextMenuItem[] = [
       { type: 'command', commandId: 'edit:cut' },
@@ -4588,6 +4645,41 @@ export class InputHandler {
     }
     try {
       const zoom = this.viewportManager.getZoom();
+      if (ref.noteRef) {
+        const pageIndex = ref.pageIndex ?? this.cursor.getRect()?.pageIndex ?? 0;
+        const nr = ref.noteRef;
+        const seen: Set<string> = (this._noteTablePrefetch ??= new Set<string>());
+        const key = `${nr.kind}:${nr.sectionIdx}:${nr.paraIdx}:${nr.controlIdx}:${nr.noteParaIdx}:${nr.innerControlIdx}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          void this.wasm.prefetchNoteObjectProperties(nr, 'table')
+            .then(() => {
+              const cur = this.cursor.getSelectedTableRef?.();
+              if (cur?.noteRef && cur.noteRef.innerControlIdx === nr.innerControlIdx
+                && cur.noteRef.noteParaIdx === nr.noteParaIdx && cur.noteRef.controlIdx === nr.controlIdx) {
+                this.renderTableObjectSelection();
+              }
+            })
+            .catch(() => { seen.delete(key); });
+        }
+        const item = this.wasm.getPageControlLayout(pageIndex).controls.find((ctrl: any) =>
+          ctrl.type === 'table' && ctrl.noteRef
+          && ctrl.noteRef.kind === nr.kind && ctrl.noteRef.sectionIdx === nr.sectionIdx
+          && ctrl.noteRef.paraIdx === nr.paraIdx && ctrl.noteRef.controlIdx === nr.controlIdx
+          && ctrl.noteRef.noteParaIdx === nr.noteParaIdx && ctrl.noteRef.innerControlIdx === nr.innerControlIdx);
+        if (!item) {
+          this.clearTableObjectSelectionRender();
+          return;
+        }
+        this.tableObjectRenderer.renderMultiPage(
+          [{ pageIndex, x: item.x, y: item.y, width: item.w, height: item.h }],
+          zoom,
+          false,
+          true,
+        );
+        this.eventBus.emit('editing-page-changed', pageIndex);
+        return;
+      }
       const pageHint = this.cursor.getRect()?.pageIndex;
       // 셀 bbox를 페이지별로 그룹화하여 합집합 계산 (다중 페이지 표 지원)
       let cellBboxes: { cellIdx: number; row: number; col: number; rowSpan: number; colSpan: number; pageIndex: number; x: number; y: number; w: number; h: number }[];
@@ -5983,6 +6075,16 @@ export class InputHandler {
       const ref = this.cursor.getSelectedPictureRef();
       if (ref) {
         try {
+          if (ref.noteRef) {
+            const objectType = _picture.noteObjectTypeForRef(ref);
+            const payload = await this.wasm.copyNoteObjectAsync(ref.noteRef, objectType);
+            const text = String(payload.text ?? '[개체]');
+            const markedHtml = _keyboard.prepareRhwpInternalClipboardHtml(this, '', text);
+            if (!isCurrent()) return false;
+            await _keyboard.writeTextHtmlToClipboard(text, markedHtml)
+              .catch(() => { if (isCurrent()) return navigator.clipboard.writeText(text); });
+            return isCurrent();
+          }
           const cellPathJson = _keyboard.pictureCellPathJson(ref);
           const result = this.wasm.copyControl(ref.sec, ref.ppi, ref.ci, cellPathJson);
           if (JSON.parse(result).ok !== true) return false;
@@ -6009,6 +6111,15 @@ export class InputHandler {
       const ref = this.cursor.getSelectedTableRef();
       if (ref) {
         try {
+          if (ref.noteRef) {
+            const payload = await this.wasm.copyNoteObjectAsync(ref.noteRef, 'table');
+            const text = String(payload.text ?? '[표]');
+            const markedHtml = _keyboard.prepareRhwpInternalClipboardHtml(this, '', text);
+            if (!isCurrent()) return false;
+            await _keyboard.writeTextHtmlToClipboard(text, markedHtml)
+              .catch(() => { if (isCurrent()) return navigator.clipboard.writeText(text); });
+            return isCurrent();
+          }
           const target = tableObjectClipboardTarget(ref);
           const result = this.wasm.copyControl(
             ref.sec, ref.ppi, target.controlIndex, target.ownerCellPathJson,
@@ -6109,6 +6220,14 @@ export class InputHandler {
           return this.cursor.getPosition();
         }});
         this.eventBus.emit('picture-object-selection-changed', false);
+      } else if (table?.noteRef) {
+        const noteRef = table.noteRef;
+        this.cursor.moveOutOfSelectedTable();
+        this.eventBus.emit('table-object-selection-changed', false);
+        this.executeOperation({ kind: 'snapshot', operationType: 'cutTable', operation: (wasm: WasmBridge) => {
+          wasm.deleteNoteObject(noteRef, 'table');
+          return this.cursor.getPosition();
+        }});
       } else {
         this.cursor.moveOutOfSelectedTable();
         this.executeOperation({ kind: 'snapshot', operationType: 'cutTable', operation: (wasm: WasmBridge) => {
@@ -6147,6 +6266,17 @@ export class InputHandler {
     if (this.cursor.isInTableObjectSelection()) {
       const ref = this.cursor.getSelectedTableRef();
       if (!ref) return;
+      if (ref.noteRef) {
+        const noteRef = ref.noteRef;
+        this.cursor.moveOutOfSelectedTable();
+        this.eventBus.emit('table-object-selection-changed', false);
+        this.executeOperation({ kind: 'snapshot', operationType: 'deleteTable', operation: (wasm: WasmBridge) => {
+          wasm.deleteNoteObject(noteRef, 'table');
+          return this.cursor.getPosition();
+        }});
+        this.updateCaret();
+        return;
+      }
       if (ref.cellPath && ref.cellPath.length > 1) {
         const outerPath = ref.cellPath.slice(0, -1);
         const innerCtrl = ref.cellPath[ref.cellPath.length - 1].controlIndex;

@@ -30,3 +30,7 @@ mod hwpx_pages_ppt_pd332;
 mod hwpx_table_in_run;
 mod legacy_writers;
 mod native_package_pd265;
+
+mod hwp_note_output_paths_pd1198;
+
+mod hwp_note_edit_pd1198;

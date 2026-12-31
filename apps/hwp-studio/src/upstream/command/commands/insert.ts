@@ -23,6 +23,7 @@ import type { ShapeType } from '@/ui/shape-picker';
 import type { CellPathLike } from '@/core/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { InputHandler } from '@/engine/input-handler';
+import { noteObjectTypeForRef } from '@/engine/input-handler-picture';
 import { SetObjectPropsCommand, SetZOrderCommand, type RefreshPolicy } from '@/engine/command';
 import { getObjectProps, setObjectProps, type ObjectPropsRef } from '@/engine/object-props';
 
@@ -370,6 +371,33 @@ export const insertCommands: CommandDef[] = [
       if (!ih) return;
       const ref = ih.getSelectedPictureRef();
       if (!ref) return;
+      if (ref.noteRef) {
+        const noteRef = ref.noteRef;
+        const objectType = ref.type === 'equation' ? 'equation' : noteObjectTypeForRef(ref);
+        void (async () => {
+          try {
+            await services.wasm.prefetchNoteObjectProperties(noteRef, objectType);
+          } catch (err) {
+            console.warn('[insert:picture-props] 각주·미주 개체 속성 조회 실패:', err);
+            return;
+          }
+          if (ref.type === 'equation') {
+            if (!equationPropsDialog) {
+              equationPropsDialog = new EquationPropertiesDialog(services.wasm, services.eventBus, services);
+            }
+            equationPropsDialog.open(ref.sec, ref.ppi, ref.ci, ref.cellIdx, ref.cellParaIdx, noteRef);
+            return;
+          }
+          if (!picturePropsDialog) {
+            picturePropsDialog = new PicturePropsDialog(services.wasm, services.eventBus, services);
+          }
+          picturePropsDialog.open(
+            ref.sec, ref.ppi, ref.ci, ref.type, ref.headerFooter,
+            undefined, undefined, noteRef,
+          );
+        })();
+        return;
+      }
       if (ref.type === 'equation') {
         if (!equationPropsDialog) {
           equationPropsDialog = new EquationPropertiesDialog(services.wasm, services.eventBus, services);
@@ -466,6 +494,22 @@ export const insertCommands: CommandDef[] = [
         if (!promoted) return;
         ih.selectPictureObject(oleRef.sec, promoted.paraIdx, promoted.controlIdx, 'equation');
         ref = { ...oleRef, ppi: promoted.paraIdx, ci: promoted.controlIdx, type: 'equation' };
+      }
+      if (ref.noteRef) {
+        const noteRef = ref.noteRef;
+        void (async () => {
+          try {
+            await services.wasm.prefetchNoteObjectProperties(noteRef, 'equation');
+          } catch (err) {
+            console.warn('[insert:equation-edit] 각주·미주 수식 속성 조회 실패:', err);
+            return;
+          }
+          if (!equationEditorDialog) {
+            equationEditorDialog = new EquationEditorDialog(services.wasm, services.eventBus, services);
+          }
+          equationEditorDialog.open(ref.sec, ref.ppi, ref.ci, ref.cellIdx, ref.cellParaIdx, noteRef);
+        })();
+        return;
       }
       if (!equationEditorDialog) {
         equationEditorDialog = new EquationEditorDialog(services.wasm, services.eventBus, services);
@@ -577,6 +621,13 @@ export const insertCommands: CommandDef[] = [
       const ref = ih.getSelectedPictureRef();
       if (!ref) return;
       recordObjectMutation(ih, 'deleteObject', (wasm) => {
+        if (ref.noteRef) {
+          wasm.deleteNoteObject(
+            ref.noteRef,
+            ref.type === 'equation' ? 'equation' : noteObjectTypeForRef(ref),
+          );
+          return;
+        }
         // [#7105] OLE 는 코어에서 `Control::Shape(Ole)` 다 — 그림 삭제(`deletePictureControl`)는
         // `Control::Picture` 만 받아 거부하므로 도형 삭제로 보낸다. 키보드 Delete 경로
         // (`deleteObjectControl`)와 같은 종류 집합이다.

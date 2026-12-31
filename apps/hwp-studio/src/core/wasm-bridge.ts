@@ -4623,11 +4623,364 @@ export class WasmBridge {
     }, true);
     return JSON.stringify({ ok: true });
   }
-  getNoteEquationProperties(_noteRef?: NoteControlRef): EquationProperties {
-    throw new Error('각주·미주 안의 수식 속성은 지원하지 않습니다.');
+  private noteObjectCache = new Map<string, Record<string, unknown>>();
+
+  private normalizeBridgeNoteRef(raw: unknown): NoteControlRef | undefined {
+    if (!isRecord(raw)) return undefined;
+    if (raw.kind !== 'footnote' && raw.kind !== 'endnote') return undefined;
+    const fields = [raw.sectionIdx, raw.paraIdx, raw.controlIdx, raw.noteParaIdx, raw.innerControlIdx];
+    if (!fields.every((value) => typeof value === 'number' && Number.isInteger(value))) return undefined;
+    return {
+      kind: raw.kind,
+      sectionIdx: raw.sectionIdx as number,
+      paraIdx: raw.paraIdx as number,
+      controlIdx: raw.controlIdx as number,
+      noteParaIdx: raw.noteParaIdx as number,
+      innerControlIdx: raw.innerControlIdx as number,
+    };
   }
-  setNoteEquationProperties(_noteRef?: NoteControlRef, _props?: Record<string, unknown> | string): string {
-    throw new Error('각주·미주 안의 수식 속성은 지원하지 않습니다.');
+
+  private normalizeNoteObjectProps(objectType: string, raw: Record<string, unknown>): Record<string, unknown> {
+    const width = numOr(raw.width, 0);
+    const height = numOr(raw.height, 0);
+    const base: Record<string, unknown> = {
+      width,
+      height,
+      treatAsChar: boolOr(raw.treatAsChar, true),
+      textWrap: strOr(raw.textWrap, 'TopAndBottom'),
+      vertRelTo: 'Para',
+      vertAlign: 'Top',
+      horzRelTo: 'Para',
+      horzAlign: 'Left',
+      vertOffset: numOr(raw.vertOffset, 0),
+      horzOffset: numOr(raw.horzOffset, 0),
+      description: strOr(raw.description, ''),
+      sizeProtect: false,
+      restrictInPage: true,
+      allowOverlap: false,
+      rotationAngle: 0,
+      horzFlip: false,
+      vertFlip: false,
+      brightness: 0,
+      contrast: 0,
+      effect: 'RealPic',
+      transparency: 0,
+      originalWidth: width,
+      originalHeight: height,
+      cropLeft: 0,
+      cropTop: 0,
+      cropRight: 0,
+      cropBottom: 0,
+      paddingLeft: 0,
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      outerMarginLeft: 0,
+      outerMarginTop: 0,
+      outerMarginRight: 0,
+      outerMarginBottom: 0,
+      borderColor: 0,
+      borderWidth: 0,
+      hasCaption: false,
+      captionDirection: 'Bottom',
+      captionVertAlign: 'Center',
+      captionWidth: 0,
+      captionSpacing: 0,
+      captionMaxWidth: 0,
+      captionIncludeMargin: false,
+    };
+    if (objectType === 'shape' || objectType === 'line') {
+      return {
+        ...base,
+        ...raw,
+        borderColor: numOr(raw.strokeColor, 0),
+        borderWidth: numOr(raw.strokeWidth, 0),
+        fillBgColor: typeof raw.fillColor === 'number' ? raw.fillColor : undefined,
+        lineType: 1,
+        textWrap: strOr(raw.textWrap, 'TopAndBottom'),
+        vertOffset: numOr(raw.vertOffset, 0),
+        horzOffset: numOr(raw.horzOffset, 0),
+      };
+    }
+    return { ...base, ...raw };
+  }
+
+  private noteObjectPatchFor(objectType: string, patch: Record<string, unknown>): Record<string, unknown> {
+    const allowed = new Set<string>(
+      objectType === 'picture'
+        ? ['width', 'height', 'treatAsChar', 'textWrap', 'description']
+        : objectType === 'table'
+          ? ['width', 'height', 'treatAsChar', 'repeatHeader', 'pageBreak', 'cellSpacing',
+             'outerMarginLeft', 'outerMarginRight', 'outerMarginTop', 'outerMarginBottom', 'textWrap']
+          : objectType === 'equation'
+            ? ['script', 'fontSize', 'color', 'width', 'height', 'treatAsChar']
+            : ['width', 'height', 'treatAsChar', 'textWrap', 'horzOffset', 'vertOffset',
+               'strokeColor', 'strokeWidth', 'fillColor'],
+    );
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch ?? {})) {
+      if (allowed.has(key)) {
+        out[key] = value;
+        continue;
+      }
+      if ((objectType === 'shape' || objectType === 'line')) {
+        if (key === 'borderColor') out.strokeColor = value;
+        else if (key === 'borderWidth') out.strokeWidth = value;
+        else if (key === 'fillBgColor') out.fillColor = typeof value === 'number' ? value : null;
+      }
+    }
+    return out;
+  }
+
+  getNoteTableProperties(noteRef: NoteControlRef): TableProperties {
+    const raw = this.getNoteObjectProperties(noteRef, 'table');
+    const pb = typeof raw.pageBreakCode === 'number'
+      ? raw.pageBreakCode
+      : (strOr(raw.pageBreak, 'Cell') === 'None' ? 0 : strOr(raw.pageBreak, 'Cell') === 'Table' ? 2 : 1);
+    return {
+      cellSpacing: numOr(raw.cellSpacing, 0),
+      paddingLeft: 0,
+      paddingRight: 0,
+      paddingTop: 0,
+      paddingBottom: 0,
+      pageBreak: pb,
+      repeatHeader: boolOr(raw.repeatHeader, true),
+      treatAsChar: boolOr(raw.treatAsChar, true),
+      tableWidth: numOr(raw.tableWidth, numOr(raw.width, 0)),
+      tableHeight: numOr(raw.tableHeight, numOr(raw.height, 0)),
+      outerLeft: numOr(raw.outerLeft, 0),
+      outerRight: numOr(raw.outerRight, 0),
+      outerTop: numOr(raw.outerTop, 0),
+      outerBottom: numOr(raw.outerBottom, 0),
+      borderFillId: numOr(raw.borderFillId, 0),
+      textWrap: strOr(raw.textWrap, 'TopAndBottom'),
+    };
+  }
+
+  setNoteTableProperties(noteRef: NoteControlRef, props: Record<string, unknown>): string {
+    const patch: Record<string, unknown> = {};
+    if (typeof props.treatAsChar === 'boolean') patch.treatAsChar = props.treatAsChar;
+    if (typeof props.repeatHeader === 'boolean') patch.repeatHeader = props.repeatHeader;
+    if (props.pageBreak !== undefined) {
+      patch.pageBreak = typeof props.pageBreak === 'number'
+        ? (props.pageBreak === 0 ? 'None' : props.pageBreak === 2 ? 'Table' : 'Cell')
+        : props.pageBreak;
+    }
+    if (typeof props.cellSpacing === 'number') patch.cellSpacing = props.cellSpacing;
+    if (typeof props.textWrap === 'string') patch.textWrap = props.textWrap;
+    if (typeof props.tableWidth === 'number') patch.width = props.tableWidth;
+    if (typeof props.tableHeight === 'number') patch.height = props.tableHeight;
+    if (typeof props.outerLeft === 'number') patch.outerMarginLeft = props.outerLeft;
+    if (typeof props.outerRight === 'number') patch.outerMarginRight = props.outerRight;
+    if (typeof props.outerTop === 'number') patch.outerMarginTop = props.outerTop;
+    if (typeof props.outerBottom === 'number') patch.outerMarginBottom = props.outerBottom;
+    if (typeof props.width === 'number') patch.width = props.width;
+    if (typeof props.height === 'number') patch.height = props.height;
+    return this.setNoteObjectProperties(noteRef, 'table', patch);
+  }
+
+  private noteObjectCacheKey(noteRef: NoteControlRef, objectType: string): string {
+    const nr = this.normalizeBridgeNoteRef(noteRef) ?? noteRef;
+    return [
+      objectType,
+      nr.kind,
+      nr.sectionIdx,
+      nr.paraIdx,
+      nr.controlIdx,
+      nr.noteParaIdx,
+      nr.innerControlIdx,
+    ].join(':');
+  }
+
+  /** Fetches note-scoped object properties and stores them for synchronous dialog reads. */
+  async prefetchNoteObjectProperties(
+    noteRef: NoteControlRef,
+    objectType: string,
+  ): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    const { response } = await this.invokeRaw({
+      op: 'getNoteObjectProperties',
+      sessionId: sid,
+      noteRef: normalized,
+      objectType,
+    });
+    if (response.ok !== true) {
+      throw new Error(strOr(response.error, '각주·미주 개체 속성을 읽지 못했습니다.'));
+    }
+    const properties = isRecord(response.properties) ? response.properties : {};
+    const normalizedProps = this.normalizeNoteObjectProps(objectType, properties);
+    this.noteObjectCache.set(this.noteObjectCacheKey(normalized, objectType), normalizedProps);
+    return { ...normalizedProps };
+  }
+
+  getNoteObjectProperties(
+    noteRef: NoteControlRef,
+    objectType: string,
+  ): Record<string, unknown> {
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    const cached = this.noteObjectCache.get(this.noteObjectCacheKey(normalized, objectType));
+    if (!cached) throw new Error('각주·미주 개체 속성을 먼저 불러와야 합니다.');
+    return { ...cached };
+  }
+
+  setNoteObjectProperties(
+    noteRef: NoteControlRef,
+    objectType: string,
+    patch: Record<string, unknown>,
+  ): string {
+    this.requireSessionId();
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    const filtered = this.noteObjectPatchFor(objectType, patch ?? {});
+    if (Object.keys(filtered).length === 0) return JSON.stringify({ ok: true, changed: false });
+    this.enqueueMutationOp('setNoteObjectProperties', {
+      noteRef: normalized,
+      objectType,
+      patch: filtered,
+    }, true);
+    const key = this.noteObjectCacheKey(normalized, objectType);
+    const cached = this.noteObjectCache.get(key);
+    if (cached) this.noteObjectCache.set(key, { ...cached, ...filtered });
+    return JSON.stringify({ ok: true });
+  }
+
+  deleteNoteObject(noteRef: NoteControlRef, objectType: string): string {
+    this.requireSessionId();
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    this.enqueueMutationOp('deleteNoteObject', {
+      noteRef: normalized,
+      objectType,
+    }, true);
+    this.noteObjectCache.delete(this.noteObjectCacheKey(normalized, objectType));
+    return JSON.stringify({ ok: true });
+  }
+
+  async copyNoteObjectAsync(noteRef: NoteControlRef, objectType: string): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    const { response } = await this.invokeRaw({
+      op: 'copyNoteObject',
+      sessionId: sid,
+      noteRef: normalized,
+      objectType,
+    });
+    if (response.ok !== true) {
+      throw new Error(strOr(response.error, '각주·미주 개체를 복사하지 못했습니다.'));
+    }
+    this._clipboardText = strOr(response.text, '[개체]');
+    return response;
+  }
+
+  async cutNoteObjectAsync(noteRef: NoteControlRef, objectType: string): Promise<Record<string, unknown>> {
+    await this.flushPendingOps();
+    const sid = this.requireSessionId();
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    const { response } = await this.invokeRaw({
+      op: 'cutNoteObject',
+      sessionId: sid,
+      noteRef: normalized,
+      objectType,
+      includeDirtyPagesMax: 4,
+      includeCacheSync: true,
+      caretPos: { ...this._caretPos },
+    });
+    this.applyEditTurnDelta(response);
+    this.onViewSyncNeeded?.();
+    const result = isRecord(response.result) ? response.result : response;
+    this.noteObjectCache.delete(this.noteObjectCacheKey(normalized, objectType));
+    return result;
+  }
+
+  moveNoteObject(
+    noteRef: NoteControlRef,
+    objectType: string,
+    targetNoteParaIdx: number,
+    targetRunIndex?: number,
+  ): string {
+    this.requireSessionId();
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    this.enqueueMutationOp('moveNoteObject', {
+      noteRef: normalized,
+      objectType,
+      targetNoteParaIdx,
+      ...(targetRunIndex !== undefined ? { targetRunIndex } : {}),
+    }, true);
+    return JSON.stringify({ ok: true });
+  }
+
+  resizeNoteObject(
+    noteRef: NoteControlRef,
+    objectType: string,
+    width?: number,
+    height?: number,
+  ): string {
+    this.requireSessionId();
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    this.enqueueMutationOp('resizeNoteObject', {
+      noteRef: normalized,
+      objectType,
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+    }, true);
+    return JSON.stringify({ ok: true });
+  }
+
+  getNoteEquationProperties(noteRef?: NoteControlRef): EquationProperties {
+    if (!noteRef) throw new Error('각주·미주 수식 주소가 필요합니다.');
+    const props = this.getNoteObjectProperties(noteRef, 'equation');
+    return {
+      script: strOr(props.script, ''),
+      fontSize: numOr(props.fontSize, DEFAULT_EQUATION_FONT_SIZE),
+      color: numOr(props.color, 0),
+      width: numOr(props.width, 0),
+      height: numOr(props.height, 0),
+      treatAsChar: boolOr(props.treatAsChar, true),
+      baseline: numOr(props.baseline, 0),
+      fontName: strOr(props.fontName, ''),
+    };
+  }
+
+  setNoteEquationProperties(noteRef?: NoteControlRef, propsRaw?: Record<string, unknown> | string): string {
+    if (!noteRef) throw new Error('각주·미주 수식 주소가 필요합니다.');
+    const props = typeof propsRaw === 'string'
+      ? parseWasmRecord(propsRaw, 'setNoteEquationProperties')
+      : (isRecord(propsRaw) ? propsRaw : null);
+    if (!props) throw new Error('수식 속성 값이 올바르지 않습니다.');
+    const patch: Record<string, unknown> = {};
+    if (typeof props.script === 'string') {
+      if (props.script.length > MAX_EQUATION_SCRIPT_LEN) {
+        throw new Error('수식 스크립트가 허용 길이를 초과했습니다.');
+      }
+      patch.script = props.script;
+    } else if (props.script !== undefined) {
+      throw new Error('수식 스크립트는 문자열이어야 합니다.');
+    }
+    if (props.fontSize !== undefined) patch.fontSize = this.resolveEquationFontSize(props.fontSize);
+    if (props.color !== undefined) patch.color = this.resolveEquationColor(props.color);
+    if (props.width !== undefined) patch.width = numOr(props.width, 0);
+    if (props.height !== undefined) patch.height = numOr(props.height, 0);
+    if (props.treatAsChar !== undefined) patch.treatAsChar = Boolean(props.treatAsChar);
+    const result = this.setNoteObjectProperties(noteRef, 'equation', patch);
+    const cached = this.noteObjectCache.get(this.noteObjectCacheKey(this.normalizeBridgeNoteRef(noteRef)!, 'equation'));
+    if (cached) {
+      if (patch.script !== undefined) cached.script = patch.script;
+      if (patch.fontSize !== undefined) cached.fontSize = patch.fontSize;
+      if (patch.color !== undefined) cached.color = patch.color;
+      if (patch.width !== undefined) cached.width = patch.width;
+      if (patch.height !== undefined) cached.height = patch.height;
+      if (patch.treatAsChar !== undefined) cached.treatAsChar = patch.treatAsChar;
+    }
+    return result;
   }
   async renderEquationPreviewAsync(
     script: string,

@@ -44,6 +44,9 @@ class El {
   }
   get attributes() { return [...this.attrs].map(([name, value]) => ({ name, value })); }
   get childNodes() { return [...this.children]; }
+  hasAttribute(k) { return this.attrs.has(k); }
+  getAttribute(k) { return this.attrs.get(k) ?? null; }
+  setAttribute(k, v) { this.attrs.set(k, v); }
   removeAttribute(k) { this.attrs.delete(k); }
   querySelectorAll() { return this.children.flatMap((c) => [c, ...c.querySelectorAll()]); }
   remove() { this.parent.children = this.parent.children.filter((c) => c !== this); }
@@ -419,9 +422,10 @@ test("the sanitizer keeps what the page renderer writes and drops everything els
     new El("g", {}, [new El("style"), new El("path", { d: "M0 0", stroke: "url(https://evil.example/s.svg#x)" })]),
   ]);
   internals.sanitizeSvg(tree);
-  assert.deepEqual(tree.names(), ["rect", "text", "image", "g"], "listed elements stay, the link keeps its text");
+  assert.deepEqual(tree.names(), ["use", "rect", "text", "image", "g"], "listed elements stay, the link keeps its text");
   assert.deepEqual([...tree.attrs.keys()], ["viewBox", "width", "height"], "no handler, class or style");
-  const [rect, , image, group] = tree.children;
+  const [use, rect, , image, group] = tree.children;
+  assert.deepEqual([...use.attrs.keys()], ["href"]);
   assert.deepEqual([...rect.attrs.keys()], ["x", "fill"]);
   assert.deepEqual([...image.attrs.keys()], ["href", "xlink:href"]);
   assert.deepEqual(group.names(), ["path"]);
@@ -480,4 +484,22 @@ test("svg data urls carrying scripts, handlers, javascript schemes, or external 
   internals.sanitizeSvg(tree);
   const kept = tree.children.filter((c) => c.attrs.has("href")).map((c) => c.attrs.get("href"));
   assert.deepEqual(kept, safeUrls);
+});
+
+test("v2 note picture symbols and use references stay while external references are dropped", async () => {
+  const { internals } = setup({ pages: makePages(1) });
+  const image = new El("image", { href: "data:image/png;base64,AAAA", width: "1", height: "1" });
+  const symbol = new El("symbol", { id: "inl-img-1", viewBox: "0 0 1 1" }, [image]);
+  const goodUse = new El("use", { href: "#inl-img-1", x: "10", y: "20", width: "30", height: "40" });
+  const badUse = new El("use", { href: "https://evil.example/x", x: "0", y: "0" });
+  const tree = new El("svg", {}, [new El("defs", {}, [symbol]), goodUse, badUse]);
+  internals.sanitizeSvg(tree);
+  assert.deepEqual(tree.names(), ["defs", "use", "use"]);
+  assert.deepEqual(symbol.names(), ["image"]);
+  assert.equal(image.attrs.get("href"), "data:image/png;base64,AAAA");
+  assert.deepEqual([...goodUse.attrs.keys()], ["href", "x", "y", "width", "height"]);
+  assert.equal(badUse.attrs.has("href"), false, "an external use reference is stripped");
+  internals.namespaceIds(tree, "p1");
+  assert.equal(symbol.attrs.get("id"), "p1-inl-img-1");
+  assert.equal(goodUse.attrs.get("href"), "#p1-inl-img-1");
 });

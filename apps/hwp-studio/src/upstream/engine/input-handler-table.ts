@@ -700,6 +700,21 @@ export function moveSelectedTable(this: any, key: 'ArrowUp' | 'ArrowDown' | 'Arr
     case 'ArrowDown':  deltaV = step;  break;
   }
 
+  if (ref.noteRef) {
+    try {
+      const props = this.wasm.getNoteTableProperties(ref.noteRef);
+      this.wasm.setNoteObjectProperties(ref.noteRef, 'table', {
+        outerMarginLeft: Math.max(0, props.outerLeft + deltaH),
+        outerMarginTop: Math.max(0, props.outerTop + deltaV),
+      });
+      this.eventBus.emit('document-changed');
+      this.renderTableObjectSelection();
+    } catch (err) {
+      console.warn('[InputHandler] 각주·미주 표 이동 실패:', err);
+    }
+    return;
+  }
+
   try {
     const result = this.wasm.moveTableOffset(ref.sec, ref.ppi, ref.ci, deltaH, deltaV);
     // Undo 기록
@@ -760,6 +775,7 @@ export function moveSelectedPicture(this: any, key: 'ArrowUp' | 'ArrowDown' | 'A
 
 export function updateMoveDrag(this: any, e: MouseEvent): void {
   if (!this.moveDragState) return;
+  if (this.moveDragState.tableRef?.noteRef) return;
   const zoom = this.viewportManager.getZoom();
   const sc = this.container.querySelector('#scroll-content');
   if (!sc) return;
@@ -809,6 +825,13 @@ export function updateMoveDrag(this: any, e: MouseEvent): void {
 
 export function finishMoveDrag(this: any): void {
   const state = this.moveDragState;
+  if (state?.tableRef?.noteRef) {
+    this.isMoveDragging = false;
+    this.moveDragState = null;
+    this.container.style.cursor = '';
+    this.renderTableObjectSelection();
+    return;
+  }
 
   // Undo 기록: 드래그 전체를 하나의 명령으로 기록
   if (state) {

@@ -56,8 +56,8 @@
 | 입력 | 글상자 | 글상자 | 같음 | 편집기 `insert:textbox` | |
 | 입력 | 수식 | 수식 | 같음 | 편집기 `insert:equation` | |
 | 입력 | 문자표 | 문자표 | 같음 | 편집기 `insert:symbols`, PD-396 | Ctrl+F10 |
-| 입력 | 각주 | 각주 | 같음 | 편집기 `insert:footnote` | |
-| 입력 | 미주 | 미주 | 같음 | 편집기 `insert:endnote` | |
+| 입력 | 각주 | 각주 | 같음 | 편집기 `insert:footnote`, `crates/consorsoffice-formats/src/hwp_engine/{note_layout.rs,note_output.rs,note_edit.rs,paint_bridge.rs}`, `crates/consorsoffice-app/ui/hwp-print.js`, PD-1197, PD-1198 | 화면 레이어 트리와 v2 출력(SVG·PNG·PDF·인쇄 미리보기) 모두 각주 문단을 조판해 차트·표·그림·수식·도형을 그린다. 본문에 겹치지 않게 쪽마다 남는 높이 안에 맞추고, 넘치는 블록은 다음 쪽이나 추가 쪽으로 잇는다. 머리말·꼬리말 안 각주는 첫 적용 쪽에 한 번 조판한다. 각주 안 개체는 `noteRef` 주소로 속성·삭제·복사/잘라내기·이동·크기·수식 편집을 한다 |
+| 입력 | 미주 | 미주 | 같음 | 편집기 `insert:endnote`, `crates/consorsoffice-formats/src/hwp_engine/{note_layout.rs,note_output.rs,note_edit.rs}`, PD-1197, PD-1198 | 화면과 v2 출력 모두 미주 문단을 조판하고 예약 미주 쪽을 넘으면 추가 쪽으로 이어 그린다. 미주 안 개체는 `noteRef` 주소로 편집한다 |
 | 입력 | 하이퍼링크 | 하이퍼링크 | 같음 | 편집기 `insert:hyperlink` | Ctrl+K,H |
 | 입력 | 책갈피 | 책갈피 | 같음 | 편집기 `insert:bookmark` | |
 | 입력 | 상호 참조 | 상호 참조 | 일부 | 앱 `insert:cross-reference`, `apps/hwp-studio/index.html`, `apps/hwp-studio/src/command/missing-bundle.ts`, `crates/consorsoffice-app/src/hwp_session.rs`, `crates/consorsoffice-formats/src/hwp_engine/session.rs`, PD-1116 | 공식 이름 확인(출처 63). 편집기 입력 메뉴의 `insert:cross-reference`(Ctrl+K,R)가 `CrossReferenceDialog`를 열어 참조 종류(책갈피·개요 번호·쪽 번호·표·그림·수식·목차)와 대상 이름·표시 문구를 받아 `%xrf`(`CROSS_REF`) 필드를 `insertCrossReference` 세션 op로 넣는다. 대상 이름은 직접 입력받고 문서에서 찾아 보여 주는 대상 목록·하이퍼링크 옵션·캡션 자동 탐색은 없다 |

@@ -33,7 +33,9 @@ use super::memo::{
     remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoShape,
     MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_TEXT_BYTES,
 };
-use super::note_layout::{apply_note_plan, build_note_plans, note_signature, NotePagePlan};
+use super::note_layout::{
+    apply_note_plan, build_note_layout, note_signature, virtual_page_tree, NoteLayout,
+};
 use super::{
     detect_hwp_security_level, host_hwp_font_env, infer_hwp_format, is_hwp_distribution,
     is_hwp_encrypted, map_hwp2x_error, parse_hwp_bytes_with_limits, pd262_parse_limits,
@@ -837,7 +839,7 @@ pub struct HwpDocumentImageEntry {
 
 /// Stateful native HWP editing session owned by the process-wide `HwpSessionRegistry`.
 pub struct HwpEditorSession {
-    inner: EditorSession,
+    pub(crate) inner: EditorSession,
     save_password: Option<ZeroizingSecret>,
     opened_password: Option<ZeroizingSecret>,
     security_level: HwpSecurityLevel,
@@ -859,11 +861,11 @@ pub struct HwpEditorSession {
 }
 
 /// Cached chart frame map and note typesetting plans for one document revision.
-struct LayoutExtras {
-    key: u64,
-    chart_map: ChartLayoutMap,
-    empty_charts: Vec<bool>,
-    note_plans: Vec<Option<NotePagePlan>>,
+pub(crate) struct LayoutExtras {
+    pub(crate) key: u64,
+    pub(crate) chart_map: ChartLayoutMap,
+    pub(crate) empty_charts: Vec<bool>,
+    pub(crate) note_layout: NoteLayout,
 }
 
 impl HwpEditorSession {
@@ -917,6 +919,33 @@ impl HwpEditorSession {
             doc_digest,
             file_size_bytes: 0,
             base_bytes: SAMPLE_SESSION_BYTES,
+            estimated_bytes,
+            snapshots: VecDeque::new(),
+            snapshot_bytes: 0,
+            next_snapshot_id: 1,
+            memos: Vec::new(),
+            memo_shapes: vec![HwpMemoShape::default()],
+            memo_shapes_explicit: false,
+            next_memo_id: 1,
+            layout_extras: Mutex::new(None),
+        }
+    }
+
+    /// Wraps an already parsed and normalized document for layout-only output rendering.
+    pub(crate) fn from_document_for_layout(doc: Document) -> Self {
+        let inner = EditorSession::from_document(doc, "", false, host_hwp_font_env());
+        let estimated_bytes = estimate_document_bytes(inner.document(), BASELINE_SESSION_BYTES);
+        Self {
+            inner,
+            save_password: None,
+            opened_password: None,
+            security_level: HwpSecurityLevel::default(),
+            requires_password_for_save: false,
+            file_name: None,
+            summary_description: String::new(),
+            doc_digest: None,
+            file_size_bytes: 0,
+            base_bytes: BASELINE_SESSION_BYTES,
             estimated_bytes,
             snapshots: VecDeque::new(),
             snapshot_bytes: 0,
@@ -1354,7 +1383,7 @@ impl HwpEditorSession {
         const MAX_IMAGE_ENTRIES: usize = 256;
         let doc = self.inner.document();
         let stats = HwpDocumentStatistics {
-            page_count: self.inner.page_count(),
+            page_count: self.display_page_count(),
             ..HwpDocumentStatistics::default()
         };
         struct StatsWalkState {
@@ -1793,6 +1822,48 @@ impl HwpEditorSession {
         &self,
         page_index: usize,
     ) -> Result<(Value, Vec<HwpControlLayoutItem>), ConsorsOfficeError> {
+        let extras = self.layout_extras()?;
+        let inner_pages = self.inner.page_count();
+        let display_pages = extras.note_layout.display_page_count(inner_pages);
+        let plan = extras
+            .note_layout
+            .plans
+            .get(page_index)
+            .and_then(|plan| plan.as_ref());
+        if page_index >= inner_pages {
+            let Some(virtual_page) = extras
+                .note_layout
+                .virtual_pages
+                .get(page_index - inner_pages)
+            else {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "유효하지 않은 쪽 번호입니다: {page_index}"
+                )));
+            };
+            let mut tree = virtual_page_tree(
+                self.inner.document(),
+                virtual_page,
+                self.inner.revision(),
+                page_index,
+            )
+            .ok_or_else(|| {
+                ConsorsOfficeError::CorruptedContainer(
+                    "넘침 쪽 레이아웃을 만들지 못했습니다.".to_string(),
+                )
+            })?;
+            if let Some(plan) = plan {
+                apply_note_plan(&mut tree, plan);
+            }
+            let controls = compute_page_control_layout_with(
+                &self.inner,
+                0,
+                &tree,
+                Some(&extras.chart_map),
+                plan,
+            )?;
+            return Ok((tree, controls));
+        }
+        let _ = display_pages;
         let raw = self
             .inner
             .get_page_layer_tree_json(page_index)
@@ -1800,17 +1871,12 @@ impl HwpEditorSession {
         let mut tree: Value = serde_json::from_str(&raw).map_err(|err| {
             ConsorsOfficeError::CorruptedContainer(format!("페이지 레이아웃 JSON 오류: {err}"))
         })?;
-        let extras = self.layout_extras()?;
         inject_empty_chart_frames(
             page_index,
             &mut tree,
             &extras.chart_map,
             &extras.empty_charts,
         );
-        let plan = extras
-            .note_plans
-            .get(page_index)
-            .and_then(|plan| plan.as_ref());
         if let Some(plan) = plan {
             apply_note_plan(&mut tree, plan);
         }
@@ -1824,14 +1890,23 @@ impl HwpEditorSession {
         Ok((tree, controls))
     }
 
+    /// Page count shown to the editor: inner pages plus appended note overflow pages.
+    pub fn display_page_count(&self) -> usize {
+        let inner = self.inner.page_count();
+        match self.layout_extras() {
+            Ok(extras) => extras.note_layout.display_page_count(inner),
+            Err(_) => inner,
+        }
+    }
+
     /// Drops cached chart frames and note plans after a direct document mutation.
-    fn invalidate_layout_extras(&self) {
+    pub(crate) fn invalidate_layout_extras(&self) {
         if let Ok(mut cache) = self.layout_extras.lock() {
             *cache = None;
         }
     }
 
-    fn layout_extras(&self) -> Result<Arc<LayoutExtras>, ConsorsOfficeError> {
+    pub(crate) fn layout_extras(&self) -> Result<Arc<LayoutExtras>, ConsorsOfficeError> {
         let refs = collect_chart_refs(self.inner.document());
         let key = layout_extras_key(&self.inner, &refs);
         if let Ok(cache) = self.layout_extras.lock() {
@@ -1848,12 +1923,12 @@ impl HwpEditorSession {
             .map(|reference| chart_by_ref(doc, reference).is_some_and(is_empty_chart))
             .collect();
         let chart_map = build_chart_layout_map(doc, page_count);
-        let note_plans = build_note_plans(&self.inner);
+        let note_layout = build_note_layout(&self.inner);
         let extras = Arc::new(LayoutExtras {
             key,
             chart_map,
             empty_charts,
-            note_plans,
+            note_layout,
         });
         if let Ok(mut cache) = self.layout_extras.lock() {
             *cache = Some(extras.clone());
@@ -1866,7 +1941,9 @@ impl HwpEditorSession {
         &self,
         initial_layer_trees_max: usize,
     ) -> Result<HwpSessionSnapshot, ConsorsOfficeError> {
-        let page_count = self.inner.page_count();
+        let extras = self.layout_extras()?;
+        let inner_pages = self.inner.page_count();
+        let page_count = extras.note_layout.display_page_count(inner_pages);
         let mut doc_info = parse_inner_json(self.inner.info_json())?;
         if let Some(map) = doc_info.as_object_mut() {
             if map.get("pageCount").and_then(Value::as_u64).unwrap_or(0) == 0 && page_count > 0 {
@@ -1887,20 +1964,27 @@ impl HwpEditorSession {
                 None
             };
             let tree_ref = built.as_ref().map(|(tree, _)| tree);
+            let fallback_size = extras
+                .note_layout
+                .virtual_pages
+                .get(page_idx.saturating_sub(inner_pages))
+                .filter(|_| page_idx >= inner_pages)
+                .map(|v| (v.width_px, v.height_px))
+                .unwrap_or((DEFAULT_PAGE_WIDTH_PX, DEFAULT_PAGE_HEIGHT_PX));
             let (width, height) = tree_ref
                 .map(|v| {
                     (
                         v.get("widthPx")
                             .or_else(|| v.get("width_px"))
                             .and_then(Value::as_f64)
-                            .unwrap_or(DEFAULT_PAGE_WIDTH_PX),
+                            .unwrap_or(fallback_size.0),
                         v.get("heightPx")
                             .or_else(|| v.get("height_px"))
                             .and_then(Value::as_f64)
-                            .unwrap_or(DEFAULT_PAGE_HEIGHT_PX),
+                            .unwrap_or(fallback_size.1),
                     )
                 })
-                .unwrap_or((DEFAULT_PAGE_WIDTH_PX, DEFAULT_PAGE_HEIGHT_PX));
+                .unwrap_or(fallback_size);
             page_infos.push(HwpPageInfo {
                 page_index: page_idx,
                 page_number: page_idx + 1,
@@ -2663,10 +2747,35 @@ impl HwpEditorSession {
         include_cache_sync: bool,
     ) -> HwpEditTurnDelta {
         self.sync_memo_anchors();
-        let page_count = self.inner.page_count();
-        let dirty_pages = self.inner.dirty_pages();
+        let inner_pages = self.inner.page_count();
+        let extras = self.layout_extras().ok();
+        let page_count = extras
+            .as_ref()
+            .map(|extras| extras.note_layout.display_page_count(inner_pages))
+            .unwrap_or(inner_pages);
+        let mut dirty_pages: Vec<usize> = Vec::new();
+        if let Some(extras) = extras.as_ref() {
+            if extras.note_layout.has_typesetting() {
+                for (page_idx, plan) in extras.note_layout.plans.iter().enumerate() {
+                    if plan.is_some() && page_idx < page_count {
+                        dirty_pages.push(page_idx);
+                    }
+                }
+                for offset in 0..extras.note_layout.virtual_pages.len() {
+                    dirty_pages.push(inner_pages + offset);
+                }
+            }
+        }
+        for page_idx in self.inner.dirty_pages() {
+            if !dirty_pages.contains(&page_idx) {
+                dirty_pages.push(page_idx);
+            }
+        }
+        dirty_pages.sort_unstable();
+        dirty_pages.dedup();
         let (dirty_layer_trees, dirty_control_layouts) = if include_dirty_pages_max > 0 {
-            let cap = include_dirty_pages_max.min(MAX_HWP_SESSION_DELTA_TREES);
+            let cap = include_dirty_pages_max
+                .min(MAX_HWP_SESSION_DELTA_TREES.min(MAX_HWP_SESSION_INITIAL_TREES));
             let mut map = BTreeMap::new();
             let mut layouts = BTreeMap::new();
             let pages_to_fetch: Vec<usize> = if dirty_pages.is_empty() && page_count > 0 {
@@ -2698,6 +2807,15 @@ impl HwpEditorSession {
         let page_infos = if include_cache_sync {
             let mut infos = Vec::with_capacity(page_count);
             for page_idx in 0..page_count {
+                let fallback_size = extras
+                    .as_ref()
+                    .and_then(|extras| {
+                        (page_idx >= inner_pages)
+                            .then(|| extras.note_layout.virtual_pages.get(page_idx - inner_pages))
+                    })
+                    .flatten()
+                    .map(|v| (v.width_px, v.height_px))
+                    .unwrap_or((DEFAULT_PAGE_WIDTH_PX, DEFAULT_PAGE_HEIGHT_PX));
                 let (width, height) = dirty_layer_trees
                     .as_ref()
                     .and_then(|m| m.get(&page_idx))
@@ -2706,14 +2824,14 @@ impl HwpEditorSession {
                             v.get("widthPx")
                                 .or_else(|| v.get("width_px"))
                                 .and_then(Value::as_f64)
-                                .unwrap_or(DEFAULT_PAGE_WIDTH_PX),
+                                .unwrap_or(fallback_size.0),
                             v.get("heightPx")
                                 .or_else(|| v.get("height_px"))
                                 .and_then(Value::as_f64)
-                                .unwrap_or(DEFAULT_PAGE_HEIGHT_PX),
+                                .unwrap_or(fallback_size.1),
                         )
                     })
-                    .unwrap_or((DEFAULT_PAGE_WIDTH_PX, DEFAULT_PAGE_HEIGHT_PX));
+                    .unwrap_or(fallback_size);
                 infos.push(HwpPageInfo {
                     page_index: page_idx,
                     page_number: page_idx + 1,

@@ -2996,3 +2996,183 @@ fn chart_session_ops_list_edit_snapshot_delta_and_export_roundtrip() {
     );
     assert_eq!(closed["closed"], true);
 }
+
+#[test]
+fn note_object_rpcs_and_overflow_pages_roundtrip() {
+    // Build a fixture with a note-scoped equation and table through the engine, then drive the
+    // same document through the IPC registry exactly as the editor bridge does.
+    use consorsoffice_formats::hwp_engine::HwpEditorSession;
+    use hwp2x::model::{EquationObject, FootnoteObject, InlineControl, Paragraph, Run, Table};
+    use hwp2x::HwpUnit;
+
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let mut fixture = HwpEditorSession::create_blank(None);
+    {
+        let doc = fixture.editor_mut().core_mut().document_mut();
+        let mut table = Table::new_grid(1, 2, 1, HwpUnit::from_mm(50.0));
+        if let Some(cell) = table.cell_mut(0, 0) {
+            cell.paragraphs = vec![Paragraph::from_text("각주 표 셀")];
+        }
+        let mut table_para = Paragraph::default();
+        table_para
+            .runs
+            .push(Run::control(0, InlineControl::Table(Box::new(table))));
+        let body = &mut doc.sections[0].paragraphs[0];
+        body.runs.push(Run::text(0, "본문 "));
+        body.runs.push(Run::control(
+            0,
+            InlineControl::Footnote(Box::new(FootnoteObject {
+                number: 1,
+                is_endnote: false,
+                paragraphs: vec![
+                    Paragraph::with_equation(EquationObject::new("a over b")),
+                    table_para,
+                ],
+            })),
+        ));
+        // A second footnote with enough paragraphs to overflow onto appended pages.
+        let long_note = (0..120)
+            .map(|i| Paragraph::from_text(format!("긴 각주 문장 번호 {i} 입니다.")))
+            .collect();
+        body.runs.push(Run::control(
+            0,
+            InlineControl::Footnote(Box::new(FootnoteObject {
+                number: 2,
+                is_endnote: false,
+                paragraphs: long_note,
+            })),
+        ));
+    }
+    fixture.editor_mut().core_mut().invalidate_caches();
+    let bytes = fixture.export_hwp().unwrap();
+    let encoded = consorsoffice_formats::hwp_engine::encode_standard_base64(&bytes);
+    let opened = call(
+        &reg,
+        "win-note",
+        json!({ "op": "openBytes", "bytesBase64": encoded, "fileName": "notes.hwp" }),
+        now,
+    );
+    assert_eq!(opened["ok"], true, "{opened}");
+    let sid = opened["sessionId"].as_str().unwrap().to_string();
+    let page_count = opened["snapshot"]["pageCount"].as_u64().unwrap() as usize;
+    assert!(page_count >= 3, "overflow pages in snapshot: {page_count}");
+    let last_page = page_count - 1;
+    let last_tree = call(
+        &reg,
+        "win-note",
+        json!({ "op": "getPageLayerTree", "sessionId": sid, "pageIndex": last_page }),
+        now,
+    );
+    assert_eq!(last_tree["ok"], true, "{last_tree}");
+    assert!(last_tree["layerTree"]["layers"].is_array());
+    let last_svg = call(
+        &reg,
+        "win-note",
+        json!({ "op": "renderPageSvg", "sessionId": sid, "pageIndex": last_page }),
+        now,
+    );
+    assert_eq!(last_svg["ok"], true, "{last_svg}");
+    assert!(last_svg["svg"].as_str().unwrap().contains("<svg"));
+
+    let note_ref = json!({
+        "kind": "footnote",
+        "sectionIdx": 0,
+        "paraIdx": 0,
+        "controlIdx": 0,
+        "noteParaIdx": 0,
+        "innerControlIdx": 0,
+    });
+    let eq = call(
+        &reg,
+        "win-note",
+        json!({ "op": "getNoteObjectProperties", "sessionId": sid, "noteRef": note_ref, "objectType": "equation" }),
+        now,
+    );
+    assert_eq!(eq["ok"], true, "{eq}");
+    assert_eq!(eq["properties"]["script"], "a over b");
+
+    let set = call(
+        &reg,
+        "win-note",
+        json!({
+            "op": "setNoteObjectProperties",
+            "sessionId": sid,
+            "noteRef": note_ref,
+            "objectType": "equation",
+            "properties": { "script": "x + y", "fontSize": 1200 },
+            "includeDirtyPagesMax": 4,
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(set["ok"], true, "{set}");
+    assert_eq!(set["result"]["properties"]["script"], "x + y");
+
+    let eq2 = call(
+        &reg,
+        "win-note",
+        json!({ "op": "getNoteEquationProperties", "sessionId": sid, "noteRef": note_ref }),
+        now,
+    );
+    assert_eq!(eq2["ok"], true, "{eq2}");
+    assert_eq!(eq2["script"], "x + y");
+    assert_eq!(eq2["fontSize"], 1200);
+
+    let table_ref = json!({
+        "kind": "footnote",
+        "sectionIdx": 0,
+        "paraIdx": 0,
+        "controlIdx": 0,
+        "noteParaIdx": 1,
+        "innerControlIdx": 0,
+    });
+    let copy = call(
+        &reg,
+        "win-note",
+        json!({ "op": "copyNoteObject", "sessionId": sid, "noteRef": table_ref, "objectType": "table" }),
+        now,
+    );
+    assert_eq!(copy["ok"], true, "{copy}");
+    assert_eq!(copy["objectType"], "table");
+    assert!(copy["object"].get("Table").is_some(), "{copy}");
+    let cut = call(
+        &reg,
+        "win-note",
+        json!({
+            "op": "cutNoteObject",
+            "sessionId": sid,
+            "noteRef": table_ref,
+            "objectType": "table",
+            "includeDirtyPagesMax": 4,
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(cut["ok"], true, "{cut}");
+    assert_eq!(cut["result"]["cut"], true);
+    let gone = call(
+        &reg,
+        "win-note",
+        json!({ "op": "getNoteObjectProperties", "sessionId": sid, "noteRef": table_ref, "objectType": "table" }),
+        now,
+    );
+    assert_eq!(gone["ok"], false, "{gone}");
+
+    // The root address still targets root controls only: the note equation remains readable.
+    let kept = call(
+        &reg,
+        "win-note",
+        json!({ "op": "getNoteObjectProperties", "sessionId": sid, "noteRef": note_ref, "objectType": "equation" }),
+        now,
+    );
+    assert_eq!(kept["properties"]["script"], "x + y");
+
+    let closed = call(
+        &reg,
+        "win-note",
+        json!({ "op": "close", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(closed["closed"], true);
+}

@@ -1,7 +1,7 @@
 import { ModalDialog } from './dialog';
 import { appendSvgMarkup } from './dom-utils';
 import type { WasmBridge } from '@/core/wasm-bridge';
-import type { CellPathEntry, CellProperties, TableProperties } from '@/core/types';
+import type { CellPathEntry, CellProperties, NoteControlRef, TableProperties } from '@/core/types';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
 
@@ -128,13 +128,14 @@ export class TableCellPropsDialog extends ModalDialog {
   // 현재 속성값 캐시
   private cellProps!: CellProperties;
   private tableProps!: TableProperties;
+  private noteRef?: NoteControlRef;
   /** undo 기록 라우팅용 (없으면 wasm 직접 호출 fallback). */
   private services: CommandServices | undefined;
 
   constructor(
     wasm: WasmBridge,
     eventBus: EventBus,
-    tableCtx: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[] },
+    tableCtx: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[]; noteRef?: NoteControlRef },
     cellIdx: number,
     mode: 'table' | 'cell' = 'cell',
     services?: CommandServices,
@@ -149,6 +150,7 @@ export class TableCellPropsDialog extends ModalDialog {
       : cellIdx;
     this.mode = mode;
     this.services = services;
+    this.noteRef = tableCtx.noteRef;
   }
 
   show(): void {
@@ -156,6 +158,23 @@ export class TableCellPropsDialog extends ModalDialog {
     this.dialog.classList.add('tcp-dialog');
     // 속성 조회
     const { sec, ppi, ci, cellPath } = this.tableCtx;
+    if (this.noteRef) {
+      this.tableProps = this.wasm.getNoteTableProperties(this.noteRef);
+      this.cellProps = {
+        width: 0,
+        height: 0,
+        paddingLeft: 0,
+        paddingRight: 0,
+        paddingTop: 0,
+        paddingBottom: 0,
+        applyInnerMargin: false,
+        verticalAlign: 0,
+        textDirection: 0,
+        isHeader: false,
+      };
+      this.populateFields();
+      return;
+    }
     const isNested = (cellPath?.length ?? 0) > 1;
     this.cellProps = isNested
       ? this.wasm.getCellPropertiesByPath(sec, ppi, JSON.stringify(cellPath), this.cellIdx)
@@ -1476,6 +1495,10 @@ export class TableCellPropsDialog extends ModalDialog {
 
     const applyProps = () => {
       const { cellPath } = this.tableCtx;
+      if (this.noteRef) {
+        this.wasm.setNoteTableProperties(this.noteRef, newTableProps);
+        return;
+      }
       if ((cellPath?.length ?? 0) > 1) {
         this.wasm.setCellPropertiesByPath(sec, ppi, cellPath!, this.cellIdx, newCellProps as Partial<CellProperties>);
         this.wasm.setTablePropertiesByPath(sec, ppi, cellPath!, newTableProps as Partial<TableProperties>);

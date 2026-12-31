@@ -798,5 +798,6 @@
   "test-hwp-chart-data-pd1194.mjs": 1,
   "test-hwp-chart-remaining-pd1195.mjs": 1,
   "test-hwp-nested-chart-select-pd1196.mjs": 1,
-  "test-hwp-note-chart-render-pd1197.mjs": 1
+  "test-hwp-note-chart-render-pd1197.mjs": 1,
+  "test-hwp-note-output-paths-pd1198.mjs": 1
 }

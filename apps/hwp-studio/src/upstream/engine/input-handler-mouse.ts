@@ -93,14 +93,16 @@ function hideProtectedCellHover(self: any): void {
 
 function selectTableObject(
   this: any,
-  tableRef: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[] },
+  tableRef: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[]; noteRef?: any; pageIndex?: number },
 ): void {
   hideProtectedCellHover(this);
   this.cursor.clearSelection();
   this.cursor.exitCellSelectionMode();
   this.cellSelectionRenderer?.clear();
   this.exitPictureObjectSelectionIfNeeded();
-  this.cursor.enterTableObjectSelectionDirect(tableRef.sec, tableRef.ppi, tableRef.ci, tableRef.cellPath);
+  this.cursor.enterTableObjectSelectionDirect(
+    tableRef.sec, tableRef.ppi, tableRef.ci, tableRef.cellPath, tableRef.noteRef, tableRef.pageIndex,
+  );
   this.active = true;
   this.caret.hide();
   this.fieldMarker.hide();
@@ -120,9 +122,18 @@ function selectTableObject(
 function startTableHandlePress(this: any, e: MouseEvent, handle: TableSizeHandle, ref: any): boolean {
   try {
     const nested = (ref.cellPath?.length ?? 0) > 1;
-    const tp: any = nested
-      ? this.wasm.getTablePropertiesByPath(ref.sec, ref.ppi, ref.cellPath)
-      : this.wasm.getTableProperties(ref.sec, ref.ppi, ref.ci);
+    let tp: any;
+    if (ref.noteRef) {
+      try {
+        tp = this.wasm.getNoteTableProperties(ref.noteRef);
+      } catch {
+        return false;
+      }
+    } else {
+      tp = nested
+        ? this.wasm.getTablePropertiesByPath(ref.sec, ref.ppi, ref.cellPath)
+        : this.wasm.getTableProperties(ref.sec, ref.ppi, ref.ci);
+    }
     if (tp.sizeProtect) {
       // 크기 손잡이에서 시작한 입력이 표 옮기기로 넘어가지 않도록 여기서 소비한다.
       e.preventDefault();
@@ -190,6 +201,26 @@ function finishTableHandleDrag(this: any, e: MouseEvent): void {
   cancelTableHandleDrag.call(this);
   const ref = this.cursor.getSelectedTableRef();
   if (!st || !st.started || !ref) return;
+  if (ref.noteRef) {
+    const { width, height } = tableHandleTargetSize(
+      st.handle, st.startWidth, st.startHeight,
+      e.clientX - st.startClientX, e.clientY - st.startClientY,
+      this.viewportManager.getZoom(),
+    );
+    if (!width && !height) return;
+    try {
+      this.wasm.resizeNoteObject(
+        ref.noteRef,
+        'table',
+        width ? Math.round(width) : undefined,
+        height ? Math.round(height) : undefined,
+      );
+    } catch (err) {
+      console.warn('[InputHandler] 각주·미주 표 크기 조절 실패:', err);
+    }
+    this.renderTableObjectSelection();
+    return;
+  }
   if (!isDropInsideView(e.clientX, e.clientY, this.container.getBoundingClientRect())) return;
   const { width, height } = tableHandleTargetSize(
     st.handle, st.startWidth, st.startHeight,
@@ -1224,6 +1255,12 @@ export function onClick(this: any, e: MouseEvent): void {
   }
   if (earlyObjectHit?.type === 'line') {
     selectLineObjectFromHit.call(this, earlyObjectHit);
+    return;
+  }
+
+  const noteTableHit = this.findNoteTableAtClick(pageIdx, pageX, pageY);
+  if (noteTableHit) {
+    selectTableObject.call(this, noteTableHit);
     return;
   }
 

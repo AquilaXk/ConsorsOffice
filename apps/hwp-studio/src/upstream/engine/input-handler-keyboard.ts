@@ -319,6 +319,19 @@ type PictureDeleteRef = {
 };
 
 function deleteSelectedObject(wasm: WasmBridge, ref: PictureDeleteRef): void {
+  if (ref.noteRef) {
+    const noteType = ref.type === 'image'
+      ? 'picture'
+      : ref.type === 'equation'
+        ? 'equation'
+        : ref.type === 'line'
+          ? 'line'
+          : ref.type === 'ole'
+            ? 'chart'
+            : 'shape';
+    wasm.deleteNoteObject(ref.noteRef as any, noteType);
+    return;
+  }
   if (ref.type === 'image') {
     if (ref.cellPath && ref.cellPath.length > 0) {
       wasm.deleteCellPictureControlByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
@@ -1988,7 +2001,13 @@ export function onCopy(this: any, e: ClipboardEvent): boolean {
   if (this.cursor.isInPictureObjectSelection()) {
     const ref = this.cursor.getSelectedPictureRef();
     if (ref) {
-      if (ref.noteRef) return false;
+      if (ref.noteRef) {
+        e.preventDefault();
+        void this.copySelectedObject().catch((err: unknown) => {
+          console.warn('[InputHandler] 각주·미주 개체 복사 실패:', err);
+        });
+        return true;
+      }
       e.preventDefault();
       if (!e.clipboardData) return false;
       try {
@@ -2106,6 +2125,13 @@ export function onCut(this: any, e: ClipboardEvent): void {
   if (this.cursor.isInPictureObjectSelection()) {
     const ref = this.cursor.getSelectedPictureRef();
     if (ref) {
+      if (ref.noteRef) {
+        e.preventDefault();
+        void this.cutSelectedObject().catch((err: unknown) => {
+          console.warn('[InputHandler] 각주·미주 개체 잘라내기 실패:', err);
+        });
+        return;
+      }
       if (!this.onCopy(e)) return;
       this.cursor.moveOutOfSelectedPicture();
       this.pictureObjectRenderer?.clear();

@@ -10,7 +10,7 @@
  * 레이아웃: 좌측(탭+컨텐츠) + 우측(버튼) 패턴
  * CSS 접두어: pp-
  */
-import type { PictureProperties, ShapeProperties, CellPathLike } from '@/core/types';
+import type { PictureProperties, ShapeProperties, CellPathLike, NoteControlRef } from '@/core/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
@@ -107,6 +107,7 @@ export class PicturePropsDialog {
   private cellPath: CellPathLike | undefined;
   /** [Task #1138] 셀 paragraph 내 picture/shape control 인덱스 (cellPath 동반). */
   private innerControlIdx = 0;
+  private noteRef?: NoteControlRef;
   private props: PictureProperties | null = null;
   private shapeProps: ShapeProperties | null = null;
 
@@ -267,6 +268,7 @@ export class PicturePropsDialog {
     headerFooter?: { kind: 'header' | 'footer'; outerParaIdx: number; outerControlIdx: number },
     cellPath?: CellPathLike,
     innerControlIdx?: number,
+    noteRef?: NoteControlRef,
   ): void {
     this.build();
     this.sec = sec;
@@ -277,6 +279,27 @@ export class PicturePropsDialog {
     // [Task #1138] cellPath 가 있으면 표 셀 내부 객체 — by_path API 사용.
     this.cellPath = cellPath;
     this.innerControlIdx = innerControlIdx ?? 0;
+    this.noteRef = noteRef;
+
+    if (noteRef) {
+      const noteType = type === 'image' ? 'picture' : type === 'line' ? 'line' : type === 'ole' ? 'chart' : 'shape';
+      const noteProps = this.wasm.getNoteObjectProperties(noteRef, noteType);
+      if (noteType === 'shape' || noteType === 'line') {
+        this.shapeProps = noteProps as unknown as ShapeProperties;
+        this.props = noteProps as unknown as PictureProperties;
+      } else {
+        this.shapeProps = null;
+        this.props = noteProps as unknown as PictureProperties;
+      }
+      this.originalWidth = this.props.width;
+      this.originalHeight = this.props.height;
+      this.rebuildTabs();
+      this.populateFromProps();
+      this.switchTab(0);
+      document.body.appendChild(this.overlay);
+      setTimeout(() => this.widthInput?.select(), 50);
+      return;
+    }
 
     // getter 분기:
     // - shape/line/group/ole: cellPath > 외부 (셀 안 도형은 by_path API)
@@ -2101,6 +2124,31 @@ export class PicturePropsDialog {
   }
 
   private applyPropertyPatch(patch: PicturePropsPatch): void {
+    if (this.noteRef) {
+      const noteType = this.objectType === 'image'
+        ? 'picture'
+        : this.objectType === 'line'
+          ? 'line'
+          : this.objectType === 'ole'
+            ? 'chart'
+            : 'shape';
+      const applyNoteProps = () => this.wasm.setNoteObjectProperties(this.noteRef!, noteType, patch);
+      const ih = this.services?.getInputHandler();
+      if (ih) {
+        ih.executeOperation({
+          kind: 'snapshot',
+          operationType: 'objectProps',
+          operation: () => {
+            applyNoteProps();
+            return ih.getCursorPosition();
+          },
+        });
+      } else {
+        applyNoteProps();
+        this.eventBus.emit('document-changed');
+      }
+      return;
+    }
     const target = resolvePicturePropsApplyTarget(this.objectType, {
       sec: this.sec,
       para: this.para,

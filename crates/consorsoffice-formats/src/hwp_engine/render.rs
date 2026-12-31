@@ -5,11 +5,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use hwp2x::model::{HeadingKind, Run};
 use hwp2x::{
-    layout_document_to_paint_document, render_paint_document_to_pdf_with_fonts,
-    render_paint_document_to_pngs, render_paint_document_to_svg,
-    render_paint_document_to_svg_with_options, render_paint_page_to_png_with_options, Document,
-    FontCategory, FontEnvironment, PaintDocument, PdfRenderOptions, RenderProfile, SharedFontDb,
-    SvgRenderOptions,
+    render_paint_document_to_pdf_with_fonts, render_paint_document_to_pngs,
+    render_paint_document_to_svg, render_paint_document_to_svg_with_options,
+    render_paint_page_to_png_with_options, Document, FontCategory, FontEnvironment, PaintDocument,
+    PdfRenderOptions, RenderProfile, SharedFontDb, SvgRenderOptions,
 };
 
 use super::preflight::{preflight_hwpx_limits, MAX_HWP_COMPRESSION_RATIO};
@@ -483,7 +482,8 @@ pub fn layout_hwp_bytes(
     let effective = rewritten.as_deref().unwrap_or(bytes);
     let mut doc = parse_hwp_bytes_with_limits(effective, None, &render_parse_limits())?;
     normalize_doc_for_layout(&mut doc);
-    Ok(layout_document_to_paint_document(&doc, profile))
+    let session = super::session::HwpEditorSession::from_document_for_layout(doc);
+    session.output_paint_document(profile)
 }
 
 /// Renders all pages of an HWP 5.0 / HWPX document to layered SVG strings.

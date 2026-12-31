@@ -1535,24 +1535,33 @@ fn push_chart_layout_item(
         header_footer: None,
         chart_container: Some(reference.container.clone()),
     };
+    if let Some(note_step) = reference
+        .container
+        .iter()
+        .find(|step| matches!(step.kind, "footnote" | "endnote"))
+    {
+        // Note-scoped objects may sit inside a header/footer note (container starts with the
+        // furniture step); the note step is the address the studio and engine edit through.
+        item.note_ref = Some(HwpNoteControlRef {
+            kind: note_step.kind,
+            section_idx: reference.section,
+            para_idx: reference.paragraph,
+            control_idx: note_step.control,
+            note_para_idx: note_step.paragraph,
+            inner_control_idx: reference.control,
+        });
+        let entries: Vec<HwpCellPathEntry> = reference
+            .container
+            .iter()
+            .filter_map(cell_path_entry)
+            .collect();
+        if !entries.is_empty() {
+            item.cell_path = Some(entries);
+        }
+    }
     if let Some(first) = reference.container.first() {
         if matches!(first.kind, "footnote" | "endnote") {
-            item.note_ref = Some(HwpNoteControlRef {
-                kind: first.kind,
-                section_idx: reference.section,
-                para_idx: reference.paragraph,
-                control_idx: first.control,
-                note_para_idx: first.paragraph,
-                inner_control_idx: reference.control,
-            });
-            let entries: Vec<HwpCellPathEntry> = reference
-                .container
-                .iter()
-                .filter_map(cell_path_entry)
-                .collect();
-            if !entries.is_empty() {
-                item.cell_path = Some(entries);
-            }
+            // already addressed above
         } else if matches!(first.kind, "header" | "footer") {
             item.para_idx = Some(first.paragraph);
             item.header_footer = Some(HwpHeaderFooterRef {

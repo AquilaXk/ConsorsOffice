@@ -538,6 +538,7 @@ dependencies = [
  "consorsoffice-formats",
  "getrandom 0.4.3",
  "hmac",
+ "hwp2x",
  "serde",
  "serde_json",
  "sha2 0.11.1",

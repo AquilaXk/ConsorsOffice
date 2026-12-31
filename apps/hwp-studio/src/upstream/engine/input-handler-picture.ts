@@ -251,6 +251,42 @@ export function promptAssignPictureImage(this: any, ref: PictureObjectRef): void
   input.click();
 }
 
+/** Maps a studio selection ref type to the engine note-scoped object type. */
+export function noteObjectTypeForRef(ref: { type?: string }): string {
+  switch (ref.type) {
+    case 'image': return 'picture';
+    case 'equation': return 'equation';
+    case 'line': return 'line';
+    case 'ole': return 'chart';
+    case 'group':
+    case 'shape':
+    default:
+      return 'shape';
+  }
+}
+
+/** Loads note-scoped object properties into the bridge cache for sync dialog/render reads. */
+export function prefetchNoteObjectProps(this: any, ref: PictureObjectRef): void {
+  if (!ref.noteRef) return;
+  const objectType = noteObjectTypeForRef(ref);
+  const nr = ref.noteRef;
+  const key = `${objectType}:${nr.kind}:${nr.sectionIdx}:${nr.paraIdx}:${nr.controlIdx}:${nr.noteParaIdx}:${nr.innerControlIdx}`;
+  const seen: Set<string> = (this._notePropPrefetch ??= new Set<string>());
+  if (seen.has(key)) return;
+  seen.add(key);
+  void this.wasm.prefetchNoteObjectProperties(nr, objectType)
+    .then(() => {
+      const cur = this.cursor?.getSelectedPictureRef?.();
+      const cn = cur?.noteRef;
+      if (cn && cn.kind === nr.kind && cn.sectionIdx === nr.sectionIdx
+        && cn.paraIdx === nr.paraIdx && cn.controlIdx === nr.controlIdx
+        && cn.noteParaIdx === nr.noteParaIdx && cn.innerControlIdx === nr.innerControlIdx) {
+        this.renderPictureObjectSelection();
+      }
+    })
+    .catch(() => { seen.delete(key); });
+}
+
 export function findPictureAtClick(this: any,
   pageIdx: number, pageX: number, pageY: number,
 ): PictureObjectRef | null {
@@ -446,6 +482,7 @@ export function renderPictureObjectSelection(this: any): void {
     clearPictureSelectionRender.call(this);
     return;
   }
+  prefetchNoteObjectProps.call(this, ref);
   const matchType = ref.type ?? 'image';
   const layoutType = matchType === 'line' ? 'line' : matchType;
   try {
@@ -555,9 +592,9 @@ export function isShapeBorderClick(this: any,
 
 /** 개체 속성을 타입에 따라 조회한다. */
 export function getObjectProperties(this: any, ref: PictureObjectRef): any {
-  // Footnote/endnote objects are rendered and selectable, but the engine has no note-scoped
-  // property command yet; fail closed instead of editing the body control at the root address.
-  if (ref.noteRef) throw new Error('각주·미주 안의 개체 속성은 지원하지 않습니다.');
+  if (ref.noteRef) {
+    return this.wasm.getNoteObjectProperties(ref.noteRef, noteObjectTypeForRef(ref));
+  }
   if (ref.type === 'shape' || ref.type === 'line' || ref.type === 'group' || ref.type === 'ole') {
     if (hasCellPath(ref)) {
       return this.wasm.getCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
@@ -581,7 +618,10 @@ export function getObjectProperties(this: any, ref: PictureObjectRef): any {
 
 /** 개체 속성을 타입에 따라 변경한다. */
 export function setObjectProperties(this: any, ref: PictureObjectRef, props: Record<string, unknown>): void {
-  if (ref.noteRef) throw new Error('각주·미주 안의 개체 속성은 지원하지 않습니다.');
+  if (ref.noteRef) {
+    this.wasm.setNoteObjectProperties(ref.noteRef, noteObjectTypeForRef(ref), props);
+    return;
+  }
   if (ref.type === 'shape' || ref.type === 'line' || ref.type === 'group' || ref.type === 'ole') {
     if (hasCellPath(ref)) {
       this.wasm.setCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci, props);
@@ -611,7 +651,6 @@ export function setObjectProperties(this: any, ref: PictureObjectRef, props: Rec
 /** 크기 고정 개체인지 조회한다. 조회 실패 시 기존 조작 흐름을 막지 않는다. */
 export function isObjectSizeProtected(this: any, ref: PictureObjectRef | null | undefined): boolean {
   if (!ref) return false;
-  if (ref.noteRef) return true;
   try {
     const props = getObjectProperties.call(this, ref);
     return !!props?.sizeProtect;
@@ -622,7 +661,10 @@ export function isObjectSizeProtected(this: any, ref: PictureObjectRef | null | 
 
 /** 개체를 타입에 따라 삭제한다. */
 export function deleteObjectControl(this: any, ref: PictureObjectRef): void {
-  if (ref.noteRef) throw new Error('각주·미주 안의 개체는 삭제할 수 없습니다.');
+  if (ref.noteRef) {
+    this.wasm.deleteNoteObject(ref.noteRef, noteObjectTypeForRef(ref));
+    return;
+  }
   if (ref.type === 'shape' || ref.type === 'group' || ref.type === 'line' || ref.type === 'ole') {
     if (hasCellPath(ref)) {
       this.wasm.deleteCellShapeControlByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
@@ -651,7 +693,7 @@ export function deleteObjectControl(this: any, ref: PictureObjectRef): void {
 export function resizeSelectedPicture(this: any, key: ArrowKey): void {
   const refs = this.cursor.getSelectedPictureRefs();
   const ref = this.cursor.getSelectedPictureRef();
-  if (!ref || ref.noteRef) return;
+  if (!ref) return;
 
   const step = Math.round(this.gridStepMm * 7200 / 25.4); // mm → HWPUNIT
   const targets = refs.length > 1 ? refs : [ref];

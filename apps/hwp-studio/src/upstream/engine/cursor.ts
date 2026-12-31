@@ -118,7 +118,7 @@ export class CursorState {
 
   // ─── 표 객체 선택 ──────────────────────────────────────
   private _tableObjectSelected = false;
-  private selectedTableRef: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[] } | null = null;
+  private selectedTableRef: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[]; noteRef?: any; pageIndex?: number } | null = null;
 
   constructor(private wasm: WasmBridge) {}
 
@@ -2032,10 +2032,13 @@ export class CursorState {
   enterTableObjectSelectionDirect(
     sec: number, ppi: number, ci: number,
     cellPath?: CellPathEntry[],
+    noteRef?: any,
+    pageIndex?: number,
   ): void {
     this._tableObjectSelected = true;
-    this.selectedTableRef =
-      cellPath && cellPath.length > 1 ? { sec, ppi, ci, cellPath } : { sec, ppi, ci };
+    this.selectedTableRef = noteRef
+      ? { sec, ppi, ci, noteRef, ...(pageIndex !== undefined ? { pageIndex } : {}) }
+      : (cellPath && cellPath.length > 1 ? { sec, ppi, ci, cellPath } : { sec, ppi, ci });
   }
 
   /** 표 객체 선택을 해제한다. */
@@ -2050,7 +2053,7 @@ export class CursorState {
   }
 
   /** 선택된 표의 참조 정보를 반환한다. */
-  getSelectedTableRef(): { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[] } | null {
+  getSelectedTableRef(): { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[]; noteRef?: any; pageIndex?: number } | null {
     return this.selectedTableRef;
   }
 

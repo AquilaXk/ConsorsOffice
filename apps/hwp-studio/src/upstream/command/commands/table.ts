@@ -429,7 +429,21 @@ export const tableCommands: CommandDef[] = [
       if (ih.isInTableObjectSelection()) {
         const ref = ih.getSelectedTableRef();
         if (!ref) return;
-        const tableCtx = { sec: ref.sec, ppi: ref.ppi, ci: ref.ci, cellPath: ref.cellPath };
+        const tableCtx = { sec: ref.sec, ppi: ref.ppi, ci: ref.ci, cellPath: ref.cellPath, noteRef: ref.noteRef };
+        if (ref.noteRef) {
+          const noteRef = ref.noteRef;
+          void (async () => {
+            try {
+              await services.wasm.prefetchNoteObjectProperties(noteRef, 'table');
+            } catch (err) {
+              console.warn('[table:cell-props] 각주·미주 표 속성 조회 실패:', err);
+              return;
+            }
+            const dialog = new TableCellPropsDialog(services.wasm, services.eventBus, tableCtx, 0, 'table', services);
+            dialog.show();
+          })();
+          return;
+        }
         const dialog = new TableCellPropsDialog(services.wasm, services.eventBus, tableCtx, 0, 'table', services);
         dialog.show();
         return;
@@ -954,6 +968,19 @@ export const tableCommands: CommandDef[] = [
       const pos = ih.getCursorPosition();
       const ref = ih.getSelectedTableRef();
       if (ref) {
+        if (ref.noteRef) {
+          const noteRef = ref.noteRef;
+          safeTableOp(() => ih.executeOperation({
+            kind: 'snapshot',
+            operationType: 'deleteTable',
+            operation: (wasm) => {
+              wasm.deleteNoteObject(noteRef, 'table');
+              return { sectionIndex: ref.sec, paragraphIndex: ref.ppi, charOffset: 0 };
+            },
+          }), '표 지우기');
+          ih.exitTableObjectSelection?.();
+          return;
+        }
         const nested = isNestedPath(ref.cellPath);
         safeTableOp(() => ih.executeOperation({
           kind: 'snapshot',
@@ -999,6 +1026,7 @@ export const tableCommands: CommandDef[] = [
       // 표 참조 획득 (표 객체 선택 또는 셀 내부)
       let sec: number, ppi: number, ci: number;
       const ref = ih.getSelectedTableRef();
+      if (ref?.noteRef) return;
       if (ref) {
         if (isNestedPath(ref.cellPath)) return;
         sec = ref.sec; ppi = ref.ppi; ci = ref.ci;

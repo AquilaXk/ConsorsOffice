@@ -37,6 +37,7 @@
     "svg", "g", "defs", "title", "desc", "rect", "line", "polyline", "polygon", "circle", "ellipse", "path",
     "text", "tspan", "image", "clipPath", "marker", "pattern", "linearGradient", "radialGradient", "stop",
     "filter", "feColorMatrix", "feComponentTransfer", "feFuncR", "feFuncG", "feFuncB",
+    "use", "symbol",
   ]);
   const KEPT_ATTRIBUTES = new Set([
     "id", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "fx", "fy", "width", "height", "d", "points",

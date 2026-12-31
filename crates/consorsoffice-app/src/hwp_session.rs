@@ -28,7 +28,7 @@ use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     parse_table_page_break_value, register_session_host_font, render_equation_preview_svg,
     verify_hwp_bytes, HwpCaretQuery, HwpCreateTableRequest, HwpEditorSession,
-    HwpEnhancedOutlineItem, HwpMemoShape, HwpParagraphCursorRequest, HwpSecurityLevel,
+    HwpEnhancedOutlineItem, HwpMemoShape, HwpNoteRef, HwpParagraphCursorRequest, HwpSecurityLevel,
     HwpSetTablePropertiesRequest, HwpTablePageBreak, HwpTableRowPatch, HwpTableRowsPatchRequest,
     HwpTableRowsReadRequest, ZeroizingSecret, MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS,
     MAX_ENHANCED_OUTLINE_BYTES, MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SESSION_BASE64_LEN,
@@ -540,6 +540,38 @@ impl TableTarget {
             }
         }
     }
+}
+
+fn parse_note_ref(obj: &Map<String, Value>) -> Result<HwpNoteRef, ConsorsOfficeError> {
+    let raw = obj.get("noteRef").cloned().ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("JSON 'noteRef' 객체가 필요합니다.".to_string())
+    })?;
+    serde_json::from_value::<HwpNoteRef>(raw).map_err(|err| {
+        ConsorsOfficeError::InvalidArgument(format!("noteRef 형식이 올바르지 않습니다: {err}"))
+    })
+}
+
+fn parse_note_object_type(
+    obj: &Map<String, Value>,
+    default_type: Option<&str>,
+) -> Result<String, ConsorsOfficeError> {
+    get_str(obj, &["objectType", "object_type", "type"])
+        .map(str::to_string)
+        .or_else(|| default_type.map(str::to_string))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("JSON 'objectType' 필드가 필요합니다.".to_string())
+        })
+}
+
+fn parse_note_patch(obj: &Map<String, Value>) -> Result<Value, ConsorsOfficeError> {
+    obj.get("patch")
+        .or_else(|| obj.get("properties"))
+        .cloned()
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "JSON 'patch' 또는 'properties' 객체가 필요합니다.".to_string(),
+            )
+        })
 }
 
 fn parse_table_target(obj: &Map<String, Value>) -> Result<TableTarget, ConsorsOfficeError> {
@@ -1292,7 +1324,7 @@ fn try_dispatch_password_or_export(
                 owner,
                 now,
                 move |session| {
-                    let bytes = session.editor().export_pdf(text_as_paths);
+                    let bytes = session.export_pdf_output(text_as_paths);
                     Ok(json!({
                         "ok": true,
                         "bytesBase64": encode_standard_base64(&bytes),
@@ -1450,10 +1482,7 @@ fn try_dispatch_query(
                 owner,
                 now,
                 move |session| {
-                    let svg = session
-                        .editor()
-                        .render_page_svg(page_index, debug_overlay)
-                        .map_err(map_session_command_error)?;
+                    let svg = session.render_page_svg_output(page_index, debug_overlay, None)?;
                     Ok(json!({
                         "ok": true,
                         "pageIndex": page_index,
@@ -1474,10 +1503,7 @@ fn try_dispatch_query(
                 owner,
                 now,
                 move |session| {
-                    let svg = session
-                        .editor()
-                        .render_page_svg_with_profile(page_index, &profile)
-                        .map_err(map_session_command_error)?;
+                    let svg = session.render_page_svg_output(page_index, false, Some(&profile))?;
                     Ok(json!({
                         "ok": true,
                         "pageIndex": page_index,
@@ -1488,10 +1514,7 @@ fn try_dispatch_query(
             ))
         }
         "getPrintPages" => Some(run_session_json(reg, session_id, owner, now, |session| {
-            let raw = session
-                .editor()
-                .get_print_pages_json()
-                .map_err(map_session_command_error)?;
+            let raw = session.get_print_pages_json_output()?;
             let pages = parse_raw_json_value(&raw)?;
             Ok(json!({ "ok": true, "pages": pages }))
         })),
@@ -1510,10 +1533,7 @@ fn try_dispatch_query(
                 owner,
                 now,
                 move |session| {
-                    let raw = session
-                        .editor()
-                        .get_print_pages_range_json(from_page, count)
-                        .map_err(map_session_command_error)?;
+                    let raw = session.get_print_pages_range_json_output(from_page, count)?;
                     let mut val = parse_raw_json_value(&raw)?;
                     if let Some(map) = val.as_object_mut() {
                         map.insert("ok".to_string(), Value::Bool(true));
@@ -1688,6 +1708,64 @@ fn try_dispatch_query(
                     }
                     Ok(val)
                 },
+            ))
+        }
+        "getNoteObjectProperties" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let object_type = match parse_note_object_type(obj, None) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| session.get_note_object_properties(&note_ref, &object_type),
+            ))
+        }
+        "getNoteEquationProperties" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let props = session.get_note_equation_properties(&note_ref)?;
+                    let mut val = serde_json::to_value(&props).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "수식 속성 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(val)
+                },
+            ))
+        }
+        "copyNoteObject" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let object_type = match parse_note_object_type(obj, None) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| session.copy_note_object(&note_ref, &object_type),
             ))
         }
         "getTableProperties" => {
@@ -2443,6 +2521,174 @@ fn try_dispatch_mutation(
     };
 
     match op {
+        "setNoteObjectProperties" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let object_type = match parse_note_object_type(obj, None) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let patch = match parse_note_patch(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result =
+                        session.set_note_object_properties(&note_ref, &object_type, &patch)?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "setNoteEquationProperties" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let patch = match parse_note_patch(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let props = session.set_note_equation_properties(&note_ref, &patch)?;
+                    let mut val = serde_json::to_value(&props).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "수식 속성 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(Some(val))
+                },
+            ))
+        }
+        "deleteNoteObject" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let object_type = match parse_note_object_type(obj, None) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.delete_note_object(&note_ref, &object_type)?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "cutNoteObject" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let object_type = match parse_note_object_type(obj, None) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.cut_note_object(&note_ref, &object_type)?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "moveNoteObject" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let object_type = match parse_note_object_type(obj, None) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let target_para = match req_usize(
+                obj,
+                &["targetNoteParaIdx", "target_note_para_idx", "targetParaIdx"],
+            ) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let target_run = get_usize(obj, &["targetRunIndex", "target_run_index"]);
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.move_note_object(
+                        &note_ref,
+                        &object_type,
+                        target_para,
+                        target_run,
+                    )?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "resizeNoteObject" => {
+            let note_ref = match parse_note_ref(obj) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let object_type = match parse_note_object_type(obj, None) {
+                Ok(v) => v,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let width = obj
+                .get("width")
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok());
+            let height = obj
+                .get("height")
+                .and_then(Value::as_i64)
+                .and_then(|v| i32::try_from(v).ok());
+            if obj.get("width").is_some_and(|v| v.as_i64().is_none())
+                || obj.get("height").is_some_and(|v| v.as_i64().is_none())
+            {
+                return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                    "width/height는 정수(HWPUNIT)여야 합니다.".to_string(),
+                )));
+            }
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result =
+                        session.resize_note_object(&note_ref, &object_type, width, height)?;
+                    Ok(Some(result))
+                },
+            ))
+        }
         "setDocumentSummary" => {
             let field = |key: &str,
                          alias: &str,

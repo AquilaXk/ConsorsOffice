@@ -410,6 +410,93 @@ pub struct HwpTablePropertiesReport {
     pub text_wrap: &'static str,
 }
 
+/// Maximum equation script length accepted by the editor preview and property dialog.
+pub const MAX_EQUATION_SCRIPT_LEN: usize = 8000;
+
+/// Renders a single equation as an inline SVG element for the editor preview pane.
+///
+/// Uses the same `hwp2x` equation layout as page rendering so the preview matches the document.
+/// Empty scripts return an empty string; out-of-range inputs fail closed.
+pub fn render_equation_preview_svg(
+    script: &str,
+    font_size_hu: i32,
+    color: u32,
+) -> Result<String, ConsorsOfficeError> {
+    if script.chars().count() > MAX_EQUATION_SCRIPT_LEN {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "수식 스크립트가 허용 길이를 초과했습니다.".to_string(),
+        ));
+    }
+    if !(100..=12_700).contains(&font_size_hu) {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "수식 글자 크기는 1pt 이상 127pt 이하여야 합니다.".to_string(),
+        ));
+    }
+    if color > 0x00FF_FFFF {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "수식 색상 값이 올바르지 않습니다.".to_string(),
+        ));
+    }
+    if script.trim().is_empty() {
+        return Ok(String::new());
+    }
+    let mut equation = hwp2x::model::EquationObject::new(script);
+    equation.base_size = hwp2x::HwpUnit(font_size_hu);
+    equation.color = hwp2x::ColorRef::from_hwp_bgr(color);
+    let mut paragraph = Paragraph::default();
+    paragraph.runs.push(hwp2x::model::Run::control(
+        0,
+        InlineControl::Equation(equation),
+    ));
+    let mut doc = Document::new_blank();
+    if let Some(section) = doc.sections.first_mut() {
+        section.paragraphs = vec![paragraph];
+    }
+    let options = hwp2x::SemanticHtmlOptions {
+        lang: "ko".to_string(),
+        embed_styles: false,
+        embed_images_base64: false,
+        include_metadata: false,
+        include_toc: false,
+        render_equations_svg: true,
+        render_charts_svg: false,
+    };
+    let html = hwp2x::render_document_to_semantic_html(&doc, &options)
+        .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))?;
+    let marker = html.find("class=\"hwp-eq-svg\"").ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("수식 미리보기 SVG를 만들지 못했습니다.".to_string())
+    })?;
+    let start = html[..marker].rfind("<svg").ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("수식 미리보기 SVG를 만들지 못했습니다.".to_string())
+    })?;
+    let end = html[start..]
+        .find("</svg>")
+        .map(|idx| start + idx + "</svg>".len())
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "수식 미리보기 SVG를 만들지 못했습니다.".to_string(),
+            )
+        })?;
+    Ok(html[start..end].to_string())
+}
+
+/// Equation control properties exposed to the native editor dialog.
+///
+/// Sizes are HWPUNIT (1 pt = 100) and `color` is HWP/Windows COLORREF (`0x00BBGGRR`),
+/// matching the frontend `EquationProperties` contract.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpEquationProperties {
+    pub script: String,
+    pub font_size: i32,
+    pub color: u32,
+    pub width: i32,
+    pub height: i32,
+    pub treat_as_char: bool,
+    pub baseline: i32,
+    pub font_name: String,
+}
+
 /// Mutation request for `setTableProperties`.
 #[derive(Debug, Clone)]
 pub struct HwpSetTablePropertiesRequest {
@@ -2261,12 +2348,13 @@ impl HwpEditorSession {
                 if total_text_bytes > MAX_CACHE_TEXT_BYTES {
                     truncated = true;
                 }
-                let controls = self
+                let mut controls = self
                     .inner
                     .get_paragraph_controls_json(s, p)
                     .ok()
                     .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
                     .unwrap_or_else(|| Value::Array(Vec::new()));
+                enrich_equation_controls(&mut controls, self.inner.document(), s, p);
                 let para_props = self
                     .inner
                     .get_para_properties_json(s, p)
@@ -2657,6 +2745,49 @@ impl HwpEditorSession {
             table_index,
             tbl,
         ))
+    }
+
+    /// Reads the properties of the `control_index`-th equation control in `(section, para)`.
+    /// Fails closed on out-of-range coordinates or a missing equation control.
+    pub fn get_equation_properties(
+        &self,
+        section: usize,
+        para: usize,
+        control_index: usize,
+    ) -> Result<HwpEquationProperties, ConsorsOfficeError> {
+        let sec = self.inner.document().sections.get(section).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "구역 인덱스({section})가 문서 범위를 벗어났습니다."
+            ))
+        })?;
+        let paragraph = sec.paragraphs.get(para).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "문단 인덱스({para})가 구역 {section} 범위를 벗어났습니다."
+            ))
+        })?;
+        let equation = paragraph
+            .runs
+            .iter()
+            .filter_map(|run| match &run.control {
+                Some(InlineControl::Equation(eq)) => Some(eq),
+                _ => None,
+            })
+            .nth(control_index)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "수식 컨트롤({control_index})을 찾을 수 없습니다."
+                ))
+            })?;
+        Ok(HwpEquationProperties {
+            script: equation.script.clone(),
+            font_size: equation.base_size.raw(),
+            color: equation.color.to_hwp_bgr(),
+            width: equation.width.raw(),
+            height: equation.height.raw(),
+            treat_as_char: equation.treat_as_char,
+            baseline: 0,
+            font_name: String::new(),
+        })
     }
 
     /// Updates live table properties via `EditCommand::SetTableProperties` (recording an undo
@@ -3631,6 +3762,44 @@ fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> (&str, bool) {
         end -= 1;
     }
     (&s[..end], true)
+}
+
+/// Adds the equation properties the editor dialog restores (font size, color, box geometry,
+/// treat-as-char) to the engine's paragraph control entries. The engine summary itself only
+/// carries `kind`, `char_offset` and `script` for equations.
+fn enrich_equation_controls(controls: &mut Value, doc: &Document, section: usize, para: usize) {
+    let Some(entries) = controls.as_array_mut() else {
+        return;
+    };
+    let Some(paragraph) = doc
+        .sections
+        .get(section)
+        .and_then(|sec| sec.paragraphs.get(para))
+    else {
+        return;
+    };
+    let mut equations = paragraph.runs.iter().filter_map(|run| match &run.control {
+        Some(InlineControl::Equation(eq)) => Some(eq),
+        _ => None,
+    });
+    for entry in entries.iter_mut() {
+        if entry.get("kind").and_then(Value::as_str) != Some("equation") {
+            continue;
+        }
+        let Some(eq) = equations.next() else {
+            break;
+        };
+        let Some(map) = entry.as_object_mut() else {
+            continue;
+        };
+        map.insert("fontSize".to_string(), Value::from(eq.base_size.raw()));
+        map.insert("color".to_string(), Value::from(eq.color.to_hwp_bgr()));
+        map.insert("width".to_string(), Value::from(eq.width.raw()));
+        map.insert("height".to_string(), Value::from(eq.height.raw()));
+        map.insert("treatAsChar".to_string(), Value::Bool(eq.treat_as_char));
+        map.insert("baseline".to_string(), Value::from(0));
+        map.insert("fontName".to_string(), Value::from(""));
+    }
 }
 
 fn summarize_paragraph_controls(para: &Paragraph) -> (bool, Vec<HwpDirectTableSummary>) {

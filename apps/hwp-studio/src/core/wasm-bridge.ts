@@ -20,6 +20,7 @@ import type {
   DocumentInfo,
   DocumentPosition,
   EndnoteShapeSettings,
+  EquationProperties,
   FieldInfoResult,
   FootnoteAtCursorResult,
   HitTestResult,
@@ -27,6 +28,7 @@ import type {
   LineInfo,
   MoveVerticalResult,
   NavContextEntry,
+  NoteControlRef,
   NoteEditInfo,
   PageBorderFillSettings,
   PageDef,
@@ -149,6 +151,21 @@ const DEFAULT_MARGIN_BOTTOM_PX = 15 * MM_TO_PX;
 const DEFAULT_MARGIN_HF_PX = 15 * MM_TO_PX;
 const SNAPSHOT_CAPACITY = 100;
 const PAGE_TREE_CACHE_LIMIT = 64;
+/** Matches the editor dialog cap and the HWP5 serializer length prefix safety bound. */
+const MAX_EQUATION_SCRIPT_LEN = 8000;
+/** hwp2x `EquationObject::new` default base size (11pt) in HWPUNIT. */
+const DEFAULT_EQUATION_FONT_SIZE = 1100;
+const MIN_EQUATION_FONT_SIZE = 100;
+const MAX_EQUATION_FONT_SIZE = 12700;
+const MAX_EQUATION_COLOR = 0xffffff;
+
+function hwpColorRefToRgb(colorRef: number): { r: number; g: number; b: number } {
+  return {
+    r: colorRef & 0xff,
+    g: (colorRef >> 8) & 0xff,
+    b: (colorRef >> 16) & 0xff,
+  };
+}
 
 const OUTLINE_NUM_FMT_BY_CODE: Record<number, string> = {
   0: 'digit', 1: 'circled_digit', 2: 'upper_roman', 3: 'lower_roman',
@@ -4122,17 +4139,234 @@ export class WasmBridge {
   moveLineEndpoint(): string { return UNSUPPORTED_JSON; }
   updateConnectorsInSection(): void {}
 
-  insertEquation(sec: number, para: number, _offset: number, script: string): string {
+  private resolveEquationFontSize(value: unknown): number {
+    if (value === undefined) return DEFAULT_EQUATION_FONT_SIZE;
+    if (
+      typeof value !== 'number'
+      || !Number.isInteger(value)
+      || value < MIN_EQUATION_FONT_SIZE
+      || value > MAX_EQUATION_FONT_SIZE
+    ) {
+      throw new Error('수식 글자 크기는 1pt 이상 127pt 이하여야 합니다.');
+    }
+    return value;
+  }
+
+  private resolveEquationColor(value: unknown): number {
+    if (value === undefined) return 0;
+    if (
+      typeof value !== 'number'
+      || !Number.isInteger(value)
+      || value < 0
+      || value > MAX_EQUATION_COLOR
+    ) {
+      throw new Error('수식 색상 값이 올바르지 않습니다.');
+    }
+    return value;
+  }
+
+  /** Returns the `ci`-th cached equation control of a paragraph in equation ordinal order. */
+  private cachedEquationControl(sec: number, para: number, ci: number): Record<string, unknown> | null {
+    if (
+      !Number.isInteger(sec)
+      || !Number.isInteger(para)
+      || !Number.isInteger(ci)
+      || sec < 0
+      || para < 0
+      || ci < 0
+    ) {
+      return null;
+    }
+    const paragraph = this._sections[sec]?.paragraphs[para];
+    if (!paragraph) return null;
+    let ordinal = 0;
+    for (const control of paragraph.controls) {
+      if (control.kind !== 'equation') continue;
+      if (ordinal === ci) return control;
+      ordinal += 1;
+    }
+    return null;
+  }
+
+  insertEquation(
+    sec: number,
+    para: number,
+    _offset: number,
+    script: string,
+    fontSize?: number,
+    color?: number,
+  ): { ok: boolean; paraIdx: number; controlIdx: number } {
     this.requireSessionId();
-    this.enqueueCommand({ InsertEquation: { section: sec, paragraph_index: para, script } }, true);
-    return JSON.stringify({ ok: true });
+    if (typeof script !== 'string' || script.length > MAX_EQUATION_SCRIPT_LEN) {
+      throw new Error('수식 스크립트가 허용 길이를 초과했습니다.');
+    }
+    if (!Number.isInteger(sec) || sec < 0) throw new Error('구역 인덱스가 올바르지 않습니다.');
+    if (!Number.isInteger(para) || para < 0) throw new Error('문단 인덱스가 올바르지 않습니다.');
+    const resolvedFontSize = this.resolveEquationFontSize(fontSize);
+    const resolvedColor = this.resolveEquationColor(color);
+    const paraCount = this.getParagraphCount(sec);
+    const paraIdx = Math.min(para, paraCount);
+    while (this._sections.length <= sec) {
+      this._sections.push({ totalParagraphs: 0, paragraphs: [] });
+    }
+    const secObj = this._sections[sec];
+    while (secObj.paragraphs.length < paraIdx) {
+      secObj.paragraphs.push({
+        text: '',
+        controls: [],
+        paraProps: defaultParaProperties(),
+        styleId: 0,
+        tables: new Map(),
+      });
+    }
+    secObj.paragraphs.splice(paraIdx, 0, {
+      text: '',
+      controls: [{
+        kind: 'equation',
+        char_offset: 0,
+        script,
+        fontSize: resolvedFontSize,
+        color: resolvedColor,
+        width: 0,
+        height: 0,
+        treatAsChar: true,
+        baseline: 0,
+        fontName: '',
+      }],
+      paraProps: defaultParaProperties(),
+      styleId: 0,
+      tables: new Map(),
+    });
+    secObj.totalParagraphs = paraCount + 1;
+    this._sectionCount = Math.max(this._sectionCount, this._sections.length);
+    while (this._paraCounts.length <= sec) this._paraCounts.push(0);
+    this._paraCounts[sec] = secObj.totalParagraphs;
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+    this.runInBatch(() => {
+      this.enqueueCommand({
+        InsertEquation: { section: sec, paragraph_index: paraIdx, script },
+      }, true);
+      this.enqueueCommand({
+        UpdateEquation: {
+          section: sec,
+          paragraph: paraIdx,
+          control_index: 0,
+          script,
+          base_size_pt: resolvedFontSize / 100,
+          color: hwpColorRefToRgb(resolvedColor),
+        },
+      }, true);
+    });
+    return { ok: true, paraIdx, controlIdx: 0 };
   }
   deleteEquationControl(): string { return UNSUPPORTED_JSON; }
-  getEquationProperties(): null { return null; }
-  setEquationProperties(): string { return UNSUPPORTED_JSON; }
-  getNoteEquationProperties(): null { return null; }
-  setNoteEquationProperties(): string { return UNSUPPORTED_JSON; }
-  renderEquationPreview(): string { return ''; }
+  getEquationProperties(
+    sec: number,
+    para: number,
+    ci: number,
+    cellIdx?: number,
+    cellParaIdx?: number,
+  ): EquationProperties {
+    this.requireSessionId();
+    if (cellIdx !== undefined || cellParaIdx !== undefined) {
+      throw new Error('표 셀 안의 수식 속성은 지원하지 않습니다.');
+    }
+    const control = this.cachedEquationControl(sec, para, ci);
+    if (!control) throw new Error('수식 컨트롤을 찾을 수 없습니다.');
+    return {
+      script: strOr(control.script, ''),
+      fontSize: numOr(control.fontSize, DEFAULT_EQUATION_FONT_SIZE),
+      color: numOr(control.color, 0),
+      baseline: numOr(control.baseline, 0),
+      fontName: strOr(control.fontName, ''),
+      width: numOr(control.width, 0),
+      height: numOr(control.height, 0),
+      treatAsChar: boolOr(control.treatAsChar, true),
+    };
+  }
+  setEquationProperties(
+    sec: number,
+    para: number,
+    ci: number,
+    cellIdx: number | undefined,
+    cellParaIdx: number | undefined,
+    propsRaw: Record<string, unknown> | string,
+  ): string {
+    this.requireSessionId();
+    if (cellIdx !== undefined || cellParaIdx !== undefined) {
+      throw new Error('표 셀 안의 수식 속성은 지원하지 않습니다.');
+    }
+    const control = this.cachedEquationControl(sec, para, ci);
+    if (!control) throw new Error('수식 컨트롤을 찾을 수 없습니다.');
+    const props = typeof propsRaw === 'string'
+      ? parseWasmRecord(propsRaw, 'setEquationProperties')
+      : (isRecord(propsRaw) ? propsRaw : null);
+    if (!props) throw new Error('수식 속성 값이 올바르지 않습니다.');
+    for (const key of Object.keys(props)) {
+      if (props[key] !== undefined && key !== 'script' && key !== 'fontSize' && key !== 'color') {
+        throw new Error(`지원하지 않는 수식 속성입니다: ${key}`);
+      }
+    }
+    let nextScript = strOr(control.script, '');
+    let nextFontSize = numOr(control.fontSize, DEFAULT_EQUATION_FONT_SIZE);
+    let nextColor = numOr(control.color, 0);
+    if (typeof props.script === 'string') {
+      if (props.script.length > MAX_EQUATION_SCRIPT_LEN) {
+        throw new Error('수식 스크립트가 허용 길이를 초과했습니다.');
+      }
+      nextScript = props.script;
+    } else if (props.script !== undefined) {
+      throw new Error('수식 스크립트는 문자열이어야 합니다.');
+    }
+    if (props.fontSize !== undefined) nextFontSize = this.resolveEquationFontSize(props.fontSize);
+    if (props.color !== undefined) nextColor = this.resolveEquationColor(props.color);
+    control.script = nextScript;
+    control.fontSize = nextFontSize;
+    control.color = nextColor;
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+    this.enqueueCommand({
+      UpdateEquation: {
+        section: sec,
+        paragraph: para,
+        control_index: ci,
+        script: nextScript,
+        base_size_pt: nextFontSize / 100,
+        color: hwpColorRefToRgb(nextColor),
+      },
+    }, true);
+    return JSON.stringify({ ok: true });
+  }
+  getNoteEquationProperties(_noteRef?: NoteControlRef): EquationProperties {
+    throw new Error('각주·미주 안의 수식 속성은 지원하지 않습니다.');
+  }
+  setNoteEquationProperties(_noteRef?: NoteControlRef, _props?: Record<string, unknown> | string): string {
+    throw new Error('각주·미주 안의 수식 속성은 지원하지 않습니다.');
+  }
+  async renderEquationPreviewAsync(
+    script: string,
+    fontSizeHwpunit = DEFAULT_EQUATION_FONT_SIZE,
+    color = 0,
+  ): Promise<string> {
+    const sid = this.requireSessionId();
+    if (typeof script !== 'string' || script.length > MAX_EQUATION_SCRIPT_LEN) {
+      throw new Error('수식 스크립트가 허용 길이를 초과했습니다.');
+    }
+    const size = this.resolveEquationFontSize(fontSizeHwpunit);
+    const tint = this.resolveEquationColor(color);
+    if (script.trim().length === 0) return '';
+    const { response } = await this.invokeRaw({
+      op: 'renderEquationPreview',
+      sessionId: sid,
+      script,
+      fontSize: size,
+      color: tint,
+    });
+    return strOr(response.svg, '');
+  }
   promoteOleEquation(): string { return UNSUPPORTED_JSON; }
 
   listCharts(): unknown[] { return []; }

@@ -26,14 +26,14 @@ use std::time::{Duration, Instant};
 
 use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
-    parse_table_page_break_value, register_session_host_font, verify_hwp_bytes, HwpCaretQuery,
-    HwpCreateTableRequest, HwpEditorSession, HwpEnhancedOutlineItem, HwpMemoShape,
-    HwpParagraphCursorRequest, HwpSecurityLevel, HwpSetTablePropertiesRequest, HwpTablePageBreak,
-    HwpTableRowPatch, HwpTableRowsPatchRequest, HwpTableRowsReadRequest, ZeroizingSecret,
-    MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS, MAX_ENHANCED_OUTLINE_BYTES,
-    MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN,
-    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES, MAX_TABLE_READ_BYTES,
-    MAX_TABLE_READ_ROWS,
+    parse_table_page_break_value, register_session_host_font, render_equation_preview_svg,
+    verify_hwp_bytes, HwpCaretQuery, HwpCreateTableRequest, HwpEditorSession,
+    HwpEnhancedOutlineItem, HwpMemoShape, HwpParagraphCursorRequest, HwpSecurityLevel,
+    HwpSetTablePropertiesRequest, HwpTablePageBreak, HwpTableRowPatch, HwpTableRowsPatchRequest,
+    HwpTableRowsReadRequest, ZeroizingSecret, MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS,
+    MAX_ENHANCED_OUTLINE_BYTES, MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SESSION_BASE64_LEN,
+    MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
+    MAX_TABLE_READ_BYTES, MAX_TABLE_READ_ROWS,
 };
 use consorsoffice_formats::ConsorsOfficeError;
 use serde_json::{json, Map, Value};
@@ -1992,6 +1992,66 @@ fn try_dispatch_query(
                         .map_err(map_session_command_error)?;
                     let controls = parse_raw_json_value(&raw)?;
                     Ok(json!({ "ok": true, "controls": controls }))
+                },
+            ))
+        }
+        "getEquationProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let control_index =
+                get_usize(obj, &["controlIndex", "control_index", "controlIdx", "ci"]).unwrap_or(0);
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |session| {
+                    let props = session.get_equation_properties(section, para, control_index)?;
+                    let mut val = serde_json::to_value(&props).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "수식 속성 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(val)
+                },
+            ))
+        }
+        "renderEquationPreview" => {
+            let script = obj
+                .get("script")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let font_size = obj
+                .get("fontSize")
+                .or_else(|| obj.get("font_size"))
+                .and_then(Value::as_i64)
+                .unwrap_or(1100);
+            let color = obj.get("color").and_then(Value::as_u64).unwrap_or(0);
+            let (font_size_hu, color) = match (i32::try_from(font_size), u32::try_from(color)) {
+                (Ok(s), Ok(c)) => (s, c),
+                _ => {
+                    return Some(error_json(&ConsorsOfficeError::InvalidArgument(
+                        "수식 미리보기 입력 범위가 올바르지 않습니다.".to_string(),
+                    )))
+                }
+            };
+            Some(run_session_json(
+                reg,
+                session_id,
+                owner,
+                now,
+                move |_session| {
+                    let svg = render_equation_preview_svg(&script, font_size_hu, color)?;
+                    Ok(json!({ "ok": true, "svg": svg }))
                 },
             ))
         }

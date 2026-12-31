@@ -255,6 +255,7 @@ export class EquationEditorDialog {
 
   // debounce 타이머
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewSeq = 0;
 
   constructor(
     wasm: WasmBridge,
@@ -310,6 +311,7 @@ export class EquationEditorDialog {
 
   /** 대화상자 닫기 */
   hide(): void {
+    this.previewSeq += 1;
     if (this.previewTimer) {
       clearTimeout(this.previewTimer);
       this.previewTimer = null;
@@ -703,6 +705,7 @@ export class EquationEditorDialog {
   }
 
   private updatePreview(): void {
+    const seq = ++this.previewSeq;
     const script = this.scriptArea.value.trim();
     if (!script) {
       this.showPreviewMessage('eq-preview-empty', i18nText('dialog.equationEditor.showPreviewMessage.label'));
@@ -713,14 +716,18 @@ export class EquationEditorDialog {
     const fontSizeHwpunit = fontSizePt * 100;
     const color = hexToColorRef(this.colorInput.value);
 
-    try {
-      const svg = this.wasm.renderEquationPreview(script, fontSizeHwpunit, color);
-      this.previewContainer.replaceChildren();
-      appendSvgMarkup(this.previewContainer, svg);
-    } catch (err) {
-      this.showPreviewMessage('eq-preview-error', i18nText('dialog.equationEditor.showPreviewMessage.label.xf1847f'));
-      console.warn('[EquationEditor] 미리보기 오류:', err);
-    }
+    void this.wasm.renderEquationPreviewAsync(script, fontSizeHwpunit, color)
+      .then((svg) => {
+        if (seq !== this.previewSeq) return;
+        this.previewContainer.replaceChildren();
+        if (svg) appendSvgMarkup(this.previewContainer, svg);
+        else this.showPreviewMessage('eq-preview-error', i18nText('dialog.equationEditor.showPreviewMessage.label.xf1847f'));
+      })
+      .catch((err) => {
+        if (seq !== this.previewSeq) return;
+        this.showPreviewMessage('eq-preview-error', i18nText('dialog.equationEditor.showPreviewMessage.label.xf1847f'));
+        console.warn('[EquationEditor] 미리보기 오류:', err);
+      });
   }
 
   private showPreviewMessage(className: string, message: string): void {

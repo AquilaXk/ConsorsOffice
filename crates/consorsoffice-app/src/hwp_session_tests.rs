@@ -2353,3 +2353,298 @@ fn hwp_extended_format_and_cell_ops_support_undo_redo_and_fail_closed_atomicity(
         "셀문단"
     );
 }
+
+#[test]
+fn equation_properties_roundtrip_through_native_engine_and_fail_closed() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-eq",
+        json!({ "op": "createBlank", "fileName": "수식.hwp" }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"]
+        .as_str()
+        .expect("sessionId")
+        .to_string();
+
+    // The studio bridge inserts an equation paragraph and applies the requested font/color in
+    // one atomic batch so undo/redo stays a single frame.
+    let inserted = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "executeBatch",
+            "sessionId": sid,
+            "label": "insert-equation",
+            "includeCacheSync": true,
+            "commands": [
+                { "InsertEquation": { "section": 0, "paragraph_index": 1, "script": "" } },
+                {
+                    "UpdateEquation": {
+                        "section": 0,
+                        "paragraph": 1,
+                        "control_index": 0,
+                        "script": "",
+                        "base_size_pt": 10.0,
+                        "color": { "r": 0, "g": 0, "b": 0 }
+                    }
+                }
+            ]
+        }),
+        now,
+    );
+    assert_eq!(inserted["ok"], true, "{inserted}");
+    assert_eq!(inserted["paraCounts"], json!([2]));
+
+    // Editor cache carries the equation properties the dialog restores synchronously.
+    let cached = &inserted["editorCache"]["sections"][0]["paragraphs"][1]["controls"][0];
+    assert_eq!(cached["kind"], "equation");
+    assert_eq!(cached["script"], "");
+    assert_eq!(cached["fontSize"], 1000);
+    assert_eq!(cached["color"], 0);
+    assert_eq!(cached["treatAsChar"], true);
+
+    let initial = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 1,
+            "controlIndex": 0
+        }),
+        now,
+    );
+    assert_eq!(initial["ok"], true, "{initial}");
+    assert_eq!(initial["script"], "");
+    assert_eq!(initial["fontSize"], 1000);
+    assert_eq!(initial["color"], 0);
+    assert_eq!(initial["baseline"], 0);
+    assert_eq!(initial["fontName"], "");
+
+    let updated = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": {
+                "UpdateEquation": {
+                    "section": 0,
+                    "paragraph": 1,
+                    "control_index": 0,
+                    "script": "x^2 + y^2 = z^2",
+                    "base_size_pt": 14.0,
+                    "color": { "r": 255, "g": 0, "b": 0 }
+                }
+            }
+        }),
+        now,
+    );
+    assert_eq!(updated["ok"], true, "{updated}");
+    let after_update = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 1,
+            "controlIndex": 0
+        }),
+        now,
+    );
+    assert_eq!(after_update["script"], "x^2 + y^2 = z^2");
+    assert_eq!(after_update["fontSize"], 1400);
+    assert_eq!(after_update["color"], 255, "HWP COLORREF 0x00BBGGRR red");
+
+    // Undo/redo of the property edit keeps the equation round-trip intact.
+    assert_eq!(
+        call(
+            &reg,
+            "win-eq",
+            json!({ "op": "undo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    let after_undo = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 1,
+            "controlIndex": 0
+        }),
+        now,
+    );
+    assert_eq!(after_undo["script"], "");
+    assert_eq!(after_undo["fontSize"], 1000);
+    assert_eq!(
+        call(
+            &reg,
+            "win-eq",
+            json!({ "op": "redo", "sessionId": sid }),
+            now
+        )["ok"],
+        true
+    );
+    let after_redo = call(
+        &reg,
+        "win-eq",
+        json!(
+            {
+                "op": "getEquationProperties",
+                "sessionId": sid,
+                "section": 0,
+                "para": 1,
+                "controlIndex": 0
+            }
+        ),
+        now,
+    );
+    assert_eq!(after_redo["script"], "x^2 + y^2 = z^2");
+    assert_eq!(after_redo["fontSize"], 1400);
+    assert_eq!(after_redo["color"], 255);
+
+    // Export → reopen keeps the equation script, size and color.
+    for (export_op, expected_fmt) in [("exportHwp", "hwp"), ("exportHwpx", "hwpx")] {
+        let exported = call(
+            &reg,
+            "win-eq",
+            json!({ "op": export_op, "sessionId": sid }),
+            now,
+        );
+        assert_eq!(exported["ok"], true, "{exported}");
+        assert_eq!(exported["format"], expected_fmt);
+        let b64 = exported["bytesBase64"].as_str().expect("bytesBase64");
+        let reopened = call(
+            &reg,
+            "win-eq",
+            json!({ "op": "openBytes", "bytesBase64": b64, "fileName": format!("roundtrip.{expected_fmt}") }),
+            now,
+        );
+        assert_eq!(reopened["ok"], true, "{reopened}");
+        let reopened_id = reopened["sessionId"].as_str().expect("reopened sid");
+        let reopened_props = call(
+            &reg,
+            "win-eq",
+            json!({
+                "op": "getEquationProperties",
+                "sessionId": reopened_id,
+                "section": 0,
+                "para": 1,
+                "controlIndex": 0
+            }),
+            now,
+        );
+        assert_eq!(reopened_props["ok"], true, "{reopened_props}");
+        assert_eq!(reopened_props["script"], "x^2 + y^2 = z^2");
+        assert_eq!(reopened_props["fontSize"], 1400);
+        assert_eq!(reopened_props["color"], 255);
+        assert_eq!(
+            call(
+                &reg,
+                "win-eq",
+                json!({ "op": "close", "sessionId": reopened_id }),
+                now
+            )["closed"],
+            true
+        );
+    }
+
+    // Fail-closed on missing equation, out-of-range coordinates and unknown target.
+    let missing_control = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 1,
+            "controlIndex": 1
+        }),
+        now,
+    );
+    assert_eq!(missing_control["ok"], false, "{missing_control}");
+    assert_eq!(missing_control["code"], "invalid_argument");
+    let missing_para = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 99,
+            "controlIndex": 0
+        }),
+        now,
+    );
+    assert_eq!(missing_para["ok"], false, "{missing_para}");
+    assert_eq!(missing_para["code"], "invalid_argument");
+    let missing_update = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": {
+                "UpdateEquation": {
+                    "section": 0,
+                    "paragraph": 0,
+                    "control_index": 3,
+                    "script": "nope"
+                }
+            }
+        }),
+        now,
+    );
+    assert_eq!(missing_update["ok"], false, "{missing_update}");
+    assert_eq!(missing_update["code"], "invalid_argument");
+
+    // Preview SVG comes from the same native equation layout as page rendering.
+    let preview = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "renderEquationPreview",
+            "sessionId": sid,
+            "script": "x^2 + y^2 = z^2",
+            "fontSize": 1000,
+            "color": 0
+        }),
+        now,
+    );
+    assert_eq!(preview["ok"], true, "{preview}");
+    let svg = preview["svg"].as_str().expect("svg");
+    assert!(svg.starts_with("<svg"), "{svg}");
+    assert!(svg.contains("hwp-eq-svg"), "{svg}");
+    let empty_preview = call(
+        &reg,
+        "win-eq",
+        json!({ "op": "renderEquationPreview", "sessionId": sid, "script": "   " }),
+        now,
+    );
+    assert_eq!(empty_preview["ok"], true, "{empty_preview}");
+    assert_eq!(empty_preview["svg"], "");
+    let invalid_preview = call(
+        &reg,
+        "win-eq",
+        json!({
+            "op": "renderEquationPreview",
+            "sessionId": sid,
+            "script": "x",
+            "fontSize": 50,
+            "color": 0
+        }),
+        now,
+    );
+    assert_eq!(invalid_preview["ok"], false, "{invalid_preview}");
+    assert_eq!(invalid_preview["code"], "invalid_argument");
+}

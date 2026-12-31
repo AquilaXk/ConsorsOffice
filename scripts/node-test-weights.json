@@ -111,6 +111,7 @@
   "test-hwp-distribute-doc-parity.mjs": 1,
   "test-hwp-docinfo-box-width-pd1127.mjs": 1,
   "test-hwp-document-info-pd564.mjs": 4,
+  "test-hwp-equation-native.mjs": 1,
   "test-hwp-extensions-pd431.mjs": 6,
   "test-hwp-font-authoring-policy.mjs": 1,
   "test-hwp-font-loader-os-detect-pd736.mjs": 1,

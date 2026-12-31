@@ -13,6 +13,18 @@ use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy
 
 /// Maximum memos accepted in one document (matches the HWPX rich-document budget).
 pub const MAX_HW_MEMOS: usize = 4_096;
+
+/// Recognizes memo placeholder fields in both native HWPX (`MEMO`) and HWP 5.0 exports,
+/// where unknown field kinds fall back to `ClickHere` with a `memo:<id>` name.
+fn is_memo_field(field: &hwp2x::model::FieldControl) -> bool {
+    match &field.kind {
+        hwp2x::model::FieldKind::Unknown(kind) => kind == "MEMO",
+        hwp2x::model::FieldKind::ClickHere => {
+            field.name.starts_with("memo:") || field.command.starts_with("memo:")
+        }
+        _ => false,
+    }
+}
 /// Maximum UTF-8 bytes of one memo body.
 pub const MAX_HW_MEMO_TEXT_BYTES: usize = 65_536;
 /// Maximum UTF-8 bytes of a memo author or timestamp.
@@ -778,13 +790,12 @@ pub fn patch_hwpx_with_memos(
 }
 
 fn strip_memo_fields_from_paragraph(para: &mut hwp2x::model::Paragraph) {
-    use hwp2x::model::{FieldKind, InlineControl, Run};
+    use hwp2x::model::{InlineControl, Run};
     let mut out: Vec<Run> = Vec::with_capacity(para.runs.len());
     for run in para.runs.drain(..) {
         let is_memo = matches!(
             &run.control,
-            Some(InlineControl::Field(field))
-                if matches!(&field.kind, FieldKind::Unknown(kind) if kind == "MEMO")
+            Some(InlineControl::Field(field)) if is_memo_field(field)
         );
         if is_memo {
             if let Some(InlineControl::Field(field)) = run.control {
@@ -803,7 +814,7 @@ fn strip_memo_fields_from_paragraph(para: &mut hwp2x::model::Paragraph) {
 pub fn collect_memo_anchors(
     doc: &hwp2x::model::Document,
 ) -> std::collections::BTreeMap<u32, (usize, usize, usize, usize)> {
-    use hwp2x::model::{FieldKind, InlineControl};
+    use hwp2x::model::InlineControl;
     let mut anchors = std::collections::BTreeMap::new();
     for (sec_idx, section) in doc.sections.iter().enumerate() {
         for (para_idx, para) in section.paragraphs.iter().enumerate() {
@@ -814,7 +825,7 @@ pub fn collect_memo_anchors(
                 }
                 if let Some(InlineControl::Field(field)) = &run.control {
                     let len = field.text.chars().count();
-                    if matches!(&field.kind, FieldKind::Unknown(kind) if kind == "MEMO") {
+                    if is_memo_field(field) {
                         if let Some(rest) = field.name.strip_prefix("memo:") {
                             if let Ok(id) = rest.parse::<u32>() {
                                 anchors
@@ -933,8 +944,7 @@ pub fn wrap_paragraph_range(
     for run in para.runs.drain(..) {
         let is_memo_field = matches!(
             &run.control,
-            Some(InlineControl::Field(field))
-                if matches!(&field.kind, FieldKind::Unknown(kind) if kind == "MEMO")
+            Some(InlineControl::Field(field)) if is_memo_field(field)
         );
         if is_memo_field {
             let visible = run_visible_text(&run);
@@ -1015,7 +1025,7 @@ pub fn remove_memo_field(
     para_index: usize,
     memo_id: u32,
 ) -> bool {
-    use hwp2x::model::{FieldKind, InlineControl, Run};
+    use hwp2x::model::{InlineControl, Run};
     let Some(section) = doc.sections.get_mut(section_index) else {
         return false;
     };
@@ -1028,8 +1038,7 @@ pub fn remove_memo_field(
         let matches = matches!(
             &run.control,
             Some(InlineControl::Field(field))
-                if matches!(&field.kind, FieldKind::Unknown(kind) if kind == "MEMO")
-                    && field.name == format!("memo:{memo_id}")
+                if is_memo_field(field) && field.name == format!("memo:{memo_id}")
         );
         if matches {
             if let Some(InlineControl::Field(field)) = run.control {
@@ -1061,15 +1070,14 @@ pub fn remove_memo_field_by_id(doc: &mut hwp2x::model::Document, memo_id: u32) -
 }
 
 fn remove_memo_field_in_para(para: &mut hwp2x::model::Paragraph, memo_id: u32) -> bool {
-    use hwp2x::model::{FieldKind, InlineControl, Run};
+    use hwp2x::model::{InlineControl, Run};
     let mut removed = false;
     let mut next_runs: Vec<Run> = Vec::with_capacity(para.runs.len());
     for run in para.runs.drain(..) {
         let matches = matches!(
             &run.control,
             Some(InlineControl::Field(field))
-                if matches!(&field.kind, FieldKind::Unknown(kind) if kind == "MEMO")
-                    && field.name == format!("memo:{memo_id}")
+                if is_memo_field(field) && field.name == format!("memo:{memo_id}")
         );
         if matches {
             if let Some(InlineControl::Field(field)) = run.control {
@@ -1091,7 +1099,7 @@ pub fn memo_field_ids_in_paragraph(para: &hwp2x::model::Paragraph) -> Vec<(u32, 
     let mut out = Vec::new();
     for run in &para.runs {
         if let Some(hwp2x::model::InlineControl::Field(field)) = &run.control {
-            if matches!(&field.kind, hwp2x::model::FieldKind::Unknown(kind) if kind == "MEMO") {
+            if is_memo_field(field) {
                 if let Some(rest) = field.name.strip_prefix("memo:") {
                     if let Ok(id) = rest.parse::<u32>() {
                         out.push((id, field.text.clone()));

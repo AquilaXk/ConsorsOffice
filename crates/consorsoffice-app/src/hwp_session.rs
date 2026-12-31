@@ -27,13 +27,14 @@ use std::time::{Duration, Instant};
 use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     parse_table_page_break_value, register_session_host_font, render_equation_preview_svg,
-    verify_hwp_bytes, HwpCaretQuery, HwpCreateTableRequest, HwpEditorSession,
-    HwpEnhancedOutlineItem, HwpMemoShape, HwpNoteRef, HwpParagraphCursorRequest, HwpSecurityLevel,
-    HwpSetTablePropertiesRequest, HwpTablePageBreak, HwpTableRowPatch, HwpTableRowsPatchRequest,
-    HwpTableRowsReadRequest, ZeroizingSecret, MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS,
-    MAX_ENHANCED_OUTLINE_BYTES, MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SESSION_BASE64_LEN,
-    MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES,
-    MAX_TABLE_READ_BYTES, MAX_TABLE_READ_ROWS,
+    verify_hwp_bytes, HwpCaretQuery, HwpCellPathStep, HwpCreateTableRequest, HwpEditorSession,
+    HwpEnhancedOutlineItem, HwpHeaderFooterRef, HwpMemoShape, HwpNoteRef,
+    HwpParagraphCursorRequest, HwpSecurityLevel, HwpSetTablePropertiesRequest, HwpTablePageBreak,
+    HwpTableRowPatch, HwpTableRowsPatchRequest, HwpTableRowsReadRequest, ZeroizingSecret,
+    MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS, MAX_ENHANCED_OUTLINE_BYTES,
+    MAX_ENHANCED_OUTLINE_ITEMS, MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_FONT_BASE64_LEN,
+    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INPUT_BYTES, MAX_TABLE_READ_BYTES,
+    MAX_TABLE_READ_ROWS,
 };
 use consorsoffice_formats::ConsorsOfficeError;
 use serde_json::{json, Map, Value};
@@ -806,6 +807,155 @@ fn req_json_string_or_value(
         "JSON '{}' 필드가 필요합니다.",
         keys[0]
     )))
+}
+
+struct EquationAddress {
+    section: usize,
+    para: usize,
+    control_index: usize,
+    cell_path: Vec<HwpCellPathStep>,
+    note_ref: Option<HwpNoteRef>,
+    header_footer: Option<HwpHeaderFooterRef>,
+}
+
+fn parse_cell_path_steps(value: &Value) -> Result<Vec<HwpCellPathStep>, ConsorsOfficeError> {
+    let parsed: Value = match value {
+        Value::String(raw) => serde_json::from_str(raw).map_err(|err| {
+            ConsorsOfficeError::InvalidArgument(format!("cellPath JSON 오류: {err}"))
+        })?,
+        other => other.clone(),
+    };
+    let items: Vec<&Value> = match &parsed {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(_) => vec![&parsed],
+        Value::Null => return Ok(Vec::new()),
+        _ => {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "cellPath는 배열이어야 합니다.".to_string(),
+            ))
+        }
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        if let Some(map) = item.as_object() {
+            let control_index = get_usize(
+                map,
+                &["controlIndex", "controlIdx", "control_index", "control_idx"],
+            )
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "cellPath controlIndex가 필요합니다.".to_string(),
+                )
+            })?;
+            let cell_index = get_usize(map, &["cellIndex", "cellIdx", "cell_index", "cell_idx"])
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(
+                        "cellPath cellIndex가 필요합니다.".to_string(),
+                    )
+                })?;
+            let para_index = get_usize(
+                map,
+                &[
+                    "cellParaIndex",
+                    "cellParaIdx",
+                    "cell_para_index",
+                    "paraIndex",
+                    "paraIdx",
+                    "para_index",
+                ],
+            )
+            .unwrap_or(0);
+            out.push(HwpCellPathStep {
+                control_index,
+                cell_index,
+                para_index,
+            });
+        } else if let Some(step) = item.as_array() {
+            let read = |idx: usize| {
+                step.get(idx)
+                    .and_then(Value::as_u64)
+                    .and_then(|v| usize::try_from(v).ok())
+            };
+            let (Some(control_index), Some(cell_index)) = (read(0), read(1)) else {
+                return Err(ConsorsOfficeError::InvalidArgument(
+                    "cellPath 배열 항목은 [controlIndex, cellIndex, cellParaIndex] 형식이어야 합니다."
+                        .to_string(),
+                ));
+            };
+            out.push(HwpCellPathStep {
+                control_index,
+                cell_index,
+                para_index: read(2).unwrap_or(0),
+            });
+        } else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "cellPath 항목 형식이 올바르지 않습니다.".to_string(),
+            ));
+        }
+    }
+    Ok(out)
+}
+
+fn parse_equation_address(obj: &Map<String, Value>) -> Result<EquationAddress, ConsorsOfficeError> {
+    let section = req_usize(obj, &["section", "sectionIndex", "sectionIdx"])?;
+    let para = req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"])?;
+    let control_index =
+        get_usize(obj, &["controlIndex", "control_index", "controlIdx", "ci"]).unwrap_or(0);
+    let note_ref = match obj.get("noteRef").or_else(|| obj.get("note_ref")) {
+        Some(Value::Null) | None => None,
+        Some(value) => Some(serde_json::from_value::<HwpNoteRef>(value.clone()).map_err(
+            |err| ConsorsOfficeError::InvalidArgument(format!("noteRef 형식 오류: {err}")),
+        )?),
+    };
+    let header_footer = match obj.get("headerFooter").or_else(|| obj.get("header_footer")) {
+        Some(Value::Null) | None => None,
+        Some(value) => Some(
+            serde_json::from_value::<HwpHeaderFooterRef>(value.clone()).map_err(|err| {
+                ConsorsOfficeError::InvalidArgument(format!("headerFooter 형식 오류: {err}"))
+            })?,
+        ),
+    };
+    let mut cell_path = match obj.get("cellPath").or_else(|| obj.get("cell_path")) {
+        Some(value) => parse_cell_path_steps(value)?,
+        None => Vec::new(),
+    };
+    if cell_path.is_empty() && (obj.get("cellIdx").is_some() || obj.get("cellIndex").is_some()) {
+        let cell_index = get_usize(obj, &["cellIdx", "cellIndex", "cell_index"]).unwrap_or(0);
+        let para_index = get_usize(
+            obj,
+            &[
+                "cellParaIdx",
+                "cellParaIndex",
+                "cell_para_index",
+                "cellPara",
+                "cell_para",
+            ],
+        )
+        .unwrap_or(0);
+        let control_index = get_usize(
+            obj,
+            &[
+                "tableIndex",
+                "table_index",
+                "outerTableControlIdx",
+                "outerTableControlIndex",
+            ],
+        )
+        .unwrap_or(0);
+        cell_path.push(HwpCellPathStep {
+            control_index,
+            cell_index,
+            para_index,
+        });
+    }
+    Ok(EquationAddress {
+        section,
+        para,
+        control_index,
+        cell_path,
+        note_ref,
+        header_footer,
+    })
 }
 
 fn parse_caret_query(obj: &Map<String, Value>) -> Option<HwpCaretQuery> {
@@ -2092,22 +2242,24 @@ fn try_dispatch_query(
             ))
         }
         "getEquationProperties" => {
-            let (section, para) = match (
-                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
-                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
-            ) {
-                (Ok(s), Ok(p)) => (s, p),
-                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            let address = match parse_equation_address(obj) {
+                Ok(address) => address,
+                Err(err) => return Some(error_json(&err)),
             };
-            let control_index =
-                get_usize(obj, &["controlIndex", "control_index", "controlIdx", "ci"]).unwrap_or(0);
             Some(run_session_json(
                 reg,
                 session_id,
                 owner,
                 now,
                 move |session| {
-                    let props = session.get_equation_properties(section, para, control_index)?;
+                    let props = session.get_equation_properties_at(
+                        address.section,
+                        address.para,
+                        address.control_index,
+                        &address.cell_path,
+                        address.note_ref.as_ref(),
+                        address.header_footer.as_ref(),
+                    )?;
                     let mut val = serde_json::to_value(&props).map_err(|err| {
                         ConsorsOfficeError::CorruptedContainer(format!(
                             "수식 속성 직렬화 오류: {err}"
@@ -2820,6 +2972,13 @@ fn try_dispatch_mutation(
             let start = get_usize(obj, &["start", "startOffset", "start_offset"]).unwrap_or(0);
             let end = get_usize(obj, &["end", "endOffset", "end_offset"]).unwrap_or(start);
             let uri = get_str(obj, &["uri", "url"]).unwrap_or("").to_string();
+            let cell_path = match obj.get("cellPath").or_else(|| obj.get("cell_path")) {
+                Some(value) => match parse_cell_path_steps(value) {
+                    Ok(path) => path,
+                    Err(err) => return Some(error_json(&err)),
+                },
+                None => Vec::new(),
+            };
             Some(run_mutation(
                 reg,
                 session_id,
@@ -2827,7 +2986,8 @@ fn try_dispatch_mutation(
                 now,
                 delta_opts,
                 move |session| {
-                    let result = session.insert_hyperlink_field(section, para, start, end, &uri)?;
+                    let result = session
+                        .insert_hyperlink_field_at(section, para, start, end, &uri, &cell_path)?;
                     Ok(Some(serde_json::to_value(result).map_err(|err| {
                         ConsorsOfficeError::CorruptedContainer(format!(
                             "하이퍼링크 삽입 결과 직렬화 오류: {err}"
@@ -2893,6 +3053,94 @@ fn try_dispatch_mutation(
                 delta_opts,
                 move |session| {
                     session.remove_hyperlink_field(field_id, keep_text)?;
+                    Ok(Some(json!({ "ok": true })))
+                },
+            ))
+        }
+        "setEquationProperties" => {
+            let address = match parse_equation_address(obj) {
+                Ok(address) => address,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let patch = match obj
+                .get("properties")
+                .or_else(|| obj.get("props"))
+                .or_else(|| obj.get("patch"))
+            {
+                Some(Value::String(raw)) => match serde_json::from_str::<Value>(raw) {
+                    Ok(val) => val,
+                    Err(err) => {
+                        return Some(error_json(&ConsorsOfficeError::InvalidArgument(format!(
+                            "수식 속성 JSON 오류: {err}"
+                        ))))
+                    }
+                },
+                Some(value) => value.clone(),
+                None => {
+                    let mut map = Map::new();
+                    for key in [
+                        "script",
+                        "fontSize",
+                        "color",
+                        "treatAsChar",
+                        "width",
+                        "height",
+                    ] {
+                        if let Some(value) = obj.get(key) {
+                            map.insert(key.to_string(), value.clone());
+                        }
+                    }
+                    Value::Object(map)
+                }
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let props = session.set_equation_properties_at(
+                        address.section,
+                        address.para,
+                        address.control_index,
+                        &address.cell_path,
+                        address.note_ref.as_ref(),
+                        address.header_footer.as_ref(),
+                        &patch,
+                    )?;
+                    let mut val = serde_json::to_value(&props).map_err(|err| {
+                        ConsorsOfficeError::CorruptedContainer(format!(
+                            "수식 속성 직렬화 오류: {err}"
+                        ))
+                    })?;
+                    if let Some(map) = val.as_object_mut() {
+                        map.insert("ok".to_string(), Value::Bool(true));
+                    }
+                    Ok(Some(val))
+                },
+            ))
+        }
+        "deleteEquation" | "deleteEquationControl" | "deleteEquationAt" => {
+            let address = match parse_equation_address(obj) {
+                Ok(address) => address,
+                Err(err) => return Some(error_json(&err)),
+            };
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    session.delete_equation_control_at(
+                        address.section,
+                        address.para,
+                        address.control_index,
+                        &address.cell_path,
+                        address.note_ref.as_ref(),
+                        address.header_footer.as_ref(),
+                    )?;
                     Ok(Some(json!({ "ok": true })))
                 },
             ))

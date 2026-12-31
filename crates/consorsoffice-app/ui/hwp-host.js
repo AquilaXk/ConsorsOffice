@@ -41,7 +41,7 @@
     "readTableRows", "getTableProperties", "setTableProperties", "patchTableRows", "createTable",
     "getStyleList", "getParaProperties", "getCharProperties", "getCellCharProperties", "getCellParaProperties", "getParagraphLength", "paragraphCount",
     "getColumnDefAt", "getPageNumberPosition", "getHeaderFooter", "getParagraphControls",
-    "getEquationProperties", "renderEquationPreview",
+    "getEquationProperties", "setEquationProperties", "deleteEquation", "renderEquationPreview",
     "fieldList", "getFieldText", "getTableCell", "getTableDimensions", "getTableCellBboxes",
     "getTableCellParaText", "search", "caretGeometry", "getCaretRect", "hitTestPoint",
     "selectionRects", "validate", "scanThreats", "getEditorCache",

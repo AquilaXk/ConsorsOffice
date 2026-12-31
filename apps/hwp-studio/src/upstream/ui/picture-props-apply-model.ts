@@ -136,6 +136,8 @@ export interface PicturePropsApplyForm {
     gradientCenterX?: string;
     gradientCenterY?: string;
     gradientBlur?: string;
+    gradientStartColor?: string;
+    gradientEndColor?: string;
     transparency?: string;
   };
   shapeShadow: {
@@ -144,6 +146,22 @@ export interface PicturePropsApplyForm {
     color: string;
     offsetX: string;
     offsetY: string;
+    transparency?: string;
+  };
+  reflection: {
+    enabled: boolean;
+    size?: string;
+    distance?: string;
+  };
+  glow: {
+    enabled: boolean;
+    color?: string;
+    transparency?: string;
+    size?: string;
+  };
+  softEdge: {
+    enabled: boolean;
+    size?: string;
   };
   image: {
     scale?: { x: string; y: string };
@@ -169,6 +187,41 @@ function integerOr(raw: string | undefined, fallback: number): number {
 
 function mmToHwp(raw: string | undefined): number {
   return Math.round(numberOr(raw, 0) * HWP_PER_MM);
+}
+
+const FILL_PATTERN_VALUES = ['none', 'hline', 'vline', 'dline1', 'dline2', 'cross'] as const;
+const GRADIENT_SELECT_VALUES = ['linear', 'horizontal', 'rdiag', 'ldiag', 'center', 'classic', 'narcissus'] as const;
+
+/** Maps the fill pattern combo option to the HWP hatch type (-1 none, 0..4 hatch). */
+export function fillPatternSelectToType(raw: string | undefined): number {
+  const index = FILL_PATTERN_VALUES.indexOf((raw ?? 'none') as typeof FILL_PATTERN_VALUES[number]);
+  return index < 0 ? -1 : index - 1;
+}
+
+/** Maps the HWP hatch type back to the fill pattern combo option (5 shares the grid option). */
+export function fillPatternTypeToSelect(value: number | undefined): string {
+  const type = typeof value === 'number' && Number.isInteger(value) ? value : -1;
+  if (type < -1) return 'none';
+  if (type >= 4) return 'cross';
+  return FILL_PATTERN_VALUES[type + 1];
+}
+
+/** Maps the gradient combo option to the stored gradient type (1..7). */
+export function gradientTypeFromSelect(raw: string | undefined): number {
+  const index = GRADIENT_SELECT_VALUES.indexOf((raw ?? 'linear') as typeof GRADIENT_SELECT_VALUES[number]);
+  return index < 0 ? 1 : index + 1;
+}
+
+/** Maps the stored gradient type back to the gradient combo option. */
+export function gradientSelectFromType(value: number | undefined): string {
+  const index = typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) - 1 : 0;
+  return GRADIENT_SELECT_VALUES[Math.max(0, Math.min(GRADIENT_SELECT_VALUES.length - 1, index))];
+}
+
+function clampInteger(raw: string | undefined, min: number, max: number, fallback: number): number {
+  const parsed = parseInt(raw ?? '', 10);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.max(min, Math.min(max, parsed));
 }
 
 /**
@@ -410,7 +463,7 @@ function appendSolidFill(
   addAlways(patch, 'fillBgColor', hexToColorRef(form.solidColors.face));
   addAlways(patch, 'fillPatColor', hexToColorRef(form.solidColors.pattern));
   if (form.patternType !== undefined) {
-    addAlways(patch, 'fillPatType', integerOr(form.patternType, -1));
+    addAlways(patch, 'fillPatType', fillPatternSelectToType(form.patternType));
   }
 }
 
@@ -418,11 +471,13 @@ function appendGradientFill(
   patch: PicturePropsPatch,
   form: PicturePropsApplyForm['shapeFill'],
 ): void {
-  if (form.gradientType !== undefined) addAlways(patch, 'gradientType', integerOr(form.gradientType, 1));
+  if (form.gradientType !== undefined) addAlways(patch, 'gradientType', gradientTypeFromSelect(form.gradientType));
   if (form.gradientAngle !== undefined) addAlways(patch, 'gradientAngle', integerOr(form.gradientAngle, 0));
   if (form.gradientCenterX !== undefined) addAlways(patch, 'gradientCenterX', integerOr(form.gradientCenterX, 0));
   if (form.gradientCenterY !== undefined) addAlways(patch, 'gradientCenterY', integerOr(form.gradientCenterY, 0));
   if (form.gradientBlur !== undefined) addAlways(patch, 'gradientBlur', integerOr(form.gradientBlur, 0));
+  if (form.gradientStartColor !== undefined) addAlways(patch, 'gradientStartColor', hexToColorRef(form.gradientStartColor));
+  if (form.gradientEndColor !== undefined) addAlways(patch, 'gradientEndColor', hexToColorRef(form.gradientEndColor));
 }
 
 function appendShapeFill(
@@ -450,9 +505,53 @@ function appendShapeShadow(
     addAlways(patch, 'shadowColor', hexToColorRef(form.color));
     addAlways(patch, 'shadowOffsetX', mmToHwp(form.offsetX));
     addAlways(patch, 'shadowOffsetY', mmToHwp(form.offsetY));
+    if (form.transparency !== undefined) {
+      addAlways(patch, 'shadowTransparency', clampInteger(form.transparency, 0, 100, 0));
+    }
   } else {
     addAlways(patch, 'shadowOffsetX', 0);
     addAlways(patch, 'shadowOffsetY', 0);
+  }
+}
+
+function appendNestedEffects(
+  patch: PicturePropsPatch,
+  props: PictureProperties,
+  form: PicturePropsApplyForm,
+): void {
+  const reflection = form.reflection;
+  if (reflection) {
+    addChanged(patch, 'reflectionEnabled', reflection.enabled, props.reflectionEnabled ?? false);
+    if (reflection.enabled) {
+      if (reflection.size !== undefined) {
+        addChanged(patch, 'reflectionSize', clampInteger(reflection.size, 0, 100, 0), props.reflectionSize ?? 0);
+      }
+      if (reflection.distance !== undefined) {
+        addChanged(patch, 'reflectionDistance', clampInteger(reflection.distance, 0, 100, 0), props.reflectionDistance ?? 0);
+      }
+    }
+  }
+  const glow = form.glow;
+  if (glow) {
+    addChanged(patch, 'glowEnabled', glow.enabled, props.glowEnabled ?? false);
+    if (glow.enabled) {
+      if (glow.color !== undefined) {
+        addChanged(patch, 'glowColor', hexToColorRef(glow.color), props.glowColor ?? 0);
+      }
+      if (glow.transparency !== undefined) {
+        addChanged(patch, 'glowTransparency', clampInteger(glow.transparency, 0, 100, 0), props.glowTransparency ?? 0);
+      }
+      if (glow.size !== undefined) {
+        addChanged(patch, 'glowSize', clampInteger(glow.size, 0, 100, 0), props.glowSize ?? 0);
+      }
+    }
+  }
+  const softEdge = form.softEdge;
+  if (softEdge) {
+    addChanged(patch, 'softEdgeEnabled', softEdge.enabled, props.softEdgeEnabled ?? false);
+    if (softEdge.enabled && softEdge.size !== undefined) {
+      addChanged(patch, 'softEdgeSize', clampInteger(softEdge.size, 0, 100, 0), props.softEdgeSize ?? 0);
+    }
   }
 }
 
@@ -478,6 +577,7 @@ function appendNonOleShapePatch(
   appendShapeCorner(patch, shapeProps, form.shapeCorner);
   appendShapeFill(patch, shapeProps, form.shapeFill);
   appendShapeShadow(patch, form.shapeShadow);
+  appendCaption(patch, form.caption);
 }
 
 function appendImageScale(
@@ -553,6 +653,8 @@ function appendImagePatch(
     [props.paddingLeft ?? 0, props.paddingTop ?? 0, props.paddingRight ?? 0, props.paddingBottom ?? 0],
   );
   appendImageEffects(patch, props, form.image);
+  appendShapeShadow(patch, form.shapeShadow);
+  appendNestedEffects(patch, props, form);
 }
 
 export function buildPicturePropsPatch(

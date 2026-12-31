@@ -3349,3 +3349,277 @@ fn click_here_and_hyperlink_rpcs_update_the_editor_cache() {
         "hyperlink field must be removed: {link_removed}"
     );
 }
+
+#[test]
+fn nested_cell_note_header_equation_and_cell_hyperlink_rpcs() {
+    use consorsoffice_formats::hwp_engine::HwpEditorSession;
+    use hwp2x::model::{
+        ApplyPageTarget, EquationObject, FootnoteObject, HeaderFooter, InlineControl, Paragraph,
+        Run, Table,
+    };
+    use hwp2x::HwpUnit;
+
+    let mut fixture = HwpEditorSession::create_blank(Some("nested.hwp".to_string()));
+    {
+        let doc = fixture.editor_mut().core_mut().document_mut();
+        let mut table = Table::new_grid(1, 1, 1, HwpUnit::from_mm(80.0));
+        if let Some(cell) = table.cell_mut(0, 0) {
+            cell.paragraphs = vec![
+                Paragraph::from_text("셀 링크글자 뒤"),
+                Paragraph::with_equation(EquationObject::new("x^2 + y^2")),
+            ];
+        }
+        let note = FootnoteObject {
+            number: 1,
+            is_endnote: false,
+            paragraphs: vec![Paragraph::with_equation(EquationObject::new("a over b"))],
+        };
+        let paragraph = &mut doc.sections[0].paragraphs[0];
+        paragraph.runs = vec![
+            Run::control(0, InlineControl::Table(Box::new(table))),
+            Run::text(0, " 본문 "),
+            Run::control(0, InlineControl::Footnote(Box::new(note))),
+        ];
+        doc.sections[0].headers.push(HeaderFooter {
+            is_footer: false,
+            target: ApplyPageTarget::Both,
+            paragraphs: vec![Paragraph::with_equation(EquationObject::new(
+                "alpha + beta",
+            ))],
+        });
+        fixture.editor_mut().core_mut().invalidate_caches();
+    }
+    let bytes = fixture.export_hwp().expect("export fixture");
+    let b64 = encode_standard_base64(&bytes);
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let opened = call(
+        &reg,
+        "win-nested",
+        json!({ "op": "openBytes", "bytesBase64": b64, "fileName": "nested.hwp" }),
+        now,
+    );
+    assert_eq!(opened["ok"], true, "{opened}");
+    let sid = opened["sessionId"].as_str().expect("sid").to_string();
+
+    let cell_path = json!([{ "controlIndex": 0, "cellIndex": 0, "cellParaIndex": 1 }]);
+    let cell_get = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "cellPath": cell_path,
+        }),
+        now,
+    );
+    assert_eq!(cell_get["ok"], true, "{cell_get}");
+    assert_eq!(cell_get["script"], "x^2 + y^2");
+
+    let cell_set = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "setEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "cellPath": cell_path,
+            "properties": { "script": "a^2 + b^2", "fontSize": 1400, "color": 255 },
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(cell_set["ok"], true, "{cell_set}");
+    assert_eq!(cell_set["result"]["script"], "a^2 + b^2");
+    assert_eq!(cell_set["result"]["fontSize"], 1400);
+    assert_eq!(
+        cell_set["editorCache"]["sections"][0]["paragraphs"][0]["tables"][0]["cells"][0]
+            ["paragraphControls"][1][0]["script"],
+        "a^2 + b^2"
+    );
+
+    let note_ref = json!({
+        "kind": "footnote",
+        "sectionIdx": 0,
+        "paraIdx": 0,
+        "controlIdx": 0,
+        "noteParaIdx": 0,
+        "innerControlIdx": 0,
+    });
+    let note_get = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "noteRef": note_ref,
+        }),
+        now,
+    );
+    assert_eq!(note_get["script"], "a over b", "{note_get}");
+    let note_set = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "setEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "noteRef": note_ref,
+            "properties": { "script": "c over d" },
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(note_set["ok"], true, "{note_set}");
+    assert_eq!(
+        note_set["editorCache"]["sections"][0]["paragraphs"][0]["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["kind"] == "footnote")
+            .unwrap()["paragraphs"][0]["controls"][0]["script"],
+        "c over d"
+    );
+
+    let header_ref = json!({ "kind": "header", "outerParaIdx": 0, "outerControlIdx": 0 });
+    let header_get = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "getEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "headerFooter": header_ref,
+        }),
+        now,
+    );
+    assert_eq!(header_get["script"], "alpha + beta", "{header_get}");
+    let header_set = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "setEquationProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "headerFooter": header_ref,
+            "properties": { "script": "gamma + delta", "color": 65280 },
+        }),
+        now,
+    );
+    assert_eq!(header_set["ok"], true, "{header_set}");
+    assert_eq!(header_set["result"]["script"], "gamma + delta");
+
+    let link_cell_path = json!([{ "controlIndex": 0, "cellIndex": 0, "cellParaIndex": 0 }]);
+    let link = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "insertHyperlink",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "start": 2,
+            "end": 6,
+            "uri": "https://example.com/cell",
+            "cellPath": link_cell_path,
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(link["ok"], true, "{link}");
+    assert_eq!(link["result"]["fieldId"], 1, "{link}");
+    let cell_controls = &link["editorCache"]["sections"][0]["paragraphs"][0]["tables"][0]["cells"]
+        [0]["paragraphControls"][0];
+    let field = cell_controls
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "field")
+        .unwrap_or_else(|| panic!("cell field missing: {cell_controls}"));
+    assert_eq!(field["field_kind"], "hyperlink");
+    assert_eq!(field["uri"], "https://example.com/cell");
+    assert_eq!(field["fieldId"], 1);
+
+    let updated = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "updateHyperlink",
+            "sessionId": sid,
+            "fieldId": 1,
+            "uri": "https://example.org/cell",
+            "text": "새링크",
+        }),
+        now,
+    );
+    assert_eq!(updated["ok"], true, "{updated}");
+    let removed = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "removeHyperlink",
+            "sessionId": sid,
+            "fieldId": 1,
+            "keepText": true,
+        }),
+        now,
+    );
+    assert_eq!(removed["ok"], true, "{removed}");
+
+    let deleted_note = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "deleteEquation",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "noteRef": note_ref,
+        }),
+        now,
+    );
+    assert_eq!(deleted_note["ok"], true, "{deleted_note}");
+    let deleted_cell = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "deleteEquation",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "cellPath": cell_path,
+        }),
+        now,
+    );
+    assert_eq!(deleted_cell["ok"], true, "{deleted_cell}");
+    let deleted_header = call(
+        &reg,
+        "win-nested",
+        json!({
+            "op": "deleteEquation",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "controlIndex": 0,
+            "headerFooter": header_ref,
+        }),
+        now,
+    );
+    assert_eq!(deleted_header["ok"], true, "{deleted_header}");
+}

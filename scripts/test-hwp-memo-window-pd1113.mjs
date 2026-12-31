@@ -167,14 +167,18 @@ test("native memo window round-trip: insert, update, shape, split, snapshot, del
   doc.free();
 });
 
-test("HWP 5.0 export keeps the body text but does not persist memos; HWPX is the supported memo format", async () => {
+test("HWP 5.0 export keeps the body text and session memo metadata; HWPX stores native memo fields", async () => {
   const engine = await loadNativeHwpEngine();
   const doc = engine.HwpDocument.createBlank();
   doc.executeCommandJson(JSON.stringify({ InsertText: { section: 0, paragraph: 0, char_offset: 0, text: "검토 대상 문구입니다" } }));
   doc.insertMemo(0, 0, 0, 4, "김검토", "메모 내용", "2026-12-29T01:02:00Z");
   const hwp = new engine.HwpDocument(doc.exportHwp());
   assert.equal(hwp.getTextRange(0, 0, 0, 50), "검토 대상 문구입니다");
-  assert.deepEqual(hwp.getMemos(), [], "HWP 5.0 memo serialization is outside the public hwp2x API");
+  const hwpMemos = hwp.getMemos();
+  assert.equal(hwpMemos.length, 1, "HWP 5.0 memo metadata survives through the session metadata stream");
+  assert.equal(hwpMemos[0].text, "메모 내용");
+  assert.equal(hwpMemos[0].author, "김검토");
+  assert.equal(hwpMemos[0].date, "2026-12-29T01:02:00Z");
   const hwpx = new engine.HwpDocument(doc.exportHwpx());
   assert.equal(hwpx.getMemos()[0].text, "메모 내용");
   hwpx.free();

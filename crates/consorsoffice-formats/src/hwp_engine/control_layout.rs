@@ -25,8 +25,8 @@
 use std::collections::{HashMap, HashSet};
 
 use hwp2x::model::{
-    Alignment, ChartObject, Document, InlineControl, LineSpacingKind, Paragraph, ShapeKind,
-    TextBoxObject, TextWrapMode,
+    Alignment, ApplyPageTarget, ChartObject, Document, InlineControl, LineSpacingKind, Paragraph,
+    ShapeKind, TextBoxObject, TextWrapMode,
 };
 use hwp2x::EditorSession;
 use serde::Serialize;
@@ -1971,6 +1971,332 @@ fn emit_rendered_chart_controls(
 }
 
 /// Builds the selectable control layout for one page from its raw v1 layer tree.
+#[derive(Debug, Clone, Copy)]
+struct MathRun {
+    x: f64,
+    y: f64,
+    w: f64,
+    fs: f64,
+}
+
+fn collect_math_runs(tree: &Value) -> Vec<MathRun> {
+    let mut runs = Vec::new();
+    let Some(layers) = tree.get("layers").and_then(Value::as_array) else {
+        return runs;
+    };
+    for layer in layers {
+        let Some(ops) = layer.get("ops").and_then(Value::as_array) else {
+            continue;
+        };
+        for op in ops {
+            if op.get("op").and_then(Value::as_str) != Some("textRun") {
+                continue;
+            }
+            let family = op.get("font_family").and_then(Value::as_str).unwrap_or("");
+            if !family.contains("Latin Modern Math") {
+                continue;
+            }
+            let (Some(x), Some(y)) = (finite(op.get("x")), finite(op.get("y"))) else {
+                continue;
+            };
+            let w = finite(op.get("width_px")).unwrap_or(0.0).max(0.0);
+            let fs = finite(op.get("font_size_px")).unwrap_or(12.0).max(6.0);
+            runs.push(MathRun { x, y, w, fs });
+        }
+    }
+    runs
+}
+
+fn take_equation_box(
+    runs: &[MathRun],
+    cursor: &mut usize,
+    expected_w: f64,
+) -> Option<(f64, f64, f64, f64)> {
+    if *cursor >= runs.len() {
+        return None;
+    }
+    let start = runs[*cursor];
+    let mut min_x = start.x;
+    let mut max_right = start.x + start.w;
+    let mut max_baseline = start.y;
+    let mut min_top = start.y - start.fs * 0.8;
+    let mut max_fs = start.fs;
+    let limit = start.x + expected_w.max(12.0) + 6.0;
+    let mut idx = *cursor;
+    while idx < runs.len() {
+        let run = runs[idx];
+        if idx > *cursor {
+            if run.x < start.x - 1.0 || run.x > limit {
+                break;
+            }
+            if run.y - max_baseline > max_fs * 0.9 {
+                break;
+            }
+        }
+        min_x = min_x.min(run.x);
+        max_right = max_right.max(run.x + run.w);
+        max_baseline = max_baseline.max(run.y);
+        min_top = min_top.min(run.y - run.fs * 0.8);
+        max_fs = max_fs.max(run.fs);
+        idx += 1;
+    }
+    *cursor = idx;
+    let height = (max_baseline - min_top + max_fs * 0.25).max(8.0);
+    let width = (max_right - min_x).max(4.0);
+    Some((min_x, min_top, width, height))
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "equation layout emission threads the page context"
+)]
+fn append_cell_equation_items(
+    session: &EditorSession,
+    table: &hwp2x::model::Table,
+    table_index: usize,
+    sec: usize,
+    para: usize,
+    page_index: usize,
+    math_runs: &[MathRun],
+    eq_cache: &mut EquationCache,
+    out: &mut Vec<HwpControlLayoutItem>,
+) {
+    let Ok(raw) = session.get_table_cell_bboxes_json(sec, para, table_index) else {
+        return;
+    };
+    let Ok(Value::Array(boxes)) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+    let cols = usize::from(table.col_count.max(1));
+    let mm_to_px = 96.0 / 25.4;
+    for bbox in boxes {
+        let Some(box_page) = bbox.get("page_index").and_then(Value::as_u64) else {
+            continue;
+        };
+        if box_page as usize != page_index {
+            continue;
+        }
+        let (Some(row), Some(col)) = (
+            bbox.get("row").and_then(Value::as_u64).map(|v| v as usize),
+            bbox.get("col").and_then(Value::as_u64).map(|v| v as usize),
+        ) else {
+            continue;
+        };
+        let (Some(x_mm), Some(y_mm), Some(w_mm), Some(h_mm)) = (
+            finite(bbox.get("x_mm")),
+            finite(bbox.get("y_mm")),
+            finite(bbox.get("width_mm")),
+            finite(bbox.get("height_mm")),
+        ) else {
+            continue;
+        };
+        let rect = Anchor {
+            x: x_mm * mm_to_px,
+            y: y_mm * mm_to_px,
+            w: w_mm * mm_to_px,
+            h: h_mm * mm_to_px,
+        };
+        let Some(cell) = table.cell(row, col) else {
+            continue;
+        };
+        let mut equations = Vec::new();
+        for (cell_para_index, cell_para) in cell.paragraphs.iter().enumerate() {
+            let mut eq_ord = 0usize;
+            for run in &cell_para.runs {
+                if let Some(InlineControl::Equation(eq)) = &run.control {
+                    equations.push((cell_para_index, eq_ord, eq));
+                    eq_ord += 1;
+                }
+            }
+        }
+        if equations.is_empty() {
+            continue;
+        }
+        let cell_runs: Vec<MathRun> = math_runs
+            .iter()
+            .copied()
+            .filter(|run| {
+                run.x >= rect.x - 2.0
+                    && run.x <= rect.x + rect.w + 2.0
+                    && run.y >= rect.y - 2.0
+                    && run.y <= rect.y + rect.h + 2.0
+            })
+            .collect();
+        if cell_runs.is_empty() {
+            continue;
+        }
+        let cell_index = row.saturating_mul(cols).saturating_add(col);
+        let mut cursor = 0usize;
+        for (cell_para_index, eq_ord, eq) in equations {
+            let (expected_w, _) =
+                eq_cache.size(&eq.script, eq.base_size.raw(), eq.color.to_hwp_bgr());
+            let Some((x, y, w, h)) = take_equation_box(&cell_runs, &mut cursor, expected_w) else {
+                continue;
+            };
+            out.push(HwpControlLayoutItem {
+                kind: "equation",
+                object_kind: Some("equation"),
+                x,
+                y,
+                w,
+                h,
+                sec_idx: Some(sec),
+                para_idx: Some(para),
+                control_idx: Some(eq_ord),
+                x1: None,
+                y1: None,
+                x2: None,
+                y2: None,
+                plane: 2,
+                z_order: 0,
+                stable_index: vec![sec, para, table_index, cell_index, cell_para_index, eq_ord],
+                wrap: None,
+                missing: None,
+                cell_idx: Some(cell_index),
+                cell_para_idx: Some(cell_para_index),
+                outer_table_control_idx: Some(table_index),
+                cell_path: Some(vec![HwpCellPathEntry {
+                    control_idx: table_index,
+                    cell_idx: cell_index,
+                    cell_para_idx: cell_para_index,
+                }]),
+                note_ref: None,
+                header_footer: None,
+                chart_container: None,
+            });
+        }
+    }
+}
+
+fn active_header_footer_index(
+    list: &[hwp2x::model::HeaderFooter],
+    page_index_0_based: usize,
+) -> Option<usize> {
+    let page_num = page_index_0_based + 1;
+    let specific = if page_num.is_multiple_of(2) {
+        ApplyPageTarget::Even
+    } else {
+        ApplyPageTarget::Odd
+    };
+    list.iter()
+        .enumerate()
+        .rev()
+        .find(|(_, hf)| hf.target == specific)
+        .or_else(|| {
+            list.iter()
+                .enumerate()
+                .rev()
+                .find(|(_, hf)| hf.target == ApplyPageTarget::Both)
+        })
+        .map(|(idx, _)| idx)
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "header/footer layout emission threads the page context"
+)]
+fn append_header_footer_equation_items(
+    doc: &Document,
+    sec: usize,
+    page_index: usize,
+    math_runs: &[MathRun],
+    eq_cache: &mut EquationCache,
+    out: &mut Vec<HwpControlLayoutItem>,
+) {
+    let Some(section) = doc.sections.get(sec) else {
+        return;
+    };
+    let page_def = &section.page_def;
+    let content_x0 = page_def.margins.left.to_px();
+    let content_w = page_def.content_width().to_px();
+    let page_h = page_def.effective_height().to_px();
+    let header_band = (page_def.margins.top.to_px(), page_def.content_top().to_px());
+    let footer_band = (
+        page_def.content_bottom().to_px(),
+        page_h - page_def.margins.bottom.to_px(),
+    );
+    for (is_footer, (list, band)) in [
+        (false, (&section.headers, header_band)),
+        (true, (&section.footers, footer_band)),
+    ] {
+        let Some(def_index) = active_header_footer_index(list, page_index) else {
+            continue;
+        };
+        let hf = &list[def_index];
+        let mut equations = Vec::new();
+        for (inner_para_index, paragraph) in hf.paragraphs.iter().enumerate() {
+            let mut eq_ord = 0usize;
+            for run in &paragraph.runs {
+                if let Some(InlineControl::Equation(eq)) = &run.control {
+                    equations.push((inner_para_index, eq_ord, eq));
+                    eq_ord += 1;
+                }
+            }
+        }
+        if equations.is_empty() {
+            continue;
+        }
+        let band_runs: Vec<MathRun> = math_runs
+            .iter()
+            .copied()
+            .filter(|run| {
+                run.x >= content_x0 - 2.0
+                    && run.x <= content_x0 + content_w + 2.0
+                    && run.y >= band.0 - 4.0
+                    && run.y <= band.1 + 4.0
+            })
+            .collect();
+        if band_runs.is_empty() {
+            continue;
+        }
+        let mut cursor = 0usize;
+        for (inner_para_index, eq_ord, eq) in equations {
+            let (expected_w, _) =
+                eq_cache.size(&eq.script, eq.base_size.raw(), eq.color.to_hwp_bgr());
+            let Some((x, y, w, h)) = take_equation_box(&band_runs, &mut cursor, expected_w) else {
+                continue;
+            };
+            out.push(HwpControlLayoutItem {
+                kind: "equation",
+                object_kind: Some("equation"),
+                x,
+                y,
+                w,
+                h,
+                sec_idx: Some(sec),
+                para_idx: Some(inner_para_index),
+                control_idx: Some(eq_ord),
+                x1: None,
+                y1: None,
+                x2: None,
+                y2: None,
+                plane: 2,
+                z_order: 0,
+                stable_index: vec![
+                    sec,
+                    1_000_000 + def_index,
+                    inner_para_index,
+                    eq_ord,
+                    usize::from(is_footer),
+                ],
+                wrap: None,
+                missing: None,
+                cell_idx: None,
+                cell_para_idx: None,
+                outer_table_control_idx: None,
+                cell_path: None,
+                note_ref: None,
+                header_footer: Some(HwpHeaderFooterRef {
+                    kind: if is_footer { "footer" } else { "header" },
+                    outer_para_idx: def_index,
+                    outer_control_idx: 0,
+                }),
+                chart_container: None,
+            });
+        }
+    }
+}
+
 pub(crate) fn compute_page_control_layout(
     session: &EditorSession,
     page_index: usize,
@@ -1991,6 +2317,13 @@ pub(crate) fn compute_page_control_layout_with(
     let doc = session.document();
     let (paragraph_anchors, table_anchors) = parse_debug_ops(tree);
     let rendered = parse_rendered_page(tree);
+    let math_runs = collect_math_runs(tree);
+    let page_section = paragraph_anchors
+        .keys()
+        .map(|(sec, _)| *sec)
+        .min()
+        .or_else(|| table_anchors.first().map(|table| table.sec))
+        .unwrap_or(0);
     let mut out = Vec::new();
     let mut eq_cache = EquationCache::new();
 
@@ -2034,6 +2367,17 @@ pub(crate) fn compute_page_control_layout_with(
             header_footer: None,
             chart_container: None,
         });
+        append_cell_equation_items(
+            session,
+            model,
+            table_index,
+            table.sec,
+            table.para,
+            page_index,
+            &math_runs,
+            &mut eq_cache,
+            &mut out,
+        );
     }
 
     // Paragraph controls are emitted in document order; `debugOps` only cover this page, so only
@@ -2060,6 +2404,14 @@ pub(crate) fn compute_page_control_layout_with(
             &mut out,
         );
     }
+    append_header_footer_equation_items(
+        doc,
+        page_section,
+        page_index,
+        &math_runs,
+        &mut eq_cache,
+        &mut out,
+    );
 
     let shape_boxes: Vec<ShapeBox> = out
         .iter()

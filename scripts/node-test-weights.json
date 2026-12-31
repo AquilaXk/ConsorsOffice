@@ -802,5 +802,6 @@
   "test-hwp-note-output-paths-pd1198.mjs": 1,
   "test-hwp-note-reflow-ext-pd1199.mjs": 1,
   "test-hwp-note-props-rendering-pd1200.mjs": 1,
-  "test-webui-hwp-remaining-dialogs-pd1201.mjs": 2
+  "test-webui-hwp-remaining-dialogs-pd1201.mjs": 2,
+  "test-webui-hwp-object-props-extended-pd1202.mjs": 2
 }

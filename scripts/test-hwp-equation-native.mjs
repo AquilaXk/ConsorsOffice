@@ -214,7 +214,7 @@ test("equation methods fail closed on invalid input, missing targets and unsuppo
 
   assert.throws(() => bridge.getEquationProperties(0, 0, 0), /수식 컨트롤/);
   assert.throws(() => bridge.setEquationProperties(0, 0, 0, undefined, undefined, { script: "x" }), /수식 컨트롤/);
-  assert.throws(() => bridge.getEquationProperties(0, 0, 0, 0, 0), /표 셀/);
+  assert.throws(() => bridge.getEquationProperties(0, 0, 0, 0, 0), /수식 컨트롤/);
 
   bridge.insertEquation(0, 0, 0, "x+1", 1000, 0);
   await bridge.flushPendingOps();

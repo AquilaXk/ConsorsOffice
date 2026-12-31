@@ -23,7 +23,8 @@ export function isSupportedPictureControl(control: {
 }): boolean {
   return isBodyControl(control) ||
     (control.type === 'image' && !control.missing && !control.cellPath) ||
-    (control.type === 'ole' && !control.missing);
+    (control.type === 'ole' && !control.missing) ||
+    (control.type === 'equation' && !control.missing);
 }
 
 /**

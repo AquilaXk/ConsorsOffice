@@ -55,6 +55,8 @@ export class EquationPropertiesDialog {
   private cellIdx?: number;
   private cellParaIdx?: number;
   private noteRef?: NoteControlRef;
+  private cellPath?: unknown;
+  private headerFooter?: unknown;
   private props: EquationProperties | null = null;
 
   private widthInput!: HTMLInputElement;
@@ -81,7 +83,16 @@ export class EquationPropertiesDialog {
     private services?: CommandServices,
   ) {}
 
-  open(sec: number, para: number, ci: number, cellIdx?: number, cellParaIdx?: number, noteRef?: NoteControlRef): void {
+  open(
+    sec: number,
+    para: number,
+    ci: number,
+    cellIdx?: number,
+    cellParaIdx?: number,
+    noteRef?: NoteControlRef,
+    cellPath?: unknown,
+    headerFooter?: unknown,
+  ): void {
     this.build();
     this.sec = sec;
     this.para = para;
@@ -89,11 +100,13 @@ export class EquationPropertiesDialog {
     this.cellIdx = cellIdx;
     this.cellParaIdx = cellParaIdx;
     this.noteRef = noteRef;
+    this.cellPath = cellPath;
+    this.headerFooter = headerFooter;
 
     try {
       this.props = noteRef
         ? this.wasm.getNoteEquationProperties(noteRef)
-        : this.wasm.getEquationProperties(sec, para, ci, cellIdx, cellParaIdx);
+        : this.wasm.getEquationProperties(sec, para, ci, cellIdx, cellParaIdx, cellPath, headerFooter);
     } catch (err) {
       console.warn('[EquationProperties] 수식 속성 가져오기 실패:', err);
       return;
@@ -355,7 +368,16 @@ export class EquationPropertiesDialog {
         if (this.noteRef) {
           this.wasm.setNoteEquationProperties(this.noteRef, updated);
         } else {
-          this.wasm.setEquationProperties(this.sec, this.para, this.ci, this.cellIdx, this.cellParaIdx, updated);
+          this.wasm.setEquationProperties(
+            this.sec,
+            this.para,
+            this.ci,
+            this.cellIdx,
+            this.cellParaIdx,
+            updated,
+            this.cellPath,
+            this.headerFooter,
+          );
         }
       };
       try {
@@ -387,7 +409,7 @@ export class EquationPropertiesDialog {
   private openEditor(): void {
     this.hide();
     const editor = new EquationEditorDialog(this.wasm, this.eventBus, this.services);
-    editor.open(this.sec, this.para, this.ci, this.cellIdx, this.cellParaIdx, this.noteRef);
+    editor.open(this.sec, this.para, this.ci, this.cellIdx, this.cellParaIdx, this.noteRef, this.cellPath, this.headerFooter);
   }
 
   private captionPositionLabel(): string {

@@ -19,6 +19,10 @@ import { enableDialogDrag } from './dialog-drag';
 import {
   buildPicturePropsPatch,
   displayedMm,
+  fillPatternTypeToSelect,
+  fillPatternSelectToType,
+  gradientSelectFromType,
+  gradientTypeFromSelect,
   resolvePicturePropsApplyTarget,
   type PicturePropsApplyForm,
   type PicturePropsApplyTarget,
@@ -249,6 +253,22 @@ export class PicturePropsDialog {
   private shadowVInput!: HTMLInputElement;
   private shadowDirBtns: HTMLButtonElement[] = [];
   private shadowTransInput!: HTMLInputElement;
+
+  // ── 반사·네온·옅은 테두리 탭 컨트롤 ──
+  private reflectionNoneCheck!: HTMLInputElement;
+  private reflectionSizeSlider!: HTMLInputElement;
+  private reflectionSizeInput!: HTMLInputElement;
+  private reflectionDistanceSlider!: HTMLInputElement;
+  private reflectionDistanceInput!: HTMLInputElement;
+  private glowNoneCheck!: HTMLInputElement;
+  private glowColorInput!: HTMLInputElement;
+  private glowTransSlider!: HTMLInputElement;
+  private glowTransInput!: HTMLInputElement;
+  private glowSizeSlider!: HTMLInputElement;
+  private glowSizeInput!: HTMLInputElement;
+  private softEdgeNoneCheck!: HTMLInputElement;
+  private softEdgeSizeSlider!: HTMLInputElement;
+  private softEdgeSizeInput!: HTMLInputElement;
 
   constructor(wasm: WasmBridge, eventBus: EventBus, services?: CommandServices) {
     this.wasm = wasm;
@@ -1155,11 +1175,14 @@ export class PicturePropsDialog {
     this.gradBlurInput = this.numberInput(0, 100);
     this.gradBlurInput.value = '0';
     gRow4.appendChild(this.gradBlurInput);
-    gRow4.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xe61763')));
+    this.gradientArea.appendChild(gRow4);
+
+    const gRow5 = this.row();
+    gRow5.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xe61763')));
     this.gradReverseCenterInput = this.numberInput();
     this.gradReverseCenterInput.value = '0';
-    gRow4.appendChild(this.gradReverseCenterInput);
-    this.gradientArea.appendChild(gRow4);
+    gRow5.appendChild(this.gradReverseCenterInput);
+    this.gradientArea.appendChild(gRow5);
 
     fillFs.appendChild(this.gradientArea);
 
@@ -1810,8 +1833,8 @@ export class PicturePropsDialog {
     panel.appendChild(fs);
 
     const noneLabel = this.checkboxLabel(i18nText('dialog.pictureProps.checkboxLabel.label.xadd318'));
-    const noneCheck = noneLabel.querySelector('input') as HTMLInputElement;
-    noneCheck.checked = true;
+    this.reflectionNoneCheck = noneLabel.querySelector('input') as HTMLInputElement;
+    this.reflectionNoneCheck.checked = true;
     fs.appendChild(noneLabel);
 
     // 3×5 프리셋 그리드 (비활성)
@@ -1826,32 +1849,48 @@ export class PicturePropsDialog {
     }
     fs.appendChild(grid);
 
-    // 속성
     const sizeRow = this.row();
     sizeRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x76905b')));
-    const sizeSlider = document.createElement('input');
-    sizeSlider.type = 'range';
-    sizeSlider.className = 'pp-slider';
-    sizeSlider.disabled = true;
-    const sizeInput = this.numberInput(0, 100, 1);
-    sizeInput.disabled = true;
-    sizeRow.appendChild(sizeInput);
-    sizeRow.appendChild(sizeSlider);
+    this.reflectionSizeSlider = document.createElement('input');
+    this.reflectionSizeSlider.type = 'range';
+    this.reflectionSizeSlider.className = 'pp-slider';
+    this.reflectionSizeSlider.min = '0';
+    this.reflectionSizeSlider.max = '100';
+    this.reflectionSizeSlider.value = '0';
+    this.reflectionSizeInput = this.numberInput(0, 100, 1);
+    this.reflectionSizeInput.value = '0';
+    this.reflectionSizeSlider.addEventListener('input', () => { this.reflectionSizeInput.value = this.reflectionSizeSlider.value; });
+    this.reflectionSizeInput.addEventListener('input', () => { this.reflectionSizeSlider.value = this.reflectionSizeInput.value; });
+    sizeRow.appendChild(this.reflectionSizeInput);
+    sizeRow.appendChild(this.reflectionSizeSlider);
     fs.appendChild(sizeRow);
 
     const distRow = this.row();
     distRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xebd232')));
-    const distSlider = document.createElement('input');
-    distSlider.type = 'range';
-    distSlider.className = 'pp-slider';
-    distSlider.disabled = true;
-    const distInput = this.numberInput(0, 100, 1);
-    distInput.disabled = true;
-    distRow.appendChild(distInput);
-    distRow.appendChild(distSlider);
+    this.reflectionDistanceSlider = document.createElement('input');
+    this.reflectionDistanceSlider.type = 'range';
+    this.reflectionDistanceSlider.className = 'pp-slider';
+    this.reflectionDistanceSlider.min = '0';
+    this.reflectionDistanceSlider.max = '100';
+    this.reflectionDistanceSlider.value = '0';
+    this.reflectionDistanceInput = this.numberInput(0, 100, 1);
+    this.reflectionDistanceInput.value = '0';
+    this.reflectionDistanceSlider.addEventListener('input', () => { this.reflectionDistanceInput.value = this.reflectionDistanceSlider.value; });
+    this.reflectionDistanceInput.addEventListener('input', () => { this.reflectionDistanceSlider.value = this.reflectionDistanceInput.value; });
+    distRow.appendChild(this.reflectionDistanceInput);
+    distRow.appendChild(this.reflectionDistanceSlider);
     distRow.appendChild(this.unit('pt'));
     fs.appendChild(distRow);
 
+    const syncReflection = () => {
+      const enabled = !this.reflectionNoneCheck.checked;
+      for (const control of [
+        this.reflectionSizeSlider, this.reflectionSizeInput,
+        this.reflectionDistanceSlider, this.reflectionDistanceInput,
+      ]) control.disabled = !enabled;
+    };
+    this.reflectionNoneCheck.addEventListener('change', syncReflection);
+    syncReflection();
     return panel;
   }
 
@@ -1867,8 +1906,8 @@ export class PicturePropsDialog {
     panel.appendChild(fs);
 
     const noneLabel = this.checkboxLabel(i18nText('dialog.pictureProps.checkboxLabel.label.xe882e2'));
-    const noneCheck = noneLabel.querySelector('input') as HTMLInputElement;
-    noneCheck.checked = true;
+    this.glowNoneCheck = noneLabel.querySelector('input') as HTMLInputElement;
+    this.glowNoneCheck.checked = true;
     fs.appendChild(noneLabel);
 
     // 3×6 프리셋 그리드
@@ -1883,39 +1922,54 @@ export class PicturePropsDialog {
     }
     fs.appendChild(grid);
 
-    // 속성
     const colorRow = this.row();
     colorRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xa002ac')));
-    const colorInput = this.colorInput('#ffff00');
-    colorInput.disabled = true;
-    colorRow.appendChild(colorInput);
+    this.glowColorInput = this.colorInput('#ffff00');
+    colorRow.appendChild(this.glowColorInput);
     fs.appendChild(colorRow);
 
     const transRow = this.row();
     transRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xfe7e37')));
-    const transSlider = document.createElement('input');
-    transSlider.type = 'range';
-    transSlider.className = 'pp-slider';
-    transSlider.disabled = true;
-    const transInput = this.numberInput(0, 100, 1);
-    transInput.disabled = true;
-    transRow.appendChild(transInput);
-    transRow.appendChild(transSlider);
+    this.glowTransSlider = document.createElement('input');
+    this.glowTransSlider.type = 'range';
+    this.glowTransSlider.className = 'pp-slider';
+    this.glowTransSlider.min = '0';
+    this.glowTransSlider.max = '100';
+    this.glowTransSlider.value = '0';
+    this.glowTransInput = this.numberInput(0, 100, 1);
+    this.glowTransInput.value = '0';
+    this.glowTransSlider.addEventListener('input', () => { this.glowTransInput.value = this.glowTransSlider.value; });
+    this.glowTransInput.addEventListener('input', () => { this.glowTransSlider.value = this.glowTransInput.value; });
+    transRow.appendChild(this.glowTransInput);
+    transRow.appendChild(this.glowTransSlider);
     fs.appendChild(transRow);
 
     const sizeRow = this.row();
     sizeRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x76905b')));
-    const sizeSlider = document.createElement('input');
-    sizeSlider.type = 'range';
-    sizeSlider.className = 'pp-slider';
-    sizeSlider.disabled = true;
-    const sizeInput = this.numberInput(0, 100, 1);
-    sizeInput.disabled = true;
-    sizeRow.appendChild(sizeInput);
-    sizeRow.appendChild(sizeSlider);
+    this.glowSizeSlider = document.createElement('input');
+    this.glowSizeSlider.type = 'range';
+    this.glowSizeSlider.className = 'pp-slider';
+    this.glowSizeSlider.min = '0';
+    this.glowSizeSlider.max = '100';
+    this.glowSizeSlider.value = '0';
+    this.glowSizeInput = this.numberInput(0, 100, 1);
+    this.glowSizeInput.value = '0';
+    this.glowSizeSlider.addEventListener('input', () => { this.glowSizeInput.value = this.glowSizeSlider.value; });
+    this.glowSizeInput.addEventListener('input', () => { this.glowSizeSlider.value = this.glowSizeInput.value; });
+    sizeRow.appendChild(this.glowSizeInput);
+    sizeRow.appendChild(this.glowSizeSlider);
     sizeRow.appendChild(this.unit('pt'));
     fs.appendChild(sizeRow);
 
+    const syncGlow = () => {
+      const enabled = !this.glowNoneCheck.checked;
+      for (const control of [
+        this.glowColorInput, this.glowTransSlider, this.glowTransInput,
+        this.glowSizeSlider, this.glowSizeInput,
+      ]) control.disabled = !enabled;
+    };
+    this.glowNoneCheck.addEventListener('change', syncGlow);
+    syncGlow();
     return panel;
   }
 
@@ -1931,6 +1985,8 @@ export class PicturePropsDialog {
     panel.appendChild(fs);
 
     const noneLabel = this.checkboxLabel(i18nText('dialog.pictureProps.checkboxLabel.label.xeb2b3d'));
+    this.softEdgeNoneCheck = noneLabel.querySelector('input') as HTMLInputElement;
+    this.softEdgeNoneCheck.checked = true;
     fs.appendChild(noneLabel);
 
     // 6개 프리셋 버튼
@@ -1945,24 +2001,30 @@ export class PicturePropsDialog {
     }
     fs.appendChild(grid);
 
-    // 크기 슬라이더
     const sizeRow = this.row();
     sizeRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x76905b')));
-    const sizeSlider = document.createElement('input');
-    sizeSlider.type = 'range';
-    sizeSlider.className = 'pp-slider';
-    sizeSlider.min = '0';
-    sizeSlider.max = '50';
-    sizeSlider.value = '3';
-    sizeSlider.disabled = true;
-    const sizeInput = this.numberInput(0, 50, 0.1);
-    sizeInput.value = '3.0';
-    sizeInput.disabled = true;
-    sizeRow.appendChild(sizeInput);
-    sizeRow.appendChild(sizeSlider);
+    this.softEdgeSizeSlider = document.createElement('input');
+    this.softEdgeSizeSlider.type = 'range';
+    this.softEdgeSizeSlider.className = 'pp-slider';
+    this.softEdgeSizeSlider.min = '0';
+    this.softEdgeSizeSlider.max = '50';
+    this.softEdgeSizeSlider.value = '3';
+    this.softEdgeSizeInput = this.numberInput(0, 50, 0.1);
+    this.softEdgeSizeInput.value = '3.0';
+    this.softEdgeSizeSlider.addEventListener('input', () => { this.softEdgeSizeInput.value = this.softEdgeSizeSlider.value; });
+    this.softEdgeSizeInput.addEventListener('input', () => { this.softEdgeSizeSlider.value = this.softEdgeSizeInput.value; });
+    sizeRow.appendChild(this.softEdgeSizeInput);
+    sizeRow.appendChild(this.softEdgeSizeSlider);
     sizeRow.appendChild(this.unit('pt'));
     fs.appendChild(sizeRow);
 
+    const syncSoftEdge = () => {
+      const enabled = !this.softEdgeNoneCheck.checked;
+      this.softEdgeSizeSlider.disabled = !enabled;
+      this.softEdgeSizeInput.disabled = !enabled;
+    };
+    this.softEdgeNoneCheck.addEventListener('change', syncSoftEdge);
+    syncSoftEdge();
     return panel;
   }
 
@@ -2057,6 +2119,8 @@ export class PicturePropsDialog {
         gradientCenterX: this.gradCenterXInput?.value,
         gradientCenterY: this.gradCenterYInput?.value,
         gradientBlur: this.gradBlurInput?.value,
+        gradientStartColor: this.gradStartColor?.value,
+        gradientEndColor: this.gradEndColor?.value,
         transparency: this.fillTransInput?.value,
       },
       shapeShadow: {
@@ -2065,6 +2129,22 @@ export class PicturePropsDialog {
         color: this.shadowColorInput?.value ?? '',
         offsetX: this.shadowHInput?.value ?? '',
         offsetY: this.shadowVInput?.value ?? '',
+        transparency: this.shadowTransInput?.value,
+      },
+      reflection: {
+        enabled: this.reflectionNoneCheck ? !this.reflectionNoneCheck.checked : false,
+        size: this.reflectionSizeInput?.value,
+        distance: this.reflectionDistanceInput?.value,
+      },
+      glow: {
+        enabled: this.glowNoneCheck ? !this.glowNoneCheck.checked : false,
+        color: this.glowColorInput?.value,
+        transparency: this.glowTransInput?.value,
+        size: this.glowSizeInput?.value,
+      },
+      softEdge: {
+        enabled: this.softEdgeNoneCheck ? !this.softEdgeNoneCheck.checked : false,
+        size: this.softEdgeSizeInput?.value,
       },
       image: {
         scale: this.picScaleXInput
@@ -2198,6 +2278,79 @@ export class PicturePropsDialog {
   //  데이터 ↔ UI
   // ════════════════════════════════════════════════════════
 
+  private populateShadowFields(props: PictureProperties | ShapeProperties): void {
+    if (this.shadowTypeBtns.length === 0) return;
+    const st = typeof props.shadowType === 'number' ? props.shadowType : 0;
+    this.shadowTypeBtns.forEach((b, i) => b.classList.toggle('active', i === st));
+    const enabled = st > 0;
+    this.shadowColorInput.disabled = !enabled;
+    this.shadowHInput.disabled = !enabled;
+    this.shadowVInput.disabled = !enabled;
+    this.shadowDirBtns.forEach(b => b.disabled = !enabled);
+    if (props.shadowColor !== undefined) this.shadowColorInput.value = colorRefToHex(props.shadowColor);
+    if (props.shadowOffsetX !== undefined) this.shadowHInput.value = hwpToMm(props.shadowOffsetX).toFixed(1);
+    if (props.shadowOffsetY !== undefined) this.shadowVInput.value = hwpToMm(props.shadowOffsetY).toFixed(1);
+    if (this.shadowTransInput && props.shadowTransparency !== undefined) {
+      this.shadowTransInput.value = String(props.shadowTransparency);
+    }
+  }
+
+  private populateEffectTabs(props: PictureProperties): void {
+    if (this.reflectionNoneCheck) {
+      this.reflectionNoneCheck.checked = !props.reflectionEnabled;
+      this.reflectionNoneCheck.dispatchEvent(new Event('change'));
+      if (props.reflectionSize !== undefined) {
+        this.reflectionSizeInput.value = String(props.reflectionSize);
+        this.reflectionSizeSlider.value = String(props.reflectionSize);
+      }
+      if (props.reflectionDistance !== undefined) {
+        this.reflectionDistanceInput.value = String(props.reflectionDistance);
+        this.reflectionDistanceSlider.value = String(props.reflectionDistance);
+      }
+    }
+    if (this.glowNoneCheck) {
+      this.glowNoneCheck.checked = !props.glowEnabled;
+      this.glowNoneCheck.dispatchEvent(new Event('change'));
+      if (props.glowColor !== undefined) this.glowColorInput.value = colorRefToHex(props.glowColor);
+      if (props.glowTransparency !== undefined) {
+        this.glowTransInput.value = String(props.glowTransparency);
+        this.glowTransSlider.value = String(props.glowTransparency);
+      }
+      if (props.glowSize !== undefined) {
+        this.glowSizeInput.value = String(props.glowSize);
+        this.glowSizeSlider.value = String(props.glowSize);
+      }
+    }
+    if (this.softEdgeNoneCheck) {
+      this.softEdgeNoneCheck.checked = !props.softEdgeEnabled;
+      this.softEdgeNoneCheck.dispatchEvent(new Event('change'));
+      if (props.softEdgeSize !== undefined) {
+        this.softEdgeSizeInput.value = String(props.softEdgeSize);
+        this.softEdgeSizeSlider.value = String(props.softEdgeSize);
+      }
+    }
+  }
+
+  private populateShapeCaption(props: PictureProperties | ShapeProperties): void {
+    if (this.captionBtns.length === 0) return;
+    this.captionBtns.forEach(b => b.disabled = false);
+    this.captionSizeInput.disabled = false;
+    this.captionGapInput.disabled = false;
+    this.captionExpandCheck.disabled = false;
+    if (props.hasCaption) {
+      const gridIdx = this.captionGridIndex(props.captionDirection ?? 'Bottom', props.captionVertAlign ?? 'Top');
+      this.captionBtns.forEach((b, j) => b.classList.toggle('active', j === gridIdx));
+      this.captionSizeInput.value = hwpToMm(props.captionWidth ?? 0).toFixed(2);
+      this.captionGapInput.value = hwpToMm(props.captionSpacing ?? 0).toFixed(2);
+      this.captionExpandCheck.checked = !!props.captionIncludeMargin;
+    } else {
+      this.captionBtns.forEach(b => b.classList.remove('active'));
+      this.captionSizeInput.value = '30.00';
+      this.captionGapInput.value = '3.00';
+      this.captionExpandCheck.checked = false;
+    }
+  }
+
   private populateFromProps(): void {
     if (!this.props) return;
     // [Task #741 후속 — HWP viewer 정합] 외부 file path 그림 영역 dialog 표시 영역.
@@ -2289,6 +2442,9 @@ export class PicturePropsDialog {
         // 글상자 탭 — 세로 정렬 아이콘 버튼
         const va = sp.tbVerticalAlign ?? 'Top';
         this.tbVertAlignBtns.forEach(b => b.classList.toggle('active', b.dataset.value === va));
+
+        // 여백/캡션 탭 — 도형 캡션
+        this.populateShapeCaption(sp);
       }
 
       // 선 탭 — borderColor/borderWidth
@@ -2340,12 +2496,18 @@ export class PicturePropsDialog {
           this.solidPatColor.value = colorRefToHex(sp.fillPatColor);
         }
         if (this.solidPatternSelect && sp.fillPatType !== undefined) {
-          // fillPatType은 정수 — select 값으로 매핑은 추후 세분화
+          this.solidPatternSelect.value = fillPatternTypeToSelect(sp.fillPatType);
         }
 
         // 채우기 — 그러데이션
         if (this.gradTypeSelect && sp.gradientType !== undefined) {
-          // gradientType 정수 → select 인덱스 매핑은 추후 세분화
+          this.gradTypeSelect.value = gradientSelectFromType(sp.gradientType);
+        }
+        if (this.gradStartColor && sp.gradientStartColor !== undefined) {
+          this.gradStartColor.value = colorRefToHex(sp.gradientStartColor);
+        }
+        if (this.gradEndColor && sp.gradientEndColor !== undefined) {
+          this.gradEndColor.value = colorRefToHex(sp.gradientEndColor);
         }
         if (this.gradCenterXInput && sp.gradientCenterX !== undefined) this.gradCenterXInput.value = String(sp.gradientCenterX);
         if (this.gradCenterYInput && sp.gradientCenterY !== undefined) this.gradCenterYInput.value = String(sp.gradientCenterY);
@@ -2360,24 +2522,7 @@ export class PicturePropsDialog {
         }
 
         // 그림자 탭 초기화
-        if (this.shadowTypeBtns.length > 0) {
-          const st = (sp as any).shadowType ?? 0;
-          this.shadowTypeBtns.forEach((b, i) => b.classList.toggle('active', i === st));
-          const enabled = st > 0;
-          this.shadowColorInput.disabled = !enabled;
-          this.shadowHInput.disabled = !enabled;
-          this.shadowVInput.disabled = !enabled;
-          this.shadowDirBtns.forEach(b => b.disabled = !enabled);
-          if ((sp as any).shadowColor !== undefined) {
-            this.shadowColorInput.value = colorRefToHex((sp as any).shadowColor);
-          }
-          if ((sp as any).shadowOffsetX !== undefined) {
-            this.shadowHInput.value = hwpToMm((sp as any).shadowOffsetX).toFixed(1);
-          }
-          if ((sp as any).shadowOffsetY !== undefined) {
-            this.shadowVInput.value = hwpToMm((sp as any).shadowOffsetY).toFixed(1);
-          }
-        }
+        this.populateShadowFields(sp);
 
         // 채우기 영역 활성화 상태 업데이트
         if (this.solidArea) {
@@ -2482,6 +2627,8 @@ export class PicturePropsDialog {
         this.picTransparencyInput.value = String(pp.transparency ?? 0);
         this.picTransparencyInput.disabled = false;
       }
+      this.populateShadowFields(pp);
+      this.populateEffectTabs(pp);
     }
     this.updateSizeProtectControls();
   }

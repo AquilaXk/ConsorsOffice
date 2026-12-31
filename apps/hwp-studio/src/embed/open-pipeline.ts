@@ -341,6 +341,8 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
         msg.textContent = '새 문서 생성 중…';
         const docInfo = await wasm.createNewDocument();
         prepareCanvasRendererDocument();
+        // 문서 교체 공통 깔때기 — 이전 문서의 개체/표 선택·런타임 캐시를 새 문서로 넘기지 않는다.
+        eventBus.emit('document-swapped');
         await initializeDocument(docInfo, t('ui.sbMessage.newDocPages', { p1: docInfo.pageCount }));
       });
       return true;

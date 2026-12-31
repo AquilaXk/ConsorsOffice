@@ -789,6 +789,7 @@ export class InputHandler {
     // `main.ts loadBytes()` 가 문서를 갈아치운 직후 이 이벤트를 낸다.
     eventBus.on('document-swapped', () => {
       this.clearTableResizeRuntimeCache();
+      this.resetDocumentScopedSelection();
     });
 
     // 형광펜 색 선택: 블록이 있으면 즉시 칠하고, 없으면 연속 형광펜 모드로 진입한다.
@@ -3339,10 +3340,16 @@ export class InputHandler {
    * 를 emit 한다. 이후 stale 파생 상태는 handleUndo/Redo 수정 없이 이 이벤트를 구독만
    * 하면 된다(계급 2 근절·확장점). 비선택/비활성 항목은 no-op.
    */
-  private resetDerivedStateAfterHistoryJump(): void {
-    this.f11Field = null;
-    // [#2303] 위치 기반 개체/표 선택 ref({sec, ppi, ci})는 undo 로 어긋나 이후 개체 속성
-    // 커맨드가 WASM 예외("지정된 컨트롤이 그림이 아닙니다")로 실패 → 선택 모드 해제.
+  /**
+   * 문서 교체·undo 점프처럼 이전 문서를 가리키는 파생 선택 상태를 한 번에 비운다.
+   * 개체/표 선택 ref({sec, ppi, ci})와 셀·블록 선택, 해당 렌더러 오버레이를 함께 해제한다.
+   * 호출 경로: `deactivate`, `document-swapped`, `resetDerivedStateAfterHistoryJump`.
+   */
+  resetDocumentScopedSelection(): void {
+    this.cancelPendingObjectCut?.();
+    this.cancelPendingObjectCut = null;
+    // [#2303] 위치 기반 개체/표 선택 ref({sec, ppi, ci})는 undo·문서 교체 뒤 어긋나 이후 개체
+    // 속성 커맨드가 WASM 예외("지정된 컨트롤이 그림이 아닙니다")로 실패 → 선택 모드 해제.
     if (this.cursor.isInPictureObjectSelection()) {
       this.cursor.exitPictureObjectSelection();
       this.pictureObjectRenderer?.clear();
@@ -3350,6 +3357,7 @@ export class InputHandler {
     }
     if (this.cursor.isInTableObjectSelection()) {
       this.cursor.exitTableObjectSelection();
+      this.tableObjectRenderer?.clear();
       this.eventBus.emit('table-object-selection-changed', false);
     }
     // [#2339] 텍스트 선택 anchor/focus 는 undo 로 축소된 문서에서 유령 범위가 되어 이후
@@ -3363,6 +3371,11 @@ export class InputHandler {
     // 고스트 오버레이 제거를 위해 렌더러도 함께 clear.
     this.cursor.exitCellSelectionMode();
     this.cellSelectionRenderer?.clear();
+  }
+
+  private resetDerivedStateAfterHistoryJump(): void {
+    this.f11Field = null;
+    this.resetDocumentScopedSelection();
     // [#2339] 외부 위치-기반 파생 상태(find currentHit 등)를 구독으로 정리하는 확장점.
     this.eventBus.emit('history-jumped');
   }
@@ -4942,8 +4955,7 @@ export class InputHandler {
 
   deactivate(): void {
     this.pointerHover?.reset();
-    this.cancelPendingObjectCut?.();
-    this.cancelPendingObjectCut = null;
+    this.resetDocumentScopedSelection();
     this.flushDeferredPaginationIfNeeded('before-deactivate', false);
     this.active = false;
     // 문서 교체와 mutation renderer 선택이 경합해 layout 완료 이벤트가 생략돼도

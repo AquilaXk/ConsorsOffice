@@ -202,7 +202,6 @@ test("PD-1201 native field, hyperlink and object property bridge methods use the
       fieldId: 1, start: 2, end: 6, text: "링크글자", uri: "https://example.com",
     }]);
     assert.equal(bridge.insertHyperlink({ section: 0, para: 0, cellPath: [] }, 2, 6, "https://example.org"), 1);
-    assert.throws(() => bridge.insertHyperlink({ section: 0, para: 0, cellPath: [[0, 0, 0]] }, 2, 6, "https://example.org"), /표 셀/);
     bridge.updateHyperlink({ section: 0, para: 0, cellPath: [] }, 1, "https://example.net");
     bridge.replaceHyperlinkText({ section: 0, para: 0, cellPath: [] }, 1, "새 링크");
     bridge.removeHyperlink({ section: 0, para: 0, cellPath: [] }, 1, true);
@@ -213,6 +212,17 @@ test("PD-1201 native field, hyperlink and object property bridge methods use the
     assert.equal(ops[1].uri, "https://example.net");
     assert.equal(ops[2].text, "새 링크");
     assert.equal(ops[3].keepText, true);
+
+    const cell = makeRpc();
+    const cellBridge = new WasmBridge(cell.rpc);
+    await cellBridge.createNewDocument();
+    assert.equal(
+      cellBridge.insertHyperlink({ section: 0, para: 0, cellPath: [[0, 0, 0]] }, 0, 2, "https://example.org/cell"),
+      1,
+    );
+    await cellBridge.flushPendingOps();
+    const cellOp = cell.sent.find((entry) => entry.op === "insertHyperlink");
+    assert.deepEqual(cellOp.cellPath, [{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }]);
   }
 
   {
@@ -288,7 +298,7 @@ test("PD-1201 policy, design note, policy contract and test weight are registere
   assert.match(policy, /- \*\*Decision \(`PD-1201`\)\*\*/);
   assert.match(policy, /scripts\/test-webui-hwp-remaining-dialogs-pd1201\.mjs/);
   assert.match(read("docs/design-system.md"), /PD-1201/);
-  assert.match(read("scripts/test-policy-decisions-contract.mjs"), /assert\.equal\(stats\.max, 1171\);/);
+  assert.match(read("scripts/test-policy-decisions-contract.mjs"), /assert\.equal\(stats\.max, 1202\);/);
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isFinite(weights["test-webui-hwp-remaining-dialogs-pd1201.mjs"]) && weights["test-webui-hwp-remaining-dialogs-pd1201.mjs"] >= 1);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1201), false, "PD-1201 is used, not vacant");

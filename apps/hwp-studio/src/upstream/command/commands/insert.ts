@@ -402,7 +402,7 @@ export const insertCommands: CommandDef[] = [
         if (!equationPropsDialog) {
           equationPropsDialog = new EquationPropertiesDialog(services.wasm, services.eventBus, services);
         }
-        equationPropsDialog.open(ref.sec, ref.ppi, ref.ci, ref.cellIdx, ref.cellParaIdx, ref.noteRef);
+        equationPropsDialog.open(ref.sec, ref.ppi, ref.ci, ref.cellIdx, ref.cellParaIdx, ref.noteRef, ref.cellPath, ref.headerFooter);
         return;
       }
       if (!picturePropsDialog) {
@@ -514,7 +514,7 @@ export const insertCommands: CommandDef[] = [
       if (!equationEditorDialog) {
         equationEditorDialog = new EquationEditorDialog(services.wasm, services.eventBus, services);
       }
-      equationEditorDialog.open(ref.sec, ref.ppi, ref.ci, ref.cellIdx, ref.cellParaIdx, ref.noteRef);
+      equationEditorDialog.open(ref.sec, ref.ppi, ref.ci, ref.cellIdx, ref.cellParaIdx, ref.noteRef, ref.cellPath, ref.headerFooter);
     },
   },
   {

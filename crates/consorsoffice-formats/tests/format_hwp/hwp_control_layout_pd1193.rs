@@ -357,14 +357,35 @@ fn cell_note_and_unindexed_controls_stay_fail_closed() {
     }
     let items = layout_items(&session);
     assert_eq!(items.iter().filter(|item| item.kind == "table").count(), 1);
-    // The note paragraph typesetting pass lays out the note equation and exposes its address;
-    // the equation inside a table cell remains outside the v1 layout/command surface.
-    let equations: Vec<&HwpControlLayoutItem> = items
+    // The cell equation carries an internal cellPath address, and the note typesetting pass
+    // lays out the note equation with its noteRef selection box.
+    let cell_equations: Vec<_> = items
         .iter()
-        .filter(|item| item.kind == "equation")
+        .filter(|item| item.kind == "equation" && item.cell_path.is_some())
         .collect();
-    assert_eq!(equations.len(), 1);
-    let note = equations[0]
+    assert_eq!(
+        cell_equations.len(),
+        1,
+        "cell equation has an internal cellPath address"
+    );
+    assert_eq!(cell_equations[0].cell_idx, Some(0));
+    assert_eq!(cell_equations[0].cell_para_idx, Some(0));
+    assert_eq!(cell_equations[0].outer_table_control_idx, Some(0));
+    let note_equations: Vec<_> = items
+        .iter()
+        .filter(|item| {
+            item.kind == "equation"
+                && item.note_ref.is_some()
+                && item.cell_path.is_none()
+                && item.header_footer.is_none()
+        })
+        .collect();
+    assert_eq!(
+        note_equations.len(),
+        1,
+        "typeset note equations expose a selection box with a noteRef address"
+    );
+    let note = note_equations[0]
         .note_ref
         .as_ref()
         .expect("note equation carries its note address");
@@ -374,7 +395,12 @@ fn cell_note_and_unindexed_controls_stay_fail_closed() {
     assert_eq!(note.control_idx, 0);
     assert_eq!(note.note_para_idx, 0);
     assert_eq!(note.inner_control_idx, 0);
-    assert!(equations[0].cell_path.is_none());
+    assert!(
+        note_equations[0].x.is_finite()
+            && note_equations[0].y.is_finite()
+            && note_equations[0].w > 4.0
+            && note_equations[0].h > 4.0
+    );
     // Native chart controls surface as `ole` refs; legacy OLE promotion remains fail-closed in
     // the studio bridge contract test.
     assert_eq!(items.iter().filter(|item| item.kind == "ole").count(), 1);

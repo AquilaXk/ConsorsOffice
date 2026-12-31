@@ -96,6 +96,19 @@ export function createMemoCommands(getController: () => MemoController | null): 
     },
   };
 
+  const memoHereCommand: CommandDef = {
+    id: 'insert:memo-here',
+    label: '메모 넣기',
+    icon: 'icon-comment',
+    opensDialog: true,
+    canExecute: (ctx) => ctx.hasDocument && ctx.isEditable && !ctx.isFormMode
+      && !ctx.inCellSelectionMode && !ctx.inPictureObjectSelection && !ctx.inTableObjectSelection,
+    execute(services, params) {
+      const controller = getController();
+      if (controller) openMemoDialog(services, controller, { ...(params ?? {}), compose: 'insert' }, false);
+    },
+  };
+
   const memoListCommand: CommandDef = {
     id: 'view:memo-list',
     label: '메모 내용 보기',
@@ -123,5 +136,5 @@ export function createMemoCommands(getController: () => MemoController | null): 
     },
   };
 
-  return [memoCommand, memoListCommand, memoShapeCommand];
+  return [memoCommand, memoHereCommand, memoListCommand, memoShapeCommand];
 }

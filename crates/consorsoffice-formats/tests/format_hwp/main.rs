@@ -21,6 +21,7 @@ mod hwp_layout_boundaries_pd1194;
 mod hwp_memo_pd1113;
 mod hwp_nested_chart_select_pd1196;
 mod hwp_note_chart_render_pd1197;
+mod hwp_object_props_extended_pd1202;
 mod hwp_reader_boundary_pd269;
 mod hwp_remaining_dialogs_pd1201;
 mod hwpx_char_fx_pd379;

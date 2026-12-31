@@ -141,6 +141,7 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 메모", "insert:comment"],
   ["HWP 메모 내용 보기", "view:memo-list"],
   ["HWP 메모 모양", "insert:memo-shape"],
+  ["HWP 메모 넣기", "insert:memo-here", "memo-select"],
   ["HWP 상호 참조", "insert:cross-reference"],
   ["HWP 미주 모양", "insert:endnote-shape"],
   ["HWP 문서 창 모양 설정", "view:doc-window-settings"],
@@ -162,11 +163,11 @@ const HWP_DIALOG_COMMANDS = [
   ["HWP 인쇄 옵션", "page:setup:option", "page-option"],
   ["HWP 문서 암호", "file:open-password-prompt", "password-open"],
   ["HWP 수식 입력", "insert:equation", "reset"],
-  ["HWP 표 개체 속성", "format:object-properties", "table-object"],
   ["HWP 수식 편집", "insert:equation-edit", "equation-select"],
   ["HWP 수식 속성", "format:object-properties", "equation-select"],
   ["HWP 그림 속성", "insert:picture-props", "picture-select"],
   ["HWP 도형 속성", "format:object-properties", "shape-select"],
+  ["HWP 표 개체 속성", "format:object-properties", "table-object"],
   ["HWP 누름틀 고치기", "field:edit", "field-select"],
   ["HWP 기존 하이퍼링크 확인", "insert:hyperlink", "hyperlink-existing"],
   ["HWP 기존 하이퍼링크 고치기", "insert:hyperlink", "hyperlink-existing-edit"],
@@ -520,6 +521,15 @@ try {
           await page.evaluate(() => window.__eoCall("applyCopilotEdits", { steps: [{ kind: "append", texts: ["다람쥐", "가지", "나비"] }] }));
           await page.waitForTimeout(120);
         };
+        const prepareMemoHere = async () => {
+          await resetHwpDocument();
+          const read = await page.evaluate(() => window.__eoCall("readParagraphRange", { startIndex: 0, count: 1 }));
+          const length = Array.from(String(read?.paragraphs?.[0]?.text ?? "")).length;
+          await page.evaluate((len) => window.__eoCall("focusTarget", {
+            target: { kind: "body_paragraph", section: 0, paragraph: 0, charOffset: 0, length: len },
+          }), length);
+          await page.waitForTimeout(140);
+        };
         const fireHwpCommand = (id, params) => {
           void page.evaluate(([cmd, p]) => window.__eoCall("automation.execute", { id: cmd, allowDialog: true, ...(p === null ? {} : { params: p }) }).catch(() => {}), [id, params ?? null]);
         };
@@ -740,7 +750,9 @@ try {
               await openSubdialog(prep);
             } else {
               if (prep === "reset") await resetHwpDocument();
-              if (prep === "equation-select") {
+              if (prep === "memo-select") {
+                await prepareMemoHere();
+              } else if (prep === "equation-select") {
                 await loadHwpFixture("equation", "equations.hwp");
                 await clickHwpObject("equation");
               } else if (prep === "picture-select") {

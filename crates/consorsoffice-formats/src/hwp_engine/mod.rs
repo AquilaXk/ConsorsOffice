@@ -9,6 +9,7 @@ pub(crate) mod chart;
 pub(crate) mod chart_layout;
 pub(crate) mod control_layout;
 pub mod copilot_ops;
+pub(crate) mod doc_meta;
 pub(crate) mod encrypt;
 pub mod eqedit;
 mod eqedit_tokens;
@@ -25,6 +26,7 @@ pub(crate) mod note_props;
 pub(crate) mod note_render;
 pub(crate) mod note_render_image;
 mod note_render_style;
+pub(crate) mod object_props;
 pub(crate) mod paint_bridge;
 mod preflight;
 pub mod render;
@@ -60,22 +62,22 @@ pub use session::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     parse_table_page_break_value, register_session_host_font, render_equation_preview_svg,
     session_parse_limits, verify_hwp_bytes, HwpCachedParagraph, HwpCachedSection, HwpCachedTable,
-    HwpCaretQuery, HwpCreateTableRequest, HwpDirectParagraphEntry, HwpDirectTableSummary,
-    HwpDocumentImageEntry, HwpDocumentStatistics, HwpEditTurnDelta, HwpEditorCache,
-    HwpEditorSession, HwpEnhancedOutline, HwpEnhancedOutlineItem, HwpEquationProperties,
-    HwpOutlineSectionEntry, HwpOutlineStyleEntry, HwpPageInfo, HwpParagraphCursorPage,
-    HwpParagraphCursorRequest, HwpSaveProtection, HwpSecurityLevel, HwpSessionSnapshot,
-    HwpSetTablePropertiesRequest, HwpTablePageBreak, HwpTablePropertiesReport, HwpTableRowPatch,
-    HwpTableRowReadCell, HwpTableRowsPage, HwpTableRowsPatchRequest, HwpTableRowsPatchResult,
-    HwpTableRowsReadRequest, HwpVerifyReport, ZeroizingSecret, MAX_DIRECT_READ_BYTES,
-    MAX_DIRECT_READ_PARAGRAPHS, MAX_DIRECT_READ_PARA_CHARS, MAX_ENHANCED_OUTLINE_BYTES,
-    MAX_ENHANCED_OUTLINE_ITEMS, MAX_EQUATION_SCRIPT_LEN, MAX_HWP_SAVE_PASSWORD_CHARS,
-    MAX_HWP_SESSION_BASE64_LEN, MAX_HWP_SESSION_BATCH_COMMANDS, MAX_HWP_SESSION_DELTA_TREES,
-    MAX_HWP_SESSION_FONT_BASE64_LEN, MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INITIAL_TREES,
-    MAX_HWP_SESSION_INPUT_BYTES, MAX_HWP_SESSION_SNAPSHOTS, MAX_HWP_SESSION_SNAPSHOT_BYTES,
-    MAX_TABLE_CELL_SPACING_HU, MAX_TABLE_PATCH_BYTES, MAX_TABLE_PATCH_CELLS, MAX_TABLE_PATCH_ROWS,
-    MAX_TABLE_READ_BYTES, MAX_TABLE_READ_CELLS, MAX_TABLE_READ_ROWS,
-    MULTI_PAGE_TABLE_ROW_THRESHOLD,
+    HwpCaretQuery, HwpCellPathStep, HwpCreateTableRequest, HwpDirectParagraphEntry,
+    HwpDirectTableSummary, HwpDocumentImageEntry, HwpDocumentStatistics, HwpEditTurnDelta,
+    HwpEditorCache, HwpEditorSession, HwpEnhancedOutline, HwpEnhancedOutlineItem,
+    HwpEquationProperties, HwpHeaderFooterRef, HwpNoteRef, HwpOutlineSectionEntry,
+    HwpOutlineStyleEntry, HwpPageInfo, HwpParagraphCursorPage, HwpParagraphCursorRequest,
+    HwpSaveProtection, HwpSecurityLevel, HwpSessionSnapshot, HwpSetTablePropertiesRequest,
+    HwpTablePageBreak, HwpTablePropertiesReport, HwpTableRowPatch, HwpTableRowReadCell,
+    HwpTableRowsPage, HwpTableRowsPatchRequest, HwpTableRowsPatchResult, HwpTableRowsReadRequest,
+    HwpVerifyReport, ZeroizingSecret, MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS,
+    MAX_DIRECT_READ_PARA_CHARS, MAX_ENHANCED_OUTLINE_BYTES, MAX_ENHANCED_OUTLINE_ITEMS,
+    MAX_EQUATION_SCRIPT_LEN, MAX_HWP_SAVE_PASSWORD_CHARS, MAX_HWP_SESSION_BASE64_LEN,
+    MAX_HWP_SESSION_BATCH_COMMANDS, MAX_HWP_SESSION_DELTA_TREES, MAX_HWP_SESSION_FONT_BASE64_LEN,
+    MAX_HWP_SESSION_FONT_BYTES, MAX_HWP_SESSION_INITIAL_TREES, MAX_HWP_SESSION_INPUT_BYTES,
+    MAX_HWP_SESSION_SNAPSHOTS, MAX_HWP_SESSION_SNAPSHOT_BYTES, MAX_TABLE_CELL_SPACING_HU,
+    MAX_TABLE_PATCH_BYTES, MAX_TABLE_PATCH_CELLS, MAX_TABLE_PATCH_ROWS, MAX_TABLE_READ_BYTES,
+    MAX_TABLE_READ_CELLS, MAX_TABLE_READ_ROWS, MULTI_PAGE_TABLE_ROW_THRESHOLD,
 };
 
 use crate::{ConsorsOfficeError, DocumentFormat, FormatDetector};

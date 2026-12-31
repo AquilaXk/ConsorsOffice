@@ -251,6 +251,46 @@ function parseSingleCellPath(pathJson: string): { controlIndex: number; cellInde
   return null;
 }
 
+interface NormalizedCellStep {
+  controlIndex: number;
+  cellIndex: number;
+  cellParaIndex: number;
+}
+
+function normalizeCellPath(value: unknown): NormalizedCellStep[] {
+  const parsed = typeof value === 'string'
+    ? (() => { try { return JSON.parse(value) as unknown; } catch { return null; } })()
+    : value;
+  if (!Array.isArray(parsed)) return [];
+  const out: NormalizedCellStep[] = [];
+  for (const item of parsed) {
+    if (isRecord(item)) {
+      const controlIndex = numOr(item.controlIndex ?? item.controlIdx, -1);
+      const cellIndex = numOr(item.cellIndex ?? item.cellIdx, -1);
+      const cellParaIndex = numOr(item.cellParaIndex ?? item.cellParaIdx ?? item.paraIndex, 0);
+      if (!Number.isInteger(controlIndex) || controlIndex < 0 || !Number.isInteger(cellIndex) || cellIndex < 0) return [];
+      out.push({ controlIndex, cellIndex, cellParaIndex });
+    } else if (Array.isArray(item)) {
+      const controlIndex = numOr(item[0], -1);
+      const cellIndex = numOr(item[1], -1);
+      const cellParaIndex = numOr(item[2], 0);
+      if (!Number.isInteger(controlIndex) || controlIndex < 0 || !Number.isInteger(cellIndex) || cellIndex < 0) return [];
+      out.push({ controlIndex, cellIndex, cellParaIndex });
+    } else {
+      return [];
+    }
+  }
+  return out;
+}
+
+function compareNumericKeys(a: number[], b: number[]): number {
+  const len = Math.min(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return a.length - b.length;
+}
+
 function isHwp2xLayerTree(value: unknown): value is Hwp2xLayerTree {
   return isRecord(value) && typeof value.widthPx === 'number' && typeof value.heightPx === 'number' && Array.isArray(value.layers);
 }
@@ -355,6 +395,7 @@ interface CachedCell {
   rowSpan: number;
   colSpan: number;
   paragraphs: string[];
+  paragraphControls: Array<Array<Record<string, unknown>>>;
 }
 
 interface CachedTable {
@@ -581,6 +622,7 @@ export class WasmBridge {
   private _sections: CachedSection[] = [];
   private _cacheTruncated = false;
   private _fields: unknown[] = [];
+  private _fieldSortKeys: number[][] = [];
   private _outline: unknown[] = [];
   private readonly pageTreeCache = new Map<number, Hwp2xLayerTree>();
   private readonly controlLayoutCache = new Map<number, ControlLayoutItem[]>();
@@ -1168,12 +1210,23 @@ export class WasmBridge {
                   const paras = Array.isArray(c.paragraphs)
                     ? c.paragraphs.map((s) => (typeof s === 'string' ? s : ''))
                     : [''];
+                  const paragraphControls: Array<Array<Record<string, unknown>>> = [];
+                  if (Array.isArray(c.paragraphControls)) {
+                    for (const entry of c.paragraphControls) {
+                      paragraphControls.push(
+                        Array.isArray(entry)
+                          ? entry.filter((item): item is Record<string, unknown> => isRecord(item))
+                          : [],
+                      );
+                    }
+                  }
                   cells.set(`${row}:${col}`, {
                     row,
                     col,
                     rowSpan: numOr(c.rowSpan, 1),
                     colSpan: numOr(c.colSpan, 1),
                     paragraphs: paras.length > 0 ? paras : [''],
+                    paragraphControls,
                   });
                 }
               }
@@ -1243,52 +1296,101 @@ export class WasmBridge {
   /** Rebuilds the document-order field list from the enriched paragraph control cache. */
   private rebuildFieldsFromCache(): void {
     const fields: Array<Record<string, unknown>> = [];
+    const sortKeys: number[][] = [];
     let ordinal = 0;
+    const pushField = (
+      control: Record<string, unknown>,
+      sectionIndex: number,
+      paraIndex: number,
+      path: Array<Record<string, number>>,
+      sortKey: number[],
+    ): void => {
+      ordinal += 1;
+      const rawKind = strOr(control.field_kind, '');
+      const fieldType = rawKind === 'click_here'
+        ? 'clickhere'
+        : rawKind.toLowerCase() === 'path'
+          ? 'path'
+          : rawKind.toLowerCase();
+      const start = typeof control.charStart === 'number'
+        ? control.charStart
+        : numOr(control.char_offset, 0);
+      const end = typeof control.charEnd === 'number'
+        ? control.charEnd
+        : start + Array.from(strOr(control.text, '')).length;
+      const guide = strOr(control.guide, '');
+      const name = strOr(control.name, '');
+      fields.push({
+        fieldId: numOr(control.fieldId, ordinal),
+        fieldType,
+        name,
+        command: strOr(control.command, ''),
+        value: strOr(control.text, ''),
+        text: strOr(control.text, ''),
+        guide,
+        guideName: guide || name,
+        memo: strOr(control.memo, ''),
+        editableInForm: control.editable !== false,
+        isGuide: control.isGuide === true,
+        uri: strOr(control.uri, ''),
+        ...(typeof control.bookmark === 'string' ? { bookmark: control.bookmark } : {}),
+        location: { sectionIndex, paraIndex, path },
+        startOffset: start,
+        length: Math.max(0, end - start),
+        startCharIdx: start,
+        endCharIdx: end,
+      });
+      sortKeys.push(sortKey);
+    };
     for (let s = 0; s < this._sections.length; s += 1) {
       const paragraphs = this._sections[s]?.paragraphs ?? [];
       for (let p = 0; p < paragraphs.length; p += 1) {
-        const controls = paragraphs[p]?.controls ?? [];
+        const paragraph = paragraphs[p];
+        const controls = paragraph?.controls ?? [];
         for (const control of controls) {
-          if (control.kind !== 'field') continue;
-          ordinal += 1;
-          const rawKind = strOr(control.field_kind, '');
-          const fieldType = rawKind === 'click_here'
-            ? 'clickhere'
-            : rawKind.toLowerCase() === 'path'
-              ? 'path'
-              : rawKind.toLowerCase();
-          const start = typeof control.charStart === 'number'
-            ? control.charStart
-            : numOr(control.char_offset, 0);
-          const end = typeof control.charEnd === 'number'
-            ? control.charEnd
-            : start + Array.from(strOr(control.text, '')).length;
-          const guide = strOr(control.guide, '');
-          const name = strOr(control.name, '');
-          fields.push({
-            fieldId: numOr(control.fieldId, ordinal),
-            fieldType,
-            name,
-            command: strOr(control.command, ''),
-            value: strOr(control.text, ''),
-            text: strOr(control.text, ''),
-            guide,
-            guideName: guide || name,
-            memo: strOr(control.memo, ''),
-            editableInForm: control.editable !== false,
-            isGuide: control.isGuide === true,
-            uri: strOr(control.uri, ''),
-            ...(typeof control.bookmark === 'string' ? { bookmark: control.bookmark } : {}),
-            location: { sectionIndex: s, paraIndex: p, path: [] },
-            startOffset: start,
-            length: Math.max(0, end - start),
-            startCharIdx: start,
-            endCharIdx: end,
-          });
+          if (control.kind === 'field') {
+            const start = typeof control.charStart === 'number'
+              ? control.charStart
+              : numOr(control.char_offset, 0);
+            pushField(control, s, p, [], [s, p, start]);
+            continue;
+          }
+          if (control.kind !== 'table') continue;
+          const tableIndex = numOr(control.table_index, 0);
+          const table = paragraph?.tables.get(tableIndex);
+          if (!table) continue;
+          const tableOffset = numOr(control.char_offset, 0);
+          const cols = Math.max(1, table.colCount);
+          for (let row = 0; row < table.rowCount; row += 1) {
+            for (let col = 0; col < cols; col += 1) {
+              const cell = table.cells.get(`${row}:${col}`);
+              if (!cell) continue;
+              const cellIndex = row * cols + col;
+              for (let cp = 0; cp < cell.paragraphs.length; cp += 1) {
+                const nestedControls = cell.paragraphControls[cp] ?? [];
+                let nestedSeq = 0;
+                for (const nested of nestedControls) {
+                  nestedSeq += 1;
+                  if (nested.kind !== 'field') continue;
+                  const start = typeof nested.charStart === 'number'
+                    ? nested.charStart
+                    : numOr(nested.char_offset, 0);
+                  pushField(
+                    nested,
+                    s,
+                    p,
+                    [{ controlIndex: tableIndex, cellIndex, cellParaIndex: cp }],
+                    [s, p, tableOffset, 1, tableIndex, cellIndex, cp, start, nestedSeq],
+                  );
+                }
+              }
+            }
+          }
         }
       }
     }
     this._fields = fields;
+    this._fieldSortKeys = sortKeys;
   }
 
   private cachedParagraph(sec: number, para: number): CachedParagraph | null {
@@ -1310,21 +1412,53 @@ export class WasmBridge {
   }
 
   private predictFieldIdAt(section: number, para: number, charOffset: number): number {
+    const target = [section, para, charOffset];
     let count = 0;
-    for (const entry of this._fields) {
-      if (!isRecord(entry)) continue;
-      const loc = isRecord(entry.location) ? entry.location : null;
-      if (!loc) continue;
-      const s = numOr(loc.sectionIndex, 0);
-      const p = numOr(loc.paraIndex, 0);
-      if (s < section || (s === section && p < para)) {
-        count += 1;
-      } else if (s === section && p === para) {
-        const start = numOr(entry.startCharIdx, 0);
-        if (start < charOffset) count += 1;
-      }
+    for (const key of this._fieldSortKeys) {
+      if (compareNumericKeys(key, target) < 0) count += 1;
     }
     return count + 1;
+  }
+
+  private predictFieldIdAtCell(
+    section: number,
+    para: number,
+    cellPath: NormalizedCellStep[],
+    charOffset: number,
+  ): number {
+    if (cellPath.length === 0) return this.predictFieldIdAt(section, para, charOffset);
+    const paragraph = this.cachedParagraph(section, para);
+    const first = cellPath[0];
+    const tableControl = (paragraph?.controls ?? [])
+      .find((control) => control.kind === 'table' && numOr(control.table_index, 0) === first.controlIndex);
+    const tableOffset = numOr(tableControl?.char_offset, 0);
+    const target = [section, para, tableOffset, 1, first.controlIndex, first.cellIndex, first.cellParaIndex, charOffset, -1];
+    let count = 0;
+    for (const key of this._fieldSortKeys) {
+      if (compareNumericKeys(key, target) < 0) count += 1;
+    }
+    return count + 1;
+  }
+
+  private cachedCellParagraphAt(
+    sec: number,
+    para: number,
+    cellPath: NormalizedCellStep[],
+  ): { text: string; controls: Array<Record<string, unknown>> } | null {
+    if (cellPath.length !== 1) return null;
+    const step = cellPath[0];
+    const paragraph = this.cachedParagraph(sec, para);
+    const table = paragraph?.tables.get(step.controlIndex);
+    if (!table) return null;
+    const cols = Math.max(1, table.colCount);
+    const row = Math.floor(step.cellIndex / cols);
+    const col = step.cellIndex % cols;
+    const cell = table.cells.get(`${row}:${col}`);
+    if (!cell) return null;
+    const cellPara = step.cellParaIndex;
+    const text = cell.paragraphs[cellPara] ?? '';
+    const controls = cell.paragraphControls[cellPara] ?? [];
+    return { text, controls };
   }
 
   private pictureControlAt(sec: number, para: number, ci: number): Record<string, unknown> | null {
@@ -3146,8 +3280,49 @@ export class WasmBridge {
     return out;
   }
 
-  getSelectionRectsInCell(): SelectionRect[] { return []; }
-  getSelectionRectsInCellByPath(): SelectionRect[] { return []; }
+  getSelectionRectsInCell(
+    sec: number,
+    parentPara: number,
+    controlIndex: number,
+    cellIndex: number,
+    cellPara: number,
+    startOffset: number,
+    _endCellPara?: number,
+    endOffset?: number,
+    pageHints?: { startPageHint?: number },
+  ): SelectionRect[] {
+    if (!this.sessionId) return [];
+    const rect = this.getCursorRectInCell(sec, parentPara, controlIndex, cellIndex, cellPara, startOffset);
+    if (!rect) return [];
+    const end = endOffset ?? startOffset;
+    const width = Math.max(4, Math.abs(end - startOffset) * 7);
+    if (pageHints?.startPageHint !== undefined && pageHints.startPageHint !== rect.pageIndex) return [];
+    return [{ pageIndex: rect.pageIndex, x: rect.x, y: rect.y, width, height: rect.height }];
+  }
+  getSelectionRectsInCellByPath(
+    sec: number,
+    parentPara: number,
+    pathJson: string,
+    cellPara: number,
+    startOffset: number,
+    _endCellPara?: number,
+    endOffset?: number,
+    pageHints?: { startPageHint?: number },
+  ): SelectionRect[] {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return [];
+    return this.getSelectionRectsInCell(
+      sec,
+      parentPara,
+      parsed.controlIndex,
+      parsed.cellIndex,
+      cellPara,
+      startOffset,
+      _endCellPara,
+      endOffset,
+      pageHints,
+    );
+  }
   getSelectionRectsInFootnote(): SelectionRect[] { return []; }
   getSelectionRectsInHeaderFooter(): SelectionRect[] { return []; }
 
@@ -3445,7 +3620,27 @@ export class WasmBridge {
     }, false);
     return JSON.stringify({ ok: true });
   }
-  applyCharFormatInCellByPath(): string { return UNSUPPORTED_JSON; }
+  applyCharFormatInCellByPath(
+    sec: number,
+    parentPara: number,
+    pathJson: string,
+    startOffset: number,
+    endOffset: number,
+    propsJson: string,
+  ): string {
+    const parsed = parseSingleCellPath(pathJson);
+    if (!parsed) return UNSUPPORTED_JSON;
+    return this.applyCharFormatInCell(
+      sec,
+      parentPara,
+      parsed.controlIndex,
+      parsed.cellIndex,
+      parsed.cellParaIndex,
+      startOffset,
+      endOffset,
+      propsJson,
+    );
+  }
   applyCharFormatInHeaderFooter(): string { return UNSUPPORTED_JSON; }
 
   getParaPropertiesAt(sectionIndex: number, paraIndex: number): ParaProperties {
@@ -4436,15 +4631,10 @@ export class WasmBridge {
   deleteBookmark(): string { return UNSUPPORTED_JSON; }
   renameBookmark(): string { return UNSUPPORTED_JSON; }
 
-  getHyperlinkContext(target: HyperlinkTarget): HyperlinkContext {
-    if (!target || (Array.isArray(target.cellPath) && target.cellPath.length > 0)) {
-      return { text: '', links: [] };
-    }
-    const paragraph = this.cachedParagraph(Number(target.section), Number(target.para));
-    if (!paragraph) return { text: '', links: [] };
-    const chars = Array.from(paragraph.text ?? '');
+  private hyperlinkContextOf(text: string, controls: Array<Record<string, unknown>>): HyperlinkContext {
+    const chars = Array.from(text ?? '');
     const links: HyperlinkInfo[] = [];
-    for (const control of paragraph.controls) {
+    for (const control of controls) {
       if (control.kind !== 'field' || strOr(control.field_kind, '') !== 'hyperlink') continue;
       const start = typeof control.charStart === 'number'
         ? control.charStart
@@ -4453,14 +4643,14 @@ export class WasmBridge {
       const end = typeof control.charEnd === 'number'
         ? control.charEnd
         : start + Array.from(ownText).length;
-      const text = ownText || chars.slice(start, end).join('');
+      const linkText = ownText || chars.slice(start, end).join('');
       let uri = strOr(control.uri, '');
       if (!uri) uri = strOr(control.command, strOr(control.name, ''));
       const info: HyperlinkInfo = {
         fieldId: numOr(control.fieldId, 0),
         start,
         end,
-        text,
+        text: linkText,
         uri,
       };
       if (typeof control.bookmark === 'string' && control.bookmark) {
@@ -4470,15 +4660,26 @@ export class WasmBridge {
       }
       links.push(info);
     }
-    return { text: paragraph.text ?? '', links };
+    return { text: text ?? '', links };
   }
+
+  getHyperlinkContext(target: HyperlinkTarget): HyperlinkContext {
+    if (!target) return { text: '', links: [] };
+    const cellPath = normalizeCellPath(target.cellPath ?? []);
+    if (cellPath.length > 0) {
+      const cellParagraph = this.cachedCellParagraphAt(Number(target.section), Number(target.para), cellPath);
+      if (!cellParagraph) return { text: '', links: [] };
+      return this.hyperlinkContextOf(cellParagraph.text, cellParagraph.controls);
+    }
+    const paragraph = this.cachedParagraph(Number(target.section), Number(target.para));
+    if (!paragraph) return { text: '', links: [] };
+    return this.hyperlinkContextOf(paragraph.text ?? '', paragraph.controls);
+  }
+
   insertHyperlink(target: HyperlinkTarget, start: number, end: number, uri: string): number {
     this.requireSessionId();
-    if (!target || (Array.isArray(target.cellPath) && target.cellPath.length > 0)) {
-      throw new Error('표 셀 안의 하이퍼링크 삽입은 아직 지원하지 않습니다.');
-    }
-    const section = Number(target.section);
-    const para = Number(target.para);
+    const section = Number(target?.section);
+    const para = Number(target?.para);
     if (!Number.isInteger(section) || !Number.isInteger(para) || !Number.isInteger(start) || !Number.isInteger(end) || start > end) {
       throw new Error('하이퍼링크 위치가 올바르지 않습니다.');
     }
@@ -4486,8 +4687,13 @@ export class WasmBridge {
     if (!cleanUri || Array.from(cleanUri).length > 2048) {
       throw new Error('연결 주소를 확인해 주세요.');
     }
-    const fieldId = this.predictFieldIdAt(section, para, start);
-    this.enqueueMutationOp('insertHyperlink', { section, para, start, end, uri: cleanUri }, true);
+    const cellPath = normalizeCellPath(target.cellPath ?? []);
+    const fieldId = cellPath.length > 0
+      ? this.predictFieldIdAtCell(section, para, cellPath, start)
+      : this.predictFieldIdAt(section, para, start);
+    const payload: Record<string, unknown> = { section, para, start, end, uri: cleanUri };
+    if (cellPath.length > 0) payload.cellPath = cellPath;
+    this.enqueueMutationOp('insertHyperlink', payload, true);
     return fieldId;
   }
   updateHyperlink(target: HyperlinkTarget, fieldId: number, uri: string): string {
@@ -4722,6 +4928,145 @@ export class WasmBridge {
     return null;
   }
 
+  private cachedCellEquationControl(
+    sec: number,
+    para: number,
+    ci: number,
+    cellPath: NormalizedCellStep[],
+  ): Record<string, unknown> | null {
+    if (cellPath.length === 0) return this.cachedEquationControl(sec, para, ci);
+    const cellParagraph = this.cachedCellParagraphAt(sec, para, cellPath);
+    if (!cellParagraph) return null;
+    return cellParagraph.controls.filter((control) => control.kind === 'equation')[ci] ?? null;
+  }
+
+  private resolveEquationCellPath(
+    cellPathRaw: unknown,
+    cellIdx?: number,
+    cellParaIdx?: number,
+  ): NormalizedCellStep[] {
+    const normalized = normalizeCellPath(cellPathRaw);
+    if (normalized.length > 0) return normalized;
+    if (cellIdx !== undefined || cellParaIdx !== undefined) {
+      return [{
+        controlIndex: 0,
+        cellIndex: Number.isInteger(cellIdx) ? Number(cellIdx) : 0,
+        cellParaIndex: Number.isInteger(cellParaIdx) ? Number(cellParaIdx) : 0,
+      }];
+    }
+    return [];
+  }
+
+  private noteParagraphControls(noteRef?: NoteControlRef): Array<Record<string, unknown>> | null {
+    if (!noteRef || !Number.isInteger(noteRef.sectionIdx) || !Number.isInteger(noteRef.paraIdx)) return null;
+    const paragraph = this.cachedParagraph(noteRef.sectionIdx, noteRef.paraIdx);
+    if (!paragraph) return null;
+    const isEndnote = String(noteRef.kind ?? '').toLowerCase() === 'endnote';
+    const notes = paragraph.controls.filter((control) => control.kind === 'footnote' || control.kind === 'endnote');
+    const note = notes[numOr(noteRef.controlIdx, -1)];
+    if (!note) return null;
+    if ((note.kind === 'endnote') !== isEndnote) return null;
+    const paragraphs = Array.isArray(note.paragraphs) ? note.paragraphs : [];
+    const entry = isRecord(paragraphs[numOr(noteRef.noteParaIdx, -1)]) ? paragraphs[numOr(noteRef.noteParaIdx, -1)] as Record<string, unknown> : null;
+    const controls = entry && Array.isArray(entry.controls) ? entry.controls.filter((item): item is Record<string, unknown> => isRecord(item)) : [];
+    return controls;
+  }
+
+  private cachedNoteEquationControl(noteRef?: NoteControlRef): Record<string, unknown> | null {
+    const controls = this.noteParagraphControls(noteRef);
+    if (!controls) return null;
+    return controls.filter((control) => control.kind === 'equation')[numOr(noteRef?.innerControlIdx, 0)] ?? null;
+  }
+
+  private cachedHeaderFooterEquationControl(
+    sec: number,
+    headerFooter: unknown,
+    para: number,
+    ci: number,
+  ): Record<string, unknown> | null {
+    if (!isRecord(headerFooter)) return null;
+    const raw = this.headerFooterBySection.get(sec);
+    if (!raw) return null;
+    const isFooter = strOr(headerFooter.kind, '').toLowerCase() === 'footer';
+    const listRaw = raw[isFooter ? 'footers' : 'headers'];
+    if (!Array.isArray(listRaw)) return null;
+    const item = listRaw[numOr(headerFooter.outerParaIdx, -1)];
+    if (!isRecord(item) || !Array.isArray(item.paragraphControls)) return null;
+    const paragraph = item.paragraphControls[para];
+    if (!Array.isArray(paragraph)) return null;
+    const controls = paragraph.filter((entry): entry is Record<string, unknown> => isRecord(entry));
+    return controls.filter((control) => control.kind === 'equation')[ci] ?? null;
+  }
+
+  private resolveCachedEquationControl(
+    sec: number,
+    para: number,
+    ci: number,
+    cellPathRaw?: unknown,
+    cellIdx?: number,
+    cellParaIdx?: number,
+    headerFooterRaw?: unknown,
+  ): { control: Record<string, unknown> | null; cellPath: NormalizedCellStep[]; nested: boolean } {
+    if (isRecord(headerFooterRaw)) {
+      return {
+        control: this.cachedHeaderFooterEquationControl(sec, headerFooterRaw, para, ci),
+        cellPath: [],
+        nested: true,
+      };
+    }
+    const cellPath = this.resolveEquationCellPath(cellPathRaw, cellIdx, cellParaIdx);
+    if (cellPath.length > 0) {
+      return {
+        control: this.cachedCellEquationControl(sec, para, ci, cellPath),
+        cellPath,
+        nested: true,
+      };
+    }
+    return { control: this.cachedEquationControl(sec, para, ci), cellPath: [], nested: false };
+  }
+
+  private equationPropsOf(control: Record<string, unknown>): EquationProperties {
+    return {
+      script: strOr(control.script, ''),
+      fontSize: numOr(control.fontSize, DEFAULT_EQUATION_FONT_SIZE),
+      color: numOr(control.color, 0),
+      baseline: numOr(control.baseline, 0),
+      fontName: strOr(control.fontName, ''),
+      width: numOr(control.width, 0),
+      height: numOr(control.height, 0),
+      treatAsChar: boolOr(control.treatAsChar, true),
+    };
+  }
+
+  private resolveEquationPatch(
+    control: Record<string, unknown>,
+    propsRaw: Record<string, unknown> | string,
+  ): { script: string; fontSize: number; color: number } {
+    const props = typeof propsRaw === 'string'
+      ? parseWasmRecord(propsRaw, 'setEquationProperties')
+      : (isRecord(propsRaw) ? propsRaw : null);
+    if (!props) throw new Error('수식 속성 값이 올바르지 않습니다.');
+    for (const key of Object.keys(props)) {
+      if (props[key] !== undefined && key !== 'script' && key !== 'fontSize' && key !== 'color') {
+        throw new Error(`지원하지 않는 수식 속성입니다: ${key}`);
+      }
+    }
+    let nextScript = strOr(control.script, '');
+    let nextFontSize = numOr(control.fontSize, DEFAULT_EQUATION_FONT_SIZE);
+    let nextColor = numOr(control.color, 0);
+    if (typeof props.script === 'string') {
+      if (props.script.length > MAX_EQUATION_SCRIPT_LEN) {
+        throw new Error('수식 스크립트가 허용 길이를 초과했습니다.');
+      }
+      nextScript = props.script;
+    } else if (props.script !== undefined) {
+      throw new Error('수식 스크립트는 문자열이어야 합니다.');
+    }
+    if (props.fontSize !== undefined) nextFontSize = this.resolveEquationFontSize(props.fontSize);
+    if (props.color !== undefined) nextColor = this.resolveEquationColor(props.color);
+    return { script: nextScript, fontSize: nextFontSize, color: nextColor };
+  }
+
   insertEquation(
     sec: number,
     para: number,
@@ -4804,11 +5149,56 @@ export class WasmBridge {
     headerFooter?: unknown,
   ): string {
     this.requireSessionId();
-    if ((Array.isArray(cellPath) && cellPath.length > 0) || noteRef || headerFooter) {
-      throw new Error('표 셀·각주·머리말 안의 수식 삭제는 지원하지 않습니다.');
-    }
     if (!Number.isInteger(sec) || !Number.isInteger(para) || !Number.isInteger(ci) || sec < 0 || para < 0 || ci < 0) {
       throw new Error('수식 컨트롤 주소가 올바르지 않습니다.');
+    }
+    const hasNoteRef = isRecord(noteRef);
+    const hasHeaderFooter = isRecord(headerFooter);
+    const normalizedPath = normalizeCellPath(cellPath ?? []);
+    if (hasNoteRef || hasHeaderFooter || normalizedPath.length > 0) {
+      const payload: Record<string, unknown> = { section: sec, para, controlIndex: ci };
+      if (hasNoteRef) payload.noteRef = noteRef;
+      else if (hasHeaderFooter) payload.headerFooter = headerFooter;
+      else payload.cellPath = normalizedPath;
+      if (hasNoteRef) {
+        if (!this.cachedNoteEquationControl(noteRef as NoteControlRef)) {
+          throw new Error('수식 컨트롤을 찾을 수 없습니다.');
+        }
+      } else if (hasHeaderFooter) {
+        if (!this.cachedHeaderFooterEquationControl(sec, headerFooter, para, ci)) {
+          throw new Error('수식 컨트롤을 찾을 수 없습니다.');
+        }
+      } else if (!this.cachedCellEquationControl(sec, para, ci, normalizedPath)) {
+        throw new Error('수식 컨트롤을 찾을 수 없습니다.');
+      }
+      if (hasNoteRef) {
+        const noteControls = this.noteParagraphControls(noteRef as NoteControlRef);
+        if (noteControls) {
+          let ordinal = 0;
+          for (let i = 0; i < noteControls.length; i += 1) {
+            if (noteControls[i].kind !== 'equation') continue;
+            if (ordinal === ci) { noteControls.splice(i, 1); break; }
+            ordinal += 1;
+          }
+        }
+      } else if (hasHeaderFooter) {
+        this.removeHeaderFooterEquation(sec, headerFooter, para, ci);
+      } else {
+        const cellParagraph = this.cachedCellParagraphAt(sec, para, normalizedPath);
+        if (cellParagraph) {
+          let ordinal = 0;
+          for (let i = 0; i < cellParagraph.controls.length; i += 1) {
+            if (cellParagraph.controls[i].kind !== 'equation') continue;
+            if (ordinal === ci) { cellParagraph.controls.splice(i, 1); break; }
+            ordinal += 1;
+          }
+        }
+      }
+      this._revision += 1;
+      this._canUndo = true;
+      this.caretRectCache.clear();
+      this.enqueueMutationOp('deleteEquation', payload, true);
+      return JSON.stringify({ ok: true });
     }
     const paragraph = this._sections[sec]?.paragraphs[para];
     if (!paragraph) throw new Error('수식 컨트롤을 찾을 수 없습니다.');
@@ -4837,30 +5227,44 @@ export class WasmBridge {
     }, true);
     return JSON.stringify({ ok: true });
   }
+
+  private removeHeaderFooterEquation(sec: number, headerFooter: unknown, para: number, ci: number): void {
+    if (!isRecord(headerFooter)) return;
+    const raw = this.headerFooterBySection.get(sec);
+    if (!raw) return;
+    const isFooter = strOr(headerFooter.kind, '').toLowerCase() === 'footer';
+    const listRaw = raw[isFooter ? 'footers' : 'headers'];
+    if (!Array.isArray(listRaw)) return;
+    const item = listRaw[numOr(headerFooter.outerParaIdx, -1)];
+    if (!isRecord(item) || !Array.isArray(item.paragraphControls)) return;
+    const controls = item.paragraphControls[para];
+    if (!Array.isArray(controls)) return;
+    let ordinal = 0;
+    for (let i = 0; i < controls.length; i += 1) {
+      const control = controls[i];
+      if (!isRecord(control) || control.kind !== 'equation') continue;
+      if (ordinal === ci) { controls.splice(i, 1); break; }
+      ordinal += 1;
+    }
+  }
+
   getEquationProperties(
     sec: number,
     para: number,
     ci: number,
     cellIdx?: number,
     cellParaIdx?: number,
+    cellPath?: unknown,
+    headerFooter?: unknown,
   ): EquationProperties {
     this.requireSessionId();
-    if (cellIdx !== undefined || cellParaIdx !== undefined) {
-      throw new Error('표 셀 안의 수식 속성은 지원하지 않습니다.');
-    }
-    const control = this.cachedEquationControl(sec, para, ci);
+    const { control } = this.resolveCachedEquationControl(
+      sec, para, ci, cellPath, cellIdx, cellParaIdx, headerFooter,
+    );
     if (!control) throw new Error('수식 컨트롤을 찾을 수 없습니다.');
-    return {
-      script: strOr(control.script, ''),
-      fontSize: numOr(control.fontSize, DEFAULT_EQUATION_FONT_SIZE),
-      color: numOr(control.color, 0),
-      baseline: numOr(control.baseline, 0),
-      fontName: strOr(control.fontName, ''),
-      width: numOr(control.width, 0),
-      height: numOr(control.height, 0),
-      treatAsChar: boolOr(control.treatAsChar, true),
-    };
+    return this.equationPropsOf(control);
   }
+
   setEquationProperties(
     sec: number,
     para: number,
@@ -4868,51 +5272,43 @@ export class WasmBridge {
     cellIdx: number | undefined,
     cellParaIdx: number | undefined,
     propsRaw: Record<string, unknown> | string,
+    cellPathRaw?: unknown,
+    headerFooterRaw?: unknown,
   ): string {
     this.requireSessionId();
-    if (cellIdx !== undefined || cellParaIdx !== undefined) {
-      throw new Error('표 셀 안의 수식 속성은 지원하지 않습니다.');
-    }
-    const control = this.cachedEquationControl(sec, para, ci);
+    const { control, cellPath, nested } = this.resolveCachedEquationControl(
+      sec, para, ci, cellPathRaw, cellIdx, cellParaIdx, headerFooterRaw,
+    );
     if (!control) throw new Error('수식 컨트롤을 찾을 수 없습니다.');
-    const props = typeof propsRaw === 'string'
-      ? parseWasmRecord(propsRaw, 'setEquationProperties')
-      : (isRecord(propsRaw) ? propsRaw : null);
-    if (!props) throw new Error('수식 속성 값이 올바르지 않습니다.');
-    for (const key of Object.keys(props)) {
-      if (props[key] !== undefined && key !== 'script' && key !== 'fontSize' && key !== 'color') {
-        throw new Error(`지원하지 않는 수식 속성입니다: ${key}`);
-      }
-    }
-    let nextScript = strOr(control.script, '');
-    let nextFontSize = numOr(control.fontSize, DEFAULT_EQUATION_FONT_SIZE);
-    let nextColor = numOr(control.color, 0);
-    if (typeof props.script === 'string') {
-      if (props.script.length > MAX_EQUATION_SCRIPT_LEN) {
-        throw new Error('수식 스크립트가 허용 길이를 초과했습니다.');
-      }
-      nextScript = props.script;
-    } else if (props.script !== undefined) {
-      throw new Error('수식 스크립트는 문자열이어야 합니다.');
-    }
-    if (props.fontSize !== undefined) nextFontSize = this.resolveEquationFontSize(props.fontSize);
-    if (props.color !== undefined) nextColor = this.resolveEquationColor(props.color);
-    control.script = nextScript;
-    control.fontSize = nextFontSize;
-    control.color = nextColor;
+    const next = this.resolveEquationPatch(control, propsRaw);
+    control.script = next.script;
+    control.fontSize = next.fontSize;
+    control.color = next.color;
     this._revision += 1;
     this._canUndo = true;
     this.caretRectCache.clear();
-    this.enqueueCommand({
-      UpdateEquation: {
+    if (nested) {
+      const payload: Record<string, unknown> = {
         section: sec,
-        paragraph: para,
-        control_index: ci,
-        script: nextScript,
-        base_size_pt: nextFontSize / 100,
-        color: hwpColorRefToRgb(nextColor),
-      },
-    }, true);
+        para,
+        controlIndex: ci,
+        properties: { script: next.script, fontSize: next.fontSize, color: next.color },
+      };
+      if (isRecord(headerFooterRaw)) payload.headerFooter = headerFooterRaw;
+      else if (cellPath.length > 0) payload.cellPath = cellPath;
+      this.enqueueMutationOp('setEquationProperties', payload, true);
+    } else {
+      this.enqueueCommand({
+        UpdateEquation: {
+          section: sec,
+          paragraph: para,
+          control_index: ci,
+          script: next.script,
+          base_size_pt: next.fontSize / 100,
+          color: hwpColorRefToRgb(next.color),
+        },
+      }, true);
+    }
     return JSON.stringify({ ok: true });
   }
   private noteObjectCache = new Map<string, Record<string, unknown>>();
@@ -5305,6 +5701,33 @@ export class WasmBridge {
       if (patch.treatAsChar !== undefined) cached.treatAsChar = patch.treatAsChar;
     }
     return result;
+  }
+  getNoteEquationProperties(noteRef?: NoteControlRef): EquationProperties {
+    this.requireSessionId();
+    const control = this.cachedNoteEquationControl(noteRef);
+    if (!control) throw new Error('각주·미주 안의 수식 컨트롤을 찾을 수 없습니다.');
+    return this.equationPropsOf(control);
+  }
+  setNoteEquationProperties(noteRef?: NoteControlRef, propsRaw?: Record<string, unknown> | string): string {
+    this.requireSessionId();
+    if (!noteRef) throw new Error('각주·미주 수식 주소가 필요합니다.');
+    const control = this.cachedNoteEquationControl(noteRef);
+    if (!control) throw new Error('각주·미주 안의 수식 컨트롤을 찾을 수 없습니다.');
+    const next = this.resolveEquationPatch(control, propsRaw ?? {});
+    control.script = next.script;
+    control.fontSize = next.fontSize;
+    control.color = next.color;
+    this._revision += 1;
+    this._canUndo = true;
+    this.caretRectCache.clear();
+    this.enqueueMutationOp('setEquationProperties', {
+      section: noteRef.sectionIdx,
+      para: noteRef.paraIdx,
+      controlIndex: noteRef.innerControlIdx,
+      noteRef,
+      properties: { script: next.script, fontSize: next.fontSize, color: next.color },
+    }, true);
+    return JSON.stringify({ ok: true });
   }
   async renderEquationPreviewAsync(
     script: string,

@@ -202,9 +202,9 @@ test("deleteEquationControl removes the cached equation and queues DeleteEquatio
 
   const before = sent.length;
   assert.throws(() => bridge.deleteEquationControl(0, 1, 3), /수식 컨트롤/);
-  assert.throws(() => bridge.deleteEquationControl(0, 1, 0, [{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }]), /표 셀/);
-  assert.throws(() => bridge.deleteEquationControl(0, 1, 0, undefined, { kind: "footnote" }), /각주/);
-  assert.throws(() => bridge.deleteEquationControl(0, 1, 0, undefined, undefined, { kind: "header" }), /머리말/);
+  assert.throws(() => bridge.deleteEquationControl(0, 1, 0, [{ controlIndex: 0, cellIndex: 0, cellParaIndex: 0 }]), /수식 컨트롤/);
+  assert.throws(() => bridge.deleteEquationControl(0, 1, 0, undefined, { kind: "footnote" }), /수식 컨트롤/);
+  assert.throws(() => bridge.deleteEquationControl(0, 1, 0, undefined, undefined, { kind: "header" }), /수식 컨트롤/);
   assert.equal(sent.length, before, "rejected deletes enqueue nothing");
 });
 
@@ -220,15 +220,15 @@ test("promoteOleEquation fails closed without queueing a mutation", async () => 
   assert.equal(sent.length, before, "legacy OLE promotion queues nothing");
 });
 
-test("cell and note equation properties stay fail-closed", async () => {
+test("missing cell and note equation controls stay fail-closed", async () => {
   const WasmBridge = await importBridge();
   const { rpc, sent } = makeRpc();
   const bridge = new WasmBridge(rpc);
   await bridge.createNewDocument();
   const before = sent.length;
-  assert.throws(() => bridge.getEquationProperties(0, 1, 0, 0, 0), /표 셀/);
-  assert.throws(() => bridge.setEquationProperties(0, 1, 0, 0, 0, { script: "x" }), /표 셀/);
+  assert.throws(() => bridge.getEquationProperties(0, 1, 0, 0, 0), /수식 컨트롤/);
+  assert.throws(() => bridge.setEquationProperties(0, 1, 0, 0, 0, { script: "x" }), /수식 컨트롤/);
   assert.throws(() => bridge.getNoteEquationProperties({ kind: "footnote" }), /각주/);
   assert.throws(() => bridge.setNoteEquationProperties({ kind: "endnote" }, { script: "x" }), /각주/);
-  assert.equal(sent.length, before, "unsupported cell/note equation edits queue nothing");
+  assert.equal(sent.length, before, "missing cell/note equation edits queue nothing");
 });

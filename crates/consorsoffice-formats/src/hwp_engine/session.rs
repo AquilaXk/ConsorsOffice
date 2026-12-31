@@ -28,8 +28,11 @@ pub use super::chart::{HwpChartContainerRef, HwpChartRef};
 use super::chart_layout::{
     build_chart_layout_map, inject_empty_chart_frames, is_empty_chart, ChartLayoutMap,
 };
-use super::control_layout::{compute_page_control_layout_with, HwpControlLayoutItem};
+use super::control_layout::{
+    compute_page_control_layout, compute_page_control_layout_with, HwpControlLayoutItem,
+};
 use super::encrypt::{encrypt_hwp5_cfb, encrypt_hwpx_package};
+use super::doc_meta::{patch_exported_with_session_meta, read_hwp_session_meta, HwpSessionMeta};
 use super::memo::{
     collect_memo_anchors, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
     remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoShape,
@@ -42,6 +45,7 @@ use super::note_props::{
     migrate_note_props_for_document, note_props_for_export, patch_hwp5_distribution_note_meta,
     patch_hwp5_note_meta, patch_hwpx_note_meta, read_note_meta, NoteObjectProps,
 };
+use super::object_props::{merge_ext_patch, overlay_ext, PICTURE_EXT_KEYS, SHAPE_EXT_KEYS};
 use super::{
     detect_hwp_security_level, host_hwp_font_env, infer_hwp_format, is_hwp_distribution,
     is_hwp_encrypted, map_hwp2x_error, parse_hwp_bytes_with_limits, pd262_parse_limits,
@@ -563,6 +567,54 @@ pub struct HwpClickHereProps {
     pub editable: bool,
 }
 
+/// One table-cell addressing step: `control_index` is the table ordinal inside the parent
+/// paragraph, `cell_index` is `row * col_count + col` in that table, and `para_index` is the
+/// paragraph inside the cell. Nested tables chain steps in outermost-first order.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpCellPathStep {
+    #[serde(alias = "controlIdx")]
+    pub control_index: usize,
+    #[serde(alias = "cellIdx")]
+    pub cell_index: usize,
+    #[serde(rename = "cellParaIndex", alias = "cellParaIdx", alias = "paraIndex")]
+    pub para_index: usize,
+}
+
+/// Footnote/endnote equation address. `para_idx`/`control_idx` locate the note control in the
+/// body paragraph, `note_para_idx` locates the paragraph inside the note, and
+/// `inner_control_idx` locates the equation control ordinal in that inner paragraph.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpNoteRef {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(rename = "sectionIdx", alias = "sectionIndex")]
+    pub section_idx: usize,
+    #[serde(rename = "paraIdx", alias = "paraIndex")]
+    pub para_idx: usize,
+    #[serde(rename = "controlIdx", alias = "controlIndex")]
+    pub control_idx: usize,
+    #[serde(rename = "noteParaIdx", alias = "noteParaIndex")]
+    pub note_para_idx: usize,
+    #[serde(rename = "innerControlIdx", alias = "innerControlIndex", default)]
+    pub inner_control_idx: usize,
+}
+
+/// Header/footer equation address. `outer_para_idx` is the definition index inside the
+/// section's `headers`/`footers` list; the inner paragraph and equation control ordinal are
+/// passed as the session `para` and `control_index` arguments.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct HwpHeaderFooterRef {
+    #[serde(default)]
+    pub kind: String,
+    #[serde(rename = "outerParaIdx", alias = "outerParaIndex")]
+    pub outer_para_idx: usize,
+    #[serde(rename = "outerControlIdx", alias = "outerControlIndex", default)]
+    pub outer_control_idx: usize,
+}
+
 /// Mutation request for `setTableProperties`.
 #[derive(Debug, Clone)]
 pub struct HwpSetTablePropertiesRequest {
@@ -847,6 +899,7 @@ struct SnapshotEntry {
     memo_shapes_explicit: bool,
     next_memo_id: u32,
     note_object_props: NoteObjectProps,
+    object_props: BTreeMap<String, Value>,
     bytes: usize,
 }
 
@@ -896,6 +949,7 @@ pub struct HwpEditorSession {
     memo_shapes_explicit: bool,
     next_memo_id: u32,
     pub(crate) note_object_props: NoteObjectProps,
+    object_props: BTreeMap<String, Value>,
     layout_extras: Mutex<Option<Arc<LayoutExtras>>>,
 }
 
@@ -937,6 +991,7 @@ impl HwpEditorSession {
             next_memo_id: 1,
             note_object_props: NoteObjectProps::new(),
             layout_extras: Mutex::new(None),
+            object_props: BTreeMap::new(),
         }
     }
 
@@ -1001,6 +1056,7 @@ impl HwpEditorSession {
             next_memo_id: 1,
             note_object_props,
             layout_extras: Mutex::new(None),
+            object_props: BTreeMap::new(),
         }
     }
 
@@ -1049,6 +1105,7 @@ impl HwpEditorSession {
             next_memo_id: 1,
             note_object_props,
             layout_extras: Mutex::new(None),
+            object_props: BTreeMap::new(),
         };
         if !has_secret && bytes.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
             let (memos, shapes) = parse_hwpx_memos(bytes)?;
@@ -1073,11 +1130,58 @@ impl HwpEditorSession {
                 }
             }
         }
+        if let Some(meta) = read_hwp_session_meta(bytes)? {
+            session.object_props = meta.object_props;
+            if session.memos.is_empty() && !meta.memos.is_empty() {
+                session.next_memo_id = meta
+                    .memos
+                    .iter()
+                    .map(|m| m.id)
+                    .max()
+                    .unwrap_or(0)
+                    .saturating_add(1)
+                    .max(1);
+                if let Some(shapes) = meta.memo_shapes {
+                    session.memo_shapes = shapes;
+                }
+                session.memo_shapes_explicit =
+                    meta.memo_shapes_explicit || session.memo_shapes_explicit;
+                let memos = meta.memos;
+                let doc = session.inner.core_mut().document_mut();
+                rebuild_memo_fields(doc, &memos);
+                session.memos = memos;
+                session.refresh_estimated_bytes();
+            } else if !session.memo_shapes_explicit {
+                if let Some(shapes) = meta.memo_shapes {
+                    session.memo_shapes = shapes;
+                    session.memo_shapes_explicit = meta.memo_shapes_explicit;
+                }
+            }
+        }
         if session.estimated_bytes == 0 {
             let doc_bytes = estimate_document_bytes(session.inner.document(), session.base_bytes);
             session.estimated_bytes = doc_bytes;
         }
         Ok(session)
+    }
+
+    /// Builds the session metadata record persisted on export.
+    fn session_meta(&self, include_memos: bool) -> HwpSessionMeta {
+        HwpSessionMeta {
+            version: 1,
+            object_props: self.object_props.clone(),
+            memos: if include_memos {
+                self.memos.clone()
+            } else {
+                Vec::new()
+            },
+            memo_shapes: if include_memos && (self.memo_shapes_explicit || !self.memos.is_empty()) {
+                Some(self.memo_shapes.clone())
+            } else {
+                None
+            },
+            memo_shapes_explicit: include_memos && self.memo_shapes_explicit,
+        }
     }
 
     /// Returns the approximate memory footprint of this session in bytes.
@@ -1163,6 +1267,7 @@ impl HwpEditorSession {
             memo_shapes_explicit: self.memo_shapes_explicit,
             next_memo_id: self.next_memo_id,
             note_object_props: self.note_object_props.clone(),
+            object_props: self.object_props.clone(),
             bytes: needed,
         });
         self.snapshot_bytes = self.snapshot_bytes.saturating_add(needed);
@@ -1189,6 +1294,7 @@ impl HwpEditorSession {
         self.next_memo_id = entry.next_memo_id;
         self.note_object_props = entry.note_object_props;
         self.invalidate_layout_extras();
+        self.object_props = entry.object_props;
         let _ = self.refresh_estimated_bytes();
         true
     }
@@ -1304,10 +1410,11 @@ impl HwpEditorSession {
             .or_else(|| one_shot.as_ref().map(ZeroizingSecret::as_str))
             .ok_or_else(|| ConsorsOfficeError::InvalidArgument(MSG_PASSWORD_NOT_SET.to_string()))?;
         let opts = self.encrypt_options();
-        let plain = self.export_hwp()?;
-        encrypt_hwp5_cfb(&plain, secret_str, &opts).map_err(|_| {
+        let plain = self.export_hwp_core()?;
+        let bytes = encrypt_hwp5_cfb(&plain, secret_str, &opts).map_err(|_| {
             ConsorsOfficeError::CorruptedContainer(MSG_PROTECTED_EXPORT_FAILED.to_string())
-        })
+        })?;
+        patch_exported_with_session_meta(bytes, DocumentFormat::Hwp, &self.session_meta(true))
     }
 
     /// Exports password-encrypted HWPX bytes using the stored save password (or one-shot
@@ -1324,10 +1431,11 @@ impl HwpEditorSession {
             .or_else(|| one_shot.as_ref().map(ZeroizingSecret::as_str))
             .ok_or_else(|| ConsorsOfficeError::InvalidArgument(MSG_PASSWORD_NOT_SET.to_string()))?;
         let opts = self.encrypt_options();
-        let plain = self.export_hwpx()?;
-        encrypt_hwpx_package(&plain, secret_str, &opts).map_err(|_| {
+        let plain = self.export_hwpx_core()?;
+        let bytes = encrypt_hwpx_package(&plain, secret_str, &opts).map_err(|_| {
             ConsorsOfficeError::CorruptedContainer(MSG_PROTECTED_EXPORT_FAILED.to_string())
-        })
+        })?;
+        patch_exported_with_session_meta(bytes, DocumentFormat::Hwpx, &self.session_meta(false))
     }
 
     /// Verifies that `bytes` reopen cleanly with the session's stored save password AND fail
@@ -1392,8 +1500,8 @@ impl HwpEditorSession {
         }
     }
 
-    /// Exports HWP 5.0 bytes with chart records rewritten to the OOXML form the parser reads.
-    pub fn export_hwp(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
+    /// Builds HWP 5.0 bytes with chart records and note metadata applied.
+    fn export_hwp_core(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
         let raw = self
             .inner
             .export_hwp()
@@ -1405,6 +1513,12 @@ impl HwpEditorSession {
         };
         let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
         patch_hwp5_note_meta(&patched, &export_props)
+    }
+
+    /// Exports HWP 5.0 bytes with chart records and session metadata applied.
+    pub fn export_hwp(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
+        let bytes = self.export_hwp_core()?;
+        patch_exported_with_session_meta(bytes, DocumentFormat::Hwp, &self.session_meta(true))
     }
 
     /// Exports HWP 5.0 distribution (view-only, `/ViewText` encrypted) bytes.
@@ -1422,7 +1536,8 @@ impl HwpEditorSession {
             opts,
         )?;
         let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
-        patch_hwp5_distribution_note_meta(&bytes, &export_props)
+        let patched = patch_hwp5_distribution_note_meta(&bytes, &export_props)?;
+        patch_exported_with_session_meta(patched, DocumentFormat::Hwp, &self.session_meta(true))
     }
 
     /// Session-scoped description text for `문서 정보 ▸ 문서 요약 ▸ 설명`.
@@ -1558,8 +1673,8 @@ impl HwpEditorSession {
         (state.stats, state.images)
     }
 
-    /// Exports HWPX bytes repacked with the PD-262 90:1 compression ratio guard and session memos.
-    pub fn export_hwpx(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
+    /// Builds HWPX bytes with chart parts, memos and note metadata applied.
+    fn export_hwpx_core(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
         let raw = self
             .inner
             .export_hwpx()
@@ -1583,6 +1698,12 @@ impl HwpEditorSession {
         let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
         let patched = patch_hwpx_note_meta(&raw, &export_props)?;
         repack_hwpx_with_ratio_guard(&patched)
+    }
+
+    /// Exports HWPX bytes repacked with the PD-262 90:1 compression ratio guard and session metadata.
+    pub fn export_hwpx(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
+        let guarded = self.export_hwpx_core()?;
+        patch_exported_with_session_meta(guarded, DocumentFormat::Hwpx, &self.session_meta(false))
     }
 
     /// Executes an atomic batch of serialized [`EditCommand`] values in a single transaction.
@@ -2620,7 +2741,8 @@ impl HwpEditorSession {
         let mut total_text_bytes = 0usize;
         let mut total_tables_cached = 0usize;
         let mut truncated = section_count > MAX_CACHE_SECTIONS;
-        let mut field_seq: u64 = 0;
+        let field_collection = collect_field_occurrences(self.inner.document());
+        let field_occurrences = &field_collection.occurrences;
 
         for s in 0..section_count.min(MAX_CACHE_SECTIONS) {
             if let Ok(raw) = self.inner.get_page_number_position_json(s) {
@@ -2629,7 +2751,10 @@ impl HwpEditorSession {
                 }
             }
             if let Ok(raw) = self.inner.get_header_footer_json(s) {
-                if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                if let Ok(mut val) = serde_json::from_str::<Value>(&raw) {
+                    if let Some(section) = self.inner.document().sections.get(s) {
+                        enrich_header_footer_json(&mut val, section, s, field_occurrences);
+                    }
                     header_footers.insert(s, val);
                 }
             }
@@ -2665,8 +2790,27 @@ impl HwpEditorSession {
                     .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
                     .unwrap_or_else(|| Value::Array(Vec::new()));
                 enrich_equation_controls(&mut controls, self.inner.document(), s, p);
-                enrich_field_controls(&mut controls, self.inner.document(), s, p, &mut field_seq);
-                enrich_object_controls(&mut controls, self.inner.document(), s, p);
+                enrich_field_controls(
+                    &mut controls,
+                    self.inner.document(),
+                    s,
+                    p,
+                    field_occurrences,
+                );
+                enrich_object_controls(
+                    &mut controls,
+                    self.inner.document(),
+                    s,
+                    p,
+                    &self.object_props,
+                );
+                enrich_note_controls(
+                    &mut controls,
+                    self.inner.document(),
+                    s,
+                    p,
+                    field_occurrences,
+                );
                 let para_props = self
                     .inner
                     .get_para_properties_json(s, p)
@@ -2716,6 +2860,8 @@ impl HwpEditorSession {
                                 }
                                 let cell_cap = total_cells.min(MAX_CACHE_CELLS_PER_TABLE);
                                 let mut seen_cells = 0usize;
+                                let model_table =
+                                    find_table(self.inner.document(), s, p, table_idx).ok();
                                 'rows: for r in 0..rows {
                                     for c in 0..cols {
                                         if seen_cells >= cell_cap {
@@ -2725,14 +2871,46 @@ impl HwpEditorSession {
                                         if let Ok(raw) =
                                             self.inner.get_table_cell_json(s, p, table_idx, r, c)
                                         {
-                                            if let Ok(val) = serde_json::from_str::<Value>(&raw) {
+                                            if let Ok(mut val) = serde_json::from_str::<Value>(&raw)
+                                            {
+                                                if let Some(cell) =
+                                                    model_table.and_then(|tbl| tbl.cell(r, c))
+                                                {
+                                                    let cell_index =
+                                                        r.saturating_mul(cols).saturating_add(c);
+                                                    let mut paragraph_controls = Vec::new();
+                                                    for (cp_idx, cp) in
+                                                        cell.paragraphs.iter().enumerate()
+                                                    {
+                                                        let path = [HwpCellPathStep {
+                                                            control_index: table_idx,
+                                                            cell_index,
+                                                            para_index: cp_idx,
+                                                        }];
+                                                        paragraph_controls.push(
+                                                            paragraph_controls_json(
+                                                                cp,
+                                                                s,
+                                                                p,
+                                                                &path,
+                                                                field_occurrences,
+                                                            ),
+                                                        );
+                                                    }
+                                                    if let Some(map) = val.as_object_mut() {
+                                                        map.insert(
+                                                            "paragraphControls".to_string(),
+                                                            Value::Array(paragraph_controls),
+                                                        );
+                                                    }
+                                                }
                                                 cells.push(val);
                                             }
                                         }
                                     }
                                 }
                                 let (treat_as_char, repeat_header, page_break, cell_spacing) =
-                                    find_table(self.inner.document(), s, p, table_idx)
+                                    model_table
                                         .map(|tbl| {
                                             (
                                                 tbl.treat_as_char,
@@ -3111,6 +3289,18 @@ impl HwpEditorSession {
             })
     }
 
+    fn located_paragraph_mut(
+        &mut self,
+        located: &LocatedField,
+    ) -> Result<&mut Paragraph, ConsorsOfficeError> {
+        if located.path.is_empty() {
+            self.paragraph_mut(located.section, located.para)
+        } else {
+            let doc = self.inner.core_mut().document_mut();
+            paragraph_at_cell_path_mut(doc, located.section, located.para, &located.path)
+        }
+    }
+
     /// Inserts a ClickHere field at a visible character offset and packs its metadata for round-trip.
     #[allow(
         clippy::too_many_arguments,
@@ -3130,7 +3320,7 @@ impl HwpEditorSession {
         validate_field_text("메모", memo, MAX_CLICK_HERE_MEMO_CHARS, true)?;
         validate_field_text("필드 이름", name, MAX_CLICK_HERE_NAME_CHARS, false)?;
         let field_id =
-            count_fields_before_offset(self.inner.document(), section, para, char_offset) + 1;
+            count_fields_before_offset(self.inner.document(), section, para, &[], char_offset) + 1;
         let packed = pack_clickhere_command(name, guide, memo, editable);
         let field = FieldControl {
             kind: FieldKind::ClickHere,
@@ -3164,7 +3354,7 @@ impl HwpEditorSession {
         validate_field_text("메모", memo, MAX_CLICK_HERE_MEMO_CHARS, true)?;
         validate_field_text("필드 이름", name, MAX_CLICK_HERE_NAME_CHARS, false)?;
         let located = locate_field_by_id(self.inner.document(), field_id)?;
-        let paragraph = self.paragraph_mut(located.section, located.para)?;
+        let paragraph = self.located_paragraph_mut(&located)?;
         let run = paragraph.runs.get_mut(located.run_index).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument("필드 위치를 찾을 수 없습니다.".to_string())
         })?;
@@ -3201,7 +3391,7 @@ impl HwpEditorSession {
     pub fn remove_field_by_id(&mut self, field_id: u64) -> Result<(), ConsorsOfficeError> {
         let located = locate_field_by_id(self.inner.document(), field_id)?;
         {
-            let paragraph = self.paragraph_mut(located.section, located.para)?;
+            let paragraph = self.located_paragraph_mut(&located)?;
             let Some(run) = paragraph.runs.get(located.run_index) else {
                 return Err(ConsorsOfficeError::InvalidArgument(
                     "필드 위치를 찾을 수 없습니다.".to_string(),
@@ -3285,6 +3475,20 @@ impl HwpEditorSession {
         end: usize,
         uri: &str,
     ) -> Result<HwpFieldEditResult, ConsorsOfficeError> {
+        self.insert_hyperlink_field_at(section, para, start, end, uri, &[])
+    }
+
+    /// Replaces the visible range `[start, end)` inside the addressed table cell paragraph
+    /// with a native hyperlink field. An empty `cell_path` addresses the body paragraph.
+    pub fn insert_hyperlink_field_at(
+        &mut self,
+        section: usize,
+        para: usize,
+        start: usize,
+        end: usize,
+        uri: &str,
+        cell_path: &[HwpCellPathStep],
+    ) -> Result<HwpFieldEditResult, ConsorsOfficeError> {
         let uri = uri.trim();
         validate_field_text("연결 주소", uri, MAX_HYPERLINK_URI_CHARS, false)?;
         if uri.is_empty() {
@@ -3294,13 +3498,7 @@ impl HwpEditorSession {
         }
         let display_text = {
             let doc = self.inner.document();
-            let paragraph = doc
-                .sections
-                .get(section)
-                .and_then(|s| s.paragraphs.get(para))
-                .ok_or_else(|| {
-                    ConsorsOfficeError::InvalidArgument("문단 위치를 찾을 수 없습니다.".to_string())
-                })?;
+            let paragraph = paragraph_at_cell_path(doc, section, para, cell_path)?;
             let full: Vec<char> = paragraph.plain_text().chars().collect();
             if start > end || end > full.len() {
                 return Err(ConsorsOfficeError::InvalidArgument(format!(
@@ -3310,7 +3508,8 @@ impl HwpEditorSession {
             }
             full[start..end].iter().collect::<String>()
         };
-        let field_id = count_fields_before_offset(self.inner.document(), section, para, start) + 1;
+        let field_id =
+            count_fields_before_offset(self.inner.document(), section, para, cell_path, start) + 1;
         let field = FieldControl {
             kind: FieldKind::Hyperlink,
             name: uri.to_string(),
@@ -3318,9 +3517,12 @@ impl HwpEditorSession {
             instruction: String::new(),
             text: display_text,
         };
-        let paragraph = self.paragraph_mut(section, para)?;
-        replace_range_with_control(paragraph, start, end, InlineControl::Field(field))?;
-        paragraph.line_segs.clear();
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let paragraph = paragraph_at_cell_path_mut(doc, section, para, cell_path)?;
+            replace_range_with_control(paragraph, start, end, InlineControl::Field(field))?;
+            paragraph.line_segs.clear();
+        }
         self.commit_direct_mutation()?;
         Ok(HwpFieldEditResult {
             ok: true,
@@ -3350,7 +3552,7 @@ impl HwpEditorSession {
             validate_field_text("표시할 글자", text, 8000, false)?;
         }
         let located = locate_field_by_id(self.inner.document(), field_id)?;
-        let paragraph = self.paragraph_mut(located.section, located.para)?;
+        let paragraph = self.located_paragraph_mut(&located)?;
         let run = paragraph.runs.get_mut(located.run_index).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument("하이퍼링크 위치를 찾을 수 없습니다.".to_string())
         })?;
@@ -3384,7 +3586,7 @@ impl HwpEditorSession {
     ) -> Result<(), ConsorsOfficeError> {
         let located = locate_field_by_id(self.inner.document(), field_id)?;
         {
-            let paragraph = self.paragraph_mut(located.section, located.para)?;
+            let paragraph = self.located_paragraph_mut(&located)?;
             let Some(run) = paragraph.runs.get(located.run_index) else {
                 return Err(ConsorsOfficeError::InvalidArgument(
                     "하이퍼링크 위치를 찾을 수 없습니다.".to_string(),
@@ -3447,7 +3649,8 @@ impl HwpEditorSession {
                     "그림 컨트롤({ci})을 찾을 수 없습니다."
                 ))
             })?;
-        Ok(picture_props_json(picture))
+        let key = object_props_key(section, para, "picture", ci);
+        Ok(picture_props_json(picture, self.object_props.get(&key)))
     }
 
     /// Applies a partial picture property patch and returns the updated properties.
@@ -3458,6 +3661,9 @@ impl HwpEditorSession {
         ci: usize,
         patch: &Value,
     ) -> Result<Value, ConsorsOfficeError> {
+        let key = object_props_key(section, para, "picture", ci);
+        let mut ext = object_ext_entry(self.object_props.get(&key));
+        merge_ext_patch(&mut ext, patch, PICTURE_EXT_KEYS)?;
         {
             let paragraph = self.paragraph_mut(section, para)?;
             let picture = paragraph
@@ -3476,6 +3682,7 @@ impl HwpEditorSession {
             apply_picture_patch(picture, patch)?;
             paragraph.line_segs.clear();
         }
+        store_object_ext(&mut self.object_props, &key, ext);
         self.commit_direct_mutation()?;
         self.get_picture_properties(section, para, ci)
     }
@@ -3505,7 +3712,8 @@ impl HwpEditorSession {
             })
             .collect();
         if let Some(shape) = shapes.get(ci) {
-            return Ok(shape_props_json(shape));
+            let key = object_props_key(section, para, "shape", ci);
+            return Ok(shape_props_json(shape, self.object_props.get(&key)));
         }
         let textbox_idx = ci.saturating_sub(shapes.len());
         let textboxes: Vec<_> = paragraph
@@ -3519,7 +3727,8 @@ impl HwpEditorSession {
         let tb = textboxes.get(textbox_idx).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
         })?;
-        Ok(textbox_props_json(tb))
+        let key = object_props_key(section, para, "textbox", textbox_idx);
+        Ok(textbox_props_json(tb, self.object_props.get(&key)))
     }
 
     /// Applies a partial shape/text box property patch and returns the updated properties.
@@ -3530,13 +3739,29 @@ impl HwpEditorSession {
         ci: usize,
         patch: &Value,
     ) -> Result<Value, ConsorsOfficeError> {
+        let shape_count = self
+            .inner
+            .document()
+            .sections
+            .get(section)
+            .and_then(|s| s.paragraphs.get(para))
+            .map(|p| {
+                p.runs
+                    .iter()
+                    .filter(|run| matches!(run.control, Some(InlineControl::Shape(_))))
+                    .count()
+            })
+            .unwrap_or(0);
+        let (kind, ordinal) = if ci < shape_count {
+            ("shape", ci)
+        } else {
+            ("textbox", ci.saturating_sub(shape_count))
+        };
+        let key = object_props_key(section, para, kind, ordinal);
+        let mut ext = object_ext_entry(self.object_props.get(&key));
+        merge_ext_patch(&mut ext, patch, SHAPE_EXT_KEYS)?;
         {
             let paragraph = self.paragraph_mut(section, para)?;
-            let shape_count = paragraph
-                .runs
-                .iter()
-                .filter(|run| matches!(run.control, Some(InlineControl::Shape(_))))
-                .count();
             if ci < shape_count {
                 let shape = paragraph
                     .runs
@@ -3571,6 +3796,7 @@ impl HwpEditorSession {
             }
             paragraph.line_segs.clear();
         }
+        store_object_ext(&mut self.object_props, &key, ext);
         self.commit_direct_mutation()?;
         self.get_shape_properties(section, para, ci)
     }
@@ -3600,39 +3826,135 @@ impl HwpEditorSession {
         para: usize,
         control_index: usize,
     ) -> Result<HwpEquationProperties, ConsorsOfficeError> {
-        let sec = self.inner.document().sections.get(section).ok_or_else(|| {
-            ConsorsOfficeError::InvalidArgument(format!(
-                "구역 인덱스({section})가 문서 범위를 벗어났습니다."
-            ))
-        })?;
-        let paragraph = sec.paragraphs.get(para).ok_or_else(|| {
-            ConsorsOfficeError::InvalidArgument(format!(
-                "문단 인덱스({para})가 구역 {section} 범위를 벗어났습니다."
-            ))
-        })?;
-        let equation = paragraph
-            .runs
-            .iter()
-            .filter_map(|run| match &run.control {
-                Some(InlineControl::Equation(eq)) => Some(eq),
-                _ => None,
-            })
-            .nth(control_index)
-            .ok_or_else(|| {
-                ConsorsOfficeError::InvalidArgument(format!(
-                    "수식 컨트롤({control_index})을 찾을 수 없습니다."
-                ))
-            })?;
-        Ok(HwpEquationProperties {
-            script: equation.script.clone(),
-            font_size: equation.base_size.raw(),
-            color: equation.color.to_hwp_bgr(),
-            width: equation.width.raw(),
-            height: equation.height.raw(),
-            treat_as_char: equation.treat_as_char,
-            baseline: 0,
-            font_name: String::new(),
-        })
+        self.get_equation_properties_at(section, para, control_index, &[], None, None)
+    }
+
+    /// Reads equation properties from a body paragraph, a table cell path, a footnote/endnote
+    /// (`note_ref`), or a header/footer (`header_footer`).
+    pub fn get_equation_properties_at(
+        &self,
+        section: usize,
+        para: usize,
+        control_index: usize,
+        cell_path: &[HwpCellPathStep],
+        note_ref: Option<&HwpNoteRef>,
+        header_footer: Option<&HwpHeaderFooterRef>,
+    ) -> Result<HwpEquationProperties, ConsorsOfficeError> {
+        let doc = self.inner.document();
+        let (paragraph, ordinal) = if let Some(hf) = header_footer {
+            (
+                header_footer_paragraph(doc, section, hf, para)?,
+                control_index,
+            )
+        } else if let Some(nr) = note_ref {
+            (paragraph_at_note_ref(doc, nr)?, nr.inner_control_idx)
+        } else {
+            (
+                paragraph_at_cell_path(doc, section, para, cell_path)?,
+                control_index,
+            )
+        };
+        Ok(equation_properties_of(equation_at(paragraph, ordinal)?))
+    }
+
+    /// Applies a partial equation property patch to the addressed equation and returns the
+    /// updated properties. Body callers keep using `UpdateEquation` for undo; nested cell,
+    /// note and header/footer targets use this direct document mutation.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the IPC contract exposes the equation address and patch separately"
+    )]
+    pub fn set_equation_properties_at(
+        &mut self,
+        section: usize,
+        para: usize,
+        control_index: usize,
+        cell_path: &[HwpCellPathStep],
+        note_ref: Option<&HwpNoteRef>,
+        header_footer: Option<&HwpHeaderFooterRef>,
+        patch: &Value,
+    ) -> Result<HwpEquationProperties, ConsorsOfficeError> {
+        let updated = {
+            let doc = self.inner.core_mut().document_mut();
+            let (paragraph, ordinal) = if let Some(hf) = header_footer {
+                (
+                    header_footer_paragraph_mut(doc, section, hf, para)?,
+                    control_index,
+                )
+            } else if let Some(nr) = note_ref {
+                (paragraph_at_note_ref_mut(doc, nr)?, nr.inner_control_idx)
+            } else {
+                (
+                    paragraph_at_cell_path_mut(doc, section, para, cell_path)?,
+                    control_index,
+                )
+            };
+            let eq = equation_at_mut(paragraph, ordinal)?;
+            apply_equation_patch(eq, patch)?;
+            let props = equation_properties_of(eq);
+            paragraph.line_segs.clear();
+            props
+        };
+        self.commit_direct_mutation()?;
+        Ok(updated)
+    }
+
+    /// Body convenience wrapper matching [`HwpEditorSession::set_equation_properties_at`].
+    pub fn set_equation_properties(
+        &mut self,
+        section: usize,
+        para: usize,
+        control_index: usize,
+        patch: &Value,
+    ) -> Result<HwpEquationProperties, ConsorsOfficeError> {
+        self.set_equation_properties_at(section, para, control_index, &[], None, None, patch)
+    }
+
+    /// Deletes the addressed equation control from a cell, note, header/footer, or body paragraph.
+    pub fn delete_equation_control_at(
+        &mut self,
+        section: usize,
+        para: usize,
+        control_index: usize,
+        cell_path: &[HwpCellPathStep],
+        note_ref: Option<&HwpNoteRef>,
+        header_footer: Option<&HwpHeaderFooterRef>,
+    ) -> Result<(), ConsorsOfficeError> {
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let (paragraph, ordinal) = if let Some(hf) = header_footer {
+                (
+                    header_footer_paragraph_mut(doc, section, hf, para)?,
+                    control_index,
+                )
+            } else if let Some(nr) = note_ref {
+                (paragraph_at_note_ref_mut(doc, nr)?, nr.inner_control_idx)
+            } else {
+                (
+                    paragraph_at_cell_path_mut(doc, section, para, cell_path)?,
+                    control_index,
+                )
+            };
+            let mut seen = 0usize;
+            let mut remove_at = None;
+            for (run_index, run) in paragraph.runs.iter().enumerate() {
+                if matches!(run.control, Some(InlineControl::Equation(_))) {
+                    if seen == ordinal {
+                        remove_at = Some(run_index);
+                        break;
+                    }
+                    seen += 1;
+                }
+            }
+            let Some(run_index) = remove_at else {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "수식 컨트롤({ordinal})을 찾을 수 없습니다."
+                )));
+            };
+            paragraph.runs.remove(run_index);
+            paragraph.line_segs.clear();
+        }
+        self.commit_direct_mutation()
     }
 
     /// Updates live table properties via `EditCommand::SetTableProperties` (recording an undo
@@ -4969,48 +5291,127 @@ fn replace_range_with_control(
     Ok(())
 }
 
-/// Counts field controls before `(section, para, char_offset)` in document order.
+/// One ClickHere/hyperlink field occurrence in document order (body paragraphs and nested cells).
+#[derive(Debug, Clone)]
+pub(crate) struct FieldOccurrence {
+    pub section: usize,
+    pub para: usize,
+    pub path: Vec<HwpCellPathStep>,
+    pub run_index: usize,
+    pub char_offset: usize,
+    pub para_seq: u64,
+}
+
+type ParagraphOrderKey = (usize, usize, Vec<HwpCellPathStep>);
+
+struct FieldCollection {
+    occurrences: Vec<FieldOccurrence>,
+    para_seq: std::collections::HashMap<ParagraphOrderKey, u64>,
+}
+
+fn collect_para_fields(
+    para: &Paragraph,
+    section: usize,
+    outer_para: usize,
+    path: &mut Vec<HwpCellPathStep>,
+    next_seq: &mut u64,
+    collection: &mut FieldCollection,
+) {
+    let seq = *next_seq;
+    *next_seq = next_seq.saturating_add(1);
+    collection
+        .para_seq
+        .insert((section, outer_para, path.clone()), seq);
+    let mut cursor = 0usize;
+    let mut table_ord = 0usize;
+    for (run_index, run) in para.runs.iter().enumerate() {
+        let run_text_len = run.text.chars().count();
+        let start = cursor + run_text_len;
+        if matches!(run.control, Some(InlineControl::Field(_))) {
+            collection.occurrences.push(FieldOccurrence {
+                section,
+                para: outer_para,
+                path: path.clone(),
+                run_index,
+                char_offset: start,
+                para_seq: seq,
+            });
+        }
+        if let Some(InlineControl::Table(table)) = &run.control {
+            let ci = table_ord;
+            table_ord += 1;
+            let cols = usize::from(table.col_count.max(1));
+            for (row_index, row) in table.rows.iter().enumerate() {
+                for cell in &row.cells {
+                    let cell_index = row_index * cols + usize::from(cell.col);
+                    for (cell_para_index, cell_para) in cell.paragraphs.iter().enumerate() {
+                        path.push(HwpCellPathStep {
+                            control_index: ci,
+                            cell_index,
+                            para_index: cell_para_index,
+                        });
+                        collect_para_fields(
+                            cell_para, section, outer_para, path, next_seq, collection,
+                        );
+                        path.pop();
+                    }
+                }
+            }
+        }
+        cursor += plain_run_len(run);
+    }
+}
+
+fn collect_field_occurrences(doc: &Document) -> FieldCollection {
+    let mut collection = FieldCollection {
+        occurrences: Vec::new(),
+        para_seq: std::collections::HashMap::new(),
+    };
+    let mut next_seq = 0u64;
+    for (section, sec) in doc.sections.iter().enumerate() {
+        for (para, paragraph) in sec.paragraphs.iter().enumerate() {
+            let mut path = Vec::new();
+            collect_para_fields(
+                paragraph,
+                section,
+                para,
+                &mut path,
+                &mut next_seq,
+                &mut collection,
+            );
+        }
+    }
+    collection
+}
+
+/// Counts field controls before `(section, para, path, char_offset)` in document order.
 fn count_fields_before_offset(
     doc: &Document,
     section: usize,
     para: usize,
+    path: &[HwpCellPathStep],
     char_offset: usize,
 ) -> u64 {
-    let mut count = 0u64;
-    for (s_idx, sec) in doc.sections.iter().enumerate() {
-        for (p_idx, p) in sec.paragraphs.iter().enumerate() {
-            if s_idx > section || (s_idx == section && p_idx > para) {
-                return count;
-            }
-            if s_idx == section && p_idx == para {
-                let mut cursor = 0usize;
-                for run in &p.runs {
-                    let len = plain_run_len(run);
-                    if let Some(InlineControl::Field(_)) = &run.control {
-                        if cursor < char_offset {
-                            count += 1;
-                        } else {
-                            return count;
-                        }
-                    }
-                    cursor += len;
-                }
-                return count;
-            }
-            count += p
-                .runs
-                .iter()
-                .filter(|r| matches!(r.control, Some(InlineControl::Field(_))))
-                .count() as u64;
-        }
-    }
-    count
+    let collection = collect_field_occurrences(doc);
+    let key = (section, para, path.to_vec());
+    let Some(target_seq) = collection.para_seq.get(&key).copied() else {
+        return 0;
+    };
+    collection
+        .occurrences
+        .iter()
+        .filter(|occ| {
+            occ.para_seq < target_seq
+                || (occ.para_seq == target_seq && occ.char_offset < char_offset)
+        })
+        .count() as u64
 }
 
 /// Result of locating a field by document-order id.
 struct LocatedField {
     section: usize,
     para: usize,
+    path: Vec<HwpCellPathStep>,
     run_index: usize,
 }
 
@@ -5020,27 +5421,457 @@ fn locate_field_by_id(doc: &Document, field_id: u64) -> Result<LocatedField, Con
             "필드 번호가 올바르지 않습니다.".to_string(),
         ));
     }
-    let mut ordinal = 0u64;
-    for (s_idx, sec) in doc.sections.iter().enumerate() {
-        for (p_idx, para) in sec.paragraphs.iter().enumerate() {
-            for (r_idx, run) in para.runs.iter().enumerate() {
-                if !matches!(run.control, Some(InlineControl::Field(_))) {
-                    continue;
-                }
-                ordinal += 1;
-                if ordinal == field_id {
-                    return Ok(LocatedField {
-                        section: s_idx,
-                        para: p_idx,
-                        run_index: r_idx,
-                    });
-                }
-            }
+    let collection = collect_field_occurrences(doc);
+    let Some(occ) = collection.occurrences.get((field_id - 1) as usize) else {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "필드({field_id})를 찾을 수 없습니다."
+        )));
+    };
+    Ok(LocatedField {
+        section: occ.section,
+        para: occ.para,
+        path: occ.path.clone(),
+        run_index: occ.run_index,
+    })
+}
+
+const MAX_CELL_PATH_DEPTH: usize = 16;
+
+/// Resolves `paragraph[path]` starting from the body paragraph `(section, para)`.
+pub(crate) fn paragraph_at_cell_path<'a>(
+    doc: &'a Document,
+    section: usize,
+    para: usize,
+    path: &[HwpCellPathStep],
+) -> Result<&'a Paragraph, ConsorsOfficeError> {
+    if path.len() > MAX_CELL_PATH_DEPTH {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+            "표 셀 주소 깊이가 한도를 초과했습니다.".to_string(),
+        ));
+    }
+    let mut current = doc
+        .sections
+        .get(section)
+        .and_then(|sec| sec.paragraphs.get(para))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("문단 위치를 찾을 수 없습니다.".to_string())
+        })?;
+    for step in path {
+        let table = current
+            .runs
+            .iter()
+            .filter_map(|run| match &run.control {
+                Some(InlineControl::Table(table)) => Some(table.as_ref()),
+                _ => None,
+            })
+            .nth(step.control_index)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "표 컨트롤({})을 찾을 수 없습니다.",
+                    step.control_index
+                ))
+            })?;
+        let cols = usize::from(table.col_count.max(1));
+        let row = step.cell_index / cols;
+        let col = step.cell_index % cols;
+        let cell = table.cell(row, col).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "표 셀({},{})을 찾을 수 없습니다.",
+                row, col
+            ))
+        })?;
+        current = cell.paragraphs.get(step.para_index).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "셀 문단({})을 찾을 수 없습니다.",
+                step.para_index
+            ))
+        })?;
+    }
+    Ok(current)
+}
+
+fn resolve_cell_paragraph_mut<'a>(
+    start: &'a mut Paragraph,
+    path: &[HwpCellPathStep],
+) -> Result<&'a mut Paragraph, ConsorsOfficeError> {
+    let Some((step, rest)) = path.split_first() else {
+        return Ok(start);
+    };
+    let table = start
+        .runs
+        .iter_mut()
+        .filter_map(|run| match &mut run.control {
+            Some(InlineControl::Table(table)) => Some(table.as_mut()),
+            _ => None,
+        })
+        .nth(step.control_index)
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "표 컨트롤({})을 찾을 수 없습니다.",
+                step.control_index
+            ))
+        })?;
+    let cols = usize::from(table.col_count.max(1));
+    let row = step.cell_index / cols;
+    let col = step.cell_index % cols;
+    let cell = table.cell_mut(row, col).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!("표 셀({},{})을 찾을 수 없습니다.", row, col))
+    })?;
+    let next = cell.paragraphs.get_mut(step.para_index).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "셀 문단({})을 찾을 수 없습니다.",
+            step.para_index
+        ))
+    })?;
+    resolve_cell_paragraph_mut(next, rest)
+}
+
+pub(crate) fn paragraph_at_cell_path_mut<'a>(
+    doc: &'a mut Document,
+    section: usize,
+    para: usize,
+    path: &[HwpCellPathStep],
+) -> Result<&'a mut Paragraph, ConsorsOfficeError> {
+    if path.len() > MAX_CELL_PATH_DEPTH {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+            "표 셀 주소 깊이가 한도를 초과했습니다.".to_string(),
+        ));
+    }
+    let start = doc
+        .sections
+        .get_mut(section)
+        .and_then(|sec| sec.paragraphs.get_mut(para))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("문단 위치를 찾을 수 없습니다.".to_string())
+        })?;
+    resolve_cell_paragraph_mut(start, path)
+}
+
+fn paragraph_at_note_ref<'a>(
+    doc: &'a Document,
+    note_ref: &HwpNoteRef,
+) -> Result<&'a Paragraph, ConsorsOfficeError> {
+    let is_endnote = match note_ref.kind.trim().to_ascii_lowercase().as_str() {
+        "footnote" => false,
+        "endnote" => true,
+        other => {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "각주 구분({other})이 올바르지 않습니다."
+            )))
+        }
+    };
+    let paragraph = doc
+        .sections
+        .get(note_ref.section_idx)
+        .and_then(|sec| sec.paragraphs.get(note_ref.para_idx))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("각주 위치를 찾을 수 없습니다.".to_string())
+        })?;
+    let note = paragraph
+        .runs
+        .iter()
+        .filter_map(|run| match &run.control {
+            Some(InlineControl::Footnote(note)) => Some(note.as_ref()),
+            _ => None,
+        })
+        .nth(note_ref.control_idx)
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "각주 컨트롤({})을 찾을 수 없습니다.",
+                note_ref.control_idx
+            ))
+        })?;
+    if note.is_endnote != is_endnote {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "각주 구분이 대상 컨트롤과 다릅니다.".to_string(),
+        ));
+    }
+    note.paragraphs.get(note_ref.note_para_idx).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "각주 문단({})을 찾을 수 없습니다.",
+            note_ref.note_para_idx
+        ))
+    })
+}
+
+fn paragraph_at_note_ref_mut<'a>(
+    doc: &'a mut Document,
+    note_ref: &HwpNoteRef,
+) -> Result<&'a mut Paragraph, ConsorsOfficeError> {
+    let is_endnote = match note_ref.kind.trim().to_ascii_lowercase().as_str() {
+        "footnote" => false,
+        "endnote" => true,
+        other => {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "각주 구분({other})이 올바르지 않습니다."
+            )))
+        }
+    };
+    let paragraph = doc
+        .sections
+        .get_mut(note_ref.section_idx)
+        .and_then(|sec| sec.paragraphs.get_mut(note_ref.para_idx))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("각주 위치를 찾을 수 없습니다.".to_string())
+        })?;
+    let note = paragraph
+        .runs
+        .iter_mut()
+        .filter_map(|run| match &mut run.control {
+            Some(InlineControl::Footnote(note)) => Some(note.as_mut()),
+            _ => None,
+        })
+        .nth(note_ref.control_idx)
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "각주 컨트롤({})을 찾을 수 없습니다.",
+                note_ref.control_idx
+            ))
+        })?;
+    if note.is_endnote != is_endnote {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "각주 구분이 대상 컨트롤과 다릅니다.".to_string(),
+        ));
+    }
+    note.paragraphs
+        .get_mut(note_ref.note_para_idx)
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "각주 문단({})을 찾을 수 없습니다.",
+                note_ref.note_para_idx
+            ))
+        })
+}
+
+fn header_footer_paragraph<'a>(
+    doc: &'a Document,
+    section: usize,
+    header_footer: &HwpHeaderFooterRef,
+    para_idx: usize,
+) -> Result<&'a Paragraph, ConsorsOfficeError> {
+    let is_footer = match header_footer.kind.trim().to_ascii_lowercase().as_str() {
+        "header" => false,
+        "footer" => true,
+        other => {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "머리말/꼬리말 구분({other})이 올바르지 않습니다."
+            )))
+        }
+    };
+    let sec = doc.sections.get(section).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "구역 인덱스({section})가 문서 범위를 벗어났습니다."
+        ))
+    })?;
+    let list = if is_footer {
+        &sec.footers
+    } else {
+        &sec.headers
+    };
+    let item = list.get(header_footer.outer_para_idx).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말({})을 찾을 수 없습니다.",
+            header_footer.outer_para_idx
+        ))
+    })?;
+    item.paragraphs.get(para_idx).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말 문단({para_idx})을 찾을 수 없습니다."
+        ))
+    })
+}
+
+fn header_footer_paragraph_mut<'a>(
+    doc: &'a mut Document,
+    section: usize,
+    header_footer: &HwpHeaderFooterRef,
+    para_idx: usize,
+) -> Result<&'a mut Paragraph, ConsorsOfficeError> {
+    let is_footer = match header_footer.kind.trim().to_ascii_lowercase().as_str() {
+        "header" => false,
+        "footer" => true,
+        other => {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "머리말/꼬리말 구분({other})이 올바르지 않습니다."
+            )))
+        }
+    };
+    let sec = doc.sections.get_mut(section).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "구역 인덱스({section})가 문서 범위를 벗어났습니다."
+        ))
+    })?;
+    let list = if is_footer {
+        &mut sec.footers
+    } else {
+        &mut sec.headers
+    };
+    let item = list.get_mut(header_footer.outer_para_idx).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말({})을 찾을 수 없습니다.",
+            header_footer.outer_para_idx
+        ))
+    })?;
+    item.paragraphs.get_mut(para_idx).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말 문단({para_idx})을 찾을 수 없습니다."
+        ))
+    })
+}
+
+fn equation_at(
+    paragraph: &Paragraph,
+    ordinal: usize,
+) -> Result<&hwp2x::model::EquationObject, ConsorsOfficeError> {
+    paragraph
+        .runs
+        .iter()
+        .filter_map(|run| match &run.control {
+            Some(InlineControl::Equation(eq)) => Some(eq),
+            _ => None,
+        })
+        .nth(ordinal)
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "수식 컨트롤({ordinal})을 찾을 수 없습니다."
+            ))
+        })
+}
+
+fn equation_at_mut(
+    paragraph: &mut Paragraph,
+    ordinal: usize,
+) -> Result<&mut hwp2x::model::EquationObject, ConsorsOfficeError> {
+    paragraph
+        .runs
+        .iter_mut()
+        .filter_map(|run| match &mut run.control {
+            Some(InlineControl::Equation(eq)) => Some(eq),
+            _ => None,
+        })
+        .nth(ordinal)
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!(
+                "수식 컨트롤({ordinal})을 찾을 수 없습니다."
+            ))
+        })
+}
+
+fn equation_properties_of(eq: &hwp2x::model::EquationObject) -> HwpEquationProperties {
+    HwpEquationProperties {
+        script: eq.script.clone(),
+        font_size: eq.base_size.raw(),
+        color: eq.color.to_hwp_bgr(),
+        width: eq.width.raw(),
+        height: eq.height.raw(),
+        treat_as_char: eq.treat_as_char,
+        baseline: 0,
+        font_name: String::new(),
+    }
+}
+
+fn patch_color_ref(value: &Value) -> Option<hwp2x::ColorRef> {
+    if let Some(raw) = value.as_u64() {
+        return u32::try_from(raw).ok().map(hwp2x::ColorRef::from_hwp_bgr);
+    }
+    let map = value.as_object()?;
+    let r = map.get("r")?.as_u64()?;
+    let g = map.get("g")?.as_u64()?;
+    let b = map.get("b")?.as_u64()?;
+    if r > 255 || g > 255 || b > 255 {
+        return None;
+    }
+    Some(hwp2x::ColorRef::rgb(r as u8, g as u8, b as u8))
+}
+
+fn apply_equation_patch(
+    eq: &mut hwp2x::model::EquationObject,
+    patch: &Value,
+) -> Result<(), ConsorsOfficeError> {
+    let Some(map) = patch.as_object() else {
+        return Err(ConsorsOfficeError::InvalidArgument(
+            "수식 속성 값은 JSON 객체여야 합니다.".to_string(),
+        ));
+    };
+    for key in map.keys() {
+        if !matches!(
+            key.as_str(),
+            "script" | "fontSize" | "color" | "treatAsChar" | "width" | "height"
+        ) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 수식 속성입니다: {key}"
+            )));
         }
     }
-    Err(ConsorsOfficeError::InvalidArgument(format!(
-        "필드({field_id})를 찾을 수 없습니다."
-    )))
+    if let Some(script) = map.get("script") {
+        let Some(script) = script.as_str() else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 스크립트는 문자열이어야 합니다.".to_string(),
+            ));
+        };
+        if script.chars().count() > MAX_EQUATION_SCRIPT_LEN {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 스크립트가 허용 길이를 초과했습니다.".to_string(),
+            ));
+        }
+        eq.script = script.to_string();
+    }
+    if let Some(size) = map.get("fontSize") {
+        let Some(size) = size.as_i64() else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 글자 크기는 정수여야 합니다.".to_string(),
+            ));
+        };
+        if !(100..=12_700).contains(&size) {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 글자 크기는 1pt 이상 127pt 이하여야 합니다.".to_string(),
+            ));
+        }
+        eq.base_size = hwp2x::HwpUnit(size as i32);
+    }
+    if let Some(color) = map.get("color") {
+        let Some(color) = patch_color_ref(color) else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 색상 값이 올바르지 않습니다.".to_string(),
+            ));
+        };
+        eq.color = color;
+    }
+    if let Some(treat) = map.get("treatAsChar") {
+        let Some(treat) = treat.as_bool() else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "treatAsChar 값은 불리언이어야 합니다.".to_string(),
+            ));
+        };
+        eq.treat_as_char = treat;
+    }
+    if let Some(width) = map.get("width") {
+        let Some(width) = width.as_i64().and_then(|v| i32::try_from(v).ok()) else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 너비 값이 올바르지 않습니다.".to_string(),
+            ));
+        };
+        if !(0..=1_000_000_000).contains(&width) {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 너비 값이 허용 범위를 벗어났습니다.".to_string(),
+            ));
+        }
+        eq.width = hwp2x::HwpUnit(width);
+    }
+    if let Some(height) = map.get("height") {
+        let Some(height) = height.as_i64().and_then(|v| i32::try_from(v).ok()) else {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 높이 값이 올바르지 않습니다.".to_string(),
+            ));
+        };
+        if !(0..=1_000_000_000).contains(&height) {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "수식 높이 값이 허용 범위를 벗어났습니다.".to_string(),
+            ));
+        }
+        eq.height = hwp2x::HwpUnit(height);
+    }
+    Ok(())
 }
 
 fn validate_field_text(
@@ -5092,118 +5923,306 @@ fn wrap_mode_name(mode: TextWrapMode) -> &'static str {
     }
 }
 
-fn picture_props_json(pic: &hwp2x::model::PictureObject) -> Value {
+/// Builds the stable object metadata address for a body object.
+fn object_props_key(section: usize, para: usize, kind: &str, ordinal: usize) -> String {
+    format!("body:{section}:{para}:{kind}:{ordinal}")
+}
+
+fn object_ext_entry(raw: Option<&Value>) -> BTreeMap<String, Value> {
+    raw.and_then(Value::as_object)
+        .map(|map| {
+            map.iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn store_object_ext(
+    object_props: &mut BTreeMap<String, Value>,
+    key: &str,
+    ext: BTreeMap<String, Value>,
+) {
+    if ext.is_empty() {
+        object_props.remove(key);
+    } else {
+        object_props.insert(key.to_string(), Value::Object(ext.into_iter().collect()));
+    }
+}
+
+fn object_props_map(parts: &[Value]) -> serde_json::Map<String, Value> {
+    let mut map = serde_json::Map::new();
+    for part in parts {
+        if let Some(entries) = part.as_object() {
+            for (key, value) in entries {
+                map.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    map
+}
+
+fn default_picture_props_json(pic: &hwp2x::model::PictureObject) -> Value {
     let width = pic.width.raw();
     let height = pic.height.raw();
-    let mut map = serde_json::Map::new();
-    let mut put = |key: &str, value: Value| {
-        map.insert(key.to_string(), value);
-    };
-    put("width", Value::from(width));
-    put("height", Value::from(height));
-    put("treatAsChar", Value::Bool(pic.treat_as_char));
-    put("vertRelTo", Value::from("Para"));
-    put("vertAlign", Value::from("Top"));
-    put("horzRelTo", Value::from("Column"));
-    put("horzAlign", Value::from("Left"));
-    put("vertOffset", Value::from(0));
-    put("horzOffset", Value::from(0));
-    put("textWrap", Value::from(wrap_mode_name(pic.wrap_mode)));
-    put("restrictInPage", Value::Bool(true));
-    put("allowOverlap", Value::Bool(false));
-    put("sizeProtect", Value::Bool(false));
-    put("brightness", Value::from(0));
-    put("contrast", Value::from(0));
-    put("effect", Value::from("RealPic"));
-    put("transparency", Value::from(0));
-    put("description", Value::from(pic.alt_text.clone()));
-    put("rotationAngle", Value::from(0));
-    put("horzFlip", Value::Bool(false));
-    put("vertFlip", Value::Bool(false));
-    put("originalWidth", Value::from(width));
-    put("originalHeight", Value::from(height));
-    put("cropLeft", Value::from(0));
-    put("cropTop", Value::from(0));
-    put("cropRight", Value::from(0));
-    put("cropBottom", Value::from(0));
-    put("paddingLeft", Value::from(0));
-    put("paddingTop", Value::from(0));
-    put("paddingRight", Value::from(0));
-    put("paddingBottom", Value::from(0));
-    put("outerMarginLeft", Value::from(0));
-    put("outerMarginTop", Value::from(0));
-    put("outerMarginRight", Value::from(0));
-    put("outerMarginBottom", Value::from(0));
-    put("borderColor", Value::from(0));
-    put("borderWidth", Value::from(0));
-    put("hasCaption", Value::Bool(false));
-    put("captionDirection", Value::from("Bottom"));
-    put("captionVertAlign", Value::from("Top"));
-    put("captionWidth", Value::from(0));
-    put("captionSpacing", Value::from(0));
-    put("captionMaxWidth", Value::from(0));
-    put("captionIncludeMargin", Value::Bool(false));
+    let map = object_props_map(&[
+        serde_json::json!({
+            "width": width,
+            "height": height,
+            "treatAsChar": pic.treat_as_char,
+            "vertRelTo": "Para",
+            "vertAlign": "Top",
+            "horzRelTo": "Column",
+            "horzAlign": "Left",
+            "vertOffset": 0,
+            "horzOffset": 0,
+            "textWrap": wrap_mode_name(pic.wrap_mode),
+            "restrictInPage": true,
+            "allowOverlap": false,
+            "sizeProtect": false,
+            "brightness": 0,
+            "contrast": 0,
+            "effect": "RealPic",
+            "transparency": 0,
+            "description": pic.alt_text.clone(),
+        }),
+        serde_json::json!({
+            "rotationAngle": 0,
+            "horzFlip": false,
+            "vertFlip": false,
+            "originalWidth": width,
+            "originalHeight": height,
+            "cropLeft": 0,
+            "cropTop": 0,
+            "cropRight": 0,
+            "cropBottom": 0,
+            "paddingLeft": 0,
+            "paddingTop": 0,
+            "paddingRight": 0,
+            "paddingBottom": 0,
+            "outerMarginLeft": 0,
+            "outerMarginTop": 0,
+            "outerMarginRight": 0,
+            "outerMarginBottom": 0,
+            "borderColor": 0,
+            "borderWidth": 0,
+        }),
+        serde_json::json!({
+            "hasCaption": false,
+            "captionDirection": "Bottom",
+            "captionVertAlign": "Top",
+            "captionWidth": 0,
+            "captionSpacing": 0,
+            "captionMaxWidth": 0,
+            "captionIncludeMargin": false,
+        }),
+        serde_json::json!({
+            "shadowType": 0,
+            "shadowColor": 0,
+            "shadowOffsetX": 0,
+            "shadowOffsetY": 0,
+            "shadowTransparency": 0,
+            "reflectionEnabled": false,
+            "reflectionSize": 0,
+            "reflectionDistance": 0,
+            "glowEnabled": false,
+            "glowColor": 0,
+            "glowTransparency": 0,
+            "glowSize": 0,
+            "softEdgeEnabled": false,
+            "softEdgeSize": 0,
+        }),
+    ]);
     Value::Object(map)
 }
 
-fn shape_props_json(shape: &hwp2x::model::ShapeObject) -> Value {
-    serde_json::json!({
-        "width": shape.width.raw(),
-        "height": shape.height.raw(),
-        "treatAsChar": shape.treat_as_char,
-        "vertRelTo": "Para",
-        "vertAlign": "Top",
-        "horzRelTo": "Column",
-        "horzAlign": "Left",
-        "vertOffset": if shape.treat_as_char { 0 } else { shape.y_offset.raw() },
-        "horzOffset": if shape.treat_as_char { 0 } else { shape.x_offset.raw() },
-        "textWrap": wrap_mode_name(shape.wrap_mode),
-        "sizeProtect": false,
-        "borderColor": shape.stroke_color.to_hwp_bgr(),
-        "borderWidth": shape.stroke_width.raw(),
-        "borderAttr": 0,
-        "borderOutlineStyle": 0,
-        "lineType": if shape.stroke_width.raw() > 0 { 1 } else { 0 },
-        "lineEndShape": 0,
-        "rotationAngle": 0,
-        "horzFlip": false,
-        "vertFlip": false,
-        "fillType": if shape.fill_color.is_some() { "solid" } else { "none" },
-        "fillBgColor": shape.fill_color.map(|c| c.to_hwp_bgr()).unwrap_or(0),
-        "fillPatColor": 0,
-        "fillPatType": -1,
-        "fillAlpha": 255,
-        "roundRate": 0,
-        "description": "",
-    })
+fn picture_props_json(pic: &hwp2x::model::PictureObject, ext: Option<&Value>) -> Value {
+    let mut map = default_picture_props_json(pic)
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    overlay_ext(&mut map, ext);
+    Value::Object(map)
 }
 
-fn textbox_props_json(tb: &hwp2x::model::TextBoxObject) -> Value {
-    serde_json::json!({
-        "width": tb.width.raw(),
-        "height": tb.height.raw(),
-        "treatAsChar": tb.treat_as_char,
-        "vertRelTo": "Para",
-        "vertAlign": "Top",
-        "horzRelTo": "Column",
-        "horzAlign": "Left",
-        "vertOffset": 0,
-        "horzOffset": 0,
-        "textWrap": wrap_mode_name(tb.wrap_mode),
-        "sizeProtect": false,
-        "tbMarginLeft": 0,
-        "tbMarginRight": 0,
-        "tbMarginTop": 0,
-        "tbMarginBottom": 0,
-        "tbVerticalAlign": "Top",
-        "borderColor": 0,
-        "borderWidth": 0,
-        "lineType": 0,
-        "fillType": "none",
-        "fillBgColor": 0,
-        "roundRate": 0,
-        "description": "",
-    })
+fn default_shape_props_json(shape: &hwp2x::model::ShapeObject) -> Value {
+    let map = object_props_map(&[
+        serde_json::json!({
+            "width": shape.width.raw(),
+            "height": shape.height.raw(),
+            "treatAsChar": shape.treat_as_char,
+            "vertRelTo": "Para",
+            "vertAlign": "Top",
+            "horzRelTo": "Column",
+            "horzAlign": "Left",
+            "vertOffset": if shape.treat_as_char { 0 } else { shape.y_offset.raw() },
+            "horzOffset": if shape.treat_as_char { 0 } else { shape.x_offset.raw() },
+            "textWrap": wrap_mode_name(shape.wrap_mode),
+            "sizeProtect": false,
+            "restrictInPage": true,
+            "allowOverlap": false,
+            "rotationAngle": 0,
+            "horzFlip": false,
+            "vertFlip": false,
+        }),
+        serde_json::json!({
+            "outerMarginLeft": 0,
+            "outerMarginTop": 0,
+            "outerMarginRight": 0,
+            "outerMarginBottom": 0,
+            "borderColor": shape.stroke_color.to_hwp_bgr(),
+            "borderWidth": shape.stroke_width.raw(),
+            "borderAttr": 0,
+            "borderOutlineStyle": 0,
+            "lineType": if shape.stroke_width.raw() > 0 { 1 } else { 0 },
+            "lineEndShape": 0,
+            "arrowStart": 0,
+            "arrowEnd": 0,
+            "arrowStartSize": 0,
+            "arrowEndSize": 0,
+            "tbMarginLeft": 510,
+            "tbMarginRight": 510,
+            "tbMarginTop": 141,
+            "tbMarginBottom": 141,
+            "tbVerticalAlign": "Top",
+        }),
+        serde_json::json!({
+            "hasCaption": false,
+            "captionDirection": "Bottom",
+            "captionVertAlign": "Top",
+            "captionWidth": 0,
+            "captionSpacing": 0,
+            "captionMaxWidth": 0,
+            "captionIncludeMargin": false,
+        }),
+        serde_json::json!({
+            "fillType": if shape.fill_color.is_some() { "solid" } else { "none" },
+            "fillBgColor": shape.fill_color.map(|c| c.to_hwp_bgr()).unwrap_or(0),
+            "fillPatColor": 0,
+            "fillPatType": -1,
+            "fillAlpha": 255,
+            "gradientType": 1,
+            "gradientAngle": 0,
+            "gradientCenterX": 50,
+            "gradientCenterY": 50,
+            "gradientBlur": 0,
+            "gradientStartColor": 16_777_215u32,
+            "gradientEndColor": 0,
+            "roundRate": 0,
+        }),
+        serde_json::json!({
+            "shadowType": 0,
+            "shadowColor": 0,
+            "shadowOffsetX": 0,
+            "shadowOffsetY": 0,
+            "shadowTransparency": 0,
+            "reflectionEnabled": false,
+            "reflectionSize": 0,
+            "reflectionDistance": 0,
+            "glowEnabled": false,
+            "glowColor": 0,
+            "glowTransparency": 0,
+            "glowSize": 0,
+            "softEdgeEnabled": false,
+            "softEdgeSize": 0,
+            "description": "",
+        }),
+    ]);
+    Value::Object(map)
+}
+
+fn shape_props_json(shape: &hwp2x::model::ShapeObject, ext: Option<&Value>) -> Value {
+    let mut map = default_shape_props_json(shape)
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    overlay_ext(&mut map, ext);
+    Value::Object(map)
+}
+
+fn textbox_props_json(tb: &hwp2x::model::TextBoxObject, ext: Option<&Value>) -> Value {
+    let mut map = object_props_map(&[
+        serde_json::json!({
+            "width": tb.width.raw(),
+            "height": tb.height.raw(),
+            "treatAsChar": tb.treat_as_char,
+            "vertRelTo": "Para",
+            "vertAlign": "Top",
+            "horzRelTo": "Column",
+            "horzAlign": "Left",
+            "vertOffset": 0,
+            "horzOffset": 0,
+            "textWrap": wrap_mode_name(tb.wrap_mode),
+            "sizeProtect": false,
+            "restrictInPage": true,
+            "allowOverlap": false,
+            "rotationAngle": 0,
+            "horzFlip": false,
+            "vertFlip": false,
+        }),
+        serde_json::json!({
+            "outerMarginLeft": 0,
+            "outerMarginTop": 0,
+            "outerMarginRight": 0,
+            "outerMarginBottom": 0,
+            "tbMarginLeft": 510,
+            "tbMarginRight": 510,
+            "tbMarginTop": 141,
+            "tbMarginBottom": 141,
+            "tbVerticalAlign": "Top",
+            "hasCaption": false,
+            "captionDirection": "Bottom",
+            "captionVertAlign": "Top",
+            "captionWidth": 0,
+            "captionSpacing": 0,
+            "captionMaxWidth": 0,
+            "captionIncludeMargin": false,
+        }),
+        serde_json::json!({
+            "borderColor": 0,
+            "borderWidth": 0,
+            "borderAttr": 0,
+            "borderOutlineStyle": 0,
+            "lineType": 0,
+            "lineEndShape": 0,
+            "arrowStart": 0,
+            "arrowEnd": 0,
+            "arrowStartSize": 0,
+            "arrowEndSize": 0,
+            "fillType": "none",
+            "fillBgColor": 0,
+            "fillPatColor": 0,
+            "fillPatType": -1,
+            "fillAlpha": 255,
+        }),
+        serde_json::json!({
+            "gradientType": 1,
+            "gradientAngle": 0,
+            "gradientCenterX": 50,
+            "gradientCenterY": 50,
+            "gradientBlur": 0,
+            "gradientStartColor": 16_777_215u32,
+            "gradientEndColor": 0,
+            "roundRate": 0,
+            "shadowType": 0,
+            "shadowColor": 0,
+            "shadowOffsetX": 0,
+            "shadowOffsetY": 0,
+            "shadowTransparency": 0,
+            "reflectionEnabled": false,
+            "reflectionSize": 0,
+            "reflectionDistance": 0,
+            "glowEnabled": false,
+            "glowColor": 0,
+            "glowTransparency": 0,
+            "glowSize": 0,
+            "softEdgeEnabled": false,
+            "softEdgeSize": 0,
+            "description": "",
+        }),
+    ]);
+    overlay_ext(&mut map, ext);
+    Value::Object(map)
 }
 
 fn patch_hwp_unit(patch: &Value, key: &str) -> Result<Option<hwp2x::HwpUnit>, ConsorsOfficeError> {
@@ -5337,12 +6356,82 @@ fn apply_textbox_patch(
 }
 
 /// Adds field ids, visible ranges and ClickHere/hyperlink metadata to the engine control entries.
+fn field_kind_name(kind: &FieldKind) -> String {
+    match kind {
+        FieldKind::ClickHere => "click_here".to_string(),
+        FieldKind::Hyperlink => "hyperlink".to_string(),
+        FieldKind::Bookmark => "bookmark".to_string(),
+        FieldKind::Formula => "formula".to_string(),
+        FieldKind::Date => "date".to_string(),
+        FieldKind::PageNum => "page_num".to_string(),
+        FieldKind::Unknown(kind) => kind.clone(),
+    }
+}
+
+fn field_id_at(
+    occurrences: &[FieldOccurrence],
+    section: usize,
+    para: usize,
+    path: &[HwpCellPathStep],
+    run_index: usize,
+) -> Option<u64> {
+    occurrences
+        .iter()
+        .position(|occ| {
+            occ.section == section
+                && occ.para == para
+                && occ.path == path
+                && occ.run_index == run_index
+        })
+        .map(|idx| (idx + 1) as u64)
+}
+
+fn insert_field_metadata(
+    map: &mut serde_json::Map<String, Value>,
+    field: &FieldControl,
+    field_id: u64,
+    field_index: usize,
+    start: usize,
+    end: usize,
+) {
+    map.insert("fieldId".to_string(), Value::from(field_id));
+    map.insert("fieldIndex".to_string(), Value::from(field_index));
+    map.insert("charStart".to_string(), Value::from(start as u64));
+    map.insert("charEnd".to_string(), Value::from(end as u64));
+    match field.kind {
+        FieldKind::ClickHere => {
+            let (name, guide, memo, editable) = clickhere_meta(field);
+            let is_guide = is_unmodified_clickhere_text(field, &guide);
+            map.insert("name".to_string(), Value::from(name));
+            map.insert("guide".to_string(), Value::from(guide));
+            map.insert("memo".to_string(), Value::from(memo));
+            map.insert("editable".to_string(), Value::Bool(editable));
+            map.insert("isGuide".to_string(), Value::Bool(is_guide));
+        }
+        FieldKind::Hyperlink => {
+            let raw = if !field.command.is_empty() {
+                field.command.clone()
+            } else {
+                field.name.clone()
+            };
+            let bookmark = raw.strip_prefix('?').map(ToOwned::to_owned);
+            map.insert("uri".to_string(), Value::from(raw));
+            if let Some(bookmark) = bookmark {
+                map.insert("bookmark".to_string(), Value::from(bookmark));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Adds field ids, visible ranges and ClickHere/hyperlink metadata to the engine control
+/// entries for a body paragraph.
 fn enrich_field_controls(
     controls: &mut Value,
     doc: &Document,
     section: usize,
     para: usize,
-    field_seq: &mut u64,
+    occurrences: &[FieldOccurrence],
 ) {
     let Some(entries) = controls.as_array_mut() else {
         return;
@@ -5354,16 +6443,16 @@ fn enrich_field_controls(
     else {
         return;
     };
-    let mut run_iter = paragraph.runs.iter();
+    let mut run_iter = paragraph.runs.iter().enumerate();
     let mut cursor = 0usize;
     let mut field_index = 0usize;
     for entry in entries.iter_mut() {
-        let run = loop {
-            let Some(run) = run_iter.next() else {
+        let (run_index, run) = loop {
+            let Some((run_index, run)) = run_iter.next() else {
                 return;
             };
             if run.control.is_some() {
-                break run;
+                break (run_index, run);
             }
             cursor += run.text.chars().count();
         };
@@ -5398,41 +6487,284 @@ fn enrich_field_controls(
         let InlineControl::Field(field) = ctrl else {
             continue;
         };
-        *field_seq += 1;
-        map.insert("fieldId".to_string(), Value::from(*field_seq));
-        map.insert("fieldIndex".to_string(), Value::from(field_index));
-        map.insert("charStart".to_string(), Value::from(start as u64));
-        map.insert("charEnd".to_string(), Value::from(end as u64));
-        match field.kind {
-            FieldKind::ClickHere => {
-                let (name, guide, memo, editable) = clickhere_meta(field);
-                let is_guide = is_unmodified_clickhere_text(field, &guide);
-                map.insert("name".to_string(), Value::from(name));
-                map.insert("guide".to_string(), Value::from(guide));
-                map.insert("memo".to_string(), Value::from(memo));
-                map.insert("editable".to_string(), Value::Bool(editable));
-                map.insert("isGuide".to_string(), Value::Bool(is_guide));
-            }
-            FieldKind::Hyperlink => {
-                let raw = if !field.command.is_empty() {
-                    field.command.clone()
-                } else {
-                    field.name.clone()
-                };
-                let bookmark = raw.strip_prefix('?').map(ToOwned::to_owned);
-                map.insert("uri".to_string(), Value::from(raw));
-                if let Some(bookmark) = bookmark {
-                    map.insert("bookmark".to_string(), Value::from(bookmark));
-                }
-            }
-            _ => {}
-        }
+        let field_id = field_id_at(occurrences, section, para, &[], run_index)
+            .or_else(|| {
+                map.get("fieldId")
+                    .and_then(Value::as_u64)
+                    .filter(|id| *id > 0)
+            })
+            .unwrap_or((field_index + 1) as u64);
+        insert_field_metadata(map, field, field_id, field_index, start, end);
         field_index += 1;
     }
 }
 
+fn paragraph_controls_json(
+    para: &Paragraph,
+    section: usize,
+    outer_para: usize,
+    path: &[HwpCellPathStep],
+    occurrences: &[FieldOccurrence],
+) -> Value {
+    let mut out: Vec<Value> = Vec::new();
+    let mut cursor = 0usize;
+    let mut table_ord = 0usize;
+    let mut field_index = 0usize;
+    for (run_index, run) in para.runs.iter().enumerate() {
+        if run.control.is_none() {
+            cursor += run.text.chars().count();
+            continue;
+        }
+        if !run.text.is_empty() {
+            cursor += run.text.chars().count();
+        }
+        let offset = cursor;
+        let Some(ctrl) = &run.control else {
+            continue;
+        };
+        let mut entry = match ctrl {
+            InlineControl::Footnote(note) => {
+                let body = note
+                    .paragraphs
+                    .iter()
+                    .map(Paragraph::plain_text)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let mut map = object_props_map(&[serde_json::json!({
+                    "kind": if note.is_endnote { "endnote" } else { "footnote" },
+                    "char_offset": offset,
+                    "number": note.number,
+                    "is_endnote": note.is_endnote,
+                    "text": body,
+                })]);
+                let note_paragraphs: Vec<Value> = note
+                    .paragraphs
+                    .iter()
+                    .map(|p| {
+                        serde_json::json!({
+                            "text": p.plain_text(),
+                            "controls": paragraph_controls_json(
+                                p,
+                                section,
+                                outer_para,
+                                path,
+                                occurrences,
+                            ),
+                        })
+                    })
+                    .collect();
+                map.insert("paragraphs".to_string(), Value::Array(note_paragraphs));
+                Value::Object(map)
+            }
+            InlineControl::Table(tbl) => {
+                let idx = table_ord;
+                table_ord += 1;
+                serde_json::json!({
+                    "kind": "table",
+                    "char_offset": offset,
+                    "table_index": idx,
+                    "rows": tbl.rows.len(),
+                    "cols": tbl.col_count,
+                })
+            }
+            InlineControl::Picture(pic) => {
+                let mut map = object_props_map(&[serde_json::json!({
+                    "kind": "picture",
+                    "char_offset": offset,
+                    "bin_item_id": pic.bin_item_id,
+                    "width_mm": (pic.width.to_mm() * 100.0).round() / 100.0,
+                    "height_mm": (pic.height.to_mm() * 100.0).round() / 100.0,
+                    "alt_text": pic.alt_text,
+                })]);
+                map.insert("pictureProps".to_string(), picture_props_json(pic, None));
+                Value::Object(map)
+            }
+            InlineControl::Field(field) => {
+                let mut map = object_props_map(&[serde_json::json!({
+                    "kind": "field",
+                    "char_offset": offset,
+                    "field_kind": field_kind_name(&field.kind),
+                    "name": field.name,
+                    "command": field.command,
+                    "text": field.text,
+                })]);
+                if let Some(field_id) =
+                    field_id_at(occurrences, section, outer_para, path, run_index)
+                {
+                    let display = field_display_text(field);
+                    insert_field_metadata(
+                        &mut map,
+                        field,
+                        field_id,
+                        field_index,
+                        offset,
+                        offset.saturating_add(display.chars().count()),
+                    );
+                }
+                if matches!(field.kind, FieldKind::Hyperlink) {
+                    // Nested paragraphs get their own field ordinal for UI convenience.
+                }
+                field_index += 1;
+                Value::Object(map)
+            }
+            InlineControl::Shape(shape) => {
+                let mut map = object_props_map(&[serde_json::json!({
+                    "kind": "shape",
+                    "char_offset": offset,
+                    "width_mm": (shape.width.to_mm() * 100.0).round() / 100.0,
+                    "height_mm": (shape.height.to_mm() * 100.0).round() / 100.0,
+                })]);
+                map.insert("shapeProps".to_string(), shape_props_json(shape, None));
+                Value::Object(map)
+            }
+            InlineControl::Equation(eq) => serde_json::json!({
+                "kind": "equation",
+                "char_offset": offset,
+                "script": eq.script,
+                "fontSize": eq.base_size.raw(),
+                "color": eq.color.to_hwp_bgr(),
+                "width": eq.width.raw(),
+                "height": eq.height.raw(),
+                "treatAsChar": eq.treat_as_char,
+                "baseline": 0,
+                "fontName": "",
+            }),
+            InlineControl::TextBox(tb) => {
+                let mut map = object_props_map(&[serde_json::json!({
+                    "kind": "textbox",
+                    "char_offset": offset,
+                    "text": tb.paragraphs.iter().map(Paragraph::plain_text).collect::<Vec<_>>().join("\n"),
+                })]);
+                map.insert("shapeProps".to_string(), textbox_props_json(tb, None));
+                Value::Object(map)
+            }
+            InlineControl::Chart(ch) => serde_json::json!({
+                "kind": "chart",
+                "char_offset": offset,
+                "title": ch.title,
+            }),
+            InlineControl::Emf(emf) => serde_json::json!({
+                "kind": "emf",
+                "char_offset": offset,
+                "bin_item_id": emf.bin_item_id,
+            }),
+            InlineControl::Tab => serde_json::json!({ "kind": "tab", "char_offset": offset }),
+            InlineControl::LineBreak => {
+                serde_json::json!({ "kind": "line_break", "char_offset": offset })
+            }
+            InlineControl::PageBreak => {
+                serde_json::json!({ "kind": "page_break", "char_offset": offset })
+            }
+            InlineControl::ColumnBreak => {
+                serde_json::json!({ "kind": "column_break", "char_offset": offset })
+            }
+        };
+        if let Some(map) = entry.as_object_mut() {
+            map.entry("char_offset".to_string())
+                .or_insert_with(|| Value::from(offset));
+        }
+        out.push(entry);
+    }
+    Value::Array(out)
+}
+
+fn enrich_note_controls(
+    controls: &mut Value,
+    doc: &Document,
+    section: usize,
+    para: usize,
+    occurrences: &[FieldOccurrence],
+) {
+    let Some(entries) = controls.as_array_mut() else {
+        return;
+    };
+    let Some(paragraph) = doc
+        .sections
+        .get(section)
+        .and_then(|sec| sec.paragraphs.get(para))
+    else {
+        return;
+    };
+    let mut notes = paragraph.runs.iter().filter_map(|run| match &run.control {
+        Some(InlineControl::Footnote(note)) => Some(note.as_ref()),
+        _ => None,
+    });
+    for entry in entries.iter_mut() {
+        let kind = entry.get("kind").and_then(Value::as_str);
+        if kind != Some("footnote") && kind != Some("endnote") {
+            continue;
+        }
+        let Some(note) = notes.next() else {
+            break;
+        };
+        let Some(map) = entry.as_object_mut() else {
+            continue;
+        };
+        let note_paragraphs: Vec<Value> = note
+            .paragraphs
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "text": p.plain_text(),
+                    "controls": paragraph_controls_json(
+                        p,
+                        section,
+                        para,
+                        &[],
+                        occurrences,
+                    ),
+                })
+            })
+            .collect();
+        map.insert("paragraphs".to_string(), Value::Array(note_paragraphs));
+    }
+}
+
+fn enrich_header_footer_json(
+    value: &mut Value,
+    section: &hwp2x::model::Section,
+    section_idx: usize,
+    occurrences: &[FieldOccurrence],
+) {
+    let Some(map) = value.as_object_mut() else {
+        return;
+    };
+    for (key, list) in [("headers", &section.headers), ("footers", &section.footers)] {
+        let Some(items) = map.get_mut(key).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for (item, hf) in items.iter_mut().zip(list.iter()) {
+            let paragraphs: Vec<Value> = hf
+                .paragraphs
+                .iter()
+                .map(|p| {
+                    serde_json::json!({
+                        "text": p.plain_text(),
+                        "controls": paragraph_controls_json(
+                            p,
+                            section_idx,
+                            0,
+                            &[],
+                            occurrences,
+                        ),
+                    })
+                })
+                .collect();
+            if let Some(obj) = item.as_object_mut() {
+                obj.insert("paragraphControls".to_string(), Value::Array(paragraphs));
+            }
+        }
+    }
+}
+
 /// Adds native picture and shape property objects to the engine control entries.
-fn enrich_object_controls(controls: &mut Value, doc: &Document, section: usize, para: usize) {
+fn enrich_object_controls(
+    controls: &mut Value,
+    doc: &Document,
+    section: usize,
+    para: usize,
+    object_props: &BTreeMap<String, Value>,
+) {
     let Some(entries) = controls.as_array_mut() else {
         return;
     };
@@ -5444,6 +6776,9 @@ fn enrich_object_controls(controls: &mut Value, doc: &Document, section: usize, 
         return;
     };
     let mut control_runs = paragraph.runs.iter().filter(|run| run.control.is_some());
+    let mut picture_ord = 0usize;
+    let mut shape_ord = 0usize;
+    let mut textbox_ord = 0usize;
     for entry in entries.iter_mut() {
         let Some(run) = control_runs.next() else {
             break;
@@ -5456,13 +6791,28 @@ fn enrich_object_controls(controls: &mut Value, doc: &Document, section: usize, 
         };
         match ctrl {
             InlineControl::Picture(pic) => {
-                map.insert("pictureProps".to_string(), picture_props_json(pic));
+                let key = object_props_key(section, para, "picture", picture_ord);
+                picture_ord += 1;
+                map.insert(
+                    "pictureProps".to_string(),
+                    picture_props_json(pic, object_props.get(&key)),
+                );
             }
             InlineControl::Shape(shape) => {
-                map.insert("shapeProps".to_string(), shape_props_json(shape));
+                let key = object_props_key(section, para, "shape", shape_ord);
+                shape_ord += 1;
+                map.insert(
+                    "shapeProps".to_string(),
+                    shape_props_json(shape, object_props.get(&key)),
+                );
             }
             InlineControl::TextBox(tb) => {
-                map.insert("shapeProps".to_string(), textbox_props_json(tb));
+                let key = object_props_key(section, para, "textbox", textbox_ord);
+                textbox_ord += 1;
+                map.insert(
+                    "shapeProps".to_string(),
+                    textbox_props_json(tb, object_props.get(&key)),
+                );
             }
             _ => {}
         }

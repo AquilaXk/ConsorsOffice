@@ -25,9 +25,112 @@
   const TC_VERB_RE = /^TC(?:\s|$)/i;
   const TC_CODE_RE = /^TC\s+"((?:[^"\\]|\\.)*)"([\s\S]*)$/i;
   const DEFAULT_STYLE = "캡션";
+  const DEFAULT_IDENTIFIER = "F";
+  const IDENTIFIER_CHOICES = ["A", "B", "C", "D", "E", "F"];
   const IDENTIFIER_RE = /^[^"\p{Cc}]{1,40}$/u;
+  const DEFAULT_FIGURE_SWITCHES = "\\h \\z";
+
+  // The switches of a TOC caption field as tokens (a quoted text stays one token), the same reading as the index field.
+  function switchTokens(text) {
+    if (typeof text !== "string" || text.trim() === "") return [];
+    const tokens = [];
+    let i = 0;
+    while (i < text.length) {
+      while (i < text.length && /\s/.test(text[i])) i += 1;
+      if (i >= text.length) break;
+      if (text[i] === '"') {
+        let j = i + 1;
+        while (j < text.length) {
+          if (text[j] === "\\" && j + 1 < text.length) { j += 2; continue; }
+          if (text[j] === '"') { j += 1; break; }
+          j += 1;
+        }
+        tokens.push(text.slice(i, j));
+        i = j;
+      } else {
+        let j = i;
+        while (j < text.length && !/\s/.test(text[j]) && text[j] !== '"') j += 1;
+        tokens.push(text.slice(i, j));
+        i = j;
+      }
+    }
+    return tokens;
+  }
+  const unquoteArg = (token) => {
+    if (typeof token !== "string") return null;
+    if (token.startsWith('"') && token.endsWith('"') && token.length >= 2) return token.slice(1, -1).replaceAll(/\\(.)/g, "$1");
+    return token.startsWith("\\") ? null : token;
+  };
+  const quoteArg = (raw) => '"' + String(raw).replaceAll("\\", "\\\\").replaceAll('"', "'") + '"';
+
+  // `\h` (links), `\f "id"` (TC entry fields), `\t "style,1"` (paragraph style) of a caption field.
+  function parseFigureSwitches(text) {
+    const tokens = switchTokens(text);
+    const out = { hasH: false, hasFields: false, hasStyle: false, identifier: "", style: "" };
+    for (let i = 0; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      if (token === "\\h") { out.hasH = true; continue; }
+      const lower = token.toLowerCase();
+      if (lower === "\\f") {
+        const arg = i + 1 < tokens.length ? unquoteArg(tokens[i + 1]) : null;
+        if (arg !== null) { out.hasFields = true; if (arg.trim()) out.identifier = arg.trim(); i += 1; }
+      } else if (lower === "\\t") {
+        const arg = i + 1 < tokens.length ? unquoteArg(tokens[i + 1]) : null;
+        if (arg !== null) {
+          out.hasStyle = true;
+          const name = arg.split(",")[0].trim();
+          if (name) out.style = name;
+          i += 1;
+        }
+      }
+    }
+    return out;
+  }
+
+  // The switches a list is saved with: the options the field instruction can carry (links, style, TC identifier)
+  // are set, and tokens the editor does not own (`\z`, `\p " "`, ...) stay as they were. The engine's default
+  // `\h \z` is left implicit when no option differs from it.
+  function figureSwitches(oldText, options) {
+    const hadTokens = typeof oldText === "string" && oldText.trim() !== "";
+    const source = typeof oldText === "string" && hadTokens ? switchTokens(oldText) : ["\\h", "\\z"];
+    const kept = [];
+    for (let i = 0; i < source.length; i += 1) {
+      const token = source[i];
+      if (token === "\\h") continue;
+      const lower = token.toLowerCase();
+      if (lower === "\\f" || lower === "\\t") {
+        if (i + 1 < source.length && unquoteArg(source[i + 1]) !== null) i += 1;
+        continue;
+      }
+      kept.push(token);
+    }
+    const tokens = [];
+    if (options.hyperlinks !== false) tokens.push("\\h");
+    tokens.push(...kept);
+    const style = clean(options.style || DEFAULT_STYLE);
+    if (options.source !== "fields" && style && (style !== DEFAULT_STYLE || options.source === "both")) tokens.push("\\t", quoteArg(style + ",1"));
+    if (options.source === "fields" || options.source === "both") {
+      const identifier = clean(options.identifier || DEFAULT_IDENTIFIER) || DEFAULT_IDENTIFIER;
+      tokens.push("\\f", quoteArg(identifier));
+    }
+    const text = tokens.join(" ");
+    if (!hadTokens && text === DEFAULT_FIGURE_SWITCHES) return undefined;
+    return text || undefined;
+  }
+
+  // The TC `\f` identifiers used in the body (the reference's identifier combo lists the letters it offers plus them).
+  const tcIdentifiers = (root) => {
+    const found = [];
+    for (const el of Array.from(root?.querySelectorAll?.('[data-eo-field-code]') || [])) {
+      if (!inBodyBlock(el)) continue;
+      const info = tcFieldInfo(el);
+      if (info?.identifier && !found.includes(info.identifier)) found.push(info.identifier);
+    }
+    return found;
+  };
 
   const textOf = (el) => String(el.textContent || "").replaceAll(/\s+/g, " ").trim();
+  const clean = (text) => (typeof text === "string" ? text : "").replaceAll(/\s+/g, " ").replaceAll('"', "'").trim();
   const inBody = (el) => !el.closest("[data-eo-notes], [data-eo-comments], [data-eo-hf]");
   const seqField = (p) =>
     Array.from(p.querySelectorAll("[data-eo-field-code]")).find((f) => SEQ_VERB_RE.test(String(f.dataset.eoFieldCode ?? "").trim())) ?? null;
@@ -84,7 +187,9 @@
   const styledEntries = (root, style) => {
     const found = [];
     for (const el of Array.from(root.querySelectorAll?.("p, h1, h2, h3, h4, h5, h6, li") || [])) {
-      if (!inBodyBlock(el) || styleNameOf(el) !== style) continue;
+      // A paragraph without an explicit style is the document's default paragraph style (표준), as in the reference list.
+      const name = styleNameOf(el) || (String(el.tagName || "").toUpperCase() === "P" ? "표준" : "");
+      if (!inBodyBlock(el) || name !== style) continue;
       const text = textOf(el);
       if (!text) continue;
       if (found.length >= G().MAX_ENTRIES) return { error: MSG_TOO_MANY };
@@ -94,14 +199,7 @@
     return found.length === 0 ? { error: MSG_NO_CAPTIONS } : { captions: found };
   };
 
-  // The captions of `label` as `{ p, text }`, or `{ error }` (fail-closed: a document over a bound keeps its lists as they were).
-  // `options.source` is "style" (the caption label or another paragraph style) or "fields" (TC entry fields of an identifier).
-  function collectCaptions(root, label, options = {}) {
-    if (!root || typeof root.querySelectorAll !== "function") return { error: MSG_NO_CAPTIONS };
-    const opts = options && typeof options === "object" ? options : {};
-    const source = opts.source === "fields" ? "fields" : "style";
-    const style = typeof opts.style === "string" && opts.style ? opts.style : DEFAULT_STYLE;
-    if (source === "fields") return tcEntries(root, opts.identifier || label);
+  const styleEntries = (root, label, style) => {
     if (style !== DEFAULT_STYLE) return styledEntries(root, style);
     const found = [];
     for (const c of captionParagraphs(root)) {
@@ -112,6 +210,41 @@
       found.push({ p: c.p, text });
     }
     return found.length === 0 ? { error: MSG_NO_CAPTIONS } : { captions: found };
+  };
+
+  // The captions of `label` as `{ p, text }`, or `{ error }` (fail-closed: a document over a bound keeps its lists as they were).
+  // `options.source` is "style" (the caption label or another paragraph style), "fields" (TC entry fields of an
+  // identifier) or "both" (the reference lets both boxes be checked); the two sources are merged in document order.
+  function collectCaptions(root, label, options = {}) {
+    if (!root || typeof root.querySelectorAll !== "function") return { error: MSG_NO_CAPTIONS };
+    const opts = options && typeof options === "object" ? options : {};
+    const source = opts.source === "fields" || opts.source === "both" ? opts.source : "style";
+    const style = typeof opts.style === "string" && opts.style ? opts.style : DEFAULT_STYLE;
+    const lists = [];
+    let firstError = "";
+    if (source !== "fields") {
+      const styled = styleEntries(root, label, style);
+      if (styled.error) firstError = styled.error;
+      else lists.push(styled.captions);
+    }
+    if (source === "fields" || source === "both") {
+      const fields = tcEntries(root, opts.identifier || label);
+      if (fields.error) firstError = firstError || fields.error;
+      else lists.push(fields.captions);
+    }
+    const byParagraph = new Map();
+    for (const item of lists.flat()) {
+      if (byParagraph.has(item.p)) continue;
+      byParagraph.set(item.p, item);
+    }
+    const merged = Array.from(byParagraph.values());
+    if (merged.length > G().MAX_ENTRIES) return { error: MSG_TOO_MANY };
+    if (merged.some((item) => item.text.length > MAX_TEXT_CHARS)) return { error: MSG_TEXT_LONG };
+    if (merged.length === 0) return { error: firstError || MSG_NO_CAPTIONS };
+    if (typeof merged[0]?.p?.compareDocumentPosition === "function") {
+      merged.sort((a, b) => (a.p.compareDocumentPosition(b.p) & 4 ? -1 : a.p === b.p ? 0 : 1));
+    }
+    return { captions: merged };
   }
 
   // A link target for every caption that has none: the numbers go up from the biggest one of the document.
@@ -175,6 +308,9 @@
     const format = VALID_FORMATS.has(options.format) ? options.format : "template";
     const leader = VALID_LEADERS.has(options.leader) ? options.leader : options.dots === false ? "none" : "dot";
     const hyperlinks = options.hyperlinks !== false;
+    const source = options.source === "fields" || options.source === "both" ? options.source : "style";
+    const style = typeof options.style === "string" && options.style ? options.style : DEFAULT_STYLE;
+    const identifier = typeof options.identifier === "string" && options.identifier.trim() ? options.identifier.trim() : label;
     nav.dataset.tocPages = String(options.pages === true);
     nav.dataset.tocDots = String(rightAlign && leader !== "none");
     nav.dataset.tocRight = String(rightAlign);
@@ -182,9 +318,12 @@
     nav.dataset.tocHyperlinks = String(hyperlinks);
     nav.dataset.tocFormat = format;
     nav.dataset.tocLeader = leader;
-    nav.dataset.tocFigSource = options.source === "fields" ? "fields" : "style";
-    nav.dataset.tocFigStyle = typeof options.style === "string" && options.style ? options.style : DEFAULT_STYLE;
-    nav.dataset.tocFigIdentifier = typeof options.identifier === "string" && options.identifier ? options.identifier : label;
+    nav.dataset.tocFigSource = source;
+    nav.dataset.tocFigStyle = style;
+    nav.dataset.tocFigIdentifier = identifier;
+    const switches = figureSwitches(old?.dataset?.eoTocSwitches, { hyperlinks, source, style, identifier });
+    if (switches === undefined) delete nav.dataset.eoTocSwitches;
+    else nav.dataset.eoTocSwitches = switches;
     if (options.styleDefs && Object.keys(options.styleDefs).length > 0) nav.dataset.tocStyleDefs = JSON.stringify(options.styleDefs);
     for (const c of captions) {
       const p = document.createElement("p");
@@ -222,10 +361,22 @@
         ? "dot"
         : "none";
     const dots = rightAlign && leader !== "none";
-    const hyperlinks = nav.dataset.tocHyperlinks === undefined ? true : nav.dataset.tocHyperlinks === "true";
-    const source = nav.dataset.tocFigSource === "fields" ? "fields" : "style";
-    const style = nav.dataset.tocFigStyle || DEFAULT_STYLE;
-    const identifier = nav.dataset.tocFigIdentifier || "";
+    const switches = typeof nav.dataset.eoTocSwitches === "string" ? parseFigureSwitches(nav.dataset.eoTocSwitches) : null;
+    const hyperlinks = nav.dataset.tocHyperlinks === undefined
+      ? (switches ? switches.hasH : true)
+      : nav.dataset.tocHyperlinks === "true";
+    const storedSource = nav.dataset.tocFigSource;
+    const source = storedSource === "fields" || storedSource === "both"
+      ? storedSource
+      : storedSource === "style"
+        ? "style"
+        : switches?.hasFields && switches?.hasStyle
+          ? "both"
+          : switches?.hasFields
+            ? "fields"
+            : "style";
+    const style = nav.dataset.tocFigStyle || switches?.style || DEFAULT_STYLE;
+    const identifier = nav.dataset.tocFigIdentifier || switches?.identifier || "";
     let styleDefs = {};
     try { styleDefs = nav.dataset.tocStyleDefs ? JSON.parse(nav.dataset.tocStyleDefs) : {}; } catch { styleDefs = {}; }
     return { pages, dots, rightAlign, includeLabel, format, leader, hyperlinks, source, style, identifier, styleDefs };
@@ -235,10 +386,10 @@
   function applyList(root, label, options, { old = null, range = null } = {}) {
     if (typeof label !== "string" || !LABEL_RE.test(label)) return { error: MSG_NO_CAPTIONS };
     const opts = options && typeof options === "object" ? { ...options, pages: options.pages === true } : { pages: false };
-    opts.source = opts.source === "fields" ? "fields" : "style";
+    opts.source = opts.source === "fields" || opts.source === "both" ? opts.source : "style";
     opts.style = typeof opts.style === "string" && opts.style ? opts.style : DEFAULT_STYLE;
     opts.identifier = typeof opts.identifier === "string" && opts.identifier.trim() ? opts.identifier.trim() : label;
-    if (opts.source === "fields" && !IDENTIFIER_RE.test(opts.identifier)) return { error: MSG_NO_CAPTIONS };
+    if ((opts.source === "fields" || opts.source === "both") && !IDENTIFIER_RE.test(opts.identifier)) return { error: MSG_NO_CAPTIONS };
     const collected = collectCaptions(root, label, opts);
     if (collected.error) return { error: collected.error };
     assignIds(root, collected.captions);
@@ -361,5 +512,8 @@
     });
   }
 
-  host.__CONSORSOFFICE_DOC_FIGURES__ = { captionParagraphs, collectCaptions, applyList, updateLists, optionsOf };
+  host.__CONSORSOFFICE_DOC_FIGURES__ = {
+    captionParagraphs, collectCaptions, applyList, updateLists, optionsOf,
+    tcIdentifiers, DEFAULT_IDENTIFIER, IDENTIFIER_CHOICES,
+  };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

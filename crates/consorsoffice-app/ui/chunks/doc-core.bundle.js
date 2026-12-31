@@ -9857,15 +9857,25 @@
       const opts = first ? indexApi().indexOptionsOf(first) : { columns: 2, rightAlign: false, type: "indented", leader: "dot", format: "template", lang: "ko" };
       return { ...opts, styleDefs: { ...styleDefsOfDocument(root, INDEX_STYLE_RE) }, old: first };
     };
+    const figureStyleNames = (root) => Array.from(new Set(["캡션", ...availableStyles(root), "표준"]));
+    const figureIdentifierNames = (root, current = "") => {
+      const api = figuresApi();
+      const base = api?.IDENTIFIER_CHOICES || ["A", "B", "C", "D", "E", "F"];
+      const used = api?.tcIdentifiers?.(root) || [];
+      return Array.from(new Set([...base, ...used, current].filter(Boolean)));
+    };
     const loadFiguresState = (root) => {
       const labels = Array.from(new Set([...(figuresApi()?.captionParagraphs?.(root) || []).map((c) => c.label).filter(Boolean), "그림", "표", "수식"]));
       const first = genApi()?.blocksOf?.(root, "captions")?.[0] || null;
       const opts = first ? figuresApi().optionsOf(first) : { pages: true, dots: true, rightAlign: true, includeLabel: true, format: "template", leader: "dot", hyperlinks: true, source: "style", style: "캡션", identifier: "" };
       const label = genApi()?.sourceOf?.(first?.dataset?.eoTocSource)?.label || labels[0] || "그림";
+      const source = opts.source === "fields" || opts.source === "both" ? opts.source : "style";
+      const identifier = opts.identifier || figuresApi()?.tcIdentifiers?.(root)?.[0] || "F";
       return {
         label, labels, pages: opts.pages, rightAlign: opts.rightAlign !== false, includeLabel: opts.includeLabel !== false,
         format: opts.format || "template", leader: opts.leader || "dot", hyperlinks: opts.hyperlinks !== false,
-        source: opts.source === "fields" ? "fields" : "style", style: opts.style || "캡션", identifier: opts.identifier || label,
+        source, styleOn: source !== "fields", fieldsOn: source === "fields" || source === "both",
+        style: opts.style || "캡션", identifier,
         styleDefs: { ...styleDefsOfDocument(root, TOC_STYLE_RE) },
       };
     };
@@ -10055,9 +10065,9 @@
         leader,
         dots: rightAlign && leader !== "none",
         hyperlinks: Boolean(byId("doc-toc-figures-hyperlinks")?.checked),
-        source: draft?.figures?.source === "fields" ? "fields" : "style",
+        source: draft?.figures?.source === "fields" || draft?.figures?.source === "both" ? draft.figures.source : "style",
         style: draft?.figures?.style || "캡션",
-        identifier: draft?.figures?.identifier || "",
+        identifier: draft?.figures?.identifier || "F",
       };
     };
     const renderFiguresPreview = () => {
@@ -10214,6 +10224,8 @@
       if (!draft) return;
       const valid = ["index", "toc", "figures", "authorities"].includes(tab) ? tab : "toc";
       draft.tab = valid;
+      const title = byId("doc-toc-dialog-title");
+      if (title) title.textContent = { index: "색인", toc: "목차", figures: "그림 목차", authorities: "관련 근거 목차" }[valid];
       const els = ui();
       for (const btn of els.tabs) {
         const on = btn.dataset.tocTab === valid;
@@ -10264,19 +10276,10 @@
 
       const fig = draft.figures;
       const labelSel = byId("doc-toc-figures-label");
-      const labelNames = Array.from(new Set([...fig.labels, fig.label, fig.identifier].filter(Boolean)));
+      const labelNames = Array.from(new Set([...fig.labels, fig.label].filter(Boolean)));
       labelSel.replaceChildren(...labelNames.map((label) => Object.assign(document.createElement("option"), { value: label, textContent: label })));
       labelSel.value = fig.label;
-      const figStyleSel = byId("doc-toc-fig-opt-style");
-      if (figStyleSel) {
-        const styles = Array.from(new Set(["캡션", ...availableStyles(root)]));
-        figStyleSel.replaceChildren(...styles.map((name) => Object.assign(document.createElement("option"), { value: name, textContent: name })));
-        figStyleSel.value = styles.includes(fig.style) ? fig.style : "캡션";
-      }
-      if (byId("doc-toc-fig-opt-style-on")) byId("doc-toc-fig-opt-style-on").checked = fig.source !== "fields";
-      if (byId("doc-toc-fig-opt-fields-on")) byId("doc-toc-fig-opt-fields-on").checked = fig.source === "fields";
-      if (byId("doc-toc-fig-opt-identifier")) byId("doc-toc-fig-opt-identifier").value = fig.identifier || fig.label;
-      syncFigOptionControls();
+      populateFigOptionControls(root, fig);
       byId("doc-toc-figures-pages").checked = fig.pages;
       byId("doc-toc-figures-right").checked = fig.rightAlign;
       byId("doc-toc-figures-include-label").checked = fig.includeLabel;
@@ -10291,7 +10294,7 @@
       byId("doc-toc-auth-format").value = auth.format;
       renderAuthoritiesCategories();
 
-      for (const id of ["doc-toc-status", "doc-toc-index-status", "doc-toc-figures-status", "doc-toc-auth-status"]) {
+      for (const id of ["doc-toc-status", "doc-toc-index-status", "doc-toc-figures-status", "doc-toc-auth-status", "doc-toc-fig-options-status"]) {
         const st = byId(id);
         if (st) st.textContent = "";
       }
@@ -10357,7 +10360,7 @@
         showPaneStatus("index", collected.error);
         return;
       }
-      const old = api.blocksOf ? api.blocksOf(root, "index")[0] || null : null;
+      const old = genApi()?.blocksOf?.(root, "index")?.[0] || null;
       const styleDefs = { ...(draft.index.styleDefs || {}) };
       let result = null;
       withUndo(() => {
@@ -10808,39 +10811,66 @@
       else renderPreviews();
     }
 
-    const figureOptionSource = () => (byId("doc-toc-fig-opt-fields-on")?.checked ? "fields" : "style");
-    const syncFigOptionControls = () => {
-      const fields = figureOptionSource() === "fields";
-      const styleSel = byId("doc-toc-fig-opt-style");
-      const idInput = byId("doc-toc-fig-opt-identifier");
-      if (styleSel) styleSel.disabled = fields;
-      if (idInput) idInput.disabled = !fields;
+    // The reference dialog's two boxes are independent: the style box and the TC entry field box can both be on.
+    const figureOptionSource = () => {
+      const styleOn = Boolean(byId("doc-toc-fig-opt-style-on")?.checked);
+      const fieldsOn = Boolean(byId("doc-toc-fig-opt-fields-on")?.checked);
+      if (styleOn && fieldsOn) return "both";
+      if (fieldsOn) return "fields";
+      return styleOn ? "style" : "";
     };
+    const syncFigOptionControls = () => {
+      const styleOn = Boolean(byId("doc-toc-fig-opt-style-on")?.checked);
+      const fieldsOn = Boolean(byId("doc-toc-fig-opt-fields-on")?.checked);
+      const styleSel = byId("doc-toc-fig-opt-style");
+      const idSel = byId("doc-toc-fig-opt-identifier");
+      if (styleSel) styleSel.disabled = !styleOn;
+      if (idSel) idSel.disabled = !fieldsOn;
+    };
+    function populateFigOptionControls(root, fig) {
+      const styleSel = byId("doc-toc-fig-opt-style");
+      if (styleSel) {
+        const styles = figureStyleNames(root);
+        const names = styles.includes(fig.style) ? styles : [...styles, fig.style];
+        styleSel.replaceChildren(...names.map((name) => Object.assign(document.createElement("option"), { value: name, textContent: name })));
+        styleSel.value = fig.style || "캡션";
+      }
+      const idSel = byId("doc-toc-fig-opt-identifier");
+      if (idSel) {
+        const identifiers = figureIdentifierNames(root, fig.identifier);
+        idSel.replaceChildren(...identifiers.map((name) => Object.assign(document.createElement("option"), { value: name, textContent: name })));
+        idSel.value = identifiers.includes(fig.identifier) ? fig.identifier : identifiers[0];
+      }
+      if (byId("doc-toc-fig-opt-style-on")) byId("doc-toc-fig-opt-style-on").checked = fig.styleOn !== false;
+      if (byId("doc-toc-fig-opt-fields-on")) byId("doc-toc-fig-opt-fields-on").checked = fig.fieldsOn === true;
+      syncFigOptionControls();
+    }
     const openFigOptions = () => {
       if (!draft) return;
       hydrate("doc-toc-fig-options-dialog");
-      const root = editor();
-      const fig = draft.figures;
-      const styleSel = byId("doc-toc-fig-opt-style");
-      if (styleSel) {
-        const styles = Array.from(new Set(["캡션", ...availableStyles(root)]));
-        styleSel.replaceChildren(...styles.map((name) => Object.assign(document.createElement("option"), { value: name, textContent: name })));
-        styleSel.value = styles.includes(fig.style) ? fig.style : "캡션";
-      }
-      if (byId("doc-toc-fig-opt-style-on")) byId("doc-toc-fig-opt-style-on").checked = fig.source !== "fields";
-      if (byId("doc-toc-fig-opt-fields-on")) byId("doc-toc-fig-opt-fields-on").checked = fig.source === "fields";
-      const idInput = byId("doc-toc-fig-opt-identifier");
-      if (idInput) idInput.value = fig.identifier || fig.label || "그림";
-      syncFigOptionControls();
+      populateFigOptionControls(editor(), draft.figures);
+      const note = byId("doc-toc-fig-options-status");
+      if (note) note.textContent = "";
+      const row = byId("doc-toc-fig-options-status-row");
+      if (row) row.hidden = true;
       openDlg("doc-toc-fig-options-dialog");
     };
     const confirmFigOptions = () => {
       if (!draft) return;
       const source = figureOptionSource();
+      if (!source) {
+        const note = byId("doc-toc-fig-options-status");
+        if (note) note.textContent = "그림 목차 만드는 방법을 선택하세요";
+        const row = byId("doc-toc-fig-options-status-row");
+        if (row) row.hidden = false;
+        return;
+      }
       const style = byId("doc-toc-fig-opt-style")?.value || "캡션";
       const identifier = String(byId("doc-toc-fig-opt-identifier")?.value || "").replaceAll(/["\p{Cc}]/gu, "").trim()
-        || draft.figures.label || "그림";
+        || figuresApi()?.DEFAULT_IDENTIFIER || "F";
       draft.figures.source = source;
+      draft.figures.styleOn = source !== "fields";
+      draft.figures.fieldsOn = source === "fields" || source === "both";
       draft.figures.style = style;
       draft.figures.identifier = identifier;
       closeDlg("doc-toc-fig-options-dialog");

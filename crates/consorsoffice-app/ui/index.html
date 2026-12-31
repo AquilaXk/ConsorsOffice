@@ -6809,7 +6809,7 @@
                   <span class="dialog-label doc-toc-pv-label">인쇄 미리 보기(V)</span>
                   <div id="doc-toc-index-preview" class="doc-toc-preview-box doc-toc-index-preview" aria-hidden="true"></div>
                 </div>
-                <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-index-right" type="checkbox" />페이지 번호 오른쪽 맞춤(B)</label>
+                <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-index-right" type="checkbox" />페이지 번호를 오른쪽에 맞춤(B)</label>
                 <div class="dialog-row doc-toc-leader-row">
                   <label class="dialog-label" for="doc-toc-index-leader">탭 채움선(B):</label>
                   <select id="doc-toc-index-leader" class="sb-combo dialog-select">
@@ -6823,9 +6823,9 @@
                   <label class="dialog-label" for="doc-toc-index-format">서식(T):</label>
                   <select id="doc-toc-index-format" class="sb-combo dialog-select">
                     <option value="template" selected>사용자 지정 스타일</option>
-                    <option value="classic">기본</option>
-                    <option value="fancy">장식</option>
-                    <option value="modern">현대</option>
+                    <option value="classic">기본형</option>
+                    <option value="fancy">장식형</option>
+                    <option value="modern">현대형</option>
                     <option value="bulleted">글머리 기호</option>
                     <option value="formal">공식</option>
                     <option value="simple">단순</option>
@@ -6851,10 +6851,6 @@
                     <option value="zh">중국어</option>
                   </select>
                 </div>
-                <div class="dialog-row doc-toc-gen-row">
-                  <label class="dialog-label" for="doc-toc-index-category">범주(G):</label>
-                  <select id="doc-toc-index-category" class="sb-combo dialog-select"><option value="all" selected>있음</option></select>
-                </div>
               </div>
             </div>
             <div class="doc-toc-actions">
@@ -6873,7 +6869,7 @@
                   <div id="doc-toc-figures-preview" class="doc-toc-preview-box" aria-hidden="true"></div>
                 </div>
                 <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-figures-pages" type="checkbox" checked />페이지 번호 표시(S)</label>
-                <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-figures-right" type="checkbox" checked />페이지 번호 오른쪽 맞춤(R)</label>
+                <label class="dialog-checkbox doc-toc-check"><input id="doc-toc-figures-right" type="checkbox" checked />페이지 번호를 오른쪽에 맞춤(R)</label>
                 <div class="dialog-row doc-toc-leader-row">
                   <label class="dialog-label" for="doc-toc-figures-fill">탭 채움선(B):</label>
                   <select id="doc-toc-figures-fill" class="sb-combo dialog-select">
@@ -6998,14 +6994,17 @@
         <div class="dialog-body doc-toc-fig-options-body">
           <div class="doc-toc-fig-opt-method">그림 목차 만드는 방법:</div>
           <div class="doc-toc-fig-opt-row doc-toc-fig-opt-style-row">
-            <label class="dialog-checkbox doc-toc-fig-opt-check"><input id="doc-toc-fig-opt-style-on" type="radio" name="doc-toc-fig-opt-source" value="style" checked />스타일(S):</label>
+            <label class="dialog-checkbox doc-toc-fig-opt-check"><input id="doc-toc-fig-opt-style-on" type="checkbox" checked />스타일(S):</label>
             <select id="doc-toc-fig-opt-style" class="sb-combo dialog-select" aria-label="스타일"><option value="캡션" selected>캡션</option></select>
           </div>
-          <label class="dialog-checkbox doc-toc-fig-opt-check"><input id="doc-toc-fig-opt-fields-on" type="radio" name="doc-toc-fig-opt-source" value="fields" />그림 목차 항목 필드(E)</label>
-          <div class="dialog-row doc-toc-fig-opt-row doc-toc-fig-opt-id-row">
-            <label class="dialog-label" for="doc-toc-fig-opt-identifier">표 식별자(T):</label>
-            <input id="doc-toc-fig-opt-identifier" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" />
+          <div class="doc-toc-fig-opt-row doc-toc-fig-opt-fields-row">
+            <label class="dialog-checkbox doc-toc-fig-opt-check"><input id="doc-toc-fig-opt-fields-on" type="checkbox" />그림 목차 항목 필드(E)</label>
           </div>
+          <div class="dialog-row doc-toc-fig-opt-row doc-toc-fig-opt-id-row">
+            <label class="dialog-label" for="doc-toc-fig-opt-identifier">목차 식별자(T):</label>
+            <select id="doc-toc-fig-opt-identifier" class="sb-combo dialog-select" aria-label="목차 식별자"><option value="F" selected>F</option></select>
+          </div>
+          <div id="doc-toc-fig-options-status-row" class="dialog-status-row" hidden><span id="doc-toc-fig-options-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer doc-toc-fig-options-footer">
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>

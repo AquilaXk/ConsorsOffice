@@ -590,7 +590,7 @@ test("the options dialog adds TC entry fields and the index, figures and authori
   assert.equal(authNav.dataset.tocAuthCategory, "all");
 });
 
-test("the figure options subdialog chooses the style or TC entry fields and keeps its draft until confirmed", async () => {
+test("the figure options subdialog checks style and TC entry fields independently and keeps its draft until confirmed", async () => {
   const h = await createRunHarness([p("본문")]);
   const doc = h.document;
   const field = (code, text = "") => {
@@ -613,6 +613,7 @@ test("the figure options subdialog chooses the style or TC entry fields and keep
 
   const dialog = await openTocDialog(h);
   await clickIn(h, dialog.querySelector('[data-toc-tab="figures"]'));
+  assert.equal(byId(h, "doc-toc-dialog-title").textContent, "그림 목차");
   await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
   const figDialog = byId(h, "doc-toc-fig-options-dialog");
   assert.equal(figDialog.open, true);
@@ -620,14 +621,35 @@ test("the figure options subdialog chooses the style or TC entry fields and keep
   assert.equal(figDialog.querySelector(".doc-toc-fig-opt-method").textContent, "그림 목차 만드는 방법:");
   assert.equal(byId(h, "doc-toc-fig-opt-style-on").closest("label").textContent.trim(), "스타일(S):");
   assert.equal(byId(h, "doc-toc-fig-opt-fields-on").closest("label").textContent.trim(), "그림 목차 항목 필드(E)");
-  assert.equal(figDialog.querySelector('label[for="doc-toc-fig-opt-identifier"]').textContent, "표 식별자(T):");
+  assert.equal(figDialog.querySelector('label[for="doc-toc-fig-opt-identifier"]').textContent, "목차 식별자(T):");
+  assert.equal(byId(h, "doc-toc-fig-opt-style-on").getAttribute("type"), "checkbox");
+  assert.equal(byId(h, "doc-toc-fig-opt-fields-on").getAttribute("type"), "checkbox");
+  assert.equal(byId(h, "doc-toc-fig-opt-identifier").tagName, "SELECT");
+  assert.deepEqual(Array.from(byId(h, "doc-toc-fig-opt-identifier").querySelectorAll("option"), (o) => o.value), ["A", "B", "C", "D", "E", "F", "표", "그림"]);
   assert.equal(byId(h, "doc-toc-fig-opt-style-on").checked, true);
-  assert.equal(byId(h, "doc-toc-fig-opt-identifier").disabled, true, "the identifier is off while the style source is chosen");
+  assert.equal(byId(h, "doc-toc-fig-opt-fields-on").checked, false);
+  assert.equal(byId(h, "doc-toc-fig-opt-identifier").disabled, true, "the identifier is off while the TC entry field box is unchecked");
+  const styleOff = byId(h, "doc-toc-fig-opt-style-on");
+  styleOff.checked = false;
+  styleOff.dispatchEvent({ type: "change", target: styleOff, bubbles: true });
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options-ok"));
+  assert.equal(figDialog.open, true, "neither box checked keeps the dialog open");
+  assert.equal(byId(h, "doc-toc-fig-options-status").textContent, "그림 목차 만드는 방법을 선택하세요");
+  styleOff.checked = true;
+  styleOff.dispatchEvent({ type: "change", target: styleOff, bubbles: true });
   const fields = byId(h, "doc-toc-fig-opt-fields-on");
   fields.checked = true;
   fields.dispatchEvent({ type: "change", target: fields, bubbles: true });
-  assert.equal(byId(h, "doc-toc-fig-opt-style").disabled, true);
+  assert.equal(byId(h, "doc-toc-fig-opt-identifier").value, "표", "the document's first TC identifier is preselected");
+  assert.equal(byId(h, "doc-toc-fig-opt-style").disabled, false, "both boxes can be checked together like the reference dialog");
   assert.equal(byId(h, "doc-toc-fig-opt-identifier").disabled, false);
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options-ok"));
+  assert.deepEqual(Array.from(byId(h, "doc-toc-figures-preview").children, (row) => row.querySelector(".doc-toc-pv-title").textContent), ["표 항목", "그림 1. 처음"], "checked boxes merge in document order");
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
+  const style = byId(h, "doc-toc-fig-opt-style-on");
+  style.checked = false;
+  style.dispatchEvent({ type: "change", target: style, bubbles: true });
+  assert.equal(byId(h, "doc-toc-fig-opt-style").disabled, true);
   byId(h, "doc-toc-fig-opt-identifier").value = "표";
   await clickIn(h, byId(h, "btn-doc-toc-fig-options-ok"));
   assert.equal(figDialog.open, false);
@@ -643,16 +665,73 @@ test("the figure options subdialog chooses the style or TC entry fields and keep
   const figNav = h.editor.querySelector('nav[data-eo-toc-source="captions:그림"]');
   assert.equal(figNav.dataset.tocFigSource, "fields");
   assert.equal(figNav.dataset.tocFigIdentifier, "표");
+  assert.equal(figNav.dataset.eoTocSwitches, '\\h \\z \\f "표"');
   assert.deepEqual(Array.from(figNav.querySelectorAll("p[data-eo-toc]"), (p) => p.textContent), ["표 항목"]);
+  const savedFig = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.toc === 1);
+  assert.deepEqual(savedFig.tocSource, { kind: "captions", label: "그림", switches: '\\h \\z \\f "표"' });
 
   const again = await openTocDialog(h);
   await clickIn(h, again.querySelector('[data-toc-tab="figures"]'));
   await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
   assert.equal(byId(h, "doc-toc-fig-opt-fields-on").checked, true, "the saved figure source is read back from the block");
+  assert.equal(byId(h, "doc-toc-fig-opt-style-on").checked, false);
   assert.equal(byId(h, "doc-toc-fig-opt-identifier").value, "표");
   assert.equal(byId(h, "doc-toc-fig-opt-style").disabled, true);
   await clickIn(h, byId(h, "doc-toc-fig-options-dialog").querySelector(".dialog-footer [data-dialog-close]"));
   await clickIn(h, again.querySelector(".dialog-footer [data-dialog-close]"));
+});
+
+test("the figure options keep both sources, the paragraph style and the identifier in the field switches", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const doc = h.document;
+  const styled = doc.createElement("p");
+  styled.dataset.eoStyle = "제목 1";
+  styled.textContent = "스타일 항목";
+  doc.getElementById("doc-editor").appendChild(styled);
+  const field = doc.createElement("span");
+  field.className = "eo-field-code";
+  field.setAttribute("contenteditable", "false");
+  field.dataset.eoFieldCode = 'TC "필드 항목" \\f "F" \\l 1';
+  h.blocks[0].appendChild(field);
+
+  const dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="figures"]'));
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options"));
+  const styleOn = byId(h, "doc-toc-fig-opt-style-on");
+  const fieldsOn = byId(h, "doc-toc-fig-opt-fields-on");
+  assert.equal(styleOn.checked, true);
+  fieldsOn.checked = true;
+  fieldsOn.dispatchEvent({ type: "change", target: fieldsOn, bubbles: true });
+  byId(h, "doc-toc-fig-opt-style").value = "제목 1";
+  byId(h, "doc-toc-fig-opt-identifier").value = "F";
+  await clickIn(h, byId(h, "btn-doc-toc-fig-options-ok"));
+  const unordered = Array.from(byId(h, "doc-toc-figures-preview").children, (row) => row.querySelector(".doc-toc-pv-title").textContent).sort((a, b) => a.localeCompare(b, "ko"));
+  assert.deepEqual(unordered, ["스타일 항목", "필드 항목"].sort((a, b) => a.localeCompare(b, "ko")));
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  const figNav = h.editor.querySelector('nav[data-eo-toc-source="captions:그림"]');
+  assert.equal(figNav.dataset.tocFigSource, "both");
+  assert.equal(figNav.dataset.tocFigStyle, "제목 1");
+  assert.equal(figNav.dataset.tocFigIdentifier, "F");
+  assert.equal(figNav.dataset.eoTocSwitches, '\\h \\z \\t "제목 1,1" \\f "F"');
+
+  // A block opened from a file keeps no data-* option: its field switches decide the sources again.
+  const reopened = h.document.createElement("nav");
+  reopened.className = "eo-doc-toc";
+  reopened.dataset.eoTocSource = "captions:그림";
+  reopened.dataset.eoTocSwitches = '\\h \\z \\t "제목 1,1" \\f "F"';
+  const opts = h.host.__CONSORSOFFICE_DOC_FIGURES__.optionsOf(reopened);
+  assert.equal(opts.source, "both");
+  assert.equal(opts.style, "제목 1");
+  assert.equal(opts.identifier, "F");
+  assert.equal(opts.hyperlinks, true);
+  reopened.dataset.eoTocSwitches = "\\z";
+  const unlinked = h.host.__CONSORSOFFICE_DOC_FIGURES__.optionsOf(reopened);
+  assert.equal(unlinked.hyperlinks, false, "a field without \\h keeps the hyperlink option off");
+  assert.equal(unlinked.source, "style");
+  reopened.dataset.eoTocSwitches = '\\h \\z \\t "캡션,1" \\f "F"';
+  const captionBoth = h.host.__CONSORSOFFICE_DOC_FIGURES__.optionsOf(reopened);
+  assert.equal(captionBoth.source, "both", "the caption style with TC fields stays both sources through the field switches");
+  assert.equal(captionBoth.style, "캡션");
 });
 
 test("the authorities tab reads numeric TA categories, groups repeated citations and keeps the chosen category on rebuild", async () => {
@@ -737,6 +816,46 @@ test("the authorities tab keeps the citation formatting only while 원래 설정
   assert.equal(authNav.dataset.tocAuthKeep, "false");
 });
 
+test("the dialog title follows the active tab and the index tab follows the Korean capture labels", async () => {
+  const h = await createRunHarness([p("본문")]);
+  const dialog = await openTocDialog(h);
+  const title = () => byId(h, "doc-toc-dialog-title").textContent;
+  assert.equal(title(), "목차");
+  await clickIn(h, dialog.querySelector('[data-toc-tab="index"]'));
+  assert.equal(title(), "색인");
+  assert.equal(byId(h, "doc-toc-index-category"), null, "the reference index tab has no category row");
+  assert.equal(byId(h, "doc-toc-index-right").closest("label").textContent.trim(), "페이지 번호를 오른쪽에 맞춤(B)");
+  assert.deepEqual(Array.from(byId(h, "doc-toc-index-format").querySelectorAll("option"), (o) => o.textContent), ["사용자 지정 스타일", "기본형", "장식형", "현대형", "글머리 기호", "공식", "단순"]);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="figures"]'));
+  assert.equal(title(), "그림 목차");
+  assert.equal(byId(h, "doc-toc-figures-right").closest("label").textContent.trim(), "페이지 번호를 오른쪽에 맞춤(R)");
+  await clickIn(h, dialog.querySelector('[data-toc-tab="authorities"]'));
+  assert.equal(title(), "관련 근거 목차");
+  await clickIn(h, dialog.querySelector('[data-toc-tab="toc"]'));
+  assert.equal(title(), "목차");
+});
+
+test("the index language is kept in the \\z switch and read back from a file block", async () => {
+  const h = await createRunHarness([p("사과")]);
+  const span = h.document.createElement("span");
+  span.className = "eo-field-code";
+  span.dataset.eoFieldCode = 'XE "사과"';
+  h.blocks[0].appendChild(span);
+  const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
+  const made = api.applyIndex(h.editor, { columns: 2, rightAlign: true, type: "runin", lang: "en-US" });
+  assert.equal(made.nav.dataset.eoTocSwitches, '\\r \\z "1033"');
+  delete made.nav.dataset.idxLang;
+  delete made.nav.dataset.idxType;
+  assert.equal(api.indexOptionsOf(made.nav).lang, "en-US", "the \\z language id survives without a data attribute");
+  assert.equal(api.indexOptionsOf(made.nav).type, "runin");
+  api.updateIndexes(h.editor);
+  const updated = h.editor.querySelector('nav[data-eo-toc-source^="index:"]');
+  assert.equal(updated.dataset.idxLang, "en-US");
+  assert.equal(updated.dataset.eoTocSwitches, '\\r \\z "1033"');
+  const ko = api.applyIndex(h.editor, { columns: 2, rightAlign: true, lang: "ko" }, { old: updated });
+  assert.equal(ko.nav.dataset.eoTocSwitches, undefined, "Korean is the engine default and leaves no \\z switch");
+});
+
 test("auto mark reads a two-column concordance table and marks every occurrence case-sensitively with its own entry", async () => {
   const h = await createRunHarness([p("사과와 배, 사과잼"), p("API와 api")]);
   const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
@@ -771,6 +890,20 @@ test("auto mark reads a two-column concordance table and marks every occurrence 
   assert.equal(api.concordanceEntries([{ type: "table", rows: [[{ text: "한 칸" }]] }]).error, "자동 표시 항목 없음");
 });
 
+test("auto mark resolves overlapping concordance terms by the longer one without losing either match", async () => {
+  const h = await createRunHarness([p("사과잼과 사과")]);
+  const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
+  const env = { document: h.document, editor: h.editor, runs: { withUndo: (fn) => fn() } };
+  const result = api.autoMarkEntries(env, [
+    { term: "사과", code: 'XE "사과"' },
+    { term: "사과잼", code: 'XE "사과잼"' },
+  ]);
+  assert.deepEqual(result, { count: 2 });
+  assert.equal(h.blocks[0].textContent, "사과잼과 사과");
+  const marks = Array.from(h.editor.querySelectorAll('[data-eo-field-code^="XE"]'), (el) => el.dataset.eoFieldCode);
+  assert.deepEqual(marks, ['XE "사과잼"', 'XE "사과"'], "the longer term takes the overlapping span and the separate occurrence still gets its mark");
+});
+
 test("the index tab's 자동 표시 chooses a concordance document and marks its entries in the open document", async () => {
   const h = await createWorkspaceHarness();
   switchModule(h.document, "DOC");
@@ -796,6 +929,8 @@ test("the index tab's 자동 표시 chooses a concordance document and marks its
   assert.equal(byId(h, "doc-toc-index-status").textContent, "색인 항목 3곳 자동 표시 완료");
   const marks = Array.from(editor.querySelectorAll('[data-eo-field-code^="XE"]'), (el) => el.dataset.eoFieldCode);
   assert.deepEqual(marks, ['XE "사과:빨강"', 'XE "과일"', 'XE "사과:빨강"']);
+  const savedCodes = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []).filter((r) => r.fieldCode).map((r) => r.fieldCode);
+  assert.deepEqual(savedCodes, ['XE "사과:빨강"', 'XE "과일"', 'XE "사과:빨강"'], "the auto marks are saved as XE fields");
   const bad = makeFixtureFile("표없음.docx", { blocks: [{ type: "paragraph", runs: [{ text: "메모" }] }] });
   input.files = [bad];
   input.dispatchEvent({ type: "change", target: input });
@@ -816,6 +951,46 @@ test("the index tab's 자동 표시 chooses a concordance document and marks its
   assert.ok(nav);
   assert.ok(nav.textContent.includes("사과"));
   assert.ok(nav.textContent.includes("과일"));
+});
+
+test("auto mark then 확인 updates an existing index with the new marks and keeps its options", async () => {
+  const h = await createWorkspaceHarness();
+  switchModule(h.document, "DOC");
+  await flushAsyncTurns(10);
+  const editor = byId(h, "doc-editor");
+  editor.replaceChildren();
+  const para = h.document.createElement("p");
+  para.textContent = "사과와 배, 사과잼";
+  editor.appendChild(para);
+  const before = h.document.createElement("span");
+  before.className = "eo-field-code";
+  before.setAttribute("contenteditable", "false");
+  before.dataset.eoFieldCode = 'XE "배"';
+  para.appendChild(before);
+  const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
+  api.applyIndex(editor, { columns: 2, rightAlign: true, type: "runin", lang: "en-US" });
+  const dialog = await openTocDialog(h);
+  await clickIn(h, dialog.querySelector('[data-toc-tab="index"]'));
+  assert.equal(byId(h, "doc-toc-dialog-title").textContent, "색인");
+  const input = byId(h, "doc-index-automark-file");
+  const file = makeFixtureFile("색인어.docx", { blocks: [{ type: "table", rows: [[{ text: "사과" }, { text: "사과:빨강" }], [{ text: "배" }, { text: "과일" }]] }] });
+  input.files = [file];
+  input.dispatchEvent({ type: "change", target: input });
+  await flushAsyncTurns(40);
+  assert.equal(byId(h, "doc-toc-index-status").textContent, "색인 항목 3곳 자동 표시 완료");
+  await clickIn(h, byId(h, "btn-doc-toc-apply"));
+  await flushAsyncTurns(10);
+  const nav = editor.querySelector('nav[data-eo-toc-source^="index:"]');
+  assert.ok(nav);
+  assert.equal(editor.querySelectorAll('nav[data-eo-toc-source^="index:"]').length, 1, "the existing index is replaced, not duplicated");
+  assert.equal(nav.dataset.eoTocSource, "index:2:1");
+  assert.equal(nav.dataset.idxType, "runin");
+  assert.equal(nav.dataset.idxLang, "en-US");
+  assert.equal(nav.dataset.eoTocSwitches, '\\r \\z "1033"');
+  const text = nav.textContent;
+  assert.ok(text.includes("사과"), "the auto-marked term updates the index");
+  assert.ok(text.includes("과일"), "the existing mark and the auto-marked sub entry both stay");
+  assert.ok(text.includes("빨강"));
 });
 
 test("auto mark reports empty, oversized and over-limit concordance files and keeps the status when the picker is cancelled", async () => {

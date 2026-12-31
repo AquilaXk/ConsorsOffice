@@ -22,6 +22,9 @@
   const VALID_INDEX_LEADERS = new Set(["none", "dot", "hyphen", "underscore"]);
   const VALID_INDEX_FORMATS = new Set(["template", "classic", "fancy", "modern", "bulleted", "formal", "simple"]);
   const VALID_INDEX_LANGS = new Set(["ko", "en-US", "ja", "zh"]);
+  // The reference app's language ids of the `\z` switch (the engine's default is Korean 1042).
+  const INDEX_LANG_IDS = { ko: "1042", "en-US": "1033", ja: "1041", zh: "2052" };
+  const INDEX_LANG_BY_ID = { 1042: "ko", 1033: "en-US", 1041: "ja", 2052: "zh" };
   const MAIN_ROLE = 1;
   const SUB_ROLE = 2;
   const LETTER_ROLE = 10;
@@ -82,6 +85,27 @@
     if (on === has) return typeof switches === "string" && switches.trim() !== "" ? switches : undefined;
     const kept = tokens.filter((token) => !isRuninToken(token));
     if (on) kept.push("\\r");
+    return kept.length > 0 ? kept.join(" ") : undefined;
+  }
+  // The argument after `name` (quoted, as the field instruction writes `\z "1042"`), or null.
+  function switchArgument(tokens, name) {
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (tokens[i].toLowerCase() !== name) continue;
+      const next = tokens[i + 1];
+      if (typeof next !== "string" || next.startsWith("\\")) return "";
+      return next.startsWith('"') && next.endsWith('"') ? next.slice(1, -1).replaceAll(/\\(.)/g, "$1") : next;
+    }
+    return null;
+  }
+  // Sets or removes `name` and its quoted argument, leaving the other switches as they were.
+  function setSwitchArgument(switches, name, value) {
+    const tokens = switchTokens(switches);
+    const kept = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      if (tokens[i].toLowerCase() !== name) { kept.push(tokens[i]); continue; }
+      if (i + 1 < tokens.length && !tokens[i + 1].startsWith("\\")) i += 1;
+    }
+    if (value !== null && value !== undefined && value !== "") kept.push(name, '"' + String(value).replaceAll("\\", "\\\\").replaceAll('"', "'") + '"');
     return kept.length > 0 ? kept.join(" ") : undefined;
   }
 
@@ -243,6 +267,67 @@
     return { error: MSG_NO_CONCORDANCE };
   }
 
+  // Inserts one mark per entry `{ node, end, code }` from back to front per text node, so earlier offsets stay valid.
+  function insertEntryMarks(doc, entries) {
+    const byNode = new Map();
+    for (const entry of entries) {
+      if (!byNode.has(entry.node)) byNode.set(entry.node, []);
+      byNode.get(entry.node).push(entry);
+    }
+    let inserted = 0;
+    for (const [node, list] of byNode.entries()) {
+      for (const entry of list.sort((a, b) => b.end - a.end)) {
+        const span = doc.createElement("span");
+        span.className = "eo-field-code";
+        span.dataset.eoFieldCode = entry.code;
+        span.setAttribute("contenteditable", "false");
+        if (typeof node.splitText === "function") {
+          const tail = node.splitText(entry.end);
+          node.parentNode?.insertBefore(span, tail);
+        } else {
+          const full = String(node.data ?? "");
+          node.data = full.slice(0, entry.end);
+          const tail = doc.createTextNode(full.slice(entry.end));
+          const parent = node.parentNode;
+          if (parent) {
+            parent.insertBefore(span, node.nextSibling);
+            parent.insertBefore(tail, span.nextSibling);
+          }
+        }
+        inserted += 1;
+      }
+    }
+    return inserted;
+  }
+
+  // The matches of every term over the text as it was before any mark went in, with overlapping terms resolved by the
+  // longer one (then concordance order) so a mark of one term never hides another term's match.
+  function concordanceHits(env, prepared) {
+    const all = [];
+    for (let order = 0; order < prepared.length; order += 1) {
+      const { term, code } = prepared[order];
+      const found = findOccurrences(env, term);
+      if (found.error) return found;
+      for (const hit of found.hits) all.push({ node: hit.node, start: hit.end - term.length, end: hit.end, code, order });
+    }
+    const byNode = new Map();
+    for (const hit of all) {
+      if (!byNode.has(hit.node)) byNode.set(hit.node, []);
+      byNode.get(hit.node).push(hit);
+    }
+    const chosen = [];
+    for (const list of byNode.values()) {
+      list.sort((a, b) => a.start - b.start || b.end - a.end || a.order - b.order);
+      let lastEnd = -1;
+      for (const hit of list) {
+        if (hit.start < lastEnd) continue;
+        chosen.push(hit);
+        lastEnd = hit.end;
+      }
+    }
+    return { hits: chosen };
+  }
+
   // 자동 표시: every concordance term is marked at every occurrence (case-sensitive), each with its own XE entry, in one undo.
   function autoMarkEntries(env, entries) {
     const prepared = [];
@@ -259,21 +344,13 @@
     if (prepared.length === 0) return { error: MSG_NO_CONCORDANCE };
     const doc = env?.document;
     if (!env?.editor || !doc) return { error: MSG_EMPTY };
-    let total = 0;
-    for (const { term } of prepared) {
-      const found = findOccurrences(env, term);
-      if (found.error) return found;
-      total += found.hits.length;
-      if (total > MAX_MARK_ALL) return { error: `자동 표시 한도(${MAX_MARK_ALL}건)를 초과했습니다` };
-    }
-    if (total === 0) return { count: 0 };
+    const found = concordanceHits(env, prepared);
+    if (found.error) return found;
+    if (found.hits.length > MAX_MARK_ALL) return { error: `자동 표시 한도(${MAX_MARK_ALL}건)를 초과했습니다` };
+    if (found.hits.length === 0) return { count: 0 };
     let inserted = 0;
     const apply = () => {
-      for (const { term, code } of prepared) {
-        const found = findOccurrences(env, term);
-        if (found.error || found.hits.length === 0) continue;
-        inserted += insertMarks(doc, found.hits, code);
-      }
+      inserted = insertEntryMarks(doc, found.hits);
       return { changed: inserted > 0 };
     };
     if (typeof env.runs?.withUndo === "function") env.runs.withUndo(apply);
@@ -374,6 +451,7 @@
     const type = VALID_INDEX_TYPES.has(nav.dataset.idxType)
       ? nav.dataset.idxType
       : hasRuninSwitch(nav.dataset.eoTocSwitches) ? "runin" : "indented";
+    const switchLang = INDEX_LANG_BY_ID[switchArgument(switchTokens(nav.dataset.eoTocSwitches), "\\z") || ""] || "";
     let styleDefs = {};
     try { styleDefs = nav.dataset.tocStyleDefs ? JSON.parse(nav.dataset.tocStyleDefs) : {}; } catch { styleDefs = {}; }
     return {
@@ -382,7 +460,7 @@
       type,
       leader: VALID_INDEX_LEADERS.has(nav.dataset.idxLeader) ? nav.dataset.idxLeader : "dot",
       format: VALID_INDEX_FORMATS.has(nav.dataset.idxFormat) ? nav.dataset.idxFormat : "template",
-      lang: VALID_INDEX_LANGS.has(nav.dataset.idxLang) ? nav.dataset.idxLang : "ko",
+      lang: VALID_INDEX_LANGS.has(nav.dataset.idxLang) ? nav.dataset.idxLang : VALID_INDEX_LANGS.has(switchLang) ? switchLang : "ko",
       styleDefs,
     };
   }
@@ -406,7 +484,8 @@
       lang: VALID_INDEX_LANGS.has(input.lang) ? input.lang : "ko",
     };
     const nav = G().createBlock(root.ownerDocument, G().encodeIndex(norm.columns, norm.rightAlign), old);
-    const switches = setRuninSwitch(nav.dataset.eoTocSwitches, norm.type === "runin");
+    let switches = setRuninSwitch(nav.dataset.eoTocSwitches, norm.type === "runin");
+    switches = setSwitchArgument(switches, "\\z", norm.lang === "ko" ? null : INDEX_LANG_IDS[norm.lang]);
     if (switches === undefined) delete nav.dataset.eoTocSwitches;
     else nav.dataset.eoTocSwitches = switches;
     nav.dataset.idxType = norm.type;

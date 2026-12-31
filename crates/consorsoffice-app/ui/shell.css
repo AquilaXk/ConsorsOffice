@@ -6981,3 +6981,163 @@ body.sheet-split-resizing {
   color: var(--ui-text-muted);
   font-weight: 400;
 }
+
+@media (forced-colors: active) {
+  .tool-dialog .dialog-wrap,
+  .menu-dropdown,
+  .md-sub-panel,
+  .custom-select-menu {
+    border-width: var(--control-border-width);
+    border-style: solid;
+    border-color: CanvasText;
+    background-color: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+
+  .md-item,
+  .menu-title,
+  .custom-select-option {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+
+  .md-item:hover:not(.disabled):not([aria-disabled="true"]),
+  .md-item:focus-visible,
+  .md-item.active,
+  .md-item[role="menuitemradio"][aria-checked="true"],
+  .md-item[role="menuitemcheckbox"][aria-checked="true"],
+  .custom-select-option:hover,
+  .custom-select-option[aria-selected="true"] {
+    background-color: Highlight;
+    color: HighlightText;
+    outline: var(--focus-ring-width) solid Highlight;
+  }
+
+  .md-item.disabled,
+  .md-item:disabled,
+  .md-item[aria-disabled="true"] {
+    opacity: 1;
+    background-color: Canvas;
+    color: GrayText;
+  }
+
+  .dialog-tab,
+  .sheet-tab-btn {
+    border-width: var(--control-border-width);
+    border-style: solid;
+    border-color: ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+
+  .dialog-tab.active,
+  .dialog-tab[aria-selected="true"],
+  .sheet-tab-btn.active,
+  .sheet-tab-btn[aria-selected="true"] {
+    border-color: Highlight;
+    background-color: SelectedItem;
+    color: SelectedItemText;
+  }
+
+  .sb-btn,
+  .eo-ribbon-btn,
+  .eo-home-btn {
+    border-width: var(--button-border-width);
+    border-style: solid;
+    border-color: ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+
+  .sb-btn:hover:not(:disabled),
+  .sb-btn.active,
+  .sb-btn[aria-pressed="true"],
+  .eo-ribbon-btn:hover:not(:disabled),
+  .eo-ribbon-btn.active,
+  .eo-home-btn:hover:not(:disabled),
+  .eo-home-btn.active {
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .sb-btn:disabled,
+  .eo-ribbon-btn:disabled,
+  .eo-home-btn:disabled {
+    opacity: 1;
+    border-color: GrayText;
+    background-color: ButtonFace;
+    color: GrayText;
+  }
+
+  .dialog-input,
+  .dialog-text-input,
+  .dialog-select,
+  .custom-select-trigger,
+  .tool-dialog input[type="checkbox"],
+  .tool-dialog input[type="radio"] {
+    border-width: var(--control-border-width);
+    border-style: solid;
+    border-color: ButtonText;
+    background-color: Canvas;
+    color: CanvasText;
+  }
+
+  .dialog-input:disabled,
+  .dialog-text-input:disabled,
+  .dialog-select:disabled,
+  .custom-select-trigger:disabled,
+  .tool-dialog input[type="checkbox"]:disabled,
+  .tool-dialog input[type="radio"]:disabled {
+    border-color: GrayText;
+    color: GrayText;
+  }
+
+  .dialog-tab:focus-visible,
+  .sb-btn:focus-visible,
+  .custom-select-trigger:focus-visible,
+  .dialog-input:focus-visible,
+  .dialog-text-input:focus-visible,
+  .dialog-select:focus-visible {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: var(--control-border-width);
+  }
+
+  .eo-chevron {
+    forced-color-adjust: none;
+    background-color: currentColor;
+  }
+
+  .eo-icon {
+    forced-color-adjust: auto;
+    color: currentColor;
+  }
+
+  .custom-select-arrow {
+    color: ButtonText;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .tool-dialog .dialog-wrap,
+  .menu-dropdown,
+  .dialog-tab,
+  .dialog-input,
+  .dialog-text-input,
+  .dialog-select,
+  .custom-select-trigger,
+  .sb-btn {
+    border-color: var(--ui-text);
+  }
+
+  .dialog-tab:focus-visible,
+  .sb-btn:focus-visible,
+  .custom-select-trigger:focus-visible,
+  .dialog-input:focus-visible,
+  .dialog-text-input:focus-visible,
+  .dialog-select:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-focus-border);
+    outline-offset: var(--control-border-width);
+  }
+}

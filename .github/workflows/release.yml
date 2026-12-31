@@ -189,6 +189,21 @@ jobs:
             node scripts/release-notes.mjs "$NOTES_FILE" "$VERSION"
           fi
 
+      # Generate a deterministic CycloneDX 1.5 SBOM as a workflow artifact without altering the 18
+      # GitHub Release asset filenames verified by post-release-check.mjs.
+      - name: Generate CycloneDX 1.5 SBOM
+        if: steps.published.outputs.skip != 'true'
+        run: node scripts/generate-sbom.mjs --output sbom.cdx.json
+
+      - name: Upload CycloneDX SBOM workflow artifact
+        if: steps.published.outputs.skip != 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-sbom-cdx
+          path: sbom.cdx.json
+          retention-days: 30
+          if-no-files-found: error
+
   # Mandatory full CI gate before any release build or publish (PD-536): invokes ci-full.yml
   # with the exact trigger SHA and explicit least-privilege secrets (no secrets: inherit).
   full-gate:
@@ -224,6 +239,10 @@ jobs:
     # Each job compiles one target with thin LTO and one codegen unit (PD-276), half of the two-target
     # build that took 50 min before LTO.
     timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -411,6 +430,13 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: node scripts/release-assets.mjs verify-platform "$PLATFORM" dist "$VERSION"
 
+      - name: Attest the macOS release packages build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/ConsorsOffice-${{ matrix.platform }}.dmg
+            dist/ConsorsOffice-${{ matrix.platform }}.app.tar.gz
+
       - name: Upload macOS release artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -589,6 +615,10 @@ jobs:
     if: needs.prepare.outputs.skip != 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -652,6 +682,11 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
           VERSION: ${{ needs.prepare.outputs.version }}
         run: node scripts/release-assets.mjs verify-platform "$PLATFORM" dist "$VERSION"
+
+      - name: Attest the Linux release packages build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/ConsorsOffice-${{ matrix.platform }}.*
 
       - name: Upload Linux release artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

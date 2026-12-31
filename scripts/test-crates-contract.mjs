@@ -30,6 +30,7 @@ const CRATE_LAYOUT = {
     "linux",
     "src",
     "tauri.conf.json",
+    "tauri.enterprise.windows.json",
     "tests",
   ],
   "crates/consorsoffice-formats": ["Cargo.toml", "src", "tests"],

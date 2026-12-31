@@ -93,9 +93,9 @@ const auditFixture = (options = {}) =>
 test("the repository docs directory satisfies the tracked, index, reference and media contract", () => {
   const audit = auditDocsDir(REPO);
   assert.deepEqual(audit.problems, []);
-  assert.equal(audit.summary.trackedFiles, 34);
-  assert.equal(audit.summary.diskFiles, 34);
-  assert.equal(audit.summary.markdownFiles, 30);
+  assert.equal(audit.summary.trackedFiles, 35);
+  assert.equal(audit.summary.diskFiles, 35);
+  assert.equal(audit.summary.markdownFiles, 31);
   assert.equal(audit.summary.releaseNotes, 7);
   assert.equal(audit.summary.mediaFiles, 2);
   assert.equal(audit.summary.imageFiles, 3);

@@ -1897,3 +1897,91 @@
 :root[data-theme-effective="dark"] .home-recovery-btn.is-primary {
   color: var(--ui-bg);
 }
+
+@media (forced-colors: active) {
+  .dialog-btn,
+  .update-notice__button,
+  .update-pill,
+  .home-recovery-btn {
+    border-width: var(--button-border-width);
+    border-style: solid;
+    border-color: ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+
+  .dialog-btn-primary,
+  .update-notice__button--primary,
+  .home-recovery-btn.is-primary {
+    border-width: var(--button-border-width);
+    border-style: solid;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .dialog-btn:hover:not(:disabled),
+  .dialog-btn-primary:hover:not(:disabled),
+  .update-notice__button:hover:not(:disabled),
+  .update-notice__button--primary:hover:not(:disabled),
+  .update-pill:hover:not(:disabled),
+  .home-recovery-btn:hover:not(:disabled) {
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .dialog-btn:disabled,
+  .dialog-btn-primary:disabled,
+  .update-notice__button:disabled,
+  .update-pill:disabled,
+  .home-recovery-btn:disabled {
+    opacity: 1;
+    border-color: GrayText;
+    background-color: ButtonFace;
+    color: GrayText;
+  }
+
+  .update-notice,
+  .home-recovery-card,
+  .home-recent-track[data-view="grid"] .home-recent-card {
+    border-width: var(--control-border-width);
+    border-style: solid;
+    border-color: CanvasText;
+    background-color: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+
+  .dialog-btn:focus-visible,
+  .dialog-btn-primary:focus-visible,
+  .update-notice__button:focus-visible,
+  .update-pill:focus-visible,
+  .home-recovery-btn:focus-visible,
+  .home-recent-card:focus-visible {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: var(--control-border-width);
+  }
+}
+
+@media (prefers-contrast: more) {
+  .dialog-btn,
+  .update-notice,
+  .update-notice__button,
+  .update-pill,
+  .home-recovery-card,
+  .home-recovery-btn,
+  .home-recent-track[data-view="grid"] .home-recent-card {
+    border-color: var(--ui-text);
+  }
+
+  .dialog-btn:focus-visible,
+  .dialog-btn-primary:focus-visible,
+  .update-notice__button:focus-visible,
+  .update-pill:focus-visible,
+  .home-recovery-btn:focus-visible,
+  .home-recent-card:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-focus-border);
+    outline-offset: var(--control-border-width);
+  }
+}

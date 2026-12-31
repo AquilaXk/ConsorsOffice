@@ -807,3 +807,81 @@ select:focus-visible,
 ::highlight(eo-ref-3) { color: var(--sheet-ref-3, var(--accent-primary)); }
 ::highlight(eo-ref-4) { color: var(--sheet-ref-4, var(--accent-primary)); }
 ::highlight(eo-ref-5) { color: var(--sheet-ref-5, var(--accent-primary)); }
+
+@media (forced-colors: active) {
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible,
+  [contenteditable="true"]:focus-visible {
+    outline: var(--focus-ring-width) solid Highlight;
+    outline-offset: var(--control-border-width);
+  }
+  .tb-btn,
+  .eo-glyph-btn,
+  .action-btn,
+  .secondary-btn {
+    border-width: var(--button-border-width);
+    border-style: solid;
+    border-color: ButtonText;
+    background-color: ButtonFace;
+    color: ButtonText;
+  }
+  .tb-btn:hover:not(:disabled),
+  .tb-btn.active,
+  .tb-btn[aria-pressed="true"],
+  .eo-glyph-btn:hover:not(:disabled),
+  .eo-glyph-btn.active,
+  .action-btn:hover:not(:disabled),
+  .secondary-btn:hover:not(:disabled) {
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  .tb-btn:disabled,
+  .eo-glyph-btn:disabled,
+  .action-btn:disabled,
+  .secondary-btn:disabled,
+  .tb-btn[aria-disabled="true"] {
+    opacity: 1;
+    border-color: GrayText;
+    background-color: ButtonFace;
+    color: GrayText;
+  }
+  .sb-select,
+  .sb-size-input,
+  .editor-surface,
+  .sheet-table th,
+  .sheet-table td {
+    border-color: CanvasText;
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  .sheet-table td.selected-cell,
+  .slide-sorter-cell.active,
+  .slide-thumb:focus-visible {
+    outline: var(--focus-ring-width) solid Highlight;
+  }
+  a {
+    color: LinkText;
+  }
+}
+
+@media (prefers-contrast: more) {
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible,
+  [contenteditable="true"]:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-focus-border);
+    outline-offset: var(--control-border-width);
+  }
+  .sb-select,
+  .editor-surface,
+  .sheet-table th,
+  .sheet-table td {
+    border-color: var(--ui-text);
+  }
+}

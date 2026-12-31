@@ -759,5 +759,8 @@
   "test-webui-doc-options-proofing-pd1150.mjs": 1,
   "test-webui-doc-options-save-pd1151.mjs": 1,
   "test-webui-hwp-window-list-dialog-pd1152.mjs": 2,
-  "test-webui-sheet-slide-options-proofing-pd1155.mjs": 2
+  "test-webui-sheet-slide-options-proofing-pd1155.mjs": 2,
+  "test-enterprise-deployment-contract.mjs": 1,
+  "test-generate-sbom.mjs": 1,
+  "test-webui-forced-colors.mjs": 1
 }

@@ -193,7 +193,9 @@ test("workflow defaults are read-only and write scopes stay pinned to the jobs t
     },
     ".github/workflows/release.yml": {
       "full-gate": { contents: "read", issues: "write" },
+      "release-macos": { contents: "read", "id-token": "write", attestations: "write" },
       "build-windows-release": { contents: "read", "id-token": "write", attestations: "write" },
+      "build-linux-release": { contents: "read", "id-token": "write", attestations: "write" },
       "publish-release": { contents: "write", "pull-requests": "read" },
       "release-timings": { contents: "read", actions: "read" },
     },
@@ -1009,8 +1011,12 @@ test("workflow artifact uploads declare bounded retention, unique names, no over
     assert.equal(upload.fields["if-no-files-found"], "error", `${upload.rel}:${upload.line} missing release staging files fail the job`);
     assert.match(upload.jobText, /scripts\/release-assets\.mjs stage [^\n]*\bdist\b/, `${upload.rel}:${upload.line} uploads the staged release directory`);
   }
-  const logUploads = releaseUploads.filter((upload) => !distUploads.includes(upload));
-  assert.equal(logUploads.length, 2, "release.yml uploads only failure logs besides staged release artifacts");
+  const sbomUploads = releaseUploads.filter((upload) => upload.fields.name === "consorsoffice-sbom-cdx");
+  assert.equal(sbomUploads.length, 1, "release.yml uploads one CycloneDX SBOM workflow artifact");
+  assert.deepEqual(sbomUploads[0].paths, ["sbom.cdx.json"], "release.yml SBOM artifact uploads sbom.cdx.json");
+  assert.equal(sbomUploads[0].fields["if-no-files-found"], "error", "release.yml SBOM artifact fails when missing");
+  const logUploads = releaseUploads.filter((upload) => !distUploads.includes(upload) && !sbomUploads.includes(upload));
+  assert.equal(logUploads.length, 2, "release.yml uploads only failure logs besides staged release artifacts and SBOM");
   for (const upload of logUploads) {
     assert.match(upload.block, /^\s+if:\s*failure\(\)/m, `${upload.rel}:${upload.line} non-release upload is failure-only diagnostics`);
   }

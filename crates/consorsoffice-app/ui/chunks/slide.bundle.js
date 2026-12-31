@@ -7282,6 +7282,12 @@
       preview.appendChild(card);
       btn.appendChild(preview);
       btn.addEventListener("click", () => onPick?.(tile));
+      if (typeof options.onPreview === "function") {
+        btn.addEventListener("mouseenter", () => options.onPreview(tile));
+        btn.addEventListener("focusin", () => options.onPreview(tile));
+        btn.addEventListener("mouseleave", () => options.onPreview(null, tile));
+        btn.addEventListener("focusout", () => options.onPreview(null, tile));
+      }
       return btn;
     });
     container.replaceChildren(...buttons);
@@ -7388,6 +7394,7 @@
     if (!activePopup) return;
     const state = activePopup;
     activePopup = null;
+    state.restorePreview?.();
     state.document.removeEventListener("click", state.outside, true);
     state.document.removeEventListener("keydown", state.key, true);
     state.popup.hidden = true;
@@ -7403,24 +7410,41 @@
     const title = popup.querySelector(".eo-theme-popup-title");
     const grid = popup.querySelector(".eo-theme-popup-grid");
     if (title) title.textContent = options.title || "";
-    renderThemeTiles(document, grid, options.tiles || [], options.selectedId || "", (tile) => {
-      const pick = activePopup?.onPick;
-      closeThemePopup(false);
-      pick?.(tile);
-    }, { tileClass: options.tileClass || "" });
-    popup.hidden = false;
-    popup.dataset.module = options.module || "";
-    positionThemePopup(popup, options.anchorRect || defaultPopupAnchor(document));
     const state = {
       popup,
       document,
       onPick: options.onPick,
       onOptions: options.onOptions,
+      onPreview: options.onPreview || null,
+      previewed: null,
       ignore: options.ignore || null,
       anchorEl: options.anchorEl || null,
       outside: null,
       key: null,
     };
+    const setPreview = (tile) => {
+      if (!state.onPreview) return;
+      if (tile && state.previewed?.id === tile.id) return;
+      if (!tile && !state.previewed) return;
+      const previous = state.previewed;
+      state.previewed = tile || null;
+      state.onPreview(tile, previous);
+    };
+    state.restorePreview = () => {
+      if (!state.previewed) return;
+      const previous = state.previewed;
+      state.previewed = null;
+      state.onPreview?.(null, previous);
+    };
+    renderThemeTiles(document, grid, options.tiles || [], options.selectedId || "", (tile) => {
+      state.restorePreview();
+      const pick = state.onPick;
+      closeThemePopup(false);
+      pick?.(tile);
+    }, { tileClass: options.tileClass || "", onPreview: state.onPreview ? (tile) => setPreview(tile) : null });
+    popup.hidden = false;
+    popup.dataset.module = options.module || "";
+    positionThemePopup(popup, options.anchorRect || defaultPopupAnchor(document));
     state.outside = (ev) => {
       if (!activePopup) return;
       if (popup.contains(ev.target)) return;
@@ -7526,6 +7550,28 @@
       return { cur, title: currentName || cur.name };
     }
 
+    let livePreviewSnapshot = null;
+
+    function repaintDeck() {
+      getPanels()?.renderSlideDeck?.(getActiveSlideIndex());
+      host.__CONSORSOFFICE_SLIDE_THEME_GALLERY_REFRESH__?.();
+    }
+
+    function previewTheme(tile) {
+      if (livePreviewSnapshot) {
+        const saved = livePreviewSnapshot;
+        livePreviewSnapshot = null;
+        deck.splice(0, deck.length, ...saved);
+        repaintDeck();
+      }
+      if (!tile) return;
+      if (host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideLivePreview?.() === false) return;
+      if (!Array.isArray(deck) || deck.length === 0) return;
+      livePreviewSnapshot = structuredClone(deck);
+      applyThemeToDeck(deck, themeById(tile.id), { applyBackground: true });
+      repaintDeck();
+    }
+
     function open() {
       const { cur, title } = currentSlideTheme();
       const strip = $("eo-theme-strip-viewport")?.getBoundingClientRect?.();
@@ -7537,8 +7583,15 @@
         tiles: THEMES,
         selectedId: cur.id,
         anchorRect,
-        onPick: (tile) => applyThemeWithUndo(themeById(tile.id), { applyBackground: true }),
-        onOptions: () => openOptions(),
+        onPick: (tile) => {
+          livePreviewSnapshot = null;
+          applyThemeWithUndo(themeById(tile.id), { applyBackground: true });
+        },
+        onPreview: previewTheme,
+        onOptions: () => {
+          livePreviewSnapshot = null;
+          openOptions();
+        },
       });
     }
 

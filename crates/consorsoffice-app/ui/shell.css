@@ -5688,7 +5688,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="sheet-theme-fonts"],
 .custom-select[data-select-id="sheet-analysis-tool"],
 .custom-select[data-select-id="sheet-opt-calc-mode"],
-.custom-select[data-select-id="sheet-opt-a11y-screentip-style"],
 .custom-select[data-select-id="doc-design-fonts"],
 .custom-select[data-select-id="doc-restrict-edit"],
 .custom-select[data-select-id="doc-env-size"],
@@ -5717,7 +5716,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .custom-select[data-select-id="slide-colors-bg"],
 .custom-select[data-select-id="slide-qs-preset"],
 .custom-select[data-select-id="slide-shape-type"],
-.custom-select[data-select-id="slide-opt-a11y-screentip-style"] { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
 /* PD-1167: SHEET·SLIDE 옵션 저장 탭 형식 콤보는 공통 lg(200px) 토큰으로 고정한다.
    ODS/ODP 선택지를 포함한 모든 선택지가 말줄임 없이 들어가며 행 끝까지 늘어나지 않는다. */
 #sheet-options-dialog .custom-select[data-select-id="sheet-opt-save-fmt"],
@@ -5911,9 +5909,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 .sheet-fn-autocomplete-item.active { background: var(--color-accent-bg); }
 #doc-options-dialog .doc-opt-mark-row > .dialog-checkbox { min-width: var(--options-mark-col-width); }
 /* PD-1146: 일반 탭 다중 디스플레이 하위 제목·라디오·개인 정보 설정 버튼과 테마 행 인라인 체크박스. */
-#doc-options-dialog .doc-opt-subhead-row { margin-bottom: var(--space-2); }
-#doc-options-dialog .doc-opt-subhead { font-size: var(--font-size-sm); color: var(--color-text); }
-#doc-options-dialog .doc-opt-radio-row { margin-bottom: var(--space-2); }
 #doc-options-dialog .doc-opt-theme-row { gap: var(--label-control-gap); }
 #doc-options-dialog .doc-opt-theme-row > .custom-select { width: var(--control-width-md); min-width: 0; }
 #doc-options-dialog .doc-opt-mark-glyph,
@@ -6069,8 +6064,6 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-opt-authoring-add-dialog #doc-opt-authoring-add-list { min-height: var(--options-lang-add-list-height); max-height: var(--options-lang-add-list-height); margin-bottom: var(--space-3); padding: var(--space-1); overflow-y: auto; }
 #doc-opt-display-add-dialog .dialog-status-row:has(> :empty),
 #doc-opt-authoring-add-dialog .dialog-status-row:has(> :empty) { display: none; }
-#doc-options-dialog .custom-select[data-select-id="doc-opt-screentip-style"],
-#doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-screentip-style"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-save-fmt"] { width: var(--control-width-xl); }
 #doc-options-dialog .custom-select[data-select-id="doc-opt-a11y-sound-scheme"],
 #doc-options-dialog .custom-select[data-select-id="doc-opt-language"],

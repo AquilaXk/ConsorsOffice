@@ -56,17 +56,11 @@ test("PD-1136 accessibility tab matches Korean real captures 1:1 with no fabrica
   ]);
 
   const labels = [...panel.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim());
-  assert.deepEqual(labels, ["소리 구성표", "화면 설명 스타일"]);
+  assert.deepEqual(labels, ["소리 구성표"]);
+  assert.equal(byId(h, "doc-opt-a11y-screentip-style"), null, "screen tip style option is removed");
 
   const soundSchemes = [...byId(h, "doc-opt-a11y-sound-scheme").querySelectorAll("option")].map((o) => [o.value, o.textContent.trim()]);
   assert.deepEqual(soundSchemes, [["modern", "현대형"], ["classic", "클래식"]]);
-
-  const tipStyles = [...byId(h, "doc-opt-a11y-screentip-style").querySelectorAll("option")].map((o) => [o.value, o.textContent.trim()]);
-  assert.deepEqual(tipStyles, [
-    ["full", "화면 설명에 기능 설명 표시"],
-    ["name", "화면 설명에 기능 설명 표시 안 함"],
-    ["none", "화면 설명 표시 안 함"],
-  ]);
 
   // Sound scheme combo starts disabled while sound feedback is off, and enables when checked.
   const soundCb = byId(h, "doc-opt-a11y-sound");
@@ -167,44 +161,32 @@ test("PD-1136 sound feedback plays offline Web Audio tones for modern/classic sc
   assert.equal(calls[1].freqs[0][0], 880);
 });
 
-test("PD-1136 ScreenTip style syncs between General and Accessibility tabs and controls ribbon button titles", async () => {
+test("PD-1136 ScreenTip style is fixed to full and only the shortcut suffix stays configurable", async () => {
   const h = await createRunHarness([p("본문")]);
   const opts = h.host.__CONSORSOFFICE_DOC_OPTIONS__;
+  assert.equal(opts.getAll().screenTipStyle, undefined, "screen tip style storage key is removed");
 
-  // Open options: changing Accessibility ScreenTip style syncs General tab immediately.
   await run(h, "doc-options");
+  assert.equal(byId(h, "doc-opt-screentip-style"), null);
   await tab(h, "accessibility");
-  byId(h, "doc-opt-a11y-screentip-style").value = "none";
-  byId(h, "doc-opt-a11y-screentip-style").dispatchEvent({ type: "change", bubbles: true });
-  assert.equal(byId(h, "doc-opt-screentip-style").value, "none");
-  await confirm(h);
-  assert.equal(opts.screenTipStyle(), "none");
-
-  const quickSave = h.document.querySelector('#eo-titlebar [data-eo-quick="save"]');
-  assert.ok(quickSave, "quick save button exists");
-  assert.equal(quickSave.getAttribute("title"), null, "none hides title tooltip");
-  assert.ok(quickSave.getAttribute("aria-label"), "aria-label remains intact");
-
-  // Re-enable full ScreenTips with shortcut keys off -> title shows label without shortcut suffix.
-  await run(h, "doc-options");
-  await tab(h, "general");
-  byId(h, "doc-opt-screentip-style").value = "full";
-  byId(h, "doc-opt-screentip-style").dispatchEvent({ type: "change", bubbles: true });
-  assert.equal(byId(h, "doc-opt-a11y-screentip-style").value, "full");
-  await tab(h, "accessibility");
-  byId(h, "doc-opt-a11y-shortcuts").checked = false;
-  await confirm(h);
+  assert.equal(byId(h, "doc-opt-a11y-screentip-style"), null);
 
   const redoBtn = h.document.querySelector('#eo-titlebar [data-eo-quick="redo"]');
+  assert.ok(redoBtn, "quick redo button exists");
+  const initialTitle = redoBtn.getAttribute("title");
+  assert.ok(initialTitle && initialTitle.startsWith("다시 실행"), "full screen tip keeps the feature name");
+
+  byId(h, "doc-opt-a11y-shortcuts").checked = false;
+  await confirm(h);
   assert.equal(redoBtn.getAttribute("title"), "다시 실행");
   assert.doesNotMatch(redoBtn.getAttribute("title"), /\(/);
 
-  // Turning shortcuts back on restores shortcut suffix when one exists.
   await run(h, "doc-options");
   await tab(h, "accessibility");
   byId(h, "doc-opt-a11y-shortcuts").checked = true;
   await confirm(h);
   assert.equal(opts.a11yScreenTipShortcuts(), true);
+  assert.equal(redoBtn.getAttribute("title"), initialTitle);
 });
 
 test("PD-1136 showStartScreen false skips home screen into DOC workspace on start launch", async () => {

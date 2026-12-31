@@ -1749,6 +1749,9 @@
   --options-label-width: 168px;
   --options-mark-col-width: 164px;
   --options-checklist-height: 280px;
+  --quick-analysis-panel-width: 328px;
+  --quick-analysis-tile-width: 52px;
+  --quick-analysis-icon-size: 28px;
   --options-qat-action-width: 72px;
   --options-ribbon-action-width: 84px;
   --options-ribbon-tree-height: 300px;

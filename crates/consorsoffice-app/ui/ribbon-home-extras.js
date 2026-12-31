@@ -324,7 +324,15 @@
         }
         tile.appendChild(swatches);
         tile.appendChild(el("span", "eo-ribbon-gallery-caption", theme.name));
+        const previewTheme = () => {
+          if (host.__CONSORSOFFICE_DOC_OPTIONS__?.livePreview?.() === false) return;
+          design?.previewPreset?.(theme.id);
+        };
+        tile.addEventListener("mouseenter", previewTheme);
+        tile.addEventListener("mouseleave", () => design?.endPreview?.());
+        tile.addEventListener("blur", () => design?.endPreview?.());
         tile.addEventListener("click", () => {
+          design?.endPreview?.();
           if (design?.applyPreset?.(theme.id)) mark();
         });
         strip.appendChild(tile);

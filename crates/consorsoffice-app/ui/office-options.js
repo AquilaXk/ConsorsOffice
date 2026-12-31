@@ -13,7 +13,6 @@
   const SHEET_SAVE_FORMATS = new Set(["xlsx", "ods", "csv"]);
   const SLIDE_SAVE_FORMATS = new Set(["pptx", "odp"]);
   const SLIDE_ASPECTS = new Set(["16:9", "4:3"]);
-  const SCREENTIP_STYLES = new Set(["full", "name", "none"]);
   const SOUND_SCHEMES = new Set(["modern", "classic"]);
   const SHEET_FONT_SIZE_PRESETS = Object.freeze([8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]);
   const QUICK_TOOLBAR_POSITIONS = new Set(["above", "below"]);
@@ -138,9 +137,12 @@
     a11ySound: false,
     a11ySoundScheme: "modern",
     a11yAnimation: true,
-    screenTipStyle: "full",
     showFunctionScreenTips: true,
     showStartScreen: true,
+    // 사용자 인터페이스 옵션
+    miniToolbar: true,
+    quickAnalysis: true,
+    livePreview: true,
     // 빠른 실행 도구 모음 (PD-1149)
     showQuickToolbar: true,
     quickToolbarPosition: "above",
@@ -172,9 +174,11 @@
     a11yLiveCheck: false,
     a11ySound: false,
     a11ySoundScheme: "modern",
-    screenTipStyle: "full",
     a11yScreenTipShortcuts: true,
     showStartScreen: true,
+    // 사용자 인터페이스 옵션
+    miniToolbar: true,
+    livePreview: true,
     // 빠른 실행 도구 모음 (PD-1149)
     showQuickToolbar: true,
     quickToolbarPosition: "above",
@@ -270,9 +274,11 @@
       a11ySound: typeof src.a11ySound === "boolean" ? src.a11ySound : SHEET_DEFAULTS.a11ySound,
       a11ySoundScheme: SOUND_SCHEMES.has(src.a11ySoundScheme) ? src.a11ySoundScheme : SHEET_DEFAULTS.a11ySoundScheme,
       a11yAnimation: typeof src.a11yAnimation === "boolean" ? src.a11yAnimation : SHEET_DEFAULTS.a11yAnimation,
-      screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SHEET_DEFAULTS.screenTipStyle,
       showFunctionScreenTips: typeof src.showFunctionScreenTips === "boolean" ? src.showFunctionScreenTips : SHEET_DEFAULTS.showFunctionScreenTips,
       showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SHEET_DEFAULTS.showStartScreen,
+      miniToolbar: src.miniToolbar !== false,
+      quickAnalysis: src.quickAnalysis !== false,
+      livePreview: src.livePreview !== false,
       showQuickToolbar: typeof src.showQuickToolbar === "boolean" ? src.showQuickToolbar : SHEET_DEFAULTS.showQuickToolbar,
       quickToolbarPosition: QUICK_TOOLBAR_POSITIONS.has(src.quickToolbarPosition) ? src.quickToolbarPosition : SHEET_DEFAULTS.quickToolbarPosition,
       quickCommands: quick.quickCommands,
@@ -315,9 +321,10 @@
       a11yLiveCheck: typeof src.a11yLiveCheck === "boolean" ? src.a11yLiveCheck : SLIDE_DEFAULTS.a11yLiveCheck,
       a11ySound: typeof src.a11ySound === "boolean" ? src.a11ySound : SLIDE_DEFAULTS.a11ySound,
       a11ySoundScheme: SOUND_SCHEMES.has(src.a11ySoundScheme) ? src.a11ySoundScheme : SLIDE_DEFAULTS.a11ySoundScheme,
-      screenTipStyle: SCREENTIP_STYLES.has(src.screenTipStyle) ? src.screenTipStyle : SLIDE_DEFAULTS.screenTipStyle,
       a11yScreenTipShortcuts: typeof src.a11yScreenTipShortcuts === "boolean" ? src.a11yScreenTipShortcuts : SLIDE_DEFAULTS.a11yScreenTipShortcuts,
       showStartScreen: typeof src.showStartScreen === "boolean" ? src.showStartScreen : SLIDE_DEFAULTS.showStartScreen,
+      miniToolbar: src.miniToolbar !== false,
+      livePreview: src.livePreview !== false,
       showQuickToolbar: typeof src.showQuickToolbar === "boolean" ? src.showQuickToolbar : SLIDE_DEFAULTS.showQuickToolbar,
       quickToolbarPosition: QUICK_TOOLBAR_POSITIONS.has(src.quickToolbarPosition) ? src.quickToolbarPosition : SLIDE_DEFAULTS.quickToolbarPosition,
       quickCommands: quick.quickCommands,
@@ -481,9 +488,11 @@
       root.dataset.eoA11ySound = String(o.a11ySound);
       root.dataset.eoA11ySoundScheme = o.a11ySoundScheme;
       root.dataset.eoReduceMotion = String(!o.a11yAnimation);
-      root.dataset.eoScreentipStyle = o.screenTipStyle;
       root.dataset.eoFnScreenTips = String(o.showFunctionScreenTips);
       root.dataset.eoShowStartScreen = String(o.showStartScreen);
+      root.dataset.eoMiniToolbar = String(o.miniToolbar);
+      root.dataset.eoQuickAnalysis = String(o.quickAnalysis);
+      root.dataset.eoLivePreview = String(o.livePreview);
       syncProofingDomOptions(root, o, "SHEET");
     } else if (moduleCode === "SLIDE") {
       const o = getSlideOptions();
@@ -491,9 +500,10 @@
       root.dataset.eoA11ySound = String(o.a11ySound);
       root.dataset.eoA11ySoundScheme = o.a11ySoundScheme;
       root.dataset.eoReduceMotion = "false";
-      root.dataset.eoScreentipStyle = o.screenTipStyle;
       root.dataset.eoScreentipShortcuts = String(o.a11yScreenTipShortcuts);
       root.dataset.eoShowStartScreen = String(o.showStartScreen);
+      root.dataset.eoMiniToolbar = String(o.miniToolbar);
+      root.dataset.eoLivePreview = String(o.livePreview);
       syncProofingDomOptions(root, o, "SLIDE");
     }
   }
@@ -747,9 +757,11 @@
     kit.setSelect("sheet-opt-a11y-sound-scheme", o.a11ySoundScheme);
     syncSoundSchemeControl(document, "sheet-opt-a11y-sound", "sheet-opt-a11y-sound-scheme");
     kit.setChecked("sheet-opt-a11y-animation", o.a11yAnimation);
-    kit.setSelect("sheet-opt-a11y-screentip-style", o.screenTipStyle);
     kit.setChecked("sheet-opt-a11y-fn-screentips", o.showFunctionScreenTips);
     kit.setChecked("sheet-opt-a11y-start-screen", o.showStartScreen);
+    kit.setChecked("sheet-opt-mini-toolbar", o.miniToolbar);
+    kit.setChecked("sheet-opt-quick-analysis", o.quickAnalysis);
+    kit.setChecked("sheet-opt-live-preview", o.livePreview);
     setSheetA11yFontSelect(document, kit, fontSizePt);
   }
 
@@ -767,9 +779,10 @@
     kit.setChecked("slide-opt-a11y-sound", o.a11ySound);
     kit.setSelect("slide-opt-a11y-sound-scheme", o.a11ySoundScheme);
     syncSoundSchemeControl(document, "slide-opt-a11y-sound", "slide-opt-a11y-sound-scheme");
-    kit.setSelect("slide-opt-a11y-screentip-style", o.screenTipStyle);
     kit.setChecked("slide-opt-a11y-shortcuts", o.a11yScreenTipShortcuts);
     kit.setChecked("slide-opt-a11y-start-screen", o.showStartScreen);
+    kit.setChecked("slide-opt-mini-toolbar", o.miniToolbar);
+    kit.setChecked("slide-opt-live-preview", o.livePreview);
   }
 
   function syncSlideProofDependents(doc) {
@@ -1277,9 +1290,11 @@
           a11ySound: kit.checked("sheet-opt-a11y-sound"),
           a11ySoundScheme: kit.val("sheet-opt-a11y-sound-scheme"),
           a11yAnimation: kit.checked("sheet-opt-a11y-animation"),
-          screenTipStyle: kit.val("sheet-opt-a11y-screentip-style"),
           showFunctionScreenTips: kit.checked("sheet-opt-a11y-fn-screentips"),
           showStartScreen: kit.checked("sheet-opt-a11y-start-screen"),
+          miniToolbar: kit.checked("sheet-opt-mini-toolbar"),
+          quickAnalysis: kit.checked("sheet-opt-quick-analysis"),
+          livePreview: kit.checked("sheet-opt-live-preview"),
           ...(sheetQuickController?.getState?.() || {}),
           ...readProofingForm(doc, "SHEET"),
           ...(sheetProofingController?.getState?.() || {}),
@@ -1428,9 +1443,10 @@
           a11yLiveCheck: kit.checked("slide-opt-a11y-live"),
           a11ySound: kit.checked("slide-opt-a11y-sound"),
           a11ySoundScheme: kit.val("slide-opt-a11y-sound-scheme"),
-          screenTipStyle: kit.val("slide-opt-a11y-screentip-style"),
           a11yScreenTipShortcuts: kit.checked("slide-opt-a11y-shortcuts"),
           showStartScreen: kit.checked("slide-opt-a11y-start-screen"),
+          miniToolbar: kit.checked("slide-opt-mini-toolbar"),
+          livePreview: kit.checked("slide-opt-live-preview"),
           ...(slideQuickController?.getState?.() || {}),
           ...readProofingForm(doc, "SLIDE"),
           ...(slideProofingController?.getState?.() || {}),
@@ -1597,7 +1613,9 @@
     sheetA11ySound: () => getSheetOptions().a11ySound,
     sheetA11ySoundScheme: () => getSheetOptions().a11ySoundScheme,
     sheetA11yAnimation: () => getSheetOptions().a11yAnimation,
-    sheetScreenTipStyle: () => getSheetOptions().screenTipStyle,
+    sheetMiniToolbar: () => getSheetOptions().miniToolbar,
+    sheetQuickAnalysis: () => getSheetOptions().quickAnalysis,
+    sheetLivePreview: () => getSheetOptions().livePreview,
     sheetShowFunctionScreenTips: () => getSheetOptions().showFunctionScreenTips,
     sheetShowStartScreen: () => getSheetOptions().showStartScreen,
     sheetShowQuickToolbar: () => getSheetOptions().showQuickToolbar,
@@ -1636,7 +1654,8 @@
     slideA11yLiveCheck: () => getSlideOptions().a11yLiveCheck,
     slideA11ySound: () => getSlideOptions().a11ySound,
     slideA11ySoundScheme: () => getSlideOptions().a11ySoundScheme,
-    slideScreenTipStyle: () => getSlideOptions().screenTipStyle,
+    slideMiniToolbar: () => getSlideOptions().miniToolbar,
+    slideLivePreview: () => getSlideOptions().livePreview,
     slideA11yScreenTipShortcuts: () => getSlideOptions().a11yScreenTipShortcuts,
     slideShowStartScreen: () => getSlideOptions().showStartScreen,
     slideShowQuickToolbar: () => getSlideOptions().showQuickToolbar,

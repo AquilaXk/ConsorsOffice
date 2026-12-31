@@ -315,6 +315,16 @@
       }
       // PD-1067: the date dialog opens on "어제", the first option as shown in the reference capture.
       const values = { a: "", b: "", text: "", n: P.QUICK_DEFAULTS.n, period: "yesterday", unique: "dup" };
+      // Quick analysis entries (빠른 분석) preset 발생 날짜 and 중복/고유 before opening the same dialog.
+      const ds = document.documentElement?.dataset;
+      const presetPeriod = ds?.eoCfPeriod;
+      const presetUnique = ds?.eoCfUnique;
+      if (ds) {
+        delete ds.eoCfPeriod;
+        delete ds.eoCfUnique;
+      }
+      if (presetPeriod && PERIOD_LABELS.some(([value]) => value === presetPeriod)) values.period = presetPeriod;
+      if (presetUnique === "unique" || presetUnique === "dup") values.unique = presetUnique;
       const cell = activeCellText();
       if (spec.fields[0] === "a" && spec.fields.length === 1 && cell !== "" && Number.isFinite(Number(cell))) values.a = cell;
       if (kind === "text") values.text = cell;
@@ -606,6 +616,10 @@
 
     function previewTile(tile) {
       clearLeaveTimer();
+      if (host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetLivePreview?.() === false) {
+        revertHover();
+        return;
+      }
       if (dialog.session || tile.getAttribute("aria-disabled") === "true") return;
       const action = tile.dataset.sheetCf || "";
       const sheet = getActiveSheetName();

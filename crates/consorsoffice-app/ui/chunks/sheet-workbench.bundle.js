@@ -21583,6 +21583,16 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       }
       // PD-1067: the date dialog opens on "어제", the first option as shown in the reference capture.
       const values = { a: "", b: "", text: "", n: P.QUICK_DEFAULTS.n, period: "yesterday", unique: "dup" };
+      // Quick analysis entries (빠른 분석) preset 발생 날짜 and 중복/고유 before opening the same dialog.
+      const ds = document.documentElement?.dataset;
+      const presetPeriod = ds?.eoCfPeriod;
+      const presetUnique = ds?.eoCfUnique;
+      if (ds) {
+        delete ds.eoCfPeriod;
+        delete ds.eoCfUnique;
+      }
+      if (presetPeriod && PERIOD_LABELS.some(([value]) => value === presetPeriod)) values.period = presetPeriod;
+      if (presetUnique === "unique" || presetUnique === "dup") values.unique = presetUnique;
       const cell = activeCellText();
       if (spec.fields[0] === "a" && spec.fields.length === 1 && cell !== "" && Number.isFinite(Number(cell))) values.a = cell;
       if (kind === "text") values.text = cell;
@@ -21874,6 +21884,10 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
 
     function previewTile(tile) {
       clearLeaveTimer();
+      if (host.__CONSORSOFFICE_OFFICE_OPTIONS__?.sheetLivePreview?.() === false) {
+        revertHover();
+        return;
+      }
       if (dialog.session || tile.getAttribute("aria-disabled") === "true") return;
       const action = tile.dataset.sheetCf || "";
       const sheet = getActiveSheetName();
@@ -23780,8 +23794,712 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       });
     }
 
+    let miniRoot = null;
+    let quickRoot = null;
+    let quickPanel = null;
+    let quickTabs = null;
+    let quickBody = null;
+    let quickPrev = null;
+    let quickNext = null;
+    let miniBound = false;
+    let miniArmed = false;
+    let quickOpen = false;
+    let quickActiveTab = "format";
+
+    function officeOption(name, fallback) {
+      const value = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.[name]?.();
+      return value === undefined ? fallback : value === true;
+    }
+
+    const QUICK_CHART_UNSUPPORTED_TAG = "미지원";
+    const QUICK_CHART_UNSUPPORTED_REASON = "차트 엔진 미지원";
+
+    const QUICK_TABS = Object.freeze([
+      {
+        id: "format",
+        label: "서식",
+        items: Object.freeze([
+          { key: "data", label: "데이터", icon: "chart-bar", run: () => clickSheetCf("bar-grad-blue") },
+          { key: "scale", label: "색조", icon: "fill-color", run: () => clickSheetCf("scale-gyr") },
+          { key: "icons", label: "아이콘", icon: "conditional-format", run: () => clickSheetCf("icons-3arrows") },
+          { key: "greater", label: "보다 큼", icon: "arrow-up", run: () => clickSheetCf("quick-greater") },
+          { key: "less", label: "보다 작음", icon: "arrow-down", run: () => clickSheetCf("quick-less") },
+          { key: "equal", label: "같음", icon: "check", run: () => clickSheetCf("quick-equal") },
+          { key: "top10", label: "상위 10%", icon: "star", run: () => clickSheetCf("quick-top-percent") },
+          { key: "lastMonth", label: "지난 달", icon: "datetime", run: () => clickSheetCf("quick-date", { period: "lastMonth" }) },
+          { key: "lastWeek", label: "지난 주", icon: "datetime", run: () => clickSheetCf("quick-date", { period: "lastWeek" }) },
+          { key: "containsText", label: "텍스트 포함", icon: "search", run: () => clickSheetCf("quick-text") },
+          { key: "duplicate", label: "중복 값", icon: "copy", run: () => clickSheetCf("quick-dup", { unique: "dup" }) },
+          { key: "unique", label: "고유 값", icon: "copy", run: () => clickSheetCf("quick-dup", { unique: "unique" }) },
+          { key: "clearFormat", label: "서식 지우기", icon: "filter-clear", run: () => clickSheetCf("clear-selection") },
+        ]),
+      },
+      {
+        id: "chart",
+        label: "차트",
+        items: Object.freeze([
+          { key: "column", label: "묶은 세로 막대형", icon: "chart-bar", run: () => openChart("column") },
+          { key: "bar", label: "묶은 가로 막대형", icon: "chart-bar", run: () => openChart("bar") },
+          { key: "scatter", label: "분산형", icon: "chart-bar", run: () => openChart("scatter") },
+          { key: "line", label: "꺾은선형", icon: "chart-bar", run: () => openChart("line") },
+          { key: "pie", label: "원형", icon: "chart-bar", run: () => openChart("pie") },
+          { key: "stackedColumn", label: "누적 세로 막대형", icon: "chart-bar", disabled: true },
+          { key: "stackedBar", label: "누적 가로 막대형", icon: "chart-bar", disabled: true },
+          { key: "stock", label: "주식형", icon: "chart-bar", run: () => openChart("stock") },
+          { key: "surface", label: "표면형", icon: "chart-bar", disabled: true },
+          { key: "radar", label: "방사형", icon: "chart-bar", run: () => openChart("radar") },
+          { key: "area", label: "영역형", icon: "chart-bar", disabled: true },
+        ]),
+      },
+      {
+        id: "sum",
+        label: "합계",
+        items: Object.freeze([
+          { key: "sum", label: "합계", icon: "autosum", run: () => quickSum("sum") },
+          { key: "average", label: "평균", icon: "autosum", run: () => quickSum("average") },
+          { key: "count", label: "개수", icon: "autosum", run: () => quickSum("count") },
+          { key: "percent", label: "총 %", icon: "percent", run: () => quickSum("percent") },
+          { key: "cumulative", label: "누계", icon: "autosum", run: () => quickSum("cumulative") },
+        ]),
+      },
+      {
+        id: "table",
+        label: "표",
+        items: Object.freeze([
+          { key: "table", label: "표", icon: "table", run: () => runStructureAct("table-create") },
+          { key: "pivot", label: "새 피벗 테이블", icon: "table", run: () => openPivot() },
+        ]),
+      },
+      {
+        id: "sparkline",
+        label: "스파크라인",
+        items: Object.freeze([
+          { key: "line", label: "선", icon: "chart-bar", run: () => runStructureAct("spark-line") },
+          { key: "column", label: "열", icon: "chart-bar", run: () => runStructureAct("spark-column") },
+          { key: "winloss", label: "승패", icon: "chart-bar", run: () => runStructureAct("spark-winloss") },
+        ]),
+      },
+    ]);
+
+    function clickSheetCf(action, preset) {
+      const root = document.documentElement;
+      if (preset?.period && root?.dataset) root.dataset.eoCfPeriod = preset.period;
+      if (preset?.unique && root?.dataset) root.dataset.eoCfUnique = preset.unique;
+      const el = document.querySelector?.(`#menu-bar [data-sheet-cf="${action}"]`) || document.querySelector?.(`[data-sheet-cf="${action}"]`);
+      el?.click?.();
+    }
+
+    function openChart(type) {
+      host.__CONSORSOFFICE_SHEET_CONTROLLER__?.openChartDialog?.(null, type);
+    }
+
+    function openPivot() {
+      host.__CONSORSOFFICE_SHEET_CONTROLLER__?.openPivotDialog?.();
+    }
+
+    function runStructureAct(act) {
+      void host.__CONSORSOFFICE_SHEET_CONTROLLER__?.runSheetStructure?.(act);
+    }
+
+    function absoluteRefOf(r, c) {
+      return gridUtils.refOf(r, c).replace(/^([A-Z]+)(\d+)$/, "$$$1$$$2");
+    }
+
+    // 합계 tab: SUM/AVERAGE/COUNT below each numeric column, 총 % and 누계 to the right of the selected rows.
+    function quickSum(kind) {
+      const apply = host.__CONSORSOFFICE_SHEET_CONTROLLER__?.applyCellEdits;
+      if (typeof apply !== "function") return;
+      const rg = effectiveRange();
+      const map = sheetDataStore[getActiveSheetName()] || {};
+      const isNumAt = (r, c) => {
+        const entry = map[gridUtils.refOf(r, c)];
+        if (!entry || entry.formula) return false;
+        const raw = String(entry.value ?? "").trim();
+        return raw !== "" && Number.isFinite(Number(raw));
+      };
+      const hasNumInColumn = (c) => {
+        for (let r = rg.r1; r <= rg.r2; r += 1) if (isNumAt(r, c)) return true;
+        return false;
+      };
+      const hasNumInRow = (r) => {
+        for (let c = rg.c1; c <= rg.c2; c += 1) if (isNumAt(r, c)) return true;
+        return false;
+      };
+      const edits = [];
+      if (kind === "sum" || kind === "average" || kind === "count") {
+        const fn = kind === "sum" ? "SUM" : kind === "average" ? "AVERAGE" : "COUNT";
+        for (let c = rg.c1; c <= rg.c2; c += 1) {
+          if (!hasNumInColumn(c)) continue;
+          edits.push({
+            ref: gridUtils.refOf(rg.r2 + 1, c),
+            value: "",
+            formula: `=${fn}(${gridUtils.refOf(rg.r1, c)}:${gridUtils.refOf(rg.r2, c)})`,
+          });
+        }
+      } else if (kind === "percent" || kind === "cumulative") {
+        const startAbs = absoluteRefOf(rg.r1, rg.c1);
+        const endAbs = absoluteRefOf(rg.r2, rg.c2);
+        for (let r = rg.r1; r <= rg.r2; r += 1) {
+          if (!hasNumInRow(r)) continue;
+          const rowPart = rg.c1 === rg.c2
+            ? gridUtils.refOf(r, rg.c1)
+            : `SUM(${gridUtils.refOf(r, rg.c1)}:${gridUtils.refOf(r, rg.c2)})`;
+          const formula = kind === "percent"
+            ? `=${rowPart}/SUM(${startAbs}:${endAbs})`
+            : `=SUM(${startAbs}:${gridUtils.refOf(r, rg.c2)})`;
+          edits.push({ ref: gridUtils.refOf(r, rg.c2 + 1), value: "", formula });
+        }
+      }
+      if (!edits.length) return;
+      const labels = { sum: "합계", average: "평균", count: "개수", percent: "총 %", cumulative: "누계" };
+      void apply(edits, "빠른 분석: " + (labels[kind] || "합계"));
+    }
+
+    function hasOpenModal() {
+      const docked = host.__CONSORSOFFICE_DOCKED_PANELS__;
+      if (docked?.hasForegroundModal) return docked.hasForegroundModal(document);
+      return Array.from(document.querySelectorAll?.("dialog") || []).some((dlg) => dlg.open);
+    }
+
+    function runLook(action) {
+      const ops = host.__CONSORSOFFICE_SHEET_LOOK_OPS__;
+      if (typeof ops?.run !== "function") return;
+      void Promise.resolve(ops.run(action))
+        .then(() => {
+          ops.sync?.();
+          refreshMiniUi();
+        })
+        .catch(() => {});
+    }
+
+    function miniSeparator() {
+      const sep = document.createElement("span");
+      sep.className = "eo-doc-mini-sep";
+      sep.setAttribute("role", "separator");
+      sep.setAttribute("aria-orientation", "vertical");
+      return sep;
+    }
+
+    function miniColorHost(kind, label, icon, clearAction, clearLabel, recentKey, initial) {
+      const hostEl = document.createElement("div");
+      hostEl.className = "sb-color-host eo-sheet-mini-color";
+      const apply = document.createElement("button");
+      apply.type = "button";
+      apply.id = "btn-sheet-mini-" + kind;
+      apply.className = "eo-glyph-btn eo-sheet-mini-color-apply";
+      apply.dataset.icon = icon;
+      apply.dataset.eoMiniColor = kind;
+      apply.setAttribute("title", label);
+      apply.setAttribute("aria-label", label + " 적용");
+      apply.style.setProperty("--bar-color", "#" + initial);
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.id = "sheet-mini-" + kind + "-toggle";
+      toggle.className = "sb-color-arrow";
+      toggle.setAttribute("data-color-toggle", "");
+      toggle.setAttribute("aria-haspopup", "true");
+      toggle.setAttribute("aria-expanded", "false");
+      toggle.setAttribute("title", label + " 선택");
+      toggle.setAttribute("aria-label", label + " 선택");
+      const chevron = document.createElement("span");
+      chevron.className = "eo-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+      toggle.appendChild(chevron);
+      const input = document.createElement("input");
+      input.type = "color";
+      input.id = "sheet-mini-" + kind + "-input";
+      input.value = "#" + initial;
+      input.tabIndex = -1;
+      input.setAttribute("aria-label", label + " 선택");
+      const palette = document.createElement("div");
+      palette.id = "sheet-mini-" + kind + "-palette";
+      palette.className = "sb-hl-palette";
+      palette.hidden = true;
+      hostEl.appendChild(apply);
+      hostEl.appendChild(toggle);
+      hostEl.appendChild(input);
+      hostEl.appendChild(palette);
+      let last = initial;
+      apply.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+      apply.addEventListener("click", (ev) => {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        runLook(kind + ":" + last);
+      });
+      const picker = host.__CONSORSOFFICE_COLOR_PICKER__;
+      picker?.setupColorPicker(
+        hostEl,
+        (picked) => {
+          if (picked === "") return runLook(clearAction);
+          const rgb = look.normalizeColor(picked);
+          if (!rgb) return undefined;
+          last = rgb;
+          apply.style.setProperty("--bar-color", "#" + rgb);
+          return runLook(kind + ":" + rgb);
+        },
+        { remember: true, clear: true, clearLabel, recentKey }
+      );
+      return hostEl;
+    }
+
+    function ensureMiniUi() {
+      if (miniRoot) return;
+      const body = document?.body;
+      if (!body) return;
+      miniRoot = document.createElement("div");
+      miniRoot.id = "sheet-mini-toolbar";
+      miniRoot.className = "eo-sheet-mini-toolbar";
+      miniRoot.setAttribute("role", "toolbar");
+      miniRoot.setAttribute("aria-label", "선택 영역 미니 도구 모음");
+      miniRoot.hidden = true;
+      const defs = [
+        ["bold", "굵게", "bold", "굵게 (Ctrl+B)"],
+        ["italic", "기울임꼴", "italic", "기울임꼴 (Ctrl+I)"],
+        ["underline", "밑줄", "underline", "밑줄 (Ctrl+U)"],
+        ["strike", "취소선", "strikethrough", "취소선"],
+      ];
+      for (const [kind, label, icon, title] of defs) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "btn-sheet-mini-" + kind;
+        btn.className = "eo-glyph-btn";
+        btn.dataset.eoMiniFormat = kind;
+        btn.dataset.icon = icon;
+        btn.setAttribute("title", title);
+        btn.setAttribute("aria-label", label);
+        btn.setAttribute("aria-pressed", "false");
+        btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          void formatRange(kind);
+        });
+        miniRoot.appendChild(btn);
+      }
+      miniRoot.appendChild(miniSeparator());
+      for (const [action, label, icon] of [
+        ["font-size-up", "글꼴 크기 늘리기", "font-increase"],
+        ["font-size-down", "글꼴 크기 줄이기", "font-decrease"],
+      ]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "btn-sheet-mini-" + action;
+        btn.className = "eo-glyph-btn";
+        btn.dataset.eoMiniLook = action;
+        btn.dataset.icon = icon;
+        btn.setAttribute("title", label);
+        btn.setAttribute("aria-label", label);
+        btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          runLook(action);
+        });
+        miniRoot.appendChild(btn);
+      }
+      miniRoot.appendChild(miniSeparator());
+      miniRoot.appendChild(miniColorHost("font-color", "글꼴 색", "text-color", "font-color-auto", "자동", "consorsoffice.recent-font-colors", "ff0000"));
+      miniRoot.appendChild(miniColorHost("fill", "채우기 색", "fill-color", "fill-none", "채우기 없음", "consorsoffice.recent-fill-colors", "ffff00"));
+      miniRoot.appendChild(miniSeparator());
+      for (const [action, label, icon] of [
+        ["align-left", "왼쪽 맞춤", "align-left"],
+        ["align-center", "가운데 맞춤", "align-center"],
+        ["align-right", "오른쪽 맞춤", "align-right"],
+      ]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "btn-sheet-mini-" + action;
+        btn.className = "eo-glyph-btn";
+        btn.dataset.eoMiniLook = action;
+        btn.dataset.icon = icon;
+        btn.setAttribute("title", label);
+        btn.setAttribute("aria-label", label);
+        btn.setAttribute("aria-pressed", "false");
+        btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          runLook(action);
+        });
+        miniRoot.appendChild(btn);
+      }
+      miniRoot.appendChild(miniSeparator());
+      for (const [action, label, icon] of [
+        ["indent-dec", "내어쓰기", "indent-decrease"],
+        ["indent-inc", "들여쓰기", "indent-increase"],
+      ]) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "btn-sheet-mini-" + action;
+        btn.className = "eo-glyph-btn";
+        btn.dataset.eoMiniLook = action;
+        btn.dataset.icon = icon;
+        btn.setAttribute("title", label);
+        btn.setAttribute("aria-label", label);
+        btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+        btn.addEventListener("click", (ev) => {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          runLook(action);
+        });
+        miniRoot.appendChild(btn);
+      }
+      body.appendChild(miniRoot);
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, miniRoot);
+    }
+
+    function quickTabDef(id) {
+      return QUICK_TABS.find((tab) => tab.id === id) || QUICK_TABS[0];
+    }
+
+    function updateQuickNav() {
+      if (!quickBody || !quickPrev || !quickNext) return;
+      const overflow = quickBody.scrollWidth > quickBody.clientWidth + 1;
+      quickPrev.hidden = !overflow;
+      quickNext.hidden = !overflow;
+      if (!overflow) return;
+      const max = quickBody.scrollWidth - quickBody.clientWidth;
+      quickPrev.disabled = quickBody.scrollLeft <= 1;
+      quickNext.disabled = quickBody.scrollLeft >= max - 1;
+    }
+
+    function scrollQuick(dir) {
+      if (!quickBody) return;
+      const step = Math.max(52, Math.round((quickBody.clientWidth || 278) * 0.8));
+      if (typeof quickBody.scrollBy === "function") quickBody.scrollBy({ left: dir * step, behavior: "smooth" });
+      else quickBody.scrollLeft += dir * step;
+      host.setTimeout?.(() => updateQuickNav(), 0);
+    }
+
+    function renderQuickPanel() {
+      if (!quickTabs || !quickBody) return;
+      quickTabs.replaceChildren(
+        ...QUICK_TABS.map((tab) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "eo-sheet-quick-analysis-tab";
+          btn.id = `sheet-quick-analysis-tab-${tab.id}`;
+          btn.setAttribute("role", "tab");
+          btn.setAttribute("aria-selected", tab.id === quickActiveTab ? "true" : "false");
+          btn.setAttribute("aria-controls", "sheet-quick-analysis-body");
+          btn.tabIndex = tab.id === quickActiveTab ? 0 : -1;
+          btn.textContent = tab.label;
+          btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+          btn.addEventListener("click", (ev) => {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            quickActiveTab = tab.id;
+            renderQuickPanel();
+            quickTabs?.querySelector?.(`#sheet-quick-analysis-tab-${tab.id}`)?.focus?.();
+          });
+          return btn;
+        }),
+      );
+      const active = quickTabDef(quickActiveTab);
+      quickBody.setAttribute("aria-labelledby", `sheet-quick-analysis-tab-${active.id}`);
+      quickBody.scrollLeft = 0;
+      quickBody.replaceChildren(
+        ...active.items.map((item) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "eo-sheet-quick-analysis-item";
+          btn.dataset.eoQuickAnalysisAction = item.key;
+          const icon = document.createElement("span");
+          icon.className = "eo-sheet-quick-analysis-icon";
+          icon.dataset.icon = item.icon;
+          icon.setAttribute("aria-hidden", "true");
+          const text = document.createElement("span");
+          text.className = "eo-sheet-quick-analysis-label";
+          text.textContent = item.label;
+          btn.appendChild(icon);
+          btn.appendChild(text);
+          if (item.disabled) {
+            btn.setAttribute("aria-disabled", "true");
+            btn.setAttribute("title", QUICK_CHART_UNSUPPORTED_REASON);
+            btn.setAttribute("aria-label", item.label + ", " + QUICK_CHART_UNSUPPORTED_REASON);
+            const tag = document.createElement("span");
+            tag.className = "eo-sheet-quick-analysis-tag";
+            tag.textContent = QUICK_CHART_UNSUPPORTED_TAG;
+            btn.appendChild(tag);
+          }
+          btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+          btn.addEventListener("click", (ev) => {
+            ev.preventDefault?.();
+            ev.stopPropagation?.();
+            if (item.disabled) return;
+            closeQuickPanel();
+            item.run();
+            host.setTimeout?.(() => refreshMiniUi(), 0);
+          });
+          return btn;
+        }),
+      );
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, quickBody);
+      updateQuickNav();
+    }
+
+    function ensureQuickUi() {
+      if (quickRoot) return;
+      const body = document?.body;
+      if (!body) return;
+      quickRoot = document.createElement("button");
+      quickRoot.id = "btn-sheet-quick-analysis";
+      quickRoot.type = "button";
+      quickRoot.className = "eo-glyph-btn eo-sheet-quick-analysis-btn";
+      quickRoot.dataset.icon = "quick-analysis";
+      quickRoot.title = "빠른 분석(Ctrl+Q)";
+      quickRoot.setAttribute("aria-label", "빠른 분석(Ctrl+Q)");
+      quickRoot.setAttribute("aria-haspopup", "dialog");
+      quickRoot.setAttribute("aria-expanded", "false");
+      quickRoot.setAttribute("aria-controls", "sheet-quick-analysis-panel");
+      quickRoot.hidden = true;
+      quickPanel = document.createElement("div");
+      quickPanel.id = "sheet-quick-analysis-panel";
+      quickPanel.className = "eo-sheet-quick-analysis-panel";
+      quickPanel.setAttribute("role", "dialog");
+      quickPanel.setAttribute("aria-label", "빠른 분석");
+      quickPanel.hidden = true;
+      quickTabs = document.createElement("div");
+      quickTabs.className = "eo-sheet-quick-analysis-tabs";
+      quickTabs.setAttribute("role", "tablist");
+      quickTabs.setAttribute("aria-label", "빠른 분석 범주");
+      const strip = document.createElement("div");
+      strip.className = "eo-sheet-quick-analysis-strip";
+      quickPrev = document.createElement("button");
+      quickPrev.id = "sheet-quick-analysis-prev";
+      quickPrev.type = "button";
+      quickPrev.className = "eo-glyph-btn eo-sheet-quick-analysis-nav";
+      quickPrev.dataset.icon = "chevron-left";
+      quickPrev.title = "이전 항목";
+      quickPrev.setAttribute("aria-label", "이전 항목");
+      quickPrev.hidden = true;
+      quickNext = document.createElement("button");
+      quickNext.id = "sheet-quick-analysis-next";
+      quickNext.type = "button";
+      quickNext.className = "eo-glyph-btn eo-sheet-quick-analysis-nav";
+      quickNext.dataset.icon = "chevron-right";
+      quickNext.title = "다음 항목";
+      quickNext.setAttribute("aria-label", "다음 항목");
+      quickNext.hidden = true;
+      for (const nav of [quickPrev, quickNext]) {
+        nav.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+      }
+      quickPrev.addEventListener("click", (ev) => {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        scrollQuick(-1);
+      });
+      quickNext.addEventListener("click", (ev) => {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        scrollQuick(1);
+      });
+      quickBody = document.createElement("div");
+      quickBody.id = "sheet-quick-analysis-body";
+      quickBody.className = "eo-sheet-quick-analysis-body";
+      quickBody.setAttribute("role", "tabpanel");
+      quickBody.addEventListener("scroll", updateQuickNav);
+      strip.appendChild(quickPrev);
+      strip.appendChild(quickBody);
+      strip.appendChild(quickNext);
+      quickPanel.appendChild(quickTabs);
+      quickPanel.appendChild(strip);
+      quickRoot.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+      quickRoot.addEventListener("click", (ev) => {
+        ev.preventDefault?.();
+        ev.stopPropagation?.();
+        if (quickOpen) closeQuickPanel();
+        else openQuickPanel();
+      });
+      body.appendChild(quickRoot);
+      body.appendChild(quickPanel);
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, quickRoot);
+      host.__CONSORSOFFICE_ICONS__?.applyIcons?.(document, quickPanel);
+    }
+
+    function fitQuickPanel() {
+      if (!quickPanel || !quickOpen) return;
+      const anchor = quickRoot?.getBoundingClientRect?.() || { left: 0, right: 0, top: 0, bottom: 0 };
+      const vw = host.innerWidth || document.documentElement?.clientWidth || 1200;
+      const vh = host.innerHeight || document.documentElement?.clientHeight || 800;
+      const width = quickPanel.offsetWidth || 328;
+      const height = quickPanel.offsetHeight || 120;
+      let left = anchor.right - width;
+      let top = anchor.bottom + 4;
+      if (left < 4) left = 4;
+      if (left + width > vw - 4) left = Math.max(4, vw - width - 4);
+      if (top + height > vh - 4) top = Math.max(4, anchor.top - height - 4);
+      quickPanel.style.left = left + "px";
+      quickPanel.style.top = top + "px";
+    }
+
+    function openQuickPanel() {
+      ensureQuickUi();
+      if (!quickPanel) return;
+      quickOpen = true;
+      quickPanel.hidden = false;
+      quickRoot?.setAttribute?.("aria-expanded", "true");
+      renderQuickPanel();
+      fitQuickPanel();
+      updateQuickNav();
+    }
+
+    function closeQuickPanel() {
+      quickOpen = false;
+      if (quickPanel) quickPanel.hidden = true;
+      quickRoot?.setAttribute?.("aria-expanded", "false");
+    }
+
+    function bindMiniUi() {
+      if (miniBound || !document?.addEventListener) return;
+      miniBound = true;
+      const pane = document.getElementById?.("pane-sheet");
+      const eventTargets = Array.from(new Set([pane, document.body, document].filter(Boolean)));
+      const hideOverCell = (ev) => {
+        if (ev?.buttons) return;
+        const td = ev?.target?.closest?.("#pane-sheet td[data-cell]");
+        if (!td) return;
+        const ref = gridUtils.parseRef(td.dataset.cell);
+        if (!ref) return;
+        const range = getRange();
+        if (ref.row >= range.r1 && ref.row <= range.r2 && ref.col >= range.c1 && ref.col <= range.c2) return;
+        miniArmed = false;
+        if (miniRoot) miniRoot.hidden = true;
+        if (quickRoot) quickRoot.hidden = true;
+        closeQuickPanel();
+      };
+      const dismissMini = (ev) => {
+        if (miniRoot?.contains?.(ev?.target) || quickRoot?.contains?.(ev?.target) || quickPanel?.contains?.(ev?.target)) return;
+        miniArmed = false;
+        if (miniRoot) miniRoot.hidden = true;
+        if (quickOpen) closeQuickPanel();
+      };
+      for (const target of eventTargets) {
+        target.addEventListener("pointermove", hideOverCell, true);
+        target.addEventListener("mousemove", hideOverCell, true);
+        target.addEventListener("pointerdown", dismissMini, true);
+        target.addEventListener("mousedown", dismissMini, true);
+        target.addEventListener("click", (ev) => {
+          if (quickOpen && !quickRoot?.contains?.(ev.target) && !quickPanel?.contains?.(ev.target)) closeQuickPanel();
+          host.setTimeout?.(() => refreshMiniUi(), 0);
+        }, true);
+        target.addEventListener("keydown", (ev) => {
+          if (ev?.key === "Escape" && quickOpen) {
+            ev.preventDefault?.();
+            closeQuickPanel();
+            return;
+          }
+          if (currentModule() !== "SHEET") return;
+          const key = ev?.key || "";
+          if (ev?.ctrlKey && !ev?.altKey && !ev?.shiftKey && String(key).toLowerCase() === "q") {
+            if (document.activeElement?.closest?.("input, textarea, select")) return;
+            const range = getRange();
+            if ((range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1) <= 1) return;
+            ev.preventDefault?.();
+            if (quickOpen) closeQuickPanel();
+            else openQuickPanel();
+            return;
+          }
+          if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "PageUp", "PageDown", "Home", "End"].includes(key)) {
+            if (document.activeElement?.closest?.("#sheet-quick-analysis-panel, #sheet-mini-toolbar")) return;
+            miniArmed = false;
+            if (miniRoot) miniRoot.hidden = true;
+            host.setTimeout?.(() => refreshMiniUi(), 0);
+          }
+        }, true);
+      }
+      pane?.addEventListener("contextmenu", (ev) => {
+        if (!ev?.target?.closest?.("#pane-sheet td[data-cell]")) return;
+        miniArmed = true;
+        host.setTimeout?.(() => refreshMiniUi(), 0);
+      }, true);
+      document.addEventListener("eo-doc-options-change", () => refreshMiniUi());
+      document.addEventListener("focusin", () => refreshMiniUi());
+    }
+
+    function refreshMiniUi(orMask, andMask) {
+      ensureMiniUi();
+      ensureQuickUi();
+      bindMiniUi();
+      const app = document?.getElementById?.("app");
+      const pane = document.getElementById?.("pane-sheet");
+      const active = currentModule() === "SHEET";
+      const ae = document?.activeElement;
+      const inSheetCell = Boolean(ae?.closest?.("#pane-sheet td[data-cell]"));
+      const editingCell = Boolean(ae?.closest?.("#pane-sheet td.editing"));
+      const editing = editingCell || Boolean(ae && !inSheetCell && ae !== document.body && ae !== document.documentElement && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable) && !ae.closest?.(".eo-sheet-mini-toolbar, .eo-sheet-quick-analysis-panel, .eo-sheet-quick-analysis-btn"));
+      const visible = active && !app?.hidden && !pane?.hidden && !hasOpenModal() && !editing;
+      if (!visible) {
+        miniArmed = false;
+        if (miniRoot) miniRoot.hidden = true;
+        if (quickRoot) quickRoot.hidden = true;
+        closeQuickPanel();
+        return;
+      }
+      const sel = getSelection();
+      const range = getRange();
+      const area = (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1);
+      const topRightTd = document.querySelector?.('#pane-sheet td[data-cell="' + gridUtils.refOf(range.r1, range.c2) + '"]');
+      const showMini = officeOption("sheetMiniToolbar", true) && (area > 1 || miniArmed) && Boolean(topRightTd);
+      if (miniRoot) {
+        miniRoot.hidden = !showMini;
+        if (showMini) {
+          const rect = topRightTd.getBoundingClientRect?.() || { left: 0, top: 0, right: 80, bottom: 24 };
+          const vw = host.innerWidth || document.documentElement?.clientWidth || 1200;
+          const width = miniRoot.offsetWidth || 420;
+          const height = miniRoot.offsetHeight || 30;
+          let left = rect.right + 4;
+          if (left + width > vw - 4) left = Math.max(4, rect.left - width - 4);
+          const above = rect.top - height - 4;
+          const top = above >= 4 ? above : Math.max(4, rect.bottom + 4);
+          miniRoot.style.left = Math.max(4, left) + "px";
+          miniRoot.style.top = top + "px";
+          const map = sheetDataStore[getActiveSheetName()] || {};
+          const ranges = typeof getRanges === "function" ? getRanges() : [range];
+          const masks = orMask !== undefined ? { orMask, andMask } : computeRangeMasks(map, ranges);
+          for (const btn of Array.from(miniRoot.querySelectorAll?.("[data-eo-mini-format]") || [])) {
+            const kind = btn.dataset.eoMiniFormat;
+            const pressed = flagStateFromMasks(masks.orMask, masks.andMask, kind) === "true";
+            btn.setAttribute("aria-pressed", String(pressed));
+            btn.classList?.toggle?.("is-active", pressed);
+          }
+          const lookState = host.__CONSORSOFFICE_SHEET_LOOK_OPS__?.states?.(ranges) || null;
+          for (const btn of Array.from(miniRoot.querySelectorAll?.("[data-eo-mini-look]") || [])) {
+            const action = btn.dataset.eoMiniLook;
+            if (!action?.startsWith("align-")) continue;
+            const want = action.slice("align-".length);
+            btn.setAttribute("aria-pressed", String(lookState?.textAlign === want));
+          }
+        }
+      }
+      const cornerTd = area > 1 ? document.querySelector?.('#pane-sheet td[data-cell="' + gridUtils.refOf(range.r2, range.c2) + '"]') : null;
+      const showQuick = officeOption("sheetQuickAnalysis", true) && Boolean(cornerTd);
+      if (quickRoot) {
+        quickRoot.hidden = !showQuick;
+        if (showQuick) {
+          const rect = cornerTd.getBoundingClientRect?.() || { left: 0, top: 0, right: 80, bottom: 24 };
+          const vw = host.innerWidth || document.documentElement?.clientWidth || 1200;
+          const vh = host.innerHeight || document.documentElement?.clientHeight || 800;
+          const size = quickRoot.offsetWidth || 24;
+          let left = rect.right + 4;
+          let top = rect.bottom + 4;
+          if (left + size > vw - 4) left = Math.max(4, rect.left - size - 4);
+          if (top + size > vh - 4) top = Math.max(4, rect.bottom - size - 4);
+          quickRoot.style.left = left + "px";
+          quickRoot.style.top = top + "px";
+          if (quickOpen) fitQuickPanel();
+        } else {
+          closeQuickPanel();
+        }
+      }
+      void sel;
+    }
+
     function syncToolbar() {
-      if (getActiveModule() !== "SHEET") return;
+      if (getActiveModule() !== "SHEET") {
+        refreshMiniUi();
+        return;
+      }
       const map = sheetDataStore[getActiveSheetName()] || {};
       const ranges = typeof getRanges === "function" ? getRanges() : [getRange()];
       const { orMask, andMask } = computeRangeMasks(map, ranges);
@@ -23792,6 +24510,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       for (const kind of Object.keys(HOME_BUTTON_IDS)) {
         setPressed(document.getElementById(HOME_BUTTON_IDS[kind]), flagStateFromMasks(orMask, andMask, kind));
       }
+      refreshMiniUi(orMask, andMask);
       // 홈 리본 글꼴·크기 콤보를 선택 칸의 서식에 맞춘다(홈 컨트롤이 있을 때만 추가로 읽는다).
       const homeFont = document.getElementById("sheet-font-select");
       const homeSize = document.getElementById("sheet-font-size-input");
@@ -23833,6 +24552,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
         syncToolbar();
         return;
       }
+      refreshMiniUi();
       if (stateTimer !== null) host.clearTimeout?.(stateTimer);
       stateTimer =
         host.setTimeout?.(() => {
@@ -23883,7 +24603,8 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
     }
 
     host.__CONSORSOFFICE_SHEET_FONT_API__ = { setFontFamily, formatRange };
-    return { applyCommand, formatRange, formatNumbers, setFontFamily, editStyles, effectiveRange, effectiveRanges, anchorCell, syncToolbar, scheduleToolbarSync, rangeFlagState: (kind) => rangeFlagState(sheetDataStore[getActiveSheetName()] || {}, typeof getRanges === "function" ? getRanges() : [getRange()], kind) };
+    bindMiniUi();
+    return { applyCommand, formatRange, formatNumbers, setFontFamily, editStyles, effectiveRange, effectiveRanges, anchorCell, syncToolbar, scheduleToolbarSync, refreshMiniUi, rangeFlagState: (kind) => rangeFlagState(sheetDataStore[getActiveSheetName()] || {}, typeof getRanges === "function" ? getRanges() : [getRange()], kind) };
   }
 
   host.__CONSORSOFFICE_CREATE_SHEET_FORMAT__ = createSheetFormat;
@@ -57266,7 +57987,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
       openDataValidationDialog: () => rulesUi.openDataValidationDialog(),
       hideDataValidationWidgets: () => rulesUi?.hideArrow(),
       syncDataValidationWidgets: () => rulesUi?.syncArrow(),
-      onLeaveSheetModule: () => structure?.onLeaveModule?.(),
+      onLeaveSheetModule: () => { structure?.onLeaveModule?.(); format.refreshMiniUi?.(); },
       openHyperlinkDialog: structure.openHyperlink,
       openPivotDialog: () => rulesUi.openPivotDialog(),
       openChartDialog: (id, type) => chartUi?.openChartDialog(id, type),

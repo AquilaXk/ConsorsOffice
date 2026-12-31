@@ -676,21 +676,12 @@
   }
 
   function formatScreenTip(baseLabel, shortcut) {
-    let style = "full";
-    let showShortcuts = true;
-    if (currentModule === "SHEET") {
-      const sheetOpts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
-      style = sheetOpts?.sheetScreenTipStyle?.() || "full";
-    } else if (currentModule === "SLIDE") {
-      const slideOpts = host.__CONSORSOFFICE_OFFICE_OPTIONS__;
-      style = slideOpts?.slideScreenTipStyle?.() || "full";
-      showShortcuts = slideOpts?.slideA11yScreenTipShortcuts?.() !== false;
-    } else {
-      const docOpts = host.__CONSORSOFFICE_DOC_OPTIONS__;
-      style = docOpts?.screenTipStyle?.() || "full";
-      showShortcuts = docOpts?.a11yScreenTipShortcuts?.() !== false;
-    }
-    if (style === "none") return "";
+    const showShortcuts =
+      currentModule === "SLIDE"
+        ? host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideA11yScreenTipShortcuts?.() !== false
+        : currentModule === "SHEET"
+          ? true
+          : host.__CONSORSOFFICE_DOC_OPTIONS__?.a11yScreenTipShortcuts?.() !== false;
     if (!shortcut || !showShortcuts) return baseLabel;
     return `${baseLabel} (${shortcut})`;
   }

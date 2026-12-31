@@ -767,5 +767,7 @@
   "test-webui-button-width-token-pd1161.mjs": 1,
   "test-webui-hwp-paragraph-unit-pd1162.mjs": 1,
   "test-webui-sheet-options-proofing-pd1166.mjs": 2,
-  "test-webui-sheet-slide-options-save-width-pd1167.mjs": 2
+  "test-webui-sheet-slide-options-save-width-pd1167.mjs": 2,
+  "test-webui-interface-options-pd1168.mjs": 2,
+  "test-webui-interface-options-residual-pd1168.mjs": 2
 }

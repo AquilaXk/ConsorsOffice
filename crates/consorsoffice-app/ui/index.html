@@ -5022,14 +5022,8 @@
         <div class="dialog-body" role="tabpanel" aria-label="일반" data-opt-panel="general">
           <fieldset class="dialog-group">
             <legend>사용자 인터페이스 옵션</legend>
-            <div class="dialog-row doc-opt-subhead-row"><span class="doc-opt-subhead">다중 디스플레이를 사용하는 경우</span></div>
-            <div class="dialog-row doc-opt-radio-row"><label class="dialog-checkbox"><input type="radio" name="doc-opt-multi-display" id="doc-opt-multi-display-best" value="best" checked /><span>가장 보기 좋은 모습으로 최적화</span></label></div>
-            <div class="dialog-row doc-opt-radio-row"><label class="dialog-checkbox"><input type="radio" name="doc-opt-multi-display" id="doc-opt-multi-display-compat" value="compat" /><span>호환성에 최적화(응용 프로그램 다시 시작 필요)</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-mini-toolbar" type="checkbox" /><span>선택 영역에 미니 도구 모음 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-live-preview" type="checkbox" checked /><span>실시간 미리 보기 사용</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-drag-update" type="checkbox" checked /><span>끌어오는 동안 문서 내용 업데이트</span></label></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-auto-hide-ribbon" type="checkbox" /><span>자동으로 리본 축소</span></label></div>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-screentip-style">화면 설명 스타일</label><select id="doc-opt-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>ConsorsOffice 개인 설정</legend>
@@ -5142,7 +5136,6 @@
           </fieldset>
           <fieldset class="dialog-group">
             <legend>응용 프로그램 표시 옵션</legend>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-a11y-screentip-style">화면 설명 스타일</label><select id="doc-opt-a11y-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-shortcuts" type="checkbox" checked /><span>화면 설명에 바로 가기 키 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-a11y-start-screen" type="checkbox" checked /><span>이 응용 프로그램을 시작할 때 시작 화면 표시</span></label></div>
           </fieldset>
@@ -5450,6 +5443,12 @@
         </div>
         <div id="sheet-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-general" data-sheet-opt-panel="general">
           <fieldset class="dialog-group">
+            <legend>사용자 인터페이스 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-mini-toolbar" type="checkbox" checked /><span>선택 영역에 미니 도구 모음 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-quick-analysis" type="checkbox" checked /><span>선택 영역에 대한 빠른 분석 옵션 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-live-preview" type="checkbox" checked /><span>실시간 미리 보기 사용</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
             <legend>새 통합 문서를 만들 때</legend>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-font-size">기본 글꼴 크기</label><input id="sheet-opt-font-size" class="dialog-input" type="number" min="1" max="409" step="1" /><span class="dialog-unit">pt</span></div>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-sheet-count">새 통합 문서 시트 수</label><input id="sheet-opt-sheet-count" class="dialog-input" type="number" min="1" max="16" step="1" /><span class="dialog-unit">개</span></div>
@@ -5563,7 +5562,6 @@
           </fieldset>
           <fieldset class="dialog-group">
             <legend>응용 프로그램 표시 옵션</legend>
-            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-a11y-screentip-style">화면 설명 스타일</label><select id="sheet-opt-a11y-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a11y-fn-screentips" type="checkbox" checked /><span>함수 화면 설명 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-a11y-start-screen" type="checkbox" checked /><span>이 응용 프로그램을 시작할 때 시작 화면 표시</span></label></div>
           </fieldset>
@@ -5688,6 +5686,11 @@
         </div>
         <div id="slide-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-general" data-slide-opt-panel="general">
           <fieldset class="dialog-group">
+            <legend>사용자 인터페이스 옵션</legend>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-mini-toolbar" type="checkbox" checked /><span>선택 영역에 미니 도구 모음 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-live-preview" type="checkbox" checked /><span>실시간 미리 보기 사용</span></label></div>
+          </fieldset>
+          <fieldset class="dialog-group">
             <legend>개인 설정</legend>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-user-name">사용자 이름</label><input id="slide-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
             <div class="dialog-row"><label class="dialog-label" for="slide-opt-user-initials">이니셜</label><input id="slide-opt-user-initials" class="dialog-input" type="text" maxlength="16" autocomplete="off" /></div>
@@ -5742,7 +5745,6 @@
           </fieldset>
           <fieldset class="dialog-group">
             <legend>응용 프로그램 표시 옵션</legend>
-            <div class="dialog-row"><label class="dialog-label" for="slide-opt-a11y-screentip-style">화면 설명 스타일</label><select id="slide-opt-a11y-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-a11y-shortcuts" type="checkbox" checked /><span>화면 설명에 바로 가기 키 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-a11y-start-screen" type="checkbox" checked /><span>이 응용 프로그램을 시작할 때 시작 화면 표시</span></label></div>
           </fieldset>

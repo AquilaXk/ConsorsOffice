@@ -79,17 +79,11 @@ test("PD-1147 SHEET accessibility tab matches Korean real capture 1:1 with left 
   ]);
 
   const labels = [...panel.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim());
-  assert.deepEqual(labels, ["소리 구성표", "화면 설명 스타일", "글꼴 크기"]);
+  assert.deepEqual(labels, ["소리 구성표", "글꼴 크기"]);
+  assert.equal(byId(h, "sheet-opt-a11y-screentip-style"), null, "screen tip style option is removed");
 
   const soundSchemes = [...byId(h, "sheet-opt-a11y-sound-scheme").querySelectorAll("option")].map((o) => [o.value, o.textContent.trim()]);
   assert.deepEqual(soundSchemes, [["modern", "현대형"], ["classic", "클래식"]]);
-
-  const tipStyles = [...byId(h, "sheet-opt-a11y-screentip-style").querySelectorAll("option")].map((o) => [o.value, o.textContent.trim()]);
-  assert.deepEqual(tipStyles, [
-    ["full", "화면 설명에 기능 설명 표시"],
-    ["name", "화면 설명에 기능 설명 표시 안 함"],
-    ["none", "화면 설명 표시 안 함"],
-  ]);
 
   // Sound scheme combo starts disabled while sound feedback is off and enables when checked.
   const soundCb = byId(h, "sheet-opt-a11y-sound");
@@ -159,7 +153,8 @@ test("PD-1147 SLIDE accessibility tab matches reference captures 1:1 with left n
   assert.equal(byId(h, "slide-opt-a11y-auto-alt"), null, "cloud AI automatic alt text is not fabricated offline");
 
   const labels = [...panel.querySelectorAll(".dialog-label")].map((el) => el.textContent.trim());
-  assert.deepEqual(labels, ["소리 구성표", "화면 설명 스타일"]);
+  assert.deepEqual(labels, ["소리 구성표"]);
+  assert.equal(byId(h, "slide-opt-a11y-screentip-style"), null, "screen tip style option is removed");
 
   const soundCb = byId(h, "slide-opt-a11y-sound");
   const schemeSel = byId(h, "slide-opt-a11y-sound-scheme");
@@ -170,7 +165,7 @@ test("PD-1147 SLIDE accessibility tab matches reference captures 1:1 with left n
   assert.equal(schemeSel.disabled, false);
 });
 
-test("PD-1147 SHEET live status bar, animation reduce-motion, function ScreenTips, and ScreenTip style work end-to-end", async () => {
+test("PD-1147 SHEET live status bar, animation reduce-motion, and function ScreenTips work end-to-end", async () => {
   const h = await openMod("SHEET");
   const statusBtn = byId(h, "status-module-a11y-check");
   assert.ok(statusBtn, "status-module-a11y-check button exists");
@@ -180,7 +175,6 @@ test("PD-1147 SHEET live status bar, animation reduce-motion, function ScreenTip
   await selectTab(h, "sheet-options-dialog", "data-sheet-opt-tab", "accessibility");
   byId(h, "sheet-opt-a11y-live").checked = true;
   byId(h, "sheet-opt-a11y-animation").checked = false;
-  byId(h, "sheet-opt-a11y-screentip-style").value = "none";
   await confirm(h, "btn-sheet-opt-ok");
 
   // Default Sheet1 triggers default sheet name finding -> 조사 필요.
@@ -193,10 +187,10 @@ test("PD-1147 SHEET live status bar, animation reduce-motion, function ScreenTip
   await flushAsyncTurns(4);
   assert.equal(byId(h, "a11y-check-dialog").open, true);
 
-  // Ribbon ScreenTip style = none hides title tooltip while keeping aria-label intact.
+  // Removed ScreenTip style stays fixed at full, so the ribbon keeps its feature description.
   const quickSave = h.document.querySelector('#eo-titlebar [data-eo-quick="save"]');
   assert.ok(quickSave);
-  assert.equal(quickSave.getAttribute("title"), null);
+  assert.match(quickSave.getAttribute("title"), /저장/);
   assert.ok(quickSave.getAttribute("aria-label"));
 
   // Function ScreenTip shows active argument while showFunctionScreenTips is on, and hides when off.
@@ -224,7 +218,7 @@ test("PD-1147 SHEET live status bar, animation reduce-motion, function ScreenTip
   assert.equal(statusBtn.hidden, true);
 });
 
-test("PD-1147 SLIDE live status bar, sound feedback, and ScreenTip style/shortcuts work end-to-end", async () => {
+test("PD-1147 SLIDE live status bar, sound feedback, and shortcut titles work end-to-end", async () => {
   const calls = [];
   class MockAudioContext {
     constructor() {
@@ -285,12 +279,6 @@ test("PD-1147 SLIDE live status bar, sound feedback, and ScreenTip style/shortcu
   assert.equal(redoBtn.getAttribute("title"), "다시 실행");
   assert.doesNotMatch(redoBtn.getAttribute("title"), /\(/);
 
-  // ScreenTip style = none removes title tooltip completely while keeping aria-label.
-  await openOptions(h, "SLIDE");
-  await selectTab(h, "slide-options-dialog", "data-slide-opt-tab", "accessibility");
-  byId(h, "slide-opt-a11y-screentip-style").value = "none";
-  await confirm(h, "btn-slide-opt-ok");
-  assert.equal(redoBtn.getAttribute("title"), null);
   assert.ok(redoBtn.getAttribute("aria-label"));
 });
 
@@ -344,6 +332,9 @@ test("PD-1147 corrupt SHEET and SLIDE accessibility storage fails closed to defa
       a11ySoundScheme: "retro",
       a11yAnimation: 0,
       screenTipStyle: "bogus",
+      miniToolbar: "no",
+      quickAnalysis: 0,
+      livePreview: null,
       showFunctionScreenTips: "no",
       showStartScreen: null,
     }),
@@ -352,6 +343,8 @@ test("PD-1147 corrupt SHEET and SLIDE accessibility storage fails closed to defa
       a11ySound: "true",
       a11ySoundScheme: "vintage",
       screenTipStyle: 42,
+      miniToolbar: "no",
+      livePreview: 1,
       a11yScreenTipShortcuts: "false",
       showStartScreen: 0,
     }),
@@ -363,7 +356,10 @@ test("PD-1147 corrupt SHEET and SLIDE accessibility storage fails closed to defa
   assert.equal(sheet.a11ySound, false);
   assert.equal(sheet.a11ySoundScheme, "modern");
   assert.equal(sheet.a11yAnimation, true);
-  assert.equal(sheet.screenTipStyle, "full");
+  assert.equal(Object.hasOwn(sheet, "screenTipStyle"), false);
+  assert.equal(sheet.miniToolbar, true);
+  assert.equal(sheet.quickAnalysis, true);
+  assert.equal(sheet.livePreview, true);
   assert.equal(sheet.showFunctionScreenTips, true);
   assert.equal(sheet.showStartScreen, true);
 
@@ -371,7 +367,9 @@ test("PD-1147 corrupt SHEET and SLIDE accessibility storage fails closed to defa
   assert.equal(slide.a11yLiveCheck, false);
   assert.equal(slide.a11ySound, false);
   assert.equal(slide.a11ySoundScheme, "modern");
-  assert.equal(slide.screenTipStyle, "full");
+  assert.equal(Object.hasOwn(slide, "screenTipStyle"), false);
+  assert.equal(slide.miniToolbar, true);
+  assert.equal(slide.livePreview, true);
   assert.equal(slide.a11yScreenTipShortcuts, true);
   assert.equal(slide.showStartScreen, true);
 });

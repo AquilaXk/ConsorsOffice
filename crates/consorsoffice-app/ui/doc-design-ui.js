@@ -392,6 +392,57 @@
     ensureController(env).openTheme(env);
   });
 
+  function themeFromPreset(preset) {
+    const color = byIdIn(COLOR_SCHEMES, preset.colorId);
+    const font = byIdIn(FONT_SCHEMES, preset.fontId);
+    return {
+      name: preset.name,
+      colors: color.colors.slice(),
+      majorFont: font.majorFont,
+      minorFont: font.minorFont,
+      styleSet: preset.styleSet || "default",
+      paraSpacing: preset.paraSpacing || "open",
+      effect: preset.effect || "office",
+    };
+  }
+
+  // Hovering a 문서 서식 tile previews its look without touching undo or document metadata.
+  // The first hover snapshots the editor styles it may change; leaving restores that snapshot exactly.
+  let previewSnapshot = null;
+
+  function captureThemeVisual(editor) {
+    const nodes = [editor, ...editor.querySelectorAll("h1, h2, h3, h4, h5, h6, :scope > p")];
+    return {
+      editor,
+      nodes: nodes.map((node) => [node, node.style.cssText]),
+      themeName: editor.dataset.eoThemeName,
+      themeEffect: editor.dataset.eoThemeEffect,
+    };
+  }
+
+  function previewPreset(id) {
+    const preset = THEMES.find((theme) => theme.id === id);
+    const doc = host.document;
+    const editor = latestEnv?.editor || doc?.getElementById?.("doc-editor");
+    if (!preset || !editor) return false;
+    if (!previewSnapshot) previewSnapshot = captureThemeVisual(editor);
+    applyThemeVisualToEditor(editor, themeFromPreset(preset));
+    return true;
+  }
+
+  function endPreview() {
+    const snapshot = previewSnapshot;
+    previewSnapshot = null;
+    if (!snapshot) return false;
+    for (const [node, cssText] of snapshot.nodes) node.style.cssText = cssText;
+    const { editor } = snapshot;
+    if (snapshot.themeName === undefined) delete editor.dataset.eoThemeName;
+    else editor.dataset.eoThemeName = snapshot.themeName;
+    if (snapshot.themeEffect === undefined) delete editor.dataset.eoThemeEffect;
+    else editor.dataset.eoThemeEffect = snapshot.themeEffect;
+    return true;
+  }
+
   // Applies one of the 12 document-format presets (the 리본 문서 서식 gallery): colors, fonts, style set, paragraph spacing and
   // effect in one undo step, through the same applyTheme the dialog uses.
   function applyPreset(id, env0) {
@@ -401,17 +452,8 @@
     const editor = env0?.editor || latestEnv?.editor || doc?.getElementById?.("doc-editor");
     const env = env0 || latestEnv || { document: doc, editor, runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ };
     if (!env?.editor) return false;
-    const color = byIdIn(COLOR_SCHEMES, preset.colorId);
-    const font = byIdIn(FONT_SCHEMES, preset.fontId);
-    return applyTheme(env, {
-      name: preset.name,
-      colors: color.colors.slice(),
-      majorFont: font.majorFont,
-      minorFont: font.minorFont,
-      styleSet: preset.styleSet || "default",
-      paraSpacing: preset.paraSpacing || "open",
-      effect: preset.effect || "office",
-    }, "문서 서식 적용: " + preset.name);
+    endPreview();
+    return applyTheme(env, themeFromPreset(preset), "문서 서식 적용: " + preset.name);
   }
 
   function currentThemeOf(editor) {
@@ -430,6 +472,7 @@
   }
 
   function applyPartial(kind, id, env0) {
+    endPreview();
     const doc = host.document;
     const editor = env0?.editor || latestEnv?.editor || doc?.getElementById?.("doc-editor");
     const env = env0 || latestEnv || { document: doc, editor, runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ };
@@ -473,6 +516,7 @@
   }
 
   function openDesignDialogFor(env0) {
+    endPreview();
     const doc = host.document;
     const env = env0 || latestEnv || { document: doc, editor: doc?.getElementById?.("doc-editor"), runs: host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__ };
     if (!env?.editor) return false;
@@ -488,6 +532,8 @@
     PARA_SPACINGS,
     EFFECTS,
     applyThemeVisualToEditor,
+    previewPreset,
+    endPreview,
     applyPreset,
     applyPartial,
     saveCurrentAsDefault,
@@ -495,6 +541,6 @@
     importThmxBytes,
     openDesignDialog: openDesignDialogFor,
     openOptions: () => openDesignDialogFor(latestEnv),
-    openTheme: (env) => ensureController(env).openTheme(env || latestEnv),
+    openTheme: (env) => { endPreview(); return ensureController(env).openTheme(env || latestEnv); },
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

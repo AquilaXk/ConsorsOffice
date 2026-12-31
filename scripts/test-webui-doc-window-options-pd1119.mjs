@@ -51,7 +51,6 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
 
   await tab(h, "general");
   check(h, "doc-opt-live-preview", false);
-  byId(h, "doc-opt-screentip-style").value = "name";
   check(h, "doc-opt-keep-page-color", true);
   await tab(h, "display");
   check(h, "doc-opt-show-page-gap", false);
@@ -112,7 +111,7 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
   await confirm(h);
 
   assert.equal(opts.livePreview(), false);
-  assert.equal(opts.screenTipStyle(), "name");
+  assert.equal(opts.getAll().screenTipStyle, undefined);
   assert.equal(opts.keepPageColor(), true);
   assert.equal(opts.showPageGap(), false);
   assert.equal(opts.showSpaces(), true);
@@ -148,7 +147,7 @@ test("PD-1119 options: all 17 display items, language, accessibility, ribbon/qui
 
   const root = h.document.documentElement;
   assert.equal(root.dataset.eoLivePreview, "false");
-  assert.equal(root.dataset.eoScreentipStyle, "name");
+  assert.equal(root.dataset.eoScreentipStyle, undefined);
   assert.equal(root.dataset.eoKeepPageColor, "true");
   assert.equal(root.dataset.eoShowPageGap, "false");
   assert.equal(root.dataset.eoShowSpaces, "true");
@@ -357,11 +356,6 @@ test("PD-1119 cross-OS font-width guard: long option selects use --control-width
   assert.equal(tokenPx(tokens, "--control-width-xl"), 248);
   assert.match(
     shellCss,
-    /#doc-options-dialog\s+\.custom-select\[data-select-id="doc-opt-screentip-style"\][\s\S]*?width:\s*var\(--control-width-xl\)/,
-    "doc-opt-screentip-style must use --control-width-xl to prevent Linux CJK ellipsis truncation",
-  );
-  assert.match(
-    shellCss,
     /#doc-options-dialog\s+\.custom-select\[data-select-id="doc-opt-save-fmt"\][\s\S]*?width:\s*var\(--control-width-xl\)/,
     "doc-opt-save-fmt must use --control-width-xl to prevent Linux CJK ellipsis truncation",
   );
@@ -388,7 +382,6 @@ test("PD-1119 cross-OS font-width guard: long option selects use --control-width
 
   // Runtime box-width analyzer accepts xl (248px) custom-select combos alongside sm/md/lg/full.
   const xlCombo = {
-    name: 'button[data-select-id="doc-opt-screentip-style"].custom-select-trigger',
     kind: "custom-select",
     classes: ["custom-select-trigger"],
     expectedToken: null,

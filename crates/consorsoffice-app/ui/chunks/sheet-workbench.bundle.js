@@ -3672,7 +3672,7 @@
   const [EDGE_TOP, EDGE_BOT, EDGE_LEFT, EDGE_RIGHT, EDGE_HORIZ, EDGE_VERT] = EDGES.map((_, idx) => idx);
   const WEIGHT_PX = { thin: 1, medium: 2, thick: 3, double: 2 };
 
-  // Office default 12-slot theme color table (ECMA-376 §20.1.6.2).
+  // Standard 12-slot theme color table (ECMA-376 §20.1.6.2).
   const DEFAULT_THEME = Object.freeze([
     "ffffff", "000000", "e7e6e6", "44546a", "4472c4", "ed7d31",
     "a5a5a5", "ffc000", "5b9bd5", "70ad47", "0563c1", "954f72",
@@ -51671,7 +51671,7 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
   const COLOR_SCHEMES = Object.freeze([
     {
       id: "office",
-      name: "Office",
+      name: "표준",
       colors: ["ffffff", "000000", "e7e6e6", "44546a", "4472c4", "ed7d31", "a5a5a5", "ffc000", "5b9bd5", "70ad47", "0563c1", "954f72"],
     },
     {
@@ -51741,14 +51741,14 @@ const ARROW_WIDTH_PX = 15; // the combo box arrow cell
   ]);
 
   const EFFECT_PRESETS = Object.freeze([
-    { id: "office", name: "Office", strokeWidthPt: 1.25 },
+    { id: "office", name: "표준 효과", strokeWidthPt: 1.25 },
     { id: "subtle", name: "미세한 효과", strokeWidthPt: 0.75 },
     { id: "moderate", name: "보통 효과", strokeWidthPt: 1.5 },
     { id: "intense", name: "강한 효과", strokeWidthPt: 2.25 },
   ]);
 
   const THEMES = Object.freeze([
-    { id: "office", name: "Office", colorId: "office", fontId: "malgun", effectId: "office" },
+    { id: "office", name: "표준", colorId: "office", fontId: "malgun", effectId: "office" },
     { id: "consorsoffice", name: "ConsorsOffice", colorId: "consorsoffice", fontId: "malgun", effectId: "office" },
     { id: "facet", name: "패싯", colorId: "facet", fontId: "noto", effectId: "moderate" },
     { id: "ion", name: "이온", colorId: "ion", fontId: "nanum", effectId: "intense" },

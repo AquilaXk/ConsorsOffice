@@ -35,23 +35,23 @@ test("옵션 opens the 일반 tab first and switching to 표시 shows its offici
   h.userClick(dialog.querySelector('[data-opt-tab="display"]'));
   assert.deepEqual(
     Array.from(dialog.querySelectorAll("legend")).map((l) =>
-      l.textContent.replace(/^.+ (Office 개인 설정|Office 프로그램에서 맞춤법 검사)$/, "$1")
+      l.textContent.trim()
     ),
     [
       "페이지 표시 옵션",
       "화면에 항상 표시할 서식 기호",
       "인쇄 옵션",
       "사용자 인터페이스 옵션",
-      "Office 개인 설정",
+      "ConsorsOffice 개인 설정",
       "개인 정보 설정",
       "자동 고침 옵션",
-      "Office 프로그램에서 맞춤법 검사",
-      "Word에서 맞춤법 검사 및 문법 검사",
+      "ConsorsOffice 프로그램에서 맞춤법 검사",
+      "DOC에서 맞춤법 검사 및 문법 검사",
       "문서 저장",
       "문서 관리 서버 파일에 대한 오프라인 편집 옵션",
       "캐시 설정",
-      "Office 표시 언어",
-      "Office 작성 언어 및 교정",
+      "ConsorsOffice 표시 언어",
+      "ConsorsOffice 작성 언어 및 교정",
       "다른 사람이 문서에 액세스할 수 있도록 설정",
       "피드백 옵션",
       "응용 프로그램 표시 옵션",

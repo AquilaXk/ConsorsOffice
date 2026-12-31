@@ -396,10 +396,10 @@ test("Pages custom style update propagates color & cleared bold with single Undo
   byId("doc-para-border-dialog").close?.();
   byId("doc-para-border-dialog").open = false;
 
-  // Pages File Backstage hides Word-only properties (PD-399) and opens options dialog
+  // Pages File Backstage hides DOC-only properties (PD-399) and opens options dialog
   h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]'));
   await flushAsyncTurns(4);
-  assert.equal(doc.querySelector('[data-backstage-action="properties"]')?.hidden, true, "Pages backstage hides Word-only properties item (PD-399)");
+  assert.equal(doc.querySelector('[data-backstage-action="properties"]')?.hidden, true, "Pages backstage hides DOC-only properties item (PD-399)");
   h.userClick(doc.querySelector('[data-backstage-action="options"]'));
   await flushAsyncTurns(4);
   assert.equal(byId("doc-options-dialog").open, true, "Pages backstage opens options dialog");

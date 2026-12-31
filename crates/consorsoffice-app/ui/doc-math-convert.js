@@ -14,7 +14,7 @@
   const TOKENS = new Set(["mi", "mn", "mo", "mtext", "ms"]);
   // The invisible operators the field library puts between a function and its argument, and between factors.
   const INVISIBLE = /^[⁡⁢⁣⁤]$/;
-  // The signs a big operator's operand stops at (Word's: the sum and the difference of the row, a relation, a comma).
+  // The signs a big operator's operand stops at (DOC's: the sum and the difference of the row, a relation, a comma).
   const ENDS_OPERAND = new Set(["+", "−", "-", "±", "∓", "=", "≠", "<", ">", "≤", "≥", "≈", "≡", ",", ";"]);
   const NARY = new Set(["∑", "∏", "∐", "∫", "∬", "∭", "∮", "∯", "∰", "⋃", "⋂", "⋁", "⋀"]);
   const OPEN = { "(": ")", "[": "]", "{": "}", "|": "|", "⌊": "⌋", "⌈": "⌉", "⟨": "⟩", "‖": "‖" };

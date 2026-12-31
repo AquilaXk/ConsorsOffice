@@ -253,8 +253,8 @@ pub fn dispatch_script(id: &str) -> Option<String> {
     (id.len() <= MAX_ID_LEN).then(|| format!("{SCRIPT_PREFIX}{quoted});"))
 }
 
-/// Per-window Korean label for a menu item (`HWP` preserves Hangul terms while other Office
-/// windows use standard Office Korean terminology, `PD-354`).
+/// Per-window Korean label for a menu item (`HWP` preserves Hangul terms while other DOC/SHEET/SLIDE
+/// windows use standard Korean terminology, `PD-354`).
 pub fn label_for(kind: MenuKind, spec: &MenuItemSpec) -> &'static str {
     if kind == MenuKind::Hwp {
         if let Some(label) = items_hwp::label(spec.id) {

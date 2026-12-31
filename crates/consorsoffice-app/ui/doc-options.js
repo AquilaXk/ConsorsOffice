@@ -1969,7 +1969,7 @@
           const url = host.URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = url;
-          a.download = "ConsorsOffice-Word.exportedUI";
+          a.download = "ConsorsOffice-DOC.exportedUI";
           a.click?.();
           host.URL.revokeObjectURL?.(url);
         }

@@ -36,7 +36,7 @@
   const BINDING_KINDS = ["single", "duplex", "top", "bookfold"];
   const DUPLEX_BINDING = 1;
   const TOP_BINDING = 2;
-  // 책 접기 (DOCX `w:bookFoldPrinting`): the pages are a folded booklet; Word turns the page to landscape for it.
+  // 책 접기 (DOCX `w:bookFoldPrinting`): the pages are a folded booklet; DOC turns the page to landscape for it.
   const BOOKFOLD_BINDING = 3;
   // The new-document margins of a page without a setup (`RichPageMargins::DOC_DEFAULT` / `HWP_DEFAULT` / `PAGES_DEFAULT`).
   const DEFAULT_SIDE = { top: 1701, bottom: 1440, left: 1440, right: 1440, header: 851, footer: 992 };
@@ -417,7 +417,7 @@
     }
 
     // The binding kind the dialog shows. Each product has its own controls over the engine's one `RichBindingKind`: the
-    // reference editor's 한쪽·맞쪽·위로 cards (HWP), 여러 페이지 (기본 · 여백 미러) with 제본용 여백 위치 (왼쪽 · 위쪽) (Word) and
+    // reference editor's 한쪽·맞쪽·위로 cards (HWP), 여러 페이지 (기본 · 여백 미러) with 제본용 여백 위치 (왼쪽 · 위쪽) (DOC) and
     // the 페이지 마주보기 check box (Pages, which has no gutter and no top binding).
     function bindingNow() {
       if (isHwp()) return BINDING_IDS.findIndex((id) => kit.checked(id));
@@ -443,7 +443,7 @@
       if (el) el.textContent = text;
     };
 
-    // Facing pages (맞쪽, 여백 미러, 페이지 마주보기) name the side margins 안쪽 and 바깥쪽; Word keeps its position box off then.
+    // Facing pages (맞쪽, 여백 미러, 페이지 마주보기) name the side margins 안쪽 and 바깥쪽; DOC keeps its position box off then.
     function markBinding() {
       for (const id of BINDING_IDS) byId(id)?.closest(".icon-radio-card")?.classList.toggle("selected", kit.checked(id));
       const facing = !isHwp() && [DUPLEX_BINDING, BOOKFOLD_BINDING].includes(bindingNow());
@@ -832,7 +832,7 @@
       if (name === "grid") syncGridFields();
     }
 
-    // 여러 페이지 > 책 접기 turns the page to landscape, as the Word program does (two pages of the booklet on one sheet).
+    // 여러 페이지 > 책 접기 turns the page to landscape, as the DOC program does (two pages of the booklet on one sheet).
     function onMultiChange() {
       if (kit.val("doc-ps-multi") === String(BOOKFOLD_BINDING) && !landscape()) {
         kit.setChecked("doc-ps-landscape", true);

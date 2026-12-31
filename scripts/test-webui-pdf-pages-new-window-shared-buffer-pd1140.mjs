@@ -126,7 +126,7 @@ test("PD-1140 Pages shared windows sync edits, undo/redo, split coexistence, Sav
   typeIntoDocParagraph(w1.document, "Pages 초기 문단");
   await flushAsyncTurns(6);
 
-  // Verify Pages View ribbon tab exposes the Word-standard 7-command 창 group.
+  // Verify Pages View ribbon tab exposes the DOC-standard 7-command 창 group.
   const viewTabBtn = w1.document.querySelector('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="view"]');
   assert.ok(viewTabBtn, "Pages ribbon has 보기 tab");
   viewTabBtn.click();

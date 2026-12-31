@@ -5,7 +5,7 @@ import { createMemoryStorage, studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 
 // PD-1146: DOC 옵션 ▸ 일반 탭 한국어 실캡처 대조 (다중 디스플레이·드래그 중 내용 업데이트·자동 리본 축소·
-// 항상 개인 값 사용·Office 배경·Office 테마·개인 정보 설정 버튼)와 영속화·실시간 반영.
+// 항상 개인 값 사용·ConsorsOffice 배경·ConsorsOffice 테마·개인 정보 설정 버튼)와 영속화·실시간 반영.
 
 const DOC_OPTIONS_KEY = "consorsoffice.doc-options";
 const byId = (h, id) => h.document.getElementById(id);
@@ -38,14 +38,14 @@ test("PD-1146 general tab matches the Korean capture sections, labels and defaul
   const generalLegends = [...panel.querySelectorAll("legend")].map((l) => l.textContent.trim());
   assert.equal(generalLegends.length, 3);
   assert.equal(generalLegends[0], "사용자 인터페이스 옵션");
-  assert.match(generalLegends[1], /^.+ Office 개인 설정$/);
+  assert.equal(generalLegends[1], "ConsorsOffice 개인 설정");
   assert.equal(generalLegends[2], "개인 정보 설정");
   assert.equal(panel.querySelector(".doc-opt-subhead").textContent.trim(), "다중 디스플레이를 사용하는 경우");
   assert.equal(panel.querySelector('label[for="doc-opt-screentip-style"]').textContent.trim(), "화면 설명 스타일");
   assert.equal(panel.querySelector('label[for="doc-opt-user-name"]').textContent.trim(), "사용자 이름");
   assert.equal(panel.querySelector('label[for="doc-opt-user-initials"]').textContent.trim(), "이니셜");
-  assert.equal(panel.querySelector('label[for="doc-opt-office-background"]').textContent.trim(), "Office 배경");
-  assert.equal(panel.querySelector('label[for="doc-opt-theme"]').textContent.trim(), "Office 테마");
+  assert.equal(panel.querySelector('label[for="doc-opt-office-background"]').textContent.trim(), "ConsorsOffice 배경");
+  assert.equal(panel.querySelector('label[for="doc-opt-theme"]').textContent.trim(), "ConsorsOffice 테마");
 
   assert.equal(byId(h, "doc-opt-multi-display-best").checked, true);
   assert.equal(byId(h, "doc-opt-multi-display-compat").checked, false);

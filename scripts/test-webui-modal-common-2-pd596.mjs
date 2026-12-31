@@ -5,7 +5,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// 모달 전수 매칭 배치 11(PD-596): 포맷별 찾기 창(Word·Sheet·Slide·PDF)을 참조 storyboardc/nib의 창 크기·탭·라벨·단추에 맞춘다.
+// 모달 전수 매칭 배치 11(PD-596): 포맷별 찾기 창(DOC·SHEET·SLIDE·PDF)을 참조 storyboardc/nib의 창 크기·탭·라벨·단추에 맞춘다.
 
 const byId = (h, id) => h.document.getElementById(id);
 const ctrl = (h, key, extra = {}) => h.sandbox.dispatchWindowKeydown({ key, ctrlKey: true, ...extra });
@@ -60,7 +60,7 @@ test("PD-596 find layouts keep the reference window sizes and structure tokens",
   assert.match(html, /id="find-opt-punct"/);
 });
 
-test("Word find/replace has the reference tabs, option labels, direction list and footer buttons", async () => {
+test("DOC find/replace has the reference tabs, option labels, direction list and footer buttons", async () => {
   const h = await createWorkspaceHarness();
   await flushAsyncTurns(8);
   byId(h, "doc-editor").innerHTML = "<p>고양이 고양이과 고양이</p>";
@@ -96,7 +96,7 @@ test("Word find/replace has the reference tabs, option labels, direction list an
   dlg.close();
 });
 
-test("Word options narrow matches, the direction list steps backwards, and highlight actions report and clear", async () => {
+test("DOC options narrow matches, the direction list steps backwards, and highlight actions report and clear", async () => {
   const h = await createWorkspaceHarness();
   await flushAsyncTurns(8);
   byId(h, "doc-editor").innerHTML = "<p>고양이 고양이과 고양이</p><p>고 양 이</p><p>고,양,이</p>";
@@ -216,7 +216,7 @@ test("Slide find and replace swap the reference two windows, and PDF uses the fi
   dlg.close();
 });
 
-test("Pages keeps its own copy on the Word window and the BASE/BOARD/HWP fallback keeps the legacy layout", async () => {
+test("Pages keeps its own copy on the DOC window and the BASE/BOARD/HWP fallback keeps the legacy layout", async () => {
   const h = await createWorkspaceHarness();
   await flushAsyncTurns(8);
   byId(h, "doc-editor").dataset.eoDocFlavor = "pages";

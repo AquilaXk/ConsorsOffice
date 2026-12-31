@@ -32,7 +32,7 @@ const pickFile = async (h, name, bytes) => {
 test("페이지 색 offers the document theme colours and picks one", async () => {
   const h = await createRunHarness([p("본문")]);
   const colors = ["000000", "FFFFFF", "44546A", "E7E6E6", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "0563C1", "954F72"];
-  h.editor.dataset.eoWordMeta = JSON.stringify({ docTheme: { name: "Office", colors, majorFont: "맑은 고딕", minorFont: "맑은 고딕" } });
+  h.editor.dataset.eoWordMeta = JSON.stringify({ docTheme: { name: "표준", colors, majorFont: "맑은 고딕", minorFont: "맑은 고딕" } });
   await run(h, "layout-page-color");
   const theme = byId(h, "doc-pc-color-host").querySelector(".eo-theme-colors");
   assert.ok(theme, "the palette has a theme colour row");

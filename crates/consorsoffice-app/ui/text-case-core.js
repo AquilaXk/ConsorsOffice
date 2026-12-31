@@ -8,7 +8,7 @@
   // Reuse (구현 원칙 3단계): (1) no library: the conversion is the standard `String` case API (`toLocaleUpperCase` and
   // `toLocaleLowerCase` with the document language, so the Turkish dotted I and the German sharp s follow the language);
   // (2) the word processor window's code moved here as it was; (3) only the sentence and word rules are new, written after the
-  // programs' documented behaviour: the Word program's sentence case capitalizes the first letter after . ! ? and a space (and at
+  // programs' documented behaviour: the DOC program's sentence case capitalizes the first letter after . ! ? and a space (and at
   // the start of a paragraph) and lowercases the others; each word capitalizes the first letter of every word and leaves the rest
   // (the open-source suite's "Capitalize every word" too).
   const LETTER = /\p{L}/u;

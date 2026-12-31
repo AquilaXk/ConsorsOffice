@@ -1,4 +1,4 @@
-//! Word-processor (`DOC`) macOS native menu bar and submenus (`PD-420`).
+//! DOC macOS native menu bar and submenus (`PD-420`).
 //!
 //! Kept outside `bars.rs` (mirroring `hwp.rs` and `pages.rs`) so every DOC page menu item
 //! has a 1:1 native macOS menu entry without crowding `bars.rs`.

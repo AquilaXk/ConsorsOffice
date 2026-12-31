@@ -227,7 +227,7 @@ test("the binding is a gutter and a kind: it travels in data-eo-page, takes room
   assert.deepEqual([decoded.gutter, decoded.binding], [283, 2]);
 });
 
-test("the Word dialog has 여러 페이지 and 제본용 여백: 여백 미러 and a gutter are applied as one undo step", async () => {
+test("the DOC dialog has 여러 페이지 and 제본용 여백: 여백 미러 and a gutter are applied as one undo step", async () => {
   const h = await openDoc("w-ps-binding-dialog");
   h.userClick(studioItem(h.document, "layout-paper"));
   await flushAsyncTurns();

@@ -54,7 +54,7 @@
     return { changed: true, table, firstCell: table.querySelector("td") };
   }
 
-  // Menu command -> label for HWP (`command.table.*` in ko locale) vs DOC/Pages (Word/Pages Korean terms).
+  // Menu command -> label for HWP (`command.table.*` in ko locale) vs DOC/Pages (DOC/Pages Korean terms).
   const HWP_COMMAND_LABELS = {
     "table-row-above": "위쪽에 줄 추가하기",
     "table-add-row": "아래쪽에 줄 추가하기",

@@ -327,7 +327,7 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
   assert.equal(pagesSetup.header, 709, "Pages default header = 12.5mm (709 twips)");
   assert.equal(pagesSetup.footer, 850, "Pages default footer = 15mm (850 twips)");
 
-  // Switching flavor back to DOC restores Korean Word defaults
+  // Switching flavor back to DOC restores Korean DOC defaults
   editor.dataset.eoDocFlavor = "";
   const docPs = h.host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__({
     document: h.document,

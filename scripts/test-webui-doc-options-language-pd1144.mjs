@@ -25,13 +25,13 @@ const confirm = async (h) => {
   await flushAsyncTurns(6);
 };
 
-test("PD-1144 language tab shows Office display language and authoring/proofing sections with preferred rows", async () => {
+test("PD-1144 language tab shows ConsorsOffice display language and authoring/proofing sections with preferred rows", async () => {
   const h = await createRunHarness([p("본문")]);
   await run(h, "doc-options");
   await tab(h, "language");
 
   const panel = h.document.querySelector('#doc-options-dialog [data-opt-panel="language"]');
-  assert.deepEqual([...panel.querySelectorAll("legend")].map((el) => el.textContent), ["Office 표시 언어", "Office 작성 언어 및 교정"]);
+  assert.deepEqual([...panel.querySelectorAll("legend")].map((el) => el.textContent), ["ConsorsOffice 표시 언어", "ConsorsOffice 작성 언어 및 교정"]);
   assert.deepEqual([...panel.querySelectorAll("button")].map((el) => el.textContent), [
     "언어 추가(N)…", "위로 이동(U)", "아래로 이동(O)", "기본으로 설정(S)",
     "언어 추가(A)…", "제거(R)", "기본으로 설정(S)",

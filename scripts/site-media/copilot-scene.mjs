@@ -335,7 +335,7 @@ export async function interactCopilotSheet(page, opts = {}) {
 
 export const interactWithCopilot = interactCopilotSheet;
 
-// ---- DOC (워드 / 문서) ----
+// ---- DOC (문서) ----
 
 export async function setupCopilotDoc(page, context = {}) {
   await page.evaluate(() => {

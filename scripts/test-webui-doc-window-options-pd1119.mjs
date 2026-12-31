@@ -317,7 +317,7 @@ test("PD-1119 design dialog footer follows 취소->확인 standard and ribbon th
   const footerBtns = [...dlg.querySelectorAll(".dialog-footer button")].map((b) => b.textContent);
   assert.deepEqual(footerBtns, ["기본값으로 설정", "취소", "확인"]);
 
-  // Verify DOC design ribbon tiles read scheme.colors rather than falling back to Office defaults.
+  // Verify DOC design ribbon tiles read scheme.colors rather than falling back to reference defaults.
   const designTab = h.document.querySelector('.eo-ribbon-tab[data-ribbon-tab="design"]');
   assert.ok(designTab, "DOC design ribbon tab must exist");
   h.userClick(designTab);

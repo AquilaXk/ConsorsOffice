@@ -538,7 +538,7 @@ test("an equation is refused in a text box, when the page does not come up, and 
   assert.ok(page && page.handshakes.length === 0);
 });
 
-test("Pages 편집 > 변환 has 대문자로, 소문자로 and 첫 글자를 대문자로 and runs the case commands; the Word window has no such submenu", async () => {
+test("Pages 편집 > 변환 has 대문자로, 소문자로 and 첫 글자를 대문자로 and runs the case commands; the DOC window has no such submenu", async () => {
   const pages = await openPages([p("alpha beta")]);
   assert.deepEqual(subLabels(pages, "변환"), ["대문자로", "소문자로", "첫 글자를 대문자로"]);
   const whole = () => rangeOf(pages.blocks[0].firstChild, 0, pages.blocks[0].firstChild, pages.blocks[0].firstChild.textContent.length);

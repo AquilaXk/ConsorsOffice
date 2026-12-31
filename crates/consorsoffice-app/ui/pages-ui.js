@@ -441,7 +441,7 @@
       doc.querySelector("#print-preview-pane")?.setAttribute("aria-label", "인쇄 미리 보기");
     }
 
-    // Reference app (Word) terms for DOC and Pages windows (PD-1097); HWP and other products keep their base words.
+    // Reference app (DOC) terms for DOC and Pages windows (PD-1097); HWP and other products keep their base words.
     function syncWordTerms(word, hwp, pages = false, mod = "") {
       const colorWord = hwp ? "글자 색" : "글꼴 색";
       const highlightWord = word ? "텍스트 강조 색" : "형광펜";

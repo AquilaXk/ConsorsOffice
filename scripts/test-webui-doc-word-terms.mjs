@@ -4,7 +4,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { studioItem } from "./test-support/modules.mjs";
 
 // The word processor window's wording and counts (QA 2026-11-28): the menus, the status bar and the 단어 수 dialog
-// follow the Word program's Korean screens.
+// follow the DOC program's Korean screens.
 
 async function openDoc(html) {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-word-terms" });
@@ -71,7 +71,7 @@ test("the status bar shows N/M 페이지 and N개 단어, and the word count ope
   assert.equal(document.getElementById("doc-stats-title").textContent, "단어 수");
 });
 
-test("the 단어 수 dialog lists the Word program's rows and counts the table cells and the notes the checkbox includes", async () => {
+test("the 단어 수 dialog lists the DOC program's rows and counts the table cells and the notes the checkbox includes", async () => {
   const h = await openDoc('<p>가나 다<sup class="eo-note-ref" data-eo-note-kind="footnote" data-eo-note-id="1">1)</sup></p><table><tr><td>라마</td><td>바</td></tr></table><section data-eo-notes="footnote"><div class="eo-doc-note-item"><span class="eo-doc-note-num">1)</span><p class="eo-doc-note-body">각주 글</p></div></section><section data-eo-hf="footer"><p>바닥 글</p></section>');
   const { document } = h;
   // Loading the notes section rebuilds its items from the references; the text of the note is typed afterwards.

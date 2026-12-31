@@ -4930,7 +4930,7 @@
 (function (host) {
   "use strict";
 
-  // Line spacing kinds of a paragraph (PD-366): a multiple (줄, Word 배수) plus 최소 (at least), 고정 (exact)
+  // Line spacing kinds of a paragraph (PD-366): a multiple (줄, DOC 배수) plus 최소 (at least), 고정 (exact)
   // and 줄 사이 (between lines). A multiple stays a unitless `line-height` with its percent in
   // `data-eo-line-spacing`. The other kinds keep `data-eo-line-kind` and `data-eo-line-twips` and show as
   // `line-height`: exact is that length, at least is the larger of one line and the length, between lines
@@ -5084,7 +5084,7 @@
     select.value = str;
   }
 
-  // ---- 단락 dialog (Word, 서식 > 단락: 줄 간격(N) and 값(A)) ------------------------------------------------
+  // ---- 단락 dialog (DOC, 서식 > 단락: 줄 간격(N) and 값(A)) ------------------------------------------------
 
   const NAMED_MULTIPLES = { single: 100, oneHalf: 150, double: 200 };
   let dialogReady = false;
@@ -5124,7 +5124,7 @@
     }
     return {
       open(shown) {
-        // Word has no 줄 사이: the dialog shows the multiple that adds the same space to a 12 pt line (what a DOCX save writes).
+        // DOC has no 줄 사이: the dialog shows the multiple that adds the same space to a 12 pt line (what a DOCX save writes).
         const current = shown.kind === "between" ? { kind: "multiple", value: Math.min(1000, Math.round(100 + (shown.value * 100) / 240)) } : shown;
         const named = current.kind === "multiple" ? Object.keys(NAMED_MULTIPLES).find((k) => NAMED_MULTIPLES[k] === current.value) : null;
         kind.value = named || current.kind;
@@ -5786,7 +5786,7 @@
     // The 글꼴 색 and 밑줄 색 the dialog holds (6 hex digits; "" is 자동, the text color of the page).
     const colors = { color: "", ucolor: "" };
     const cleanStateHex = (v) => (typeof v === "string" && v !== MIXED ? v.replace(/^#/, "").toUpperCase() : "");
-    // Office 2010 w14 text effects (PD-429): fill, outline (+ quarter-pt width), shadow, glow, reflection.
+    // w14 text effects (PD-429): fill, outline (+ quarter-pt width), shadow, glow, reflection.
     const fxExt = {
       tfill: cleanStateHex(state.tfill),
       tgrad: typeof state.tgrad === "string" && state.tgrad !== MIXED ? state.tgrad : "",
@@ -17457,7 +17457,7 @@
     return { changed: true, table, firstCell: table.querySelector("td") };
   }
 
-  // Menu command -> label for HWP (`command.table.*` in ko locale) vs DOC/Pages (Word/Pages Korean terms).
+  // Menu command -> label for HWP (`command.table.*` in ko locale) vs DOC/Pages (DOC/Pages Korean terms).
   const HWP_COMMAND_LABELS = {
     "table-row-above": "위쪽에 줄 추가하기",
     "table-add-row": "아래쪽에 줄 추가하기",
@@ -20218,7 +20218,7 @@
   const BINDING_KINDS = ["single", "duplex", "top", "bookfold"];
   const DUPLEX_BINDING = 1;
   const TOP_BINDING = 2;
-  // 책 접기 (DOCX `w:bookFoldPrinting`): the pages are a folded booklet; Word turns the page to landscape for it.
+  // 책 접기 (DOCX `w:bookFoldPrinting`): the pages are a folded booklet; DOC turns the page to landscape for it.
   const BOOKFOLD_BINDING = 3;
   // The new-document margins of a page without a setup (`RichPageMargins::DOC_DEFAULT` / `HWP_DEFAULT` / `PAGES_DEFAULT`).
   const DEFAULT_SIDE = { top: 1701, bottom: 1440, left: 1440, right: 1440, header: 851, footer: 992 };
@@ -20599,7 +20599,7 @@
     }
 
     // The binding kind the dialog shows. Each product has its own controls over the engine's one `RichBindingKind`: the
-    // reference editor's 한쪽·맞쪽·위로 cards (HWP), 여러 페이지 (기본 · 여백 미러) with 제본용 여백 위치 (왼쪽 · 위쪽) (Word) and
+    // reference editor's 한쪽·맞쪽·위로 cards (HWP), 여러 페이지 (기본 · 여백 미러) with 제본용 여백 위치 (왼쪽 · 위쪽) (DOC) and
     // the 페이지 마주보기 check box (Pages, which has no gutter and no top binding).
     function bindingNow() {
       if (isHwp()) return BINDING_IDS.findIndex((id) => kit.checked(id));
@@ -20625,7 +20625,7 @@
       if (el) el.textContent = text;
     };
 
-    // Facing pages (맞쪽, 여백 미러, 페이지 마주보기) name the side margins 안쪽 and 바깥쪽; Word keeps its position box off then.
+    // Facing pages (맞쪽, 여백 미러, 페이지 마주보기) name the side margins 안쪽 and 바깥쪽; DOC keeps its position box off then.
     function markBinding() {
       for (const id of BINDING_IDS) byId(id)?.closest(".icon-radio-card")?.classList.toggle("selected", kit.checked(id));
       const facing = !isHwp() && [DUPLEX_BINDING, BOOKFOLD_BINDING].includes(bindingNow());
@@ -21014,7 +21014,7 @@
       if (name === "grid") syncGridFields();
     }
 
-    // 여러 페이지 > 책 접기 turns the page to landscape, as the Word program does (two pages of the booklet on one sheet).
+    // 여러 페이지 > 책 접기 turns the page to landscape, as the DOC program does (two pages of the booklet on one sheet).
     function onMultiChange() {
       if (kit.val("doc-ps-multi") === String(BOOKFOLD_BINDING) && !landscape()) {
         kit.setChecked("doc-ps-landscape", true);

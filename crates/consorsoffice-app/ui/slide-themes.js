@@ -11,9 +11,9 @@
   const THEMES = Object.freeze([
     {
       id: "office",
-      name: "Office",
+      name: "표준",
       colors: ["000000", "FFFFFF", "44546A", "E7E6E6", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "0563C1", "954F72"],
-      fonts: { name: "Office", majorLatin: "Calibri Light", majorEa: "맑은 고딕", minorLatin: "Calibri", minorEa: "맑은 고딕" },
+      fonts: { name: "표준", majorLatin: "Calibri Light", majorEa: "맑은 고딕", minorLatin: "Calibri", minorEa: "맑은 고딕" },
       background: { kind: "solid", color: "FFFFFF" },
       masterDefaults: { titleSizePt: 44, bodySizePt: 28, titleColor: "1F2937", bodyColor: "374151" },
     },

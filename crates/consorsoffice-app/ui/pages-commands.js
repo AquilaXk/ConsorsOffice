@@ -87,7 +87,7 @@
   const pMenu = (cmdName) => `.md-item[data-studio-menu-cmd="${cmdName}"]`;
   const pCommand = (id) => `command:${id}`;
 
-  // Pages ribbon groups: 10-tab reference app (Word) layout, icons and Korean wording (PD-1097),
+  // Pages ribbon groups: 10-tab reference app (DOC) layout, icons and Korean wording (PD-1097),
   // preserving Pages-unique commands (구역 나누기, 잠금, 패널 토글) in reference app style.
   const PAGES_TAB_GROUPS = Object.freeze({
     insert: [

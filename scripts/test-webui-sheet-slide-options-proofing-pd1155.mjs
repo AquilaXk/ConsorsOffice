@@ -76,8 +76,8 @@ test("PD-1155 SLIDE proofing tab matches Korean real capture 1:1 with three sect
   const slideLegends = [...panel.querySelectorAll("legend")].map((el) => el.textContent.trim());
   assert.equal(slideLegends.length, 3);
   assert.equal(slideLegends[0], "자동 고침 옵션");
-  assert.match(slideLegends[1], /Office 프로그램에서 맞춤법 검사$/);
-  assert.match(slideLegends[2], /에서 맞춤법 검사 및 문법 검사$/);
+  assert.match(slideLegends[1], /ConsorsOffice 프로그램에서 맞춤법 검사$/);
+  assert.equal(slideLegends[2], "SLIDE에서 맞춤법 검사 및 문법 검사");
   const autoCorrectRow = panel.querySelector(".slide-opt-proof-row");
   assert.ok(autoCorrectRow, "auto-correct row exists");
   assert.equal(

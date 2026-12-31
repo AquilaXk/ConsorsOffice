@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // The studio commands that only the word processor window (the Word program's menus) has: 서식 > 단락…, the format
+  // The studio commands that only the word processor window (the DOC program's menus) has: 서식 > 단락…, the format
   // painter and 서식 지우기, the date and time, bookmarks and cross references, section breaks, and the others in
   // `doc-*` files that call `register`. The command dispatcher (`workspace-tools.js`) asks `run` before it falls back to
   // the shared commands; `run` answers true when it handled the command. The Hangul window never reaches it, and the Pages

@@ -390,7 +390,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 
 /* Find and replace (find-replace.js): a floating, non-modal dialog; the matches are painted with the Custom Highlight API. */
 /* PD-596: the word/sheet/slide/PDF layouts follow the reference windows measured from the compiled storyboards and nib:
-   Word 486×352, Sheet 496×322, Slide 540×216 find / 540×280 replace, PDF 366×174. The legacy row flows serve the
+   DOC 486×352, Sheet 496×322, Slide 540×216 find / 540×280 replace, PDF 366×174. The legacy row flows serve the
    BASE/BOARD/HWP fallback windows that have no reference dialog. */
 .find-dialog { position: fixed; top: 80px; right: 24px; left: auto; margin: 0; width: min(var(--modal-find-legacy-width), calc(100vw - 32px)); z-index: 9999; }
 .find-dialog .dialog-wrap { position: relative; }
@@ -441,7 +441,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #find-dialog[data-find-layout="word"] .find-check, #find-dialog[data-find-layout="sheet"] .find-check, #find-dialog[data-find-layout="slide"] .find-check { position: absolute; display: flex; margin: 0; }
 #find-dialog[data-find-layout="word"] .find-status-row, #find-dialog[data-find-layout="sheet"] .find-status-row, #find-dialog[data-find-layout="slide"] .find-status-row, #find-dialog[data-find-layout="pdf"] .find-status-row { position: absolute; height: var(--dialog-status-height); min-height: 0; }
 
-/* Word (DOC / Pages) 486×352 */
+/* DOC / Pages 486×352 */
 #find-dialog[data-find-layout="word"] #find-tabs { position: absolute; left: 176.5px; top: 15.5px; }
 #find-dialog[data-find-layout="word"] #find-query-row > .dialog-label { left: 10px; top: 59px; width: calc(90.5px - 10px - var(--label-control-gap)); text-align: right; }
 #find-dialog[data-find-layout="word"] #find-query { left: 90.5px; top: 55px; width: calc(var(--control-width-full) - 90.5px); }
@@ -526,7 +526,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 
 /* Hidden elements stay hidden after the layout display rules. */
 #find-dialog.find-dialog [hidden], #find-dialog[data-find-layout] [hidden], #find-dialog[data-find-layout] .find-body .custom-select[hidden] { display: none; }
-/* Word modal dialogs matched to the reference geometry (PD-581): 책갈피, 줄 번호, 단락의 첫 문자 장식. */
+/* DOC modal dialogs matched to the reference geometry (PD-581): 책갈피, 줄 번호, 단락의 첫 문자 장식. */
 /* 모달 전수 매칭 배치 10: 공통 내보내기 창을 저장 창 구조(700×452, 왼쪽 목록 220×300, 오른쪽 표 450×300,
    아래 문서 이름·문서 형식 617×24, 단추 70×24)에 맞춘다. */
 #export-dialog { width: min(var(--modal-export-dialog-width), calc(100vw - 32px)); overflow: visible; }
@@ -608,7 +608,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-link-dialog { width: min(420px, calc(100vw - 32px)); }
 #doc-link-dialog .dialog-label { min-width: 64px; }
 #doc-link-dialog .dialog-text-input { flex: 1; min-width: 0; }
-/* Word modal dialogs matched to the reference geometry (PD-582): 캡션, 하이퍼링크, 표 속성. */
+/* DOC modal dialogs matched to the reference geometry (PD-582): 캡션, 하이퍼링크, 표 속성. */
 #doc-caption-dialog { width: min(var(--modal-cap-dialog-width), calc(100vw - 32px)); }
 #doc-caption-dialog .dialog-body { padding: var(--space-6) var(--modal-cap-padding-right) var(--space-6) var(--modal-cap-padding-left); }
 #doc-caption-dialog .dialog-footer { padding-right: var(--modal-cap-footer-padding-right); }
@@ -1066,7 +1066,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 /* Group frames of the dialog: the reference's `.cs-fieldset` (`rhwp-studio/src/styles/char-shape-dialog.css` 44-56, MIT, see THIRD_PARTY_NOTICES.md), same values. */
 .tool-dialog .dialog-group { border: 1px solid var(--color-border); border-radius: var(--radius-sm); margin: var(--dialog-group-gap) 0; padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; }
 .tool-dialog .dialog-group legend { font-size: var(--font-size-sm); font-weight: bold; color: var(--color-text); padding: 0 var(--space-2); }
-/* Label, field, label, field: the rows of a group line up in four columns (Word's 간격 [표준] 값 [ ] pairs). */
+/* Label, field, label, field: the rows of a group line up in four columns (DOC's 간격 [표준] 값 [ ] pairs). */
 /* The label column is as wide as the longest label (the check box with `글꼴 커닝(K):`, about 7.2em; a wider font grows it) and at least 7.3em in every group, so the boxes of the two groups start at the same left edge; then the combo (150px), the value label, the value field (96px) and its unit. */
 .tool-dialog .dialog-grid { display: grid; grid-template-columns: minmax(7.3em, auto) var(--control-width-md) auto var(--control-width-sm) auto; justify-content: start; align-items: center; gap: var(--dialog-row-gap) var(--label-control-gap); }
 .tool-dialog .dialog-grid > .dialog-label { text-align: right; white-space: nowrap; }
@@ -1291,7 +1291,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .tool-dialog .dialog-btn-group button:last-child { border-radius: 0 var(--control-radius) var(--control-radius) 0; }
 .tool-dialog .dialog-btn-group button:hover { background: var(--color-accent-bg); }
 .dialog-radio-group.sheet-line-choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--color-border); background: var(--color-surface); }
-/* Word modal dialogs matched to the reference window and content-view frames (PD-889, rework): 날짜 및 시간, 각주 및 미주. */
+/* DOC modal dialogs matched to the reference window and content-view frames (PD-889, rework): 날짜 및 시간, 각주 및 미주. */
 #doc-datetime-dialog { width: min(var(--modal-dt-dialog-width), calc(100vw - 32px)); }
 #doc-datetime-dialog .doc-dt-wrap { height: var(--modal-dt-dialog-height); border: 0; box-shadow: inset 0 0 0 1px var(--color-primary-subtle), var(--shadow-dropdown); }
 #doc-datetime-dialog .doc-dt-wrap > .dialog-title { height: var(--modal-dt-title-height); min-height: var(--modal-dt-title-height); }
@@ -2413,7 +2413,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #pdf-splitmerge-dialog .dialog-section-title { margin-bottom: var(--space-2); }
 #pdf-splitmerge-dialog .pdf-sm-option .dialog-checkbox { min-width: 0; }
 #pdf-splitmerge-dialog > .dialog-wrap > .dialog-pdf-note { margin: 0; padding: 0 var(--dialog-padding) var(--space-2); }
-/* 모달 전수 매칭 배치 22(PD-609): 슬라이드 열 대화상자. 참조 번들에 대응 창이 없어 MS Office 365 기준으로
+/* 모달 전수 매칭 배치 22(PD-609): 슬라이드 열 대화상자. 참조 번들에 대응 창이 없어 참조 앱 기준으로
    숫자(N):·간격(S): 두 줄, cm 단위를 입력 상자 안에 둔 채 증감 버튼을 옆에 두고 취소→확인 64×24 단추를 둔다. */
 #slide-cols-dialog { width: min(var(--modal-cols-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #slide-cols-dialog .dialog-wrap { height: var(--modal-cols-dialog-height); display: flex; flex-direction: column; }
@@ -2617,7 +2617,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .print-preview-pane .slide-lower-zone { overflow: hidden; }
 .print-preview-pane :is(.slide-title-zone h2, .slide-lower-zone p):empty::before { content: none; }
 .print-preview-pane .slide-el-handle { display: none; }
-/* 문서 검사 dialog (PD-614): MS Office 365 Document Inspector checklist and results layout, 420×480 compact modal. */
+/* 문서 검사 dialog (PD-614): reference document inspector checklist and results layout, 420×480 compact modal. */
 #doc-inspect-dialog { width: min(var(--modal-inspect-dialog-width), calc(100vw - 32px)); }
 #doc-inspect-dialog .dialog-wrap { height: min(var(--modal-inspect-dialog-height), calc(100vh - var(--dialog-viewport-inset))); display: flex; flex-direction: column; }
 #doc-inspect-dialog .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--dialog-group-gap); overflow: hidden; }
@@ -3197,7 +3197,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   height: var(--ribbon-titlebar-height);
   padding: 0 var(--ribbon-quick-padding-x);
 }
-/* PD-1146: Office 배경 `구름`을 제목 표시줄에 은은한 구름 무늬로 반영한다. */
+/* PD-1146: ConsorsOffice 배경 `구름`을 제목 표시줄에 은은한 구름 무늬로 반영한다. */
 :root[data-eo-office-background="clouds"] #app[data-eo-ribbon-chrome="true"] > #menu-bar > .eo-titlebar {
   background-image:
     radial-gradient(ellipse 120px 44px at 12% 120%, var(--office-cloud-a) 0 60%, transparent 62%),

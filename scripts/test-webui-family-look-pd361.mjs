@@ -674,7 +674,7 @@ test("The Pages format sidebar has the product's structure and its controls form
 });
 
 // The page setup dialog shows the items of the product it belongs to: HWP the reference editor's 편집 용지 (제본: 한쪽·맞쪽·위로),
-// Word 용지 설정 (여러 페이지, 제본용 여백 위치), Pages 페이지 설정 (문서 여백, 페이지 마주보기; no gutter and no top binding).
+// DOC 용지 설정 (여러 페이지, 제본용 여백 위치), Pages 페이지 설정 (문서 여백, 페이지 마주보기; no gutter and no top binding).
 test("The page setup dialog shows each product's own items and words", async () => {
   const h = await createWorkspaceHarness({
     search: "?module=DOC&win=w-ps-products",
@@ -705,7 +705,7 @@ test("The page setup dialog shows each product's own items and words", async () 
     el.dispatchEvent({ type: "change", target: el, bubbles: true });
   };
 
-  // Word
+  // DOC
   await openDialog();
   assert.equal(text("doc-page-setup-title"), "페이지 설정");
   assert.deepEqual(["doc-ps-paper-title", "doc-ps-width-label", "doc-ps-height-label", "doc-ps-margin-title", "doc-ps-gutter-label"].map(text), ["용지 크기(R):", "너비(W):", "높이(E):", "여백", "제본용 여백(G):"]);

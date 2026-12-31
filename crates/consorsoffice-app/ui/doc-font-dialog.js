@@ -193,7 +193,7 @@
     // The 글꼴 색 and 밑줄 색 the dialog holds (6 hex digits; "" is 자동, the text color of the page).
     const colors = { color: "", ucolor: "" };
     const cleanStateHex = (v) => (typeof v === "string" && v !== MIXED ? v.replace(/^#/, "").toUpperCase() : "");
-    // Office 2010 w14 text effects (PD-429): fill, outline (+ quarter-pt width), shadow, glow, reflection.
+    // w14 text effects (PD-429): fill, outline (+ quarter-pt width), shadow, glow, reflection.
     const fxExt = {
       tfill: cleanStateHex(state.tfill),
       tgrad: typeof state.tgrad === "string" && state.tgrad !== MIXED ? state.tgrad : "",

@@ -12,7 +12,7 @@
   const [EDGE_TOP, EDGE_BOT, EDGE_LEFT, EDGE_RIGHT, EDGE_HORIZ, EDGE_VERT] = EDGES.map((_, idx) => idx);
   const WEIGHT_PX = { thin: 1, medium: 2, thick: 3, double: 2 };
 
-  // Office default 12-slot theme color table (ECMA-376 §20.1.6.2).
+  // Standard 12-slot theme color table (ECMA-376 §20.1.6.2).
   const DEFAULT_THEME = Object.freeze([
     "ffffff", "000000", "e7e6e6", "44546a", "4472c4", "ed7d31",
     "a5a5a5", "ffc000", "5b9bd5", "70ad47", "0563c1", "954f72",

@@ -13,7 +13,7 @@ export const pagesNewWindowPd1140Steps = [
     await page.waitForSelector("#doc-editor", { timeout: READY_MS });
     await page.waitForFunction(() => document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages", undefined, { timeout: READY_MS });
 
-    // Switch to 보기 tab and verify Word-standard 창 group (7 buttons, zero overflow/clip).
+    // Switch to 보기 tab and verify DOC-standard 창 group (7 buttons, zero overflow/clip).
     await page.click('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="view"]');
     await page.waitForSelector('#eo-ribbon-tab-body .eo-ribbon-tab-group[aria-label="창"]', { timeout: 10000 });
     const groupAudit = await page.evaluate(() => {

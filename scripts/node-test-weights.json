@@ -213,6 +213,7 @@
   "test-webui-boot-flash.mjs": 10,
   "test-webui-border-dialogs-pd576.mjs": 6,
   "test-webui-border-dialogs-pd591.mjs": 5,
+  "test-webui-brand-terms.mjs": 3,
   "test-webui-chart-kinds-pd402.mjs": 42,
   "test-webui-ci-baseline-fix-pd1084.mjs": 1,
   "test-webui-ci-layout-guards.mjs": 1,

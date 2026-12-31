@@ -25,6 +25,6 @@ Add highlights, underlines, sticky notes, stamps and electronic signatures. Free
 
 Original pictures and fonts, safe links (`http`, `https`, `mailto`), bookmarks, interactive forms, hidden layers, page labels, attachments and XMP metadata are preserved. When all pages of a single source are saved in the same order, an incremental save keeps the tagged structure tree and signature fields.
 
-## Office documents and conversion
+## Documents and conversion
 
 Export documents, sheets and slides to PDF, and turn a PDF into an editable document or slides. Hangul documents export as searchable PDF. The conversion rules are in [Conversion](/en/features/convert/).

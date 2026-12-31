@@ -143,7 +143,7 @@ test("the Pages window keys (하이라이트, 북마크) work in the Pages windo
   word.sandbox.dispatchWindowKeydown({ key: "H", ctrlKey: true, shiftKey: true });
   word.sandbox.dispatchWindowKeydown({ key: "b", ctrlKey: true, altKey: true });
   await flushAsyncTurns(8);
-  assert.ok(!runsOf(word).some((r) => r.highlight), "the Word window leaves the key alone");
+  assert.ok(!runsOf(word).some((r) => r.highlight), "the DOC window leaves the key alone");
   assert.equal(byId(word, "doc-bookmark-dialog").open, false);
 });
 

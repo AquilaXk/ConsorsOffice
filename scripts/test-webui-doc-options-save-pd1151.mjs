@@ -41,7 +41,7 @@ test("PD-1151 save tab matches the Korean capture sections, labels and defaults"
   assert.deepEqual(legends, ["문서 저장", "문서 관리 서버 파일에 대한 오프라인 편집 옵션", "캐시 설정"]);
   const boxLabels = [...panel.querySelectorAll("label.dialog-checkbox span")].map((s) => s.textContent.trim());
   for (const text of [
-    "기본적으로 Word에서 클라우드에 저장된 파일 자동 저장",
+    "기본적으로 DOC에서 클라우드에 저장된 파일 자동 저장",
     "자동 복구 정보 저장 간격(A):",
     "저장하지 않고 닫은 경우 마지막으로 자동 복구된 버전 유지(U)",
     "바로 가기 키로 파일을 열거나 저장할 때 Backstage 표시 안 함(S)",
@@ -50,7 +50,7 @@ test("PD-1151 save tab matches the Korean capture sections, labels and defaults"
     "파일의 글꼴 포함(E)",
     "문서에 사용된 문자만 포함(파일 크기 줄어듦)(C)",
     "시스템 글꼴 포함 안 함(N)",
-    "파일을 닫을 때 Office 문서 캐시에서 파일 삭제(C)",
+    "파일을 닫을 때 ConsorsOffice 문서 캐시에서 파일 삭제(C)",
   ]) {
     assert.ok(boxLabels.includes(text), `save panel keeps checkbox label ${text}`);
   }
@@ -62,7 +62,7 @@ test("PD-1151 save tab matches the Korean capture sections, labels and defaults"
     "기본 개인 서식 파일 위치(T):",
     "서버 임시 보관 위치(V):",
     "다음 문서를 공유할 때 정확도 유지(D):",
-    "Office 문서 캐시 내 파일 보관 일수:",
+    "문서 캐시 내 파일 보관 일수:",
   ]);
   assert.equal(panel.querySelector('label[for="doc-opt-save-fmt"]').textContent.trim(), "다음 형식으로 파일 저장(F):");
   assert.equal(panel.querySelector(".doc-opt-save-autorecover-row .dialog-unit").textContent.trim(), "분(M)");

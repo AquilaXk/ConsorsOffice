@@ -223,7 +223,7 @@
 }
 #doc-editor[data-show-para-marks="true"] p::after,
 #doc-editor-split[data-show-para-marks="true"] p::after { content: " ↵"; color: var(--accent-light); font-size: 0.82em; }
-/* Word-style features (PD-395): the caption style, the bookmark brackets and the section break line show with the format marks. */
+/* DOC-style features (PD-395): the caption style, the bookmark brackets and the section break line show with the format marks. */
 #doc-editor .eo-caption,
 #doc-editor-split .eo-caption { font-size: 0.9em; font-style: italic; }
 #doc-editor .eo-bookmark-start, #doc-editor .eo-bookmark-end,

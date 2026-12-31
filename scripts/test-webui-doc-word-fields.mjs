@@ -28,7 +28,7 @@ const change = (h, id, value) => {
 const feedback = (h) => byId(h, "status-command-feedback").textContent;
 const click = (h, id) => h.userClick(byId(h, id));
 
-test("a date or time picture shows the way the Word program shows it", async () => {
+test("a date or time picture shows the way the DOC program shows it", async () => {
   const h = await createRunHarness([p("가")]);
   const at = new Date(2026, 10, 28, 15, 5, 9);
   const show = (picture) => api(h).formatPicture(picture, at);
@@ -94,7 +94,7 @@ test("책갈피 over a selection is a pair of markers that the payload turns int
   assert.deepEqual(runs.map((r) => [r.text, r.bookmarkStart, r.bookmarkEnd]), [["가", undefined, undefined], ["", "중요", undefined], ["나다라", undefined, undefined], ["", undefined, "중요"], ["마", undefined, undefined]]);
 });
 
-test("책갈피 refuses a name Word refuses and a bookmark with nothing selected", async () => {
+test("책갈피 refuses a name DOC refuses and a bookmark with nothing selected", async () => {
   const h = await createRunHarness([p("가나다")]);
   const text = h.blocks[0].firstChild;
   await caretAt(h, text, 1);
@@ -182,7 +182,7 @@ test("상호 참조 inserts a REF field with the text of the bookmark, and 필�
   assert.equal(feedback(h), "업데이트할 필드가 없습니다");
 });
 
-test("a reference to a missing bookmark shows the Word program's error text", async () => {
+test("a reference to a missing bookmark shows the DOC program's error text", async () => {
   const h = await createRunHarness([p("가")]);
   const field = h.document.createElement("span");
   field.dataset.eoFieldCode = "REF 없는책갈피 \\h";

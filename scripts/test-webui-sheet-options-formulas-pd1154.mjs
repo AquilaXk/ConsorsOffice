@@ -108,7 +108,7 @@ test("PD-1154 SHEET formulas tab matches the Korean real capture with 3 sections
   assert.ok(labels.includes("통합 문서를 저장하기 전에 항상 다시 계산"));
   assert.ok(labels.includes("최대 반복 횟수"));
   assert.ok(labels.includes("변화 한도값"));
-  assert.ok(labels.some((label) => /^이전 버전의 .+에서 지원되는 수식 변형 제안$/.test(label)), "legacy formula variant suggestion label");
+  assert.ok(labels.includes("이전 버전과 호환되는 수식 변형 제안"), "legacy formula variant suggestion label");
   assert.ok(labels.includes("다른 작업을 수행하면서 오류 검사"));
   assert.ok(labels.includes("오류 표시 색"));
   assert.ok(labels.includes("무시한 오류를 원래대로"));

@@ -334,7 +334,7 @@ test("GIF and SVG data images (base64 and utf8) rasterize to PNG and survive sav
   assert.ok(savedImgs.every((b) => b.format === "png"));
 });
 
-test("Word mso-list HTML maps bullets, Hangul/Latin/Roman numbering, and levels without duplicating markers", async () => {
+test("DOC mso-list HTML maps bullets, Hangul/Latin/Roman numbering, and levels without duplicating markers", async () => {
   const t = await openPasteEditor({ markup: "<p><br></p>" });
   t.caretAt(paragraphAt(t), 0);
   const html = [

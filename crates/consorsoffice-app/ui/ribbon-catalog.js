@@ -135,7 +135,7 @@
     "view-zoom": "실제 크기",
   };
 
-  // The word processor window names the word count as the Word program does.
+  // The word processor window names the word count as the DOC program does.
   const DOC_CATALOG_TITLES = { "review-stats": "단어 수" };
 
   function buildRibbonCatalog() {
@@ -347,7 +347,7 @@
     { keys: "Ctrl+Alt+O", action: "recent-dialog", forwardFromEditor: true },
     { keys: "Ctrl+P", action: "print", desktopOnly: true, forwardFromEditor: true },
     // The command search is Ctrl+/ as in the reference editor (`engine/input-handler-keyboard.ts` `handleCtrlKey`); the Hangul
-    // window keeps the editor's own key, so it is not forwarded. Ctrl+K is the hyperlink of the Office programs: the
+    // window keeps the editor's own key, so it is not forwarded. Ctrl+K is the hyperlink of the DOC programs: the
     // document, spreadsheet and slide windows open their hyperlink dialog with one press (PD-218); the Hangul editor keeps
     // its own Ctrl+K,H. A text field takes Ctrl+K for itself.
     { keys: "Ctrl+/", action: "palette" },

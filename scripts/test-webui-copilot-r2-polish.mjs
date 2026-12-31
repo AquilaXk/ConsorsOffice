@@ -1084,10 +1084,10 @@ test("P1-6: doc-context-menu, sheet-context-menu, and copilot-inline provide Cop
 });
 
 // ---------------------------------------------------------------------------
-// 7. P1-7 Multi-File Office Mentions & P1-8 Public-Office Presets
+// 7. P1-7 Multi-File Document Mentions & P1-8 Public-Office Presets
 // ---------------------------------------------------------------------------
 
-test("P1-7 & P1-8: copilot-mentions supports multi-file Office picker, 8 MiB fail-closed extractor, open-tab @문서 candidates, and copilot-instructions adds Korean public-office presets", async () => {
+test("P1-7 & P1-8: copilot-mentions supports multi-file document picker, 8 MiB fail-closed extractor, open-tab @문서 candidates, and copilot-instructions adds Korean public-office presets", async () => {
   const doc = makeDoc();
   const env = { document: doc };
   loadUiModule(UI("sheet-refs.js"), env);
@@ -1129,7 +1129,7 @@ test("P1-7 & P1-8: copilot-mentions supports multi-file Office picker, 8 MiB fai
   assert.equal(extracted.mention.label, "2026_예산.xlsx");
   assert.ok(extracted.mention.content.includes("A1=항목"));
 
-  // Multi-file picker sets multiple=true and includes Office exts; open tabs show in @문서 candidates
+  // Multi-file picker sets multiple=true and includes document exts; open tabs show in @문서 candidates
   const textarea = doc.createElement("textarea");
   const menuEl = doc.createElement("div");
   menuEl.id = "copilot-mention-menu";

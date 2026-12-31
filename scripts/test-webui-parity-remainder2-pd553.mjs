@@ -20,7 +20,7 @@ test("DOC 디자인 탭 has the inline 문서 서식 gallery of 12 presets and a
     "office", "consorsoffice", "facet", "ion", "organic", "retrospect", "slice", "grayscale", "classic", "blue", "green", "orange",
   ]);
   assert.ok(tiles[0].querySelector(".eo-doc-theme-swatches"), "each tile shows color chips");
-  assert.equal(tiles[0].querySelector(".eo-ribbon-gallery-caption").textContent, "Office");
+  assert.equal(tiles[0].querySelector(".eo-ribbon-gallery-caption").textContent, "표준");
   // The page background group is in the same design tab; the page color command opens its dialog.
   const labels = [...h.document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")].map((b) => b.getAttribute("aria-label"));
   assert.deepEqual(labels, ["워터마크", "페이지 색", "페이지 테두리"]);

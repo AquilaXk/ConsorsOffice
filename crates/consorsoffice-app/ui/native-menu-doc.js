@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // Word-processor and shared office native menu actions kept outside `shell-chrome.js`
+  // Document and shared native menu actions kept outside `shell-chrome.js`
   // so `shell-chrome.js` stays under the 1,000-line ceiling (`PD-417`, `PD-420`).
   const ACTIONS = Object.freeze({
     "file:doc-properties": "studio-cmd:doc-properties",

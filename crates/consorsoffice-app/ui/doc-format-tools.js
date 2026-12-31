@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // 서식 지우기 and 서식복사 of the word processor window (the Word program's 모든 서식 지우기 and 서식복사). Both work on
+  // 서식 지우기 and 서식복사 of the DOC window (the DOC program's 모든 서식 지우기 and 서식복사). Both work on
   // the character runs (`doc-runs.js`: `applyFormat` with a patch, `null` clears a property) and on the paragraph look
   // (alignment, indents, spacing and line spacing: the inline style and the exact twips the editor keeps next to it).
   // The format painter takes the format at the start of the selection (or the caret) and applies it to the next selection
@@ -57,7 +57,7 @@
     const target = range.collapsed && first ? blockRange(first) : range;
     runs.withUndo(() => {
       let changed = runs.applyPatch(CLEAR_PATCH(), { range: target, undo: false }).changed;
-      // A heading becomes the body style, as the Word program's 모든 서식 지우기 sets the style to 표준.
+      // A heading becomes the body style, as the DOC program's 모든 서식 지우기 sets the style to 표준.
       if (runs.setStyle("표준", { undo: false }).changed) changed = true;
       const live = runs.currentRange() ?? range;
       for (const block of R().blocksInRange(editor, live).filter(isParagraph)) {
@@ -151,7 +151,7 @@
     pasteFormat(env);
   }
 
-  // Ctrl+Shift+C (⌘⇧C) copies the format and Ctrl+Shift+V (⌘⇧V) pastes it, as in the Word program. They run the menu
+  // Ctrl+Shift+C (⌘⇧C) copies the format and Ctrl+Shift+V (⌘⇧V) pastes it, as in the DOC program. They run the menu
   // items of the same commands, so the word processor window (where the items are shown) is the only place they act.
   const SHORTCUT_COMMANDS = { c: "format-painter", v: "format-paste" };
   function onShortcut(ev) {

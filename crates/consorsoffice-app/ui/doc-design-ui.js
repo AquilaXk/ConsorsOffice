@@ -7,7 +7,7 @@
 
   const STORAGE_KEY = "consorsoffice.doc-default-theme";
   const COLOR_SCHEMES = Object.freeze([
-    { id: "office", name: "Office", colors: ["000000", "FFFFFF", "44546A", "E7E6E6", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "0563C1", "954F72"] },
+    { id: "office", name: "표준", colors: ["000000", "FFFFFF", "44546A", "E7E6E6", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "0563C1", "954F72"] },
     { id: "consorsoffice", name: "ConsorsOffice", colors: ["000000", "FFFFFF", "1C1F2E", "EEF0F6", "4F5BD5", "7A5AF8", "2E9E6B", "D98E04", "C2410C", "0E7490", "2563EB", "7C3AED"] },
     { id: "facet", name: "패싯", colors: ["000000", "FFFFFF", "2C3C43", "EBEBEB", "90C226", "54A021", "E6B91E", "E76618", "C42F1A", "918655", "99CA3C", "B9D181"] },
     { id: "ion", name: "이온", colors: ["000000", "FFFFFF", "1B1F3B", "E5E7EB", "B01513", "EA6312", "E6B729", "6AAC90", "54849A", "9E5E9B", "58C1BA", "828282"] },
@@ -48,14 +48,14 @@
   ]);
 
   const EFFECTS = Object.freeze([
-    { id: "office", name: "Office" },
+    { id: "office", name: "표준 효과" },
     { id: "subtle", name: "미세한 효과" },
     { id: "moderate", name: "보통 효과" },
     { id: "intense", name: "강한 효과" },
   ]);
 
   const THEMES = Object.freeze([
-    { id: "office", name: "Office", colorId: "office", fontId: "malgun", styleSet: "default", paraSpacing: "open", effect: "office" },
+    { id: "office", name: "표준", colorId: "office", fontId: "malgun", styleSet: "default", paraSpacing: "open", effect: "office" },
     { id: "consorsoffice", name: "ConsorsOffice", colorId: "consorsoffice", fontId: "malgun", styleSet: "modern", paraSpacing: "open", effect: "office" },
     { id: "facet", name: "패싯", colorId: "facet", fontId: "noto", styleSet: "modern", paraSpacing: "tight", effect: "moderate" },
     { id: "ion", name: "이온", colorId: "ion", fontId: "nanum", styleSet: "shaded", paraSpacing: "compact", effect: "intense" },

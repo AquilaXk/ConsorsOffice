@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // Line spacing kinds of a paragraph (PD-366): a multiple (줄, Word 배수) plus 최소 (at least), 고정 (exact)
+  // Line spacing kinds of a paragraph (PD-366): a multiple (줄, DOC 배수) plus 최소 (at least), 고정 (exact)
   // and 줄 사이 (between lines). A multiple stays a unitless `line-height` with its percent in
   // `data-eo-line-spacing`. The other kinds keep `data-eo-line-kind` and `data-eo-line-twips` and show as
   // `line-height`: exact is that length, at least is the larger of one line and the length, between lines
@@ -155,7 +155,7 @@
     select.value = str;
   }
 
-  // ---- 단락 dialog (Word, 서식 > 단락: 줄 간격(N) and 값(A)) ------------------------------------------------
+  // ---- 단락 dialog (DOC, 서식 > 단락: 줄 간격(N) and 값(A)) ------------------------------------------------
 
   const NAMED_MULTIPLES = { single: 100, oneHalf: 150, double: 200 };
   let dialogReady = false;
@@ -195,7 +195,7 @@
     }
     return {
       open(shown) {
-        // Word has no 줄 사이: the dialog shows the multiple that adds the same space to a 12 pt line (what a DOCX save writes).
+        // DOC has no 줄 사이: the dialog shows the multiple that adds the same space to a 12 pt line (what a DOCX save writes).
         const current = shown.kind === "between" ? { kind: "multiple", value: Math.min(1000, Math.round(100 + (shown.value * 100) / 240)) } : shown;
         const named = current.kind === "multiple" ? Object.keys(NAMED_MULTIPLES).find((k) => NAMED_MULTIPLES[k] === current.value) : null;
         kind.value = named || current.kind;

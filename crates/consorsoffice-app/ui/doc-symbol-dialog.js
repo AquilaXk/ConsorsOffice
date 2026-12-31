@@ -10,7 +10,7 @@
     { id: "enclosed", label: "원문자", glyphs: Array.from("①②③④⑤⑥⑦⑧⑨⑩ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙ㉠㉡㉢㉣㉤㉥㉦㉧㉨㉩") },
   ];
 
-  // Additional Unicode subsets for the Word-style 기호 dialog (PD-429).
+  // Additional Unicode subsets for the DOC-style 기호 dialog (PD-429).
   const SYMBOL_SUBSETS = [
     { id: "all", label: "전체", glyphs: null },
     { id: "general", label: "일반 기호", glyphs: SYMBOL_CATEGORIES[0].glyphs },
@@ -31,7 +31,7 @@
     { id: "monospace", label: "고정폭", family: "monospace" },
   ];
 
-  // The symbol dialog of the Word program has two tabs: 기호 and 특수 문자.
+  // The symbol dialog of the DOC program has two tabs: 기호 and 특수 문자.
   const glyphsOf = (...ids) => SYMBOL_CATEGORIES.filter((c) => ids.includes(c.id)).flatMap((c) => c.glyphs);
   const WORD_CATEGORIES = [
     { id: "symbols", label: "기호", glyphs: glyphsOf("general", "arrow", "math", "unit", "enclosed") },
@@ -482,7 +482,7 @@
       $("btn-symbol-insert")?.focus?.();
     }
 
-    // The rows of the Word program's 단어 수 dialog, in its order.
+    // The rows of the DOC program's 단어 수 dialog, in its order.
     function wordCountRows(includeNotes) {
       const stats = host.__CONSORSOFFICE_DOC_WORD_COUNT__.count(document.getElementById("doc-editor"), { includeNotes });
       return [

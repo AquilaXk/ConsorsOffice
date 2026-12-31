@@ -2,7 +2,7 @@
   "use strict";
 
   // What a document carries beside its blocks in the structured save payload (moved out of `save-payload.js`): the
-  // defaults of an opened file (PD-363), the footnotes, endnotes and comments (PD-252), and the Word-style document
+  // defaults of an opened file (PD-363), the footnotes, endnotes and comments (PD-252), and the DOC-style document
   // settings of PD-395 (properties, line numbers, watermark). They ride on the editor root as data: `eoDefaults` and
   // `eoTrackChanges` since PD-363, `eoWordMeta` (one JSON string) since PD-395.
 
@@ -54,7 +54,7 @@
     }
   }
 
-  // ---- the Word-style document settings (PD-395)
+  // ---- the DOC-style document settings (PD-395)
 
   const PROPERTY_KEYS = ["title", "author", "subject", "keywords", "comments"];
   const MAX_PROPERTY_CHARS = 1024;

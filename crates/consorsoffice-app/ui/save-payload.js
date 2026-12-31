@@ -721,7 +721,7 @@
     return frame;
   }
 
-  // The defaults, notes, comments and Word-style settings of a document live in `save-payload-doc-meta.js`.
+  // The defaults, notes, comments and DOC-style settings of a document live in `save-payload-doc-meta.js`.
   const docMeta = () => host.__CONSORSOFFICE_SAVE_DOC_META__;
 
   function plainParagraphBlocks(lines) {

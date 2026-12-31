@@ -309,7 +309,7 @@ test("blocked external image Escape lands on adjacent editable paragraph, word c
     host.getSelection = origGetSel;
   }
 
-  // 2. Word count must skip blocked external image chrome even when nested inside a table cell.
+  // 2. DOC count must skip blocked external image chrome even when nested inside a table cell.
   const td = document.createElement("td");
   td.appendChild(document.createTextNode("표셀 "));
   td.appendChild(figs[1]);

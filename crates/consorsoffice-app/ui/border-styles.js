@@ -907,7 +907,7 @@
     return svg(82, 36, body, label || "무늬");
   }
 
-  // Word paragraph/table shading patterns: the reference style menu shows 48 patterns plus none. The tiles are small
+  // DOC paragraph/table shading patterns: the reference style menu shows 48 patterns plus none. The tiles are small
   // vector approximations of the same families (dots, checks, diagonals, stripes, waves, weave, bricks) so the dropdown
   // stays the same size as the reference.
   const FILL_PATTERNS = (() => {

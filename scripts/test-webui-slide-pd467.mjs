@@ -357,7 +357,7 @@ test("Slide Compare detects table/chart/style/background diffs, cancels in-fligh
   const s0 = c.currentSlide();
   s0.title = "S1";
   s0.aspect = "16:9";
-  s0.colorScheme = { name: "Office", colors: h.document.defaultView.__CONSORSOFFICE_SLIDE_THEMES__.THEMES[0].colors };
+  s0.colorScheme = { name: "표준", colors: h.document.defaultView.__CONSORSOFFICE_SLIDE_THEMES__.THEMES[0].colors };
   const okDiff = await cmp.compareBytes("other.pptx", new Uint8Array([1, 2, 3, 4]));
   assert.ok(okDiff && okDiff.counts.added === 1);
   byId(h, "slide-compare-dialog").querySelector("[data-dialog-close]").click();
@@ -372,7 +372,7 @@ test("Slide Compare detects table/chart/style/background diffs, cancels in-fligh
   byId(h, "btn-slide-compare-merge").click();
   await flushAsyncTurns(4);
   assert.equal(c.currentSlide().aspect, "16:9", "deck aspect preserved after merging 4:3 target slide");
-  assert.equal(c.currentSlide().colorScheme?.name, "Office", "deck colorScheme preserved after merge");
+  assert.equal(c.currentSlide().colorScheme?.name, "표준", "deck colorScheme preserved after merge");
 
   // 5) Attempting to delete the sole remaining slide does not claim 삭제 1 or push a no-op undo.
   h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();

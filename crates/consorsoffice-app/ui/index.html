@@ -5032,12 +5032,12 @@
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-screentip-style">화면 설명 스타일</label><select id="doc-opt-screentip-style" class="sb-combo dialog-select"><option value="full">화면 설명에 기능 설명 표시</option><option value="name">화면 설명에 기능 설명 표시 안 함</option><option value="none">화면 설명 표시 안 함</option></select></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>Microsoft Office 개인 설정</legend>
+            <legend>ConsorsOffice 개인 설정</legend>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-name">사용자 이름</label><input id="doc-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-initials">이니셜</label><input id="doc-opt-user-initials" class="dialog-input" type="text" maxlength="16" autocomplete="off" /></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-always-use-personal" type="checkbox" /><span>Office 로그인 여부에 상관없이 항상 이 값 사용</span></label></div>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-office-background">Office 배경</label><select id="doc-opt-office-background" class="sb-combo dialog-select"><option value="clouds">구름</option><option value="none">없음</option></select></div>
-            <div class="dialog-row doc-opt-theme-row"><label class="dialog-label" for="doc-opt-theme">Office 테마</label><select id="doc-opt-theme" class="sb-combo dialog-select"><option value="system">시스템 설정 사용</option><option value="light">흰색</option><option value="dark">짙은 회색</option></select><label class="dialog-checkbox"><input id="doc-opt-keep-page-color" type="checkbox" /><span>문서 페이지 색을 변경하지 않음</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-always-use-personal" type="checkbox" /><span>ConsorsOffice 로그인 여부에 상관없이 항상 이 값 사용</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-office-background">ConsorsOffice 배경</label><select id="doc-opt-office-background" class="sb-combo dialog-select"><option value="clouds">구름</option><option value="none">없음</option></select></div>
+            <div class="dialog-row doc-opt-theme-row"><label class="dialog-label" for="doc-opt-theme">ConsorsOffice 테마</label><select id="doc-opt-theme" class="sb-combo dialog-select"><option value="system">시스템 설정 사용</option><option value="light">흰색</option><option value="dark">짙은 회색</option></select><label class="dialog-checkbox"><input id="doc-opt-keep-page-color" type="checkbox" /><span>문서 페이지 색을 변경하지 않음</span></label></div>
           </fieldset>
           <fieldset class="dialog-group">
             <legend>개인 정보 설정</legend>
@@ -5050,7 +5050,7 @@
             <div class="dialog-row"><button type="button" id="btn-doc-opt-ac-open" class="dialog-btn">자동 고침 옵션(A)…</button></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>Microsoft Office 프로그램에서 맞춤법 검사</legend>
+            <legend>ConsorsOffice 프로그램에서 맞춤법 검사</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-ignore-uppercase" type="checkbox" checked /><span>대문자로 된 단어 건너뛰기(U)</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-ignore-numbers" type="checkbox" checked /><span>숫자가 있는 단어 건너뛰기(B)</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-ignore-addresses" type="checkbox" checked /><span>인터넷 주소와 파일 경로 건너뛰기(F)</span></label></div>
@@ -5059,7 +5059,7 @@
             <div class="dialog-row"><button type="button" id="btn-doc-opt-custom-dictionary" class="dialog-btn" disabled>사용자 지정 사전(C)…</button></div>
           </fieldset>
           <fieldset class="dialog-group">
-            <legend>Word에서 맞춤법 검사 및 문법 검사</legend>
+            <legend>DOC에서 맞춤법 검사 및 문법 검사</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-check-typing" type="checkbox" checked /><span>입력할 때 자동으로 맞춤법 검사(P)</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-mark-grammar" type="checkbox" checked /><span>입력할 때 문법 오류 표시(M)</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-proof-confused-words" type="checkbox" checked /><span>혼동하기 쉬운 단어(N)</span></label></div>
@@ -5076,7 +5076,7 @@
         <div class="dialog-body" role="tabpanel" aria-label="저장" data-opt-panel="save" hidden>
           <fieldset class="dialog-group">
             <legend>문서 저장</legend>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-autosave-cloud" type="checkbox" checked /><span>기본적으로 Word에서 클라우드에 저장된 파일 자동 저장</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-autosave-cloud" type="checkbox" checked /><span>기본적으로 DOC에서 클라우드에 저장된 파일 자동 저장</span></label></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-fmt">다음 형식으로 파일 저장(F):</label><select id="doc-opt-save-fmt" class="sb-combo dialog-select"><option value="docx">Word 문서 (*.docx)</option><option value="odt">OpenDocument 텍스트 (*.odt)</option><option value="hwpx">HWPX 문서 (*.hwpx)</option><option value="rtf">서식 있는 텍스트 (*.rtf)</option></select></div>
             <div class="dialog-row doc-opt-save-autorecover-row"><label class="dialog-checkbox"><input id="doc-opt-save-autorecover-enabled" type="checkbox" checked /><span>자동 복구 정보 저장 간격(A):</span></label><input id="doc-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분(M)</span></div>
             <div class="dialog-row doc-opt-save-subrow"><label class="dialog-checkbox"><input id="doc-opt-save-keep-recovered" type="checkbox" checked /><span>저장하지 않고 닫은 경우 마지막으로 자동 복구된 버전 유지(U)</span></label></div>
@@ -5097,16 +5097,16 @@
           </fieldset>
           <fieldset class="dialog-group">
             <legend>캐시 설정</legend>
-            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-cache-days">Office 문서 캐시 내 파일 보관 일수:</label><input id="doc-opt-save-cache-days" class="dialog-input" type="number" min="1" max="365" step="1" /></div>
-            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-cache-delete-on-close" type="checkbox" /><span>파일을 닫을 때 Office 문서 캐시에서 파일 삭제(C)</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-cache-days">문서 캐시 내 파일 보관 일수:</label><input id="doc-opt-save-cache-days" class="dialog-input" type="number" min="1" max="365" step="1" /></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-cache-delete-on-close" type="checkbox" /><span>파일을 닫을 때 ConsorsOffice 문서 캐시에서 파일 삭제(C)</span></label></div>
             <div class="dialog-row"><button type="button" id="btn-doc-opt-save-cache-delete" class="dialog-btn">캐시된 파일 삭제(D)</button></div>
           </fieldset>
         </div>
         <div class="dialog-body" role="tabpanel" aria-label="언어" data-opt-panel="language" hidden>
           <fieldset class="dialog-group doc-opt-lang-group">
-            <legend>Office 표시 언어</legend>
+            <legend>ConsorsOffice 표시 언어</legend>
             <div class="doc-opt-lang-dual">
-              <div id="doc-opt-display-list" class="dialog-list" role="listbox" aria-label="Office 표시 언어" tabindex="0"></div>
+              <div id="doc-opt-display-list" class="dialog-list" role="listbox" aria-label="ConsorsOffice 표시 언어" tabindex="0"></div>
               <div class="doc-opt-lang-actions">
                 <button type="button" id="btn-doc-opt-display-add" class="dialog-btn">언어 추가(N)…</button>
                 <button type="button" id="btn-doc-opt-display-up" class="dialog-btn">위로 이동(U)</button>
@@ -5117,9 +5117,9 @@
             <div class="dialog-status-row"><span id="doc-opt-display-status" class="dialog-status" role="status" aria-live="polite"></span></div>
           </fieldset>
           <fieldset class="dialog-group doc-opt-lang-group">
-            <legend>Office 작성 언어 및 교정</legend>
+            <legend>ConsorsOffice 작성 언어 및 교정</legend>
             <div class="doc-opt-lang-dual">
-              <div id="doc-opt-authoring-list" class="dialog-list" role="listbox" aria-label="Office 작성 언어 및 교정" tabindex="0"></div>
+              <div id="doc-opt-authoring-list" class="dialog-list" role="listbox" aria-label="ConsorsOffice 작성 언어 및 교정" tabindex="0"></div>
               <div class="doc-opt-lang-actions">
                 <button type="button" id="btn-doc-opt-authoring-add" class="dialog-btn">언어 추가(A)…</button>
                 <button type="button" id="btn-doc-opt-authoring-remove" class="dialog-btn">제거(R)</button>
@@ -5410,7 +5410,7 @@
         <div class="dialog-body">
           <span class="dialog-label doc-opt-lang-add-label">설치할 언어</span>
           <div id="doc-opt-display-add-list" class="dialog-list" role="listbox" aria-label="설치할 언어" tabindex="0"></div>
-          <label class="dialog-checkbox"><input id="doc-opt-display-add-preferred" type="checkbox" checked /><span>Office 표시 언어로 설정</span></label>
+          <label class="dialog-checkbox"><input id="doc-opt-display-add-preferred" type="checkbox" checked /><span>ConsorsOffice 표시 언어로 설정</span></label>
           <div class="dialog-status-row"><span id="doc-opt-display-add-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -5484,7 +5484,7 @@
               <label class="dialog-checkbox"><input id="sheet-opt-formula-autocomplete" type="checkbox" /><span>수식 자동 완성 사용</span></label>
               <label class="dialog-checkbox"><input id="sheet-opt-use-table-names" type="checkbox" /><span>수식에 표 이름 사용</span></label>
               <label class="dialog-checkbox"><input id="sheet-opt-use-getpivotdata" type="checkbox" /><span>피벗 테이블 참조에 GetPivotData 함수 사용</span></label>
-              <label class="dialog-checkbox"><input id="sheet-opt-suggest-legacy" type="checkbox" /><span>이전 버전의 Excel에서 지원되는 수식 변형 제안</span></label>
+              <label class="dialog-checkbox"><input id="sheet-opt-suggest-legacy" type="checkbox" /><span>이전 버전과 호환되는 수식 변형 제안</span></label>
             </div>
           </fieldset>
           <fieldset class="dialog-group sheet-opt-section">
@@ -5683,7 +5683,7 @@
             </div>
           </fieldset>
           <fieldset class="dialog-group slide-opt-proof-section">
-            <legend>Microsoft Office 프로그램에서 맞춤법 검사</legend>
+            <legend>ConsorsOffice 프로그램에서 맞춤법 검사</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-ignore-uppercase" type="checkbox" checked /><span>대문자로 된 단어 건너뛰기</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-ignore-numbers" type="checkbox" checked /><span>숫자가 있는 단어 건너뛰기</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-ignore-addresses" type="checkbox" checked /><span>인터넷 주소와 파일 경로 건너뛰기</span></label></div>
@@ -5692,7 +5692,7 @@
             <div class="dialog-row"><button type="button" id="btn-slide-opt-custom-dictionary" class="dialog-btn" disabled>사용자 지정 사전…</button></div>
           </fieldset>
           <fieldset class="dialog-group slide-opt-proof-section">
-            <legend>PowerPoint에서 맞춤법 검사 및 문법 검사</legend>
+            <legend>SLIDE에서 맞춤법 검사 및 문법 검사</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-check-typing" type="checkbox" /><span>입력할 때 자동으로 맞춤법 검사</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-hide-errors" type="checkbox" checked disabled /><span>맞춤법 및 문법 오류 숨기기</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-proof-confused-words" type="checkbox" /><span>혼동하기 쉬운 단어</span></label></div>

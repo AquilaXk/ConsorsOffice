@@ -246,7 +246,7 @@ export function bundledContentTypes(assoc) {
 
 /**
  * Standard UTIs tauri-utils 2.10.2 infers for the formats this app associates. Only PDF maps to one
- * (from the `.pdf` extension and `application/pdf` MIME type); the Office, Pages, HWP template and
+ * (from the `.pdf` extension and `application/pdf` MIME type); the DOC/SHEET/SLIDE, Pages, HWP template and
  * BASE/BOARD extensions have no built-in mapping, so their document types match on
  * `CFBundleTypeExtensions` unless the configuration declares `contentTypes` or an `exportedType`.
  * The PDF UTI identifier is encoded like the standard identifiers in the hygiene guard.

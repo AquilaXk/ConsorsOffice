@@ -43,8 +43,8 @@ test("PD-1150 proofing tab matches the Korean capture sections, labels and defau
   const legends = [...panel.querySelectorAll("legend")].map((l) => l.textContent.trim());
   assert.equal(legends.length, 3);
   assert.equal(legends[0], "자동 고침 옵션");
-  assert.match(legends[1], /Office 프로그램에서 맞춤법 검사$/, "second section is the Office proofing section");
-  assert.equal(legends[2], "Word에서 맞춤법 검사 및 문법 검사");
+  assert.match(legends[1], /ConsorsOffice 프로그램에서 맞춤법 검사$/, "second section is the ConsorsOffice proofing section");
+  assert.equal(legends[2], "DOC에서 맞춤법 검사 및 문법 검사");
   const texts = [...panel.querySelectorAll("label.dialog-checkbox span")].map((s) => s.textContent.trim());
   for (const text of [
     "대문자로 된 단어 건너뛰기(U)",

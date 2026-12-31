@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // The wording of the document window's status bar. Both Word and Pages windows show the reference app's
+  // The wording of the document window's status bar. Both DOC and Pages windows show the reference app's
   // status bar (`N/M 페이지`, `N개 단어`, `N자`, the word count opening the 단어 수 dialog, PD-1097); the
   // Hangul window keeps the position (단·줄·칸) and section words of its own product.
 
@@ -21,7 +21,7 @@
   }
 
   // Writes the position, the zone indicator, the word/character counts and the track-changes state.
-  // `caretLineCol` is only asked outside the Word/Pages windows.
+  // `caretLineCol` is only asked outside the DOC/Pages windows.
   function render({ document, module, current, total, caretLineCol, insertMode }) {
     const editor = document.getElementById("doc-editor");
     const pages = module === "DOC" && editor?.dataset?.eoDocFlavor === "pages";

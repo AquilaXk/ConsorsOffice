@@ -1,4 +1,4 @@
-//! Word-processor and shared office native menu items kept outside `items.rs` (`PD-417`, `PD-420`).
+//! Document and shared native menu items kept outside `items.rs` (`PD-417`, `PD-420`).
 
 use super::items::item;
 use super::MenuItemSpec;

@@ -62,7 +62,7 @@ test("spellcheck contract: dictionary spellcheck stays out of scope and options 
     assert.ok(acOptionIds.includes(id), `auto-correct dialog keeps ${id}`);
   }
   assert.doesNotMatch(html, /doc-opt-(?:spell|dict)|사용자 사전/);
-  assert.match(html, /Word에서 맞춤법 검사 및 문법 검사/);
+  assert.match(html, /DOC에서 맞춤법 검사 및 문법 검사/);
 
   const options = read("crates/consorsoffice-app/ui/doc-options.js");
   assert.match(options, /STORAGE_KEY = "consorsoffice\.doc-options"/);

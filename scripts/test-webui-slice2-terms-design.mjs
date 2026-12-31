@@ -12,7 +12,7 @@ import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readRepo = (rel) => readText(path.join(REPO, rel));
 
-test("Slice 2: HWP vs Office vs .pages official Korean terminology and lossless h1..h6 roundtrip", async () => {
+test("Slice 2: HWP vs DOC vs Pages official Korean terminology and lossless h1..h6 roundtrip", async () => {
   let savedPayload = null;
   const sel = createSelection();
   const { document, sandbox, host, userClick } = await createWorkspaceHarness({
@@ -62,7 +62,7 @@ test("Slice 2: HWP vs Office vs .pages official Korean terminology and lossless 
   const styles = () => [...styleSelect.querySelectorAll("option")].map((o) => o.value);
   const paperMenuLabel = () => document.querySelector('#menu-bar .md-item[data-studio-menu-cmd="layout-paper"]:not([hidden]) .md-label')?.textContent;
 
-  // 1. DOC (Word official terms)
+  // 1. DOC (official terms)
   assert.deepEqual(styles(), ["표준", "제목 1", "제목 2", "제목 3", "제목 4", "제목 5", "제목 6"]);
   assert.equal(paperMenuLabel(), "페이지 설정");
   assert.equal(document.getElementById("btn-stylebar-bold").getAttribute("title"), "굵게 (Ctrl+B)");
@@ -397,7 +397,7 @@ test("Slice 2 regression: BASE relation lazy custom-select, refresh/virtual scro
   assert.equal(roleCell.querySelector(".custom-select").classList.contains("open"), false, "Tab closes open custom-select");
 });
 
-test("Slice 2 regression: HWP -> DOC(.pages) tab switch restores Pages labels, Office cut says 잘라내기, and native menu guards modals/fields", async () => {
+test("Slice 2 regression: HWP -> DOC(.pages) tab switch restores Pages labels, DOC cut says 잘라내기, and native menu guards modals/fields", async () => {
   const { document, host } = await createWorkspaceHarness({
     search: "?module=DOC&win=w-slice2-reg2",
     testIpc: async (command, rawPayload) => {

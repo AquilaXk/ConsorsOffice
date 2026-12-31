@@ -4,7 +4,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { switchModule } from "./test-support/modules.mjs";
 import { demoHtml } from "./test-support/demo-fixtures.mjs";
 
-// MS Office Korean dialog terms for DOC table borders/shading, SHEET page setup and shapes, SLIDE paragraph.
+// Reference app Korean dialog terms for DOC table borders/shading, SHEET page setup and shapes, SLIDE paragraph.
 
 test("DOC table borders and shading use the Korean office dialog terms", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-ms-dialog-doc" });

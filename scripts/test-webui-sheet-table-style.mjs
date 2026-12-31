@@ -53,7 +53,7 @@ test("the page defines the 60 built-in styles and every one compiles", async () 
   assert.equal(style.previewCells("NoSuchStyle", {}), null);
 });
 
-test("the Office theme tints are the spreadsheet program's colors", async () => {
+test("the reference theme tints are the spreadsheet program's colors", async () => {
   const { style } = await setup();
   assert.equal(style.colorOf("t4"), "4472c4");
   near(style.colorOf("t4:0.7999816888943144"), "d9e1f2");

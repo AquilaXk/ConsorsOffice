@@ -126,7 +126,7 @@ test("Ctrl+Alt+K and #doc-mini-toolbar button start inline quick edit without hi
   assert.equal(miniBar.hidden, false, "#doc-mini-toolbar visible on non-collapsed selection");
   assert.ok(miniBtn, "#btn-mini-copilot exists in #doc-mini-toolbar");
 
-  // Ctrl+K still opens the hyperlink dialog (official Office shortcut preserved).
+  // Ctrl+K still opens the hyperlink dialog (official reference shortcut preserved).
   sandbox.dispatchWindowKeydown({ key: "k", ctrlKey: true });
   await flushAsyncTurns(10);
   assert.equal(document.getElementById("doc-link-dialog").open, true, "Ctrl+K remains insert-link");

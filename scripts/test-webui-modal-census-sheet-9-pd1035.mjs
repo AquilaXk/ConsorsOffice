@@ -6,7 +6,7 @@ import { readText } from "./test-support/read-text.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
-// 모달 전수 매칭 배치 30 재작업(PD-1035): MS Office 365 한국어 실캡처 문구에 맞춘 SHEET 범위 편집 허용·새 범위·범위 변경 대화상자.
+// 모달 전수 매칭 배치 30 재작업(PD-1035): 참조 앱 한국어 실캡처 문구에 맞춘 SHEET 범위 편집 허용·새 범위·범위 변경 대화상자.
 // 목록 창 라벨 `시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(R):`, 열 머리글 `제목`·`셀 참조`,
 // `시트 보호(O)...`, 새 범위·범위 변경 3필드 `제목(T):`·`셀 참조(R):`·`범위 암호(P):` 및 제목 `새 범위`/`범위 변경`.
 

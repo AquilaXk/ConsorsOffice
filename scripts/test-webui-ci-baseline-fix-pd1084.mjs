@@ -7,7 +7,7 @@ import { readTokenMap, tokenPx } from "./design-tokens.mjs";
 import { KNOWN_VACANT_PD_NUMBERS } from "./policy-decisions-contract.mjs";
 
 // PD-1084: the six unresolved origin/main CI baseline failures. The checks below pin the shared control tokens,
-// the style gallery tile box, the Word find direction width, the macOS HWP shortcut presentation and the WebKit
+// the style gallery tile box, the DOC find direction width, the macOS HWP shortcut presentation and the WebKit
 // expectations that drifted from the sources.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

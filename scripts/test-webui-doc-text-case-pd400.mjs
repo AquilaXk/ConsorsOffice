@@ -28,7 +28,7 @@ const wholeOf = (h, block) => rangeOf(block.firstChild, 0, block.lastChild, bloc
 // The editor's own children: an undo rebuilds the blocks, so the harness's `blocks` go stale.
 const textOf = (h) => h.editor.childNodes.map((b) => b.textContent);
 
-test("the conversions follow the Word program's sentence, word and toggle rules", async () => {
+test("the conversions follow the DOC program's sentence, word and toggle rules", async () => {
   const h = await createRunHarness([p("x")]);
   const { convert, freshState } = h.host.__CONSORSOFFICE_DOC_TEXT_CASE__;
   const as = (mode, text) => convert(mode, text, freshState(), "en");
@@ -102,7 +102,7 @@ test("Shift+F3 cycles each-word, UPPERCASE and lowercase in the word processor w
   assert.deepEqual(textOf(pages), ["one two"], "the Pages window has no such key");
 });
 
-test("the Word format menu has 대/소문자 바꾸기 with the five choices, and the Pages 대문자 menu has 첫 글자만 대문자", async () => {
+test("the DOC format menu has 대/소문자 바꾸기 with the five choices, and the Pages 대문자 menu has 첫 글자만 대문자", async () => {
   const word = await createRunHarness([p("x")]);
   const labels = (h, title) => {
     const sub = h.document.querySelectorAll(".md-sub").find((el) => el.querySelector(":scope > .md-label")?.textContent === title && !el.closest("[hidden]") && !el.hidden);

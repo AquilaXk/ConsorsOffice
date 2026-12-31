@@ -4,7 +4,7 @@
   // 문서 속성, 줄 번호, 워터마크, 구역 나누기, 머리글 행 반복 and the conversion between text and a table of the word processor
   // window (PD-395). The settings of the document (properties, line numbers, watermark) are the editor root's `eoWordMeta`
   // (`save-payload-doc-meta.js`), so one undo step takes one dialog back and the workspace snapshots carry them. The text and
-  // table conversion follows the Word program's 텍스트를 표로 변환 and 표를 텍스트로 변환 (separator: paragraph, comma, tab or one
+  // table conversion follows the DOC program's 텍스트를 표로 변환 and 표를 텍스트로 변환 (separator: paragraph, comma, tab or one
   // character of the user's). Reuse (구현 원칙 3단계): (1) no library does this on the editor's DOM; (2) the table builder
   // of `doc-table.js`, the dialog kit and the undo wrapper are used; (3) the rest is plain DOM work.
 

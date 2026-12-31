@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // How the Word-style features of PD-395 are kept in the editor, and the two directions between that and the engine's
+  // How the DOC-style features of PD-395 are kept in the editor, and the two directions between that and the engine's
   // document JSON (`convert_structured_word.rs`):
   //  - a field (date, time, cross reference, caption number) is an inline `span.eo-field-code[data-eo-field-code]` that the
   //    caret cannot enter; its text is the result the file shows;

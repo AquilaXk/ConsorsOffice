@@ -31,14 +31,14 @@ async function caretCell(page) {
 }
 
 export const docSteps = [
-  ["an Office HTML paste keeps the runs and drops the markup around them", async (page) => {
+  ["a reference HTML paste keeps the runs and drops the markup around them", async (page) => {
     await typeFirstParagraph(page, "앞");
     await paste(page, { "text/html": OFFICE_HTML, "text/plain": "제목\n본문" });
     await page.waitForFunction(() => document.querySelector("#doc-editor .eo-run"));
     assert.deepEqual(await paragraphs(page), ["앞제목", "본문"]);
     const run = await page.$eval(`${EDITOR} .eo-run`, (el) => ({ text: el.textContent, bold: el.dataset.eoBold, color: el.dataset.eoColor, size: el.dataset.eoSize }));
     assert.deepEqual(run, { text: "제목", bold: "true", color: "C00000", size: "28" });
-    assert.equal(await page.$eval(EDITOR, (el) => /Mso|<o:p|StartFragment/.test(el.innerHTML)), false, "no Office markup is left");
+    assert.equal(await page.$eval(EDITOR, (el) => /Mso|<o:p|StartFragment/.test(el.innerHTML)), false, "no Mso markup is left");
   }],
 
   ["a paste over a selected text replaces it", async (page) => {
@@ -69,7 +69,7 @@ export const docSteps = [
     assert.equal(await caretCell(page), "d", "Shift+Tab goes back to the previous cell");
   }],
 
-  ["Word list markers and GIF/SVG data images paste cleanly in WebKit", async (page) => {
+  ["DOC list markers and GIF/SVG data images paste cleanly in WebKit", async (page) => {
     await page.evaluate(() => {
       const ed = document.querySelector("#doc-editor");
       ed.innerHTML = "<p><br></p>";
@@ -439,7 +439,7 @@ export const docSteps = [
     assert.equal(await page.$eval(`${EDITOR} .eo-run`, (el) => el.style.fontFamily.replaceAll('"', "")), "Pretendard, 바탕", "Latin first, then East Asian");
   }],
 
-  // The Word-style features (PD-395) on the real selection: a section break splits the paragraph at the caret, a bookmark and a
+  // The DOC-style features (PD-395) on the real selection: a section break splits the paragraph at the caret, a bookmark and a
   // field are markers and a chip in the real DOM, and the save payload carries them.
   ["구역 나누기 splits the paragraph at the caret and 책갈피, 날짜 및 시간 and 캡션 reach the save payload", async (page) => {
     await typeFirstParagraph(page, "앞뒤 본문");

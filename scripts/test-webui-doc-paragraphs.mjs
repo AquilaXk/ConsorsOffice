@@ -211,7 +211,7 @@ test("PD-366: 줄 간격 옵션… opens the 단락 dialog with the paragraph's 
   h.host.__CONSORSOFFICE_DOC_LINE_SPACING__.writeSpecial(a, "between", 120);
   await selectAcross(h, a, a);
   pickLine(h, "options");
-  assert.deepEqual([kind.value, value.value], ["oneHalf", ""], "Word has no 줄 사이: the dialog shows the equal multiple");
+  assert.deepEqual([kind.value, value.value], ["oneHalf", ""], "DOC has no 줄 사이: the dialog shows the equal multiple");
 });
 
 test("PD-366: a decoded 최소·고정·줄 사이 paragraph keeps its kind through open and save, and hostile kinds are ignored", async () => {

@@ -63,8 +63,6 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.equal(stats.duplicates, 0);
   assert.equal(stats.max, 1160);
   assert.ok(stats.sections >= 990);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
-  assert.equal(stats.max, 1160);
-  assert.ok(stats.sections >= 990);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
   assert.match(byNumber.get(1036).title, /^DOC 페이지 설정 참조 문구/);

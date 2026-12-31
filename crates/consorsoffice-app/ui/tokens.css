@@ -1742,7 +1742,7 @@
 
   /* 옵션 대화상자 10탭 세로 탐색·서식 기호 열·2열 빠른 실행 도구 모음 및 문서 서식 창 폭 (PD-1119) */
   /* PD-1119 + PD-1143: DOC 옵션 대화상자 10탭 및 리본 사용자 지정(트리·이름 바꾸기·키보드) 치수. */
-  --options-dialog-width: 760px;
+  --options-dialog-width: 880px;
   --options-ribbon-dialog-width: 820px;
   --options-nav-width: 164px;
   --options-body-max-height: 584px;
@@ -1780,8 +1780,8 @@
   /* PD-1150: DOC 옵션 언어 교정 ▸ 자동 고침 옵션 대화상자. */
   --options-ac-dialog-width: 460px;
   --options-ac-replace-list-height: 128px;
-  /* PD-1151: DOC 옵션 저장 탭 경로 행·하위 체크박스. */
-  --options-save-label-width: 192px;
+  /* PD-1151: DOC 옵션 저장 탭 경로 행·하위 체크박스. 라벨 열은 Linux CJK 한글 전각(1em) 글꼴에서 가장 긴 라벨과 경로 기본값이 잘리지 않게 잡는다. */
+  --options-save-label-width: 224px;
   --options-save-sub-indent: 21px;
   /* PD-1146: ConsorsOffice 배경 `구름` 무늬 색. */
   --office-cloud-a: rgba(255, 255, 255, 0.55);

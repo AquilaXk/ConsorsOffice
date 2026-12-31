@@ -12,6 +12,7 @@ import { readText } from "./test-support/read-text.mjs";
 // - #doc-columns-dialog trims the sticky header line box instead of offsetting the first row under it (top border stays visible)
 // - #pages-inspector 4-col margin inputs and compact/tight controls cap to container width
 // - #slide-options-dialog uses --control-width-lg for slide-opt-aspect and widened label column for Linux fonts
+// - #doc-options-dialog save tab keeps a Linux CJK label column, flex path input and button width tokens
 // - .hwp-sort-dialog aligns its delimiter input column with the second sort-key select across OS fonts
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -59,6 +60,19 @@ test("sheet sort, sheet shape, doc font, doc columns, pages inspector and slide 
 
 test("sheet options formula rules give the longer left column enough width for Linux CJK fonts", () => {
   assert.match(SHELL, /#sheet-options-dialog \.sheet-opt-rules-grid \{[^}]*grid-template-columns:\s*minmax\(0, 1\.3fr\) minmax\(0, 1fr\);/);
+});
+
+test("DOC options save tab keeps a Linux CJK label column, flex path input and button width tokens", () => {
+  const TOKENS = readText(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"));
+  const INDEX = readText(path.join(REPO, "crates/consorsoffice-app/ui/index.html"));
+  assert.match(TOKENS, /--options-dialog-width:\s*880px;/);
+  assert.match(TOKENS, /--options-save-label-width:\s*224px;/);
+  assert.match(SHELL, /#doc-options-dialog \[data-opt-panel="save"\] \.dialog-row > \.dialog-label \{[^}]*width:\s*var\(--options-save-label-width\);[^}]*min-width:\s*var\(--options-save-label-width\);/);
+  assert.match(SHELL, /#doc-options-dialog \[data-opt-panel="save"\] \.dialog-row > \.dialog-text-input \{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;/);
+  for (const id of ["btn-doc-opt-save-autorecover-browse", "btn-doc-opt-save-local-browse"]) {
+    assert.match(INDEX, new RegExp(`<button[^>]*id="${id}"[^>]*data-button-width="lg"`), `${id} uses the lg button width token`);
+  }
+  assert.match(INDEX, /<button[^>]*id="btn-doc-opt-save-cache-delete"[^>]*data-button-width="xl"/);
 });
 
 test("HWP SortDialog aligns delimiter input to the second combo start column across OS fonts", () => {

@@ -21,6 +21,12 @@
   const MIN_SLICER_DIM = 80;
   const MAX_SLICER_DIM = 2000;
   const TUPLE_SEP = "\u001f";
+  const PIVOT_OPTIONS_DEFAULTS = Object.freeze({
+    altTitle: "",
+    altDescription: "",
+  });
+  const MAX_PIVOT_ALT_TITLE_CHARS = 255;
+  const MAX_PIVOT_ALT_DESCRIPTION_CHARS = 4096;
 
   const AGG_KINDS = Object.freeze(["sum", "average", "count", "min", "max"]);
   const AGG_SET = new Set(AGG_KINDS);
@@ -162,6 +168,19 @@
       const name = vf.name === undefined || vf.name === null ? fallback : checkedText(vf.name, "값 필드 이름") || fallback;
       return { col, agg, name };
     });
+  }
+
+  function normalizePivotOptions(raw) {
+    const src = isPlainObject(raw) ? raw : {};
+    const text = (key, maxChars) => {
+      const value = src[key];
+      if (typeof value !== "string" || hasForbiddenControl(value)) return PIVOT_OPTIONS_DEFAULTS[key];
+      return trimChars(value, maxChars);
+    };
+    return {
+      altTitle: text("altTitle", MAX_PIVOT_ALT_TITLE_CHARS),
+      altDescription: text("altDescription", MAX_PIVOT_ALT_DESCRIPTION_CHARS),
+    };
   }
 
   function normalizeFilters(raw) {
@@ -317,6 +336,9 @@
         valueFields,
         filters,
         slicers,
+        ...(item.options !== undefined && item.options !== null
+          ? { options: normalizePivotOptions(item.options) }
+          : {}),
       };
     });
   }
@@ -981,6 +1003,8 @@
     numberText,
     parseSingleBox0,
     normalizeRangeA1,
+    PIVOT_OPTIONS_DEFAULTS,
+    normalizePivotOptions,
     pivotsFromJson,
     resolveCacheId,
     uniquePivotName,

@@ -9,10 +9,10 @@ use crate::sheet_names::fold_name;
 use crate::sheet_styling::sheet_chart::{parse_sheet_and_box, SheetCellIndex};
 use crate::sheet_styling::sheet_pivot::{
     resolve_pivot_source, validate_workbook_pivots, CacheCell, PivotAggKind, PivotFilterCriteria,
-    PivotSlicer, PivotValueField, SharedItemsCol, SheetPivotTable, MAX_PIVOTS_PER_SHEET,
-    MAX_PIVOT_AXIS_FIELDS, MAX_PIVOT_FIELD_NAMES_BYTES, MAX_PIVOT_FILTERS, MAX_PIVOT_FILTER_VALUES,
-    MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS, MAX_WORKBOOK_PIVOTS,
-    MAX_WORKBOOK_PIVOT_FIELD_NAMES_BYTES,
+    PivotSlicer, PivotTableOptions, PivotValueField, SharedItemsCol, SheetPivotTable,
+    MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS, MAX_PIVOT_FIELD_NAMES_BYTES, MAX_PIVOT_FILTERS,
+    MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
+    MAX_WORKBOOK_PIVOTS, MAX_WORKBOOK_PIVOT_FIELD_NAMES_BYTES,
 };
 use crate::sheet_styling::xlsx_parts::resolve_zip_target;
 use crate::sheet_styling::xlsx_slicers::{MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX, MIN_SLICER_DIM_PX};
@@ -26,6 +26,12 @@ const PIVOT_CACHE_REC_REL: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheRecords";
 const PIVOT_TABLE_REL: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable";
+
+// eo:options 속성에 여러 줄 대체 텍스트를 넣어도 다시 읽을 때 줄바꿈이 남도록 개행을 숫자 문자 참조로 쓴다.
+fn escape_eo_attr(text: &str) -> String {
+    let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    XmlSanitizer::escape(&normalized).replace('\n', "&#10;")
+}
 const PIVOT_CACHE_DEF_CT: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml";
 const PIVOT_CACHE_REC_CT: &str =
@@ -397,10 +403,12 @@ fn emit_pivot_table_xml(
          showRowStripes=\"0\" showColStripes=\"0\" showLastColumn=\"1\"/>",
     );
 
+    let options_non_default = pivot.options != PivotTableOptions::default();
     if pivot.source_table.is_some()
         || !pivot.has_header
         || !pivot.filters.is_empty()
         || !pivot.slicers.is_empty()
+        || options_non_default
     {
         let _ = write!(
             xml,
@@ -434,6 +442,14 @@ fn emit_pivot_table_xml(
                 s.width,
                 s.height,
                 u8::from(s.multi_select),
+            );
+        }
+        if options_non_default {
+            let _ = write!(
+                xml,
+                "<eo:options altTitle=\"{}\" altDescription=\"{}\"/>",
+                escape_eo_attr(&pivot.options.alt_title),
+                escape_eo_attr(&pivot.options.alt_description),
             );
         }
         xml.push_str("</eo:pivot></ext></extLst>");
@@ -596,6 +612,18 @@ fn parse_cache_definition(xml: &str) -> Result<Option<ParsedCacheDef>, ConsorsOf
     Ok(saw_root.then_some(def))
 }
 
+fn parse_eo_options_attrs(attrs: &Attrs<'_>) -> Option<PivotTableOptions> {
+    let o = PivotTableOptions {
+        alt_title: attrs
+            .get("altTitle")
+            .map_or_else(String::new, |s| s.into_owned()),
+        alt_description: attrs
+            .get("altDescription")
+            .map_or_else(String::new, |s| s.into_owned()),
+    };
+    o.valid().then_some(o)
+}
+
 fn parse_eo_slicer_attrs(attrs: &Attrs<'_>) -> Option<PivotSlicer> {
     let u32_of = |k: &str| attrs.get(k)?.trim().parse::<u32>().ok();
     let s = PivotSlicer {
@@ -734,6 +762,12 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOf
                         )?;
                         pt.source_table = Some(tbl.into_owned());
                     }
+                }
+                "options" if in_eo_pivot && name.starts_with("eo:") => {
+                    let Some(options) = parse_eo_options_attrs(&attrs) else {
+                        return Ok(None);
+                    };
+                    pt.options = options;
                 }
                 "filter" if in_eo_pivot && name.starts_with("eo:") => {
                     check_limit(

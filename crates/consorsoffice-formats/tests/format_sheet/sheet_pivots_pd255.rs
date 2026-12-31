@@ -109,6 +109,7 @@ fn sample_pivot(name: &str, cache_id: u32, loc: &str) -> SheetPivotTable {
             height: 220,
             multi_select: true,
         }],
+        options: Default::default(),
     }
 }
 
@@ -184,6 +185,7 @@ fn shared_pivot_cache_multi_pivot_xlsx_round_trip() {
         }],
         filters: vec![],
         slicers: vec![],
+        options: Default::default(),
     };
     summary_st.pivots = vec![p1.clone(), p2.clone(), p3.clone()];
 
@@ -356,6 +358,7 @@ fn table_name_only_pivot_resolves_worksheet_source_range_and_sheet() {
         }],
         filters: vec![],
         slicers: vec![],
+        options: Default::default(),
     });
 
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st]).unwrap();
@@ -595,6 +598,7 @@ fn bench_pivot_cache_o1_pack_and_unpack() {
             }],
             filters: vec![],
             slicers: vec![],
+            options: Default::default(),
         });
     }
     let stylings = vec![SheetStyling::default(), p_st];

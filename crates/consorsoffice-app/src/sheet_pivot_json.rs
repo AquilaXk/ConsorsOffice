@@ -6,7 +6,8 @@ use std::fmt::Write;
 use consorsoffice_formats::sheet_engine::{shift_boxes, Axis, AxisEdit};
 use consorsoffice_formats::{
     fold_name, CellBox, ConsorsOfficeError, PivotAggKind, PivotFilterCriteria, PivotSlicer,
-    PivotValueField, SheetPivotTable, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
+    PivotTableOptions, PivotValueField, SheetPivotTable, StrictJsonValue, MAX_PIVOTS_PER_SHEET,
+    MAX_PIVOT_ALT_DESCRIPTION_BYTES, MAX_PIVOT_ALT_TITLE_BYTES, MAX_PIVOT_AXIS_FIELDS,
     MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
 };
 
@@ -22,10 +23,10 @@ fn over(msg: impl Into<String>) -> ConsorsOfficeError {
     ConsorsOfficeError::ResourceBudgetExceeded(msg.into())
 }
 
-fn check_text(key: &str, text: &str) -> Result<(), ConsorsOfficeError> {
-    if text.len() > MAX_PIVOT_TEXT_BYTES {
+fn check_text_limit(key: &str, text: &str, max_bytes: usize) -> Result<(), ConsorsOfficeError> {
+    if text.len() > max_bytes {
         return Err(over(format!(
-            "피벗 '{key}' 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
+            "피벗 '{key}' 길이가 허용 상한({max_bytes}B)을 초과했습니다."
         )));
     }
     if text
@@ -37,18 +38,30 @@ fn check_text(key: &str, text: &str) -> Result<(), ConsorsOfficeError> {
     Ok(())
 }
 
-fn opt_text(
+fn check_text(key: &str, text: &str) -> Result<(), ConsorsOfficeError> {
+    check_text_limit(key, text, MAX_PIVOT_TEXT_BYTES)
+}
+
+fn opt_text_limit(
     obj: &[(String, StrictJsonValue)],
     key: &str,
+    max_bytes: usize,
 ) -> Result<Option<String>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Str(s)) => {
-            check_text(key, s)?;
+            check_text_limit(key, s, max_bytes)?;
             Ok(Some(s.clone()))
         }
         Some(_) => Err(bad(key)),
     }
+}
+
+fn opt_text(
+    obj: &[(String, StrictJsonValue)],
+    key: &str,
+) -> Result<Option<String>, ConsorsOfficeError> {
+    opt_text_limit(obj, key, MAX_PIVOT_TEXT_BYTES)
 }
 
 fn opt_bool(
@@ -211,6 +224,26 @@ fn parse_slicers(
     Ok(out)
 }
 
+fn parse_pivot_options(
+    obj: &[(String, StrictJsonValue)],
+) -> Result<PivotTableOptions, ConsorsOfficeError> {
+    let Some(v) =
+        StrictJsonValue::get_field(obj, "options").filter(|v| !matches!(v, StrictJsonValue::Null))
+    else {
+        return Ok(PivotTableOptions::default());
+    };
+    let o = v.as_object().ok_or_else(|| bad("options"))?;
+    let options = PivotTableOptions {
+        alt_title: opt_text_limit(o, "altTitle", MAX_PIVOT_ALT_TITLE_BYTES)?.unwrap_or_default(),
+        alt_description: opt_text_limit(o, "altDescription", MAX_PIVOT_ALT_DESCRIPTION_BYTES)?
+            .unwrap_or_default(),
+    };
+    if !options.valid() {
+        return Err(bad("options"));
+    }
+    Ok(options)
+}
+
 pub(crate) fn parse_pivots(
     v: &StrictJsonValue,
 ) -> Result<Vec<SheetPivotTable>, ConsorsOfficeError> {
@@ -296,6 +329,7 @@ pub(crate) fn parse_pivot(
         value_fields: parse_value_fields(obj)?,
         filters: parse_filters(obj)?,
         slicers: parse_slicers(obj)?,
+        options: parse_pivot_options(obj)?,
     };
     pivot.check_budgets()?;
     Ok(pivot)
@@ -383,7 +417,15 @@ pub(crate) fn write_pivot_json(out: &mut String, pivot: &SheetPivotTable) {
             s.left, s.top, s.width, s.height, s.multi_select
         );
     }
-    out.push_str("]}");
+    out.push(']');
+    if pivot.options != PivotTableOptions::default() {
+        out.push_str(",\"options\":{\"altTitle\":");
+        push_json_str_into(out, &pivot.options.alt_title);
+        out.push_str(",\"altDescription\":");
+        push_json_str_into(out, &pivot.options.alt_description);
+        out.push('}');
+    }
+    out.push('}');
 }
 
 pub(crate) fn pivots_json(pivots: &[SheetPivotTable]) -> String {

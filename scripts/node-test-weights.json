@@ -538,6 +538,7 @@
   "test-webui-sheet-paste-core.mjs": 1,
   "test-webui-sheet-paste-repeat.mjs": 20,
   "test-webui-sheet-paste-special.mjs": 91,
+  "test-webui-sheet-pivot-alt-text-pd1175.mjs": 1,
   "test-webui-sheet-pivots-pd255.mjs": 175,
   "test-webui-sheet-print-rules.mjs": 65,
   "test-webui-sheet-protect.mjs": 341,

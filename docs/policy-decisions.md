@@ -17518,3 +17518,19 @@
 - **Alternatives rejected** 5종만 고치고 서식·합계·표·스파크라인의 중복을 남기기, 차트 아이콘을 색만 바꿔 구분하기, `chart-bar` 하나에 라벨만 다르게 달기, 실캡처 없이 모든 항목을 새로 상상해 그리기, 가드 시험을 아이콘 이름 비교만으로 두기.
 - **Verified by** `node --test scripts/test-webui-quick-analysis-icons-pd1174.mjs scripts/test-webui-interface-options-pd1168.mjs scripts/test-webui-interface-options-residual-pd1168.mjs scripts/test-policy-decisions-contract.mjs`, `node scripts/design-guard.mjs`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-oss-names.mjs`, `node scripts/build-ui-chunks.mjs --check`, 커밋 가드(전체 SHA), 라이트·다크 2x 캡처 확대 육안 검수, 상세 보고서 `.scratch/report-chart-svg-distinct.md`.
 - **Revisit when** 빠른 분석 타일에 새 항목이 생기거나, 미니 도구 모음에 명령을 더하거나, 차트 엔진이 누적·표면·영역 차트를 지원해 비활성 타일을 켤 때.
+
+## PD-1175: 피벗 대체 텍스트 스키마·영속화 분리 완성 (2027-01-01)
+
+- **Status** 구현 완료·통합 대기(기준 HEAD `60f9ef205`; 스키마: `crates/consorsoffice-formats/src/{sheet_pivot.rs,sheet_engine/xlsx/xlsx_pivots.rs}`, JSON: `crates/consorsoffice-app/src/sheet_pivot_json.rs`, 모델: `crates/consorsoffice-app/ui/{sheet-pivot-model.js,chunks/sheet-workbench.bundle.js}`, 시험: `crates/consorsoffice-formats/tests/format_sheet/sheet_pivot_alt_text_pd1175.rs`, `crates/consorsoffice-app/tests/app_sheet/sheet_pivot_alt_text_pd1175.rs`, `scripts/test-webui-sheet-pivot-alt-text-pd1175.mjs`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-pivot-alt-schema.md`).
+- **Context** 승인 건 `e31ca5814`의 피벗 대체 텍스트 탭은 미승인 옵션 체인 위에 구현되어 `main`에 델타 분리할 수 없었고, `main`에는 피벗 옵션 스키마 자체가 없었다. 이 번들은 비시각 스키마와 영속화만 분리해 피벗 옵션 최소 모델과 JSON·XLSX 대체 텍스트 왕복을 먼저 올린다. 대화상자 UI 신설은 별도 QA 승인 대상이라 이 번들에서 만들지 않는다.
+- **Decision (`PD-1175`)**
+  1. **최소 옵션 스키마**: `PivotTableOptions { alt_title, alt_description }`만 `crates/consorsoffice-formats/src/sheet_pivot.rs`에 두고 `SheetPivotTable.options`에 붙인다. 제목 상한은 `MAX_PIVOT_ALT_TITLE_BYTES = 1024`, 설명 상한은 `MAX_PIVOT_ALT_DESCRIPTION_BYTES = 16384`다. 미승인 체인의 다른 옵션(항목 유지·확장/축소·서식 보존·레이아웃 등)은 가져오지 않는다.
+  2. **JSON 속성**: 피벗 객체의 `options.altTitle`·`options.altDescription` 문자열을 읽고, 기본값과 다를 때만 같은 이름으로 기록한다. `options`가 없거나 `null`이면 빈 문자열 기본값으로 열고, 다른 옵션 키는 무시한다. 저장 파일에는 대체 텍스트가 있을 때만 `options`가 붙으므로 기존 파일과 호환된다.
+  3. **XLSX 속성**: `eo:pivot` 확장 안에 `<eo:options altTitle="..." altDescription="..."/>`를 대체 텍스트가 기본값과 다를 때만 기록하고, 읽을 때 없는 속성은 빈 문자열로 채운다. 내보내기는 `\r\n`·`\r`을 `\n`으로 정규화하고 XML 엔티티를 이스케이프한 뒤 개행을 `&#10;` 숫자 문자 참조로 쓴다. 읽기는 XML 엔티티를 해독해 원래 줄바꿈을 복원한다.
+  4. **fail-closed 경계**: 바이트 상한을 넘는 값은 JSON 저장·열기와 XLSX 내보내기에서 `ResourceBudgetExceeded`로 거부하고, XLSX 가져오기에서는 해당 피벗 테이블을 거부(`pivots_rejected`)한다. 탭·개행·캐리지 리턴 외 제어 문자, 잘못된 타입, 깨진 UTF-8·잘못된 문자열 이스케이프는 거부한다. WebUI 모델은 UI 입력 한도인 제목 255자·설명 4096자로 잘라내고 잘못된 타입과 제어 문자는 빈 값으로 되돌린다. 255자×4바이트=1020B, 4096자×4바이트=16384B이므로 모델 결과는 항상 저장 상한 안에 들어간다.
+  5. **UI 경계**: `main` 화면에는 피벗 대체 텍스트를 표시·편집하는 경로가 없다. 이 번들은 WebUI 모델의 `options` 정규화·보존과 청크 재생성까지만 포함하고, 대화상자 UI 신설은 별도 QA 승인 대상으로 남긴다.
+- **Why** 피벗 대체 텍스트를 파일에 보존하는 계약을 UI와 분리해 먼저 고정하면, 미승인 옵션 체인 전체를 끌어오지 않고도 JSON·XLSX 왕복과 상한 정책을 시험으로 잠글 수 있다. 이후 대화상자 UI를 붙일 때 엔진 스키마를 다시 설계하지 않아도 된다.
+- **Trade-offs** XLSX `eo:options`에는 이 번들의 두 속성만 기록하므로 미승인 체인이 저장한 피벗 파일을 열면 나머지 옵션은 읽지 않는다. 과대 입력은 자르지 않고 거부하므로 UI 정규화를 거치지 않은 외부 JSON·XLSX는 열리지 않는다. 대체 텍스트를 편집할 화면 경로는 아직 없으므로 사용자는 파일 왕복으로만 값을 확인할 수 있다.
+- **Alternatives rejected** 미승인 옵션 35종을 함께 이식하기, 대화상자 UI까지 이 번들에 넣기, 과대 값을 조용히 잘라 현재 파일과 다른 내용으로 저장하기, XLSX 개행을 이스케이프 없이 기록하기, 기존 파일에 빈 `options`를 강제로 붙이기.
+- **Verified by** `cargo test -p consorsoffice-formats --test format_sheet`, `cargo test -p consorsoffice-app --test app_sheet`, `cargo fmt --check`, `cargo clippy`, `node --test scripts/test-webui-sheet-pivot-alt-text-pd1175.mjs scripts/test-webui-sheet-pivots-pd255.mjs scripts/test-policy-decisions-contract.mjs`, `node scripts/build-ui-chunks.mjs --check`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-oss-names.mjs`, 커밋 가드(전체 SHA), 상세 보고서 `.scratch/report-pivot-alt-schema.md`.
+- **Revisit when** 피벗 테이블 옵션 대화상자 UI를 승인해 붙일 때, 미승인 옵션 체인의 나머지 옵션을 별도 승인으로 이식할 때, 상한이나 제어 문자 정책을 바꿀 때.

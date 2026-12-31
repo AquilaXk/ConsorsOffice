@@ -20,6 +20,8 @@ pub const MAX_PIVOT_VALUE_FIELDS: usize = 16;
 pub const MAX_PIVOT_SLICERS: usize = 32;
 pub const MAX_PIVOT_FILTER_VALUES: usize = 2_000;
 pub const MAX_PIVOT_TEXT_BYTES: usize = 512;
+pub const MAX_PIVOT_ALT_TITLE_BYTES: usize = 1024;
+pub const MAX_PIVOT_ALT_DESCRIPTION_BYTES: usize = 16_384;
 pub(crate) const MAX_PIVOT_FIELD_NAMES_BYTES: usize = 256 * 1024;
 pub(crate) const MAX_WORKBOOK_PIVOT_FIELD_NAMES_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_PIVOT_FILTERS: usize = 64;
@@ -143,6 +145,22 @@ impl PivotSlicer {
     }
 }
 
+/// Pivot table alternative text options (`PD-1175`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PivotTableOptions {
+    pub alt_title: String,
+    pub alt_description: String,
+}
+
+impl PivotTableOptions {
+    pub fn valid(&self) -> bool {
+        self.alt_title.len() <= MAX_PIVOT_ALT_TITLE_BYTES
+            && self.alt_description.len() <= MAX_PIVOT_ALT_DESCRIPTION_BYTES
+            && !has_forbidden_pivot_control(&self.alt_title)
+            && !has_forbidden_pivot_control(&self.alt_description)
+    }
+}
+
 /// Persistent OOXML pivot table definition stored in `SheetStyling::pivots`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SheetPivotTable {
@@ -160,6 +178,7 @@ pub struct SheetPivotTable {
     pub value_fields: Vec<PivotValueField>,
     pub filters: Vec<PivotFilterCriteria>,
     pub slicers: Vec<PivotSlicer>,
+    pub options: PivotTableOptions,
 }
 
 impl Default for SheetPivotTable {
@@ -179,25 +198,36 @@ impl Default for SheetPivotTable {
             value_fields: Vec::new(),
             filters: Vec::new(),
             slicers: Vec::new(),
+            options: PivotTableOptions::default(),
         }
     }
 }
 
-fn check_text_len(label: &str, text: &str) -> Result<(), ConsorsOfficeError> {
-    if text.len() > MAX_PIVOT_TEXT_BYTES {
+fn has_forbidden_pivot_control(text: &str) -> bool {
+    text.chars()
+        .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+}
+
+fn check_text_limit_len(
+    label: &str,
+    text: &str,
+    max_bytes: usize,
+) -> Result<(), ConsorsOfficeError> {
+    if text.len() > max_bytes {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
-            "피벗 '{label}' 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
+            "피벗 '{label}' 길이가 허용 상한({max_bytes}B)을 초과했습니다."
         )));
     }
-    if text
-        .chars()
-        .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
-    {
+    if has_forbidden_pivot_control(text) {
         return Err(ConsorsOfficeError::InvalidArgument(format!(
             "피벗 '{label}'에 허용되지 않는 제어 문자가 포함되어 있습니다."
         )));
     }
     Ok(())
+}
+
+fn check_text_len(label: &str, text: &str) -> Result<(), ConsorsOfficeError> {
+    check_text_limit_len(label, text, MAX_PIVOT_TEXT_BYTES)
 }
 
 impl SheetPivotTable {
@@ -284,6 +314,16 @@ impl SheetPivotTable {
         for fname in &self.field_names {
             check_text_len("fieldName", fname)?;
         }
+        check_text_limit_len(
+            "altTitle",
+            &self.options.alt_title,
+            MAX_PIVOT_ALT_TITLE_BYTES,
+        )?;
+        check_text_limit_len(
+            "altDescription",
+            &self.options.alt_description,
+            MAX_PIVOT_ALT_DESCRIPTION_BYTES,
+        )?;
         if self.field_name_bytes() > MAX_PIVOT_FIELD_NAMES_BYTES {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 필드 이름 총 길이가 허용 상한({MAX_PIVOT_FIELD_NAMES_BYTES}B)을 초과했습니다."
@@ -622,6 +662,7 @@ mod tests {
             }],
             filters: vec![],
             slicers: vec![],
+            options: PivotTableOptions::default(),
         };
         let slicer = |col: u32, caption: &str| PivotSlicer {
             col,

@@ -38,6 +38,7 @@ mod sheet_pdf_icon_sets_pd342;
 mod sheet_pdf_rules_pd300;
 mod sheet_pdf_wrap_height_pd343;
 mod sheet_phonetic_ipc_pd319;
+mod sheet_pivot_alt_text_pd1175;
 mod sheet_pivot_omitted_pd303;
 mod sheet_pivots_ipc_pd255;
 mod sheet_protect_payload;

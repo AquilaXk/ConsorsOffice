@@ -23,9 +23,7 @@ use super::control_layout::HwpControlLayoutItem;
     unused_imports,
     reason = "re-exported for the merged note render contract"
 )]
-pub(crate) use super::note_equation::{
-    augment_note_equations, has_note_equations, note_equation_boxes,
-};
+pub(crate) use super::note_equation::{has_note_equations, note_equation_boxes};
 use super::note_props::{note_props_for, NoteObjectProps};
 use super::note_render_image::{picture_reflection_op, transform_picture_op};
 use super::note_render_style::{
@@ -1843,7 +1841,7 @@ mod tests {
 #[allow(dead_code, reason = "retained for the merged note render contract")]
 pub(crate) fn augment_note_equations(
     session: &hwp2x::EditorSession,
-    tree: &serde_json::Value,
+    tree: &mut serde_json::Value,
     page_index: usize,
 ) -> bool {
     super::note_equation::augment_note_equations(session, tree, page_index)

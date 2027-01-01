@@ -8,7 +8,16 @@
 }
 
 .eq-props-dialog .dialog-label {
-  min-width: 64px;
+  flex: 0 0 72px;
+  width: 72px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.eq-props-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--label-control-gap);
 }
 
 .eq-props-dialog .cs-fieldset {

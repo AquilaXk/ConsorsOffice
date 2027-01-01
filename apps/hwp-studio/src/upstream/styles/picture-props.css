@@ -26,21 +26,22 @@
   box-sizing: border-box;
 }
 .pp-dialog .dialog-label {
-  flex: 0 0 84px;
-  width: 84px;
+  flex: 0 0 64px;
+  width: 64px;
   min-width: 0;
   white-space: nowrap;
 }
-.pp-dialog .dialog-row {
-  flex-wrap: wrap;
+.pp-dialog .dialog-row > .dialog-label:first-child {
+  flex-basis: 84px;
+  width: 84px;
+}
+/* A row directly under the tab panel lines up with the fieldset content box (1px border + 8px padding). */
+.pp-dialog .pp-panel-row {
+  padding-left: calc(8px + var(--control-border-width));
 }
 .pp-dialog .cs-fieldset {
   width: 100%;
   box-sizing: border-box;
-}
-/* A row placed directly in the tab panel lines up with fieldset content rows. */
-.pp-dialog .pp-trans-row {
-  margin: 0 9px;
 }
 .pp-wrap-btn {
   width: 32px;
@@ -333,5 +334,5 @@
 /* ── 슬라이더 ── */
 .pp-slider {
   width: 160px;
-  margin: 0 8px;
+  margin: 0;
 }

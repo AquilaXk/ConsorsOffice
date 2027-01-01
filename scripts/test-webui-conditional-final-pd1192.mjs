@@ -126,7 +126,7 @@ test("PD-1192 converges the newly audited HWP dialog controls to shared width an
   assert.match(CELL_SPLIT, /cancelBtn\.style\.width = 'var\(--button-width-md\)';/);
   assert.match(STYLE_EDIT, /confirmBtn\.dataset\.buttonWidth = 'md';/);
 
-  assert.match(MODAL_CSS, /\.tcp-dialog \.dialog-row > \.dialog-label \{[^}]*flex: 0 0 var\(--control-width-sm\);/);
+  assert.match(MODAL_CSS, /\.tcp-dialog \.dialog-row > \.dialog-label,\s*\.tcp-border-bg-dialog \.dialog-row > \.dialog-label \{[^}]*flex: 0 0 var\(--control-width-sm\);/);
   assert.match(MODAL_CSS, /\.tcp-dialog \.dialog-margin-grid \{[^}]*grid-template-columns: var\(--control-width-sm\) var\(--control-width-sm\) auto var\(--control-width-sm\) var\(--control-width-sm\) auto;/);
   assert.match(MODAL_CSS, /\.tcp-dialog \.dialog-text-input \{[^}]*width: var\(--control-width-md\);[^}]*height: var\(--control-height-sm\);/);
   assert.match(MODAL_CSS, /\.hwp-rc-dialog \.hwp-rc-count-field \.hwp-rc-count \{\s*padding: 0 !important;/);
@@ -145,7 +145,7 @@ test("PD-1192 policy, design note, policy contract and test weight are registere
   assert.match(POLICY, /- \*\*Decision \(`PD-1192`\)\*\*/);
   assert.match(POLICY, /scripts\/test-webui-conditional-final-pd1192\.mjs/);
   assert.match(DESIGN_SYSTEM, /PD-1192/);
-  assert.match(POLICY_CONTRACT, /assert\.equal\(stats\.max, 1205\);/);
+  assert.match(POLICY_CONTRACT, /assert\.equal\(stats\.max, 1207\);/);
   assert.ok(Number.isFinite(WEIGHTS["test-webui-conditional-final-pd1192.mjs"]) && WEIGHTS["test-webui-conditional-final-pd1192.mjs"] >= 1);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1192), false, "PD-1192 is used, not vacant");
 });

@@ -240,8 +240,8 @@ export class EquationPropertiesDialog {
     posFs.appendChild(this.row(t('dialog.equationProps.row.label.x6f3ec0'), this.wrapButton(), this.wrapButton(), this.wrapButton(), this.wrapButton(), this.label(t('dialog.equationProps.label.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.xac51a1')], true)));
     this.horzOffsetInput = this.textInput('0.00', true);
     this.vertOffsetInput = this.textInput('0.00', true);
-    posFs.appendChild(this.row(t('dialog.equationProps.row.label.x1b155a'), this.select([t('dialog.equationProps.buildBasicPanel.label.x7d1c86')], true), this.unit(t('dialog.equationProps.unit.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.x8d60c4')], true), this.unit(t('dialog.equationProps.label.label.x63402b')), this.horzOffsetInput, this.unit('mm')));
-    posFs.appendChild(this.row(t('dialog.equationProps.row.label.xe59031'), this.select([t('dialog.equationProps.buildBasicPanel.label.x7d1c86')], true), this.unit(t('dialog.equationProps.unit.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.x2c954b')], true), this.unit(t('dialog.equationProps.label.label.x63402b')), this.vertOffsetInput, this.unit('mm')));
+    posFs.appendChild(this.row(t('dialog.equationProps.row.label.x1b155a'), this.select([t('dialog.equationProps.buildBasicPanel.label.x7d1c86')], true), this.unit(t('dialog.equationProps.unit.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.x8d60c4')], true), this.pair(this.unit(t('dialog.equationProps.label.label.x63402b')), this.horzOffsetInput, this.unit('mm'))));
+    posFs.appendChild(this.row(t('dialog.equationProps.row.label.xe59031'), this.select([t('dialog.equationProps.buildBasicPanel.label.x7d1c86')], true), this.unit(t('dialog.equationProps.unit.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.x2c954b')], true), this.pair(this.unit(t('dialog.equationProps.label.label.x63402b')), this.vertOffsetInput, this.unit('mm'))));
     posFs.appendChild(this.row('', this.checkbox(t('dialog.equationProps.checkbox.label.xc8379d'), true, true)));
     posFs.appendChild(this.row('', this.checkbox(t('dialog.equationProps.checkbox.label.xd5104e'), false, true)));
     posFs.appendChild(this.row('', this.checkbox(t('dialog.equationProps.checkbox.label.x28299f'), false, true)));
@@ -463,6 +463,14 @@ export class EquationPropertiesDialog {
     unit.className = 'dialog-unit';
     unit.textContent = text;
     return unit;
+  }
+
+  /** Keeps the right-hand baseline text, field and unit on one line when a row wraps. */
+  private pair(...children: HTMLElement[]): HTMLSpanElement {
+    const pair = document.createElement('span');
+    pair.className = 'eq-props-pair';
+    pair.append(...children);
+    return pair;
   }
 
   private textInput(value: string, disabled: boolean): HTMLInputElement {

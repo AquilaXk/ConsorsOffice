@@ -134,11 +134,11 @@ test("PD-1206 fixes are wired into the picture, shape, equation and table object
   const picture = read("apps/hwp-studio/src/upstream/ui/picture-props-dialog.ts");
   assert.equal((picture.match(/pp-sync-row/g) ?? []).length, 4, "margin, crop, pad and textbox 모두 rows use their own aligned row");
   assert.doesNotMatch(picture, /row1\.appendChild\(syncWrap\)/);
-  assert.match(picture, /transRow\.classList\.add\('pp-trans-row'\)/);
+  assert.match(picture, /transRow\.classList\.add\('pp-panel-row'\)/);
   const css = read("apps/hwp-studio/src/upstream/styles/picture-props.css");
   const syncBlock = /\.pp-sync-arrows \{([^}]*)\}/.exec(css)?.[1] ?? "";
   assert.doesNotMatch(syncBlock, /margin-left/, "the sync stepper uses only the row gap token");
-  assert.match(css, /\.pp-dialog \.pp-trans-row \{\s*margin: 0 9px;/);
+  assert.match(css, /\.pp-dialog \.pp-panel-row \{[^}]*padding-left: calc\(8px \+ var\(--control-border-width\)\);/);
   assert.match(css, /\.pp-desc-textarea \{[^}]*padding: 6px var\(--control-padding-x\) 6px calc\(var\(--control-inset-sm\) - var\(--control-border-width\)\);/);
   const equation = read("apps/hwp-studio/src/upstream/ui/equation-props-dialog.ts");
   assert.equal((equation.match(/this\.unit\(t\('dialog\.equationProps\.label\.label\.x63402b'\)\)/g) ?? []).length, 2, "equation 기준 is an inline unit like the picture and table dialogs");
@@ -161,7 +161,7 @@ test("PD-1206 policy, design note, policy contract and test weight are registere
   assert.match(policy, /- \*\*Decision \(`PD-1206`\)\*\*/);
   assert.match(policy, /test-hwp-object-props-align-pd1206\.mjs/);
   assert.match(read("docs/design-system.md"), /PD-1206/);
-  assert.match(read("scripts/test-policy-decisions-contract.mjs"), /assert\.equal\(stats\.max, 1206\);/);
+  assert.match(read("scripts/test-policy-decisions-contract.mjs"), /assert\.equal\(stats\.max, 1207\);/);
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isFinite(weights["test-hwp-object-props-align-pd1206.mjs"]) && weights["test-hwp-object-props-align-pd1206.mjs"] >= 1);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1206), false, "PD-1206 is used, not vacant");

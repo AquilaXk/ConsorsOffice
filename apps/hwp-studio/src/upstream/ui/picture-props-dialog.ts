@@ -1034,7 +1034,7 @@ export class PicturePropsDialog {
 
     // ── 투명도 설정 + 기타 ──
     const transRow = this.row();
-    transRow.classList.add('pp-trans-row');
+    transRow.classList.add('pp-panel-row');
     transRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xb6f582')));
     this.lineTransInput = this.numberInput(0, 100, 1);
     this.lineTransInput.value = '0';

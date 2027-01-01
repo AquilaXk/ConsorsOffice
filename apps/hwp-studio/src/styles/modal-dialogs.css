@@ -1056,15 +1056,22 @@
   gap: var(--label-control-gap);
 }
 
-.tcp-dialog .dialog-row > .dialog-label {
+.tcp-dialog .dialog-row > .dialog-label,
+.tcp-border-bg-dialog .dialog-row > .dialog-label {
   flex: 0 0 var(--control-width-sm);
-  min-width: var(--control-width-sm);
+  width: var(--control-width-sm);
+  min-width: 0;
   text-align: right;
   white-space: nowrap;
 }
 
 .tcp-dialog .dialog-margin-grid {
   grid-template-columns: var(--control-width-sm) var(--control-width-sm) auto var(--control-width-sm) var(--control-width-sm) auto;
+  gap: var(--label-control-gap);
+}
+
+/* PD-1207: the table border/background dialog rows share the same label-control gap token. */
+.tcp-border-bg-dialog .dialog-row {
   gap: var(--label-control-gap);
 }
 

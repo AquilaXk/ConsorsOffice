@@ -128,23 +128,27 @@ export const hwpObjectPropsAlignSteps = [
     const marginTab = frame.locator('.pp-dialog .dialog-tab[data-tab="margin"]');
     await marginTab.click();
     await page.waitForTimeout(120);
-    const checkMutation = async (property, value, rule) => {
-      const applied = await frame.evaluate(([prop, val]) => {
+    const checkMutation = async (properties, rule) => {
+      const applied = await frame.evaluate(([entries]) => {
         const row = document.querySelector(".pp-dialog .pp-sync-row");
         if (!row) return null;
-        row.style[prop] = val;
-        const computed = getComputedStyle(row);
-        return { [prop]: computed[prop], width: computed.width };
-      }, [property, value]);
+        const computedRows = {};
+        for (const [prop, val] of entries) {
+          row.style[prop] = val;
+          computedRows[prop] = getComputedStyle(row)[prop];
+        }
+        return { ...computedRows, width: getComputedStyle(row).width };
+      }, [properties]);
       const mutated = analyzeHwpDialogAlignment(await frame.evaluate(collectHwpDialogAlignment, [".pp-dialog"]), ALIGN_TOKENS);
-      await frame.evaluate((prop) => {
+      await frame.evaluate(([entries]) => {
         const row = document.querySelector(".pp-dialog .pp-sync-row");
-        if (row) row.style[prop] = "";
-      }, property);
-      assert.ok(mutated.violations.some((v) => v.rule === rule), `guard rejects ${rule} after ${property}=${value} (${JSON.stringify(applied)}): ${JSON.stringify(mutated.violations)}`);
+        if (row) for (const [prop] of entries) row.style[prop] = "";
+      }, [properties]);
+      const label = properties.map(([prop, val]) => `${prop}=${val}`).join(", ");
+      assert.ok(mutated.violations.some((v) => v.rule === rule), `guard rejects ${rule} after ${label} (${JSON.stringify(applied)}): ${JSON.stringify(mutated.violations)}`);
     };
-    await checkMutation("width", "40px", "wrapped-control");
-    await checkMutation("paddingLeft", "9px", "start-line");
+    await checkMutation([["flexWrap", "wrap"], ["width", "40px"]], "wrapped-control");
+    await checkMutation([["paddingLeft", "9px"]], "start-line");
     const restored = analyzeHwpDialogAlignment(await frame.evaluate(collectHwpDialogAlignment, [".pp-dialog"]), ALIGN_TOKENS);
     assert.deepEqual(restored.violations, [], "margin tab is clean after the guard mutation check");
 

@@ -606,7 +606,7 @@ test("the pivot dialog sends the workbook's cells and writes a new sheet with th
   ui.openPivotDialog();
   assert.equal(document.getElementById("sheet-pivot-range").value, "A1:C2", "a single cell selects the used range");
   const rows = [...document.getElementById("sheet-pivot-row-select").querySelectorAll("option")].map((o) => o.textContent);
-  assert.deepEqual(rows, ["부서", "분기", "매출"]);
+  assert.deepEqual(rows, ["매출", "부서", "분기"], "the new pivot dialog lists fields in Korean ascending order");
   field(document, "sheet-pivot-row-select", "0");
   field(document, "sheet-pivot-col-select", "");
   field(document, "sheet-pivot-value-select", "2");

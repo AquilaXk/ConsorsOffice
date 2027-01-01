@@ -32,6 +32,7 @@ const LIBRARY_MODULES = new Set([
   "docs-meta-contract.mjs",
   "docs-site-contract.mjs",
   "desktop-file-associations.mjs",
+  "footer-order.mjs",
   "git-utils.mjs",
   "github-meta-contract.mjs",
   "html-sink-rule.mjs",

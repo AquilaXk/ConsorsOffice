@@ -269,7 +269,7 @@ test("script-built dialog footers put cancel before confirm", () => {
   assert.ok(fieldFooter.includes("btnDel") && fieldFooter.indexOf('"취소"') < fieldFooter.indexOf('"확인"'), "base field dialog puts 취소 before 확인 after 필드 삭제");
   for (const rel of ["crates/consorsoffice-app/ui/doc-options.js", "crates/consorsoffice-app/ui/office-options.js"]) {
     const source = read(rel);
-    assert.match(source, /"data-dialog-close": true, text: "취소"[\s\S]*?dialog-btn-primary", text: "확인"/, `${rel}: auto-correct footer 취소 -> 확인`);
+    assert.match(source, /"data-dialog-close": true[^}]*text: "취소"[\s\S]*?dialog-btn-primary[^}]*text: "확인"/, `${rel}: auto-correct footer 취소 -> 확인`);
   }
   const board = read("crates/consorsoffice-app/ui/board-studio.js");
   assert.match(board, /createDialogShell\("board-chart-dialog"[\s\S]*?\["btn-board-chart-cancel", "취소", false\], \["btn-board-chart-ok", "확인", true\]/, "board chart dialog 취소 -> 확인");

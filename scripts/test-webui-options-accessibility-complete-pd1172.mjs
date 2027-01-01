@@ -147,8 +147,8 @@ test("PD-1172 accessibility combo widths use shared sm/md/xl tokens instead of s
   );
   assert.match(
     css,
-    /#sheet-options-dialog \.custom-select\[data-select-id="sheet-opt-a11y-font-size"\]\s*\{\s*width:\s*var\(--control-width-sm\)/,
-    "SHEET font size combo keeps --control-width-sm (88px)",
+    /#sheet-options-dialog \.custom-select\[data-select-id="sheet-opt-a11y-font-size"\]\s*\{\s*width:\s*var\(--control-width-md\)/,
+    "SHEET font size combo uses --control-width-md (136px)",
   );
 });
 

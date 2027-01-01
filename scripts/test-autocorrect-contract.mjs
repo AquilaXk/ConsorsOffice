@@ -243,6 +243,7 @@ const SHEET_DEFAULTS = {
   pivotDefaultIncludeFiltered: false,
   pivotDefaultGrandTotals: "rowsAndColumns",
   pivotDefaultReportLayout: "compact",
+  customLists: [],
   pivotDefaultRepeatLabels: false,
   pivotDefaultBlankRows: false,
   enterMoveDir: "down",

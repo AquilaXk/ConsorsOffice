@@ -1,16 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import {
-  allocateFreePort,
-  sleep,
-  startEngine,
-  stopChildProcess,
-  waitForEngineReady,
-} from "./bench-webui-support.mjs";
 import { createWebUiDom, createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { demoHtml, openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
-import { findNativeHwpApp } from "./test-support/native-hwp-client.mjs";
+import { startNativeEngineSession } from "./test-support/native-engine-session.mjs";
 
 // PD-1177: the pivot table options dialog's alt text goes through the real engine save path
 // (consorsoffice-app `/api/ipc` convert_document_format) into a real XLSX file and comes back
@@ -20,7 +13,7 @@ const FILE_NAME = "피벗대체텍스트.xlsx";
 const PIVOT_SHEET = "피벗1";
 const PIVOT_NAME = "피벗 테이블1";
 
-let engine = null;
+let engineSession = null;
 let enginePort = 0;
 let baseXlsx = null;
 
@@ -121,13 +114,12 @@ async function waitFor(check, label, timeoutMs = 8000) {
   while (Date.now() < deadline) {
     const value = await check();
     if (value) return value;
-    await sleep(15);
+    await new Promise((resolve) => setImmediate(resolve));
   }
   throw new Error(`timed out waiting for ${label}`);
 }
 
-async function settle(turns = 8, delayMs = 25) {
-  await sleep(delayMs);
+async function settle(turns = 8) {
   await flushAsyncTurns(turns);
 }
 
@@ -241,24 +233,23 @@ async function saveThroughRealEngine(h, calls) {
 }
 
 before(async () => {
-  const app = findNativeHwpApp();
-  enginePort = await allocateFreePort();
-  engine = startEngine(app, enginePort);
+  engineSession = await startNativeEngineSession();
+  enginePort = engineSession.port;
   try {
-    await waitForEngineReady(engine, enginePort, 20_000);
     const saved = await engineIpc("convert_document_format", baseWorkbookPayload());
     baseXlsx = Buffer.from(saved.convertedBase64, "base64");
   } catch (error) {
-    await stopChildProcess(engine);
-    engine = null;
+    await engineSession.stop();
+    engineSession = null;
     throw error;
   }
   assert.ok(baseXlsx.length > 0, "baseline XLSX is non-empty");
 });
 
 after(async () => {
-  if (engine) await stopChildProcess(engine);
-  engine = null;
+  const active = engineSession;
+  engineSession = null;
+  if (active) await active.stop();
 });
 
 test("PD-1177 dialog alt text travels through the real engine save into XLSX and restores on reopen", async () => {

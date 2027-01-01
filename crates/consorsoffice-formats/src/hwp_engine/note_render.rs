@@ -1816,6 +1816,16 @@ pub(crate) fn apply_note_object_props(
     }
 }
 
+/// Equation note fallback used by the merged note render contract (`noteEquationBoxes`).
+#[allow(dead_code, reason = "retained for the merged note render contract")]
+pub(crate) fn augment_note_equations(
+    session: &hwp2x::EditorSession,
+    tree: &mut serde_json::Value,
+    page_index: usize,
+) -> bool {
+    super::note_equation::augment_note_equations(session, tree, page_index)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1835,14 +1845,4 @@ mod tests {
         assert_eq!(cmds.last().unwrap()["c"], "close");
         assert!(cmds.iter().any(|cmd| cmd["c"] == "cubicTo"));
     }
-}
-
-/// Equation note fallback used by the merged note render contract (`noteEquationBoxes`).
-#[allow(dead_code, reason = "retained for the merged note render contract")]
-pub(crate) fn augment_note_equations(
-    session: &hwp2x::EditorSession,
-    tree: &mut serde_json::Value,
-    page_index: usize,
-) -> bool {
-    super::note_equation::augment_note_equations(session, tree, page_index)
 }

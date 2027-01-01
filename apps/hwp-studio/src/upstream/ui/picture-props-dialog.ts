@@ -767,8 +767,25 @@ export class PicturePropsDialog {
     this.outerMarginTopInput.value = '0.00';
     row1.appendChild(this.outerMarginTopInput);
     row1.appendChild(this.unit('mm'));
-    // 모두(A) — ▲▼ 화살표만 있는 동기 스피너
-    row1.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xf7473b')));
+    marginFs.appendChild(row1);
+
+    const row2 = this.row();
+    row2.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xeac67d')));
+    this.outerMarginRightInput = this.numberInput(0);
+    this.outerMarginRightInput.value = '0.00';
+    row2.appendChild(this.outerMarginRightInput);
+    row2.appendChild(this.unit('mm'));
+    row2.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x22b9f2')));
+    this.outerMarginBottomInput = this.numberInput(0);
+    this.outerMarginBottomInput.value = '0.00';
+    row2.appendChild(this.outerMarginBottomInput);
+    row2.appendChild(this.unit('mm'));
+    marginFs.appendChild(row2);
+
+    // 모두 — ▲▼ 화살표만 있는 동기 스피너. 라벨 열과 박스 시작 정렬선을 다른 행과 맞춘다.
+    const syncRow = this.row();
+    syncRow.classList.add('pp-sync-row');
+    syncRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xf7473b')));
     const syncWrap = document.createElement('div');
     syncWrap.className = 'pp-sync-arrows';
     const syncUp = document.createElement('button');
@@ -794,21 +811,8 @@ export class PicturePropsDialog {
     });
     syncWrap.appendChild(syncUp);
     syncWrap.appendChild(syncDown);
-    row1.appendChild(syncWrap);
-    marginFs.appendChild(row1);
-
-    const row2 = this.row();
-    row2.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xeac67d')));
-    this.outerMarginRightInput = this.numberInput(0);
-    this.outerMarginRightInput.value = '0.00';
-    row2.appendChild(this.outerMarginRightInput);
-    row2.appendChild(this.unit('mm'));
-    row2.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x22b9f2')));
-    this.outerMarginBottomInput = this.numberInput(0);
-    this.outerMarginBottomInput.value = '0.00';
-    row2.appendChild(this.outerMarginBottomInput);
-    row2.appendChild(this.unit('mm'));
-    marginFs.appendChild(row2);
+    syncRow.appendChild(syncWrap);
+    marginFs.appendChild(syncRow);
 
     // ── 캡션 ──
     const captionFs = this.fieldset(i18nText('dialog.pictureProps.fieldset.label.xdadfcc'));
@@ -1030,6 +1034,7 @@ export class PicturePropsDialog {
 
     // ── 투명도 설정 + 기타 ──
     const transRow = this.row();
+    transRow.classList.add('pp-trans-row');
     transRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xb6f582')));
     this.lineTransInput = this.numberInput(0, 100, 1);
     this.lineTransInput.value = '0';
@@ -1308,18 +1313,6 @@ export class PicturePropsDialog {
     this.tbMarginTopInput = this.numberInput(0);
     lRow.appendChild(this.tbMarginTopInput);
     lRow.appendChild(this.unit('mm'));
-    // 모두(A) 동기 스피너
-    lRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x13a264')));
-    const tbSyncAll = this.numberInput(0);
-    tbSyncAll.className = 'dialog-input pp-sync-spinner';
-    tbSyncAll.addEventListener('input', () => {
-      const v = tbSyncAll.value;
-      this.tbMarginLeftInput.value = v;
-      this.tbMarginRightInput.value = v;
-      this.tbMarginTopInput.value = v;
-      this.tbMarginBottomInput.value = v;
-    });
-    lRow.appendChild(tbSyncAll);
     marginFs.appendChild(lRow);
 
     const rRow = this.row();
@@ -1332,6 +1325,22 @@ export class PicturePropsDialog {
     rRow.appendChild(this.tbMarginBottomInput);
     rRow.appendChild(this.unit('mm'));
     marginFs.appendChild(rRow);
+
+    // 모두(A) 동기 스피너 — 다른 행과 같은 라벨 열·박스 시작 정렬선에 둔다.
+    const tbSyncRow = this.row();
+    tbSyncRow.classList.add('pp-sync-row');
+    tbSyncRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x13a264')));
+    const tbSyncAll = this.numberInput(0);
+    tbSyncAll.className = 'dialog-input pp-sync-spinner';
+    tbSyncAll.addEventListener('input', () => {
+      const v = tbSyncAll.value;
+      this.tbMarginLeftInput.value = v;
+      this.tbMarginRightInput.value = v;
+      this.tbMarginTopInput.value = v;
+      this.tbMarginBottomInput.value = v;
+    });
+    tbSyncRow.appendChild(tbSyncAll);
+    marginFs.appendChild(tbSyncRow);
 
     // ── 속성 ──
     const attrFs = this.fieldset(i18nText('dialog.pictureProps.fieldset.label.xa49da9'));
@@ -1674,18 +1683,6 @@ export class PicturePropsDialog {
     this.picCropTopInput.value = '0.00';
     cropRow1.appendChild(this.picCropTopInput);
     cropRow1.appendChild(this.unit('mm'));
-    // 모두 스피너
-    cropRow1.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xf7473b')));
-    const cropSync = this.numberInput(0);
-    cropSync.className = 'dialog-input pp-sync-spinner';
-    cropSync.addEventListener('input', () => {
-      const v = cropSync.value;
-      this.picCropLeftInput.value = v;
-      this.picCropTopInput.value = v;
-      this.picCropRightInput.value = v;
-      this.picCropBottomInput.value = v;
-    });
-    cropRow1.appendChild(cropSync);
     cropFs.appendChild(cropRow1);
 
     const cropRow2 = this.row();
@@ -1701,6 +1698,22 @@ export class PicturePropsDialog {
     cropRow2.appendChild(this.unit('mm'));
     cropFs.appendChild(cropRow2);
 
+    // 모두 스피너 — 다른 행과 같은 라벨 열·박스 시작 정렬선에 둔다.
+    const cropSyncRow = this.row();
+    cropSyncRow.classList.add('pp-sync-row');
+    cropSyncRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xf7473b')));
+    const cropSync = this.numberInput(0);
+    cropSync.className = 'dialog-input pp-sync-spinner';
+    cropSync.addEventListener('input', () => {
+      const v = cropSync.value;
+      this.picCropLeftInput.value = v;
+      this.picCropTopInput.value = v;
+      this.picCropRightInput.value = v;
+      this.picCropBottomInput.value = v;
+    });
+    cropSyncRow.appendChild(cropSync);
+    cropFs.appendChild(cropSyncRow);
+
     // ── 그림 여백 ──
     const padFs = this.fieldset(i18nText('dialog.pictureProps.fieldset.label.x62cf3e'));
     panel.appendChild(padFs);
@@ -1715,17 +1728,6 @@ export class PicturePropsDialog {
     this.picPadTopInput.value = '0.00';
     padRow1.appendChild(this.picPadTopInput);
     padRow1.appendChild(this.unit('mm'));
-    padRow1.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xf7473b')));
-    const padSync = this.numberInput(0);
-    padSync.className = 'dialog-input pp-sync-spinner';
-    padSync.addEventListener('input', () => {
-      const v = padSync.value;
-      this.picPadLeftInput.value = v;
-      this.picPadTopInput.value = v;
-      this.picPadRightInput.value = v;
-      this.picPadBottomInput.value = v;
-    });
-    padRow1.appendChild(padSync);
     padFs.appendChild(padRow1);
 
     const padRow2 = this.row();
@@ -1740,6 +1742,22 @@ export class PicturePropsDialog {
     padRow2.appendChild(this.picPadBottomInput);
     padRow2.appendChild(this.unit('mm'));
     padFs.appendChild(padRow2);
+
+    // 모두 스피너 — 다른 행과 같은 라벨 열·박스 시작 선에 둔다.
+    const padSyncRow = this.row();
+    padSyncRow.classList.add('pp-sync-row');
+    padSyncRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xf7473b')));
+    const padSync = this.numberInput(0);
+    padSync.className = 'dialog-input pp-sync-spinner';
+    padSync.addEventListener('input', () => {
+      const v = padSync.value;
+      this.picPadLeftInput.value = v;
+      this.picPadTopInput.value = v;
+      this.picPadRightInput.value = v;
+      this.picPadBottomInput.value = v;
+    });
+    padSyncRow.appendChild(padSync);
+    padFs.appendChild(padSyncRow);
 
     // ── 그림 효과 ──
     const effectFs = this.fieldset(i18nText('dialog.pictureProps.fieldset.label.x76a5c0'));

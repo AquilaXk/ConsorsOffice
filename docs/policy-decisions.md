@@ -18008,3 +18008,17 @@
 - **Alternatives rejected** `5e645c517`을 부모째 병합해 이미 병합된 PD-1187 변경을 되돌리기, 안내 문장이 참조 캡처에 있다는 이유로 남기기, 시험 기대값만 고치고 소스 가드를 두지 않기, HWP 차트·피벗 안내를 다른 가드에만 맡기기.
 - **Verified by** 영향 Node 시험 86건 통과, 전체 Node 6412건 통과·0 실패(`.scratch/node-full-wave2-final.log`), 저장소 위생 3282파일·366계약 통과, 디자인 가드·외부 이름 검사·커밋 가드 통과, UI 청크 5개 결정적 검사·HWP 스튜디오 번들 검사(3.38 MiB, 예산 4.00 MiB) 통과, Semgrep 로컬 264규칙·2875대상 0건, WebKit DOM 4 shard 804단계 통과(표 크기 조정 감사 대기를 남은 범위 입력으로 교체), Rust 변경 없음(`cargo fmt`·`clippy` 생략).
 - **Revisit when** 새 승인 화면에 설명성 문단·힌트 클래스·툴팁이 추가되거나 4-1 예외 경계가 바뀔 때.
+
+## PD-1206: HWP 여백/캡션 '모두' 스테퍼·개체 속성 대화상자 라벨 열과 박스 시작 정렬 (2027-01-01)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `873c81cbd`; 승인 원본 `42d952202`, 원본 PD-1177을 PD-1206으로 재번호. HWP: `apps/hwp-studio/src/upstream/ui/{picture-props-dialog.ts,equation-props-dialog.ts}`, `apps/hwp-studio/src/upstream/styles/picture-props.css`, 가드: `scripts/webkit-dom/{hwp-object-props-align.mjs,hwp-object-props-align-steps.mjs,run.mjs}`, 시험: `scripts/{test-hwp-object-props-align-pd1206.mjs,test-policy-decisions-contract.mjs,node-test-weights.json}`, 문서: `docs/{policy-decisions.md,design-system.md}`).
+- **Context** PD-1201이 개체 속성 대화상자 라벨을 84px 고정 열과 88px 스피너 토큰으로 바꾸면서 여백/캡션 탭의 '모두' 스테퍼가 라벨과 떨어져 다음 줄 왼쪽으로 밀렸고, 그림 자르기·그림 여백·글상자 여백의 '모두' 입력도 같은 위치로 줄바꿈됐다. 수식 속성의 '기준' 라벨은 다른 대화상자의 인라인 단위와 달리 64px 라벨로 잡혀 기본 탭 가로/세로 오프셋 입력이 줄바꿈됐고, 선 탭의 투명도 행은 fieldset 바깥에 있어 다른 행보다 9px 왼쪽에서 시작했다.
+- **Decision (`PD-1206`)**
+  1. **모두 스테퍼 전용 행**: 그림·도형 개체 속성 대화상자의 여백/캡션(▲▼ 스피너), 그림 자르기·그림 여백·글상자 여백(값 입력)에서 '모두' 라벨과 컨트롤을 두 번째 필드 행 뒤의 `.pp-sync-row`로 옮겨 다른 행과 같은 84px 라벨 열(오른쪽 정렬)과 8px 라벨-컨트롤 간격, 같은 박스 시작 정렬선(x=416.5)에 둔다. `.pp-sync-arrows`의 `margin-left: 2px`를 없애 간격을 `--label-control-gap` 토큰만 쓰게 한다.
+  2. **수식 속성 기준 단위·투명도 행·캡션 입력 인셋**: `equation-props-dialog.ts`의 기본 탭 기준 텍스트를 `dialog-label` 대신 `dialog-unit`으로 두어 그림·표 속성 대화상자와 같이 한 줄에 들어가게 한다. 그림·도형 선 탭의 투명도 행에 `.pp-trans-row`를 주어 fieldset 내용과 같은 좌우 9px 안쪽에서 시작하게 한다. 캡션 내용 textarea 안쪽 패딩은 `--control-padding-x`·`--control-inset-sm` 토큰으로 맞춰 글자 시작이 10px가 되게 한다.
+  3. **런타임 측정 가드**: `scripts/webkit-dom/hwp-object-props-align.mjs`의 `collectHwpDialogAlignment`가 실제 브라우저에서 행별 라벨·컨트롤 상자를 재고 `analyzeHwpDialogAlignment`가 같은 줄 여부(줄바꿈 컨트롤), 8px 라벨 간격, 라벨 세로 중심, 같은 라벨 열의 박스 시작 x 편차(0.5px), 첫 열 정렬선, 반복 행 시작 x, 표의 압축 '모두(A)' 그룹 동일 줄을 판정한다. `hwp-object-props-align-steps.mjs`가 그림·도형·수식·표 개체 속성 대화상자의 모든 탭을 실제 WebKit에서 열어 가드를 돌리고, 스타일 변이로 '모두' 행을 줄바꿈·9px 이동시켜 가드가 각각 `wrapped-control`·`start-line`을 잡는지 확인한 뒤 원상 복구 상태도 다시 잰다. `scripts/webkit-dom/run.mjs`의 HWP 단계에 편입한다.
+- **Why** 라벨 열과 컨트롤 토큰을 맞추면서 줄바꿈을 막는 그룹/폭 계산이 빠지면 컨트롤이 라벨과 분리돼 왼쪽에 떨어지고, 토큰·클래스 정적 검사만으로는 이런 실제 배치를 잡지 못한다. 같은 기준 단위를 라벨로 잡으면 콤보 2개와 오프셋 입력이 한 줄에 들어가지 못한다.
+- **Trade-offs** '모두' 스테퍼가 첫 필드 행 오른쪽에 붙지 않고 별도 행으로 내려가 행 하나가 늘어난다(새 행 높이 여백/캡션 41px, 자르기·여백·글상자 24px). 박스 시작 x와 라벨 열 정렬을 우선한 결과다. 수식 속성 기준 텍스트는 라벨 열이 아닌 인라인 단위로 표시된다. 투명도 행은 fieldset 바깥 구조를 유지하므로 좌우 9px 여백을 CSS로 맞춘다. 가드는 공개 개체 속성 대화상자 4종의 탭만 재며, 표의 압축 '모두(A)' 그룹은 4..16px 인라인 간격을 허용한다.
+- **Alternatives rejected** 대화상자 폭을 750px로 넓히기(우리 대화상자 폭 유지), 라벨 열을 60px로 줄이기(긴 라벨 '개체와의 간격'이 넘침), '모두' 스테퍼만 다음 줄에 두고 라벨을 오른쪽에 남기기(QA 지적 그대로), 스테퍼 버튼 폭을 18px로 줄이기(20px 최소 클릭 영역 위반), 토큰·클래스 정적 검사만 추가하기(런타임 배치 미검출).
+- **Verified by** 원본 검증은 실제 WebKit 런타임 가드 2단계(그림·도형·수식·표 개체 속성 23탭, 위반 0, 변이 검사 `wrapped-control`·`start-line` 검출), `audit-box-width` HWP 개체 속성 23단계 실패 0·위반 0, Node `test-hwp-object-props-align-pd1206.mjs` 5건과 관련 HWP·계약 Node 통과였다. 통합 검증은 아래 보고서에 적는다.
+- **Revisit when** 개체 속성 대화상자 폭·탭 구성이 바뀌거나 '모두' 스테퍼 자리를 한 줄로 되돌릴 폭 여유가 생길 때.

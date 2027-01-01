@@ -38,6 +38,10 @@
   width: 100%;
   box-sizing: border-box;
 }
+/* A row placed directly in the tab panel lines up with fieldset content rows. */
+.pp-dialog .pp-trans-row {
+  margin: 0 9px;
+}
 .pp-wrap-btn {
   width: 32px;
   height: 28px;
@@ -109,7 +113,6 @@
   flex-direction: column;
   gap: 1px;
   vertical-align: middle;
-  margin-left: 2px;
 }
 .pp-sync-arrow-btn {
   width: 18px;
@@ -262,7 +265,7 @@
   height: 140px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  padding: 6px 8px;
+  padding: 6px var(--control-padding-x) 6px calc(var(--control-inset-sm) - var(--control-border-width));
   font-size: var(--font-size-base);
   font-family: inherit;
   resize: vertical;

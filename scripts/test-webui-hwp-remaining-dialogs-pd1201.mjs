@@ -298,7 +298,7 @@ test("PD-1201 policy, design note, policy contract and test weight are registere
   assert.match(policy, /- \*\*Decision \(`PD-1201`\)\*\*/);
   assert.match(policy, /scripts\/test-webui-hwp-remaining-dialogs-pd1201\.mjs/);
   assert.match(read("docs/design-system.md"), /PD-1201/);
-  assert.match(read("scripts/test-policy-decisions-contract.mjs"), /assert\.equal\(stats\.max, 1208\);/);
+  assert.match(read("scripts/test-policy-decisions-contract.mjs"), /assert\.equal\(stats\.max, 1209\);/);
   const weights = JSON.parse(read("scripts/node-test-weights.json"));
   assert.ok(Number.isFinite(weights["test-webui-hwp-remaining-dialogs-pd1201.mjs"]) && weights["test-webui-hwp-remaining-dialogs-pd1201.mjs"] >= 1);
   assert.equal(KNOWN_VACANT_PD_NUMBERS.has(1201), false, "PD-1201 is used, not vacant");

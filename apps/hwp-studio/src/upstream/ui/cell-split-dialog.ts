@@ -101,6 +101,8 @@ export class CellSplitDialog {
     rowLabel.className = 'dialog-label';
     rowLabel.textContent = t('dialog.cellSplit.rowLabel.text');
     rowLabel.style.textAlign = 'left';
+    rowLabel.style.flex = '0 0 42px';
+    rowLabel.style.width = '42px';
     this.rowInput = document.createElement('input');
     this.rowInput.type = 'number';
     this.rowInput.className = 'dialog-input';
@@ -129,6 +131,8 @@ export class CellSplitDialog {
     colLabel.className = 'dialog-label';
     colLabel.textContent = t('dialog.cellSplit.colLabel.text');
     colLabel.style.textAlign = 'left';
+    colLabel.style.flex = '0 0 42px';
+    colLabel.style.width = '42px';
     this.colInput = document.createElement('input');
     this.colInput.type = 'number';
     this.colInput.className = 'dialog-input';

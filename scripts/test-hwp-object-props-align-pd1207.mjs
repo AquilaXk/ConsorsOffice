@@ -92,4 +92,7 @@ test("object property dialog styles keep fixed label columns and aligned margin 
   assert.match(modal, /\.tcp-dialog \.dialog-row > \.dialog-label,\s*\.tcp-border-bg-dialog \.dialog-row > \.dialog-label \{[^}]*flex: 0 0 var\(--control-width-sm\);/);
   assert.match(modal, /\.tcp-dialog \.dialog-margin-grid \{[^}]*grid-template-columns: var\(--control-width-sm\) var\(--control-width-sm\) auto var\(--control-width-sm\) var\(--control-width-sm\) auto;/);
   assert.match(modal, /\.tcp-border-bg-dialog \.dialog-row \{[^}]*gap: var\(--label-control-gap\);/);
+  const cellSplit = read("apps/hwp-studio/src/upstream/ui/cell-split-dialog.ts");
+  assert.equal((cellSplit.match(/style\.flex = '0 0 42px'/g) ?? []).length, 2, "row and column labels share a 42px column");
+  assert.equal((cellSplit.match(/style\.width = '42px'/g) ?? []).length, 2, "row and column labels keep the 42px width");
 });

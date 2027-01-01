@@ -18053,3 +18053,17 @@
 - **Alternatives rejected** 셀·머리말 개체를 본문 문단 인덱스로 재매핑하기(앞 항목 삽입·삭제 시 주소 붕괴), 렌더 증거 없이 모델 크기만으로 선택 사각형 만들기(오배치), EMF를 Picture로만 정규화하고 속성 경로에서 제외하기(왕복 속성 유실), 머리말/꼬리말 kind 없이 첫 목록만 조회하기(꼬리말 오주소), UI 호출부마다 같은 분기를 복제하기.
 - **Verified by** Rust `format_hwp` `hwp_cell_header_props_pd1208` 4건(셀·머리말/꼬리말·본문 EMF 속성 왕복과 HWP/HWPX 왕복, 잘못된 경로 fail-closed, 선택 레이아웃 주소·크기), 앱 dispatch `cell_and_header_footer_property_mutation_ops_roundtrip_through_dispatch`, Node `test-hwp-object-props-rpc-pd1208.mjs` 5건(본문 EMF, 셀 by-path, 글상자 폴백, 머리말/꼬리말 kind·정의 인덱스, RPC payload), 관련 HWP·정책·디자인·외부 이름 Node 시험 통과.
 - **Revisit when** `hwp2x`가 중첩 표 깊이 2 이상 셀 좌표·머리말/꼬리말 표 셀 개체·EMF 모델 보존 API를 공개할 때, 또는 머리말/꼬리말 도형·차트 속성 대화상자 경로를 열 때.
+
+## PD-1209: HWP 셀 나누기 대화상자 줄/칸 라벨 열 정렬 (2027-01-01)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `873c81cbd`; 승인 원본은 `0b58d08f3` 체인에 포함된 `098a1ec1e`의 셀 나누기 델타만 분리 적용, 원본에 PD 번호가 없어 PD-1209로 기록. UI: `apps/hwp-studio/src/upstream/ui/cell-split-dialog.ts`, 시험: `scripts/test-hwp-object-props-align-pd1207.mjs`).
+- **Context** 승인은 `0b58d08f3` 중 셀 나누기 대화상자 정렬만 대상이었고 같은 커밋 체인의 글자 모양·글자 겹치기·표/셀 속성·셀 테두리/배경·미주 모양·격자 설정 변경과 `hwp-dialog-align-steps.mjs` 가드는 제외 대상이었다. 셀 나누기 대화상자 줄 수·칸 수 라벨은 내용 폭에 맡겨져 두 행의 라벨·입력 시작선이 0.7px 어긋났다.
+- **Decision (`PD-1209`)**
+  1. **라벨 열 고정**: `cell-split-dialog.ts`의 줄 수·칸 수 라벨에 `flex: 0 0 42px; width: 42px`를 주어 두 행의 라벨 시작선과 입력 시작선을 같은 열에 맞춘다. 라벨은 42px 안에서 왼쪽 정렬이고 입력은 기존 `--control-width-sm` 88px 토큰을 유지한다.
+  2. **분리 적용 근거**: 이 변경은 `cell-split-dialog.ts` 한 파일의 4줄 델타로 나머지 제외 항목과 코드 의존이 없어 분리 적용했다. 체인의 다른 대화상자 정렬·가드 스크립트는 포함하지 않았다.
+  3. **시험 고정**: `scripts/test-hwp-object-props-align-pd1207.mjs`의 라벨 열 CSS 계약에 셀 나누기 라벨 42px 고정을 추가했다.
+- **Why** 줄/칸 라벨 폭이 내용 폭에 따라 41.3px·42.0px로 갈리면 두 행의 입력 시작선이 어긋난다. 고정 열로 묶으면 라벨·입력이 세로로 정렬된다.
+- **Trade-offs** 42px은 현재 한국어 라벨 폭 기준 값이라 번역 문구가 길어지면 다시 조정해야 한다. 다른 HWP 대화상자 정렬 항목은 이 항목에 포함하지 않았고 별도 승인 범위로 남긴다.
+- **Alternatives rejected** 셀 나누기 대화상자 전체를 체인째 병합하기(제외 대상 대화상자·가드가 함께 들어옴), 라벨에 `min-width`만 두기(행마다 시작선이 다시 어긋남), 입력 폭을 줄이기(공용 `--control-width-sm` 토큰 위반).
+- **Verified by** 승인 원본 `098a1ec1e`의 WebKit 정렬 측정에서 두 행 라벨 `516..558`, 컨트롤 x `566` 편차 0 확인, 이 통합의 `test-hwp-object-props-align-pd1207.mjs`와 관련 HWP·정책·디자인 가드 통과.
+- **Revisit when** 셀 나누기 라벨 번역 문구가 길어져 42px을 넘거나 셀 나누기 대화상자의 행 구조가 바뀔 때.

@@ -457,6 +457,45 @@ export const tableCommands: CommandDef[] = [
     },
   },
   {
+    id: 'table:table-border-bg',
+    opensDialog: true,
+    label: t('command.table.tableBorderBg.label'),
+    canExecute: (ctx) => ctx.inTable || ctx.inCellSelectionMode || ctx.inTableObjectSelection,
+    execute(services, params) {
+      const ih = services.getInputHandler();
+      const rawCtx = params?.tableCtx;
+      let tableCtx: { sec: number; ppi: number; ci: number; cellPath?: CellPathEntry[] } | null = null;
+      let cellIdx = typeof params?.cellIdx === 'number' ? params.cellIdx : 0;
+      if (rawCtx && typeof rawCtx === 'object') {
+        const ctx = rawCtx as Record<string, unknown>;
+        if (typeof ctx.sec === 'number' && typeof ctx.ppi === 'number' && typeof ctx.ci === 'number') {
+          tableCtx = {
+            sec: ctx.sec,
+            ppi: ctx.ppi,
+            ci: ctx.ci,
+            cellPath: Array.isArray(ctx.cellPath) ? ctx.cellPath as CellPathEntry[] : undefined,
+          };
+        }
+      }
+      if (!tableCtx) {
+        if (!ih) return;
+        if (ih.isInTableObjectSelection()) {
+          const ref = ih.getSelectedTableRef();
+          if (!ref) return;
+          tableCtx = { sec: ref.sec, ppi: ref.ppi, ci: ref.ci, cellPath: ref.cellPath };
+          cellIdx = 0;
+        } else {
+          const pos = ih.getCursorPosition();
+          if (pos.parentParaIndex === undefined || pos.controlIndex === undefined || pos.cellIndex === undefined) return;
+          tableCtx = { sec: pos.sectionIndex, ppi: pos.parentParaIndex, ci: pos.controlIndex, cellPath: pos.cellPath };
+          cellIdx = pos.cellIndex;
+        }
+      }
+      const dialog = new TableCellPropsDialog(services.wasm, services.eventBus, tableCtx, cellIdx, 'table', services);
+      dialog.show('border');
+    },
+  },
+  {
     id: 'table:border-each',
     opensDialog: true,
     label: t('command.table.borderEach.registryLabel'),

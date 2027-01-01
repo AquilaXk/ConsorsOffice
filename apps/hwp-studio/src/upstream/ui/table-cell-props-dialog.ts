@@ -154,7 +154,7 @@ export class TableCellPropsDialog extends ModalDialog {
     this.noteRef = tableCtx.noteRef;
   }
 
-  show(): void {
+  show(initialTabId?: string): void {
     super.show();
     this.dialog.classList.add('tcp-dialog');
     // 속성 조회
@@ -174,16 +174,20 @@ export class TableCellPropsDialog extends ModalDialog {
         isHeader: false,
       };
       this.populateFields();
-      return;
+    } else {
+      const isNested = (cellPath?.length ?? 0) > 1;
+      this.cellProps = isNested
+        ? this.wasm.getCellPropertiesByPath(sec, ppi, JSON.stringify(cellPath), this.cellIdx)
+        : this.wasm.getCellProperties(sec, ppi, ci, this.cellIdx);
+      this.tableProps = isNested
+        ? this.wasm.getTablePropertiesByPath(sec, ppi, cellPath!)
+        : this.wasm.getTableProperties(sec, ppi, ci);
+      this.populateFields();
     }
-    const isNested = (cellPath?.length ?? 0) > 1;
-    this.cellProps = isNested
-      ? this.wasm.getCellPropertiesByPath(sec, ppi, JSON.stringify(cellPath), this.cellIdx)
-      : this.wasm.getCellProperties(sec, ppi, ci, this.cellIdx);
-    this.tableProps = isNested
-      ? this.wasm.getTablePropertiesByPath(sec, ppi, cellPath!)
-      : this.wasm.getTableProperties(sec, ppi, ci);
-    this.populateFields();
+    if (initialTabId) {
+      const idx = this.tabs.findIndex((tab) => tab.dataset.tab === initialTabId);
+      if (idx >= 0) this.switchTab(idx);
+    }
   }
 
   protected createBody(): HTMLElement {

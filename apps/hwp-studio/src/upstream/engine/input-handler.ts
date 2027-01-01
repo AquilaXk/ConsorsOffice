@@ -5087,6 +5087,7 @@ export class InputHandler {
 
   /** 커맨드 디스패처를 주입한다 (main.ts에서 호출) */
   setDispatcher(d: CommandDispatcher): void { this.dispatcher = d; }
+  getDispatcher(): CommandDispatcher | null { return this.dispatcher; }
 
   /** 현재 편집 모드를 설정한다 */
   setEditMode(mode: EditorEditMode): void {

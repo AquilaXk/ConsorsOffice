@@ -2,6 +2,7 @@ import { ModalDialog } from './dialog';
 import { applyCommandThroughRouter } from './dialog-apply';
 import { SetCellBorderFillCommand } from '@/engine/command';
 import type { CellBorderFillTarget } from '@/engine/command';
+import { TableCellPropsDialog } from './table-cell-props-dialog';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { CellInfo, CellPathEntry, CellProperties } from '@/core/types';
 import { readTableCellInfosByPath } from '@/engine/cell-block-format';
@@ -211,6 +212,17 @@ export class CellBorderBgDialog extends ModalDialog {
 
     body.appendChild(tabBar);
     body.appendChild(panelContainer);
+
+    const tableRow = document.createElement('div');
+    tableRow.className = 'dialog-row tcp-table-border-row';
+    const tableBtn = document.createElement('button');
+    tableBtn.type = 'button';
+    tableBtn.className = 'dialog-btn tcp-table-border-btn';
+    tableBtn.dataset.buttonWidth = 'lg';
+    tableBtn.textContent = i18nText('dialog.cellBorderBg.tableBorderBtn.text');
+    tableBtn.addEventListener('click', () => this.openTableBorderDialog());
+    tableRow.appendChild(tableBtn);
+    body.appendChild(tableRow);
     this.switchTab(0);
 
     return body;
@@ -1021,6 +1033,21 @@ export class CellBorderBgDialog extends ModalDialog {
       if (overlaps(bbox)) indices.add(bbox.cellIdx);
     }
     return [...indices];
+  }
+
+  private openTableBorderDialog(): void {
+    const { sec, ppi, ci, cellPath } = this.tableCtx;
+    const cellIdx = this.cellIdx;
+    this.hide();
+    const dispatcher = this.services?.getInputHandler()?.getDispatcher?.() ?? null;
+    if (dispatcher) {
+      dispatcher.dispatch('table:table-border-bg', {
+        tableCtx: { sec, ppi, ci, cellPath },
+        cellIdx,
+      });
+      return;
+    }
+    new TableCellPropsDialog(this.wasm, this.eventBus, this.tableCtx, cellIdx, 'table', this.services).show('border');
   }
 
   protected onConfirm(): void {

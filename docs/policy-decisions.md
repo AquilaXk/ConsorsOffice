@@ -18097,3 +18097,19 @@
 - **Alternatives rejected** 그룹별로 글꼴 크기만 맞추기(플랫폼마다 렌더 크기 다름), 이모지·유니코드 글리프 유지, 효과 프리셋을 캡처 없이 상상한 그림으로 그리기, 네이티브 `<option>`에 SVG 넣기.
 - **Verified by** `node --test scripts/test-hwp-icon-size-pd1211.mjs` 4 passed, HWP WebKit 단계 `hwpIconSizePd1215Steps` 1단계 통과(8,057ms, 14그룹 100아이콘 편차 0), `cargo fmt --all -- --check`·`cargo clippy -p consorsoffice-formats --tests -- -D warnings` 통과, `cargo test -p consorsoffice-formats --test format_hwp` 185 passed, 코파일럿 관련 Node 6파일 60건 통과(`test-webui-copilot-r2-polish.mjs` 9·`test-webui-copilot-pd268.mjs` 27 등), 라이트·다크 2x 캡처 `.scratch/captures-pd1211-picture/{40-picture-*-light@2x.png,41-picture-*-icons-light@2x.png,evidence.json}`(반사 15·광선 18·부드러운 가장자리 6, 28px, 편차 0), HWP 도형·셀 테두리 아이콘 캡처 `.scratch/captures-pd1210/21-shape-*-icons-*@2x.png`·`30-cell-border-*@2x.png`, 상세 보고서 `.scratch/report-svg-chart-defect.md`.
 - **Revisit when** 참조 앱의 아이콘 모양·효과 프리셋 썸네일 실캡처를 더 확보하거나, 다른 포맷 대화상자에 글리프 아이콘 버튼이 새로 생기거나, 고대비·강제 색 테마에서 SVG 선 대비가 부족할 때.
+
+## PD-1212: HWP 셀 테두리/배경 대화상자의 표 테두리/배경 전환 버튼 (2027-01-02)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `c689f470b`; UI: `apps/hwp-studio/src/upstream/ui/{cell-border-bg-dialog.ts,table-cell-props-dialog.ts}`, 명령: `apps/hwp-studio/src/upstream/command/commands/table.ts`, 엔진: `apps/hwp-studio/src/upstream/engine/input-handler.ts`, 스타일: `apps/hwp-studio/src/upstream/styles/table-cell-props.css`, 문구: `apps/hwp-studio/src/upstream/i18n/locales/{ko,en}.ts`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-integration-wave4-approved.md`).
+- **Context** 셀 테두리/배경 대화상자에서 표 전체 테두리/배경을 편집하려면 표/셀 속성 대화상자를 따로 열어 표 모드의 테두리 탭을 찾아야 했다. 참조 앱은 셀 테두리/배경 대화상자 하단 좌측의 `표 테두리/배경...` 버튼으로 표 모드 테두리 탭을 바로 연다.
+- **Decision (`PD-1212`)**
+  1. **전환 버튼**: `cell-border-bg-dialog.ts` `createBody()`에 `.tcp-table-border-row`/`.tcp-table-border-btn` 버튼을 두고 `dialog.cellBorderBg.tableBorderBtn.text` 문구를 쓴다. 클릭하면 `openTableBorderDialog()`가 현재 대화상자를 닫고 `table:table-border-bg` 명령을 디스패처로 보낸다.
+  2. **명령 경로**: `commands/table.ts`의 `table:table-border-bg` 명령은 표/셀 선택 컨텍스트에서 표 모드 `TableCellPropsDialog(..., 'table', ...)`를 만들고 `show('border')`로 테두리 탭을 연다. 디스패처가 없으면 같은 경로를 직접 연다.
+  3. **초기 탭과 배치**: `TableCellPropsDialog.show(initialTabId?)`가 탭 목록에서 해당 탭을 찾아 활성화한다. `InputHandler.getDispatcher()`를 공개하고, 표 모드 테두리 탭이 스크롤 없이 들어오도록 테두리 탭 섹션 간격과 미리보기 높이를 압축하는 CSS를 둔다.
+  4. **문구**: 한국어·영어 카탈로그에 `dialog.cellBorderBg.tableBorderBtn.text`, `command.table.tableBorderBg.label`을 추가한다.
+- **Why** 셀 단위 편집 중 표 전체 테두리/배경으로 넘어가는 동선을 참조 앱과 같게 만들고, 기존 표 모드 대화상자의 테두리 탭 구현을 그대로 재사용해 중복 편집기를 만들지 않는다.
+- **Trade-offs** 셀 테두리/배경 대화상자의 하단에 버튼 한 줄이 늘어난다. 전환 시 셀 대화상자는 닫히고 표 모드 대화상자가 새로 열린다.
+- **Alternatives rejected** 셀 대화상자 안에 표 테두리 편집 UI를 중복 구현하기, 표/셀 속성 대화상자를 탭 지정 없이 열어 사용자가 테두리 탭을 다시 찾게 하기.
+- **Verified by** `cargo fmt --all -- --check`·`cargo clippy -p consorsoffice-formats --tests -- -D warnings` 통과, `cargo test -p consorsoffice-formats --test format_hwp` 188 passed, 전체 Node 검증 결과와 `check-repo-hygiene`·`oss-names`·`design-guard`·`build-ui-chunks --check` 결과는 통합 보고서 `.scratch/report-integration-wave4-approved.md`에 적는다.
+- **Revisit when** 참조 앱이 전환 버튼의 위치·문구를 바꾸거나 표 모드 대화상자의 탭 구성이 달라질 때.
+

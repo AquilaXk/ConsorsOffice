@@ -668,6 +668,7 @@
   background: var(--color-surface);
   color: inherit;
   font: inherit;
+  letter-spacing: inherit;
   line-height: 1;
   text-align: left;
   cursor: default;

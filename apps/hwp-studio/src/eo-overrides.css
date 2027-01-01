@@ -1724,7 +1724,7 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   align-items: center;
 }
 .doc-info-link-btn {
-  width: var(--button-width-md);
+  width: var(--button-width-lg);
   height: var(--control-height-sm);
   padding: 0 var(--button-padding-x);
   white-space: nowrap;

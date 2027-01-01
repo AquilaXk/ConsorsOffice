@@ -7827,8 +7827,8 @@ dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="
 #doc-options-dialog label[for="doc-opt-adv-paste-style-conflict"] { font-size: var(--font-size-xs); }
 #doc-options-dialog .doc-opt-qat-col { gap: calc(var(--label-control-gap-above) - var(--space-1)); }
 #btn-sheet-opt-custom-dictionary,
-#btn-doc-tab-clear-all,
-#btn-sheet-link-bookmark { letter-spacing: -0.05em; }
+#btn-sheet-link-bookmark { letter-spacing: -0.1em; }
+#btn-doc-tab-clear-all { letter-spacing: -0.05em; }
 dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-numfmt-negative-select"],
 dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-fill-mode"],
 dialog#slide-bg-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-bg-mode"],

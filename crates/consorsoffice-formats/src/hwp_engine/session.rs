@@ -31,6 +31,11 @@ use super::chart_layout::{
 use super::control_layout::{compute_page_control_layout_with, HwpControlLayoutItem};
 use super::doc_meta::{patch_exported_with_session_meta, read_hwp_session_meta, HwpSessionMeta};
 use super::encrypt::{encrypt_hwp5_cfb, encrypt_hwpx_package};
+use super::field_roundtrip::{
+    collect_page_num_fields, collect_textbox_border_fills, restore_page_num_fields,
+    restore_textbox_border_fills,
+};
+use super::hwpx_equation_patch::patch_hwpx_equation_roundtrip;
 use super::memo::{
     collect_memo_anchors_with_path, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
     remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoPathEntry,
@@ -1308,6 +1313,11 @@ impl HwpEditorSession {
             }
         }
         if let Some(meta) = meta {
+            {
+                let doc = session.inner.core_mut().document_mut();
+                let _ = restore_page_num_fields(doc, &meta.page_num_fields);
+                let _ = restore_textbox_border_fills(doc, &meta.textbox_border_fills);
+            }
             session.object_props = meta.object_props;
             migrate_legacy_object_props(session.inner.document(), &mut session.object_props);
             if session.memos.is_empty() && !meta.memos.is_empty() {
@@ -1359,7 +1369,16 @@ impl HwpEditorSession {
                 None
             },
             memo_shapes_explicit: include_memos && self.memo_shapes_explicit,
+            page_num_fields: Vec::new(),
+            textbox_border_fills: Vec::new(),
         }
+    }
+
+    fn session_meta_for_hwp5_export(&self, include_memos: bool) -> HwpSessionMeta {
+        let mut meta = self.session_meta(include_memos);
+        meta.page_num_fields = collect_page_num_fields(self.inner.document());
+        meta.textbox_border_fills = collect_textbox_border_fills(self.inner.document());
+        meta
     }
 
     /// Returns the approximate memory footprint of this session in bytes.
@@ -1696,7 +1715,11 @@ impl HwpEditorSession {
     /// Exports HWP 5.0 bytes with chart records and session metadata applied.
     pub fn export_hwp(&self) -> Result<Vec<u8>, ConsorsOfficeError> {
         let bytes = self.export_hwp_core()?;
-        patch_exported_with_session_meta(bytes, DocumentFormat::Hwp, &self.session_meta(true))
+        patch_exported_with_session_meta(
+            bytes,
+            DocumentFormat::Hwp,
+            &self.session_meta_for_hwp5_export(true),
+        )
     }
 
     /// Exports HWP 5.0 distribution (view-only, `/ViewText` encrypted) bytes.
@@ -1715,7 +1738,11 @@ impl HwpEditorSession {
         )?;
         let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
         let patched = patch_hwp5_distribution_note_meta(&bytes, &export_props)?;
-        patch_exported_with_session_meta(patched, DocumentFormat::Hwp, &self.session_meta(true))
+        patch_exported_with_session_meta(
+            patched,
+            DocumentFormat::Hwp,
+            &self.session_meta_for_hwp5_export(true),
+        )
     }
 
     /// Session-scoped description text for `문서 정보 ▸ 문서 요약 ▸ 설명`.
@@ -1873,6 +1900,7 @@ impl HwpEditorSession {
                 self.memo_shapes_explicit,
             )?
         };
+        let raw = patch_hwpx_equation_roundtrip(&raw, self.inner.document())?;
         let export_props = note_props_for_export(self.inner.document(), &self.note_object_props);
         let patched = patch_hwpx_note_meta(&raw, &export_props)?;
         repack_hwpx_with_ratio_guard(&patched)

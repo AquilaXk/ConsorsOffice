@@ -18113,3 +18113,16 @@
 - **Verified by** `cargo fmt --all -- --check`·`cargo clippy -p consorsoffice-formats --tests -- -D warnings` 통과, `cargo test -p consorsoffice-formats --test format_hwp` 188 passed, 전체 Node 검증 결과와 `check-repo-hygiene`·`oss-names`·`design-guard`·`build-ui-chunks --check` 결과는 통합 보고서 `.scratch/report-integration-wave4-approved.md`에 적는다.
 - **Revisit when** 참조 앱이 전환 버튼의 위치·문구를 바꾸거나 표 모드 대화상자의 탭 구성이 달라질 때.
 
+## PD-1213: HWPX 수식 기하/treatAsChar 보존과 HWP5 PageNum 필드·글상자 테두리 채우기 왕복 (2027-01-02)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `c689f470b`; 형식: `crates/consorsoffice-formats/src/hwp_engine/{field_roundtrip.rs,hwpx_equation_patch.rs}`, 연결: `crates/consorsoffice-formats/src/hwp_engine/{mod.rs,doc_meta.rs,session.rs}`, 시험: `crates/consorsoffice-formats/tests/format_hwp/{hwp_roundtrip_boundaries_pd1213.rs,main.rs}`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-integration-wave4-approved.md`).
+- **Context** `hwp2x` 0.5.8은 HWPX 수식 내보내기에서 `width`/`height`와 `treat_as_char`를 버리고, HWP 5.0 직렬화기는 `FieldKind::PageNum`을 `%clk`로 써서 다시 읽을 때 `ClickHere`가 되며, HWP 5.0 파서는 모든 글상자의 `border_fill_id`를 `1`로 투영한다. 이 값들은 문서를 저장·재열기만 해도 조용히 바뀌었다.
+- **Decision (`PD-1213`)**
+  1. **HWPX 수식 패치**: `patch_hwpx_equation_roundtrip`이 내보낸 `Contents/section*.xml`의 수식 후보를 본문·표 셀·글상자·각주·머리글/꼬리말 순서로 모아 script·baseUnit·textColor가 맞는 `<hp:equation>`에 `<hp:sz>`와 `<hp:pos treatAsChar="0"/>`를 주입한다. 바꿀 값이 없으면 입력 바이트를 그대로 돌려준다.
+  2. **HWP5 필드·글상자 메타**: `HwpSessionMeta`에 `page_num_fields`·`textbox_border_fills`를 추가하고 경로·문자열 길이·개수 상한을 검사한다. HWP5 내보내기(`export_hwp`, 배포용 내보내기)는 문서의 `PageNum` 필드와 `border_fill_id != 1` 글상자를 결정적 경로로 기록하고, 열 때 경로와 서술자가 일치하는 `ClickHere` 필드만 `PageNum`으로 복원하며 문서에 존재하는 테두리 채우기 정의가 있을 때만 글상자 `border_fill_id`를 복원한다.
+  3. **회귀 시험**: `hwp_roundtrip_boundaries_pd1213.rs`가 HWPX 수식 4개(본문·바닥글 표 셀·글상자)의 `treat_as_char`/크기/색/글자 크기 왕복, HWP5 `PageNum` 필드 종류·서술자 왕복(본문·바닥글 셀, HWPX 경유 포함), 글상자 테두리 채우기 id 왕복을 검사한다.
+- **Why** 저장 후 다시 열었을 때 수식 배치와 필드 종류·글상자 테두리가 달라지지 않게 하고, 메타데이터는 크기·개수 상한과 일치 검증으로 손상된 컨테이너에 대해 fail-closed로 동작하게 한다.
+- **Trade-offs** HWP5 내보내기 파일에 세션 메타데이터 스트림이 조금 커지고, HWPX 수식 패치는 내보내기 때 ZIP을 한 번 더 푼다. 복원은 경로·서술자가 일치할 때만 수행해 다른 편집기의 파일을 덮어쓰지 않는다.
+- **Alternatives rejected** `hwp2x` 포크에서 직렬화기를 고치기(외부 의존 경계 유지), `PageNum`을 `ClickHere`로 두고 넘기기(동작·표시 손실), 모든 글상자 `border_fill_id`를 무조건 복원하기(정의 없는 id·다른 파일 오손 위험).
+- **Verified by** `cargo test -p consorsoffice-formats --test format_hwp` 188 passed(신규 `hwp_roundtrip_boundaries_pd1213` 3건 포함), `cargo fmt --all -- --check`·`cargo clippy -p consorsoffice-formats --tests -- -D warnings` 통과, 전체 Node 검증과 `check-repo-hygiene`·`oss-names`·`design-guard`·`build-ui-chunks --check` 결과는 통합 보고서 `.scratch/report-integration-wave4-approved.md`에 적는다.
+- **Revisit when** `hwp2x`가 HWPX 수식 기하나 HWP5 `PageNum`·글상자 테두리 채우기 직렬화를 지원하거나, 필드·글상자 주소 체계가 바뀔 때.

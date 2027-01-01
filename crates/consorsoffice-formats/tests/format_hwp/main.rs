@@ -31,6 +31,7 @@ mod hwp_object_props_remaining_pd1204;
 mod hwp_object_props_render_pd1203;
 mod hwp_reader_boundary_pd269;
 mod hwp_remaining_dialogs_pd1201;
+mod hwp_roundtrip_boundaries_pd1213;
 mod hwpx_char_fx_pd379;
 mod hwpx_codec_pd247;
 mod hwpx_ksx6101_lossless;

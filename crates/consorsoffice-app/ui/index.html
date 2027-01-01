@@ -6871,7 +6871,7 @@
           <button type="button" class="dialog-tab" role="tab" id="doc-font-tab-advanced" aria-selected="false" aria-controls="doc-font-pane-advanced" tabindex="-1" data-font-tab="advanced" data-accesskey="v">고급</button>
         </div>
         <div class="dialog-footer dialog-footer-split">
-          <button id="btn-doc-font-default" type="button" class="dialog-btn" data-accesskey="d" data-button-width="lg">기본값으로 설정(<span class="dialog-key">D</span>)</button>
+          <button id="btn-doc-font-default" type="button" class="dialog-btn" data-accesskey="d" data-button-width="xl">기본값으로 설정(<span class="dialog-key">D</span>)</button>
           <button id="btn-doc-font-effects" type="button" class="dialog-btn" data-accesskey="e" data-button-width="lg">텍스트 효과(<span class="dialog-key">E</span>)…</button>
           <span class="dialog-footer-gap"></span>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
@@ -9232,7 +9232,7 @@
         <div class="dialog-body">
           <div class="dialog-row">
             <span class="dialog-label">통합 문서(B):</span>
-            <button id="btn-sheet-scenario-merge-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button>
+            <button id="btn-sheet-scenario-merge-pick" type="button" class="dialog-btn" data-button-width="lg">파일 선택…</button>
             <button id="btn-sheet-scenario-merge-current" type="button" class="dialog-btn" data-button-width="lg">현재 통합 문서</button>
             <input id="sheet-scenario-merge-file" type="file" accept=".xlsx,.ods" hidden aria-label="병합할 통합 문서 파일" />
           </div>
@@ -9326,7 +9326,7 @@
           <p id="sheet-solver-status" class="dialog-pdf-note" role="status"></p>
         </div>
         <div class="dialog-footer">
-          <button id="btn-sheet-solver-ok" type="button" class="dialog-btn dialog-btn-primary">해결(S)</button>
+          <button id="btn-sheet-solver-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">해결(S)</button>
           <button id="btn-sheet-solver-stop" type="button" class="dialog-btn" hidden>중지</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="md">닫기(O)</button>
         </div>
@@ -9378,7 +9378,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="sheet-bg-title">배경</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">그림 파일</span><button id="btn-sheet-bg-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button><input id="sheet-bg-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden aria-label="배경 그림 파일" /></div>
+          <div class="dialog-row"><span class="dialog-label">그림 파일</span><button id="btn-sheet-bg-pick" type="button" class="dialog-btn" data-button-width="lg">파일 선택…</button><input id="sheet-bg-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden aria-label="배경 그림 파일" /></div>
           <div id="sheet-bg-preview" class="dialog-row" role="img" aria-label="배경 미리 보기"></div>
           <div class="dialog-status-row"><span id="sheet-bg-meta" class="dialog-status">선택된 배경 없음</span></div>
           <div class="dialog-status-row"><span id="sheet-bg-status" class="dialog-status" role="status"></span></div>
@@ -9809,7 +9809,7 @@
           <div class="sheet-ranges-rule" role="separator" aria-hidden="true"></div>
           <div class="dialog-footer sheet-ranges-footer">
             <button id="btn-sheet-ranges-cancel" type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
-            <button id="btn-sheet-ranges-apply" type="button" class="dialog-btn" disabled data-accesskey="a" data-button-width="sm">적용(<span class="dialog-key">A</span>)</button>
+            <button id="btn-sheet-ranges-apply" type="button" class="dialog-btn" disabled data-accesskey="a" data-button-width="md">적용(<span class="dialog-key">A</span>)</button>
             <button id="btn-sheet-ranges-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
           </div>
         </div>
@@ -10120,7 +10120,7 @@
             <div class="dialog-section-title">크기</div>
             <div class="dialog-row"><label class="dialog-label" for="doc-image-width-mm">너비</label><input id="doc-image-width-mm" type="number" min="1" max="500" step="0.1" class="dialog-input" /><span class="dialog-unit">mm</span></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-image-height-mm">높이</label><input id="doc-image-height-mm" type="number" min="1" max="500" step="0.1" class="dialog-input" /><span class="dialog-unit">mm</span></div>
-            <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="doc-image-keep-ratio" type="checkbox" />비율 유지</label><button id="btn-doc-image-reset-size" type="button" class="dialog-btn" data-button-width="md">원래 크기로</button></div>
+            <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="doc-image-keep-ratio" type="checkbox" />비율 유지</label><button id="btn-doc-image-reset-size" type="button" class="dialog-btn" data-button-width="lg">원래 크기로</button></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-image-alt">대체 텍스트</label><input id="doc-image-alt" type="text" class="dialog-text-input" maxlength="1024" autocomplete="off" /></div>
           </div>
         </div>
@@ -10454,7 +10454,7 @@
           <div class="dialog-section-title">필드 작성 및 삽입</div>
           <div class="dialog-row doc-mm-quick-row">
             <button id="btn-doc-mm-open-addr" type="button" class="dialog-btn" data-button-width="lg"><span class="doc-mm-action-icon" data-icon="mail-address-block"></span><span>주소 블록…</span></button>
-            <button id="btn-doc-mm-open-greet" type="button" class="dialog-btn" data-button-width="md"><span class="doc-mm-action-icon" data-icon="mail-greeting-line"></span><span>인사말…</span></button>
+            <button id="btn-doc-mm-open-greet" type="button" class="dialog-btn" data-button-width="lg"><span class="doc-mm-action-icon" data-icon="mail-greeting-line"></span><span>인사말…</span></button>
             <button id="btn-doc-mm-open-rules" type="button" class="dialog-btn" data-button-width="md"><span class="doc-mm-action-icon" data-icon="mail-rules"></span><span>규칙…</span></button>
           </div>
           <div class="doc-mm-cols" aria-hidden="true"><span>필드 이름</span><span>필드 값</span></div>
@@ -10609,7 +10609,7 @@
           <input id="doc-template-file-input" type="file" accept=".dotx,.docx,.template" aria-label="서식 파일 선택" hidden />
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-template-dotx" type="button" class="dialog-btn" data-button-width="md">파일 열기…</button>
+          <button id="btn-doc-template-dotx" type="button" class="dialog-btn" data-button-width="lg">파일 열기…</button>
           <button id="btn-doc-template-delete" type="button" class="dialog-btn" hidden>삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-template-ok" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
@@ -11399,7 +11399,7 @@
         <div class="dialog-body slide-select-body">
           <div class="slide-select-toolbar">
             <button id="btn-slide-select-show-all" type="button" class="dialog-btn slide-select-all" data-button-width="md">모두 보기</button>
-            <button id="btn-slide-select-hide-all" type="button" class="dialog-btn slide-select-all" data-button-width="md">모두 숨기기</button>
+            <button id="btn-slide-select-hide-all" type="button" class="dialog-btn slide-select-all" data-button-width="lg">모두 숨기기</button>
             <button id="btn-slide-select-rename" type="button" class="dialog-btn" hidden>이름 바꾸기</button>
             <span class="slide-select-move">
               <button id="btn-slide-select-front" type="button" class="dialog-btn slide-select-arrow" aria-label="앞으로"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>

@@ -7819,3 +7819,23 @@ dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-
 dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-apply-to"] { flex: none; width: var(--control-width-lg); min-width: 0; }
 #sheet-solver-dialog .dialog-row:has(#sheet-solver-goal-amount) { flex-wrap: wrap; row-gap: var(--space-4); }
 #sheet-solver-dialog .dialog-row:has(#sheet-solver-goal-amount) #sheet-solver-goal-amount { margin-left: calc(var(--dialog-label-column) + var(--label-control-gap)); }
+
+/* Linux CJK font metrics run taller and wider than the macOS stack; keep text inside its token box. */
+#sheet-pivot-options-dialog .dialog-tab { height: calc(var(--dialog-tab-height) + 2 * var(--control-border-width)); }
+#sheet-link-pane-email .dialog-label { transform: translateY(1px); }
+#doc-page-color-dialog label[for="doc-pc-grad-style"],
+#doc-options-dialog label[for="doc-opt-adv-paste-style-conflict"] { font-size: var(--font-size-xs); }
+#doc-options-dialog .doc-opt-qat-col { gap: calc(var(--label-control-gap-above) - var(--space-1)); }
+#btn-sheet-opt-custom-dictionary,
+#btn-doc-tab-clear-all,
+#btn-sheet-link-bookmark { letter-spacing: -0.05em; }
+dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-numfmt-negative-select"],
+dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-fill-mode"],
+dialog#slide-bg-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-bg-mode"],
+dialog#doc-style-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-type"] { letter-spacing: -0.04em; }
+dialog#doc-toc-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-index-format"],
+dialog#doc-envelope-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-env-opt-size"],
+dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-fonts"] { letter-spacing: -0.06em; }
+dialog#sheet-analysis-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-analysis-tool"],
+dialog#sheet-cfq-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-cfq-format-select"],
+dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-adv-update-style-match"] { letter-spacing: -0.09em; }

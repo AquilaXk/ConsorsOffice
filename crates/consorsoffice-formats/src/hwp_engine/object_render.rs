@@ -20,6 +20,10 @@
 //! the `image` crate has no EMF/WMF decoder, so pixel effects cannot apply to them without a
 //! rasterizer (confirmed boundary; border/shadow still render for legacy picture payloads).
 
+#![allow(
+    dead_code,
+    reason = "alternate paint and SVG helpers retained for the export render contract"
+)]
 use std::collections::{BTreeMap, HashMap};
 
 use base64::Engine as _;

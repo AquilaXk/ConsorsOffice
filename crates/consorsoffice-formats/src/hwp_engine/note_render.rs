@@ -19,6 +19,13 @@ use hwp2x::{ColorRef, HwpUnit};
 use serde_json::{json, Map, Value};
 
 use super::control_layout::HwpControlLayoutItem;
+#[allow(
+    unused_imports,
+    reason = "re-exported for the merged note render contract"
+)]
+pub(crate) use super::note_equation::{
+    augment_note_equations, has_note_equations, note_equation_boxes,
+};
 use super::note_props::{note_props_for, NoteObjectProps};
 use super::note_render_image::{picture_reflection_op, transform_picture_op};
 use super::note_render_style::{
@@ -1830,4 +1837,14 @@ mod tests {
         assert_eq!(cmds.last().unwrap()["c"], "close");
         assert!(cmds.iter().any(|cmd| cmd["c"] == "cubicTo"));
     }
+}
+
+/// Equation note fallback used by the merged note render contract (`noteEquationBoxes`).
+#[allow(dead_code, reason = "retained for the merged note render contract")]
+pub(crate) fn augment_note_equations(
+    session: &hwp2x::EditorSession,
+    tree: &serde_json::Value,
+    page_index: usize,
+) -> bool {
+    super::note_equation::augment_note_equations(session, tree, page_index)
 }

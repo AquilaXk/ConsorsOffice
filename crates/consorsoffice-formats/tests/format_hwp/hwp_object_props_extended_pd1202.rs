@@ -385,14 +385,14 @@ fn nested_equation_addressing_layout_and_roundtrip() {
     assert_eq!(cell_eq.cell_idx, Some(1));
     assert_eq!(cell_eq.cell_para_idx, Some(1));
     assert_eq!(cell_eq.outer_table_control_idx, Some(0));
-    assert_eq!(
-        cell_eq.cell_path,
-        Some(vec![HwpCellPathStep {
-            control_index: 0,
-            cell_index: 1,
-            para_index: 1
-        }])
-    );
+    let cell_path = cell_eq
+        .cell_path
+        .as_ref()
+        .expect("cell equation hides a cellPath");
+    assert_eq!(cell_path.len(), 1);
+    assert_eq!(cell_path[0].control_idx, 0);
+    assert_eq!(cell_path[0].cell_idx, 1);
+    assert_eq!(cell_path[0].cell_para_idx, 1);
     assert!(cell_eq.x.is_finite() && cell_eq.y.is_finite() && cell_eq.w > 4.0 && cell_eq.h > 4.0);
     let header_eq = items
         .iter()
@@ -400,14 +400,10 @@ fn nested_equation_addressing_layout_and_roundtrip() {
         .expect("header equation layout item");
     assert_eq!(header_eq.sec_idx, Some(0));
     assert_eq!(header_eq.para_idx, Some(0));
-    assert_eq!(
-        header_eq.header_footer,
-        Some(HwpHeaderFooterRef {
-            kind: "header".to_string(),
-            outer_para_idx: 0,
-            outer_control_idx: 0,
-        })
-    );
+    let header_ref = header_eq.header_footer.as_ref().expect("header ref");
+    assert_eq!(header_ref.kind, "header");
+    assert_eq!(header_ref.outer_para_idx, 0);
+    assert_eq!(header_ref.outer_control_idx, 0);
     assert!(
         header_eq.y < 140.0,
         "header box is in the top band: {header_eq:?}"
@@ -421,17 +417,13 @@ fn nested_equation_addressing_layout_and_roundtrip() {
         1,
         "typeset note equations emit equation selection boxes"
     );
-    assert_eq!(
-        note_items[0].note_ref,
-        Some(HwpNoteRef {
-            kind: "footnote".to_string(),
-            section_idx: 0,
-            para_idx: 0,
-            control_idx: 0,
-            note_para_idx: 0,
-            inner_control_idx: 0,
-        })
-    );
+    let note_ref = note_items[0].note_ref.as_ref().expect("note ref");
+    assert_eq!(note_ref.kind, "footnote");
+    assert_eq!(note_ref.section_idx, 0);
+    assert_eq!(note_ref.para_idx, 0);
+    assert_eq!(note_ref.control_idx, 0);
+    assert_eq!(note_ref.note_para_idx, 0);
+    assert_eq!(note_ref.inner_control_idx, 0);
     assert!(note_items[0].x.is_finite() && note_items[0].y.is_finite() && note_items[0].w > 4.0);
 
     let cell_path = [HwpCellPathStep {

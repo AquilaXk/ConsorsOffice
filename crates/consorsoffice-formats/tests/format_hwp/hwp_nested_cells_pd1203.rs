@@ -60,10 +60,24 @@ fn nested_cell_cache_context_and_selection_boxes() {
     ];
     let nested_eq = items
         .iter()
-        .find(|item| item.kind == "equation" && item.cell_path.as_ref() == Some(&nested_path))
+        .find(|item| {
+            item.kind == "equation"
+                && item.cell_path.as_ref().is_some_and(|path| {
+                    path.len() == 2
+                        && path[0].control_idx == 0
+                        && path[0].cell_idx == 1
+                        && path[0].cell_para_idx == 1
+                        && path[1].control_idx == 0
+                        && path[1].cell_idx == 1
+                        && path[1].cell_para_idx == 1
+                })
+        })
         .expect("depth-2 equation selection box");
     assert_eq!(nested_eq.control_idx, Some(0));
-    assert_eq!(nested_eq.cell_path.as_ref(), Some(&nested_path));
+    let nested_path_actual = nested_eq.cell_path.as_ref().expect("nested cell path");
+    assert_eq!(nested_path_actual.len(), nested_path.len());
+    assert_eq!(nested_path_actual[0].control_idx, 0);
+    assert_eq!(nested_path_actual[1].cell_para_idx, 1);
     assert!(
         nested_eq.x.is_finite()
             && nested_eq.y.is_finite()
@@ -71,14 +85,15 @@ fn nested_cell_cache_context_and_selection_boxes() {
             && nested_eq.h > 4.0
     );
     // Outer cell direct equation remains addressed at depth 1.
-    let outer_path = vec![HwpCellPathStep {
-        control_index: 0,
-        cell_index: 1,
-        para_index: 2,
-    }];
-    assert!(items
-        .iter()
-        .any(|item| item.kind == "equation" && item.cell_path.as_ref() == Some(&outer_path)));
+    assert!(items.iter().any(|item| {
+        item.kind == "equation"
+            && item.cell_path.as_ref().is_some_and(|path| {
+                path.len() == 1
+                    && path[0].control_idx == 0
+                    && path[0].cell_idx == 1
+                    && path[0].cell_para_idx == 2
+            })
+    }));
     let _ = nested_step;
 
     let cache = serde_json::to_value(session.build_editor_cache()).unwrap();

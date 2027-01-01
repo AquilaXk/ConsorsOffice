@@ -89,7 +89,7 @@ pub struct HwpControlLayoutItem {
 }
 
 /// One enclosing table-cell or text-box step of a nested chart selection address.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HwpCellPathEntry {
     pub control_idx: usize,
@@ -98,7 +98,7 @@ pub struct HwpCellPathEntry {
 }
 
 /// Selection address of an object inside a footnote or endnote.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HwpNoteControlRef {
     pub kind: &'static str,
@@ -113,7 +113,7 @@ pub struct HwpNoteControlRef {
 }
 
 /// Selection address of an object inside a header or footer sub-list.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HwpHeaderFooterRef {
     pub kind: &'static str,
@@ -2527,7 +2527,11 @@ pub(crate) fn compute_page_control_layout_with(
             ) else {
                 continue;
             };
-            let kind = if note.kind == "endnote" { "endnote" } else { "footnote" };
+            let kind = if note.kind == "endnote" {
+                "endnote"
+            } else {
+                "footnote"
+            };
             out.push(HwpControlLayoutItem {
                 kind: "equation",
                 object_kind: Some("equation"),

@@ -6074,21 +6074,31 @@ export class WasmBridge {
 
   getNoteEquationProperties(noteRef?: NoteControlRef): EquationProperties {
     if (!noteRef) throw new Error('각주·미주 수식 주소가 필요합니다.');
-    const props = this.getNoteObjectProperties(noteRef, 'equation');
-    return {
-      script: strOr(props.script, ''),
-      fontSize: numOr(props.fontSize, DEFAULT_EQUATION_FONT_SIZE),
-      color: numOr(props.color, 0),
-      width: numOr(props.width, 0),
-      height: numOr(props.height, 0),
-      treatAsChar: boolOr(props.treatAsChar, true),
-      baseline: numOr(props.baseline, 0),
-      fontName: strOr(props.fontName, ''),
-    };
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
+    const key = this.noteObjectCacheKey(normalized, 'equation');
+    const cached = this.noteObjectCache.get(key);
+    if (cached) {
+      return {
+        script: strOr(cached.script, ''),
+        fontSize: numOr(cached.fontSize, DEFAULT_EQUATION_FONT_SIZE),
+        color: numOr(cached.color, 0),
+        width: numOr(cached.width, 0),
+        height: numOr(cached.height, 0),
+        treatAsChar: boolOr(cached.treatAsChar, true),
+        baseline: numOr(cached.baseline, 0),
+        fontName: strOr(cached.fontName, ''),
+      };
+    }
+    const control = this.cachedNoteEquationControl(normalized);
+    if (control) return this.equationPropsOf(control);
+    throw new Error('각주·미주 개체 속성을 먼저 불러와야 합니다.');
   }
 
   setNoteEquationProperties(noteRef?: NoteControlRef, propsRaw?: Record<string, unknown> | string): string {
     if (!noteRef) throw new Error('각주·미주 수식 주소가 필요합니다.');
+    const normalized = this.normalizeBridgeNoteRef(noteRef);
+    if (!normalized) throw new Error('각주·미주 주소가 올바르지 않습니다.');
     const props = typeof propsRaw === 'string'
       ? parseWasmRecord(propsRaw, 'setNoteEquationProperties')
       : (isRecord(propsRaw) ? propsRaw : null);
@@ -6107,30 +6117,24 @@ export class WasmBridge {
     if (props.width !== undefined) patch.width = numOr(props.width, 0);
     if (props.height !== undefined) patch.height = numOr(props.height, 0);
     if (props.treatAsChar !== undefined) patch.treatAsChar = Boolean(props.treatAsChar);
-    const result = this.setNoteObjectProperties(noteRef, 'equation', patch);
-    const cached = this.noteObjectCache.get(this.noteObjectCacheKey(this.normalizeBridgeNoteRef(noteRef)!, 'equation'));
-    if (cached) {
-      if (patch.script !== undefined) cached.script = patch.script;
-      if (patch.fontSize !== undefined) cached.fontSize = patch.fontSize;
-      if (patch.color !== undefined) cached.color = patch.color;
-      if (patch.width !== undefined) cached.width = patch.width;
-      if (patch.height !== undefined) cached.height = patch.height;
-      if (patch.treatAsChar !== undefined) cached.treatAsChar = patch.treatAsChar;
+    const key = this.noteObjectCacheKey(normalized, 'equation');
+    if (this.noteObjectCache.has(key)) {
+      const result = this.setNoteObjectProperties(normalized, 'equation', patch);
+      const cached = this.noteObjectCache.get(key);
+      if (cached) {
+        if (patch.script !== undefined) cached.script = patch.script;
+        if (patch.fontSize !== undefined) cached.fontSize = patch.fontSize;
+        if (patch.color !== undefined) cached.color = patch.color;
+        if (patch.width !== undefined) cached.width = patch.width;
+        if (patch.height !== undefined) cached.height = patch.height;
+        if (patch.treatAsChar !== undefined) cached.treatAsChar = patch.treatAsChar;
+      }
+      return result;
     }
-    return result;
-  }
-  getNoteEquationProperties(noteRef?: NoteControlRef): EquationProperties {
     this.requireSessionId();
-    const control = this.cachedNoteEquationControl(noteRef);
+    const control = this.cachedNoteEquationControl(normalized);
     if (!control) throw new Error('각주·미주 안의 수식 컨트롤을 찾을 수 없습니다.');
-    return this.equationPropsOf(control);
-  }
-  setNoteEquationProperties(noteRef?: NoteControlRef, propsRaw?: Record<string, unknown> | string): string {
-    this.requireSessionId();
-    if (!noteRef) throw new Error('각주·미주 수식 주소가 필요합니다.');
-    const control = this.cachedNoteEquationControl(noteRef);
-    if (!control) throw new Error('각주·미주 안의 수식 컨트롤을 찾을 수 없습니다.');
-    const next = this.resolveEquationPatch(control, propsRaw ?? {});
+    const next = this.resolveEquationPatch(control, patch);
     control.script = next.script;
     control.fontSize = next.fontSize;
     control.color = next.color;
@@ -6138,10 +6142,10 @@ export class WasmBridge {
     this._canUndo = true;
     this.caretRectCache.clear();
     this.enqueueMutationOp('setEquationProperties', {
-      section: noteRef.sectionIdx,
-      para: noteRef.paraIdx,
-      controlIndex: noteRef.innerControlIdx,
-      noteRef,
+      section: normalized.sectionIdx,
+      para: normalized.paraIdx,
+      controlIndex: normalized.innerControlIdx,
+      noteRef: normalized,
       properties: { script: next.script, fontSize: next.fontSize, color: next.color },
     }, true);
     return JSON.stringify({ ok: true });

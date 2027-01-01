@@ -53,7 +53,6 @@ pub use memo::{
     DEFAULT_MEMO_LINE_WIDTH_MM, MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_SHAPE_WIDTH,
     MAX_HW_MEMO_TEXT_BYTES,
 };
-pub use note_edit::HwpNoteRef;
 pub use preflight::MAX_HWP_COMPRESSION_RATIO;
 pub use render::{
     font_env_with_ttf, host_hwp_font_env, layout_hwp_bytes, register_host_hwp_font,

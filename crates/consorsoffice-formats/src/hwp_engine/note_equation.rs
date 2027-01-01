@@ -5,6 +5,10 @@
 //! `EditorSession` and translated into the rendered label slot so the equation glyph runs
 //! exist in the page tree for Canvas2D/SVG export and click selection (`noteRef` boxes).
 
+#![allow(
+    dead_code,
+    reason = "equation note renderer retained as the fallback path and contract reference"
+)]
 use hwp2x::model::{Document, InlineControl, Paragraph, Section, VerticalTextMode};
 use hwp2x::{EditorSession, HwpUnit, Margins};
 use serde_json::{json, Value};

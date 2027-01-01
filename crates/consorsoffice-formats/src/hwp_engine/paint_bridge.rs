@@ -385,6 +385,50 @@ fn convert_ops(ops: &[Value], profile: RenderProfile) -> Option<Vec<Value>> {
                     },
                 })
             }
+            "fillRadialGradient" => {
+                pending_hint = None;
+                let x = number(op, "x")?;
+                let y = number(op, "y")?;
+                let w = number(op, "width")?;
+                let h = number(op, "height")?;
+                let stops: Vec<Value> = op
+                    .get("stops")
+                    .and_then(Value::as_array)
+                    .map(|items| {
+                        items
+                            .iter()
+                            .filter_map(|item| {
+                                let (offset, color) = match item {
+                                    Value::Array(pair) => (pair.first()?.as_f64()?, pair.get(1)?),
+                                    Value::Object(map) => {
+                                        (map.get("offset")?.as_f64()?, map.get("color")?)
+                                    }
+                                    _ => return None,
+                                };
+                                Some(json!({ "offset": offset, "color": color_json(Some(color)) }))
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let cx = number(op, "cx")?;
+                let cy = number(op, "cy")?;
+                let r = number(op, "r")?.max(1.0);
+                json!({
+                    "cmd": "fillRect",
+                    "rect": rect_json(x, y, w, h),
+                    "brush": {
+                        "brush": "radialGradient",
+                        "data": {
+                            "cx": cx,
+                            "cy": cy,
+                            "r": r,
+                            "fx": cx,
+                            "fy": cy,
+                            "stops": stops,
+                        },
+                    },
+                })
+            }
             "fillHatch" => {
                 pending_hint = None;
                 let x = number(op, "x")?;

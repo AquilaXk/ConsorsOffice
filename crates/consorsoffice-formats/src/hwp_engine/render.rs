@@ -12,14 +12,12 @@ use hwp2x::{
 };
 
 use super::doc_meta::read_hwp_session_meta;
-use super::note_render::{augment_note_equations, has_note_equations};
-use super::object_render::{augment_page_tree, has_visual_object_props, trees_to_paint_document};
 use super::preflight::{preflight_hwpx_limits, MAX_HWP_COMPRESSION_RATIO};
 use super::{
     infer_hwp_format, map_hwp2x_error, parse_hwp_bytes_with_limits, render_parse_limits,
     MAX_HWP_RENDER_INPUT_BYTES,
 };
-use crate::{ConsorsOfficeError, DocumentFormat, FormatDetector, ZipArchiveCodec};
+use crate::{ConsorsOfficeError, FormatDetector, ZipArchiveCodec};
 
 /// Maximum rasterized PNG pixel count per page (16 Mpixel = 4096 x 4096).
 pub const MAX_HWP_PNG_PIXELS: u64 = 16_777_216;
@@ -491,7 +489,8 @@ pub fn layout_hwp_bytes(
     let mut doc = parse_hwp_bytes_with_limits(effective, None, &render_parse_limits())?;
     normalize_doc_for_layout(&mut doc);
     let note_props = super::note_props::read_note_meta(effective, None)?;
-    let session = super::session::HwpEditorSession::from_document_for_layout(doc, note_props, props);
+    let session =
+        super::session::HwpEditorSession::from_document_for_layout(doc, note_props, props);
     session.output_paint_document(profile)
 }
 

@@ -10,10 +10,7 @@ use base64::Engine as _;
 use hwp2x::model::{
     FieldControl, FieldKind, InlineControl, Paragraph, Run, Table, TablePageBreak, TextWrapMode,
 };
-use hwp2x::{
-    Document, EditCommand, EditorSession, Hwp2xError, ParseLimits, PdfRenderOptions, PdfTextMode,
-    RenderProfile,
-};
+use hwp2x::{Document, EditCommand, EditorSession, Hwp2xError, ParseLimits, RenderProfile};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -31,23 +28,13 @@ pub use super::chart::{HwpChartContainerRef, HwpChartRef};
 use super::chart_layout::{
     build_chart_layout_map, inject_empty_chart_frames, is_empty_chart, ChartLayoutMap,
 };
-use super::control_layout::{
-    compute_page_control_layout, compute_page_control_layout_with, HwpControlLayoutItem,
-};
-use super::encrypt::{encrypt_hwp5_cfb, encrypt_hwpx_package};
+use super::control_layout::{compute_page_control_layout_with, HwpControlLayoutItem};
 use super::doc_meta::{patch_exported_with_session_meta, read_hwp_session_meta, HwpSessionMeta};
+use super::encrypt::{encrypt_hwp5_cfb, encrypt_hwpx_package};
 use super::memo::{
     collect_memo_anchors_with_path, parse_hwpx_memos, patch_hwpx_with_memos, rebuild_memo_fields,
     remove_memo_field_by_id, validate_memo_shape, wrap_paragraph_range, HwpMemo, HwpMemoPathEntry,
     HwpMemoShape, MAX_HW_MEMOS, MAX_HW_MEMO_META_BYTES, MAX_HW_MEMO_TEXT_BYTES,
-};
-use super::note_render::{augment_note_equations, has_note_equations};
-use super::object_props::{
-    lookup_object_ext, merge_ext_patch, migrate_legacy_object_props, overlay_ext,
-    stable_object_key, PICTURE_EXT_KEYS, SHAPE_EXT_KEYS,
-};
-use super::object_render::{
-    augment_page_tree, has_visual_object_props, render_tree_to_svg, trees_to_paint_document,
 };
 use super::note_layout::{
     apply_note_plan, build_note_layout, note_signature, virtual_page_tree, NoteLayout,
@@ -56,6 +43,11 @@ use super::note_props::{
     migrate_note_props_for_document, note_props_for_export, patch_hwp5_distribution_note_meta,
     patch_hwp5_note_meta, patch_hwpx_note_meta, read_note_meta, NoteObjectProps,
 };
+use super::object_props::{
+    lookup_object_ext, merge_ext_patch, migrate_legacy_object_props, overlay_ext,
+    stable_object_key, PICTURE_EXT_KEYS, SHAPE_EXT_KEYS,
+};
+use super::object_render::{augment_page_tree, has_visual_object_props};
 use super::{
     detect_hwp_security_level, host_hwp_font_env, infer_hwp_format, is_hwp_distribution,
     is_hwp_encrypted, map_hwp2x_error, parse_hwp_bytes_with_limits, pd262_parse_limits,
@@ -1111,7 +1103,7 @@ pub struct HwpEditorSession {
     memo_shapes_explicit: bool,
     next_memo_id: u32,
     pub(crate) note_object_props: NoteObjectProps,
-    object_props: BTreeMap<String, Value>,
+    pub(crate) object_props: BTreeMap<String, Value>,
     layout_extras: Mutex<Option<Arc<LayoutExtras>>>,
 }
 

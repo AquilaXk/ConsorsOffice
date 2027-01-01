@@ -11,7 +11,6 @@ use hwp2x::model::{
     TextBoxObject, TextWrapMode,
 };
 use hwp2x::{ColorRef, HwpUnit};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::note_props::{
@@ -25,16 +24,7 @@ use super::session::{
 use crate::ConsorsOfficeError;
 
 /// Deserialized `noteRef` address sent by the editor bridge.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HwpNoteRef {
-    pub kind: String,
-    pub section_idx: usize,
-    pub para_idx: usize,
-    pub control_idx: usize,
-    pub note_para_idx: usize,
-    pub inner_control_idx: usize,
-}
+pub use super::session::HwpNoteRef;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ObjectKind {

@@ -17727,7 +17727,7 @@
 - **Context** PD-1161 보고서의 남은 경계로 DOC 목차 대화상자의 숨김 3탭(색인·그림 목차·관련 근거 목차)을 `dialogs.mjs` 공통 레이아웃 단계에 넣지 못했다. 기본 탭 `.doc-toc-preview-col`은 204px 열에 220px 행(라벨 76px + 간격 8px + 콤보 136px)이 걸려 `clip` 2건이 났고, 색인 탭 오른쪽 열은 215.7px라 `doc-toc-index-lang`·`doc-toc-index-category` 콤보가 131.7px로 줄어 `full-abuse`·`class` 위반이 났다. 그림 목차 탭 `doc-toc-figures-fill`도 204px 열에서 120.3px로 줄었다.
 - **Decision (`PD-1188`)**
   1. **목차 열 폭 토큰 합**: `.doc-toc-previews` 왼쪽 열과 `.doc-toc-index-layout`·`.doc-toc-auth-layout` 오른쪽 열을 `calc(var(--modal-toc-label-width) + var(--label-control-gap) + var(--control-width-md))` 220px로 잡는다. 기본·그림 탭 미리보기 왼쪽 열은 220px, 색인·관련 근거 왼쪽 열은 234px, 색인·관련 근거 오른쪽 열은 220px가 된다. `.doc-toc-type-row`는 줄바꿈을 허용하고 행 간격 `--space-1`을 둔다.
-  2. **숨김 3탭 콤보 실측**: 9개 콤보의 가장 긴 선택지 필요 폭은 58.3~127.3px이고 모두 `--control-width-md` 136px 안에 들어간다. 숨김 3탭 콤보는 전부 md 136px를 유지하고 말줄임 0, 화살표 1개다. `COMBO_XL_EXCEPTIONS`에 목차 콤보를 추가하지 않는다.
+  2. **숨김 3탭 콤보 실측**: 현재 숨김 3탭 콤보 8개의 가장 긴 선택지 필요 폭은 58.3~127.3px이고 모두 `--control-width-md` 136px 안에 들어간다. 숨김 3탭 콤보는 전부 md 136px를 유지하고 말줄임 0, 화살표 1개다. `COMBO_XL_EXCEPTIONS`에 목차 콤보를 추가하지 않는다.
   3. **공통 레이아웃 단계 편입**: `scripts/webkit-dom/dialogs.mjs` `DOC_DIALOGS`에 `목차 색인 탭`·`목차 그림 목차 탭`·`목차 관련 근거 목차 탭` 3단계를 넣어 `box-width`·`button-width`·`clip` 위반이 `dialog layout` 실패로 잡히게 한다. `dialog-known.mjs` 허용 목록은 빈 상태를 유지한다.
   4. **전 모달 숨김 탭 재감사**: 탭이 있는 대화상자 25종을 대조했다. 기존 단계가 열지 않는 숨김 탭 6종(`find-dialog`, `doc-page-color-dialog`, `doc-form-dialog`, `slide-action-dialog`, `pdf-splitmerge-dialog`, `sheet-link-dialog`)을 런타임 측정했다. 숨김 탭 콤보 너비 이탈은 목차 3탭 외 0건이다. 같은 측정에서 드러난 숨김 탭의 기존 버튼 너비·full 입력 위반은 이번 콤보 범위 밖이라 남은 경계로 기록한다.
   5. **회귀 가드**: `scripts/test-webui-doc-toc-hidden-combo-width-pd1188.mjs`가 220px 열 공식, 숨김 3탭 단계 등록, 허용 목록 0, 정책·가중치 등록을 검사한다.

@@ -161,8 +161,6 @@
       $("sheet-table-dialog-title").textContent = "표 만들기";
       $("sheet-table-range-label").textContent = "표에 사용할 데이터를 지정하십시오";
       $("sheet-table-header-row").hidden = false;
-      const resizeNote = $("sheet-table-resize-note");
-      if (resizeNote) resizeNote.hidden = true;
       $("sheet-table-range").value = absolute(box);
       setChecked("sheet-table-header", box.r2 > box.r1 && sort.detectHeader(map, box, refOf, sort.numberOf));
       note("sheet-table-status", "");
@@ -252,8 +250,6 @@
       $("sheet-table-dialog-title").textContent = "표 크기 조정";
       $("sheet-table-range-label").textContent = "표의 새 데이터 범위 선택:";
       $("sheet-table-header-row").hidden = true;
-      const resizeNote = $("sheet-table-resize-note");
-      if (resizeNote) resizeNote.hidden = false;
       const b = layoutApi.tableBox(table);
       $("sheet-table-range").value = absolute(b);
       note("sheet-table-status", "");

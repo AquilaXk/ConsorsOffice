@@ -73,11 +73,9 @@ test("PD-1166 SHEET proofing tab matches Korean real capture with ten tabs, two 
   assert.deepEqual(legends, ["자동 고침 옵션", "ConsorsOffice 프로그램에서 맞춤법 검사"]);
   const autoCorrectRow = panel.querySelector(".sheet-opt-proof-row");
   assert.ok(autoCorrectRow, "auto-correct row exists");
-  assert.equal(
-    autoCorrectRow.querySelector(".sheet-opt-proof-desc").textContent.trim(),
-    "스프레드시트에서 텍스트를 수정하거나 서식을 지정하는 방법을 선택합니다.",
-  );
+  assert.equal(autoCorrectRow.querySelector(".sheet-opt-proof-desc"), null, "the auto-correct row carries no explanatory sentence");
   const acButton = byId(h, "btn-sheet-opt-ac-open");
+  assert.equal(autoCorrectRow.contains(acButton), true);
   assert.equal(acButton.textContent.trim(), "자동 고침 옵션…");
   assert.equal(acButton.dataset.buttonWidth, "lg");
 

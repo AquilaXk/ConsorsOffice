@@ -26,9 +26,7 @@ test("PD-599/PD-1004 dialogs carry the measured reference tokens and shell rules
     ["--modal-toc-update-dialog-width", "434px"],
     ["--modal-toc-label-width", "76px"],
     ["--modal-toc-update-dialog-height", "189px"],
-    ["--modal-toc-update-text-top", "25px"],
-    ["--modal-toc-update-text-width", "295.5px"],
-    ["--modal-toc-update-options-top", "49px"],
+    ["--modal-toc-update-options-top", "25px"],
     ["--modal-toc-update-options-left", "36px"],
     ["--modal-toc-update-option-width-pages", "142px"],
     ["--modal-toc-update-option-width-all", "119.5px"],
@@ -110,7 +108,7 @@ test("TOC insertion dialog and reference 목차 업데이트 option dialog (page
   const updateDlg = byId(h, "doc-toc-update-dialog");
   assert.equal(updateDlg.open, true);
   assert.equal(byId(h, "doc-toc-update-title").textContent, "목차 업데이트");
-  assert.equal(byId(h, "doc-toc-update-text").textContent, "목차를 업데이트합니다. 다음 옵션 중 하나를 선택하세요.");
+  assert.equal(byId(h, "doc-toc-update-text"), null, "the update dialog carries only the option labels");
   assert.deepEqual(Array.from(updateDlg.querySelectorAll('input[name="doc-toc-update-mode"]'), (el) => el.closest("label").textContent.trim()), [
     "페이지 번호만 업데이트",
     "목차 전체 업데이트",

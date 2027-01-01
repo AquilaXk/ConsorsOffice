@@ -22,7 +22,7 @@ test("password bounds and control-character rejection stay symmetric across UI, 
   assert.equal(/else \{\s+delete passwords\[key\];/.test(ui), false, "invalid setForModule input never clears an existing password");
 
   const index = read("crates/consorsoffice-app/ui/index.html");
-  assert.match(index, /1024바이트까지 입력 가능합니다/);
+  assert.equal(index.includes("1024바이트까지 입력 가능합니다"), false, "the removed password guidance paragraph stays out");
 
   const ooxml = read("crates/consorsoffice-formats/src/ooxml_crypto.rs");
   assert.match(ooxml, /pub const MAX_PASSWORD_BYTES: usize = 1_024;/);

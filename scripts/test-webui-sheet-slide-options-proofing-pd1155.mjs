@@ -80,11 +80,9 @@ test("PD-1155 SLIDE proofing tab matches Korean real capture 1:1 with three sect
   assert.equal(slideLegends[2], "SLIDE에서 맞춤법 검사 및 문법 검사");
   const autoCorrectRow = panel.querySelector(".slide-opt-proof-row");
   assert.ok(autoCorrectRow, "auto-correct row exists");
-  assert.equal(
-    autoCorrectRow.querySelector(".slide-opt-proof-desc").textContent.trim(),
-    "프레젠테이션에서 텍스트를 수정하거나 서식을 지정하는 방법을 선택합니다.",
-  );
+  assert.equal(autoCorrectRow.querySelector(".slide-opt-proof-desc"), null, "the auto-correct row carries no explanatory sentence");
   assert.equal(byId(h, "btn-slide-opt-ac-open").textContent.trim(), "자동 고침 옵션…");
+  assert.equal(autoCorrectRow.contains(byId(h, "btn-slide-opt-ac-open")), true);
   assert.equal(panel.querySelector('label[for="slide-opt-proof-language"]'), null, "SLIDE has no dictionary language combo");
   const customDict = byId(h, "btn-slide-opt-custom-dictionary");
   assert.equal(customDict.textContent.trim(), "사용자 지정 사전…");

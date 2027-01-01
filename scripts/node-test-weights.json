@@ -181,6 +181,7 @@
   "test-site-media-copilot.mjs": 1,
   "test-site-media.mjs": 21,
   "test-slide-wording-parity.mjs": 1,
+  "test-slop-wording-guard.mjs": 2,
   "test-solid-island-pd538.mjs": 1,
   "test-sort-comparator-rule.mjs": 1,
   "test-spellcheck-contract.mjs": 1,

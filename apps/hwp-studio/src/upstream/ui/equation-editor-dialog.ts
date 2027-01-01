@@ -225,7 +225,6 @@ export class EquationEditorDialog {
   // 모드
   private mode: InputMode = 'hwp';
   private modeBtn!: HTMLButtonElement;
-  private latexHint!: HTMLDivElement;
 
   // 탭 UI
   private tabContainer!: HTMLDivElement;
@@ -388,19 +387,7 @@ export class EquationEditorDialog {
     searchRow.append(this.searchInput, this.searchResults);
     body.appendChild(searchRow);
 
-    // 3) LaTeX 전환 힌트
-    this.latexHint = document.createElement('div');
-    this.latexHint.className = 'eq-latex-hint';
-    this.latexHint.style.display = 'none';
-    this.latexHint.replaceChildren(Object.assign(document.createElement('span'), { textContent: i18nText('dialog.equationEditor.latexHint.text') }));
-    const hintLink = document.createElement('a');
-    hintLink.href = '#';
-    hintLink.textContent = i18nText('dialog.equationEditor.hintLink.text');
-    hintLink.addEventListener('click', (e) => { e.preventDefault(); this.setMode('latex'); });
-    this.latexHint.appendChild(hintLink);
-    body.appendChild(this.latexHint);
-
-    // 4) 미리보기 영역
+    // 3) 미리보기 영역
     this.previewContainer = document.createElement('div');
     this.previewContainer.className = 'eq-preview';
     body.appendChild(this.previewContainer);
@@ -502,7 +489,6 @@ export class EquationEditorDialog {
     this.mode = m;
     this.modeBtn.textContent = m === 'hwp' ? 'HWP' : 'LaTeX';
     this.modeBtn.title = m === 'hwp' ? i18nText('dialog.equationEditor.modeBtn.tooltip') : i18nText('dialog.equationEditor.modeBtn.tooltip.x12c686');
-    this.latexHint.style.display = 'none';
     this.refreshToolbar();
   }
 
@@ -551,13 +537,6 @@ export class EquationEditorDialog {
     const ta = this.scriptArea;
     const pos = ta.selectionStart;
     const text = ta.value.substring(0, pos);
-
-    // HWP 모드: 백슬래시 감지 시 힌트
-    if (this.mode === 'hwp' && /\\[a-zA-Z]/.test(text)) {
-      this.latexHint.style.display = '';
-    } else {
-      this.latexHint.style.display = 'none';
-    }
 
     // 현재 입력 중인 단어 추출
     const wordMatch = text.match(/([a-zA-Z]{2,})$/);

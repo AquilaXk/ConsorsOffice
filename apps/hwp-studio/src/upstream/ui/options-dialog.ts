@@ -138,11 +138,6 @@ export class OptionsDialog extends ModalDialog {
     fontSetTitle.textContent = i18nText('dialog.options.fontSetTitle.text');
     fontSetSection.appendChild(fontSetTitle);
 
-    const fontSetDesc = document.createElement('p');
-    fontSetDesc.className = 'opt-desc';
-    fontSetDesc.textContent = i18nText('dialog.options.fontSetDesc.text');
-    fontSetSection.appendChild(fontSetDesc);
-
     const fontSetBtn = document.createElement('button');
     fontSetBtn.className = 'dialog-btn opt-fontset-btn';
     fontSetBtn.textContent = i18nText('dialog.options.fontSetBtn.text');
@@ -162,11 +157,6 @@ export class OptionsDialog extends ModalDialog {
     localTitle.className = 'dialog-section-title';
     localTitle.textContent = i18nText('dialog.options.localTitle.text');
     localSection.appendChild(localTitle);
-
-    const localDesc = document.createElement('p');
-    localDesc.className = 'opt-desc';
-    localDesc.textContent = i18nText('dialog.options.localDesc.text');
-    localSection.appendChild(localDesc);
 
     const localRow = document.createElement('div');
     localRow.className = 'dialog-row opt-row opt-local-actions';
@@ -264,11 +254,6 @@ export class OptionsDialog extends ModalDialog {
     saveTitle.textContent = i18nText('dialog.options.saveTitle.text');
     saveSection.appendChild(saveTitle);
 
-    const desc = document.createElement('p');
-    desc.className = 'opt-desc';
-    desc.textContent = i18nText('dialog.options.desc.text');
-    saveSection.appendChild(desc);
-
     this.recoveryEnabledCheck = document.createElement('input');
     this.recoveryEnabledCheck.type = 'checkbox';
     this.recoveryEnabledCheck.id = 'opt-recovery-enabled';
@@ -332,12 +317,6 @@ export class OptionsDialog extends ModalDialog {
     pdfTitle.textContent = i18nText('dialog.options.pdfTitle.text');
     pdfSection.appendChild(pdfTitle);
 
-    const pdfDesc = document.createElement('p');
-    pdfDesc.className = 'opt-desc';
-    pdfDesc.textContent =
-      i18nText('dialog.options.pdfDesc.text');
-    pdfSection.appendChild(pdfDesc);
-
     const pdfRow = document.createElement('div');
     pdfRow.className = 'dialog-row opt-row';
 
@@ -368,11 +347,6 @@ export class OptionsDialog extends ModalDialog {
     title.className = 'dialog-section-title';
     title.textContent = i18nText('dialog.options.pdfImportTitle.text');
     section.appendChild(title);
-
-    const desc = document.createElement('p');
-    desc.className = 'opt-desc';
-    desc.textContent = i18nText('dialog.options.pdfImportDesc.text');
-    section.appendChild(desc);
 
     const current = userSettings.getPdfImportLayout();
     const choices: { value: PdfImportLayout; labelKey: string }[] = [

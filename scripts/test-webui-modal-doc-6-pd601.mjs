@@ -38,8 +38,8 @@ test("단·문서 보호·열기 암호 dialogs carry the reference width and co
     ["--modal-col-preview-height", "132px"],
     ["--modal-col-apply-field-width", "var\\(--control-width-md\\)"],
     ["--modal-col-button-width", "72px"],    ["--modal-pwd-dialog-width", "380px"],
-    ["--modal-pwd-dialog-height", "240px"],
-    ["--modal-pwd-content-height", "208px"],
+    ["--modal-pwd-dialog-height", "181px"],
+    ["--modal-pwd-content-height", "149px"],
     ["--modal-pwd-label-width", "115px"],
     ["--modal-pwd-label-gap", "var\\(--label-control-gap\\)"],
     ["--modal-pwd-row-width", "350px"],
@@ -173,14 +173,14 @@ test("단 applies columns and the chosen paper orientation, with the preset card
   assert.equal(byId(h, "doc-col-sep").checked, true);
 });
 
-test("문서 보호 has the reference labels, notice, field order and cancel/confirm footer", async () => {
+test("문서 보호 has the reference labels, field order and cancel/confirm footer with no guidance paragraph", async () => {
   const h = await createRunHarness([p("가")]);
   await run(h, "doc-encrypt");
   const dlg = byId(h, "office-password-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "office-pwd-title").textContent, "문서 보호");
   assert.deepEqual(Array.from(dlg.querySelectorAll(".dialog-label"), (el) => el.textContent.trim()), ["암호 입력:", "암호 확인:"]);
-  assert.match(byId(h, "office-pwd-notice").textContent, /^주의:암호를 잊으면 복구할 수 없습니다\.암호는 대\/소문자를 구분하며, 1024바이트까지 입력 가능합니다\.$/);
+  assert.equal(byId(h, "office-pwd-notice"), null, "the password dialog carries no guidance paragraph");
   assert.equal(byId(h, "office-pwd-input-row").contains(byId(h, "office-pwd-input")), true);
   assert.equal(byId(h, "office-pwd-confirm-row").contains(byId(h, "office-pwd-confirm")), true);
   assert.equal(byId(h, "btn-office-pwd-clear").hidden, true);

@@ -748,10 +748,7 @@ export class ParaShapeDialog {
     else if (checkedRadio?.value === 'hanging') indent = -(parseFloat(this.indentInput.value) || 0);
 
     this.previewEl.replaceChildren();
-    const sampleLines = [
-      i18nText('dialog.paraShape.updatePreview.label'),
-      i18nText('dialog.paraShape.updatePreview.label.x9db5eb'),
-    ];
+    const sampleLines = ['가나다 AaBb', '가나다라마바사'];
     sampleLines.forEach((text, i) => {
       const p = document.createElement('div');
       p.style.textAlign = textAlign;

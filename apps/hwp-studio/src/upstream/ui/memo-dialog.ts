@@ -42,7 +42,8 @@ export class MemoDialog extends ModalDialog {
     this.list.setAttribute('aria-label', t('dialog.memo.list'));
 
     this.targetHelp = document.createElement('p');
-    this.targetHelp.textContent = t(this.insertAvailable ? 'dialog.memo.targetHelp' : 'dialog.memo.invalidTarget');
+    this.targetHelp.textContent = this.insertAvailable ? '' : t('dialog.memo.invalidTarget');
+    this.targetHelp.hidden = this.insertAvailable;
     this.location = document.createElement('details');
     this.location.className = 'memo-dialog-location';
     const summary = document.createElement('summary');
@@ -196,7 +197,7 @@ export class MemoDialog extends ModalDialog {
       option.tabIndex = selected ? 0 : -1;
       if (selected) option.scrollIntoView({ block: 'nearest' });
     }
-    this.targetHelp.hidden = !!memo;
+    this.targetHelp.hidden = !!memo || this.insertAvailable;
     this.address.textContent = memo ? memoLocation(memo) : '';
     this.location.hidden = !this.address.textContent;
     if (remember) this.location.open = false;

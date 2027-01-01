@@ -106,7 +106,7 @@ test("표 만들기 has the reference label, header check box and 취소→확�
   assert.equal(byId(h, "sheet-table-dialog-title").textContent, "표 만들기");
   assert.equal(byId(h, "sheet-table-range-label").textContent, "표에 사용할 데이터를 지정하십시오");
   assert.equal(dlg.querySelector(".sheet-table-check").textContent.trim(), "머리글 포함");
-  assert.equal(byId(h, "sheet-table-resize-note").hidden, true);
+  assert.equal(byId(h, "sheet-table-resize-note"), null, "the table dialog carries no guidance note");
   assert.deepEqual([...dlg.querySelectorAll(".dialog-footer .dialog-btn")].map((b) => b.textContent.trim()), ["취소", "확인"]);
   assert.ok(TABLE_UI.includes('"표의 새 데이터 범위 선택:"'));
   h.userClick(dlg.querySelector(".dialog-footer [data-dialog-close]"));

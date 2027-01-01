@@ -196,12 +196,6 @@ export class StyleEditDialog extends ModalDialog {
     shapeBtns.appendChild(btnChar);
     body.appendChild(shapeBtns);
 
-    // ── 안내 문구 ──
-    const note = document.createElement('div');
-    note.className = 'se-note';
-    note.textContent = t('dialog.styleEdit.note.text');
-    body.appendChild(note);
-
     return body;
   }
 

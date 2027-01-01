@@ -154,10 +154,6 @@ export const insertCommands: CommandDef[] = [
             img.src = objectUrl;
           });
           ih.enterImagePlacementMode(data, ext, img.naturalWidth, img.naturalHeight, file.name);
-          showToast({
-            message: t('command.insert.execute.message'),
-            durationMs: 3500,
-          });
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           console.warn('[insert:image] 이미지 준비 실패:', err);

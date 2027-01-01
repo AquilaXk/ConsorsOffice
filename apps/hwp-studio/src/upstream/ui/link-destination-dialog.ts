@@ -6,10 +6,6 @@ class LinkDestinationDialog extends ModalDialog {
   protected createBody(): HTMLElement {
     const body = document.createElement('div');
     body.className = 'dialog-link-destination-body';
-    const help = document.createElement('p');
-    help.textContent = this.target.kind === 'registeredApplication'
-      ? '이 주소를 처리하는 앱이 기기에 설치되어 있어야 합니다. 연결된 앱에서 열기를 요청할 수 있습니다.'
-      : '브라우저는 로컬 경로를 직접 읽을 수 없습니다. 아래 경로에 해당하는 문서를 선택해 여세요. 연결된 호스트에서는 파일 처리기를 등록할 수 있습니다.';
     const uri = document.createElement('textarea');
     uri.readOnly = true;
     uri.value = this.target.uri;
@@ -23,7 +19,7 @@ class LinkDestinationDialog extends ModalDialog {
     copy.className = 'dialog-btn';
     copy.dataset.buttonWidth = 'md';
     copy.onclick = () => { void navigator.clipboard.writeText(this.target.uri).catch(() => { uri.focus(); uri.select(); }); };
-    body.append(help, uri, copy);
+    body.append(uri, copy);
     return body;
   }
   protected onConfirm(): boolean {

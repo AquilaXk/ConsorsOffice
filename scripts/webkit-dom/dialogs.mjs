@@ -739,7 +739,7 @@ export const SHEET_DIALOGS = [
   ["시트 이동/복사", "sheet-tab-move-dialog", [click('[data-sheet-act="tab-move-copy"]')]],
   ["조건 필터", "sheet-filter-dialog", CUSTOM_FILTER],
   ["표 만들기", "sheet-table-dialog", [typeColumn, click('[data-studio-menu-cmd="insert-table"]')]],
-  ["표 크기 조정", "sheet-table-dialog", [...MAKE_TABLE, wait("#sheet-table-bar:not([hidden])"), press('[data-table-act="resize"]'), wait("#sheet-table-dialog[open]"), shown("sheet-table-dialog", "#sheet-table-resize-note")]],
+  ["표 크기 조정", "sheet-table-dialog", [...MAKE_TABLE, wait("#sheet-table-bar:not([hidden])"), press('[data-table-act="resize"]'), wait("#sheet-table-dialog[open]"), shown("sheet-table-dialog", "#sheet-table-range")]],
   ["표 서식", "sheet-table-format-dialog", [click('[data-sheet-act="table-format-gallery"]')]],
   ["슬라이서", "sheet-slicer-dialog", [...MAKE_TABLE, press('[data-table-act="slicer"]')]],
   ["새 표 스타일", "sheet-table-style-dialog", [...MAKE_TABLE, press("#btn-table-style"), press("[data-table-style-new]")]],

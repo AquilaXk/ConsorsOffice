@@ -989,19 +989,6 @@ pre.dialog-pdf-import-json { margin: 0; max-height: 160px; overflow: auto; }
   font-family: 'Consolas', monospace;
   font-size: 11px;
 }
-/* LaTeX 전환 힌트 */
-.eq-latex-hint {
-  padding: 4px 8px;
-  background: var(--ui-warning-bg);
-  border: 1px solid var(--ui-warning-border);
-  border-radius: 3px;
-  font-size: var(--font-size-sm);
-  color: var(--ui-warning-text);
-}
-.eq-latex-hint a {
-  color: var(--ui-link);
-  text-decoration: underline;
-}
 /* 미리보기 */
 .eq-preview {
   min-height: 80px;

@@ -20,10 +20,8 @@ export interface LocalMenuItem {
   type: 'command' | 'separator';
   /** 표시 문구. `separator` 면 없다. */
   label?: string;
-  /** 비활성 사유 — 있으면 항목이 꺼지고 `title` 로 이유를 말한다. */
-  disabledReason?: string;
-  /** 활성 상태에서 붙는 안내 — 막지는 않고 알려만 준다(예: 원형에 계열 추가). */
-  note?: string;
+  /** 참이면 항목을 끈다. */
+  disabled?: boolean;
   run?: () => void;
 }
 
@@ -51,12 +49,7 @@ export class LocalContextMenu {
       row.className = 'md-item';
       row.appendChild(document.createTextNode(item.label ?? ''));
 
-      if (item.disabledReason) {
-        row.classList.add('disabled');
-        row.title = item.disabledReason;
-      } else if (item.note) {
-        row.title = item.note;
-      }
+      if (item.disabled) row.classList.add('disabled');
 
       row.addEventListener('click', (e) => {
         e.stopPropagation();

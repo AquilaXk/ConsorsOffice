@@ -130,6 +130,7 @@ export const UI_WIDE_TESTS = [
   "test-webui-design-consistency-pd531.mjs",
   "test-webui-design-rules-pd265.mjs",
   "test-webui-no-explanations.mjs",
+  "test-slop-wording-guard.mjs",
   "test-webui-security-ipc.mjs",
   "test-webui-wording-pd440.mjs",
 ];

@@ -501,10 +501,6 @@ export class TableCellPropsDialog extends ModalDialog {
     sizeRow.appendChild(this.basicHeightInput);
     sizeRow.appendChild(this.unit('mm'));
     sizeSection.appendChild(sizeRow);
-    const sizeNote = document.createElement('div');
-    sizeNote.className = 'tcp-note';
-    sizeNote.textContent = i18nText('dialog.tableCellProps.sizeNote.text');
-    sizeSection.appendChild(sizeNote);
     frag.appendChild(sizeSection);
 
     // ── 위치 ──
@@ -963,11 +959,6 @@ export class TableCellPropsDialog extends ModalDialog {
     spacingRow.appendChild(this.borderCellSpacingInput);
     spacingRow.appendChild(this.unit('mm'));
     spacingSection.appendChild(spacingRow);
-
-    const noteDiv = document.createElement('div');
-    noteDiv.className = 'tcp-note';
-    noteDiv.textContent = i18nText('dialog.tableCellProps.noteDiv.text');
-    spacingSection.appendChild(noteDiv);
     frag.appendChild(spacingSection);
 
     // ── 자동 나뉜 표 경계선 설정 ──

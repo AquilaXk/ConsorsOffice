@@ -327,13 +327,6 @@
   height: 100%;
 }
 
-/* ── 안내 문구 ── */
-.tcp-note {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-hint);
-  margin-top: 4px;
-}
-
 /* ── 비활성 그룹 ── */
 .tcp-disabled {
   opacity: 0.5;

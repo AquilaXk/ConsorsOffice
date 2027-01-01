@@ -522,7 +522,7 @@ export class ChartInsertDialog extends ModalDialog {
   private errorEl!: HTMLParagraphElement;
 
   constructor(private readonly services: CommandServices) {
-    super('차트', 420);
+    super('차트', 440);
   }
 
   override show(): void {

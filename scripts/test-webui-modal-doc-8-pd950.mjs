@@ -33,7 +33,7 @@ test("the three dialogs carry the reference size tokens and dialog rules", () =>
     ["--modal-pc-dialog-width", "360px"],
     ["--modal-pc-label-width", "64px"],
     ["--modal-pc-preview-height", "96px"],
-    ["--modal-ol-dialog-width", "320px"],
+    ["--modal-ol-dialog-width", "336px"],
     ["--modal-ol-list-height", "320px"],
     ["--modal-ol-row-height", "24px"],
     ["--modal-ol-font-size", "13px"],

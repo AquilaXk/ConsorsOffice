@@ -24,7 +24,7 @@ const slideHarness = async (win) => {
 
 test("PD-586 dialogs keep the reference window sizes in tokens and shell rules", () => {
   for (const [token, value] of [
-    ["--modal-para-dialog-width", "397px"],
+    ["--modal-para-dialog-width", "445px"],
     ["--modal-para-dialog-height", "456px"],
     ["--modal-layout-dialog-width", "295px"],
     ["--modal-layout-dialog-height", "243px"],

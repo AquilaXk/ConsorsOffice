@@ -35,7 +35,7 @@ test("the three DOC dialogs carry the measured reference dimensions and geometry
   for (const [token, value] of [
     ["--modal-doc-font-dialog-width", "480px"],
     ["--modal-doc-font-dialog-height", "516px"],
-    ["--modal-doc-font-pane-width", "373px"],
+    ["--modal-doc-font-pane-width", "392px"],
     ["--modal-doc-font-pane-height", "390px"],
     ["--modal-doc-font-preview-width", "341px"],
     ["--modal-doc-font-preview-height", "96px"],

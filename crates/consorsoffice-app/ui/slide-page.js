@@ -160,6 +160,13 @@
       const allBtn = $("btn-slide-footer-all");
       if (singleBtn) singleBtn.hidden = isHandout;
       if (allBtn) allBtn.classList.toggle("dialog-btn-primary", isHandout);
+      // The cancel button stays left of the primary action in every tab (footer-order guard).
+      const footer = allBtn?.parentElement;
+      const cancelBtn = footer?.querySelector("[data-dialog-close]");
+      if (footer && allBtn && cancelBtn) {
+        if (isHandout) footer.insertBefore(cancelBtn, allBtn);
+        else footer.insertBefore(allBtn, cancelBtn);
+      }
       syncFooterPreview();
     }
 

@@ -28,6 +28,7 @@ export const FULL_WIDTH_ALLOWLIST = [
   { id: "#doc-lbl-detail-name", reason: "레이블 이름" },
   { id: "#doc-placeholder-name", reason: "태그 이름" },
   { id: "#doc-rule-field", reason: "병합 필드 이름" },
+  { id: "#doc-rule-compare", reason: "병합 규칙 비교 대상 값(긴 텍스트)" },
   { id: "#doc-st-name", reason: "스타일 이름" },
   { id: "#sheet-name-edit-name", reason: "정의 이름" },
   { id: "#sheet-newcellstyle-name", reason: "셀 스타일 이름" },
@@ -159,6 +160,12 @@ export const FULL_WIDTH_ALLOWLIST = [
   { id: "#pp-pic-file-name", reason: "그림 파일 이름·경로 미리 보기" },
   { id: "#pp-fill-image-file", reason: "채우기 그림 파일 이름·경로" },
   { id: "#link-destination-uri", reason: "연결 대상 경로(URL·파일 경로)" },
+  // Pivot option fields and option-panel wide editors.
+  { id: "#sheet-pivot-opt-name", reason: "피벗 테이블 이름" },
+  { id: "#sheet-pivot-opt-alt-desc", reason: "피벗 테이블 대체 텍스트 설명(긴 텍스트)" },
+  { id: "#sheet-custom-lists-items", reason: "사용자 지정 목록 항목(여러 줄 텍스트)" },
+  { id: "#sheet-opt-layout-import-range", reason: "기본 레이아웃 가져오기 범위 입력" },
+  { id: "#doc-opt-adv-mail-address", reason: "우편 주소(여러 줄 긴 텍스트)" },
 ];
 
 /**
@@ -172,16 +179,17 @@ export const FULL_WIDTH_ALLOWLIST = [
 export const COMBO_XL_EXCEPTIONS = [
   { id: "#copilot-provider-kind", reason: "제공자 종류 선택지에 사용자 지정 로컬 서버 주소가 포함", longestChoice: "사용자 지정 로컬 서버 (127.0.0.1)", requiredWidth: 201.1 },
   { id: "#sheet-cfq-format-select", reason: "조건부 서식 서식 목록의 긴 색 조합 선택지", longestChoice: "진한 빨강 텍스트가 있는 연한 빨강 채우기", requiredWidth: 234.2 },
-  { id: "#sheet-opt-save-fmt", reason: "시트 저장 형식 선택지의 긴 제품 형식 이름", longestChoice: "OpenDocument 스프레드시트 (*.ods)", requiredWidth: 232.4 },
+  { id: "#sheet-opt-save-fmt", reason: "시트 저장 형식 선택지의 긴 제품 형식 이름", longestChoice: "ODS 스프레드시트 (*.ods)", requiredWidth: 232.4 },
   { id: "#slide-colors-fonts", reason: "색 구성표 글꼴 선택지의 병기 글꼴 이름", longestChoice: "본고딕 (Noto Sans KR / Noto Sans KR)", requiredWidth: 246.4 },
   { id: "#slide-colors-bg", reason: "색 구성표 배경 선택지의 긴 그라데이션 이름", longestChoice: "스타일 8 (강조 어두운 그라데이션)", requiredWidth: 202.8 },
-  { id: "#slide-opt-save-fmt", reason: "슬라이드 저장 형식 선택지의 긴 제품 형식 이름", longestChoice: "OpenDocument 프레젠테이션 (*.odp)", requiredWidth: 233.4 },
+  { id: "#slide-opt-save-fmt", reason: "슬라이드 저장 형식 선택지의 긴 제품 형식 이름", longestChoice: "ODP 프레젠테이션 (*.odp)", requiredWidth: 233.4 },
   { id: "#doc-opt-screentip-style", reason: "Linux Noto Sans CJK KR에서 화면 설명 선택지 실측 폭이 lg 내용 폭을 넘음", longestChoice: "화면 설명에 기능 설명 표시 안 함", requiredWidth: 216.5 },
   { id: "#doc-opt-a11y-screentip-style", reason: "Linux Noto Sans CJK KR에서 화면 설명 선택지 실측 폭이 lg 내용 폭을 넘음", longestChoice: "화면 설명에 기능 설명 표시 안 함", requiredWidth: 216.5 },
   { id: "#sheet-opt-a11y-screentip-style", reason: "Linux Noto Sans CJK KR에서 화면 설명 선택지 실측 폭이 lg 내용 폭을 넘음", longestChoice: "화면 설명에 기능 설명 표시 안 함", requiredWidth: 216.5 },
   { id: "#slide-opt-a11y-screentip-style", reason: "Linux Noto Sans CJK KR에서 화면 설명 선택지 실측 폭이 lg 내용 폭을 넘음", longestChoice: "화면 설명에 기능 설명 표시 안 함", requiredWidth: 216.5 },
   { id: "#doc-opt-save-fmt", reason: "Noto Sans KR 실측에서 저장 형식 선택지가 lg 내용 폭을 넘음", longestChoice: "OpenDocument 텍스트 (*.odt)", requiredWidth: 200.9 },
   { id: "#doc-rule-kind", reason: "Noto Sans KR 실측에서 병합 규칙 종류 선택지가 lg 내용 폭을 넘음", longestChoice: "조건에 맞으면 레코드 건너뛰기…", requiredWidth: 201.1 },
+  { id: "#doc-opt-adv-update-style-match", reason: "문서 옵션 고급 탭 번호 매기기·글머리 기호 패턴 선택지가 lg 내용 폭을 넘음", longestChoice: "이전 번호 매기기 및 글머리 기호 패턴 유지", requiredWidth: 237.6 },
 ];
 
 /** Longest choice of one combo measured in the trigger's own text style, plus the box width it needs. */

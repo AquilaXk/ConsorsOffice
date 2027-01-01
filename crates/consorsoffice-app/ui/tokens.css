@@ -1021,7 +1021,7 @@
 
   /* 모달 전수 매칭 배치 6(PD-586): 단락 397×456, 마스터 레이아웃 295×243, 실행 설정 421×220.
      폭·높이·칸 폭·단추 폭·바닥 여백은 참조 대화상자 실측값을 쓰고, 색·글꼴·컨트롤 높이·간격은 기존 토큰을 쓴다. */
-  --modal-para-dialog-width: 397px;
+  --modal-para-dialog-width: 445px;
   --modal-para-dialog-height: 456px;
   --modal-para-field-width: 80px;
   --modal-para-combo-width: 151px;
@@ -1128,7 +1128,7 @@
   --modal-doc-font-size: 12px;
   --modal-doc-font-dialog-width: 480px;
   --modal-doc-font-dialog-height: 516px;
-  --modal-doc-font-pane-width: 373px;
+  --modal-doc-font-pane-width: 392px;
   --modal-doc-font-pane-height: 390px;
   --modal-doc-font-tab-width: 102px;
   --modal-doc-font-tab-height: 24px;
@@ -1428,7 +1428,7 @@
   --modal-pc-dialog-width: 360px;
   --modal-pc-label-width: 64px;
   --modal-pc-preview-height: 96px;
-  --modal-ol-dialog-width: 320px;
+  --modal-ol-dialog-width: 336px;
   --modal-ol-list-height: 320px;
   --modal-ol-row-height: 24px;
   --modal-ol-font-size: 13px;

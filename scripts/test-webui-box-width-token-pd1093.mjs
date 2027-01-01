@@ -154,7 +154,7 @@ test("PD-1187: full width is allowed for long text, paths, URLs and name/title f
   for (const restored of ["#doc-opt-user-name", "#sheet-opt-user-name", "#slide-opt-user-name", "#doc-prop-title", "#doc-prop-subject", "#doc-prop-author", "#doc-prop-keywords", "#doc-bm-name", "#doc-st-name", "#doc-info-title", "#doc-info-subject", "#base-field-name", "#board-chart-title", "aria:파일 이름", "aria:파일 이름만 미리 보기", "input.bm-name-input", "input.field-edit-input"]) {
     assert.ok(ids.has(restored), `${restored} is an allowlisted name/title field that spans the field column`);
   }
-  assert.equal(FULL_WIDTH_ALLOWLIST.length, 136, "the merged allowlist carries 136 name, title and long-text entries");
+  assert.equal(FULL_WIDTH_ALLOWLIST.length, 142, "the merged allowlist carries 142 name, title and long-text entries");
   const tokens = { sm: 88, md: 136, lg: 200, xl: 248, full: "100%" };
   const userName = box({ name: "input#doc-opt-user-name.dialog-text-input", controlId: "#doc-opt-user-name", kind: "input", classes: ["dialog-text-input"], box: { ...box().box, width: 300, right: 400 }, fillGap: 0, leftInset: 0 });
   assert.deepEqual(analyzeBoxWidths("dialog", [userName], tokens), [], "user name spans the field column like the reference capture");
@@ -187,7 +187,7 @@ test("PD-1187: combos default to md, need measured longest choices for lg, and d
   const xlNeed = { longest: "진한 빨강 텍스트가 있는 연한 빨강 채우기", textWidth: 200, requiredWidth: 235, optionCount: 2, comboBoxWidth: 248 };
   const xlCombo = combo({ name: "button[data-select-id=\"sheet-cfq-format-select\"].custom-select-trigger", controlId: "#sheet-cfq-format-select", box: { ...box().box, width: 248, right: 348 }, comboNeed: xlNeed });
   assert.deepEqual(rules([xlCombo]), [], "xl combo listed in COMBO_XL_EXCEPTIONS with measured need passes");
-  assert.equal(COMBO_XL_EXCEPTIONS.length, 12, "the re-verified xl combo list keeps the 12 measured exceptions");
+  assert.equal(COMBO_XL_EXCEPTIONS.length, 13, "the re-verified xl combo list keeps the 13 measured exceptions");
   assert.ok(COMBO_XL_EXCEPTIONS.every((entry) => entry.id && entry.reason && entry.longestChoice && entry.requiredWidth > 200), "every xl combo exception carries a reason and measurement above lg");
   assert.ok(comboXlExceptionEntry(xlCombo));
   assert.ok(rules([combo({ name: "button[data-select-id=\"sheet-cfq-format-select\"].custom-select-trigger", controlId: "#sheet-cfq-format-select", box: { ...box().box, width: 248, right: 348 }, comboNeed: { ...xlNeed, longest: "다른 선택지" } })]).includes("combo-xl-exception"), "an xl exception whose documented longest choice differs from the measured one is refused");

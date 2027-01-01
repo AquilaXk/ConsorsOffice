@@ -1162,7 +1162,6 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-label { display: block; box-sizing: border-box; width: var(--control-width-full); min-width: 0; height: var(--options-pivot-alt-label-height); padding: var(--sheet-label-text-top-inset) 0 0; line-height: var(--options-pivot-alt-label-height); text-align: left; margin: 0 0 var(--label-control-gap-above); flex: none; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-title { flex: none; width: var(--control-width-xl); max-width: var(--control-width-full); }
 #sheet-pivot-options-dialog .sheet-pivot-opt-alt-text { flex: none; width: var(--control-width-full); max-width: var(--control-width-full); height: auto; min-height: var(--options-pivot-alt-text-min-height); padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--control-inset-sm) - var(--control-border-width)); resize: vertical; line-height: normal; }
-#sheet-pivot-options-dialog .sheet-pivot-opt-alt-note { margin: var(--space-2) 0 0; color: var(--color-text); font-size: var(--control-font-size); line-height: 1.5; word-break: keep-all; overflow-wrap: break-word; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-custom-row { justify-content: space-between; gap: var(--label-control-gap); }
 #sheet-pivot-options-dialog .sheet-pivot-opt-custom-row > .dialog-checkbox { flex: 0 1 auto; min-width: 0; }
 #sheet-pivot-options-dialog .sheet-pivot-opt-custom-row > .dialog-btn { flex: 0 0 auto; white-space: nowrap; }
@@ -2464,6 +2463,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #pdf-splitmerge-dialog .pdf-sm-row { gap: var(--space-4); margin-bottom: var(--space-1); }
 #pdf-splitmerge-dialog .pdf-sm-row .dialog-label { width: var(--modal-pdf-label-width); min-width: var(--modal-pdf-label-width); flex: none; text-align: right; }
 #pdf-splitmerge-dialog .pdf-sm-row .dialog-text-input { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; }
+#pdf-splitmerge-dialog .pdf-sm-row .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); }
 #pdf-splitmerge-dialog .pdf-sm-row .dialog-btn { flex: none; }
 #pdf-splitmerge-dialog .dialog-footer .dialog-btn { min-width: var(--modal-pdf-button-width); }
 #pdf-splitmerge-dialog .pdf-sm-location { display: flex; align-items: center; gap: var(--space-4); flex: 1 1 auto; min-width: 0; }
@@ -5443,6 +5443,7 @@ button.doc-hwp-section-title[aria-pressed="true"] { color: var(--color-primary);
 #doc-form-dialog .doc-form-pane[hidden] { display: none; }
 #doc-form-dialog .dialog-label { width: var(--modal-form-label-width); min-width: var(--modal-form-label-width); }
 #doc-form-dialog .dialog-text-input { flex: 1 1 auto; width: var(--control-width-full); min-width: 0; box-sizing: border-box; }
+#doc-form-dialog .dialog-text-input[data-width-token="lg"] { flex: none; width: var(--control-width-lg); }
 #doc-form-dialog .dialog-status-row { text-align: left; }
 #doc-form-dialog .dialog-status-row:has(> :empty) { display: none; }
 /* 번역: 참조 nib 루트 뷰 480×272, 대상 언어 콤보·원문/번역 결과 두 칸·취소→확인. */

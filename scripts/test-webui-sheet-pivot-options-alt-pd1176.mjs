@@ -14,8 +14,6 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cell = (d, ref) => d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 const byId = (h, id) => h.document.getElementById(id);
 
-const ALT_NOTE = "제목 및 설명에서는 표, 다이어그램, 이미지, 기타 개체에 들어 있는 정보를 텍스트로 대체하여 표현할 수 있습니다. 이 정보는 개체를 보거나 이해할 수 없는 시각 또는 인지 장애가 있는 사용자에게 유용합니다.";
-
 const SOURCE = {
   sheets: [
     {
@@ -164,7 +162,7 @@ test("PD-1176 pivot options dialog opens from the pivot toolbar with the alt tex
   assert.equal(desc.dataset.widthToken, "full", "the multi-line description declares full width");
   assert.equal(altPanel.querySelector('label[for="sheet-pivot-opt-alt-title"]').tagName, "LABEL");
   assert.equal(altPanel.querySelector('label[for="sheet-pivot-opt-alt-desc"]').tagName, "LABEL");
-  assert.equal(altPanel.querySelector(".sheet-pivot-opt-alt-note").textContent.trim(), ALT_NOTE);
+  assert.equal(altPanel.querySelector(".sheet-pivot-opt-alt-note"), null, "removed explanatory note stays gone");
   assert.equal(title.value, "");
   assert.equal(desc.value, "");
 

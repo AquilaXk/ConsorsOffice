@@ -575,8 +575,6 @@ const catalog = {
   "dialog.charShape.tab.extended": "Extended",
   "dialog.charShape.titleBar.text": "Character Formatting",
   "dialog.chartData.corner.text": "Category",
-  "dialog.chartData.labelCell.tooltip": "Each series has different X values, so they cannot be edited as one column.",
-  "dialog.chartData.labelCell.tooltip.x3df2db": "Categories are multi-level or per-series, so they cannot be edited as a single column.",
   "dialog.chartData.menuItems.label": "Add row above",
   "dialog.chartData.menuItems.label.x1e0262": "Add series to the right",
   "dialog.chartData.menuItems.label.x3b565a": "Add row below",

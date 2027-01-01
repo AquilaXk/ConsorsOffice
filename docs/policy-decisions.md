@@ -17368,7 +17368,7 @@
 
 - **Status** 구현 완료·QA 대기(시각 변경 캡처 승인 대기; UI: `crates/consorsoffice-app/ui/{tokens.css,shell.css,styles.css,index.html}`, 시험: `scripts/{test-cli-help-contract.mjs,test-env-vars-contract.mjs,test-conflict-recovery-doc-pd711.mjs,test-webui-dialog-combos.mjs,test-webui-family-look-pd361.mjs,test-copilot-presence-pd528.mjs,test-webui-official-ux-phase5.mjs,test-webui-ci-layout-guards.mjs}`, `scripts/test-support/css-rules.mjs`, 문서: `docs/{environment-variables.md,design-system.md}`, 보고서: `.scratch/report-ci-baseline-save-tab-fix.md`).
 - **Context** CI run `52910824622`은 기준선 `origin/main`의 Node 계약 시험 7건과, 대표 WebKit 샤드에 편입된 DOC 옵션 저장 탭의 Linux Noto CJK 글꼴 레이아웃 결함 4건(라벨 잘림 18px, 210px 라벨이 192px 상자에 잘림, `%APPDATA%\ConsorsOffice\AutoRecover\` 기본값 13px 넘침·잘림)으로 실패했다. 기준선 CI도 같은 실패를 냈고, 두 묶음 모두 기능 코드가 아니라 최근 커밋(PD-1157~1159)의 계약 기대값·미디어 블록 추가·macOS보다 넓은 Linux 글꼴 폭에서 생긴 것이다.
-- **Decision (`PD-1187`)**
+- **Decision (`PD-1165`)**
   1. **저장 탭 라벨 열·경로 입력 폭**: `--options-save-label-width`를 224px, `--options-dialog-width`를 880px로 늘려 Linux 한글 전각(1em) 글꼴에서 가장 긴 라벨(`다음 문서를 공유할 때 정확도 유지(D):`, 실측 210px)과 자동 복구 경로 기본값(실측 267px)이 잘리지 않게 한다. 라벨 간격(옆 8px·위 10px), 라벨 세로 중심=상자 세로 중심, 콤보 단일 쉐브론, 숫자+단위 스테퍼 양식은 그대로 둔다.
   2. **저장 탭 버튼 너비 토큰**: 찾아보기 두 단추는 `data-button-width="lg"`(120px), 캐시된 파일 삭제 단추는 `data-button-width="xl"`(152px)로 수렴해 내용이 필요로 하는 가장 작은 토큰에 맞춘다.
   3. **CSS 계약 시험의 미디어 블록 처리**: `scripts/test-support/css-rules.mjs`에 `withoutAtRuleBlocks`를 두고 테마 토큰을 읽는 시험(`family-look-pd361`, `copilot-presence-pd528`, `official-ux-phase5`)이 `@media` 블록을 제외한 `:root`/다크 블록만 파싱한다. `rulesFor`는 `@media` 블록 안의 규칙을 실제 선택자로 풀어 읽는다.
@@ -17538,6 +17538,7 @@
 ## PD-1176: 피벗 테이블 옵션 대체 텍스트 탭 UI 신설 (2027-01-01)
 
 - **Status** 구현 완료·QA 대기(기준 HEAD `54e4721af`; UI: `crates/consorsoffice-app/ui/{index.html,sheet-pivot-ui.js,sheet-pivot-ops.js,shell.css,tokens.css}`, 청크: `crates/consorsoffice-app/ui/chunks/{manifest.json,sheet-workbench.bundle.js}`, 시험: `scripts/test-webui-sheet-pivot-options-alt-pd1176.mjs`, 감사: `scripts/webkit-dom/dialogs.mjs`, 문서: `docs/{design-system.md,parity/sheet.md,policy-decisions.md}`, 보고서: `.scratch/report-pivot-alt-ui.md`).
+- **Update** 2027-01-01 QA 지시로 대체 텍스트 탭의 안내 문단, 사용자 지정 목록 입력 힌트, HWP 차트 데이터 설명 힌트를 제거하고 `scripts/test-webui-removed-wording-guard.mjs`로 고정했다.
 - **Context** PD-1175는 피벗 대체 텍스트 스키마와 JSON·XLSX 영속화만 올렸고 화면 표시·편집 경로를 남기지 않았다. 승인 건 `e31ca5814`의 대체 텍스트 탭은 미승인 옵션 체인 위에 있어 델타를 떼어낼 수 없었고 `main`에는 피벗 테이블 옵션 대화상자 자체가 없었다. 이 번들은 대화상자와 대체 텍스트 탭만 현재 `main` 구조에 맞게 새로 구현하고 미승인 체인의 다른 옵션 35종은 가져오지 않는다.
 - **Decision (`PD-1176`)**
   1. **진입점과 대화상자 구조**: `#sheet-pivot-bar`(피벗 테이블 분석 도구줄)에 `옵션` 단추(`data-pivot-act="options"`)를 두고 활성 피벗의 `#sheet-pivot-options-dialog`를 연다. 대화상자는 제목 `피벗 테이블 옵션`, `피벗 테이블 이름:` 행, 탭 목록(`대체 텍스트` 탭 하나), 대체 텍스트 패널(`제목`·`설명` 입력과 안내 문단), 상태 줄, `취소`→`확인` 푸터로 구성한다. 기존 대화상자 부품 키트 클래스(`.dialog-row`·`.dialog-tabs`·`.dialog-tab`·`.dialog-label`·`.dialog-text-input`·`.dialog-status-row`·`.dialog-footer`·`.dialog-btn`)를 쓰고 창 폭은 `--options-pivot-dialog-width` 484px다.

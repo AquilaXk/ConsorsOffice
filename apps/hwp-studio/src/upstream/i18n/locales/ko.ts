@@ -575,8 +575,6 @@ const catalog = {
   "dialog.charShape.tab.extended": "확장",
   "dialog.charShape.titleBar.text": "글자 모양",
   "dialog.chartData.corner.text": "카테고리",
-  "dialog.chartData.labelCell.tooltip": "계열마다 X 가 달라 한 열로 편집할 수 없습니다.",
-  "dialog.chartData.labelCell.tooltip.x3df2db": "다층 또는 계열별 카테고리라 한 열로 편집할 수 없습니다.",
   "dialog.chartData.menuItems.label": "위에 행 추가",
   "dialog.chartData.menuItems.label.x1e0262": "오른쪽에 계열 추가",
   "dialog.chartData.menuItems.label.x3b565a": "아래에 행 추가",

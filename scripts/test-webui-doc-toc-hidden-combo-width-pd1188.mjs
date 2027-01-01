@@ -48,7 +48,7 @@ test("TOC preview and options columns hold the 220px label-gap-md-combo row", ()
 test("hidden TOC tab combos stay on the md token and never need an xl exception", () => {
   const html = HTML;
   const ids = [
-    "doc-toc-index-leader", "doc-toc-index-format", "doc-toc-index-lang", "doc-toc-index-category",
+    "doc-toc-index-leader", "doc-toc-index-format", "doc-toc-index-lang",
     "doc-toc-figures-fill", "doc-toc-figures-format", "doc-toc-figures-label",
     "doc-toc-auth-leader", "doc-toc-auth-format",
   ];

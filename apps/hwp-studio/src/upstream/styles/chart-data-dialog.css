@@ -90,8 +90,3 @@
   font-size: 12px;
   white-space: pre-line;
 }
-
-.chart-data-note {
-  color: var(--ui-note-text);
-  font-size: 11px;
-}

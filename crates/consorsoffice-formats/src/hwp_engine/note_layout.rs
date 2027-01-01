@@ -1468,8 +1468,7 @@ impl<'a> LayoutBuilder<'a> {
         start_pos: usize,
     ) -> bool {
         let section = self.instances[note_idx].section;
-        let mut pos = start_pos;
-        for _ in 0..(hosts.len().saturating_add(MAX_VIRTUAL_NOTE_PAGES + 1)) {
+        for pos in (start_pos..).take(hosts.len().saturating_add(MAX_VIRTUAL_NOTE_PAGES + 1)) {
             if pos >= hosts.len() {
                 let Some(virtual_host) = self.create_virtual_host(section) else {
                     return false;
@@ -1493,7 +1492,6 @@ impl<'a> LayoutBuilder<'a> {
                 );
                 return true;
             }
-            pos += 1;
         }
         false
     }
@@ -2060,7 +2058,7 @@ pub(crate) fn apply_note_plan(tree: &mut Value, plan: &NotePagePlan) {
     {
         if let Some(ops) = body.get_mut("ops").and_then(Value::as_array_mut) {
             let mut edits = plan.body_edits.clone();
-            edits.sort_by(|a, b| b.op_index.cmp(&a.op_index));
+            edits.sort_by_key(|a| std::cmp::Reverse(a.op_index));
             for edit in edits {
                 if let Some(y) = edit.set_y {
                     if let Some(op) = ops.get_mut(edit.op_index) {

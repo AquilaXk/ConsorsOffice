@@ -139,7 +139,7 @@ impl HwpEditorSession {
             })?;
         let svgs = render_paint_document_to_svg(&paint);
         let mut pages = Vec::with_capacity(paint.pages.len());
-        for (page, svg) in paint.pages.iter().zip(svgs.into_iter()) {
+        for (page, svg) in paint.pages.iter().zip(svgs) {
             pages.push(serde_json::json!({
                 "pageIndex": page.page_index,
                 "widthPx": page.width_px,

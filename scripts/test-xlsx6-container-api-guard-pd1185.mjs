@@ -51,8 +51,13 @@ function stripRustComments(source) {
 }
 
 function countToken(code, token) {
-  const matches = code.match(new RegExp(`\\b${token}\\b`, "g"));
-  return matches ? matches.length : 0;
+  let count = 0;
+  for (let at = code.indexOf(token); at >= 0; at = code.indexOf(token, at + token.length)) {
+    const before = at === 0 ? "" : code[at - 1];
+    const after = code[at + token.length] ?? "";
+    if (!/[A-Za-z0-9_]/.test(before) && !/[A-Za-z0-9_]/.test(after)) count += 1;
+  }
+  return count;
 }
 
 test("production code never calls the external engine's direct container crypto API", () => {

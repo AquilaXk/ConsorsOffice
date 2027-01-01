@@ -212,7 +212,7 @@ const storedPivot = (h, name = "피벗 테이블1", sheet = "Sheet1") =>
 
 const rowLabels = (h, col = "G") =>
   [...h.document.querySelectorAll(`#pane-sheet td[data-cell]`)]
-    .filter((td) => new RegExp(`^${col}\\d+$`).test(td.dataset.cell))
+    .filter((td) => td.dataset.cell.startsWith(col) && /^\d+$/.test(td.dataset.cell.slice(col.length)))
     .map((td) => [td.dataset.cell, td.textContent])
     .filter(([, text]) => text);
 

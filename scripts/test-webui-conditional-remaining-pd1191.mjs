@@ -40,9 +40,12 @@ const ALIGN_GUARD = readText(path.join(REPO, "scripts/test-design-align-guard.mj
 const WEIGHTS = JSON.parse(readText(path.join(REPO, "scripts/node-test-weights.json")));
 
 const tagOf = (id) => {
-  const match = HTML.match(new RegExp(`<[^>]*\\bid="${id}"[^>]*>`));
-  assert.ok(match, `${id} exists in index.html`);
-  return match[0];
+  const at = HTML.indexOf(`id="${id}"`);
+  assert.ok(at >= 0, `${id} exists in index.html`);
+  const start = HTML.lastIndexOf("<", at);
+  const end = HTML.indexOf(">", at);
+  assert.ok(start >= 0 && end > start, `${id} exists in index.html`);
+  return HTML.slice(start, end + 1);
 };
 const dialogBlock = (id) => {
   const start = HTML.indexOf(`<dialog id="${id}"`);

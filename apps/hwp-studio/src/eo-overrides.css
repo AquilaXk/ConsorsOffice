@@ -1997,3 +1997,36 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* PD-1211: glyph-character dialog icons are 24×24 viewBox SVGs sized per control group. */
+.shape-picker-icon > svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  margin: 0 auto;
+  pointer-events: none;
+}
+.cs-preset-btn > svg,
+.ps-preset-btn > svg,
+.ps-tab-del-btn > svg,
+.bm-icon-btn > svg,
+.fs-icon-btn > svg,
+.sd-icon-btn > svg,
+.page-border-side-btn > svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  margin: auto;
+  pointer-events: none;
+}
+.page-border-side-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tcp-all-spinner-btn > svg {
+  width: 10px;
+  height: 10px;
+  display: block;
+  pointer-events: none;
+}

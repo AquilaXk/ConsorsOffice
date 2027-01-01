@@ -4,6 +4,7 @@ import type { EquationProperties, NoteControlRef } from '@/core/types';
 import type { CommandServices } from '@/command/types';
 import { EquationEditorDialog } from './equation-editor-dialog';
 import { enableDialogDrag } from './dialog-drag';
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 
 import { t } from '../i18n/index.ts';
 /** 탭 ID — 로직은 ID 로만 탭을 구분하고, 화면 글자는 TAB_LABELS 에서 가져온다 */
@@ -237,7 +238,13 @@ export class EquationPropertiesDialog {
     const treatAsChar = this.checkboxWithInput('글자처럼 취급', true, true);
     this.treatAsCharInput = treatAsChar.input;
     posFs.appendChild(this.row('', treatAsChar.label));
-    posFs.appendChild(this.row(t('dialog.equationProps.row.label.x6f3ec0'), this.wrapButton(), this.wrapButton(), this.wrapButton(), this.wrapButton(), this.label(t('dialog.equationProps.label.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.xac51a1')], true)));
+    const wrapModes: [DialogIconName, string][] = [
+      ['wrap-top-bottom', '자리 차지'],
+      ['wrap-square', '어울림'],
+      ['wrap-behind', '글 뒤로'],
+      ['wrap-front', '글 앞으로'],
+    ];
+    posFs.appendChild(this.row(t('dialog.equationProps.row.label.x6f3ec0'), ...wrapModes.map(([icon, label]) => this.wrapButton(icon, label)), this.label(t('dialog.equationProps.label.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.xac51a1')], true)));
     this.horzOffsetInput = this.textInput('0.00', true);
     this.vertOffsetInput = this.textInput('0.00', true);
     posFs.appendChild(this.row(t('dialog.equationProps.row.label.x1b155a'), this.select([t('dialog.equationProps.buildBasicPanel.label.x7d1c86')], true), this.unit(t('dialog.equationProps.unit.label')), this.select([t('dialog.equationProps.buildBasicPanel.label.x8d60c4')], true), this.pair(this.unit(t('dialog.equationProps.label.label.x63402b')), this.horzOffsetInput, this.unit('mm'))));
@@ -509,11 +516,13 @@ export class EquationPropertiesDialog {
     return { label, input };
   }
 
-  private wrapButton(): HTMLButtonElement {
+  private wrapButton(icon: DialogIconName, label: string): HTMLButtonElement {
     const button = document.createElement('button');
     button.className = 'pp-wrap-btn';
     button.type = 'button';
-    button.textContent = '▤';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.appendChild(createDialogIcon(icon));
     button.disabled = true;
     return button;
   }

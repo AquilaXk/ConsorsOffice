@@ -3,6 +3,7 @@
  *
  * 책갈피 추가/이동/삭제/이름 바꾸기를 수행한다.
  */
+import { createDialogIcon } from './dialog-icons';
 import type { CommandServices } from '@/command/types';
 import type { BookmarkInfo } from '@/core/types';
 import { enableDialogDrag } from './dialog-drag';
@@ -169,12 +170,12 @@ export class BookmarkDialog {
     const renameBtn = document.createElement('button');
     renameBtn.className = 'bm-icon-btn';
     renameBtn.title = t('dialog.bookmark.renameBtn.tooltip');
-    renameBtn.textContent = '✏';
+    renameBtn.appendChild(createDialogIcon('action-edit'));
     renameBtn.addEventListener('click', () => this.doRename());
     const deleteBtn = document.createElement('button');
     deleteBtn.className = 'bm-icon-btn';
     deleteBtn.title = t('dialog.bookmark.deleteBtn.tooltip');
-    deleteBtn.textContent = '✕';
+    deleteBtn.appendChild(createDialogIcon('action-close'));
     deleteBtn.addEventListener('click', () => this.doDelete());
     iconRow.appendChild(renameBtn);
     iconRow.appendChild(deleteBtn);

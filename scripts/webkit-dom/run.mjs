@@ -31,6 +31,7 @@ import { hwpObjectPropsAlignSteps } from "./hwp-object-props-align-steps.mjs";
 import { hwpMissingBundleSteps } from "./hwp-missing-bundle.mjs";
 import { hwpNewWindowPd1137Steps } from "./hwp-new-window-pd1137.mjs";
 import { hwpWindowListPd1152Steps } from "./hwp-window-list-pd1152.mjs";
+import { hwpIconSizePd1211Steps } from "./icon-size-pd1211.mjs";
 import { pagesNewWindowPd1140Steps, pdfNewWindowPd1140Steps } from "./pdf-pages-new-window-pd1140.mjs";
 import { pdfSplitViewPd1141Steps } from "./pdf-split-view-pd1141.mjs";
 import { sheetSteps } from "./sheet.mjs";
@@ -78,7 +79,7 @@ const everything = [
   { module: "START", steps: [...startPd494Steps, iconButtonGuardStep("START", { requireZoom: false })] },
   { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetNewWindowPd1135Steps, ...sheetWindowSplitPd1142Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetPhase5Steps, ...sheetPhase6Steps, ...sheetOfficialUxFixSteps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
   { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docCitePd560Steps, ...docPagesPd471Steps, ...docRightPanelPd548Steps, ...docTablePageSteps, ...docReviewPd549Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPhase6Steps, ...docOfficialUxFixSteps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...pagesNewWindowPd1140Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotAdvPd553Steps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...copilotPd528Steps, ...copilotCursorPagesSteps, ...docDialogSteps, ...controlGallerySteps] },
-  { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpMemoPd1113Steps, ...hwpMissingBundleSteps, ...hwpNewWindowPd1137Steps, ...hwpWindowListPd1152Steps, ...hwpBoxStartAlignSteps, ...hwpObjectPropsAlignSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps] },
+  { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpMemoPd1113Steps, ...hwpMissingBundleSteps, ...hwpNewWindowPd1137Steps, ...hwpWindowListPd1152Steps, ...hwpBoxStartAlignSteps, ...hwpObjectPropsAlignSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps, ...hwpIconSizePd1211Steps] },
   { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slideNewWindowPd1135Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...slidePhase5Steps, ...slidePhase6Steps, ...slideOfficialUxFixSteps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps, ...slideShapeFormatSteps] },
   { module: "BASE", steps: [...baseSteps, ...baseNewWindowPd1139Steps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps, iconButtonGuardStep("BASE")] },
   { module: "BOARD", steps: [...boardNewWindowPd1139Steps, ...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps, iconButtonGuardStep("BOARD")] },
@@ -89,7 +90,7 @@ const onlyNames =
   onlyMode === "zoom"
     ? new Set(Object.values(zoomSteps).flat().map(([name]) => name))
     : onlyMode === "hwp"
-      ? new Set([...hwpMenuSteps, ...hwpMemoPd1113Steps, ...hwpMissingBundleSteps, ...hwpNewWindowPd1137Steps, ...hwpWindowListPd1152Steps, ...hwpBoxStartAlignSteps, ...hwpObjectPropsAlignSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps].map(([name]) => name))
+      ? new Set([...hwpMenuSteps, ...hwpMemoPd1113Steps, ...hwpMissingBundleSteps, ...hwpNewWindowPd1137Steps, ...hwpWindowListPd1152Steps, ...hwpBoxStartAlignSteps, ...hwpObjectPropsAlignSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps, ...copilotCursorHwpSteps, ...hwpIconSizePd1211Steps].map(([name]) => name))
       : onlyMode === "hwp-memo"
         ? new Set(hwpMemoPd1113Steps.map(([name]) => name))
       : onlyMode === "hwp-missing"

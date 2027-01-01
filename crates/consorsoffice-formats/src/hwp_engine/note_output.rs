@@ -12,7 +12,7 @@ use hwp2x::{
 use super::object_render::has_visual_object_props;
 use super::paint_bridge::paint_document_from_trees;
 use super::render::host_hwp_font_env;
-use super::session::{map_session_command_error, HwpEditorSession};
+use super::session::{document_has_chart, map_session_command_error, HwpEditorSession};
 use crate::ConsorsOfficeError;
 
 const MAX_PRINT_PAGES_RANGE: usize = 128;
@@ -37,7 +37,10 @@ impl HwpEditorSession {
         include_debug: bool,
     ) -> Result<Option<PaintDocument>, ConsorsOfficeError> {
         let extras = self.layout_extras()?;
-        if !extras.note_layout.has_typesetting() && !has_visual_object_props(&self.object_props) {
+        if !extras.note_layout.has_typesetting()
+            && !has_visual_object_props(&self.object_props)
+            && !document_has_chart(self.inner.document())
+        {
             return Ok(None);
         }
         let display = extras
@@ -80,6 +83,7 @@ impl HwpEditorSession {
         let inner_pages = self.inner.page_count();
         if !extras.note_layout.has_typesetting()
             && !has_visual_object_props(&self.object_props)
+            && !document_has_chart(self.inner.document())
             && page_index < inner_pages
         {
             return match profile {
@@ -124,6 +128,7 @@ impl HwpEditorSession {
     pub fn get_print_pages_json_output(&self) -> Result<String, ConsorsOfficeError> {
         if !self.layout_extras()?.note_layout.has_typesetting()
             && !has_visual_object_props(&self.object_props)
+            && !document_has_chart(self.inner.document())
         {
             return self
                 .inner
@@ -160,6 +165,7 @@ impl HwpEditorSession {
     ) -> Result<String, ConsorsOfficeError> {
         if !self.layout_extras()?.note_layout.has_typesetting()
             && !has_visual_object_props(&self.object_props)
+            && !document_has_chart(self.inner.document())
         {
             return self
                 .inner

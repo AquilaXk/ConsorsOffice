@@ -1976,6 +1976,12 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
+.eo-copilot-item-btn > svg {
+  width: var(--copilot-u-3);
+  height: var(--copilot-u-3);
+  display: block;
+  pointer-events: none;
+}
 .eo-copilot-item-btn--accept {
   color: var(--accent-strong);
   border-color: var(--accent-strong);

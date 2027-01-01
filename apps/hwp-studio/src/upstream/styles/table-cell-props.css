@@ -332,3 +332,26 @@
   opacity: 0.5;
   pointer-events: none;
 }
+
+/* ── 대화상자 SVG 아이콘 (PD-1211) ── */
+.tcp-border-preview-wrap .tcp-dir-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tcp-border-preview-wrap .tcp-dir-btn > svg,
+.tcp-preset-btn > svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.tcp-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tcp-preset-label {
+  white-space: nowrap;
+}

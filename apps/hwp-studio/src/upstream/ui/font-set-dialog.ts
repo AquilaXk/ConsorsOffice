@@ -4,6 +4,7 @@
  * 내장 프리셋 + 사용자 정의 대표 글꼴 목록을 표시하고
  * 추가/편집/삭제 기능을 제공한다.
  */
+import { createDialogIcon } from './dialog-icons';
 import { ModalDialog } from './dialog';
 import { userSettings, BUILTIN_FONT_SETS, LANG_LABELS } from '@/core/user-settings';
 import type { FontSet } from '@/core/user-settings';
@@ -32,20 +33,20 @@ export class FontSetDialog extends ModalDialog {
     const addBtn = document.createElement('button');
     addBtn.className = 'dialog-btn fs-icon-btn';
     addBtn.title = t('dialog.fontSet.addBtn.tooltip');
-    addBtn.textContent = '+';
+    addBtn.appendChild(createDialogIcon('action-add'));
     addBtn.addEventListener('click', () => this.onAdd());
 
     this.editBtn = document.createElement('button');
     this.editBtn.className = 'dialog-btn fs-icon-btn';
     this.editBtn.title = t('dialog.fontSet.editBtn.tooltip');
-    this.editBtn.textContent = '✎';
+    this.editBtn.appendChild(createDialogIcon('action-edit'));
     this.editBtn.disabled = true;
     this.editBtn.addEventListener('click', () => this.onEdit());
 
     this.deleteBtn = document.createElement('button');
     this.deleteBtn.className = 'dialog-btn fs-icon-btn';
     this.deleteBtn.title = t('dialog.fontSet.deleteBtn.tooltip');
-    this.deleteBtn.textContent = '−';
+    this.deleteBtn.appendChild(createDialogIcon('action-delete'));
     this.deleteBtn.disabled = true;
     this.deleteBtn.addEventListener('click', () => this.onDelete());
 

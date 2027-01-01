@@ -1,5 +1,6 @@
 import { ModalDialog } from './dialog';
 import { appendSvgMarkup } from './dom-utils';
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { CellPathEntry, CellProperties, NoteControlRef, TableProperties } from '@/core/types';
 import type { EventBus } from '@/core/event-bus';
@@ -920,27 +921,29 @@ export class TableCellPropsDialog extends ModalDialog {
     previewWrap.className = 'tcp-border-preview-wrap';
 
     // 방향 버튼: 모두(좌상), 위(상중), 왼(좌중), SVG(중중), 오른(우중), 아래(하중)
-    const mkDirBtn = (text: string, cls: string, dirIdx: number) => {
+    const mkDirBtn = (icon: DialogIconName, label: string, cls: string, dirIdx: number) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `tcp-dir-btn ${cls}`;
-      btn.textContent = text;
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.appendChild(createDialogIcon(icon));
       btn.addEventListener('click', () => this.applyBorderToDirection(dirIdx));
       return btn;
     };
-    previewWrap.appendChild(mkDirBtn('O', 'tcp-dir-all', 4));   // 모두
-    previewWrap.appendChild(mkDirBtn('▲', 'tcp-dir-top', 2));   // 위
+    previewWrap.appendChild(mkDirBtn('border-line-all', '모두', 'tcp-dir-all', 4));   // 모두
+    previewWrap.appendChild(mkDirBtn('border-line-top', '위쪽', 'tcp-dir-top', 2));   // 위
     previewWrap.appendChild(document.createElement('span'));      // 우상 빈칸
-    previewWrap.appendChild(mkDirBtn('◀', 'tcp-dir-left', 0));  // 왼
+    previewWrap.appendChild(mkDirBtn('border-line-left', '왼쪽', 'tcp-dir-left', 0));  // 왼
     // SVG 미리보기
     this.borderPreviewSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.borderPreviewSvg.classList.add('tcp-border-preview-svg');
     this.borderPreviewSvg.setAttribute('viewBox', '0 0 120 100');
     this.borderPreviewSvg.setAttribute('aria-hidden', 'true');
     previewWrap.appendChild(this.borderPreviewSvg);
-    previewWrap.appendChild(mkDirBtn('▶', 'tcp-dir-right', 1)); // 오른
+    previewWrap.appendChild(mkDirBtn('border-line-right', '오른쪽', 'tcp-dir-right', 1)); // 오른
     previewWrap.appendChild(document.createElement('span'));      // 좌하 빈칸
-    previewWrap.appendChild(mkDirBtn('▼', 'tcp-dir-bottom', 3));// 아래
+    previewWrap.appendChild(mkDirBtn('border-line-bottom', '아래쪽', 'tcp-dir-bottom', 3));// 아래
     previewSection.appendChild(previewWrap);
 
     // 선 모양 바로 적용
@@ -1536,13 +1539,15 @@ export class TableCellPropsDialog extends ModalDialog {
     const upBtn = document.createElement('button');
     upBtn.type = 'button';
     upBtn.className = 'tcp-all-spinner-btn';
-    upBtn.textContent = '▲';
+    upBtn.title = '올리기';
+    upBtn.appendChild(createDialogIcon('sync-up'));
     upBtn.addEventListener('click', () => setAll(0.5));
 
     const downBtn = document.createElement('button');
     downBtn.type = 'button';
     downBtn.className = 'tcp-all-spinner-btn';
-    downBtn.textContent = '▼';
+    downBtn.title = '내리기';
+    downBtn.appendChild(createDialogIcon('sync-down'));
     downBtn.addEventListener('click', () => setAll(-0.5));
 
     wrap.appendChild(upBtn);

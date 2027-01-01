@@ -3,6 +3,7 @@
  * HWP 스타일 층구조: 그리기 개체 / 연결선
  */
 
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 import { t } from '../i18n/index.ts';
 export type ShapeType = 'line' | 'rectangle' | 'ellipse' | 'polygon' | 'arc'
   | 'connector-straight' | 'connector-stroke' | 'connector-arc'
@@ -15,7 +16,7 @@ export interface ShapePickerOptions {
 interface ShapeGroup {
   title: string;
   columns: number;
-  items: { type: ShapeType; label: string; icon: string }[];
+  items: { type: ShapeType; label: string; icon: DialogIconName }[];
 }
 
 const GROUPS: ShapeGroup[] = [
@@ -23,23 +24,23 @@ const GROUPS: ShapeGroup[] = [
     title: t('dialog.shapePicker.tooltip'),
     columns: 5,
     items: [
-      { type: 'line',      label: t('dialog.shapePicker.label'),   icon: '╲' },
-      { type: 'rectangle', label: t('dialog.shapePicker.label.x397378'), icon: '▭' },
-      { type: 'ellipse',   label: t('dialog.shapePicker.label.x1d636c'),   icon: '⬭' },
-      { type: 'polygon',   label: t('dialog.shapePicker.label.x496f50'), icon: '△' },
-      { type: 'arc',       label: t('dialog.shapePicker.label.x86220f'),     icon: '⌒' },
+      { type: 'line',      label: t('dialog.shapePicker.label'),   icon: 'shape-line' },
+      { type: 'rectangle', label: t('dialog.shapePicker.label.x397378'), icon: 'shape-rectangle' },
+      { type: 'ellipse',   label: t('dialog.shapePicker.label.x1d636c'),   icon: 'shape-ellipse' },
+      { type: 'polygon',   label: t('dialog.shapePicker.label.x496f50'), icon: 'shape-polygon' },
+      { type: 'arc',       label: t('dialog.shapePicker.label.x86220f'),     icon: 'shape-arc' },
     ],
   },
   {
     title: t('dialog.shapePicker.tooltip.x7e90bf'),
     columns: 3,
     items: [
-      { type: 'connector-straight',       label: t('dialog.shapePicker.label'),         icon: '─' },
-      { type: 'connector-straight-arrow', label: t('dialog.shapePicker.label.xf3879e'), icon: '→' },
-      { type: 'connector-stroke',         label: t('dialog.shapePicker.label.x9d1e71'),         icon: '⌐' },
-      { type: 'connector-stroke-arrow',   label: t('dialog.shapePicker.label.x558836'), icon: '⮎' },
-      { type: 'connector-arc',            label: t('dialog.shapePicker.label.xd79077'),         icon: '∼' },
-      { type: 'connector-arc-arrow',      label: t('dialog.shapePicker.label.x75a223'), icon: '↝' },
+      { type: 'connector-straight',       label: t('dialog.shapePicker.label'),         icon: 'connector-straight' },
+      { type: 'connector-straight-arrow', label: t('dialog.shapePicker.label.xf3879e'), icon: 'connector-straight-arrow' },
+      { type: 'connector-stroke',         label: t('dialog.shapePicker.label.x9d1e71'),         icon: 'connector-stroke' },
+      { type: 'connector-stroke-arrow',   label: t('dialog.shapePicker.label.x558836'), icon: 'connector-stroke-arrow' },
+      { type: 'connector-arc',            label: t('dialog.shapePicker.label.xd79077'),         icon: 'connector-arc' },
+      { type: 'connector-arc-arrow',      label: t('dialog.shapePicker.label.x75a223'), icon: 'connector-arc-arrow' },
     ],
   },
 ];
@@ -84,7 +85,7 @@ export function showShapePicker(anchorEl: HTMLElement, opts: ShapePickerOptions)
       btn.title = shape.label;
       const icon = document.createElement('span');
       icon.className = 'shape-picker-icon';
-      icon.textContent = shape.icon;
+      icon.appendChild(createDialogIcon(shape.icon));
       const label = document.createElement('span');
       label.className = 'shape-picker-label';
       label.textContent = shape.label;

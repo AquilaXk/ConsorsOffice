@@ -329,15 +329,34 @@
 
     const STATUS_LABELS = Object.freeze({ accepted: "수락됨", rejected: "거절됨" });
 
+    function compactActionIcon(act) {
+      const ns = "http://www.w3.org/2000/svg";
+      const make = (tag) => (typeof document.createElementNS === "function" ? document.createElementNS(ns, tag) : document.createElement(tag));
+      const svg = make("svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      const path = make("path");
+      path.setAttribute("d", act === "accept" ? "M5 12.5 L10 17.5 L19 7" : "M7 7 L17 17 M17 7 L7 17");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "2.4");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      svg.appendChild(path);
+      return svg;
+    }
+
     function makeItemActions(entry, handlers, { compact = false } = {}) {
       if (!entry?.op || (!handlers?.onAcceptItem && !handlers?.onRejectItem)) return null;
       if ((entry.status || "pending") !== "pending") return null;
       const bar = makeNode("div", compact ? "eo-copilot-overlay-actions" : "eo-copilot-change-actions");
       const disabled = Boolean(handlers.isBusy?.());
-      for (const [act, label, compactGlyph] of [["accept", "수락", "✓"], ["reject", "거절", "✕"]]) {
+      for (const [act, label] of [["accept", "수락"], ["reject", "거절"]]) {
         const fn = act === "accept" ? handlers.onAcceptItem : handlers.onRejectItem;
         if (!fn) continue;
-        const btn = makeNode("button", "eo-copilot-item-btn eo-copilot-item-btn--" + act, compact ? compactGlyph : label);
+        const btn = makeNode("button", "eo-copilot-item-btn eo-copilot-item-btn--" + act, compact ? undefined : label);
+        if (compact) btn.appendChild(compactActionIcon(act));
         btn.type = "button";
         btn.disabled = disabled;
         btn.dataset.copilotItemAction = act;

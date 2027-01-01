@@ -2476,6 +2476,7 @@ impl HwpEditorSession {
                 plan,
             )?;
             Self::attach_note_equation_boxes(&mut tree, &controls);
+            super::chart_render::repair_chart_blocks(&mut tree, self.inner.document(), &controls);
             return Ok((tree, controls));
         }
         let raw = self
@@ -2511,6 +2512,7 @@ impl HwpEditorSession {
             plan,
         )?;
         Self::attach_note_equation_boxes(&mut tree, &controls);
+        super::chart_render::repair_chart_blocks(&mut tree, self.inner.document(), &controls);
         Ok((tree, controls))
     }
 
@@ -5218,7 +5220,7 @@ impl HwpEditorSession {
     }
 }
 
-fn document_has_chart(doc: &Document) -> bool {
+pub(crate) fn document_has_chart(doc: &Document) -> bool {
     !collect_charts_in_render_order(doc).is_empty()
 }
 

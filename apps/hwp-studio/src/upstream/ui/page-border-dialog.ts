@@ -1,4 +1,5 @@
 import { ModalDialog } from './dialog';
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
 import { applyThroughRouter } from './dialog-apply';
@@ -478,7 +479,13 @@ export class PageBorderDialog extends ModalDialog {
     const button = document.createElement('button');
     button.type = 'button';
     button.title = text;
-    button.textContent = side === 'All' ? '□' : '▦';
+    button.setAttribute('aria-label', text);
+    const icon: DialogIconName = side === 'All' ? 'border-preset-all'
+      : side === 'Top' ? 'border-line-top'
+      : side === 'Bottom' ? 'border-line-bottom'
+      : side === 'Left' ? 'border-line-left'
+      : 'border-line-right';
+    button.appendChild(createDialogIcon(icon));
     button.className = 'page-border-side-btn';
     button.style.cssText = [
       `grid-column:${column}`,

@@ -16,6 +16,7 @@ import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
 import { userSettings } from '@/core/user-settings';
 import { enableDialogDrag } from './dialog-drag';
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 import {
   buildPicturePropsPatch,
   displayedMm,
@@ -577,14 +578,15 @@ export class PicturePropsDialog {
     const wrapRow = this.row();
     wrapRow.classList.add('pp-pos-detail');
     wrapRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.xb6a301')));
-    const wrapIcons = ['⬒', '⬓', '⬔', '⬕', '⬖'];
+    const wrapIcons: DialogIconName[] = ['wrap-top-bottom', 'wrap-square', 'wrap-through', 'wrap-behind', 'wrap-front'];
     const wrapTitles = [i18nText('dialog.pictureProps.buildBasicPanel.label'), i18nText('dialog.pictureProps.buildBasicPanel.label.x82560f'), i18nText('dialog.pictureProps.buildBasicPanel.label.x5d5721'), i18nText('dialog.pictureProps.buildBasicPanel.label.x03fc93'), i18nText('dialog.pictureProps.buildBasicPanel.label.x8f15c1')];
     this.wrapBtns = [];
     wrapTitles.forEach((title, i) => {
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn';
-      btn.textContent = wrapIcons[i];
+      btn.appendChild(createDialogIcon(wrapIcons[i]));
       btn.title = title;
+      btn.setAttribute('aria-label', title);
       btn.addEventListener('click', () => this.selectWrap(i));
       wrapRow.appendChild(btn);
       this.wrapBtns.push(btn);
@@ -794,7 +796,7 @@ export class PicturePropsDialog {
     syncWrap.className = 'pp-sync-arrows';
     const syncUp = document.createElement('button');
     syncUp.className = 'pp-sync-arrow-btn';
-    syncUp.textContent = '▲';
+    syncUp.appendChild(createDialogIcon('sync-up'));
     syncUp.title = i18nText('dialog.pictureProps.syncUp.tooltip');
     syncUp.addEventListener('click', () => {
       [this.outerMarginLeftInput, this.outerMarginRightInput,
@@ -804,7 +806,7 @@ export class PicturePropsDialog {
     });
     const syncDown = document.createElement('button');
     syncDown.className = 'pp-sync-arrow-btn';
-    syncDown.textContent = '▼';
+    syncDown.appendChild(createDialogIcon('sync-down'));
     syncDown.title = i18nText('dialog.pictureProps.syncDown.tooltip');
     syncDown.addEventListener('click', () => {
       [this.outerMarginLeftInput, this.outerMarginRightInput,
@@ -835,16 +837,17 @@ export class PicturePropsDialog {
       i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x8d60c4'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x55b22e'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x19b0fb'),
       i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.xe7a0c1'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x313c9d'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x9c3317'),
     ];
-    const capIcons = [
-      i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x31e569'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x7ac64d'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x600108'),
-      i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x9f72f4'), '□', i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.xd4c35a'),
-      i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.xea56fb'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x7ac64d'), i18nText('dialog.pictureProps.buildMarginCaptionPanel.label.x3aa84b'),
+    const capIcons: DialogIconName[] = [
+      'caption-tl', 'caption-tc', 'caption-tr',
+      'caption-ml', 'caption-mc', 'caption-mr',
+      'caption-bl', 'caption-bc', 'caption-br',
     ];
     capTitles.forEach((title, i) => {
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn pp-caption-btn';
-      btn.textContent = capIcons[i];
+      btn.appendChild(createDialogIcon(capIcons[i]));
       btn.title = title;
+      btn.setAttribute('aria-label', title);
       btn.disabled = true;
       btn.addEventListener('click', () => {
         this.captionBtns.forEach((b, j) => b.classList.toggle('active', j === i));
@@ -980,13 +983,14 @@ export class PicturePropsDialog {
 
     const cRow = this.row();
     this.cornerBtns = [];
-    const cornerIcons = ['▢', '▢̤', '⬭'];
+    const cornerIcons: DialogIconName[] = ['corner-sharp', 'corner-round', 'corner-semicircle'];
     const cornerTitles = [i18nText('dialog.pictureProps.buildLinePanel.label.xc8af2e'), i18nText('dialog.pictureProps.buildLinePanel.label.x39e89e'), i18nText('dialog.pictureProps.buildLinePanel.label.x03d971')];
     cornerTitles.forEach((title, i) => {
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn pp-corner-btn';
-      btn.textContent = cornerIcons[i];
+      btn.appendChild(createDialogIcon(cornerIcons[i]));
       btn.title = title;
+      btn.setAttribute('aria-label', title);
       btn.addEventListener('click', () => {
         this.cornerBtns.forEach((b, j) => b.classList.toggle('active', j === i));
         if (this.cornerCustomRadio) this.cornerCustomRadio.checked = false;
@@ -1021,12 +1025,13 @@ export class PicturePropsDialog {
     const arcRow = this.row();
     this.arcBtns = [];
     const arcTitles = [i18nText('dialog.pictureProps.buildLinePanel.label.x1db810'), i18nText('dialog.pictureProps.buildLinePanel.label.x16c54a'), i18nText('dialog.pictureProps.buildLinePanel.label.xae28b4')];
-    const arcIcons = ['⌒', '◔', '⌢'];
+    const arcIcons: DialogIconName[] = ['arc-curve', 'arc-sector', 'arc-bow'];
     arcTitles.forEach((title, i) => {
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn';
-      btn.textContent = arcIcons[i];
+      btn.appendChild(createDialogIcon(arcIcons[i]));
       btn.title = title;
+      btn.setAttribute('aria-label', title);
       btn.disabled = true;
       btn.addEventListener('click', () => {
         this.arcBtns.forEach((b, j) => b.classList.toggle('active', j === i));
@@ -1150,11 +1155,11 @@ export class PicturePropsDialog {
     const dirGrid = document.createElement('div');
     dirGrid.className = 'pp-gradient-dir';
     this.gradDirBtns = [];
-    const dirs = ['↗', '→', '↘', '↙', '←', '↖'];
+    const dirs: DialogIconName[] = ['grad-ne', 'grad-e', 'grad-se', 'grad-sw', 'grad-w', 'grad-nw'];
     dirs.forEach((icon, i) => {
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn pp-grad-dir-btn';
-      btn.textContent = icon;
+      btn.appendChild(createDialogIcon(icon));
       btn.addEventListener('click', () => {
         this.gradDirBtns.forEach((b, j) => b.classList.toggle('active', j === i));
       });
@@ -1354,14 +1359,15 @@ export class PicturePropsDialog {
     const vaRow = this.row();
     vaRow.appendChild(this.label(i18nText('dialog.pictureProps.label.label.x329463')));
     this.tbVertAlignBtns = [];
-    const vaIcons = ['⬆', '⬌', '⬇'];
+    const vaIcons: DialogIconName[] = ['valign-top', 'valign-center', 'valign-bottom'];
     const vaTitles = [i18nText('dialog.pictureProps.buildTextboxPanel.label'), i18nText('dialog.pictureProps.buildTextboxPanel.label.x55b22e'), i18nText('dialog.pictureProps.buildTextboxPanel.label.x313c9d')];
     const vaValues = ['Top', 'Center', 'Bottom'];
     vaTitles.forEach((title, i) => {
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn pp-valign-btn';
-      btn.textContent = vaIcons[i];
+      btn.appendChild(createDialogIcon(vaIcons[i]));
       btn.title = title;
+      btn.setAttribute('aria-label', title);
       btn.dataset.value = vaValues[i];
       btn.addEventListener('click', () => {
         this.tbVertAlignBtns.forEach((b, j) => b.classList.toggle('active', j === i));
@@ -1446,15 +1452,16 @@ export class PicturePropsDialog {
       i18nText('dialog.pictureProps.buildShadowPanel.label'), i18nText('dialog.pictureProps.buildShadowPanel.label.x04627f'), i18nText('dialog.pictureProps.buildShadowPanel.label.x2c954b'), i18nText('dialog.pictureProps.buildShadowPanel.label.x4fa1c1'), i18nText('dialog.pictureProps.buildShadowPanel.label.x19b0fb'),
       i18nText('dialog.pictureProps.buildShadowPanel.label.x8d60c4'), i18nText('dialog.pictureProps.buildShadowPanel.label.xe7a0c1'), i18nText('dialog.pictureProps.buildShadowPanel.label.x313c9d'), i18nText('dialog.pictureProps.buildShadowPanel.label.x9c3317'), i18nText('dialog.pictureProps.buildShadowPanel.label.xac51a1'),
     ];
-    const shadowIcons = [
-      '□', '◰', '◱', '◲', '◳',
-      '◰', '◱', '◲', '◳', '▣',
+    const shadowIcons: DialogIconName[] = [
+      'shadow-none', 'shadow-tl', 'shadow-t', 'shadow-tr', 'shadow-r',
+      'shadow-l', 'shadow-bl', 'shadow-b', 'shadow-br', 'shadow-both',
     ];
     shadowLabels.forEach((lbl, i) => {
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn pp-shadow-type-btn';
-      btn.textContent = shadowIcons[i];
+      btn.appendChild(createDialogIcon(shadowIcons[i]));
       btn.title = lbl;
+      btn.setAttribute('aria-label', lbl);
       btn.addEventListener('click', () => {
         this.shadowTypeBtns.forEach((b, j) => b.classList.toggle('active', j === i));
         const enabled = i > 0;
@@ -1510,19 +1517,19 @@ export class PicturePropsDialog {
     const dirGrid = document.createElement('div');
     dirGrid.className = 'pp-direction-grid';
     this.shadowDirBtns = [];
-    const dirIcons = ['↖', '↑', '↗', '←', '', '→', '↙', '↓', '↘'];
+    const dirIcons: DialogIconName[] = ['dir-nw', 'dir-n', 'dir-ne', 'dir-w', 'dir-center', 'dir-e', 'dir-sw', 'dir-s', 'dir-se'];
     dirIcons.forEach((icon, i) => {
       if (i === 4) {
         // 중앙 빈칸
         const spacer = document.createElement('div');
         spacer.className = 'pp-dir-spacer';
-        spacer.textContent = '✕';
+        spacer.appendChild(createDialogIcon(icon));
         dirGrid.appendChild(spacer);
         return;
       }
       const btn = document.createElement('button');
       btn.className = 'pp-wrap-btn pp-dir-btn';
-      btn.textContent = icon;
+      btn.appendChild(createDialogIcon(icon));
       btn.disabled = true; // 초기 비활성
       btn.addEventListener('click', () => {
         this.shadowDirBtns.forEach(b => b.classList.remove('active'));
@@ -1604,7 +1611,7 @@ export class PicturePropsDialog {
     sxRow.appendChild(this.unit('%'));
     // 아이콘 버튼들
     const scalePresets = [
-      { label: '🔍', title: i18nText('dialog.pictureProps.buildPicturePanel.tooltip'), pct: 100 },
+      { label: '1×', title: i18nText('dialog.pictureProps.buildPicturePanel.tooltip'), pct: 100 },
       { label: '½', title: i18nText('dialog.pictureProps.buildPicturePanel.tooltip.xe5286f'), pct: 50 },
       { label: '⅔', title: i18nText('dialog.pictureProps.buildPicturePanel.tooltip.x46454f'), pct: 67 },
       { label: '³⁄₂', title: i18nText('dialog.pictureProps.buildPicturePanel.tooltip.x583730'), pct: 150 },
@@ -1865,7 +1872,7 @@ export class PicturePropsDialog {
     for (let i = 0; i < 15; i++) {
       const btn = document.createElement('button');
       btn.className = 'pp-preset-btn';
-      btn.textContent = '🖼';
+      btn.appendChild(createDialogIcon('preset-reflection'));
       btn.disabled = true;
       grid.appendChild(btn);
     }
@@ -1938,7 +1945,7 @@ export class PicturePropsDialog {
     for (let i = 0; i < 18; i++) {
       const btn = document.createElement('button');
       btn.className = 'pp-preset-btn';
-      btn.textContent = '🖼';
+      btn.appendChild(createDialogIcon('preset-glow'));
       btn.disabled = true;
       grid.appendChild(btn);
     }
@@ -2017,7 +2024,7 @@ export class PicturePropsDialog {
     for (let i = 0; i < 6; i++) {
       const btn = document.createElement('button');
       btn.className = 'pp-preset-btn';
-      btn.textContent = '🖼';
+      btn.appendChild(createDialogIcon('preset-softedge'));
       btn.disabled = true;
       grid.appendChild(btn);
     }

@@ -7,6 +7,7 @@
 pub(crate) mod char_fx;
 pub(crate) mod chart;
 pub(crate) mod chart_layout;
+pub(crate) mod chart_render;
 pub(crate) mod control_layout;
 pub mod copilot_ops;
 pub(crate) mod doc_meta;

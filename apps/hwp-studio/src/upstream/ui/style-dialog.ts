@@ -21,6 +21,7 @@
  *  └─────────────────────────────────────────────────┘
  */
 
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
@@ -90,13 +91,13 @@ export class StyleDialog extends ModalDialog {
     const iconBar = document.createElement('div');
     iconBar.className = 'sd-icon-bar';
 
-    const btnAdd = this.createIconBtn('+', t('dialog.style.createIconBtn.label'), () => {
+    const btnAdd = this.createIconBtn('action-add', t('dialog.style.createIconBtn.label'), () => {
       this.onAddRequest?.();
     });
-    const btnEdit = this.createIconBtn('✎', t('dialog.style.createIconBtn.label.x58786b'), () => {
+    const btnEdit = this.createIconBtn('action-edit', t('dialog.style.createIconBtn.label.x58786b'), () => {
       this.onEditRequest?.(this.selectedId);
     });
-    const btnDelete = this.createIconBtn('−', t('dialog.style.createIconBtn.label.x9c6059'), () => {
+    const btnDelete = this.createIconBtn('action-delete', t('dialog.style.createIconBtn.label.x9c6059'), () => {
       this.handleDelete();
     });
     iconBar.appendChild(btnAdd);
@@ -125,12 +126,13 @@ export class StyleDialog extends ModalDialog {
     return body;
   }
 
-  private createIconBtn(text: string, title: string, handler: () => void): HTMLButtonElement {
+  private createIconBtn(icon: DialogIconName, title: string, handler: () => void): HTMLButtonElement {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'sd-icon-btn';
-    btn.textContent = text;
     btn.title = title;
+    btn.setAttribute('aria-label', title);
+    btn.appendChild(createDialogIcon(icon));
     btn.addEventListener('click', handler);
     return btn;
   }

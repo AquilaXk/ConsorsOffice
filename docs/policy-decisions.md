@@ -18067,3 +18067,33 @@
 - **Alternatives rejected** 셀 나누기 대화상자 전체를 체인째 병합하기(제외 대상 대화상자·가드가 함께 들어옴), 라벨에 `min-width`만 두기(행마다 시작선이 다시 어긋남), 입력 폭을 줄이기(공용 `--control-width-sm` 토큰 위반).
 - **Verified by** 승인 원본 `098a1ec1e`의 WebKit 정렬 측정에서 두 행 라벨 `516..558`, 컨트롤 x `566` 편차 0 확인, 이 통합의 `test-hwp-object-props-align-pd1207.mjs`와 관련 HWP·정책·디자인 가드 통과.
 - **Revisit when** 셀 나누기 라벨 번역 문구가 길어져 42px을 넘거나 셀 나누기 대화상자의 행 구조가 바뀔 때.
+
+## PD-1210: HWP 차트 프레임 내 재배치와 겹침·넘침·테두리 기계 측정 (2027-01-01)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `c689f470b`; 형식: `crates/consorsoffice-formats/src/hwp_engine/chart_render.rs`, 연결: `crates/consorsoffice-formats/src/hwp_engine/{mod.rs,session.rs,note_output.rs}`, 시험: `crates/consorsoffice-formats/tests/format_hwp/{hwp_chart_render_pd1210.rs,hwp_chart_fixture_pd1210.rs,main.rs}`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-svg-chart-defect.md`).
+- **Context** 중첩 개체 차트 QA 캡처에서 작은 차트의 값 축 눈금 라벨이 겹치고, 항목 라벨이 프레임 아래로 넘치고, 범례가 막대 위로 올라오고, 글상자 테두리가 보이지 않았다. 기존 차트 레이아웃은 바깥 프레임을 120×80px로 고정하고 플롯 최소 높이 30px를 두어 작은 프레임에서 라벨 밴드를 확보하지 못했다. fixture 높이 탓으로 넘기지 않고 렌더 결함으로 고친다.
+- **Decision (`PD-1210`)**
+  1. **프레임 내 재배치**: `repair_chart_blocks`가 차트 바깥 흰 채우기+회색 테두리 쌍은 유지하고 안쪽 그리기 연산을 프레임 안의 제목·플롯·축 라벨·범례 밴드로 다시 배치한다. 값 축 눈금은 라벨 높이를 확보할 때까지 줄이고(`select_row_indices`), 항목 라벨은 겹치지 않게 솎아낸다(`select_column_labels`). 범례는 막대·플롯 밴드 아래에 둔다.
+  2. **적용 경로**: 페이지 트리 생성(`session.rs` 두 경로)과 노트 출력(`note_output.rs`)이 같은 재배치를 거치고, 컨트롤 레이아웃의 프레임 주소가 있는 본문·표 셀·글상자·머리글/바닥글·각주·미주 차트만 바꾼다. 주소를 찾지 못한 프레임은 손대지 않는다.
+  3. **기계 측정 시험**: `hwp_chart_render_pd1210.rs`가 모든 차트 블록에서 라벨 쌍 겹침 0, 모든 연산 하단이 프레임 안, 범례-막대 겹침 0, 글상자 테두리 선 유지, 차트 종류·좁은 셀·여러 출력 경로를 검사한다.
+  4. **2x 캡처 검증**: 라이트·다크에서 차트 블록 3개, 축 라벨 겹침 0, 범례-막대 겹침 0, 하단 프레임 안, 글상자 테두리 1건을 확인하고 블록별 확대 캡처를 남겼다.
+- **Why** 작은 프레임에서 라벨을 줄이거나 밴드를 예약하지 않으면 차트는 읽을 수 없고, 테두리 없는 글상자 안 차트는 개체 경계를 알 수 없다. 기계 측정으로 고정하면 회귀를 캡처 눈대중 없이 잡는다.
+- **Trade-offs** 작은 차트에서는 값 축 눈금과 항목 라벨 일부가 생략된다. 기존 프레임 쌍을 유지하므로 선택·프레임 탐지 규칙은 바뀌지 않는다. 차트 데이터 자체는 바꾸지 않는다.
+- **Alternatives rejected** fixture 높이를 키워 넘침을 숨기기, 라벨 글꼴을 더 줄이기(가독성), 프레임을 키워 밖으로 넘치게 두기(레이아웃 침범), 라벨을 지우기(정보 손실).
+- **Verified by** `cargo test -p consorsoffice-formats --test format_hwp hwp_chart` 16 passed(신규 `hwp_chart_render_pd1210` 포함), `cargo test -p consorsoffice-formats --test format_hwp` 185 passed, `cargo fmt --all -- --check`·`cargo clippy -p consorsoffice-formats --tests -- -D warnings` 통과, 라이트·다크 2x 캡처 `.scratch/captures-pd1210/{10-hwp-chart-light-0@2x.png,10-hwp-chart-dark-0@2x.png,evidence.json}`(블록 3·라벨 겹침 0·범례 겹침 0·하단 프레임 안·글상자 테두리 1), 상세 보고서 `.scratch/report-svg-chart-defect.md`.
+- **Revisit when** 차트 종류·데이터가 늘어 라벨 밴드가 부족하거나, 참조 앱 차트 레이아웃과 여백 기준이 달라지거나, 차트 편집 기능이 렌더 트리를 직접 고칠 때.
+
+## PD-1211: HWP 대화상자 글리프 아이콘의 동일 크기 SVG 교체와 렌더 크기 편차 0 가드 (2027-01-01)
+
+- **Status** 구현 완료·QA 대기(기준 HEAD `c689f470b`; UI: `apps/hwp-studio/src/upstream/ui/dialog-icons.ts` 및 `bookmark-dialog.ts`·`cell-border-bg-dialog.ts`·`char-shape-dialog.ts`·`endnote-shape-dialog.ts`·`equation-props-dialog.ts`·`font-set-dialog.ts`·`page-border-dialog.ts`·`para-shape-tab-builders.ts`·`picture-props-dialog.ts`·`shape-picker.ts`·`style-dialog.ts`·`table-cell-props-dialog.ts`, 앱: `crates/consorsoffice-app/ui/{copilot-preview.js,copilot.css}`, 스타일: `apps/hwp-studio/src/eo-overrides.css`·`upstream/styles/{picture-props.css,table-cell-props.css}`, 시험: `scripts/test-hwp-icon-size-pd1211.mjs`·`scripts/webkit-dom/icon-size-pd1211.mjs`·`scripts/webkit-dom/run.mjs`, 문서: `docs/policy-decisions.md`, 보고서: `.scratch/report-svg-chart-defect.md`).
+- **Context** HWP 중첩 개체 배치 아이콘 5개와 셀 테두리/배경 미리보기·모두/바깥쪽/안쪽 아이콘이 글리프 문자라 렌더 크기가 제각각이었다. 같은 대화상자의 효과 프리셋은 그림 이모지, 각주 모양 드롭다운은 `▾`, 그림 크기 프리셋은 `🔍`·분수 글리프, 코파일럿 오버레이의 단건 수락/거절은 `✓`/`✕` 글리프를 썼다.
+- **Decision (`PD-1211`)**
+  1. **공용 SVG 아이콘**: `dialog-icons.ts`에 24×24 viewBox 하나를 쓰는 `createDialogIcon`을 두고 currentColor 선·`--color-primary` 강조(`data-accent`)를 쓴다. 배치 5종, 캡션 9종, 모서리 3종, 호 3종, 그러데이션 방향 8종, 세로 정렬 3종, 그림자 10종, 방향 8종, 동기 화살표 2종, 테두리 선 5종·프리셋 5종, 동작 5종, 도형 선택 5종, 연결선 6종, 효과 프리셋 3종, 드롭다운 캐럿 1종을 제공한다.
+  2. **대화상자 교체**: `bookmark-dialog`, `cell-border-bg-dialog`, `char-shape-dialog`, `equation-props-dialog`, `font-set-dialog`, `page-border-dialog`, `para-shape-tab-builders`, `picture-props-dialog`, `shape-picker`, `style-dialog`, `table-cell-props-dialog`, `endnote-shape-dialog`의 아이콘 버튼을 SVG로 바꾼다. 그림 효과 프리셋 그리드는 참조 앱 실캡처의 효과 썸네일 구성을 바탕으로 반사/광선/부드러운 가장자리 SVG를 쓰고, 그림 크기 프리셋의 `🔍`는 같은 행 비율 라벨(`1×`, `½`, `⅔`, `³⁄₂`, `×2`)로 맞춘다. 코파일럿 오버레이 단건 수락/거절은 SVG(`compactActionIcon`)로 바꾼다.
+  3. **그룹별 표시 크기**: CSS가 그룹마다 한 크기를 정한다(배치·방향·테두리 16px, 캡션 20px, 동기 화살표 10px, 그림 효과 프리셋 28px, 도형 선택 20px, 셀 전체 선택 10px). 그룹 안 모든 버튼의 SVG 크기가 같아야 한다.
+  4. **기계 가드**: `analyzeIconGroups`가 그룹별 버튼 수, SVG 유무, 버튼 안 포함, SVG 크기 편차(px)를 판정한다. HWP WebKit 단계가 실제 대화상자에서 14그룹 100개 아이콘을 재어 편차 0을 단언한다. Node 시험은 분석기 합성 입력과 CSS·소스 글리프 제거를 검사한다.
+- **Why** 글리프 문자 아이콘은 글꼴·OS·이모지 폰트에 따라 크기와 기준선이 달라져 같은 행에서도 제각각으로 보인다. 공용 24×24 viewBox와 그룹별 CSS 크기를 쓰면 렌더 크기 편차를 0으로 고정하고, 런타임 가드가 회귀를 잡는다.
+- **Trade-offs** 효과 프리셋은 참조 앱처럼 프리셋별 미리보기 그림이 아니라 효과 종류별 대표 SVG 하나를 반복한다(비활성 자리표시 버튼). 상태 문구(`⚠`), 네이티브 선택 상자 라벨(`◆`), 문서 내용 글리프(글머리표 팔레트·번호 매기기·체크박스 표시)와 키보드 표기(`⌘`/`⌥`)는 아이콘 버튼이 아니라 글자로 남긴다.
+- **Alternatives rejected** 그룹별로 글꼴 크기만 맞추기(플랫폼마다 렌더 크기 다름), 이모지·유니코드 글리프 유지, 효과 프리셋을 캡처 없이 상상한 그림으로 그리기, 네이티브 `<option>`에 SVG 넣기.
+- **Verified by** `node --test scripts/test-hwp-icon-size-pd1211.mjs` 4 passed, HWP WebKit 단계 `hwpIconSizePd1215Steps` 1단계 통과(8,057ms, 14그룹 100아이콘 편차 0), `cargo fmt --all -- --check`·`cargo clippy -p consorsoffice-formats --tests -- -D warnings` 통과, `cargo test -p consorsoffice-formats --test format_hwp` 185 passed, 코파일럿 관련 Node 6파일 60건 통과(`test-webui-copilot-r2-polish.mjs` 9·`test-webui-copilot-pd268.mjs` 27 등), 라이트·다크 2x 캡처 `.scratch/captures-pd1211-picture/{40-picture-*-light@2x.png,41-picture-*-icons-light@2x.png,evidence.json}`(반사 15·광선 18·부드러운 가장자리 6, 28px, 편차 0), HWP 도형·셀 테두리 아이콘 캡처 `.scratch/captures-pd1210/21-shape-*-icons-*@2x.png`·`30-cell-border-*@2x.png`, 상세 보고서 `.scratch/report-svg-chart-defect.md`.
+- **Revisit when** 참조 앱의 아이콘 모양·효과 프리셋 썸네일 실캡처를 더 확보하거나, 다른 포맷 대화상자에 글리프 아이콘 버튼이 새로 생기거나, 고대비·강제 색 테마에서 SVG 선 대비가 부족할 때.

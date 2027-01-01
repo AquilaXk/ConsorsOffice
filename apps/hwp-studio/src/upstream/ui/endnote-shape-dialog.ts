@@ -5,6 +5,7 @@ import { HWPUNIT_PER_MM } from '@/core/hwp-constants';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { CommandServices } from '@/command/types';
 import { applyThroughRouter } from './dialog-apply';
+import { createDialogIcon } from './dialog-icons';
 
 import { t } from '../i18n/index.ts';
 type LineTypeChoice = {
@@ -627,10 +628,9 @@ export class EndnoteShapeDialog extends ModalDialog {
       'display:flex;align-items:center;justify-content:center;padding:0 20px 0 8px;',
       'position:relative;cursor:pointer;color:var(--color-text);color-scheme:inherit;',
     ].join('');
-    const arrow = document.createElement('span');
-    arrow.textContent = '▾';
+    const arrow = createDialogIcon('caret-down');
     arrow.dataset.dropdownArrow = '1';
-    arrow.style.cssText = 'position:absolute;right:6px;top:4px;color:var(--color-text-secondary);font-size:11px;';
+    arrow.style.cssText = 'position:absolute;right:6px;top:8px;width:10px;height:10px;color:var(--color-text-secondary);pointer-events:none;';
     button.appendChild(arrow);
     return button;
   }

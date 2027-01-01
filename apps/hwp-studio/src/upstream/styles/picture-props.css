@@ -336,3 +336,42 @@
   width: 160px;
   margin: 0;
 }
+
+/* ── 대화상자 SVG 아이콘 (PD-1211) ── */
+.pp-wrap-btn > svg,
+.pp-caption-btn > svg,
+.pp-corner-btn > svg,
+.pp-grad-dir-btn > svg,
+.pp-valign-btn > svg,
+.pp-shadow-type-btn > svg,
+.pp-dir-btn > svg,
+.pp-dir-spacer > svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.pp-caption-btn > svg {
+  width: 20px;
+  height: 20px;
+}
+.pp-sync-arrow-btn > svg {
+  width: 10px;
+  height: 10px;
+  display: block;
+  pointer-events: none;
+}
+.pp-preset-btn > svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+  flex: none;
+  pointer-events: none;
+}
+.pp-wrap-btn:disabled [data-accent],
+.pp-dir-btn:disabled [data-accent] {
+  fill: currentColor;
+  stroke: currentColor;
+  opacity: 0.7;
+}

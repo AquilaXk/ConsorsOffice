@@ -8,6 +8,7 @@ import { readTableCellInfosByPath } from '@/engine/cell-block-format';
 import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
 
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 import { t as i18nText } from '../i18n/index.ts';
 import { t } from '@/i18n/index.ts';
 const HWPUNIT_PER_MM = 7200 / 25.4;
@@ -319,15 +320,22 @@ export class CellBorderBgDialog extends ModalDialog {
     const presetRow = this.row();
     const presetGroup = document.createElement('div');
     presetGroup.className = 'dialog-btn-group';
-    const presets = [
-      { label: i18nText('dialog.cellBorderBg.buildBorderTab.label.xf7473b'), dirs: [0, 1, 2, 3] },
-      { label: i18nText('dialog.cellBorderBg.buildBorderTab.label.x634f07'), dirs: [0, 1, 2, 3] },
-      { label: i18nText('dialog.cellBorderBg.buildBorderTab.label.x8eb06a'), dirs: [] as number[] },
+    const presets: { label: string; icon: DialogIconName; dirs: number[] }[] = [
+      { label: i18nText('dialog.cellBorderBg.buildBorderTab.label.xf7473b'), icon: 'border-preset-all', dirs: [0, 1, 2, 3] },
+      { label: i18nText('dialog.cellBorderBg.buildBorderTab.label.x634f07'), icon: 'border-preset-outer', dirs: [0, 1, 2, 3] },
+      { label: i18nText('dialog.cellBorderBg.buildBorderTab.label.x8eb06a'), icon: 'border-preset-inner', dirs: [] as number[] },
     ];
     presets.forEach(p => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = p.label;
+      btn.className = 'tcp-preset-btn';
+      btn.title = p.label;
+      btn.setAttribute('aria-label', p.label);
+      btn.appendChild(createDialogIcon(p.icon));
+      const label = document.createElement('span');
+      label.className = 'tcp-preset-label';
+      label.textContent = p.label;
+      btn.appendChild(label);
       btn.addEventListener('click', () => {
         for (const d of p.dirs) this.applyBorderDir(d);
         this.updateBorderPreview();
@@ -341,26 +349,28 @@ export class CellBorderBgDialog extends ModalDialog {
     const previewWrap = document.createElement('div');
     previewWrap.className = 'tcp-border-preview-wrap';
 
-    const mkDirBtn = (text: string, cls: string, dirIdx: number) => {
+    const mkDirBtn = (icon: DialogIconName, label: string, cls: string, dirIdx: number) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `tcp-dir-btn ${cls}`;
-      btn.textContent = text;
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.appendChild(createDialogIcon(icon));
       btn.addEventListener('click', () => { this.applyBorderDir(dirIdx); this.updateBorderPreview(); });
       return btn;
     };
-    previewWrap.appendChild(mkDirBtn('O', 'tcp-dir-all', 4));
-    previewWrap.appendChild(mkDirBtn('▲', 'tcp-dir-top', 2));
+    previewWrap.appendChild(mkDirBtn('border-line-all', '모두', 'tcp-dir-all', 4));
+    previewWrap.appendChild(mkDirBtn('border-line-top', '위쪽', 'tcp-dir-top', 2));
     previewWrap.appendChild(document.createElement('span'));
-    previewWrap.appendChild(mkDirBtn('◀', 'tcp-dir-left', 0));
+    previewWrap.appendChild(mkDirBtn('border-line-left', '왼쪽', 'tcp-dir-left', 0));
     this.borderPreviewSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.borderPreviewSvg.classList.add('tcp-border-preview-svg');
     this.borderPreviewSvg.setAttribute('viewBox', '0 0 120 100');
     this.borderPreviewSvg.setAttribute('aria-hidden', 'true');
     previewWrap.appendChild(this.borderPreviewSvg);
-    previewWrap.appendChild(mkDirBtn('▶', 'tcp-dir-right', 1));
+    previewWrap.appendChild(mkDirBtn('border-line-right', '오른쪽', 'tcp-dir-right', 1));
     previewWrap.appendChild(document.createElement('span'));
-    previewWrap.appendChild(mkDirBtn('▼', 'tcp-dir-bottom', 3));
+    previewWrap.appendChild(mkDirBtn('border-line-bottom', '아래쪽', 'tcp-dir-bottom', 3));
     previewSection.appendChild(previewWrap);
 
     // 선 모양 바로 적용

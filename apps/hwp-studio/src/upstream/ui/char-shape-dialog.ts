@@ -26,6 +26,7 @@ import { compareFontNames } from '../core/font-name-order.ts';
  *  └────────────────────────────────┴─────────────┘
  */
 
+import { createDialogIcon } from './dialog-icons';
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { EventBus } from '@/core/event-bus';
 import type { CharProperties } from '@/core/types';
@@ -727,22 +728,22 @@ export class CharShapeDialog {
     presetRow.className = 'cs-border-presets';
     // 테두리 없음
     const btnNone = document.createElement('button');
-    btnNone.className = 'cs-preset-btn'; btnNone.textContent = '┄'; btnNone.title = i18nText('dialog.charShape.btnNone.tooltip');
+    btnNone.className = 'cs-preset-btn'; btnNone.appendChild(createDialogIcon('border-preset-none')); btnNone.title = i18nText('dialog.charShape.btnNone.tooltip');
     btnNone.addEventListener('click', () => { this.borderTypeSelect.value = '0'; this.updateBorderPreview(); });
     presetRow.appendChild(btnNone);
     // 상자형
     const btnBox = document.createElement('button');
-    btnBox.className = 'cs-preset-btn'; btnBox.textContent = '□'; btnBox.title = i18nText('dialog.charShape.btnBox.tooltip');
+    btnBox.className = 'cs-preset-btn'; btnBox.appendChild(createDialogIcon('border-preset-outer')); btnBox.title = i18nText('dialog.charShape.btnBox.tooltip');
     btnBox.addEventListener('click', () => { this.borderTypeSelect.value = '1'; this.updateBorderPreview(); });
     presetRow.appendChild(btnBox);
     // 격자형 (글자 테두리에는 같은 효과)
     const btnGrid = document.createElement('button');
-    btnGrid.className = 'cs-preset-btn'; btnGrid.textContent = '╬'; btnGrid.title = i18nText('dialog.charShape.btnGrid.tooltip');
+    btnGrid.className = 'cs-preset-btn'; btnGrid.appendChild(createDialogIcon('border-preset-all')); btnGrid.title = i18nText('dialog.charShape.btnGrid.tooltip');
     btnGrid.addEventListener('click', () => { this.borderTypeSelect.value = '1'; this.updateBorderPreview(); });
     presetRow.appendChild(btnGrid);
     // 사용자 정의
     const btnCustom = document.createElement('button');
-    btnCustom.className = 'cs-preset-btn'; btnCustom.textContent = '▣'; btnCustom.title = i18nText('dialog.charShape.btnCustom.tooltip');
+    btnCustom.className = 'cs-preset-btn'; btnCustom.appendChild(createDialogIcon('border-preset-custom')); btnCustom.title = i18nText('dialog.charShape.btnCustom.tooltip');
     presetRow.appendChild(btnCustom);
     borderRight.appendChild(presetRow);
 

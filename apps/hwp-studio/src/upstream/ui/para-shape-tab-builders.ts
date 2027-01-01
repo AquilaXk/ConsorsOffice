@@ -3,6 +3,7 @@
  * ParaShapeDialog에서 분리된 독립 함수로, 클래스에 의존하지 않는다.
  */
 
+import { createDialogIcon, type DialogIconName } from './dialog-icons';
 import { createFieldset, row, label, numberInput, unit } from './para-shape-helpers';
 import { updateFillControls } from './fill-selection';
 import { ptToTabUnits, tabUnitsToPt } from '@/core/tab-units';
@@ -196,12 +197,12 @@ export function buildTabSettingsTab(state: TabState): TabSettingsResult {
   btnCol.className = 'ps-tab-list-btns';
   const delBtn = document.createElement('button');
   delBtn.className = 'dialog-btn ps-tab-del-btn';
-  delBtn.textContent = '\u2715';
+  delBtn.appendChild(createDialogIcon('action-close'));
   delBtn.title = i18nText('dialog.paraShapeTabBuilders.delBtn.tooltip');
   delBtn.addEventListener('click', () => deleteTabStop());
   const delAllBtn = document.createElement('button');
   delAllBtn.className = 'dialog-btn ps-tab-del-btn';
-  delAllBtn.textContent = '\u2715\u2715';
+  delAllBtn.appendChild(createDialogIcon('action-delete-all'));
   delAllBtn.title = i18nText('dialog.paraShapeTabBuilders.delAllBtn.tooltip');
   delAllBtn.addEventListener('click', () => deleteAllTabStops());
   btnCol.appendChild(delBtn);
@@ -495,16 +496,19 @@ export function buildBorderTab(
   // 프리셋 버튼 행
   const presetRow = document.createElement('div');
   presetRow.className = 'ps-border-presets';
-  const presets: [string, string, () => void][] = [
-    ['┄', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.xaf5c2a'), () => applyBorderPreset('none')],
-    ['□', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.xd654a1'), () => applyBorderPreset('box')],
-    ['╬', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.xb1c517'), () => applyBorderPreset('box')],
-    ['▣', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.x0b64ca'), () => {}],
-    ['全', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.x44ed75'), () => applyBorderPreset('toggleAll')],
+  const presets: [DialogIconName, string, () => void][] = [
+    ['border-preset-none', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.xaf5c2a'), () => applyBorderPreset('none')],
+    ['border-preset-outer', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.xd654a1'), () => applyBorderPreset('box')],
+    ['border-preset-all', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.xb1c517'), () => applyBorderPreset('box')],
+    ['border-preset-custom', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.x0b64ca'), () => {}],
+    ['border-line-all', i18nText('dialog.paraShapeTabBuilders.updateBdPreview.label.x44ed75'), () => applyBorderPreset('toggleAll')],
   ];
   for (const [icon, title, handler] of presets) {
     const btn = document.createElement('button');
-    btn.className = 'ps-preset-btn'; btn.textContent = icon; btn.title = title;
+    btn.className = 'ps-preset-btn';
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
+    btn.appendChild(createDialogIcon(icon));
     btn.addEventListener('click', handler);
     presetRow.appendChild(btn);
   }

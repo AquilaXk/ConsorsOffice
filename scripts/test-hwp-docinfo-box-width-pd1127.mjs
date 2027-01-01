@@ -58,11 +58,11 @@ test("PD-1127 assigns content-type width tokens and shared --dialog-label-column
 
   // document-info.ts declares explicit width tokens for every tab's inputs/textareas/combo.
   assert.match(DOC_INFO_TS, /const GENERAL_ROW_WIDTH_TOKENS[\s\S]*?'md',[\s\S]*?'full',[\s\S]*?'lg',[\s\S]*?'sm',[\s\S]*?'sm',[\s\S]*?'xl',[\s\S]*?'xl',[\s\S]*?'xl',/);
-  assert.match(DOC_INFO_TS, /appendTextRow\(meta, 'title', '제목', this\.summary\.title, 'xl'\)/);
-  assert.match(DOC_INFO_TS, /appendTextRow\(meta, 'subject', '주제', this\.summary\.subject, 'xl'\)/);
+  assert.match(DOC_INFO_TS, /appendTextRow\(meta, 'title', '제목', this\.summary\.title, 'full'\)/);
+  assert.match(DOC_INFO_TS, /appendTextRow\(meta, 'subject', '주제', this\.summary\.subject, 'full'\)/);
   assert.match(DOC_INFO_TS, /appendTextRow\(meta, 'author', '지은이', this\.summary\.author, 'xl',/);
   assert.match(DOC_INFO_TS, /appendTextRow\(meta, 'date', '날짜', this\.summary\.date, 'xl',/);
-  assert.match(DOC_INFO_TS, /nameInput\.dataset\.widthToken = 'xl'/);
+  assert.match(DOC_INFO_TS, /nameInput\.dataset\.widthToken = 'full'/);
   assert.match(DOC_INFO_TS, /textarea\.dataset\.widthToken = 'full'/);
   assert.match(DOC_INFO_TS, /\['doc-info-stat-created', '내용 작성 날짜',[^,]+, 'xl'\]/);
   assert.match(DOC_INFO_TS, /\['doc-info-stat-modified', '마지막 저장한 날짜',[^,]+, 'xl'\]/);

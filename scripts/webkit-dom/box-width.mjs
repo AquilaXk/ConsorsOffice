@@ -6,90 +6,144 @@
 
 export const BOX_WIDTH_TOLERANCE_PX = 0.5;
 export const BOX_ALIGN_TOLERANCE_PX = 1;
-export const COMBO_WIDTH_TOLERANCE_PX = 1;
+// A combo whose longest choice needs more than 0.5px beyond the trigger width already renders an
+// ellipsis in WebKit, so the measured need must fit inside half a pixel to keep ellipsis at zero.
+export const COMBO_WIDTH_TOLERANCE_PX = 0.5;
 
 /**
- * PD-1186: full row width is reserved for name and long-text fields. Every control that may keep
- * `--control-width-full` is listed here by its stable control key (`#id`, `aria:…` or element name)
- * with the reason; any other full-width box, input or combo is a runtime `full-abuse` violation.
+ * PD-1186 / PD-1187 (rework 3): full row width is allowed for listed text inputs only - names,
+ * titles, subjects, authors, keywords, descriptions, paths, URLs, formulas and alt text. Reference
+ * captures show these fields spanning the field column (document properties dialog 371px, box 272px
+ * = 73%; options paths wider than half the dialog). Every control that may keep `--control-width-full`
+ * is listed here by its stable control key (`#id`, `aria:…` or element name) with the reason; any
+ * other full-width box, input or combo is a runtime `full-abuse` violation.
  */
 export const FULL_WIDTH_ALLOWLIST = [
-  // Long text / multiple lines, paths, URLs, formulas and alt-text descriptions only.
+  // Names, titles, authors and keywords (reference captures show these fields spanning the field column).
+  { id: "#base-field-name", reason: "필드 이름" },
+  { id: "#base-import-table-name", reason: "테이블 이름" },
+  { id: "#doc-bm-name", reason: "책갈피 이름" },
+  { id: "#doc-cap-new-label", reason: "캡션 레이블 이름" },
+  { id: "#doc-form-name", reason: "양식 컨트롤 이름" },
+  { id: "#doc-lbl-detail-name", reason: "레이블 이름" },
+  { id: "#doc-placeholder-name", reason: "태그 이름" },
+  { id: "#doc-rule-field", reason: "병합 필드 이름" },
+  { id: "#doc-st-name", reason: "스타일 이름" },
+  { id: "#sheet-name-edit-name", reason: "정의 이름" },
+  { id: "#sheet-newcellstyle-name", reason: "셀 스타일 이름" },
+  { id: "#sheet-scenario-name", reason: "시나리오 이름" },
+  { id: "#sheet-ts-name", reason: "표 스타일 이름" },
+  { id: "#slide-audio-record-name", reason: "소리 녹음 이름" },
+  { id: "#pages-template-name", reason: "템플릿 이름" },
+  { id: "#ribbon-rename-name", reason: "리본 표시 이름" },
+  { id: "#doc-opt-ribbon-rename-input", reason: "리본 표시 이름" },
+  { id: "#doc-opt-quick-modify-input", reason: "빠른 실행 표시 이름" },
+  { id: "#export-file-name", reason: "문서 이름" },
+  { id: "#pdf-merge-savename", reason: "저장 파일명" },
+  { id: "#doc-opt-user-name", reason: "사용자 이름" },
+  { id: "#sheet-opt-user-name", reason: "사용자 이름" },
+  { id: "#slide-opt-user-name", reason: "사용자 이름" },
+  { id: "#sheet-note-author", reason: "메모 작성자 이름" },
+  { id: "#doc-prop-title", reason: "문서 제목" },
+  { id: "#doc-prop-subject", reason: "문서 주제" },
+  { id: "#doc-prop-author", reason: "문서 작성자 이름" },
+  { id: "#doc-prop-keywords", reason: "문서 키워드" },
+  { id: "#doc-prop-comments", reason: "문서 설명(긴 텍스트)" },
+  { id: "#doc-src-f-Title", reason: "원본 제목" },
+  { id: "#doc-src-tag", reason: "원본 태그 이름" },
+  { id: "#doc-src-authors", reason: "원본 저자(긴 텍스트)" },
+  { id: "#doc-chart-title-input", reason: "차트 제목" },
+  { id: "#sheet-chart-heading", reason: "차트 제목" },
+  { id: "#sheet-chart-x-title", reason: "차트 축 제목(긴 텍스트)" },
+  { id: "#sheet-chart-y-title", reason: "차트 축 제목(긴 텍스트)" },
+  { id: "#sheet-pchart-title", reason: "차트 제목" },
+  { id: "#slide-chart-heading", reason: "차트 제목" },
+  { id: "#board-chart-title", reason: "차트 제목" },
+  // Long text, paths, URLs, descriptors and alt text.
+  { id: "#doc-cap-text", reason: "캡션 텍스트(긴 텍스트)" },
+  { id: "#doc-form-label", reason: "양식 컨트롤 라벨(긴 텍스트)" },
+  { id: "#doc-greet-fallback", reason: "인사말 텍스트(긴 텍스트)" },
+  { id: "#doc-link-label", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#doc-link-address", reason: "웹 주소·파일 위치(긴 텍스트)" },
+  { id: "#doc-link-current-label", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#doc-link-email-label", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#doc-link-email-address", reason: "전자 메일 주소(긴 텍스트)" },
+  { id: "#sheet-link-text", reason: "표시할 텍스트(긴 텍스트)" },
+  { id: "#sheet-link-address", reason: "주소(긴 텍스트)" },
+  { id: "#sheet-link-tip-text", reason: "화면 설명 텍스트(긴 텍스트)" },
+  { id: "#slide-footer-text", reason: "바닥글 텍스트(긴 텍스트)" },
+  { id: "#slide-hf-header", reason: "머리글 텍스트(긴 텍스트)" },
+  { id: "#slide-hf-footer", reason: "바닥글 텍스트(긴 텍스트)" },
+  { id: "#doc-image-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#sheet-image-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#slide-image-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#doc-chart-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#sheet-chart-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#slide-chart-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#doc-chart-categories", reason: "차트 항목 목록(긴 텍스트)" },
+  { id: "#slide-chart-categories", reason: "차트 항목 목록(긴 텍스트)" },
+  { id: "#doc-shape-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#sheet-shape-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#slide-shape-alt", reason: "대체 텍스트(긴 텍스트)" },
+  { id: "#doc-shape-text", reason: "도형 텍스트(긴 텍스트)" },
+  { id: "#sheet-shape-text", reason: "도형 텍스트(긴 텍스트)" },
+  { id: "#slide-shape-text", reason: "도형 텍스트(긴 텍스트)" },
+  { id: "#doc-tp-alt-title", reason: "표 대체 텍스트 제목(긴 텍스트)" },
+  { id: "#doc-tp-alt-desc", reason: "표 대체 텍스트 설명(긴 텍스트)" },
+  { id: "#doc-wm-text", reason: "워터마크 텍스트(긴 텍스트)" },
+  { id: "#doc-math-ink-latex", reason: "수식 입력(긴 텍스트)" },
+  { id: "#pdf-highlight-text", reason: "주석 문구(긴 텍스트)" },
+  { id: "#doc-opt-save-autorecover-path", reason: "자동 복구 파일 위치(경로)" },
+  { id: "#doc-opt-save-local-path", reason: "기본 로컬 파일 위치(경로)" },
+  { id: "#doc-opt-save-template-path", reason: "기본 개인 서식 파일 위치(경로)" },
+  { id: "#doc-opt-save-server-draft-path", reason: "서버 임시 보관 위치(경로)" },
+  { id: "#pdf-merge-files", reason: "병합 파일 경로" },
+  { id: "#pdf-merge-location", reason: "저장 위치 경로" },
+  { id: "#copilot-provider-url", reason: "엔드포인트 URL(긴 텍스트)" },
+  { id: "#copilot-skill-prompt", reason: "스킬 규칙(긴 텍스트)" },
+  { id: "#formula-input", reason: "수식 입력줄(긴 텍스트)" },
+  // Multi-line text areas.
   { id: "#copilot-custom-instruction", reason: "여러 줄 긴 텍스트" },
   { id: "#copilot-mcp-config", reason: "여러 줄 긴 텍스트" },
-  { id: "#copilot-provider-url", reason: "엔드포인트 URL" },
-  { id: "#copilot-skill-prompt", reason: "스킬 규칙(긴 텍스트)" },
-  { id: "#doc-cap-text", reason: "캡션 텍스트(긴 텍스트)" },
-  { id: "#doc-chart-alt", reason: "대체 텍스트 설명" },
-  { id: "#doc-chart-categories", reason: "차트 항목 목록(긴 텍스트)" },
   { id: "#doc-chart-series", reason: "여러 줄 긴 텍스트" },
   { id: "#doc-comment-input", reason: "여러 줄 긴 텍스트" },
   { id: "#doc-env-from", reason: "여러 줄 긴 텍스트" },
   { id: "#doc-env-to", reason: "여러 줄 긴 텍스트" },
-  { id: "#doc-form-label", reason: "양식 컨트롤 라벨(긴 텍스트)" },
-  { id: "#doc-greet-fallback", reason: "인사말 텍스트(긴 텍스트)" },
-  { id: "#doc-image-alt", reason: "대체 텍스트 설명" },
   { id: "#doc-lbl-text", reason: "여러 줄 긴 텍스트" },
-  { id: "#doc-link-address", reason: "웹 주소·파일 위치(URL)" },
-  { id: "#doc-link-current-label", reason: "표시할 텍스트(긴 텍스트)" },
-  { id: "#doc-link-email-address", reason: "전자 메일 주소(URL)" },
-  { id: "#doc-link-email-label", reason: "표시할 텍스트(긴 텍스트)" },
-  { id: "#doc-link-label", reason: "표시할 텍스트(긴 텍스트)" },
-  { id: "#doc-math-ink-latex", reason: "수식 입력(긴 텍스트)" },
-  { id: "#doc-opt-save-autorecover-path", reason: "자동 복구 파일 위치(경로)" },
-  { id: "#doc-opt-save-local-path", reason: "기본 로컬 파일 위치(경로)" },
-  { id: "#doc-opt-save-server-draft-path", reason: "서버 임시 보관 위치(경로)" },
-  { id: "#doc-opt-save-template-path", reason: "기본 개인 서식 파일 위치(경로)" },
-  { id: "#doc-prop-comments", reason: "문서 설명(긴 텍스트)" },
   { id: "#doc-rule-false", reason: "여러 줄 긴 텍스트" },
   { id: "#doc-rule-true", reason: "여러 줄 긴 텍스트" },
-  { id: "#doc-shape-alt", reason: "대체 텍스트 설명" },
-  { id: "#doc-shape-text", reason: "도형 텍스트(긴 텍스트)" },
-  { id: "#doc-tp-alt-desc", reason: "표 대체 텍스트 설명" },
-  { id: "#doc-wm-text", reason: "워터마크 텍스트(긴 텍스트)" },
-  { id: "#formula-input", reason: "수식 입력줄(긴 텍스트)" },
-  { id: "#pdf-highlight-text", reason: "주석 문구(긴 텍스트)" },
-  { id: "#pdf-merge-files", reason: "병합 파일 경로" },
-  { id: "#pdf-merge-location", reason: "저장 위치 경로" },
-  { id: "#sheet-chart-alt", reason: "대체 텍스트 설명" },
   { id: "#sheet-dv-err", reason: "여러 줄 긴 텍스트" },
   { id: "#sheet-dv-prompt", reason: "여러 줄 긴 텍스트" },
-  { id: "#sheet-image-alt", reason: "대체 텍스트 설명" },
-  { id: "#sheet-link-address", reason: "주소(URL)" },
-  { id: "#sheet-link-text", reason: "표시할 텍스트(긴 텍스트)" },
-  { id: "#sheet-link-tip-text", reason: "화면 설명 텍스트(긴 텍스트)" },
-  { id: "#sheet-name-edit-comment", reason: "설명(긴 텍스트)" },
   { id: "#sheet-note-text", reason: "여러 줄 긴 텍스트" },
   { id: "#sheet-scenario-comment", reason: "설명(긴 텍스트)" },
-  { id: "#sheet-shape-alt", reason: "대체 텍스트 설명" },
-  { id: "#sheet-shape-text", reason: "도형 텍스트(긴 텍스트)" },
-  { id: "#slide-chart-alt", reason: "대체 텍스트 설명" },
-  { id: "#slide-chart-categories", reason: "차트 항목 목록(긴 텍스트)" },
+  { id: "#sheet-name-edit-comment", reason: "설명(긴 텍스트)" },
   { id: "#slide-chart-series", reason: "여러 줄 긴 텍스트" },
-  { id: "#slide-footer-text", reason: "바닥글 텍스트(긴 텍스트)" },
-  { id: "#slide-hf-footer", reason: "바닥글 텍스트(긴 텍스트)" },
-  { id: "#slide-hf-header", reason: "머리글 텍스트(긴 텍스트)" },
-  { id: "#slide-image-alt", reason: "대체 텍스트 설명" },
-  { id: "#slide-shape-alt", reason: "대체 텍스트 설명" },
-  { id: "#slide-shape-text", reason: "도형 텍스트(긴 텍스트)" },
-  { id: "#sp-hf-edit-center", reason: "여러 줄 긴 텍스트" },
   { id: "#sp-hf-edit-left", reason: "여러 줄 긴 텍스트" },
+  { id: "#sp-hf-edit-center", reason: "여러 줄 긴 텍스트" },
   { id: "#sp-hf-edit-right", reason: "여러 줄 긴 텍스트" },
-  // HWP long text, paths and URLs
+  // HWP names, paths and long text.
   { id: "#hyperlink-text", reason: "표시할 문자열(긴 텍스트)" },
-  { id: "#hyperlink-uri", reason: "연결할 주소(URL)" },
-  { id: "#doc-info-description", reason: "문서 설명(여러 줄 긴 텍스트)" },
-  { id: "#doc-info-keywords", reason: "문서 키워드(여러 줄 텍스트 영역)" },
+  { id: "#hyperlink-uri", reason: "연결할 주소(긴 텍스트)" },
+  { id: "#doc-info-title", reason: "문서 제목" },
+  { id: "#doc-info-subject", reason: "문서 주제" },
+  { id: "#doc-info-keywords", reason: "문서 키워드(긴 텍스트)" },
+  { id: "#doc-info-description", reason: "문서 설명(긴 텍스트)" },
   { id: "#doc-info-gen-1", reason: "문서 위치 경로" },
+  { id: "aria:파일 이름", reason: "문서 파일 이름" },
+  { id: "aria:파일 이름만 미리 보기", reason: "파일 이름 미리 보기" },
   { id: "aria:경로 포함 미리 보기", reason: "파일 경로 미리 보기" },
+  { id: "input.bm-name-input", reason: "책갈피 이름" },
+  { id: "input.field-edit-input", reason: "필드 이름·안내 문구" },
   { id: "textarea.field-edit-textarea", reason: "여러 줄 긴 텍스트" },
 ];
 
 /**
- * PD-1187: a combo may exceed the default `md` token only when the measured longest choice needs it.
- * `xl` (248px) additionally needs a documented reason and a measured need above lg here; the runtime
- * audit still measures the longest choice and fails `combo-overwidth`/`combo-xl-exception` when the
- * measurement does not justify it.
+ * PD-1187 (re-verified in rework 3 against reference measurements): a combo may exceed the default
+ * `md` token only when the measured longest choice needs it. Reference combos measure 122px (pivot
+ * options) to 261px (options general screen-tip style), so `lg` 200px matches the spreadsheet save
+ * format combo (198px) and `xl` 248px stays within 13px of the widest reference combo. `xl` additionally
+ * needs a documented reason, a measured need above lg and a longest choice that matches the runtime
+ * measurement; the audit fails `combo-overwidth`/`combo-xl-exception` when any of these is missing.
  */
 export const COMBO_XL_EXCEPTIONS = [
   { id: "#copilot-provider-kind", reason: "제공자 종류 선택지에 사용자 지정 로컬 서버 주소가 포함", longestChoice: "사용자 지정 로컬 서버 (127.0.0.1)", requiredWidth: 201.1 },
@@ -122,8 +176,15 @@ export function comboXlExceptionEntry(item) {
   return controlId ? COMBO_XL_EXCEPTIONS.find((entry) => entry.id === controlId) ?? null : null;
 }
 
-/** Ratio of a token box's width to the dialog's content width above which it dominates a row. */
-export const MAX_TOKEN_CONTENT_RATIO = 0.65;
+/**
+ * Ratio of a token box's width to the dialog's content width above which it dominates a row.
+ * Re-verified in rework 3 against reference captures: options general combos are 18.4-33.0% of the
+ * content width, the save tab format combo is 31.2% and pivot options combos and steppers are 15.9%
+ * and 13.4%. Our dialogs are narrower (338-630px content vs 634-927px reference), so the absolute
+ * reference widths map to md/lg/xl tokens and a combo or number field may never take more than 60%
+ * of the content width (previously 65%).
+ */
+export const MAX_TOKEN_CONTENT_RATIO = 0.60;
 
 const FULL_WIDTH_ALLOWLIST_MAP = new Map(FULL_WIDTH_ALLOWLIST.map((entry) => [entry.id, entry]));
 
@@ -456,7 +517,7 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
       push("token", item, `width ${fmt(item.box.width)}px is none of --control-width-sm ${fmt(tokens.sm)}px, --control-width-md ${fmt(tokens.md)}px${lgPart}${xlPart}, or full (gap ${item.fillGap === null ? "?" : fmt(item.fillGap)}px)`);
       continue;
     }
-    // PD-1187: a valid token width must still leave the row usable: a single box wider than 65% of the
+    // PD-1187: a valid token width must still leave the row usable: a single box wider than 60% of the
     // dialog body content width dominates the row even when its width is one of the shared tokens.
     if (measured !== "full" && Number.isFinite(item.contentWidth) && item.contentWidth > 0
       && item.box.width / item.contentWidth > MAX_TOKEN_CONTENT_RATIO + 0.001) {
@@ -495,6 +556,9 @@ export function analyzeBoxWidths(scopeId, items = [], tokens = { sm: 88, md: 136
           if (exception) {
             if (!(Number.isFinite(exception.requiredWidth) && exception.requiredWidth > (tokens.lg ?? 200))) {
               push("combo-xl-exception", item, `xl exception "${exception.id}" must document a measured need above --control-width-lg ${fmt(tokens.lg ?? 200)}px`);
+            }
+            if (need.longest && exception.longestChoice && need.longest !== exception.longestChoice) {
+              push("combo-xl-exception", item, `xl exception "${exception.id}" documents longest choice "${exception.longestChoice}" but the measured longest choice is "${need.longest}"`);
             }
           } else if (needToken !== "xl") {
             push("combo-overwidth", item, `longest choice "${need.longest}" needs ${fmt(need.requiredWidth)}px; use ${needToken === "overflow" ? "a wider layout" : `--control-width-${needToken} ${fmt(tokens[needToken])}px`} instead of xl`);

@@ -86,7 +86,7 @@ test("HWP SortDialog aligns delimiter input to the second combo start column acr
 test("CI shards 2/4, 3/4, 4/4 cross-OS dialog layout guards stay in place", () => {
   assert.match(SHELL, /#find-dialog\[data-find-layout="word"\] \.find-status-row \{[^}]*width:\s*calc\(100% - 17px\);/);
   assert.match(SHELL, /#find-dialog\[data-find-layout="sheet"\] \.find-status-row \{[^}]*width:\s*calc\(100% - 17px\);/);
-  assert.match(SHELL, /#doc-bm-name-row \.dialog-text-input \{[^}]*flex:\s*none;\s*min-width:\s*0;\s*width:\s*var\(--control-width-md\);/);
+  assert.match(SHELL, /#doc-bm-name-row \.dialog-text-input \{[^}]*flex:\s*1 1 auto;\s*min-width:\s*0;/);
   assert.match(SHELL, /#doc-tabs-dialog \.custom-select\[data-select-id="doc-tab-align-select"\] \{[^}]*left:\s*20px;/);
   assert.match(SHELL, /#doc-tabs-dialog \.custom-select\[data-select-id="doc-tab-leader-select"\] \{[^}]*left:\s*178px;/);
   assert.match(SHELL, /#sheet-series-dialog \.sheet-series-step-row > \.dialog-label:first-child \{/);

@@ -1835,9 +1835,6 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   width: var(--control-width-full);
   min-width: 0;
 }
-.hwp-filename-preview[data-width-token="lg"] {
-  width: var(--control-width-lg);
-}
 .hwp-convert-body .dialog-section {
   margin-bottom: 0;
 }
@@ -1999,10 +1996,4 @@ input[type="number"].dialog-input::-webkit-outer-spin-button {
   max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-/* PD-1187: HWP field name/guide input is a one-line name, not the full row. */
-.field-edit-input {
-  width: var(--control-width-lg);
-  max-width: 100%;
 }

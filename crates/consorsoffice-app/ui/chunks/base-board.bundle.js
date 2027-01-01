@@ -3747,7 +3747,6 @@
       const nameInp = el("input", "dialog-text-input base-dlg-wide-text");
       nameInp.id = "base-import-table-name";
       nameInp.type = "text";
-      nameInp.dataset.widthToken = "xl";
       const nameRow = mkRow("테이블 이름", nameInp, "base-import-name-row");
       modeSel.addEventListener("change", () => { nameRow.hidden = modeSel.value !== "new"; });
 
@@ -4006,7 +4005,6 @@
       };
 
       const nameInput = mkInput("base-field-name", "text", "dialog-text-input base-dlg-wide-text", "필드 이름");
-      nameInput.dataset.widthToken = "xl";
       const typeSelect = mkSel("base-dlg-wide-pick", "필드 유형", "base-field-type");
       for (const ft of M.FIELD_TYPES) addOpt(typeSelect, ft, M.FIELD_TYPE_LABELS[ft]);
       const optsInput = mkInput("base-field-options", "text", "dialog-text-input base-dlg-wide-text", "선택 옵션 (쉼표 구분)");
@@ -7204,7 +7202,7 @@
       }
       {
         const typeSel = domEl(doc, "select", { id: "board-chart-type", className: "dialog-select", "aria-label": "차트 종류" }, Object.entries(CHART_LABELS).map(([value, text]) => domEl(doc, "option", { value, text })));
-        const titleIn = domEl(doc, "input", { id: "board-chart-title", type: "text", className: "dialog-text-input", "aria-label": "제목", "data-width-token": "xl" });
+        const titleIn = domEl(doc, "input", { id: "board-chart-title", type: "text", className: "dialog-text-input", "aria-label": "제목" });
         const addCat = domEl(doc, "button", { id: "btn-board-chart-add-cat", type: "button", className: "dialog-btn", "aria-label": "항목 추가", text: "+ 항목" });
         const addSeries = domEl(doc, "button", { id: "btn-board-chart-add-series", type: "button", className: "dialog-btn", "aria-label": "계열 추가", text: "+ 계열" });
         const top = domEl(doc, "div", { className: "board-chart-top" }, [

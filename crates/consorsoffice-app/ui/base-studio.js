@@ -157,7 +157,6 @@
       };
 
       const nameInput = mkInput("base-field-name", "text", "dialog-text-input base-dlg-wide-text", "필드 이름");
-      nameInput.dataset.widthToken = "xl";
       const typeSelect = mkSel("base-dlg-wide-pick", "필드 유형", "base-field-type");
       for (const ft of M.FIELD_TYPES) addOpt(typeSelect, ft, M.FIELD_TYPE_LABELS[ft]);
       const optsInput = mkInput("base-field-options", "text", "dialog-text-input base-dlg-wide-text", "선택 옵션 (쉼표 구분)");

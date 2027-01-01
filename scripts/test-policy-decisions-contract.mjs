@@ -127,7 +127,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1184).title, /^피벗 조사식·대용량 암호화 경로·전역 목록 초안 수명·ZIP CRC 검증/);
   assert.match(byNumber.get(1185).title, /^피벗 암호화 경계 가드·상한 문구·ZIP 재압축 신뢰 경계/);
   assert.match(byNumber.get(1186).title, /^박스 full 너비 남용 전수 축소·허용 목록 런타임 가드와 콤보 토큰 수렴/);
-  assert.match(byNumber.get(1187).title, /^한 줄 이름·제목 토큰 수렴, 콤보 실측 너비 가드와 행 지배 비율 검사/);
+  assert.match(byNumber.get(1187).title, /^긴 텍스트 full 복원, 콤보 실측 예외 재검증과 행 지배 60% 가드/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

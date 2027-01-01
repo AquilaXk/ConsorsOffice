@@ -21,8 +21,7 @@
 
 .bm-name-input {
   display: block;
-  width: var(--control-width-lg);
-  max-width: 100%;
+  width: 100%;
   height: var(--control-height-sm);
   box-sizing: border-box;
   padding: 0 var(--control-padding-x) 0 calc(var(--control-inset-sm) - var(--control-border-width));

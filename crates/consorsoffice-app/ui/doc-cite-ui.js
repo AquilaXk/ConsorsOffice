@@ -362,7 +362,6 @@
         label.appendChild(document.createTextNode(M().FIELD_LABELS[name]));
         const input = document.createElement("input");
         Object.assign(input, { id: "doc-src-f-" + name, className: "dialog-text-input", type: "text", value: state.values[name] ?? "" });
-        if (name === "Title") input.dataset.widthToken = "xl";
         input.setAttribute("autocomplete", "off");
         row.appendChild(label);
         row.appendChild(input);

@@ -564,7 +564,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-bookmark-dialog .dialog-footer { padding-right: var(--modal-bm-padding-right); }
 #doc-bookmark-dialog .dialog-body > label[for="doc-bm-name"] { display: block; min-width: 0; margin-bottom: var(--space-2); text-align: left; }
 #doc-bm-name-row { align-items: center; gap: var(--space-1); margin-bottom: var(--space-6); }
-#doc-bm-name-row .dialog-text-input { flex: none; min-width: 0; width: var(--control-width-md); }
+#doc-bm-name-row .dialog-text-input { flex: 1 1 auto; min-width: 0; width: var(--control-width-full); }
 #doc-bm-name-row .dialog-btn { width: var(--modal-bm-action-width); flex: none; padding: 0 var(--space-2); }
 #doc-bm-list-row { display: flex; align-items: flex-start; gap: var(--space-1); margin-bottom: var(--space-5); }
 #doc-bookmark-dialog #doc-bm-list { box-sizing: border-box; width: var(--modal-bm-list-width); height: var(--modal-bm-list-height); max-height: none; margin: 0; flex: none; }
@@ -613,8 +613,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #doc-caption-dialog .dialog-body { padding: var(--space-6) var(--modal-cap-padding-right) var(--space-6) var(--modal-cap-padding-left); }
 #doc-caption-dialog .dialog-footer { padding-right: var(--modal-cap-footer-padding-right); }
 #doc-caption-dialog .dialog-body > label[for="doc-cap-text"], #doc-caption-label-dialog .dialog-body > label[for="doc-cap-new-label"] { display: block; min-width: 0; text-align: left; }
-#doc-cap-text { display: block; box-sizing: border-box; width: calc(var(--control-width-full) - var(--modal-cap-input-indent)); margin: var(--space-2) 0 0 var(--modal-cap-input-indent); }
-#doc-cap-new-label { display: block; box-sizing: border-box; width: var(--control-width-lg); margin: var(--space-2) 0 0 var(--modal-cap-input-indent); }
+#doc-cap-text, #doc-cap-new-label { display: block; box-sizing: border-box; width: calc(var(--control-width-full) - var(--modal-cap-input-indent)); margin: var(--space-2) 0 0 var(--modal-cap-input-indent); }
 #doc-caption-dialog .doc-caption-section { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-5) 0 var(--space-4); padding: 0; border: 0; color: var(--color-text); font-size: var(--font-size-sm); font-weight: normal; }
 #doc-caption-dialog .doc-caption-section::after { content: ""; flex: 1 1 auto; border-top: 1px solid var(--ui-border); }
 .doc-caption-options { display: flex; flex-direction: column; gap: var(--modal-cap-row-gap); margin: 0 calc(-1 * var(--modal-cap-option-end)) 0 0; padding-left: var(--modal-cap-option-indent); }
@@ -7697,7 +7696,6 @@ dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-
 dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-fill-mode"],
 dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-line-mode"],
 dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-a11y-sound-scheme"],
-dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-aspect"],
 dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-ribbon-scope"],
 dialog#slide-para-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-para-first-line"],
 dialog#slide-para-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-para-level"],
@@ -7749,6 +7747,7 @@ dialog#sheet-spark-opts-dialog[open] .dialog-wrap .custom-select[data-select-id=
 dialog#sheet-spark-opts-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-spark-min-mode"],
 dialog#sheet-theme-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-theme-fonts"],
 dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-a11y-screentip-style"],
+dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-aspect"],
 dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-ribbon-source"],
 dialog#slide-quick-styles-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-qs-preset"],
 dialog#slide-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-shape-type"],
@@ -7762,25 +7761,6 @@ dialog#sheet-options-dialog[open] .dialog-wrap .custom-select[data-select-id="sh
 dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-bg"],
 dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-fonts"],
 dialog#slide-options-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-opt-save-fmt"] { flex: none; width: var(--control-width-xl); min-width: 0; }
-
-/* PD-1187: one-line names, titles, subjects, authors, keywords and tags take a width token (lg/xl)
-   instead of the full row; only long text, paths, URLs, formulas and alt-text descriptions stay full. */
-.dialog-text-input[data-width-token="sm"] { flex: none; width: var(--control-width-sm); min-width: 0; }
-.dialog-text-input[data-width-token="md"] { flex: none; width: var(--control-width-md); min-width: 0; }
-.dialog-text-input[data-width-token="lg"] { flex: none; width: var(--control-width-lg); min-width: 0; }
-.dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); min-width: 0; }
-#export-dialog .export-row .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); }
-#slide-audio-record-dialog .dialog-text-input[data-width-token="md"] { flex: none; width: var(--control-width-md); }
-#doc-form-dialog .dialog-text-input[data-width-token="lg"] { flex: none; width: var(--control-width-lg); }
-#ribbon-rename-dialog .dialog-row > .dialog-text-input[data-width-token="lg"] { flex: none; width: var(--control-width-lg); }
-#pdf-splitmerge-dialog .pdf-sm-row .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); }
-
-/* PD-1187: chart titles and style names declare xl tokens; their dialogs must not flex-grow them. */
-#sheet-chart-dialog .dialog-text-input[data-width-token="xl"],
-#doc-chart-dialog .dialog-text-input[data-width-token="xl"],
-#slide-chart-dialog .dialog-text-input[data-width-token="xl"],
-#sheet-table-style-dialog .dialog-text-input[data-width-token="xl"],
-#doc-style-edit-dialog .dialog-row .dialog-text-input[data-width-token="xl"] { flex: none; width: var(--control-width-xl); min-width: 0; }
 
 /* PD-1187: restored box tokens and row-ratio limits for watch/pivot/table ranges. */
 #sheet-watch-add-dialog #sheet-watch-add-ref,

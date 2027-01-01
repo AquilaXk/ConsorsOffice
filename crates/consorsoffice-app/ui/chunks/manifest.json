@@ -15,9 +15,9 @@
       "lazy": true,
       "output": "chunks/base-board.bundle.js",
       "fileCount": 15,
-      "sourceBytes": 446738,
-      "bundleBytes": 448714,
-      "sha256": "35bd124c1bee17d0158dcc47bd92de246853c8cd791f0d9000d94deeffd1d255",
+      "sourceBytes": 446628,
+      "bundleBytes": 448604,
+      "sha256": "723a644062988e54053d16309c618b69ee5941d6010532b6e9097200eccf6ed0",
       "files": [
         "base-model.js",
         "base-query-cache.js",

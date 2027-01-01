@@ -3837,3 +3837,176 @@ fn nested_cell_rpc_ops_and_note_ref_memo() {
         assert!(panel_guard.contains(op), "host allow-list contains {op}");
     }
 }
+
+#[test]
+fn cell_and_header_footer_property_mutation_ops_roundtrip_through_dispatch() {
+    use hwp2x::model::{
+        ApplyPageTarget, HeaderFooter, InlineControl, Paragraph, PictureObject, Run, ShapeKind,
+        ShapeObject, Table, TextWrapMode,
+    };
+    use hwp2x::{EditCommand, HwpUnit};
+
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let mut session = HwpEditorSession::create_blank(Some("cell-header-props.hwp".to_string()));
+    {
+        let doc = session.editor_mut().core_mut().document_mut();
+        let mut table = Table::new_grid(1, 1, 2, HwpUnit::from_mm(100.0));
+        let mut picture_para = Paragraph::default();
+        picture_para.runs.push(Run::control(
+            0,
+            InlineControl::Picture(PictureObject {
+                bin_item_id: 1,
+                width: HwpUnit::from_mm(30.0),
+                height: HwpUnit::from_mm(20.0),
+                treat_as_char: false,
+                wrap_mode: TextWrapMode::Square,
+                alt_text: String::new(),
+            }),
+        ));
+        let mut shape_para = Paragraph::default();
+        shape_para.runs.push(Run::control(
+            0,
+            InlineControl::Shape(Box::new(ShapeObject {
+                kind: ShapeKind::Rectangle,
+                width: HwpUnit::from_mm(35.0),
+                height: HwpUnit::from_mm(12.0),
+                stroke_color: hwp2x::ColorRef::BLACK,
+                stroke_width: HwpUnit::from_mm(0.25),
+                fill_color: Some(hwp2x::ColorRef::WHITE),
+                ..ShapeObject::default()
+            })),
+        ));
+        table.cell_mut(0, 0).expect("cell0").paragraphs = vec![picture_para];
+        table.cell_mut(0, 1).expect("cell1").paragraphs = vec![shape_para.clone()];
+        let section = &mut doc.sections[0];
+        section.headers.push(HeaderFooter {
+            is_footer: false,
+            target: ApplyPageTarget::Both,
+            paragraphs: vec![Paragraph::from_text("머리말"), shape_para.clone()],
+        });
+        section.paragraphs[0]
+            .runs
+            .push(Run::control(0, InlineControl::Table(Box::new(table))));
+        let _ = section;
+    }
+    let _ = session
+        .editor_mut()
+        .core_mut()
+        .execute(EditCommand::RecalculateTables);
+    let sid = reg
+        .insert(session, "win-cell-hf", now)
+        .expect("insert session");
+
+    let cell_path = json!([{ "controlIdx": 0, "cellIdx": 0, "cellParaIdx": 0 }]);
+    let set_cell_picture = call(
+        &reg,
+        "win-cell-hf",
+        json!({
+            "op": "setCellPictureProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": cell_path,
+            "innerControlIdx": 0,
+            "patch": { "width": 9000, "rotationAngle": 30, "captionText": "셀 그림" },
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(set_cell_picture["ok"], true, "{set_cell_picture}");
+    assert_eq!(
+        set_cell_picture["result"]["width"], 9000,
+        "{set_cell_picture}"
+    );
+    assert_eq!(
+        set_cell_picture["result"]["rotationAngle"], 30,
+        "{set_cell_picture}"
+    );
+    assert_eq!(
+        set_cell_picture["result"]["captionText"], "셀 그림",
+        "{set_cell_picture}"
+    );
+    assert_eq!(
+        set_cell_picture["editorCache"]["sections"][0]["paragraphs"][0]["tables"][0]["cells"][0]
+            ["paragraphControls"][0][0]["pictureProps"]["rotationAngle"],
+        30,
+        "{set_cell_picture}"
+    );
+
+    let set_cell_shape = call(
+        &reg,
+        "win-cell-hf",
+        json!({
+            "op": "setCellShapeProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": [{ "controlIndex": 0, "cellIndex": 1, "cellParaIndex": 0 }],
+            "controlIndex": 0,
+            "patch": { "width": 8000, "fillType": "gradient", "gradientType": 2 },
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(set_cell_shape["ok"], true, "{set_cell_shape}");
+    assert_eq!(set_cell_shape["result"]["width"], 8000, "{set_cell_shape}");
+    assert_eq!(
+        set_cell_shape["result"]["gradientType"], 2,
+        "{set_cell_shape}"
+    );
+
+    let set_hf_shape = call(
+        &reg,
+        "win-cell-hf",
+        json!({
+            "op": "setHeaderFooterShapeProperties",
+            "sessionId": sid,
+            "section": 0,
+            "kind": "header",
+            "outerParaIdx": 4294967295u64,
+            "outerControlIdx": 0,
+            "para": 1,
+            "controlIndex": 0,
+            "patch": { "height": 1500, "captionText": "머리말 도형" },
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(set_hf_shape["ok"], true, "{set_hf_shape}");
+    assert_eq!(set_hf_shape["result"]["height"], 1500, "{set_hf_shape}");
+    assert_eq!(
+        set_hf_shape["result"]["captionText"], "머리말 도형",
+        "{set_hf_shape}"
+    );
+    assert_eq!(
+        set_hf_shape["editorCache"]["headerFooters"]["0"]["headers"][0]["paragraphControls"][1]
+            ["controls"][0]["shapeProps"]["height"],
+        1500,
+        "{set_hf_shape}"
+    );
+
+    let invalid = call(
+        &reg,
+        "win-cell-hf",
+        json!({
+            "op": "setCellPictureProperties",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "cellPath": [{ "controlIdx": 0, "cellIdx": 5, "cellParaIdx": 0 }],
+            "innerControlIdx": 0,
+            "patch": { "rotationAngle": 10 },
+        }),
+        now,
+    );
+    assert_eq!(invalid["ok"], false, "{invalid}");
+
+    let closed = call(
+        &reg,
+        "win-cell-hf",
+        json!({ "op": "close", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(closed["closed"], true, "{closed}");
+}

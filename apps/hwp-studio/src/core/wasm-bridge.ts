@@ -1618,7 +1618,7 @@ export class WasmBridge {
   private pictureControlAt(sec: number, para: number, ci: number): Record<string, unknown> | null {
     const paragraph = this.cachedParagraph(sec, para);
     if (!paragraph) return null;
-    const pictures = paragraph.controls.filter((c) => c.kind === 'picture');
+    const pictures = paragraph.controls.filter((c) => c.kind === 'picture' || c.kind === 'emf');
     return pictures[ci] ?? null;
   }
 
@@ -5191,8 +5191,171 @@ export class WasmBridge {
     const text = paras[paraIdx] ?? '';
     return JSON.stringify({ ok: hf.exists === true, paraCount: Math.max(1, paras.length), charCount: [...text].length, text });
   }
-  getHeaderFooterPictureProperties(): null { return null; }
-  setHeaderFooterPictureProperties(): string { return UNSUPPORTED_JSON; }
+  private headerFooterEntryAt(
+    sec: number,
+    outerParaIdx: number,
+    outerControlIdx: number,
+    kind?: 'header' | 'footer',
+  ): { entry: Record<string, unknown>; kind: 'header' | 'footer' } | null {
+    const parsed = this.headerFooterBySection.get(sec);
+    if (!isRecord(parsed)) return null;
+    const sentinel = 0xffffffff;
+    const defIndex = outerParaIdx === sentinel ? outerControlIdx : outerParaIdx;
+    if (!Number.isInteger(defIndex) || defIndex < 0) return null;
+    const kinds: Array<'header' | 'footer'> = kind === 'header' || kind === 'footer' ? [kind] : ['header', 'footer'];
+    for (const candidate of kinds) {
+      const list = candidate === 'header' ? parsed.headers : parsed.footers;
+      if (!Array.isArray(list)) continue;
+      const item = list[defIndex];
+      if (isRecord(item)) return { entry: item, kind: candidate };
+    }
+    return null;
+  }
+
+  private headerFooterParagraphControls(entry: Record<string, unknown>, para: number): Array<Record<string, unknown>> {
+    const list = Array.isArray(entry.paragraphControls) ? entry.paragraphControls : [];
+    const raw = list[para];
+    const items = Array.isArray(raw)
+      ? raw
+      : isRecord(raw) && Array.isArray(raw.controls)
+        ? raw.controls
+        : [];
+    return items.filter((c): c is Record<string, unknown> => isRecord(c));
+  }
+
+  private findHeaderFooterPictureControl(
+    sec: number,
+    outerParaIdx: number,
+    outerControlIdx: number,
+    para: number,
+    ci: number,
+    kind?: 'header' | 'footer',
+  ): { control: Record<string, unknown>; kind: 'header' | 'footer' } | null {
+    const kinds: Array<'header' | 'footer'> = kind === 'header' || kind === 'footer' ? [kind] : ['header', 'footer'];
+    for (const candidate of kinds) {
+      const hit = this.headerFooterEntryAt(sec, outerParaIdx, outerControlIdx, candidate);
+      if (!hit) continue;
+      const controls = this.headerFooterParagraphControls(hit.entry, para);
+      const pictures = controls.filter((c) => c.kind === 'picture' || c.kind === 'emf');
+      const control = pictures[ci];
+      if (control) return { control, kind: hit.kind };
+    }
+    return null;
+  }
+
+  private findHeaderFooterShapeControl(
+    sec: number,
+    outerParaIdx: number,
+    outerControlIdx: number,
+    para: number,
+    ci: number,
+    kind?: 'header' | 'footer',
+  ): { control: Record<string, unknown>; kind: 'header' | 'footer' } | null {
+    const kinds: Array<'header' | 'footer'> = kind === 'header' || kind === 'footer' ? [kind] : ['header', 'footer'];
+    for (const candidate of kinds) {
+      const hit = this.headerFooterEntryAt(sec, outerParaIdx, outerControlIdx, candidate);
+      if (!hit) continue;
+      const controls = this.headerFooterParagraphControls(hit.entry, para);
+      const shapes = controls.filter((c) => c.kind === 'shape');
+      const control = ci < shapes.length
+        ? shapes[ci]
+        : controls.filter((c) => c.kind === 'textbox')[ci - shapes.length];
+      if (control) return { control, kind: hit.kind };
+    }
+    return null;
+  }
+
+  getHeaderFooterPictureProperties(
+    sec: number,
+    outerParaIdx: number,
+    outerControlIdx: number,
+    para: number,
+    ci: number,
+    kind?: 'header' | 'footer',
+  ): PictureProperties | null {
+    const hit = this.findHeaderFooterPictureControl(
+      Number(sec), Number(outerParaIdx), Number(outerControlIdx), Number(para), Number(ci), kind,
+    );
+    if (!hit || !isRecord(hit.control.pictureProps)) return null;
+    const props = {} as PictureProperties;
+    Object.assign(props, hit.control.pictureProps);
+    return props;
+  }
+
+  setHeaderFooterPictureProperties(
+    sec: number,
+    outerParaIdx: number,
+    outerControlIdx: number,
+    para: number,
+    ci: number,
+    patch: Record<string, unknown>,
+    kind?: 'header' | 'footer',
+  ): string {
+    this.requireSessionId();
+    const hit = this.findHeaderFooterPictureControl(
+      Number(sec), Number(outerParaIdx), Number(outerControlIdx), Number(para), Number(ci), kind,
+    );
+    if (!hit || !isRecord(hit.control.pictureProps)) {
+      throw new Error('그림 컨트롤을 찾을 수 없습니다.');
+    }
+    this.enqueueMutationOp('setHeaderFooterPictureProperties', {
+      section: Number(sec),
+      kind: hit.kind,
+      outerParaIdx: Number(outerParaIdx),
+      outerControlIdx: Number(outerControlIdx),
+      para: Number(para),
+      controlIndex: Number(ci),
+      patch: patch ?? {},
+    }, true);
+    Object.assign(hit.control.pictureProps as Record<string, unknown>, patch ?? {});
+    return JSON.stringify({ ok: true });
+  }
+
+  getHeaderFooterShapeProperties(
+    sec: number,
+    outerParaIdx: number,
+    outerControlIdx: number,
+    para: number,
+    ci: number,
+    kind?: 'header' | 'footer',
+  ): ShapeProperties | null {
+    const hit = this.findHeaderFooterShapeControl(
+      Number(sec), Number(outerParaIdx), Number(outerControlIdx), Number(para), Number(ci), kind,
+    );
+    if (!hit || !isRecord(hit.control.shapeProps)) return null;
+    const props = {} as ShapeProperties;
+    Object.assign(props, hit.control.shapeProps);
+    return props;
+  }
+
+  setHeaderFooterShapeProperties(
+    sec: number,
+    outerParaIdx: number,
+    outerControlIdx: number,
+    para: number,
+    ci: number,
+    patch: Record<string, unknown>,
+    kind?: 'header' | 'footer',
+  ): string {
+    this.requireSessionId();
+    const hit = this.findHeaderFooterShapeControl(
+      Number(sec), Number(outerParaIdx), Number(outerControlIdx), Number(para), Number(ci), kind,
+    );
+    if (!hit || !isRecord(hit.control.shapeProps)) {
+      throw new Error('도형 컨트롤을 찾을 수 없습니다.');
+    }
+    this.enqueueMutationOp('setHeaderFooterShapeProperties', {
+      section: Number(sec),
+      kind: hit.kind,
+      outerParaIdx: Number(outerParaIdx),
+      outerControlIdx: Number(outerControlIdx),
+      para: Number(para),
+      controlIndex: Number(ci),
+      patch: patch ?? {},
+    }, true);
+    Object.assign(hit.control.shapeProps as Record<string, unknown>, patch ?? {});
+    return JSON.stringify({ ok: true });
+  }
   getHeaderFooterPreviewPage(): number { return 0; }
   navigateHeaderFooterByPage(): null { return null; }
   renderHeaderFooterEditPreviewToCanvas(): void {}
@@ -5253,8 +5416,133 @@ export class WasmBridge {
     Object.assign(control.pictureProps as Record<string, unknown>, patch ?? {});
     return JSON.stringify({ ok: true });
   }
-  getCellPicturePropertiesByPath(): null { return null; }
-  setCellPicturePropertiesByPath(): string { return UNSUPPORTED_JSON; }
+  private parseCellPathArg(cellPath: unknown): NormalizedCellStep[] | null {
+    if (typeof cellPath === 'string') {
+      if (!cellPath.trim()) return null;
+      try {
+        const parsed = parseWasmJson(cellPath, (item): item is unknown => true, 'cellPath');
+        const steps = normalizeCellPath(parsed);
+        return steps.length > 0 ? steps : null;
+      } catch {
+        return null;
+      }
+    }
+    if (!Array.isArray(cellPath)) return null;
+    const steps = normalizeCellPath(cellPath);
+    return steps.length > 0 ? steps : null;
+  }
+
+  private hydrateCachedTableArray(raw: unknown): Map<number, CachedTable> {
+    const out = new Map<number, CachedTable>();
+    if (!Array.isArray(raw)) return out;
+    for (const entry of raw) {
+      const nested = hydrateCachedTable(entry);
+      if (nested) out.set(nested.tableIndex, nested);
+    }
+    return out;
+  }
+
+  private resolveObjectCellContext(
+    sec: number,
+    para: number,
+    cellPath: NormalizedCellStep[],
+  ): { controls: Array<Record<string, unknown>>; tables: Map<number, CachedTable> } | null {
+    const top = this.cachedParagraph(sec, para);
+    if (!top) return null;
+    let controls = top.controls;
+    let tables = top.tables;
+    for (const step of cellPath) {
+      const table = tables?.get(step.controlIndex);
+      if (table) {
+        const cols = Math.max(1, table.colCount);
+        const row = Math.floor(step.cellIndex / cols);
+        const col = step.cellIndex % cols;
+        const cell = table.cells.get(`${row}:${col}`);
+        if (!cell) return null;
+        controls = cell.paragraphControls[step.cellParaIndex] ?? [];
+        tables = cell.paragraphTables?.[step.cellParaIndex] ?? new Map();
+        continue;
+      }
+      if (step.cellIndex !== 0) return null;
+      const boxes = controls.filter((c) => c.kind === 'shape' || c.kind === 'textbox');
+      const box = boxes[step.controlIndex];
+      if (!box || !Array.isArray(box.paragraphData)) return null;
+      const raw = box.paragraphData[step.cellParaIndex];
+      if (!isRecord(raw)) return null;
+      controls = Array.isArray(raw.controls)
+        ? raw.controls.filter((c): c is Record<string, unknown> => isRecord(c))
+        : [];
+      tables = this.hydrateCachedTableArray(raw.tables);
+    }
+    return { controls, tables };
+  }
+
+  private cellPictureControlAt(
+    sec: number,
+    para: number,
+    cellPath: unknown,
+    ci: number,
+  ): Record<string, unknown> | null {
+    const steps = this.parseCellPathArg(cellPath);
+    if (!steps) return null;
+    const context = this.resolveObjectCellContext(sec, para, steps);
+    if (!context) return null;
+    const pictures = context.controls.filter((c) => c.kind === 'picture' || c.kind === 'emf');
+    return pictures[ci] ?? null;
+  }
+
+  private cellShapeControlAt(
+    sec: number,
+    para: number,
+    cellPath: unknown,
+    ci: number,
+  ): Record<string, unknown> | null {
+    const steps = this.parseCellPathArg(cellPath);
+    if (!steps) return null;
+    const context = this.resolveObjectCellContext(sec, para, steps);
+    if (!context) return null;
+    const shapes = context.controls.filter((c) => c.kind === 'shape');
+    if (ci < shapes.length) return shapes[ci];
+    return context.controls.filter((c) => c.kind === 'textbox')[ci - shapes.length] ?? null;
+  }
+
+  getCellPicturePropertiesByPath(
+    sec: number,
+    para: number,
+    cellPath: unknown,
+    ci: number,
+  ): PictureProperties | null {
+    const control = this.cellPictureControlAt(Number(sec), Number(para), cellPath, Number(ci));
+    if (!control || !isRecord(control.pictureProps)) return null;
+    const props = {} as PictureProperties;
+    Object.assign(props, control.pictureProps);
+    return props;
+  }
+
+  setCellPicturePropertiesByPath(
+    sec: number,
+    para: number,
+    cellPath: unknown,
+    ci: number,
+    patch: Record<string, unknown>,
+  ): string {
+    this.requireSessionId();
+    const steps = this.parseCellPathArg(cellPath);
+    if (!steps) throw new Error('셀 경로가 올바르지 않습니다.');
+    const control = this.cellPictureControlAt(Number(sec), Number(para), steps, Number(ci));
+    if (!control || !isRecord(control.pictureProps)) {
+      throw new Error('그림 컨트롤을 찾을 수 없습니다.');
+    }
+    this.enqueueMutationOp('setCellPictureProperties', {
+      section: Number(sec),
+      para: Number(para),
+      cellPath: steps,
+      innerControlIdx: Number(ci),
+      patch: patch ?? {},
+    }, true);
+    Object.assign(control.pictureProps as Record<string, unknown>, patch ?? {});
+    return JSON.stringify({ ok: true });
+  }
   relocateFloatingPicture(): string { return UNSUPPORTED_JSON; }
   capturePictureTransform(): number { return 0; }
   swapPictureTransform(): void {}
@@ -5284,8 +5572,43 @@ export class WasmBridge {
     Object.assign(control.shapeProps as Record<string, unknown>, patch ?? {});
     return JSON.stringify({ ok: true });
   }
-  getCellShapePropertiesByPath(): null { return null; }
-  setCellShapePropertiesByPath(): string { return UNSUPPORTED_JSON; }
+  getCellShapePropertiesByPath(
+    sec: number,
+    para: number,
+    cellPath: unknown,
+    ci: number,
+  ): ShapeProperties | null {
+    const control = this.cellShapeControlAt(Number(sec), Number(para), cellPath, Number(ci));
+    if (!control || !isRecord(control.shapeProps)) return null;
+    const props = {} as ShapeProperties;
+    Object.assign(props, control.shapeProps);
+    return props;
+  }
+
+  setCellShapePropertiesByPath(
+    sec: number,
+    para: number,
+    cellPath: unknown,
+    ci: number,
+    patch: Record<string, unknown>,
+  ): string {
+    this.requireSessionId();
+    const steps = this.parseCellPathArg(cellPath);
+    if (!steps) throw new Error('셀 경로가 올바르지 않습니다.');
+    const control = this.cellShapeControlAt(Number(sec), Number(para), steps, Number(ci));
+    if (!control || !isRecord(control.shapeProps)) {
+      throw new Error('도형 컨트롤을 찾을 수 없습니다.');
+    }
+    this.enqueueMutationOp('setCellShapeProperties', {
+      section: Number(sec),
+      para: Number(para),
+      cellPath: steps,
+      innerControlIdx: Number(ci),
+      patch: patch ?? {},
+    }, true);
+    Object.assign(control.shapeProps as Record<string, unknown>, patch ?? {});
+    return JSON.stringify({ ok: true });
+  }
   getShapeText(): string { return ''; }
   changeShapeZOrder(): string { return UNSUPPORTED_JSON; }
   applyShapeZOrderPairs(): string { return UNSUPPORTED_JSON; }

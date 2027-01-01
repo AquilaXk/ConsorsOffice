@@ -1,4 +1,6 @@
 import type { CommandDef } from '../types';
+import type { CellPathLike } from '@/core/types';
+import { noteObjectTypeForRef } from '@/engine/input-handler-picture';
 import { CharShapeDialog } from '@/ui/char-shape-dialog';
 import { ParaShapeDialog } from '@/ui/para-shape-dialog';
 import { NumberingDialog } from '@/ui/numbering-dialog';
@@ -473,8 +475,38 @@ export const formatCommands: CommandDef[] = [
           dialog.open(ref.sec, ref.ppi, ref.ci, ref.cellIdx, ref.cellParaIdx, ref.noteRef, ref.cellPath, ref.headerFooter);
           return;
         }
+        if (ref.noteRef) {
+          const noteRef = ref.noteRef;
+          const objectType = noteObjectTypeForRef(ref);
+          void (async () => {
+            try {
+              await services.wasm.prefetchNoteObjectProperties(noteRef, objectType);
+            } catch (err) {
+              console.warn('[format:object-properties] 각주·미주 개체 속성 조회 실패:', err);
+              return;
+            }
+            const dialog = new PicturePropsDialog(services.wasm, services.eventBus, services);
+            dialog.open(ref.sec, ref.ppi, ref.ci, ref.type, ref.headerFooter, undefined, undefined, noteRef);
+          })();
+          return;
+        }
         const dialog = new PicturePropsDialog(services.wasm, services.eventBus, services);
-        dialog.open(ref.sec, ref.ppi, ref.ci, ref.type);
+        const cellPath: CellPathLike | undefined = ref.cellPath ?? (
+          ref.cellIdx !== undefined
+          && ref.cellParaIdx !== undefined
+          && ref.outerTableControlIdx !== undefined
+          && (ref.type === 'shape' || ref.type === 'line' || ref.type === 'image' || ref.type === 'ole')
+            ? [{
+                controlIdx: ref.outerTableControlIdx,
+                cellIdx: ref.cellIdx,
+                cellParaIdx: ref.cellParaIdx,
+              }]
+            : undefined
+        );
+        dialog.open(
+          ref.sec, ref.ppi, ref.ci, ref.type, ref.headerFooter,
+          cellPath, cellPath ? ref.ci : undefined, ref.noteRef,
+        );
         return;
       }
 

@@ -809,5 +809,6 @@
   "test-hwp-object-props-remaining-pd1204.mjs": 1,
   "test-hwp-object-props-align-pd1206.mjs": 1,
   "test-hwp-object-props-align-pd1207.mjs": 1,
+  "test-hwp-object-props-rpc-pd1208.mjs": 1,
   "test-webui-removed-wording-guard.mjs": 1
 }

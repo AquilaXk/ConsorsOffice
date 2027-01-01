@@ -9,8 +9,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use hwp2x::model::{Document, InlineControl};
+use hwp2x::model::{Document, InlineControl, Paragraph};
 use serde_json::{Map, Value};
+
+use super::session::HwpCellPathStep;
 
 use crate::ConsorsOfficeError;
 
@@ -146,6 +148,10 @@ pub const SHAPE_EXT_KEYS: &[&str] = &[
     "description",
 ];
 
+/// Native picture keys accepted for EMF controls, which have no wrap/alt-text fields in the
+/// public `hwp2x` model. They are stored in the session metadata so the dialog round-trips.
+pub(crate) const EMF_COMPAT_EXT_KEYS: &[&str] = &["description", "treatAsChar", "textWrap"];
+
 fn invalid(key: &str, message: &str) -> ConsorsOfficeError {
     ConsorsOfficeError::InvalidArgument(format!("{key} {message}"))
 }
@@ -217,7 +223,20 @@ fn validate_ext_value(key: &str, value: &Value) -> Result<Option<Value>, Consors
         | "captionIncludeMargin"
         | "reflectionEnabled"
         | "glowEnabled"
-        | "softEdgeEnabled" => expect_bool(key, value)?,
+        | "softEdgeEnabled"
+        | "treatAsChar" => expect_bool(key, value)?,
+        "textWrap" => expect_enum(
+            key,
+            value,
+            &[
+                "Square",
+                "Tight",
+                "Through",
+                "TopAndBottom",
+                "BehindText",
+                "InFrontOfText",
+            ],
+        )?,
         "vertRelTo" => expect_enum(key, value, &["Paper", "Page", "Para"])?,
         "horzRelTo" => expect_enum(key, value, &["Paper", "Page", "Column", "Para"])?,
         "horzAlign" => expect_enum(key, value, &["Left", "Center", "Right", "Outside"])?,
@@ -322,6 +341,7 @@ fn textbox_geometry_fingerprint(tb: &hwp2x::model::TextBoxObject) -> String {
 fn object_fingerprint(control: &InlineControl) -> Option<(&'static str, String)> {
     match control {
         InlineControl::Picture(pic) => Some(("picture", format!("p{}", pic.bin_item_id))),
+        InlineControl::Emf(emf) => Some(("picture", format!("p{}", emf.bin_item_id))),
         InlineControl::Shape(shape) => {
             let mut points = String::new();
             for (x, y) in &shape.points {
@@ -572,6 +592,472 @@ fn migrate_legacy_textbox_keys(doc: &Document, props: &mut BTreeMap<String, Valu
             props.entry(new_key.clone()).or_insert(value);
         }
     }
+}
+
+/// Header/footer sub-list selector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderFooterKind {
+    Header,
+    Footer,
+}
+
+impl HeaderFooterKind {
+    pub fn parse(raw: &str) -> Result<Self, ConsorsOfficeError> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "header" | "head" => Ok(Self::Header),
+            "footer" | "foot" => Ok(Self::Footer),
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
+                "머리말/꼬리말 구분({other})이 올바르지 않습니다."
+            ))),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Header => "header",
+            Self::Footer => "footer",
+        }
+    }
+}
+
+fn textbox_like_paragraph(
+    paragraph: &Paragraph,
+    ordinal: usize,
+    para_index: usize,
+) -> Option<&Paragraph> {
+    paragraph
+        .runs
+        .iter()
+        .filter_map(|run| match run.control.as_ref() {
+            Some(InlineControl::TextBox(tb)) => Some(tb.paragraphs.as_slice()),
+            Some(InlineControl::Shape(shape)) => Some(shape.paragraphs.as_slice()),
+            _ => None,
+        })
+        .nth(ordinal)?
+        .get(para_index)
+}
+
+fn textbox_like_paragraph_mut(
+    paragraph: &mut Paragraph,
+    ordinal: usize,
+    para_index: usize,
+) -> Option<&mut Paragraph> {
+    paragraph
+        .runs
+        .iter_mut()
+        .filter_map(|run| match run.control.as_mut() {
+            Some(InlineControl::TextBox(tb)) => Some(tb.paragraphs.as_mut_slice()),
+            Some(InlineControl::Shape(shape)) => Some(shape.paragraphs.as_mut_slice()),
+            _ => None,
+        })
+        .nth(ordinal)?
+        .get_mut(para_index)
+}
+
+fn descend_cell_step<'a>(
+    paragraph: &'a Paragraph,
+    step: &HwpCellPathStep,
+) -> Result<&'a Paragraph, ConsorsOfficeError> {
+    if let Some(table) = paragraph.tables().nth(step.control_index) {
+        let cols = usize::from(table.col_count.max(1));
+        let row = step.cell_index / cols;
+        let col = step.cell_index % cols;
+        if let Some(cell) = table.cell(row, col) {
+            return cell.paragraphs.get(step.para_index).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "셀 문단({})을 찾을 수 없습니다.",
+                    step.para_index
+                ))
+            });
+        }
+        if step.cell_index != 0 {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "표 셀({:?}:{})을 찾을 수 없습니다.",
+                step, step.cell_index
+            )));
+        }
+    } else if step.cell_index != 0 {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "표 컨트롤({})을 찾을 수 없습니다.",
+            step.control_index
+        )));
+    }
+    textbox_like_paragraph(paragraph, step.control_index, step.para_index).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "셀 문단({}:{})을 찾을 수 없습니다.",
+            step.control_index, step.para_index
+        ))
+    })
+}
+
+/// Resolves a nested table-cell or text-box path from a root paragraph.
+pub(crate) fn resolve_cell_path<'a>(
+    doc: &'a Document,
+    section: usize,
+    para: usize,
+    path: &[HwpCellPathStep],
+) -> Result<&'a Paragraph, ConsorsOfficeError> {
+    if path.len() > 16 {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+            "셀 주소 깊이가 한도를 초과했습니다.".to_string(),
+        ));
+    }
+    let mut current = doc
+        .sections
+        .get(section)
+        .and_then(|sec| sec.paragraphs.get(para))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("문단 위치를 찾을 수 없습니다.".to_string())
+        })?;
+    for step in path {
+        current = descend_cell_step(current, step)?;
+    }
+    Ok(current)
+}
+
+fn descend_cell_step_mut<'a>(
+    paragraph: &'a mut Paragraph,
+    step: &HwpCellPathStep,
+) -> Result<&'a mut Paragraph, ConsorsOfficeError> {
+    let table_cols = paragraph
+        .tables()
+        .nth(step.control_index)
+        .map(|table| usize::from(table.col_count.max(1)));
+    if let Some(cols) = table_cols {
+        let row = step.cell_index / cols;
+        let col = step.cell_index % cols;
+        let has_cell = paragraph
+            .tables()
+            .nth(step.control_index)
+            .and_then(|table| table.cell(row, col))
+            .is_some();
+        if has_cell {
+            let table = paragraph
+                .tables_mut()
+                .nth(step.control_index)
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "표 컨트롤({})을 찾을 수 없습니다.",
+                        step.control_index
+                    ))
+                })?;
+            let cell = table.cell_mut(row, col).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "표 셀({row},{col})을 찾을 수 없습니다."
+                ))
+            })?;
+            return cell.paragraphs.get_mut(step.para_index).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "셀 문단({})을 찾을 수 없습니다.",
+                    step.para_index
+                ))
+            });
+        }
+        if step.cell_index != 0 {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "표 셀({row},{col})을 찾을 수 없습니다."
+            )));
+        }
+    } else if step.cell_index != 0 {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "표 컨트롤({})을 찾을 수 없습니다.",
+            step.control_index
+        )));
+    }
+    textbox_like_paragraph_mut(paragraph, step.control_index, step.para_index).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "셀 문단({}:{})을 찾을 수 없습니다.",
+            step.control_index, step.para_index
+        ))
+    })
+}
+
+/// Resolves a nested path for mutation.
+pub(crate) fn resolve_cell_path_mut<'a>(
+    doc: &'a mut Document,
+    section: usize,
+    para: usize,
+    path: &[HwpCellPathStep],
+) -> Result<&'a mut Paragraph, ConsorsOfficeError> {
+    if path.len() > 16 {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+            "셀 주소 깊이가 한도를 초과했습니다.".to_string(),
+        ));
+    }
+    let mut current = doc
+        .sections
+        .get_mut(section)
+        .and_then(|sec| sec.paragraphs.get_mut(para))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("문단 위치를 찾을 수 없습니다.".to_string())
+        })?;
+    for step in path {
+        current = descend_cell_step_mut(current, step)?;
+    }
+    Ok(current)
+}
+
+/// Resolves a header/footer inner paragraph.
+pub(crate) fn resolve_header_footer_paragraph(
+    doc: &Document,
+    section: usize,
+    kind: HeaderFooterKind,
+    definition_index: usize,
+    para: usize,
+) -> Result<&Paragraph, ConsorsOfficeError> {
+    let sec = doc.sections.get(section).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "구역 인덱스({section})가 문서 범위를 벗어났습니다."
+        ))
+    })?;
+    let list = match kind {
+        HeaderFooterKind::Header => &sec.headers,
+        HeaderFooterKind::Footer => &sec.footers,
+    };
+    let item = list.get(definition_index).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말({definition_index})을 찾을 수 없습니다."
+        ))
+    })?;
+    item.paragraphs.get(para).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말 문단({para})을 찾을 수 없습니다."
+        ))
+    })
+}
+
+pub(crate) fn resolve_header_footer_paragraph_mut(
+    doc: &mut Document,
+    section: usize,
+    kind: HeaderFooterKind,
+    definition_index: usize,
+    para: usize,
+) -> Result<&mut Paragraph, ConsorsOfficeError> {
+    let sec = doc.sections.get_mut(section).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "구역 인덱스({section})가 문서 범위를 벗어났습니다."
+        ))
+    })?;
+    let list = match kind {
+        HeaderFooterKind::Header => &mut sec.headers,
+        HeaderFooterKind::Footer => &mut sec.footers,
+    };
+    let item = list.get_mut(definition_index).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말({definition_index})을 찾을 수 없습니다."
+        ))
+    })?;
+    item.paragraphs.get_mut(para).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(format!(
+            "머리말/꼬리말 문단({para})을 찾을 수 없습니다."
+        ))
+    })
+}
+
+/// Assigns stable metadata keys to nested objects in document order.
+///
+/// Body-level objects keep the original `obj:v2:{section}:...` keys. Objects nested inside
+/// tables/text boxes use a separate `cell` namespace and header/footer descendants use `hf`,
+/// so inserting or deleting preceding body paragraphs does not move their metadata.
+pub(crate) struct NestedObjectKeyState {
+    section: usize,
+    scope: &'static str,
+    counts: HashMap<(&'static str, String), usize>,
+}
+
+impl NestedObjectKeyState {
+    pub(crate) fn for_cell(section: usize) -> Self {
+        Self {
+            section,
+            scope: "cell",
+            counts: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn for_header_footer(section: usize) -> Self {
+        Self {
+            section,
+            scope: "hf",
+            counts: HashMap::new(),
+        }
+    }
+
+    pub(crate) fn next_key(&mut self, control: &InlineControl) -> Option<String> {
+        let (kind, fingerprint) = object_fingerprint(control)?;
+        let digest = fingerprint_digest(&fingerprint);
+        let count = self.counts.entry((kind, digest.clone())).or_insert(0);
+        let key = format!(
+            "obj:v2:{}:{}:{}:{}:{}",
+            self.scope, self.section, kind, digest, *count
+        );
+        *count += 1;
+        Some(key)
+    }
+}
+
+struct KeyScanner<'a> {
+    state: NestedObjectKeyState,
+    target_paragraph: *const Paragraph,
+    target_kind: &'static str,
+    target_ordinal: usize,
+    found: Option<String>,
+    _marker: std::marker::PhantomData<&'a Paragraph>,
+}
+
+impl<'a> KeyScanner<'a> {
+    fn new(
+        state: NestedObjectKeyState,
+        target_paragraph: &'a Paragraph,
+        target_kind: &'static str,
+        target_ordinal: usize,
+    ) -> Self {
+        Self {
+            state,
+            target_paragraph: target_paragraph as *const Paragraph,
+            target_kind,
+            target_ordinal,
+            found: None,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    fn visit_paragraph(&mut self, paragraph: &'a Paragraph) {
+        if self.found.is_some() {
+            return;
+        }
+        let mut ordinals: HashMap<&'static str, usize> = HashMap::new();
+        for run in &paragraph.runs {
+            let Some(control) = run.control.as_ref() else {
+                continue;
+            };
+            if let Some((kind, _)) = object_fingerprint(control) {
+                let entry = ordinals.entry(kind).or_insert(0);
+                let ordinal = *entry;
+                *entry += 1;
+                let key = self.state.next_key(control);
+                if std::ptr::eq(paragraph, self.target_paragraph)
+                    && kind == self.target_kind
+                    && ordinal == self.target_ordinal
+                {
+                    self.found = key;
+                    return;
+                }
+            }
+            match control {
+                InlineControl::Table(table) => {
+                    for row in &table.rows {
+                        for cell in &row.cells {
+                            for child in &cell.paragraphs {
+                                self.visit_paragraph(child);
+                                if self.found.is_some() {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+                InlineControl::TextBox(tb) => {
+                    for child in &tb.paragraphs {
+                        self.visit_paragraph(child);
+                        if self.found.is_some() {
+                            return;
+                        }
+                    }
+                }
+                InlineControl::Shape(shape) => {
+                    for child in &shape.paragraphs {
+                        self.visit_paragraph(child);
+                        if self.found.is_some() {
+                            return;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Key for an object inside a table cell or text box of a body section.
+pub(crate) fn nested_cell_object_key(
+    doc: &Document,
+    section: usize,
+    target: &Paragraph,
+    obj_kind: &'static str,
+    ordinal: usize,
+) -> Option<String> {
+    let mut scanner = KeyScanner::new(
+        NestedObjectKeyState::for_cell(section),
+        target,
+        obj_kind,
+        ordinal,
+    );
+    let sec = doc.sections.get(section)?;
+    for paragraph in &sec.paragraphs {
+        for run in &paragraph.runs {
+            let Some(control) = run.control.as_ref() else {
+                continue;
+            };
+            match control {
+                InlineControl::Table(table) => {
+                    for row in &table.rows {
+                        for cell in &row.cells {
+                            for child in &cell.paragraphs {
+                                scanner.visit_paragraph(child);
+                                if scanner.found.is_some() {
+                                    return scanner.found;
+                                }
+                            }
+                        }
+                    }
+                }
+                InlineControl::TextBox(tb) => {
+                    for child in &tb.paragraphs {
+                        scanner.visit_paragraph(child);
+                        if scanner.found.is_some() {
+                            return scanner.found;
+                        }
+                    }
+                }
+                InlineControl::Shape(shape) => {
+                    for child in &shape.paragraphs {
+                        scanner.visit_paragraph(child);
+                        if scanner.found.is_some() {
+                            return scanner.found;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    scanner.found
+}
+
+/// Key for an object inside a header/footer paragraph or nested container.
+pub(crate) fn nested_header_footer_object_key(
+    doc: &Document,
+    section: usize,
+    target: &Paragraph,
+    obj_kind: &'static str,
+    ordinal: usize,
+) -> Option<String> {
+    let mut scanner = KeyScanner::new(
+        NestedObjectKeyState::for_header_footer(section),
+        target,
+        obj_kind,
+        ordinal,
+    );
+    let sec = doc.sections.get(section)?;
+    for item in sec.headers.iter().chain(sec.footers.iter()) {
+        for paragraph in &item.paragraphs {
+            scanner.visit_paragraph(paragraph);
+            if scanner.found.is_some() {
+                return scanner.found;
+            }
+        }
+    }
+    scanner.found
 }
 
 #[cfg(test)]

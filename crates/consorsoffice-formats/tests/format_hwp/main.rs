@@ -12,6 +12,7 @@ mod image_fixture;
 #[path = "../pages_fixture/mod.rs"]
 mod pages_fixture;
 
+mod hwp_cell_header_props_pd1208;
 mod hwp_chart_data_pd1194;
 mod hwp_chart_remaining_pd1195;
 mod hwp_control_layout_pd1193;

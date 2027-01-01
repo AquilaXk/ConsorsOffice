@@ -7,14 +7,11 @@
  * 필요하다.** 커맨드는 `services` 가 아니라 `WasmBridge` 만 받으므로 여기서 `wasm` 기준으로
  * 두고 양쪽이 함께 쓴다.
  *
- * 원본의 분기 구조를 조건·인자 순서까지 그대로 옮겼다. 그래서 원본이 갖고 있던 비대칭
- * (도형 분기가 `headerFooter` 를 보지 않는 것)도 그대로다 — `getObjectProps` 주석 참고.
- *
- * 분기가 갈라지면 적용과 되돌리기가 서로 다른 개체를 만지게 된다 — HF 그림이 그 예다
- * (본문 lookup 으로 떨어지면 조용히 아무것도 안 바뀐다).
+ * 그림과 도형 모두 `noteRef` → `headerFooter` → `cellPath` → 본문 순서로 주소를 해석한다.
+ * 조회와 적용이 같은 분기를 쓰므로 되돌리기도 같은 개체를 만진다.
  */
 
-import type { CellPathLike } from '@/core/types';
+import type { CellPathLike, NoteControlRef } from '@/core/types';
 import type { WasmBridge } from '@/core/wasm-bridge';
 
 /** 선택 개체 ref — `cursor.selectedPictureRef` 와 정합 (headerFooter optional, [Task #831]). */
@@ -24,22 +21,58 @@ export type ObjectPropsRef = {
   ci: number;
   type: string;
   cellPath?: CellPathLike;
+  objectKind?: string;
+  noteRef?: NoteControlRef & { objectType?: string };
   headerFooter?: { kind: 'header' | 'footer'; outerParaIdx: number; outerControlIdx: number };
 };
 
-/**
- * 선택 개체의 현재 속성.
- *
- * **분기가 대칭이 아니다** — `type === 'shape'` 는 `cellPath` 만 보고 `headerFooter` 는 보지
- * 않는다(그림 분기는 본다). 머리말/꼬리말 안의 도형은 본문 lookup 으로 떨어질 수 있다.
- * 이 비대칭은 `command/commands/insert.ts` 에 있던 원본 그대로이며(옮기면서 조건·인자 순서를
- * 바꾸지 않았다) 이 모듈이 만든 것이 아니다. 고치려면 HF 안에 도형이 실제로 놓이는지와
- * `getSelectedPictureRef` 가 도형에 `headerFooter` 를 채우는 경로가 있는지부터 확인해야 해서
- * 별건으로 둔다. `setObjectProps` 도 같은 비대칭을 그대로 갖는다 — 조회와 적용이 갈리면
- * 되돌리기가 다른 개체를 만지므로 **둘은 반드시 같은 모양이어야 한다.**
- */
+/** 선택 개체의 현재 속성: 각주/미주 → 머리말/꼬리말 → 셀 경로 → 본문 순서로 조회한다. */
+
+/** Same note object-type mapping as `noteObjectTypeForRef`, kept local to avoid an import cycle. */
+function noteObjectTypeForRef(ref: ObjectPropsRef): string {
+  const hinted = ref.noteRef?.objectType ?? ref.objectKind;
+  if (typeof hinted === 'string') {
+    switch (hinted) {
+      case 'picture':
+      case 'image':
+        return 'picture';
+      case 'equation': return 'equation';
+      case 'line': return 'line';
+      case 'chart':
+      case 'ole':
+        return 'chart';
+      case 'table': return 'table';
+      case 'textbox': return 'textbox';
+      case 'shape':
+      case 'group':
+        return 'shape';
+      default:
+        break;
+    }
+  }
+  switch (ref.type) {
+    case 'image': return 'picture';
+    case 'equation': return 'equation';
+    case 'line': return 'line';
+    case 'ole': return 'chart';
+    default: return 'shape';
+  }
+}
 export function getObjectProps(wasm: WasmBridge, ref: ObjectPropsRef): Record<string, unknown> {
+  if (ref.noteRef) {
+    return wasm.getNoteObjectProperties(ref.noteRef, noteObjectTypeForRef(ref));
+  }
   if (ref.type === 'shape') {
+    if (ref.headerFooter) {
+      return wasm.getHeaderFooterShapeProperties(
+        ref.sec,
+        ref.headerFooter.outerParaIdx,
+        ref.headerFooter.outerControlIdx,
+        ref.ppi,
+        ref.ci,
+        ref.headerFooter.kind,
+      ) as unknown as Record<string, unknown>;
+    }
     if (ref.cellPath && ref.cellPath.length > 0) {
       return wasm.getCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci) as unknown as Record<string, unknown>;
     }
@@ -54,6 +87,7 @@ export function getObjectProps(wasm: WasmBridge, ref: ObjectPropsRef): Record<st
       ref.headerFooter.outerControlIdx,
       ref.ppi,
       ref.ci,
+      ref.headerFooter.kind,
     ) as unknown as Record<string, unknown>;
   }
   if (ref.cellPath && ref.cellPath.length > 0) {
@@ -73,7 +107,21 @@ export function setObjectProps(
   ref: ObjectPropsRef,
   props: Record<string, unknown>,
 ): unknown {
+  if (ref.noteRef) {
+    return wasm.setNoteObjectProperties(ref.noteRef, noteObjectTypeForRef(ref), props);
+  }
   if (ref.type === 'shape') {
+    if (ref.headerFooter) {
+      return wasm.setHeaderFooterShapeProperties(
+        ref.sec,
+        ref.headerFooter.outerParaIdx,
+        ref.headerFooter.outerControlIdx,
+        ref.ppi,
+        ref.ci,
+        props,
+        ref.headerFooter.kind,
+      );
+    }
     if (ref.cellPath && ref.cellPath.length > 0) {
       return wasm.setCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci, props);
     }
@@ -87,6 +135,7 @@ export function setObjectProps(
       ref.ppi,
       ref.ci,
       props,
+      ref.headerFooter.kind,
     );
   }
   if (ref.cellPath && ref.cellPath.length > 0) {

@@ -66,6 +66,8 @@
     "insertClickHere", "updateClickHere", "removeClickHere", "removeFieldAt",
     "insertHyperlink", "updateHyperlink", "removeHyperlink",
     "setPictureProperties", "setShapeProperties",
+    "setCellPictureProperties", "setCellShapeProperties",
+    "setHeaderFooterPictureProperties", "setHeaderFooterShapeProperties",
   ]);
   // Scripts are required (the editor is a bundled web app with zero WASM); modals keep alert/confirm dialogs
   // working. `allow-same-origin` is deliberately absent: with it the frame would share this

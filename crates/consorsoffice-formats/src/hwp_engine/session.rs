@@ -44,8 +44,10 @@ use super::note_props::{
     patch_hwp5_note_meta, patch_hwpx_note_meta, read_note_meta, NoteObjectProps,
 };
 use super::object_props::{
-    lookup_object_ext, merge_ext_patch, migrate_legacy_object_props, overlay_ext,
-    stable_object_key, PICTURE_EXT_KEYS, SHAPE_EXT_KEYS,
+    lookup_object_ext, merge_ext_patch, migrate_legacy_object_props, nested_cell_object_key,
+    nested_header_footer_object_key, overlay_ext, resolve_cell_path, resolve_cell_path_mut,
+    resolve_header_footer_paragraph, resolve_header_footer_paragraph_mut, stable_object_key,
+    HeaderFooterKind, EMF_COMPAT_EXT_KEYS, PICTURE_EXT_KEYS, SHAPE_EXT_KEYS,
 };
 use super::object_render::{augment_page_tree, has_visual_object_props};
 use super::{
@@ -394,9 +396,19 @@ fn build_cached_table_entries(
     table: &Table,
     table_index: usize,
     occurrences: &[FieldOccurrence],
+    object_props: &BTreeMap<String, Value>,
     total_tables_cached: &mut usize,
     truncated: &mut bool,
+    depth: usize,
 ) -> BuiltCachedTable {
+    if depth > 16 {
+        *truncated = true;
+        return BuiltCachedTable {
+            dims: serde_json::json!({}),
+            bboxes: Value::Array(Vec::new()),
+            cells: Vec::new(),
+        };
+    }
     let rows = table.rows.len();
     let cols = usize::from(table.col_count.max(1));
     let dims = if paragraph_path.is_empty() {
@@ -458,12 +470,17 @@ fn build_cached_table_entries(
                     cell_index,
                     para_index: cp_idx,
                 });
-                paragraph_controls.push(paragraph_controls_json(
+                let doc = inner.document();
+                paragraph_controls.push(paragraph_controls_json_with(
                     cp,
                     section,
                     outer_para,
                     &path,
                     occurrences,
+                    Some((inner, doc, object_props, NestedCacheScope::Cell)),
+                    total_tables_cached,
+                    truncated,
+                    depth,
                 ));
                 let mut nested_values = Vec::new();
                 let mut nested_ord = 0usize;
@@ -479,8 +496,10 @@ fn build_cached_table_entries(
                                 nested,
                                 nested_ord,
                                 occurrences,
+                                object_props,
                                 total_tables_cached,
                                 truncated,
+                                depth + 1,
                             );
                             nested_values.push(serde_json::json!({
                                 "tableIndex": nested_ord,
@@ -724,7 +743,7 @@ pub struct HwpClickHereProps {
 /// One table-cell addressing step: `control_index` is the table ordinal inside the parent
 /// paragraph, `cell_index` is `row * col_count + col` in that table, and `para_index` is the
 /// paragraph inside the cell. Nested tables chain steps in outermost-first order.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, serde::Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, serde::Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct HwpCellPathStep {
     #[serde(alias = "controlIdx")]
@@ -3211,9 +3230,15 @@ impl HwpEditorSession {
             }
             if let Ok(raw) = self.inner.get_header_footer_json(s) {
                 if let Ok(mut val) = serde_json::from_str::<Value>(&raw) {
-                    if let Some(section) = self.inner.document().sections.get(s) {
-                        enrich_header_footer_json(&mut val, section, s, field_occurrences);
-                    }
+                    enrich_header_footer_json(
+                        &mut val,
+                        &self.inner,
+                        s,
+                        field_occurrences,
+                        &self.object_props,
+                        &mut total_tables_cached,
+                        &mut truncated,
+                    );
                     header_footers.insert(s, val);
                 }
             }
@@ -3258,10 +3283,13 @@ impl HwpEditorSession {
                 );
                 enrich_object_controls(
                     &mut controls,
-                    self.inner.document(),
+                    &self.inner,
                     s,
                     p,
+                    field_occurrences,
                     &self.object_props,
+                    &mut total_tables_cached,
+                    &mut truncated,
                 );
                 enrich_note_controls(
                     &mut controls,
@@ -3301,8 +3329,10 @@ impl HwpEditorSession {
                                         model_table,
                                         table_idx,
                                         field_occurrences,
+                                        &self.object_props,
                                         &mut total_tables_cached,
                                         &mut truncated,
+                                        0,
                                     );
                                     tables.push(HwpCachedTable {
                                         table_index: table_idx,
@@ -4008,44 +4038,28 @@ impl HwpEditorSession {
         self.commit_direct_mutation()
     }
 
-    /// Returns the native properties of the `ci`-th picture control in `(section, para)`.
+    /// Returns the native properties of the `ci`-th picture or EMF control in `(section, para)`.
     pub fn get_picture_properties(
         &self,
         section: usize,
         para: usize,
         ci: usize,
     ) -> Result<Value, ConsorsOfficeError> {
-        let paragraph = self
-            .inner
-            .document()
+        let doc = self.inner.document();
+        let paragraph = doc
             .sections
             .get(section)
             .and_then(|s| s.paragraphs.get(para))
             .ok_or_else(|| {
                 ConsorsOfficeError::InvalidArgument("그림 위치를 찾을 수 없습니다.".to_string())
             })?;
-        let picture = paragraph
-            .runs
-            .iter()
-            .filter_map(|run| match &run.control {
-                Some(InlineControl::Picture(pic)) => Some(pic),
-                _ => None,
-            })
-            .nth(ci)
-            .ok_or_else(|| {
-                ConsorsOfficeError::InvalidArgument(format!(
-                    "그림 컨트롤({ci})을 찾을 수 없습니다."
-                ))
-            })?;
-        let ext = lookup_object_ext(
-            &self.object_props,
-            self.inner.document(),
-            section,
-            para,
-            "picture",
-            ci,
-        );
-        Ok(picture_props_json(picture, ext))
+        let control = nth_picture_control(paragraph, ci).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("그림 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let ext = lookup_object_ext(&self.object_props, doc, section, para, "picture", ci);
+        picture_props_for_control(control, ext).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("그림 컨트롤({ci})을 찾을 수 없습니다."))
+        })
     }
 
     /// Applies a partial picture property patch and returns the updated properties.
@@ -4056,30 +4070,41 @@ impl HwpEditorSession {
         ci: usize,
         patch: &Value,
     ) -> Result<Value, ConsorsOfficeError> {
-        let key = stable_object_key(self.inner.document(), section, para, "picture", ci)
-            .ok_or_else(|| {
+        let (key, target_is_emf) = {
+            let doc = self.inner.document();
+            let paragraph = doc
+                .sections
+                .get(section)
+                .and_then(|s| s.paragraphs.get(para))
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument("그림 위치를 찾을 수 없습니다.".to_string())
+                })?;
+            let control = nth_picture_control(paragraph, ci).ok_or_else(|| {
                 ConsorsOfficeError::InvalidArgument(format!(
                     "그림 컨트롤({ci})을 찾을 수 없습니다."
                 ))
             })?;
+            let key = stable_object_key(doc, section, para, "picture", ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            (key, matches!(control, InlineControl::Emf(_)))
+        };
         let mut ext = object_ext_entry(self.object_props.get(&key));
-        merge_ext_patch(&mut ext, patch, PICTURE_EXT_KEYS)?;
+        let allowed = picture_ext_keys(target_is_emf);
+        merge_ext_patch(&mut ext, patch, &allowed)?;
+        if target_is_emf {
+            ensure_emf_compat_defaults(&mut ext);
+        }
         {
             let paragraph = self.paragraph_mut(section, para)?;
-            let picture = paragraph
-                .runs
-                .iter_mut()
-                .filter_map(|run| match &mut run.control {
-                    Some(InlineControl::Picture(pic)) => Some(pic),
-                    _ => None,
-                })
-                .nth(ci)
-                .ok_or_else(|| {
-                    ConsorsOfficeError::InvalidArgument(format!(
-                        "그림 컨트롤({ci})을 찾을 수 없습니다."
-                    ))
-                })?;
-            apply_picture_patch(picture, patch)?;
+            let control = nth_picture_control_mut(paragraph, ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            apply_picture_control_patch(control, patch)?;
             paragraph.line_segs.clear();
         }
         store_object_ext(&mut self.object_props, &key, ext);
@@ -4094,55 +4119,25 @@ impl HwpEditorSession {
         para: usize,
         ci: usize,
     ) -> Result<Value, ConsorsOfficeError> {
-        let paragraph = self
-            .inner
-            .document()
+        let doc = self.inner.document();
+        let paragraph = doc
             .sections
             .get(section)
             .and_then(|s| s.paragraphs.get(para))
             .ok_or_else(|| {
                 ConsorsOfficeError::InvalidArgument("도형 위치를 찾을 수 없습니다.".to_string())
             })?;
-        let shapes: Vec<_> = paragraph
-            .runs
-            .iter()
-            .filter_map(|run| match &run.control {
-                Some(InlineControl::Shape(shape)) => Some(shape.as_ref()),
-                _ => None,
-            })
-            .collect();
-        if let Some(shape) = shapes.get(ci) {
-            let ext = lookup_object_ext(
-                &self.object_props,
-                self.inner.document(),
-                section,
-                para,
-                "shape",
-                ci,
-            );
-            return Ok(shape_props_json(shape, ext));
-        }
-        let textbox_idx = ci.saturating_sub(shapes.len());
-        let textboxes: Vec<_> = paragraph
-            .runs
-            .iter()
-            .filter_map(|run| match &run.control {
-                Some(InlineControl::TextBox(tb)) => Some(tb.as_ref()),
-                _ => None,
-            })
-            .collect();
-        let tb = textboxes.get(textbox_idx).ok_or_else(|| {
+        let (kind, ordinal) = shape_target(paragraph, ci).ok_or_else(|| {
             ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
         })?;
-        let ext = lookup_object_ext(
-            &self.object_props,
-            self.inner.document(),
-            section,
-            para,
-            "textbox",
-            textbox_idx,
-        );
-        Ok(textbox_props_json(tb, ext))
+        let control = nth_shape_control(paragraph, kind, ordinal).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let key = stable_object_key(doc, section, para, kind, ordinal);
+        let ext = key.as_deref().and_then(|k| self.object_props.get(k));
+        shape_props_for_control(control, ext).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })
     }
 
     /// Applies a partial shape/text box property patch and returns the updated properties.
@@ -4153,76 +4148,47 @@ impl HwpEditorSession {
         ci: usize,
         patch: &Value,
     ) -> Result<Value, ConsorsOfficeError> {
-        let shape_count = self
-            .inner
-            .document()
-            .sections
-            .get(section)
-            .and_then(|s| s.paragraphs.get(para))
-            .map(|p| {
-                p.runs
-                    .iter()
-                    .filter(|run| matches!(run.control, Some(InlineControl::Shape(_))))
-                    .count()
-            })
-            .unwrap_or(0);
-        let (kind, ordinal) = if ci < shape_count {
-            ("shape", ci)
-        } else {
-            ("textbox", ci.saturating_sub(shape_count))
-        };
-        let key = stable_object_key(self.inner.document(), section, para, kind, ordinal)
-            .ok_or_else(|| {
+        let (key, kind, ordinal) = {
+            let doc = self.inner.document();
+            let paragraph = doc
+                .sections
+                .get(section)
+                .and_then(|s| s.paragraphs.get(para))
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument("도형 위치를 찾을 수 없습니다.".to_string())
+                })?;
+            let (kind, ordinal) = shape_target(paragraph, ci).ok_or_else(|| {
                 ConsorsOfficeError::InvalidArgument(format!(
                     "도형 컨트롤({ci})을 찾을 수 없습니다."
                 ))
             })?;
+            if nth_shape_control(paragraph, kind, ordinal).is_none() {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                )));
+            }
+            let key = stable_object_key(doc, section, para, kind, ordinal).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            (key, kind, ordinal)
+        };
         let mut ext = object_ext_entry(self.object_props.get(&key));
         merge_ext_patch(&mut ext, patch, SHAPE_EXT_KEYS)?;
         {
             let paragraph = self.paragraph_mut(section, para)?;
-            if ci < shape_count {
-                let shape = paragraph
-                    .runs
-                    .iter_mut()
-                    .filter_map(|run| match &mut run.control {
-                        Some(InlineControl::Shape(shape)) => Some(shape.as_mut()),
-                        _ => None,
-                    })
-                    .nth(ci)
-                    .ok_or_else(|| {
-                        ConsorsOfficeError::InvalidArgument(format!(
-                            "도형 컨트롤({ci})을 찾을 수 없습니다."
-                        ))
-                    })?;
-                apply_shape_patch(shape, patch)?;
-            } else {
-                let textbox_idx = ci.saturating_sub(shape_count);
-                let tb = paragraph
-                    .runs
-                    .iter_mut()
-                    .filter_map(|run| match &mut run.control {
-                        Some(InlineControl::TextBox(tb)) => Some(tb.as_mut()),
-                        _ => None,
-                    })
-                    .nth(textbox_idx)
-                    .ok_or_else(|| {
-                        ConsorsOfficeError::InvalidArgument(format!(
-                            "도형 컨트롤({ci})을 찾을 수 없습니다."
-                        ))
-                    })?;
-                apply_textbox_patch(tb, patch)?;
-            }
+            let control = nth_shape_control_mut(paragraph, kind, ordinal).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            apply_shape_control_patch(control, patch)?;
             paragraph.line_segs.clear();
         }
         let new_key = if kind == "textbox" {
-            stable_object_key(self.inner.document(), section, para, kind, ordinal).ok_or_else(
-                || {
-                    ConsorsOfficeError::InvalidArgument(format!(
-                        "도형 컨트롤({ci})을 찾을 수 없습니다."
-                    ))
-                },
-            )?
+            stable_object_key(self.inner.document(), section, para, kind, ordinal)
+                .unwrap_or_else(|| key.clone())
         } else {
             key.clone()
         };
@@ -4232,6 +4198,322 @@ impl HwpEditorSession {
         store_object_ext(&mut self.object_props, &new_key, ext);
         self.commit_direct_mutation()?;
         self.get_shape_properties(section, para, ci)
+    }
+
+    /// Returns picture properties for a control nested inside a table cell or text box.
+    pub fn get_cell_picture_properties(
+        &self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        ci: usize,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let doc = self.inner.document();
+        let paragraph = resolve_cell_path(doc, section, para, cell_path)?;
+        let control = nth_picture_control(paragraph, ci).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("그림 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let key = nested_cell_object_key(doc, section, paragraph, "picture", ci);
+        let ext = key.as_deref().and_then(|k| self.object_props.get(k));
+        picture_props_for_control(control, ext).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("그림 컨트롤({ci})을 찾을 수 없습니다."))
+        })
+    }
+
+    /// Applies a partial picture property patch to a nested cell/text-box control.
+    pub fn set_cell_picture_properties(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        ci: usize,
+        patch: &Value,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let (key, target_is_emf) = {
+            let doc = self.inner.document();
+            let paragraph = resolve_cell_path(doc, section, para, cell_path)?;
+            let control = nth_picture_control(paragraph, ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            let key = nested_cell_object_key(doc, section, paragraph, "picture", ci).ok_or_else(
+                || {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "그림 컨트롤({ci})을 찾을 수 없습니다."
+                    ))
+                },
+            )?;
+            (key, matches!(control, InlineControl::Emf(_)))
+        };
+        let mut ext = object_ext_entry(self.object_props.get(&key));
+        let allowed = picture_ext_keys(target_is_emf);
+        merge_ext_patch(&mut ext, patch, &allowed)?;
+        if target_is_emf {
+            ensure_emf_compat_defaults(&mut ext);
+        }
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let paragraph = resolve_cell_path_mut(doc, section, para, cell_path)?;
+            let control = nth_picture_control_mut(paragraph, ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            apply_picture_control_patch(control, patch)?;
+            paragraph.line_segs.clear();
+        }
+        store_object_ext(&mut self.object_props, &key, ext);
+        self.commit_direct_mutation()?;
+        self.get_cell_picture_properties(section, para, cell_path, ci)
+    }
+
+    /// Returns shape/text-box properties for a control nested inside a table cell or text box.
+    pub fn get_cell_shape_properties(
+        &self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        ci: usize,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let doc = self.inner.document();
+        let paragraph = resolve_cell_path(doc, section, para, cell_path)?;
+        let (kind, ordinal) = shape_target(paragraph, ci).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let control = nth_shape_control(paragraph, kind, ordinal).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let key = nested_cell_object_key(doc, section, paragraph, kind, ordinal);
+        let ext = key.as_deref().and_then(|k| self.object_props.get(k));
+        shape_props_for_control(control, ext).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })
+    }
+
+    /// Applies a partial shape/text-box property patch to a nested cell/text-box control.
+    pub fn set_cell_shape_properties(
+        &mut self,
+        section: usize,
+        para: usize,
+        cell_path: &[HwpCellPathStep],
+        ci: usize,
+        patch: &Value,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let (key, kind, ordinal) = {
+            let doc = self.inner.document();
+            let paragraph = resolve_cell_path(doc, section, para, cell_path)?;
+            let (kind, ordinal) = shape_target(paragraph, ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            if nth_shape_control(paragraph, kind, ordinal).is_none() {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                )));
+            }
+            let key = nested_cell_object_key(doc, section, paragraph, kind, ordinal).ok_or_else(
+                || {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "도형 컨트롤({ci})을 찾을 수 없습니다."
+                    ))
+                },
+            )?;
+            (key, kind, ordinal)
+        };
+        let mut ext = object_ext_entry(self.object_props.get(&key));
+        merge_ext_patch(&mut ext, patch, SHAPE_EXT_KEYS)?;
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let paragraph = resolve_cell_path_mut(doc, section, para, cell_path)?;
+            let control = nth_shape_control_mut(paragraph, kind, ordinal).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            apply_shape_control_patch(control, patch)?;
+            paragraph.line_segs.clear();
+        }
+        let new_key = if kind == "textbox" {
+            let doc = self.inner.document();
+            resolve_cell_path(doc, section, para, cell_path)
+                .ok()
+                .and_then(|paragraph| {
+                    nested_cell_object_key(doc, section, paragraph, kind, ordinal)
+                })
+                .unwrap_or_else(|| key.clone())
+        } else {
+            key.clone()
+        };
+        if new_key != key {
+            self.object_props.remove(&key);
+        }
+        store_object_ext(&mut self.object_props, &new_key, ext);
+        self.commit_direct_mutation()?;
+        self.get_cell_shape_properties(section, para, cell_path, ci)
+    }
+
+    /// Returns picture properties for a header/footer paragraph control.
+    pub fn get_header_footer_picture_properties(
+        &self,
+        section: usize,
+        kind: HeaderFooterKind,
+        definition_index: usize,
+        para: usize,
+        ci: usize,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let doc = self.inner.document();
+        let paragraph =
+            resolve_header_footer_paragraph(doc, section, kind, definition_index, para)?;
+        let control = nth_picture_control(paragraph, ci).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("그림 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let key = nested_header_footer_object_key(doc, section, paragraph, "picture", ci);
+        let ext = key.as_deref().and_then(|k| self.object_props.get(k));
+        picture_props_for_control(control, ext).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("그림 컨트롤({ci})을 찾을 수 없습니다."))
+        })
+    }
+
+    /// Applies a partial picture property patch to a header/footer paragraph control.
+    pub fn set_header_footer_picture_properties(
+        &mut self,
+        section: usize,
+        kind: HeaderFooterKind,
+        definition_index: usize,
+        para: usize,
+        ci: usize,
+        patch: &Value,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let (key, target_is_emf) = {
+            let doc = self.inner.document();
+            let paragraph =
+                resolve_header_footer_paragraph(doc, section, kind, definition_index, para)?;
+            let control = nth_picture_control(paragraph, ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            let key = nested_header_footer_object_key(doc, section, paragraph, "picture", ci)
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "그림 컨트롤({ci})을 찾을 수 없습니다."
+                    ))
+                })?;
+            (key, matches!(control, InlineControl::Emf(_)))
+        };
+        let mut ext = object_ext_entry(self.object_props.get(&key));
+        let allowed = picture_ext_keys(target_is_emf);
+        merge_ext_patch(&mut ext, patch, &allowed)?;
+        if target_is_emf {
+            ensure_emf_compat_defaults(&mut ext);
+        }
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let paragraph =
+                resolve_header_footer_paragraph_mut(doc, section, kind, definition_index, para)?;
+            let control = nth_picture_control_mut(paragraph, ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "그림 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            apply_picture_control_patch(control, patch)?;
+            paragraph.line_segs.clear();
+        }
+        store_object_ext(&mut self.object_props, &key, ext);
+        self.commit_direct_mutation()?;
+        self.get_header_footer_picture_properties(section, kind, definition_index, para, ci)
+    }
+
+    /// Returns shape/text-box properties for a header/footer paragraph control.
+    pub fn get_header_footer_shape_properties(
+        &self,
+        section: usize,
+        kind: HeaderFooterKind,
+        definition_index: usize,
+        para: usize,
+        ci: usize,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let doc = self.inner.document();
+        let paragraph =
+            resolve_header_footer_paragraph(doc, section, kind, definition_index, para)?;
+        let (obj_kind, ordinal) = shape_target(paragraph, ci).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let control = nth_shape_control(paragraph, obj_kind, ordinal).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })?;
+        let key = nested_header_footer_object_key(doc, section, paragraph, obj_kind, ordinal);
+        let ext = key.as_deref().and_then(|k| self.object_props.get(k));
+        shape_props_for_control(control, ext).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(format!("도형 컨트롤({ci})을 찾을 수 없습니다."))
+        })
+    }
+
+    /// Applies a partial shape/text-box property patch to a header/footer paragraph control.
+    pub fn set_header_footer_shape_properties(
+        &mut self,
+        section: usize,
+        kind: HeaderFooterKind,
+        definition_index: usize,
+        para: usize,
+        ci: usize,
+        patch: &Value,
+    ) -> Result<Value, ConsorsOfficeError> {
+        let (key, obj_kind, ordinal) = {
+            let doc = self.inner.document();
+            let paragraph =
+                resolve_header_footer_paragraph(doc, section, kind, definition_index, para)?;
+            let (obj_kind, ordinal) = shape_target(paragraph, ci).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            if nth_shape_control(paragraph, obj_kind, ordinal).is_none() {
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                )));
+            }
+            let key = nested_header_footer_object_key(doc, section, paragraph, obj_kind, ordinal)
+                .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            (key, obj_kind, ordinal)
+        };
+        let mut ext = object_ext_entry(self.object_props.get(&key));
+        merge_ext_patch(&mut ext, patch, SHAPE_EXT_KEYS)?;
+        {
+            let doc = self.inner.core_mut().document_mut();
+            let paragraph =
+                resolve_header_footer_paragraph_mut(doc, section, kind, definition_index, para)?;
+            let control = nth_shape_control_mut(paragraph, obj_kind, ordinal).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "도형 컨트롤({ci})을 찾을 수 없습니다."
+                ))
+            })?;
+            apply_shape_control_patch(control, patch)?;
+            paragraph.line_segs.clear();
+        }
+        let new_key = if obj_kind == "textbox" {
+            let doc = self.inner.document();
+            resolve_header_footer_paragraph(doc, section, kind, definition_index, para)
+                .ok()
+                .and_then(|paragraph| {
+                    nested_header_footer_object_key(doc, section, paragraph, obj_kind, ordinal)
+                })
+                .unwrap_or_else(|| key.clone())
+        } else {
+            key.clone()
+        };
+        if new_key != key {
+            self.object_props.remove(&key);
+        }
+        store_object_ext(&mut self.object_props, &new_key, ext);
+        self.commit_direct_mutation()?;
+        self.get_header_footer_shape_properties(section, kind, definition_index, para, ci)
     }
 
     /// Reads live table layout and geometry properties directly from `InlineControl::Table`.
@@ -6378,6 +6660,231 @@ fn store_object_ext(
     }
 }
 
+fn picture_ext_keys(target_is_emf: bool) -> Vec<&'static str> {
+    if target_is_emf {
+        PICTURE_EXT_KEYS
+            .iter()
+            .copied()
+            .chain(EMF_COMPAT_EXT_KEYS.iter().copied())
+            .collect()
+    } else {
+        PICTURE_EXT_KEYS.to_vec()
+    }
+}
+
+fn nth_picture_control(paragraph: &Paragraph, ci: usize) -> Option<&InlineControl> {
+    paragraph
+        .runs
+        .iter()
+        .filter_map(|run| run.control.as_ref())
+        .filter(|control| matches!(control, InlineControl::Picture(_) | InlineControl::Emf(_)))
+        .nth(ci)
+}
+
+fn nth_picture_control_mut(paragraph: &mut Paragraph, ci: usize) -> Option<&mut InlineControl> {
+    paragraph
+        .runs
+        .iter_mut()
+        .filter_map(|run| run.control.as_mut())
+        .filter(|control| matches!(control, InlineControl::Picture(_) | InlineControl::Emf(_)))
+        .nth(ci)
+}
+
+fn picture_props_for_control(control: &InlineControl, ext: Option<&Value>) -> Option<Value> {
+    match control {
+        InlineControl::Picture(picture) => Some(picture_props_json(picture, ext)),
+        InlineControl::Emf(emf) => Some(emf_props_json(emf, ext)),
+        _ => None,
+    }
+}
+
+fn apply_picture_control_patch(
+    control: &mut InlineControl,
+    patch: &Value,
+) -> Result<(), ConsorsOfficeError> {
+    match control {
+        InlineControl::Picture(picture) => apply_picture_patch(picture, patch),
+        InlineControl::Emf(emf) => apply_emf_patch(emf, patch),
+        _ => Err(ConsorsOfficeError::InvalidArgument(
+            "그림 컨트롤을 찾을 수 없습니다.".to_string(),
+        )),
+    }
+}
+
+fn emf_props_json(emf: &hwp2x::model::EmfObject, ext: Option<&Value>) -> Value {
+    let width = emf.width.raw();
+    let height = emf.height.raw();
+    let mut map = object_props_map(&[
+        serde_json::json!({
+            "width": width,
+            "height": height,
+            "treatAsChar": false,
+            "vertRelTo": "Para",
+            "vertAlign": "Top",
+            "horzRelTo": "Column",
+            "horzAlign": "Left",
+            "vertOffset": 0,
+            "horzOffset": 0,
+            "textWrap": "TopAndBottom",
+            "restrictInPage": true,
+            "allowOverlap": false,
+            "sizeProtect": false,
+            "brightness": 0,
+            "contrast": 0,
+            "effect": "RealPic",
+            "transparency": 0,
+            "description": "",
+        }),
+        serde_json::json!({
+            "rotationAngle": 0,
+            "horzFlip": false,
+            "vertFlip": false,
+            "originalWidth": width,
+            "originalHeight": height,
+            "cropLeft": 0,
+            "cropTop": 0,
+            "cropRight": 0,
+            "cropBottom": 0,
+            "paddingLeft": 0,
+            "paddingTop": 0,
+            "paddingRight": 0,
+            "paddingBottom": 0,
+            "outerMarginLeft": 0,
+            "outerMarginTop": 0,
+            "outerMarginRight": 0,
+            "outerMarginBottom": 0,
+            "borderColor": 0,
+            "borderWidth": 0,
+        }),
+        serde_json::json!({
+            "hasCaption": false,
+            "captionDirection": "Bottom",
+            "captionVertAlign": "Top",
+            "captionWidth": 0,
+            "captionSpacing": 0,
+            "captionMaxWidth": 0,
+            "captionIncludeMargin": false,
+            "captionText": "",
+        }),
+        serde_json::json!({
+            "shadowType": 0,
+            "shadowColor": 0,
+            "shadowOffsetX": 0,
+            "shadowOffsetY": 0,
+            "shadowTransparency": 0,
+            "reflectionEnabled": false,
+            "reflectionSize": 0,
+            "reflectionDistance": 0,
+            "glowEnabled": false,
+            "glowColor": 0,
+            "glowTransparency": 0,
+            "glowSize": 0,
+            "softEdgeEnabled": false,
+            "softEdgeSize": 0,
+        }),
+    ]);
+    overlay_ext(&mut map, ext);
+    Value::Object(map)
+}
+
+fn apply_emf_patch(
+    emf: &mut hwp2x::model::EmfObject,
+    patch: &Value,
+) -> Result<(), ConsorsOfficeError> {
+    if let Some(width) = patch_hwp_unit(patch, "width")? {
+        emf.width = width;
+    }
+    if let Some(height) = patch_hwp_unit(patch, "height")? {
+        emf.height = height;
+    }
+    Ok(())
+}
+
+/// Keeps the EMF compatibility values stable when an HWP5 round-trip turns the legacy EMF
+/// record into a picture object with different native defaults.
+fn ensure_emf_compat_defaults(ext: &mut BTreeMap<String, Value>) {
+    ext.entry("treatAsChar".to_string())
+        .or_insert(Value::Bool(false));
+    ext.entry("textWrap".to_string())
+        .or_insert_with(|| Value::from("TopAndBottom"));
+    ext.entry("description".to_string())
+        .or_insert_with(|| Value::from(""));
+}
+
+/// Maps the combined shape/text-box ordinal used by the dialog to `(kind, kind ordinal)`.
+fn shape_target(paragraph: &Paragraph, ci: usize) -> Option<(&'static str, usize)> {
+    let shape_count = paragraph
+        .runs
+        .iter()
+        .filter(|run| matches!(run.control, Some(InlineControl::Shape(_))))
+        .count();
+    if ci < shape_count {
+        return Some(("shape", ci));
+    }
+    let textbox_ordinal = ci.saturating_sub(shape_count);
+    let textbox_count = paragraph
+        .runs
+        .iter()
+        .filter(|run| matches!(run.control, Some(InlineControl::TextBox(_))))
+        .count();
+    (textbox_ordinal < textbox_count).then_some(("textbox", textbox_ordinal))
+}
+
+fn nth_shape_control<'a>(
+    paragraph: &'a Paragraph,
+    kind: &'static str,
+    ordinal: usize,
+) -> Option<&'a InlineControl> {
+    paragraph
+        .runs
+        .iter()
+        .filter_map(|run| run.control.as_ref())
+        .filter(|control| match kind {
+            "shape" => matches!(control, InlineControl::Shape(_)),
+            "textbox" => matches!(control, InlineControl::TextBox(_)),
+            _ => false,
+        })
+        .nth(ordinal)
+}
+
+fn nth_shape_control_mut<'a>(
+    paragraph: &'a mut Paragraph,
+    kind: &'static str,
+    ordinal: usize,
+) -> Option<&'a mut InlineControl> {
+    paragraph
+        .runs
+        .iter_mut()
+        .filter_map(|run| run.control.as_mut())
+        .filter(|control| match kind {
+            "shape" => matches!(control, InlineControl::Shape(_)),
+            "textbox" => matches!(control, InlineControl::TextBox(_)),
+            _ => false,
+        })
+        .nth(ordinal)
+}
+
+fn shape_props_for_control(control: &InlineControl, ext: Option<&Value>) -> Option<Value> {
+    match control {
+        InlineControl::Shape(shape) => Some(shape_props_json(shape, ext)),
+        InlineControl::TextBox(text_box) => Some(textbox_props_json(text_box, ext)),
+        _ => None,
+    }
+}
+
+fn apply_shape_control_patch(
+    control: &mut InlineControl,
+    patch: &Value,
+) -> Result<(), ConsorsOfficeError> {
+    match control {
+        InlineControl::Shape(shape) => apply_shape_patch(shape, patch),
+        InlineControl::TextBox(text_box) => apply_textbox_patch(text_box, patch),
+        _ => Err(ConsorsOfficeError::InvalidArgument(
+            "도형 컨트롤을 찾을 수 없습니다.".to_string(),
+        )),
+    }
+}
+
 fn memo_matches_cell_path(memo: &HwpMemo, path: &[HwpMemoPathEntry]) -> bool {
     let existing = memo.path.as_deref().unwrap_or(&[]);
     if existing.len() != path.len() {
@@ -6938,6 +7445,16 @@ fn enrich_field_controls(
     }
 }
 
+#[derive(Clone, Copy)]
+enum NestedCacheScope {
+    Cell,
+    HeaderFooter,
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "nested cache control builder threads budgets"
+)]
 fn paragraph_controls_json(
     para: &Paragraph,
     section: usize,
@@ -6945,10 +7462,50 @@ fn paragraph_controls_json(
     path: &[HwpCellPathStep],
     occurrences: &[FieldOccurrence],
 ) -> Value {
+    paragraph_controls_json_with(
+        para,
+        section,
+        outer_para,
+        path,
+        occurrences,
+        None,
+        &mut 0usize,
+        &mut false,
+        0,
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "cache enrichment threads session, document, object props and budgets"
+)]
+fn paragraph_controls_json_with(
+    para: &Paragraph,
+    section: usize,
+    outer_para: usize,
+    path: &[HwpCellPathStep],
+    occurrences: &[FieldOccurrence],
+    enrich: Option<(
+        &EditorSession,
+        &Document,
+        &BTreeMap<String, Value>,
+        NestedCacheScope,
+    )>,
+    total_tables_cached: &mut usize,
+    truncated: &mut bool,
+    depth: usize,
+) -> Value {
     let mut out: Vec<Value> = Vec::new();
     let mut cursor = 0usize;
     let mut table_ord = 0usize;
     let mut field_index = 0usize;
+    let mut picture_ord = 0usize;
+    let mut shape_ord = 0usize;
+    let mut textbox_ord = 0usize;
+    let nested_ext = |kind: &'static str, ordinal: usize| -> Option<Value> {
+        let (_, doc, props, scope) = enrich?;
+        nested_cache_ext(doc, props, scope, section, para, kind, ordinal).cloned()
+    };
     for (run_index, run) in para.runs.iter().enumerate() {
         if run.control.is_none() {
             cursor += run.text.chars().count();
@@ -7007,6 +7564,9 @@ fn paragraph_controls_json(
                 })
             }
             InlineControl::Picture(pic) => {
+                let ordinal = picture_ord;
+                picture_ord += 1;
+                let ext = nested_ext("picture", ordinal);
                 let mut map = object_props_map(&[serde_json::json!({
                     "kind": "picture",
                     "char_offset": offset,
@@ -7015,7 +7575,10 @@ fn paragraph_controls_json(
                     "height_mm": (pic.height.to_mm() * 100.0).round() / 100.0,
                     "alt_text": pic.alt_text,
                 })]);
-                map.insert("pictureProps".to_string(), picture_props_json(pic, None));
+                map.insert(
+                    "pictureProps".to_string(),
+                    picture_props_json(pic, ext.as_ref()),
+                );
                 Value::Object(map)
             }
             InlineControl::Field(field) => {
@@ -7047,13 +7610,38 @@ fn paragraph_controls_json(
                 Value::Object(map)
             }
             InlineControl::Shape(shape) => {
+                let ordinal = shape_ord;
+                shape_ord += 1;
+                let ext = nested_ext("shape", ordinal);
                 let mut map = object_props_map(&[serde_json::json!({
                     "kind": "shape",
                     "char_offset": offset,
                     "width_mm": (shape.width.to_mm() * 100.0).round() / 100.0,
                     "height_mm": (shape.height.to_mm() * 100.0).round() / 100.0,
                 })]);
-                map.insert("shapeProps".to_string(), shape_props_json(shape, None));
+                map.insert(
+                    "shapeProps".to_string(),
+                    shape_props_json(shape, ext.as_ref()),
+                );
+                if let Some((inner, doc, props, scope)) = enrich {
+                    if !shape.paragraphs.is_empty() {
+                        let data = build_paragraph_data(
+                            inner,
+                            doc,
+                            &shape.paragraphs,
+                            section,
+                            outer_para,
+                            path,
+                            occurrences,
+                            props,
+                            scope,
+                            total_tables_cached,
+                            truncated,
+                            depth,
+                        );
+                        map.insert("paragraphData".to_string(), data);
+                    }
+                }
                 Value::Object(map)
             }
             InlineControl::Equation(eq) => serde_json::json!({
@@ -7069,12 +7657,37 @@ fn paragraph_controls_json(
                 "fontName": "",
             }),
             InlineControl::TextBox(tb) => {
+                let ordinal = textbox_ord;
+                textbox_ord += 1;
+                let ext = nested_ext("textbox", ordinal);
                 let mut map = object_props_map(&[serde_json::json!({
                     "kind": "textbox",
                     "char_offset": offset,
                     "text": tb.paragraphs.iter().map(Paragraph::plain_text).collect::<Vec<_>>().join("\n"),
                 })]);
-                map.insert("shapeProps".to_string(), textbox_props_json(tb, None));
+                map.insert(
+                    "shapeProps".to_string(),
+                    textbox_props_json(tb, ext.as_ref()),
+                );
+                if let Some((inner, doc, props, scope)) = enrich {
+                    if !tb.paragraphs.is_empty() {
+                        let data = build_paragraph_data(
+                            inner,
+                            doc,
+                            &tb.paragraphs,
+                            section,
+                            outer_para,
+                            path,
+                            occurrences,
+                            props,
+                            scope,
+                            total_tables_cached,
+                            truncated,
+                            depth,
+                        );
+                        map.insert("paragraphData".to_string(), data);
+                    }
+                }
                 Value::Object(map)
             }
             InlineControl::Chart(ch) => serde_json::json!({
@@ -7082,11 +7695,21 @@ fn paragraph_controls_json(
                 "char_offset": offset,
                 "title": ch.title,
             }),
-            InlineControl::Emf(emf) => serde_json::json!({
-                "kind": "emf",
-                "char_offset": offset,
-                "bin_item_id": emf.bin_item_id,
-            }),
+            InlineControl::Emf(emf) => {
+                let ordinal = picture_ord;
+                picture_ord += 1;
+                let ext = nested_ext("picture", ordinal);
+                let mut map = object_props_map(&[serde_json::json!({
+                    "kind": "emf",
+                    "char_offset": offset,
+                    "bin_item_id": emf.bin_item_id,
+                })]);
+                map.insert(
+                    "pictureProps".to_string(),
+                    emf_props_json(emf, ext.as_ref()),
+                );
+                Value::Object(map)
+            }
             InlineControl::Tab => serde_json::json!({ "kind": "tab", "char_offset": offset }),
             InlineControl::LineBreak => {
                 serde_json::json!({ "kind": "line_break", "char_offset": offset })
@@ -7105,6 +7728,107 @@ fn paragraph_controls_json(
         out.push(entry);
     }
     Value::Array(out)
+}
+
+fn nested_cache_ext<'a>(
+    doc: &'a Document,
+    props: &'a BTreeMap<String, Value>,
+    scope: NestedCacheScope,
+    section: usize,
+    para: &Paragraph,
+    kind: &'static str,
+    ordinal: usize,
+) -> Option<&'a Value> {
+    let key = match scope {
+        NestedCacheScope::Cell => nested_cell_object_key(doc, section, para, kind, ordinal),
+        NestedCacheScope::HeaderFooter => {
+            nested_header_footer_object_key(doc, section, para, kind, ordinal)
+        }
+    }?;
+    props.get(&key)
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "nested paragraph cache threads session, document, props and budgets"
+)]
+fn build_paragraph_data(
+    inner: &EditorSession,
+    doc: &Document,
+    paragraphs: &[Paragraph],
+    section: usize,
+    outer_para: usize,
+    path: &[HwpCellPathStep],
+    occurrences: &[FieldOccurrence],
+    object_props: &BTreeMap<String, Value>,
+    scope: NestedCacheScope,
+    total_tables_cached: &mut usize,
+    truncated: &mut bool,
+    depth: usize,
+) -> Value {
+    if depth > 16 {
+        *truncated = true;
+        return Value::Array(Vec::new());
+    }
+    let mut out = Vec::with_capacity(paragraphs.len());
+    for paragraph in paragraphs {
+        let controls = paragraph_controls_json_with(
+            paragraph,
+            section,
+            outer_para,
+            path,
+            occurrences,
+            Some((inner, doc, object_props, scope)),
+            total_tables_cached,
+            truncated,
+            depth,
+        );
+        let mut tables: Vec<Value> = Vec::new();
+        let mut table_ord = 0usize;
+        for run in &paragraph.runs {
+            if let Some(InlineControl::Table(table)) = &run.control {
+                if *total_tables_cached < MAX_CACHE_TABLES {
+                    *total_tables_cached += 1;
+                    let built = build_cached_table_entries(
+                        inner,
+                        section,
+                        outer_para,
+                        path,
+                        table,
+                        table_ord,
+                        occurrences,
+                        object_props,
+                        total_tables_cached,
+                        truncated,
+                        depth + 1,
+                    );
+                    tables.push(cached_table_json(table_ord, table, &built));
+                } else {
+                    *truncated = true;
+                }
+                table_ord += 1;
+            }
+        }
+        out.push(serde_json::json!({
+            "controls": controls,
+            "tables": tables,
+        }));
+    }
+    Value::Array(out)
+}
+
+fn cached_table_json(table_index: usize, table: &Table, built: &BuiltCachedTable) -> Value {
+    serde_json::json!({
+        "tableIndex": table_index,
+        "dims": &built.dims,
+        "bboxes": &built.bboxes,
+        "cells": &built.cells,
+        "treatAsChar": table.treat_as_char,
+        "repeatHeader": table.repeat_header,
+        "pageBreak": table_page_break_str(table.page_break),
+        "pageBreakCode": table_page_break_code(table.page_break),
+        "cellSpacing": table.cell_spacing.raw(),
+    })
 }
 
 fn enrich_note_controls(
@@ -7161,10 +7885,17 @@ fn enrich_note_controls(
 
 fn enrich_header_footer_json(
     value: &mut Value,
-    section: &hwp2x::model::Section,
+    inner: &EditorSession,
     section_idx: usize,
     occurrences: &[FieldOccurrence],
+    object_props: &BTreeMap<String, Value>,
+    total_tables_cached: &mut usize,
+    truncated: &mut bool,
 ) {
+    let doc = inner.document();
+    let Some(section) = doc.sections.get(section_idx) else {
+        return;
+    };
     let Some(map) = value.as_object_mut() else {
         return;
     };
@@ -7179,12 +7910,16 @@ fn enrich_header_footer_json(
                 .map(|p| {
                     serde_json::json!({
                         "text": p.plain_text(),
-                        "controls": paragraph_controls_json(
+                        "controls": paragraph_controls_json_with(
                             p,
                             section_idx,
                             0,
                             &[],
                             occurrences,
+                            Some((inner, doc, object_props, NestedCacheScope::HeaderFooter)),
+                            total_tables_cached,
+                            truncated,
+                            0,
                         ),
                     })
                 })
@@ -7197,16 +7932,24 @@ fn enrich_header_footer_json(
 }
 
 /// Adds native picture and shape property objects to the engine control entries.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "cache enrichment threads session, document, object props and budgets"
+)]
 fn enrich_object_controls(
     controls: &mut Value,
-    doc: &Document,
+    inner: &EditorSession,
     section: usize,
     para: usize,
+    occurrences: &[FieldOccurrence],
     object_props: &BTreeMap<String, Value>,
+    total_tables_cached: &mut usize,
+    truncated: &mut bool,
 ) {
     let Some(entries) = controls.as_array_mut() else {
         return;
     };
+    let doc = inner.document();
     let Some(paragraph) = doc
         .sections
         .get(section)
@@ -7235,16 +7978,56 @@ fn enrich_object_controls(
                 picture_ord += 1;
                 map.insert("pictureProps".to_string(), picture_props_json(pic, ext));
             }
+            InlineControl::Emf(emf) => {
+                let ext =
+                    lookup_object_ext(object_props, doc, section, para, "picture", picture_ord);
+                picture_ord += 1;
+                map.insert("pictureProps".to_string(), emf_props_json(emf, ext));
+            }
             InlineControl::Shape(shape) => {
                 let ext = lookup_object_ext(object_props, doc, section, para, "shape", shape_ord);
                 shape_ord += 1;
                 map.insert("shapeProps".to_string(), shape_props_json(shape, ext));
+                if !shape.paragraphs.is_empty() {
+                    let data = build_paragraph_data(
+                        inner,
+                        doc,
+                        &shape.paragraphs,
+                        section,
+                        para,
+                        &[],
+                        occurrences,
+                        object_props,
+                        NestedCacheScope::Cell,
+                        total_tables_cached,
+                        truncated,
+                        0,
+                    );
+                    map.insert("paragraphData".to_string(), data);
+                }
             }
             InlineControl::TextBox(tb) => {
                 let ext =
                     lookup_object_ext(object_props, doc, section, para, "textbox", textbox_ord);
                 textbox_ord += 1;
                 map.insert("shapeProps".to_string(), textbox_props_json(tb, ext));
+                if !tb.paragraphs.is_empty() {
+                    let data = build_paragraph_data(
+                        inner,
+                        doc,
+                        &tb.paragraphs,
+                        section,
+                        para,
+                        &[],
+                        occurrences,
+                        object_props,
+                        NestedCacheScope::Cell,
+                        total_tables_cached,
+                        truncated,
+                        0,
+                    );
+                    map.insert("paragraphData".to_string(), data);
+                }
             }
             _ => {}
         }

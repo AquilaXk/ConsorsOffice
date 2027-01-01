@@ -27,8 +27,8 @@ use std::time::{Duration, Instant};
 use consorsoffice_formats::hwp_engine::{
     decode_bounded_base64, encode_standard_base64, map_session_command_error,
     parse_table_page_break_value, register_session_host_font, render_equation_preview_svg,
-    verify_hwp_bytes, HwpCaretQuery, HwpCellPathStep, HwpCreateTableRequest, HwpEditorSession,
-    HwpEnhancedOutlineItem, HwpHeaderFooterRef, HwpMemoShape, HwpNoteRef,
+    verify_hwp_bytes, HeaderFooterKind, HwpCaretQuery, HwpCellPathStep, HwpCreateTableRequest,
+    HwpEditorSession, HwpEnhancedOutlineItem, HwpHeaderFooterRef, HwpMemoShape, HwpNoteRef,
     HwpParagraphCursorRequest, HwpSecurityLevel, HwpSetTablePropertiesRequest, HwpTablePageBreak,
     HwpTableRowPatch, HwpTableRowsPatchRequest, HwpTableRowsReadRequest, ZeroizingSecret,
     MAX_DIRECT_READ_BYTES, MAX_DIRECT_READ_PARAGRAPHS, MAX_ENHANCED_OUTLINE_BYTES,
@@ -488,6 +488,54 @@ fn req_usize(obj: &Map<String, Value>, keys: &[&str]) -> Result<usize, ConsorsOf
             keys[0]
         ))
     })
+}
+
+fn parse_cell_path_arg(
+    obj: &Map<String, Value>,
+) -> Result<Vec<HwpCellPathStep>, ConsorsOfficeError> {
+    let Some(raw) = obj.get("cellPath").or_else(|| obj.get("cell_path")) else {
+        return Ok(Vec::new());
+    };
+    if raw.is_null() {
+        return Ok(Vec::new());
+    }
+    if let Some(text) = raw.as_str() {
+        if text.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        return serde_json::from_str::<Vec<HwpCellPathStep>>(text).map_err(|err| {
+            ConsorsOfficeError::InvalidArgument(format!("cellPath 형식 오류: {err}"))
+        });
+    }
+    serde_json::from_value::<Vec<HwpCellPathStep>>(raw.clone())
+        .map_err(|err| ConsorsOfficeError::InvalidArgument(format!("cellPath 형식 오류: {err}")))
+}
+
+fn parse_header_footer_target(
+    obj: &Map<String, Value>,
+) -> Result<(HeaderFooterKind, usize), ConsorsOfficeError> {
+    let nested = obj.get("headerFooter").and_then(Value::as_object);
+    let kind_raw = obj
+        .get("kind")
+        .and_then(Value::as_str)
+        .or_else(|| nested.and_then(|hf| hf.get("kind")).and_then(Value::as_str))
+        .ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "머리말/꼬리말 구분(kind)이 필요합니다.".to_string(),
+            )
+        })?;
+    let kind = HeaderFooterKind::parse(kind_raw)?;
+    let outer_para_idx = get_usize(obj, &["outerParaIdx", "outerParaIndex"])
+        .or_else(|| nested.and_then(|hf| get_usize(hf, &["outerParaIdx", "outerParaIndex"])));
+    let outer_control_idx = get_usize(obj, &["outerControlIdx", "outerControlIndex"])
+        .or_else(|| nested.and_then(|hf| get_usize(hf, &["outerControlIdx", "outerControlIndex"])))
+        .unwrap_or(0);
+    let sentinel = u32::MAX as usize;
+    let definition_index = match outer_para_idx {
+        Some(index) if index != sentinel => index,
+        _ => outer_control_idx,
+    };
+    Ok((kind, definition_index))
 }
 
 fn get_i64(obj: &Map<String, Value>, keys: &[&str]) -> Option<i64> {
@@ -3247,6 +3295,192 @@ fn try_dispatch_mutation(
                 move |session| {
                     let result =
                         session.set_shape_properties(section, para, control_index, &patch)?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "setCellPictureProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let cell_path = match parse_cell_path_arg(obj) {
+                Ok(path) => path,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let control_index = get_usize(
+                obj,
+                &[
+                    "innerControlIdx",
+                    "innerControlIndex",
+                    "controlIndex",
+                    "controlIdx",
+                    "ci",
+                ],
+            )
+            .unwrap_or(0);
+            let patch = obj
+                .get("patch")
+                .or_else(|| obj.get("properties"))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.set_cell_picture_properties(
+                        section,
+                        para,
+                        &cell_path,
+                        control_index,
+                        &patch,
+                    )?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "setCellShapeProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let cell_path = match parse_cell_path_arg(obj) {
+                Ok(path) => path,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let control_index = get_usize(
+                obj,
+                &[
+                    "innerControlIdx",
+                    "innerControlIndex",
+                    "controlIndex",
+                    "controlIdx",
+                    "ci",
+                ],
+            )
+            .unwrap_or(0);
+            let patch = obj
+                .get("patch")
+                .or_else(|| obj.get("properties"))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.set_cell_shape_properties(
+                        section,
+                        para,
+                        &cell_path,
+                        control_index,
+                        &patch,
+                    )?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "setHeaderFooterPictureProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let (kind, definition_index) = match parse_header_footer_target(obj) {
+                Ok(target) => target,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let control_index = get_usize(
+                obj,
+                &[
+                    "controlIndex",
+                    "controlIdx",
+                    "innerControlIdx",
+                    "innerControlIndex",
+                    "ci",
+                ],
+            )
+            .unwrap_or(0);
+            let patch = obj
+                .get("patch")
+                .or_else(|| obj.get("properties"))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.set_header_footer_picture_properties(
+                        section,
+                        kind,
+                        definition_index,
+                        para,
+                        control_index,
+                        &patch,
+                    )?;
+                    Ok(Some(result))
+                },
+            ))
+        }
+        "setHeaderFooterShapeProperties" => {
+            let (section, para) = match (
+                req_usize(obj, &["section", "sectionIndex", "sectionIdx"]),
+                req_usize(obj, &["para", "paraIndex", "paraIdx", "paragraph"]),
+            ) {
+                (Ok(s), Ok(p)) => (s, p),
+                (Err(e), _) | (_, Err(e)) => return Some(error_json(&e)),
+            };
+            let (kind, definition_index) = match parse_header_footer_target(obj) {
+                Ok(target) => target,
+                Err(err) => return Some(error_json(&err)),
+            };
+            let control_index = get_usize(
+                obj,
+                &[
+                    "controlIndex",
+                    "controlIdx",
+                    "innerControlIdx",
+                    "innerControlIndex",
+                    "ci",
+                ],
+            )
+            .unwrap_or(0);
+            let patch = obj
+                .get("patch")
+                .or_else(|| obj.get("properties"))
+                .cloned()
+                .unwrap_or_else(|| json!({}));
+            Some(run_mutation(
+                reg,
+                session_id,
+                owner,
+                now,
+                delta_opts,
+                move |session| {
+                    let result = session.set_header_footer_shape_properties(
+                        section,
+                        kind,
+                        definition_index,
+                        para,
+                        control_index,
+                        &patch,
+                    )?;
                     Ok(Some(result))
                 },
             ))

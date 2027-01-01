@@ -327,7 +327,11 @@ export class PicturePropsDialog {
     //   [Task #1151 v4] 셀 안 inline picture 는 getCellPicturePropertiesByPath
     //   wasm API 호출.
     if (type === 'shape' || type === 'line' || type === 'group' || type === 'ole') {
-      if (cellPath) {
+      if (headerFooter) {
+        this.shapeProps = this.wasm.getHeaderFooterShapeProperties(
+          sec, headerFooter.outerParaIdx, headerFooter.outerControlIdx, para, ci, headerFooter.kind,
+        );
+      } else if (cellPath) {
         this.shapeProps = this.wasm.getCellShapePropertiesByPath(sec, para, cellPath, this.innerControlIdx);
       } else {
         this.shapeProps = this.wasm.getShapeProperties(sec, para, ci);
@@ -338,7 +342,7 @@ export class PicturePropsDialog {
       if (headerFooter) {
         // [Task #825] 머리말/꼬리말 그림 — 별도 5-tuple API
         this.props = this.wasm.getHeaderFooterPictureProperties(
-          sec, headerFooter.outerParaIdx, headerFooter.outerControlIdx, para, ci,
+          sec, headerFooter.outerParaIdx, headerFooter.outerControlIdx, para, ci, headerFooter.kind,
         );
       } else if (cellPath) {
         // [Task #1151 v4] 셀 안 inline picture — by_path API 호출.
@@ -2210,7 +2214,13 @@ export class PicturePropsDialog {
         // 캡션 신규 생성은 native API에서 미지원이며 기존 속성 변경만 허용한다.
         this.wasm.setHeaderFooterPictureProperties(
           target.sec, target.outerParaIdx, target.outerControlIdx,
-          target.para, target.ci, patch,
+          target.para, target.ci, patch, target.hfKind,
+        );
+        return;
+      case 'header-footer-shape':
+        this.wasm.setHeaderFooterShapeProperties(
+          target.sec, target.outerParaIdx, target.outerControlIdx,
+          target.para, target.ci, patch, target.hfKind,
         );
         return;
       case 'cell-picture':

@@ -2510,6 +2510,9 @@ pub(crate) fn compute_page_control_layout_with(
         chart_map,
         &mut out,
     );
+    super::nested_controls::emit_nested_control_items(
+        session, doc, page_index, tree, &rendered, &mut out,
+    );
     if let Some(plan) = note_plan {
         out.extend(plan.controls.iter().cloned());
     } else {

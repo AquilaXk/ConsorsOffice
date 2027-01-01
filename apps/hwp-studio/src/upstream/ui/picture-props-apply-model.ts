@@ -9,6 +9,7 @@ export interface PicturePropsApplyTargetContext {
   para: number;
   ci: number;
   headerFooter?: {
+    kind?: 'header' | 'footer';
     outerParaIdx: number;
     outerControlIdx: number;
   };
@@ -31,10 +32,20 @@ export type PicturePropsApplyTarget =
       ci: number;
     }
   | {
+      kind: 'header-footer-shape';
+      sec: number;
+      outerParaIdx: number;
+      outerControlIdx: number;
+      hfKind?: 'header' | 'footer';
+      para: number;
+      ci: number;
+    }
+  | {
       kind: 'header-footer-picture';
       sec: number;
       outerParaIdx: number;
       outerControlIdx: number;
+      hfKind?: 'header' | 'footer';
       para: number;
       ci: number;
     }
@@ -682,6 +693,17 @@ export function resolvePicturePropsApplyTarget(
   context: PicturePropsApplyTargetContext,
 ): PicturePropsApplyTarget {
   if (objectType !== 'image') {
+    if (context.headerFooter) {
+      return {
+        kind: 'header-footer-shape',
+        sec: context.sec,
+        outerParaIdx: context.headerFooter.outerParaIdx,
+        outerControlIdx: context.headerFooter.outerControlIdx,
+        hfKind: context.headerFooter.kind,
+        para: context.para,
+        ci: context.ci,
+      };
+    }
     if (context.cellPath) {
       return {
         kind: 'cell-shape',
@@ -705,6 +727,7 @@ export function resolvePicturePropsApplyTarget(
       sec: context.sec,
       outerParaIdx: context.headerFooter.outerParaIdx,
       outerControlIdx: context.headerFooter.outerControlIdx,
+      hfKind: context.headerFooter.kind,
       para: context.para,
       ci: context.ci,
     };

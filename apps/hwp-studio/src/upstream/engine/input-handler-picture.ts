@@ -618,6 +618,16 @@ export function getObjectProperties(this: any, ref: PictureObjectRef): any {
     return this.wasm.getNoteObjectProperties(ref.noteRef, noteObjectTypeForRef(ref));
   }
   if (ref.type === 'shape' || ref.type === 'line' || ref.type === 'group' || ref.type === 'ole') {
+    if (ref.headerFooter) {
+      return this.wasm.getHeaderFooterShapeProperties(
+        ref.sec,
+        ref.headerFooter.outerParaIdx,
+        ref.headerFooter.outerControlIdx,
+        ref.ppi,
+        ref.ci,
+        ref.headerFooter.kind,
+      );
+    }
     if (hasCellPath(ref)) {
       return this.wasm.getCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci);
     }
@@ -630,6 +640,7 @@ export function getObjectProperties(this: any, ref: PictureObjectRef): any {
       ref.headerFooter.outerControlIdx,
       ref.ppi,
       ref.ci,
+      ref.headerFooter.kind,
     );
   }
   if (ref.type === 'image' && hasCellPath(ref)) {
@@ -645,6 +656,18 @@ export function setObjectProperties(this: any, ref: PictureObjectRef, props: Rec
     return;
   }
   if (ref.type === 'shape' || ref.type === 'line' || ref.type === 'group' || ref.type === 'ole') {
+    if (ref.headerFooter) {
+      this.wasm.setHeaderFooterShapeProperties(
+        ref.sec,
+        ref.headerFooter.outerParaIdx,
+        ref.headerFooter.outerControlIdx,
+        ref.ppi,
+        ref.ci,
+        props,
+        ref.headerFooter.kind,
+      );
+      return;
+    }
     if (hasCellPath(ref)) {
       this.wasm.setCellShapePropertiesByPath(ref.sec, ref.ppi, ref.cellPath, ref.ci, props);
       return;
@@ -659,6 +682,7 @@ export function setObjectProperties(this: any, ref: PictureObjectRef, props: Rec
         ref.ppi,
         ref.ci,
         props,
+        ref.headerFooter.kind,
       );
       return;
     }

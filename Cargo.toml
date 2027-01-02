@@ -45,7 +45,6 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # version each, so the lock file holds one copy of every PDF crate the workspace names.
 pdf-writer = "0.12"
 rhwp = { version = "0.9.3", default-features = false }
-hwp2x = { version = "0.5.8", default-features = false }
 pgx2 = { version = "2.0.0", default-features = false, features = ["crypto", "legacy09", "layout", "pdf", "raster", "chart", "equation", "calc"] }
 pgx2-container = "2.0.0"
 pgx2-contracts = "2.0.0"
@@ -76,7 +75,7 @@ proptest = { version = "1.11", default-features = false, features = ["std"] }
 version = "0.4.5"
 edition = "2021"
 license = "Apache-2.0"
-rust-version = "1.89"
+rust-version = "1.93"
 
 # Staged workspace lint policy (PD-424): every workspace member inherits these lints via
 # `[lints] workspace = true`. Individual lints are opted into by name so toolchain upgrades stay

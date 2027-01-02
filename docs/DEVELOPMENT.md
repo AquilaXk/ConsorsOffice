@@ -7,7 +7,7 @@
 ## 핵심 특징
 
 - **macOS·Windows·Linux 단일 코드베이스**: Rust 엔진(`crates/`), WebUI(`crates/consorsoffice-app/ui/`), Tauri v2 데스크톱 셸(`crates/consorsoffice-desktop`, macOS는 WKWebView·Windows는 WebView2·Linux는 WebKitGTK). 문서마다 개별 창으로 열리고 시작 창에서 새 문서·최근 문서·열기를 고릅니다. 단일 인스턴스, 외부 변경 감지가 있는 제자리 원자적 저장, 파일 연결은 Rust가 처리하며 WebView는 파일 경로를 받지 않습니다.
-- **한글(HWP/HWPX) 편집기**: 순수 Rust `hwp2x` 네이티브 엔진(`0.5.7`, Apache-2.0, `Cargo.lock` 고정)을 `hwp_session` IPC와 불투명 출처 샌드박스 iframe(`allow-scripts allow-modals`, `allow-same-origin` 없음, WASM 0개) 편집기(`apps/hwp-studio`)로 연결해 HWP/HWPX 열기, 저장 전 검증, 수정 상태, IndexedDB 자동 저장, 쪽 번호 매기기·구역 나누기·미리 보기를 지원하고, 셸이 파일 메뉴·macOS 네이티브 메뉴·테마·상태 표시줄을 맡습니다(`PD-396`, `PD-957`, `PD-1095`).
+- **한글(HWP/HWPX) 편집기**: 순수 Rust `rhwp` 네이티브 엔진(`0.9.3`, MIT, `Cargo.lock` 고정)을 `hwp_session` IPC와 불투명 출처 샌드박스 iframe(`allow-scripts allow-modals`, `allow-same-origin` 없음, WASM 0개) 편집기(`apps/hwp-studio`)로 연결해 HWP/HWPX 열기, 저장 전 검증, 수정 상태, IndexedDB 자동 저장, 쪽 번호 매기기·구역 나누기·미리 보기를 지원하고, 셸이 파일 메뉴·macOS 네이티브 메뉴·테마·상태 표시줄을 맡습니다(`PD-396`, `PD-957`, `PD-1095`).
 - **읽기·쓰기 20종 + Pages(읽기·실험적 쓰기)**:
   - ZIP 컨테이너(`ZipArchiveCodec`, `ZipSecurityGuard`): `OoxmlCodec`(`.docx`, `.xlsx`, `.pptx`, `.ppsx`), `OdfCodec`(`.odt`, `.ods`, `.odp`), `HwpxCodec`(`.hwpx`, `.hwtx`).
   - OLE2 복합 파일(`Ole2ContainerCodec`, `Ole2SecurityGuard`): `Hwp5Codec`(`.hwp`, `.hwt`), 실제 MS-DOC·MS-PPT 구조와 BIFF8 `.xls`를 쓰는 `LegacyOle2Codec`.
@@ -65,7 +65,7 @@ ConsorsOffice/
 - macOS 11.0 (Big Sur) 이상 (아키텍처별 Apple Silicon `arm64` / Intel `x86_64` `.dmg`, `PD-297`; 데스크톱 셸 빌드에는 Rust 1.93+, Node.js, Xcode 명령줄 도구 필요)
 - Windows 설치형 데스크톱 앱: Windows 10/11 x64 및 WebView2 런타임 (데스크톱 셸 빌드는 MSVC 툴체인의 Rust 1.93+ 필요)
 - Linux x64(AppImage·deb·rpm) 또는 arm64(deb): WebKitGTK 4.1과 glibc 2.35 이상, 예를 들어 Ubuntu 22.04, Debian 12, Fedora (데스크톱 셸 빌드에는 Rust 1.93+와 WebKitGTK 4.1 개발 패키지 필요)
-- 크로스플랫폼 엔진 크레이트와 개발 전용 로컬 WebUI 서버 빌드는 Rust 1.89+(워크스페이스 MSRV, PD-269). 데스크톱 셸 크레이트는 1.93이 필요하고 CI는 1.93.1로 고정합니다(`.github/rust-toolchain-version`)
+- 크로스플랫폼 엔진 크레이트와 개발 전용 로컬 WebUI 서버 빌드는 Rust 1.93+(워크스페이스 MSRV, PD-269). 데스크톱 셸 크레이트는 1.93이 필요하고 CI는 1.93.1로 고정합니다(`.github/rust-toolchain-version`)
 
 ### 고정 툴체인
 
@@ -133,7 +133,7 @@ cargo test -p consorsoffice-desktop
 
 ### 한글 편집기 번들 준비
 
-데스크톱 셸 빌드와 한글 편집기 시험은 생성된 번들 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않음, WASM 없음, 글꼴 제외 4 MiB 예산, `PD-1095`)가 필요합니다. HWP 엔진은 Rust 워크스페이스 `hwp2x` 크레이트로 네이티브 컴파일되며 `hwp_session` IPC로 통신합니다.
+데스크톱 셸 빌드와 한글 편집기 시험은 생성된 번들 `crates/consorsoffice-app/ui/hwp-studio/`(추적하지 않음, WASM 없음, 글꼴 제외 4 MiB 예산, `PD-1095`)가 필요합니다. HWP 엔진은 Rust 워크스페이스 `rhwp` 크레이트(`default-features = false`, MIT)로 네이티브 컴파일되며 `hwp_session` IPC로 통신합니다.
 
 ```bash
 node scripts/build-hwp-studio.mjs   # apps/hwp-studio 번들을 ui/hwp-studio에 생성 및 정적·무-WASM 검사

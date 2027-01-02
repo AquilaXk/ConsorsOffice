@@ -5,7 +5,7 @@ import { MIME_EXCEPTIONS, NOTICE_EXCEPTIONS, PROHIBITED_PATTERNS, UTI_EXCEPTIONS
 import { readText } from "./test-support/read-text.mjs";
 
 // About dialog license table and strict prohibited-terms contract:
-// #about-dialog lists active core engines (calamine, ironcalc_base, rust_xlsxwriter, hwp2x, pgx2)
+// #about-dialog lists active core engines (calamine, ironcalc_base, rust_xlsxwriter, rhwp, pgx2)
 // backed by THIRD_PARTY_NOTICES.md, carries no obsolete spec notice, and external company names
 // receive zero notice exceptions anywhere in the repository.
 
@@ -54,13 +54,13 @@ test("every license row of the About dialog lists the active engines and is back
   const rows = [...about.matchAll(/<tr><td>([^<]+)<\/td><td>([^<]+)<\/td><\/tr>/g)];
   assert.ok(rows.length >= 10, "the license table is present");
   const listedNames = new Set(rows.flatMap(([, names]) => names.split(" / ")));
-  for (const engine of ["calamine", "ironcalc_base", "rust_xlsxwriter", "hwp2x", "pgx2"]) {
+  for (const engine of ["calamine", "ironcalc_base", "rust_xlsxwriter", "rhwp", "pgx2"]) {
     assert.ok(listedNames.has(engine), `#about-dialog lists active engine ${engine}`);
   }
   assert.equal(listedNames.has("pptx5"), false, "#about-dialog does not list removed legacy pptx5 crate");
   assert.equal(listedNames.has("docx4"), false, "#about-dialog does not list removed legacy docx4 crate");
-  assert.equal(listedNames.has("rhwp"), false, "#about-dialog does not list removed legacy crate");
   assert.equal(listedNames.has("xlsx6"), false, "#about-dialog does not list removed legacy xlsx6 crate");
+  assert.equal(listedNames.has("hwp2x"), false, "#about-dialog does not list removed legacy hwp2x crate");
   for (const [, names, license] of rows) {
     for (const name of names.split(" / ")) {
       if (wasmTable.has(name)) {

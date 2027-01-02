@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use hwp2x::model::{HeadingKind, Run};
-use hwp2x::{
+use crate::hwp_engine::rhwp_compat::model::{HeadingKind, Run};
+use crate::hwp_engine::rhwp_compat::{
     render_paint_document_to_pdf_with_fonts, render_paint_document_to_pngs,
     render_paint_document_to_svg, render_paint_document_to_svg_with_options,
     render_paint_page_to_png_with_options, Document, FontCategory, FontEnvironment, PaintDocument,

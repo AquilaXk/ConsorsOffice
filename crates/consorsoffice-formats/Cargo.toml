@@ -18,7 +18,6 @@ crc32fast = { workspace = true }
 encoding_rs = { workspace = true }
 getrandom = { workspace = true }
 hmac = { workspace = true }
-hwp2x = { workspace = true }
 image = { workspace = true }
 miniz_oxide = { workspace = true }
 pdf-writer = { workspace = true }
@@ -35,6 +34,7 @@ pgx2-raster = { workspace = true }
 pgx2-snappy = { workspace = true }
 pgx2-table = { workspace = true }
 pgx2-wire = { workspace = true }
+rhwp = { workspace = true }
 calamine = { workspace = true }
 ironcalc_base = { workspace = true }
 rust_xlsxwriter = { workspace = true }

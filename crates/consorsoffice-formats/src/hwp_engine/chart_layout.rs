@@ -15,8 +15,8 @@
 //! renders where in document order. Empty charts are given an empty outer frame (white fill +
 //! `#868686` 1px border) at the mapped rectangle so they stay visible and selectable.
 
-use hwp2x::model::{ChartObject, DocInfo, Document};
-use hwp2x::EditorSession;
+use crate::hwp_engine::rhwp_compat::model::{ChartObject, DocInfo, Document};
+use crate::hwp_engine::rhwp_compat::EditorSession;
 use serde_json::{json, Value};
 
 use super::chart::{chart_by_ref_mut, collect_chart_refs};
@@ -67,7 +67,10 @@ pub(crate) fn is_empty_chart(chart: &ChartObject) -> bool {
 
 /// Shallow document copy for chart layout: keeps every style/paragraph table but drops binary
 /// asset payloads that charts never read.
-fn layout_copy(doc: &Document, sections: Vec<hwp2x::model::Section>) -> Document {
+fn layout_copy(
+    doc: &Document,
+    sections: Vec<crate::hwp_engine::rhwp_compat::model::Section>,
+) -> Document {
     let info = DocInfo {
         fonts: doc.doc_info.fonts.clone(),
         char_shapes: doc.doc_info.char_shapes.clone(),
@@ -85,6 +88,7 @@ fn layout_copy(doc: &Document, sections: Vec<hwp2x::model::Section>) -> Document
         summary: doc.summary.clone(),
         doc_info: info,
         sections,
+        is_distribution: false,
         unsupported_elements: Vec::new(),
     }
 }

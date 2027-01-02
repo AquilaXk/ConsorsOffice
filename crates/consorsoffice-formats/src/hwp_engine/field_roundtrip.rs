@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use hwp2x::model::{Document, FieldKind, InlineControl, Paragraph};
+use crate::hwp_engine::rhwp_compat::model::{Document, FieldKind, InlineControl, Paragraph};
 
 use super::doc_meta::HwpPageNumFieldOverride;
 
@@ -231,7 +231,7 @@ pub(crate) fn restore_page_num_fields(
 fn visit_textbox_paragraphs<'a>(
     paragraphs: &'a [Paragraph],
     prefix: &str,
-    visit: &mut impl FnMut(&str, &'a hwp2x::model::TextBoxObject),
+    visit: &mut impl FnMut(&str, &'a crate::hwp_engine::rhwp_compat::model::TextBoxObject),
 ) {
     for (index, paragraph) in paragraphs.iter().enumerate() {
         visit_textbox_paragraph(paragraph, &format!("{prefix}p{index}/"), visit);
@@ -241,7 +241,7 @@ fn visit_textbox_paragraphs<'a>(
 fn visit_textbox_paragraph<'a>(
     paragraph: &'a Paragraph,
     prefix: &str,
-    visit: &mut impl FnMut(&str, &'a hwp2x::model::TextBoxObject),
+    visit: &mut impl FnMut(&str, &'a crate::hwp_engine::rhwp_compat::model::TextBoxObject),
 ) {
     for (run_index, run) in paragraph.runs.iter().enumerate() {
         let Some(control) = run.control.as_ref() else {

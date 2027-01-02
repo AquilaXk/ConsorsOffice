@@ -1,11 +1,11 @@
 //! PD-1196: nested chart selection frames in the native page control layout.
 
-use consorsoffice_formats::hwp_engine::{HwpControlLayoutItem, HwpEditorSession};
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     ApplyPageTarget, ChartKind, ChartObject, ChartSeries, FootnoteObject, HeaderFooter,
     InlineControl, Paragraph, Run, Table, TextBoxObject, TextWrapMode,
 };
-use hwp2x::HwpUnit;
+use consorsoffice_formats::hwp_engine::HwpUnit;
+use consorsoffice_formats::hwp_engine::{HwpControlLayoutItem, HwpEditorSession};
 use serde_json::{json, Value};
 
 fn chart(

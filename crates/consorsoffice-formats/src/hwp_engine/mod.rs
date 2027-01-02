@@ -1,7 +1,7 @@
-//! ConsorsOffice HWP 5.0 / HWPX engine adapter backed by `hwp2x` (v0.5.2, Apache-2.0).
+//! ConsorsOffice HWP 5.0 / HWPX engine adapter backed by `rhwp` (v0.9.3, MIT).
 //!
 //! All HWP 5.0 OLE2 / HWPX KS X 6101 parsing, encryption detection, deterministic serialization,
-//! page layout, and SVG/PNG/PDF rendering route through `hwp2x` under ConsorsOffice PD-262
+//! page layout, and SVG/PNG/PDF rendering route through `rhwp 0.9.3` under ConsorsOffice PD-262
 //! Fail-Closed resource budgets and isolated host font registration.
 
 pub(crate) mod char_fx;
@@ -37,6 +37,7 @@ pub(crate) mod object_render;
 pub(crate) mod paint_bridge;
 mod preflight;
 pub mod render;
+pub mod rhwp_compat;
 pub mod session;
 #[doc(hidden)]
 pub mod session_test_fixtures;
@@ -90,9 +91,11 @@ pub use session::{
 };
 
 use crate::{ConsorsOfficeError, DocumentFormat, FormatDetector};
-use hwp2x::{
-    Document, EncryptOptions, Hwp2xError, Hwp5SerializeOptions, HwpxSerializeOptions, ParseLimits,
-    SerializeFormat, SerializeOptions,
+pub use rhwp_compat::model;
+pub use rhwp_compat::{
+    layout_document_to_paint_document, parse_bytes, ColorRef, Document, EditCommand,
+    EncryptOptions, Hwp5SerializeOptions, HwpEngineError, HwpUnit, HwpxSerializeOptions, Margins,
+    PaintDocument, ParseLimits, RenderProfile, SerializeFormat, SerializeOptions,
 };
 
 /// PD-262 maximum raw input size accepted by `hwp2x` parser entrypoints (256 MiB).
@@ -140,10 +143,13 @@ pub fn infer_hwp_format(bytes: &[u8]) -> DocumentFormat {
     }
 }
 
-/// Maps an [`Hwp2xError`] to a neutral Korean [`ConsorsOfficeError`].
-pub fn map_hwp2x_error(err: Hwp2xError, fallback_fmt: DocumentFormat) -> ConsorsOfficeError {
+/// Maps an [`HwpEngineError`] to a neutral Korean [`ConsorsOfficeError`].
+pub fn map_hwp2x_error(err: HwpEngineError, fallback_fmt: DocumentFormat) -> ConsorsOfficeError {
     if err.is_password_required() {
         return ConsorsOfficeError::EncryptedDocumentUnsupported(fallback_fmt);
+    }
+    if err.is_wrong_password() {
+        return ConsorsOfficeError::WrongPassword;
     }
     let msg = err.to_string();
     let lower = msg.to_ascii_lowercase();
@@ -183,9 +189,12 @@ pub fn parse_hwp_bytes_with_password(
     parse_hwp_bytes_with_limits(bytes, password, &pd262_parse_limits())
 }
 
-fn is_hwp2x_decryption_failure(err: &Hwp2xError) -> bool {
+fn is_hwp2x_decryption_failure(err: &HwpEngineError) -> bool {
+    if err.is_wrong_password() {
+        return true;
+    }
     match err.root_cause() {
-        Hwp2xError::InvalidFormat(msg) => {
+        HwpEngineError::InvalidFormat(msg) => {
             let lower = msg.to_ascii_lowercase();
             lower.contains("wrongpassword")
                 || lower.contains("wrong password")
@@ -238,7 +247,7 @@ pub fn parse_hwp_bytes_with_limits(
     let fmt = infer_hwp_format(bytes);
     let hwpx_encrypted = preflight::preflight_hwpx_limits(bytes, password, limits)?;
     let hwp5_encrypted = preflight::preflight_hwp5_limits(bytes, password, limits)?;
-    hwp2x::parse_bytes_with_limits(bytes, password, limits).map_err(|err| {
+    rhwp_compat::parse_bytes_with_limits(bytes, password, limits).map_err(|err| {
         if password.is_some()
             && (hwpx_encrypted || hwp5_encrypted)
             && is_hwp2x_decryption_failure(&err)
@@ -379,7 +388,7 @@ pub fn serialize_document_to_hwpx(doc: &Document) -> Result<Vec<u8>, ConsorsOffi
         },
         ..SerializeOptions::for_format(SerializeFormat::Hwpx)
     };
-    let raw = hwp2x::serialize_document(doc, &opts)
+    let raw = rhwp_compat::serialize_document(doc, &opts)
         .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwpx))?;
     repack_hwpx_with_ratio_guard(&raw)
 }
@@ -399,7 +408,8 @@ pub fn serialize_document_to_hwp5(doc: &Document) -> Result<Vec<u8>, ConsorsOffi
         },
         ..SerializeOptions::for_format(SerializeFormat::Hwp5)
     };
-    hwp2x::serialize_document(doc, &opts).map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
+    rhwp_compat::serialize_document(doc, &opts)
+        .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
 }
 
 /// HWP 5.0 `/FileHeader` license flag bits (bytes `40..44`) matching `hwp2x::LicenseFlags`.
@@ -454,7 +464,7 @@ pub fn serialize_document_to_hwp5_distribution_with_options(
         },
         ..SerializeOptions::for_format(SerializeFormat::Hwp5)
     };
-    let mut bytes = hwp2x::serialize_document(doc, &opts)
+    let mut bytes = rhwp_compat::serialize_document(doc, &opts)
         .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))?;
     if !chart::collect_charts_in_render_order(doc).is_empty() {
         bytes = chart::patch_hwp5_chart_records(&bytes)?;
@@ -540,7 +550,7 @@ pub fn serialize_hwp5_encrypted_bytes(
     password: &str,
     opts: &EncryptOptions,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    hwp2x::serialize_hwp5_encrypted(doc, password, opts)
+    rhwp_compat::serialize_hwp5_encrypted(doc, password, opts)
         .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))
 }
 
@@ -550,7 +560,7 @@ pub fn serialize_hwpx_encrypted_bytes(
     password: &str,
     opts: &EncryptOptions,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    hwp2x::serialize_hwpx_encrypted(doc, password, opts)
+    rhwp_compat::serialize_hwpx_encrypted(doc, password, opts)
         .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwpx))
 }
 

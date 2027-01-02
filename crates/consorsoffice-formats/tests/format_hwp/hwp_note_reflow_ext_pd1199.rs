@@ -4,12 +4,12 @@
 
 use std::collections::HashSet;
 
-use consorsoffice_formats::hwp_engine::{HwpEditorSession, HwpNoteRef};
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     ApplyPageTarget, BinDataItem, FootnoteObject, HeaderFooter, InlineControl, Paragraph,
     PictureObject, Run, ShapeKind, ShapeObject, Table, TextBoxObject, TextWrapMode,
 };
-use hwp2x::{ColorRef, HwpUnit};
+use consorsoffice_formats::hwp_engine::{ColorRef, HwpUnit};
+use consorsoffice_formats::hwp_engine::{HwpEditorSession, HwpNoteRef};
 use serde_json::{json, Value};
 
 fn bin_png() -> BinDataItem {
@@ -458,7 +458,7 @@ fn note_extended_props_store_render_and_roundtrip_hwp5_and_hwpx() {
     let baseline_paint = serde_json::to_string(
         &consorsoffice_formats::hwp_engine::layout_hwp_bytes(
             &baseline_bytes,
-            hwp2x::RenderProfile::Print,
+            consorsoffice_formats::hwp_engine::RenderProfile::Print,
         )
         .unwrap(),
     )
@@ -628,7 +628,7 @@ fn note_extended_props_store_render_and_roundtrip_hwp5_and_hwpx() {
 
     // HWP 5.0 round-trip through the EoNoteMeta stream.
     let hwp_bytes = session.export_hwp().unwrap();
-    hwp2x::parse_bytes(&hwp_bytes).expect("hwp5 with note meta parses");
+    consorsoffice_formats::hwp_engine::parse_bytes(&hwp_bytes).expect("hwp5 with note meta parses");
     let reopened = HwpEditorSession::open_bytes(&hwp_bytes, None, None).unwrap();
     let reopened_picture = props(
         reopened
@@ -654,7 +654,7 @@ fn note_extended_props_store_render_and_roundtrip_hwp5_and_hwpx() {
     let reopened_paint = serde_json::to_string(
         &consorsoffice_formats::hwp_engine::layout_hwp_bytes(
             &hwp_bytes,
-            hwp2x::RenderProfile::Print,
+            consorsoffice_formats::hwp_engine::RenderProfile::Print,
         )
         .unwrap(),
     )
@@ -666,7 +666,8 @@ fn note_extended_props_store_render_and_roundtrip_hwp5_and_hwpx() {
 
     // HWPX round-trip through Contents/eo-note-meta.json.
     let hwpx_bytes = session.export_hwpx().unwrap();
-    hwp2x::parse_bytes(&hwpx_bytes).expect("hwpx with note meta parses");
+    consorsoffice_formats::hwp_engine::parse_bytes(&hwpx_bytes)
+        .expect("hwpx with note meta parses");
     let reopened_hwpx = HwpEditorSession::open_bytes(&hwpx_bytes, None, None).unwrap();
     let hwpx_shape = props(
         reopened_hwpx

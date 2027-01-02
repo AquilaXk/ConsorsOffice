@@ -16,10 +16,10 @@ pub const MAX_HW_MEMOS: usize = 4_096;
 
 /// Recognizes memo placeholder fields in both native HWPX (`MEMO`) and HWP 5.0 exports,
 /// where unknown field kinds fall back to `ClickHere` with a `memo:<id>` name.
-fn is_memo_field(field: &hwp2x::model::FieldControl) -> bool {
+fn is_memo_field(field: &crate::hwp_engine::rhwp_compat::model::FieldControl) -> bool {
     match &field.kind {
-        hwp2x::model::FieldKind::Unknown(kind) => kind == "MEMO",
-        hwp2x::model::FieldKind::ClickHere => {
+        crate::hwp_engine::rhwp_compat::model::FieldKind::Unknown(kind) => kind == "MEMO",
+        crate::hwp_engine::rhwp_compat::model::FieldKind::ClickHere => {
             field.name.starts_with("memo:") || field.command.starts_with("memo:")
         }
         _ => false,
@@ -802,8 +802,8 @@ pub fn patch_hwpx_with_memos(
     ZipArchiveCodec::pack_compressed(&ordered)
 }
 
-fn strip_memo_fields_from_paragraph(para: &mut hwp2x::model::Paragraph) {
-    use hwp2x::model::{InlineControl, Run};
+fn strip_memo_fields_from_paragraph(para: &mut crate::hwp_engine::rhwp_compat::model::Paragraph) {
+    use crate::hwp_engine::rhwp_compat::model::{InlineControl, Run};
     let mut out: Vec<Run> = Vec::with_capacity(para.runs.len());
     for run in para.runs.drain(..) {
         let is_memo = matches!(
@@ -834,13 +834,13 @@ pub struct HwpMemoAnchor {
 }
 
 fn scan_memo_anchors_in_paragraph(
-    para: &hwp2x::model::Paragraph,
+    para: &crate::hwp_engine::rhwp_compat::model::Paragraph,
     section_idx: usize,
     para_idx: usize,
     path: &mut Vec<HwpMemoPathEntry>,
     anchors: &mut std::collections::BTreeMap<u32, HwpMemoAnchor>,
 ) {
-    use hwp2x::model::InlineControl;
+    use crate::hwp_engine::rhwp_compat::model::InlineControl;
     let mut pos = 0usize;
     let mut table_ord = 0usize;
     let mut textbox_ord = 0usize;
@@ -939,7 +939,7 @@ fn scan_memo_anchors_in_paragraph(
 
 /// Scans canonical memo fields across body paragraphs, table cells and text boxes.
 pub fn collect_memo_anchors_with_path(
-    doc: &hwp2x::model::Document,
+    doc: &crate::hwp_engine::rhwp_compat::model::Document,
 ) -> std::collections::BTreeMap<u32, HwpMemoAnchor> {
     let mut anchors = std::collections::BTreeMap::new();
     for (sec_idx, section) in doc.sections.iter().enumerate() {
@@ -953,7 +953,7 @@ pub fn collect_memo_anchors_with_path(
 
 /// Maps memo ids to `(section, paragraph, start_char, end_char)` from canonical fields.
 pub fn collect_memo_anchors(
-    doc: &hwp2x::model::Document,
+    doc: &crate::hwp_engine::rhwp_compat::model::Document,
 ) -> std::collections::BTreeMap<u32, (usize, usize, usize, usize)> {
     collect_memo_anchors_with_path(doc)
         .into_iter()
@@ -971,8 +971,8 @@ pub fn collect_memo_anchors(
         .collect()
 }
 
-fn strip_memo_fields_recursive(para: &mut hwp2x::model::Paragraph) {
-    use hwp2x::model::InlineControl;
+fn strip_memo_fields_recursive(para: &mut crate::hwp_engine::rhwp_compat::model::Paragraph) {
+    use crate::hwp_engine::rhwp_compat::model::InlineControl;
     strip_memo_fields_from_paragraph(para);
     for run in &mut para.runs {
         match &mut run.control {
@@ -1001,12 +1001,12 @@ fn strip_memo_fields_recursive(para: &mut hwp2x::model::Paragraph) {
 }
 
 fn memo_target_paragraph_mut<'a>(
-    doc: &'a mut hwp2x::model::Document,
+    doc: &'a mut crate::hwp_engine::rhwp_compat::model::Document,
     section_index: usize,
     para_index: usize,
     path: &[HwpMemoPathEntry],
-) -> Option<&'a mut hwp2x::model::Paragraph> {
-    use hwp2x::model::InlineControl;
+) -> Option<&'a mut crate::hwp_engine::rhwp_compat::model::Paragraph> {
+    use crate::hwp_engine::rhwp_compat::model::InlineControl;
     let mut current = doc
         .sections
         .get_mut(section_index)?
@@ -1072,7 +1072,10 @@ fn memo_target_paragraph_mut<'a>(
 }
 
 /// Strips all memo field markers and wraps each memo range again at its saved anchor.
-pub fn rebuild_memo_fields(doc: &mut hwp2x::model::Document, memos: &[HwpMemo]) {
+pub fn rebuild_memo_fields(
+    doc: &mut crate::hwp_engine::rhwp_compat::model::Document,
+    memos: &[HwpMemo],
+) {
     for section in &mut doc.sections {
         for para in &mut section.paragraphs {
             strip_memo_fields_recursive(para);
@@ -1103,11 +1106,11 @@ pub fn rebuild_memo_fields(doc: &mut hwp2x::model::Document, memos: &[HwpMemo]) 
     }
 }
 
-fn run_visible_text(run: &hwp2x::model::Run) -> String {
+fn run_visible_text(run: &crate::hwp_engine::rhwp_compat::model::Run) -> String {
     if !run.text.is_empty() {
         return run.text.clone();
     }
-    if let Some(hwp2x::model::InlineControl::Field(field)) = &run.control {
+    if let Some(crate::hwp_engine::rhwp_compat::model::InlineControl::Field(field)) = &run.control {
         if !field.text.is_empty() {
             return field.text.clone();
         }
@@ -1120,13 +1123,13 @@ fn run_visible_text(run: &hwp2x::model::Run) -> String {
 
 /// Inserts a canonical memo field marker wrapping text range `[start, end)` in `para`.
 pub fn wrap_paragraph_range(
-    para: &mut hwp2x::model::Paragraph,
+    para: &mut crate::hwp_engine::rhwp_compat::model::Paragraph,
     start: usize,
     end: usize,
     memo_id: u32,
     author: &str,
 ) {
-    use hwp2x::model::{FieldControl, FieldKind, InlineControl, Run};
+    use crate::hwp_engine::rhwp_compat::model::{FieldControl, FieldKind, InlineControl, Run};
 
     let plain: Vec<char> = para.plain_text().chars().collect();
     let total = plain.len();
@@ -1243,12 +1246,12 @@ pub fn wrap_paragraph_range(
 
 /// Removes a memo field placeholder by id and restores its anchor text.
 pub fn remove_memo_field(
-    doc: &mut hwp2x::model::Document,
+    doc: &mut crate::hwp_engine::rhwp_compat::model::Document,
     section_index: usize,
     para_index: usize,
     memo_id: u32,
 ) -> bool {
-    use hwp2x::model::{InlineControl, Run};
+    use crate::hwp_engine::rhwp_compat::model::{InlineControl, Run};
     let Some(section) = doc.sections.get_mut(section_index) else {
         return false;
     };
@@ -1279,8 +1282,11 @@ pub fn remove_memo_field(
 }
 
 /// Removes the canonical memo field with `memo_id` wherever it currently lives.
-fn remove_memo_field_recursive(para: &mut hwp2x::model::Paragraph, memo_id: u32) -> bool {
-    use hwp2x::model::InlineControl;
+fn remove_memo_field_recursive(
+    para: &mut crate::hwp_engine::rhwp_compat::model::Paragraph,
+    memo_id: u32,
+) -> bool {
+    use crate::hwp_engine::rhwp_compat::model::InlineControl;
     let mut removed = remove_memo_field_in_para(para, memo_id);
     for run in &mut para.runs {
         match &mut run.control {
@@ -1309,7 +1315,10 @@ fn remove_memo_field_recursive(para: &mut hwp2x::model::Paragraph, memo_id: u32)
     removed
 }
 
-pub fn remove_memo_field_by_id(doc: &mut hwp2x::model::Document, memo_id: u32) -> bool {
+pub fn remove_memo_field_by_id(
+    doc: &mut crate::hwp_engine::rhwp_compat::model::Document,
+    memo_id: u32,
+) -> bool {
     let mut removed = false;
     for section in &mut doc.sections {
         for para in &mut section.paragraphs {
@@ -1321,8 +1330,11 @@ pub fn remove_memo_field_by_id(doc: &mut hwp2x::model::Document, memo_id: u32) -
     removed
 }
 
-fn remove_memo_field_in_para(para: &mut hwp2x::model::Paragraph, memo_id: u32) -> bool {
-    use hwp2x::model::{InlineControl, Run};
+fn remove_memo_field_in_para(
+    para: &mut crate::hwp_engine::rhwp_compat::model::Paragraph,
+    memo_id: u32,
+) -> bool {
+    use crate::hwp_engine::rhwp_compat::model::{InlineControl, Run};
     let mut removed = false;
     let mut next_runs: Vec<Run> = Vec::with_capacity(para.runs.len());
     for run in para.runs.drain(..) {
@@ -1347,10 +1359,14 @@ fn remove_memo_field_in_para(para: &mut hwp2x::model::Paragraph, memo_id: u32) -
 }
 
 /// Returns the canonical memo field ids currently present in a paragraph.
-pub fn memo_field_ids_in_paragraph(para: &hwp2x::model::Paragraph) -> Vec<(u32, String)> {
+pub fn memo_field_ids_in_paragraph(
+    para: &crate::hwp_engine::rhwp_compat::model::Paragraph,
+) -> Vec<(u32, String)> {
     let mut out = Vec::new();
     for run in &para.runs {
-        if let Some(hwp2x::model::InlineControl::Field(field)) = &run.control {
+        if let Some(crate::hwp_engine::rhwp_compat::model::InlineControl::Field(field)) =
+            &run.control
+        {
             if is_memo_field(field) {
                 if let Some(rest) = field.name.strip_prefix("memo:") {
                     if let Ok(id) = rest.parse::<u32>() {

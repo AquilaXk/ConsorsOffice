@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use hwp2x::model::{Document, InlineControl, Paragraph};
+use crate::hwp_engine::rhwp_compat::model::{Document, InlineControl, Paragraph};
 use serde_json::{Map, Value};
 
 use super::session::HwpCellPathStep;
@@ -325,7 +325,9 @@ pub fn overlay_ext(map: &mut Map<String, Value>, ext: Option<&Value>) {
 /// pictures use their binary item id, shapes use their geometry kind and points, text boxes
 /// use their border/fill id. Size, offsets, wrap mode, stroke and fill are intentionally
 /// excluded because `setPictureProperties`/`setShapeProperties` mutate them.
-fn textbox_geometry_fingerprint(tb: &hwp2x::model::TextBoxObject) -> String {
+fn textbox_geometry_fingerprint(
+    tb: &crate::hwp_engine::rhwp_compat::model::TextBoxObject,
+) -> String {
     // Text boxes have no model id; size, character-flow flag and wrap mode survive text edits
     // and are re-keyed by the property setter when the dialog changes them. Paragraph content
     // is intentionally excluded so editing the text keeps extended properties attached.
@@ -356,11 +358,11 @@ fn object_fingerprint(control: &InlineControl) -> Option<(&'static str, String)>
 
 /// Legacy PD-1203 textbox fingerprint (paragraph count + content hash), used only to migrate or
 /// read stored `obj:v2:...:textbox:...` entries written before PD-1204.
-fn legacy_textbox_fingerprint(tb: &hwp2x::model::TextBoxObject) -> String {
+fn legacy_textbox_fingerprint(tb: &crate::hwp_engine::rhwp_compat::model::TextBoxObject) -> String {
     let text = tb
         .paragraphs
         .iter()
-        .map(hwp2x::model::Paragraph::plain_text)
+        .map(crate::hwp_engine::rhwp_compat::model::Paragraph::plain_text)
         .collect::<Vec<_>>()
         .join("\n");
     format!("t{}|{}", tb.paragraphs.len(), fingerprint_digest(&text))
@@ -1063,8 +1065,10 @@ pub(crate) fn nested_header_footer_object_key(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hwp2x::model::{Paragraph, PictureObject, Run, ShapeKind, ShapeObject, TextWrapMode};
-    use hwp2x::{ColorRef, Document, HwpUnit};
+    use crate::hwp_engine::rhwp_compat::model::{
+        Paragraph, PictureObject, Run, ShapeKind, ShapeObject, TextWrapMode,
+    };
+    use crate::hwp_engine::rhwp_compat::{ColorRef, Document, HwpUnit};
     use serde_json::json;
 
     fn picture(bin_item_id: u16) -> PictureObject {
@@ -1172,7 +1176,7 @@ mod tests {
 
     #[test]
     fn textbox_key_survives_content_edit_and_migrates_legacy_v2_key() {
-        use hwp2x::model::TextBoxObject;
+        use crate::hwp_engine::rhwp_compat::model::TextBoxObject;
         let mut doc = Document::new_blank();
         let mut tb = TextBoxObject {
             width: HwpUnit::from_mm(50.0),

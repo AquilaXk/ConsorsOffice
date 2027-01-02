@@ -3,11 +3,11 @@
 //! Kept inside `hwp_engine` so downstream crates (`consorsoffice-app`) never import `hwp2x` types
 //! directly and stay strictly behind the `hwp_engine` boundary.
 
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     ApplyPageTarget, EquationObject, FootnoteObject, HeaderFooter, InlineControl, Paragraph,
     PictureObject, Run, ShapeKind, ShapeObject, Table, TextWrapMode,
 };
-use hwp2x::{ColorRef, EditCommand, HwpUnit};
+use crate::hwp_engine::rhwp_compat::{ColorRef, EditCommand, HwpUnit};
 
 use super::session::HwpEditorSession;
 use crate::ConsorsOfficeError;

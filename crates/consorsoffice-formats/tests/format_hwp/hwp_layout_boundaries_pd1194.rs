@@ -1,9 +1,11 @@
 //! PD-1194: equation boxes above 36pt, auto-height text boxes, and page-split paragraph
 //! equations on the page-control-layout path.
 
+use consorsoffice_formats::hwp_engine::model::{
+    EquationObject, InlineControl, Paragraph, Run, TextBoxObject, TextWrapMode,
+};
+use consorsoffice_formats::hwp_engine::HwpUnit;
 use consorsoffice_formats::hwp_engine::{HwpControlLayoutItem, HwpEditorSession};
-use hwp2x::model::{EquationObject, InlineControl, Paragraph, Run, TextBoxObject, TextWrapMode};
-use hwp2x::HwpUnit;
 use serde_json::Value;
 
 fn layout_items(session: &HwpEditorSession, page: usize) -> Vec<HwpControlLayoutItem> {

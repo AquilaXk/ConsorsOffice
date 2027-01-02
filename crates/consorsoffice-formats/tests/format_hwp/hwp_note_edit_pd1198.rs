@@ -1,14 +1,14 @@
 //! PD-1198: note-scoped object editing addressed by `noteRef` (properties, delete, copy/cut,
 //! move, resize and equation editing) without touching root-paragraph controls.
 
-use consorsoffice_formats::hwp_engine::{
-    HwpEditorSession, HwpNoteRef, HwpSetTablePropertiesRequest, HwpTablePageBreak,
-};
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     BinDataItem, EquationObject, FootnoteObject, InlineControl, Paragraph, PictureObject, Run,
     ShapeKind, ShapeObject, Table, TextWrapMode,
 };
-use hwp2x::{ColorRef, EditCommand, HwpUnit};
+use consorsoffice_formats::hwp_engine::{ColorRef, EditCommand, HwpUnit};
+use consorsoffice_formats::hwp_engine::{
+    HwpEditorSession, HwpNoteRef, HwpSetTablePropertiesRequest, HwpTablePageBreak,
+};
 use serde_json::{json, Value};
 
 fn bin_item_png() -> BinDataItem {

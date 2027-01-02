@@ -1,13 +1,13 @@
 //! PD-1203: extended object properties render through the page tree, SVG, PNG, PDF and export.
 
+use consorsoffice_formats::hwp_engine::model::{
+    InlineControl, PictureObject, Run, ShapeKind, ShapeObject, Table, TextBoxObject, TextWrapMode,
+};
 use consorsoffice_formats::hwp_engine::{
     layout_hwp_bytes, render_hwp_page_svg, render_hwp_to_pdf_default, render_hwp_to_pngs,
     HwpEditorSession,
 };
-use hwp2x::model::{
-    InlineControl, PictureObject, Run, ShapeKind, ShapeObject, Table, TextBoxObject, TextWrapMode,
-};
-use hwp2x::{ColorRef, HwpUnit, RenderProfile};
+use consorsoffice_formats::hwp_engine::{ColorRef, HwpUnit, RenderProfile};
 use serde_json::{json, Value};
 
 fn tiny_png() -> Vec<u8> {
@@ -21,15 +21,18 @@ fn object_fixture() -> HwpEditorSession {
     let mut session = HwpEditorSession::create_blank(Some("render.hwp".to_string()));
     {
         let doc = session.editor_mut().core_mut().document_mut();
-        doc.doc_info.bin_data.push(hwp2x::model::BinDataItem {
-            id: 1,
-            name: "img".to_string(),
-            ext: "png".to_string(),
-            data: tiny_png(),
-        });
+        doc.doc_info
+            .bin_data
+            .push(consorsoffice_formats::hwp_engine::model::BinDataItem {
+                id: 1,
+                name: "img".to_string(),
+                ext: "png".to_string(),
+                data: tiny_png(),
+            });
         let mut table = Table::new_grid(1, 1, 1, HwpUnit::from_mm(60.0));
         if let Some(cell) = table.cell_mut(0, 0) {
-            cell.paragraphs = vec![hwp2x::model::Paragraph::from_text("셀")];
+            cell.paragraphs =
+                vec![consorsoffice_formats::hwp_engine::model::Paragraph::from_text("셀")];
         }
         let paragraph = &mut doc.sections[0].paragraphs[0];
         paragraph.runs = vec![
@@ -65,7 +68,9 @@ fn object_fixture() -> HwpEditorSession {
                     border_fill_id: 0,
                     treat_as_char: true,
                     wrap_mode: TextWrapMode::TopAndBottom,
-                    paragraphs: vec![hwp2x::model::Paragraph::from_text("글상자")],
+                    paragraphs: vec![
+                        consorsoffice_formats::hwp_engine::model::Paragraph::from_text("글상자"),
+                    ],
                 })),
             ),
             Run::control(0, InlineControl::Table(Box::new(table))),
@@ -288,7 +293,7 @@ fn extended_props_flow_into_tree_svg_png_pdf_and_export() {
 
 #[test]
 fn note_equation_typesets_and_selects_inside_footnote_and_endnote() {
-    use hwp2x::model::{EquationObject, FootnoteObject, Paragraph};
+    use consorsoffice_formats::hwp_engine::model::{EquationObject, FootnoteObject, Paragraph};
     let mut session = HwpEditorSession::create_blank(Some("note.hwp".to_string()));
     {
         let doc = session.editor_mut().core_mut().document_mut();
@@ -375,7 +380,7 @@ fn note_equation_typesets_and_selects_inside_footnote_and_endnote() {
 
 #[test]
 fn extended_props_follow_object_across_paragraph_insert_delete_and_reopen() {
-    use hwp2x::model::Paragraph;
+    use consorsoffice_formats::hwp_engine::model::Paragraph;
     let mut session = object_fixture();
     apply_extended(&mut session);
     {

@@ -6,11 +6,11 @@
 //! None of these operations fall back to the root paragraph address: a mismatched or malformed
 //! `noteRef` is rejected before the document is touched.
 
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     EquationObject, InlineControl, Paragraph, Run, ShapeKind, ShapeObject, Table, TablePageBreak,
     TextBoxObject, TextWrapMode,
 };
-use hwp2x::{ColorRef, HwpUnit};
+use crate::hwp_engine::rhwp_compat::{ColorRef, HwpUnit};
 use serde_json::{json, Value};
 
 use super::note_props::{
@@ -132,7 +132,7 @@ fn invalid(message: impl Into<String>) -> ConsorsOfficeError {
 }
 
 fn resolve_location(
-    doc: &hwp2x::Document,
+    doc: &crate::hwp_engine::rhwp_compat::Document,
     note_ref: &HwpNoteRef,
     kind: ObjectKind,
 ) -> Result<ResolvedLocation, ConsorsOfficeError> {
@@ -698,9 +698,9 @@ impl HwpEditorSession {
 }
 
 fn note_at<'a>(
-    doc: &'a hwp2x::Document,
+    doc: &'a crate::hwp_engine::rhwp_compat::Document,
     location: &ResolvedLocation,
-) -> Result<&'a hwp2x::model::FootnoteObject, ConsorsOfficeError> {
+) -> Result<&'a crate::hwp_engine::rhwp_compat::model::FootnoteObject, ConsorsOfficeError> {
     let section = doc
         .sections
         .get(location.section_idx)
@@ -723,9 +723,9 @@ fn note_at<'a>(
 }
 
 fn note_at_mut<'a>(
-    doc: &'a mut hwp2x::Document,
+    doc: &'a mut crate::hwp_engine::rhwp_compat::Document,
     location: &ResolvedLocation,
-) -> Result<&'a mut hwp2x::model::FootnoteObject, ConsorsOfficeError> {
+) -> Result<&'a mut crate::hwp_engine::rhwp_compat::model::FootnoteObject, ConsorsOfficeError> {
     let section = doc
         .sections
         .get_mut(location.section_idx)
@@ -758,12 +758,12 @@ fn shape_kind_name(kind: ShapeKind) -> &'static str {
     }
 }
 
-fn chart_kind_name(kind: hwp2x::model::ChartKind) -> &'static str {
+fn chart_kind_name(kind: crate::hwp_engine::rhwp_compat::model::ChartKind) -> &'static str {
     match kind {
-        hwp2x::model::ChartKind::Column => "column",
-        hwp2x::model::ChartKind::Bar => "bar",
-        hwp2x::model::ChartKind::Line => "line",
-        hwp2x::model::ChartKind::Pie => "pie",
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Column => "column",
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Bar => "bar",
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Line => "line",
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Pie => "pie",
     }
 }
 
@@ -849,7 +849,7 @@ fn require_note_keys(
 }
 
 fn validate_note_patch(
-    doc: &hwp2x::Document,
+    doc: &crate::hwp_engine::rhwp_compat::Document,
     location: &ResolvedLocation,
     patch: &Value,
 ) -> Result<(), ConsorsOfficeError> {
@@ -1044,7 +1044,7 @@ fn validate_common_units(obj: &serde_json::Map<String, Value>) -> Result<(), Con
 }
 
 fn apply_picture_patch(
-    picture: &mut hwp2x::model::PictureObject,
+    picture: &mut crate::hwp_engine::rhwp_compat::model::PictureObject,
     obj: &serde_json::Map<String, Value>,
 ) -> Result<(), ConsorsOfficeError> {
     if let Some(width) = unit_from_patch(obj, "width")? {

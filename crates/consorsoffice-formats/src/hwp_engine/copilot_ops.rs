@@ -1,12 +1,12 @@
 //! Extended rich formatting, table-cell editing, and property readback helpers for
 //! [`HwpEditorSession`] under PD-262 Fail-Closed resource limits.
 
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     Alignment, BorderLineStyle, CharShape, Document, FontFace, HeadingKind, InlineControl,
     LineSpacingKind, OutlineType, ParaShape, ParaVerticalAlign, Paragraph, Run, ShadowType,
     SymMark, Table, TableCell, TablePageBreak, TableRow, UnderlineKind,
 };
-use hwp2x::{ColorRef, HwpUnit};
+use crate::hwp_engine::rhwp_compat::{ColorRef, HwpUnit};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -1291,7 +1291,7 @@ fn apply_char_patch_to_runs(
         if let Some((_, cached)) = shape_cache.iter().find(|(k, _)| *k == old_id) {
             return Ok(*cached);
         }
-        let mut cs = doc.doc_info.char_shape(old_id);
+        let mut cs = doc.doc_info.char_shape(old_id).clone();
         apply_char_patch_fields(doc, &mut cs, patch)?;
         let new_id = intern_char_shape(doc, cs)?;
         shape_cache.push((old_id, new_id));
@@ -1915,7 +1915,7 @@ fn validate_char_range(
 impl HwpEditorSession {
     /// Stages a document mutation on a cloned [`Document`] so budget/validation failures leave
     /// `self.editor()` (`doc_info`, `revision`, undo/redo stacks, lossless envelope) completely
-    /// untouched, then commits the staged document inside a [`hwp2x::DocumentCore`] transaction
+    /// untouched, then commits the staged document inside a [`crate::hwp_engine::rhwp_compat::DocumentCore`] transaction
     /// so `undo()`/`redo()`, nested transactions, and `run_mutation` memory-cap rollbacks all
     /// observe a proper undo frame.
     fn commit_staged_doc_mutation<R>(
@@ -1940,7 +1940,7 @@ impl HwpEditorSession {
         let core = self.editor_mut().core_mut();
         core.begin_transaction(label);
         *core.document_mut() = staged;
-        if let Err(err) = core.execute(hwp2x::EditCommand::SetParaShape {
+        if let Err(err) = core.execute(crate::hwp_engine::rhwp_compat::EditCommand::SetParaShape {
             section,
             paragraph: first_para,
             para_shape_id: final_para_shape_id,
@@ -2079,7 +2079,7 @@ impl HwpEditorSession {
                 if shape_plan.iter().any(|(id, _)| *id == old_id) {
                     continue;
                 }
-                let mut ps = doc.doc_info.para_shape(old_id);
+                let mut ps = doc.doc_info.para_shape(old_id).clone();
                 apply_para_patch_fields(&mut ps, &patch);
                 shape_plan.push((old_id, ps));
             }
@@ -2184,7 +2184,7 @@ impl HwpEditorSession {
                     cell.paragraphs.len()
                 ))
             })?;
-            let mut next_ps = doc.doc_info.para_shape(cp.para_shape_id);
+            let mut next_ps = doc.doc_info.para_shape(cp.para_shape_id).clone();
             apply_para_patch_fields(&mut next_ps, &patch);
             next_ps
         };
@@ -2959,7 +2959,7 @@ impl HwpEditorSession {
     }
 
     /// Reads body paragraph properties enriched with all extended `ParaShape` fields
-    /// while preserving `hwp2x::EditorSession::get_para_properties_json` compatibility.
+    /// while preserving `crate::hwp_engine::rhwp_compat::EditorSession::get_para_properties_json` compatibility.
     pub fn get_para_properties_extended_json(
         &self,
         section: usize,

@@ -1,13 +1,15 @@
 //! HWP 5.0 (`.hwp`) and HWT (`.hwt`) OLE2 container codec backed by `hwp2x` (v0.5.2).
 //!
-//! Writing routes through `hwp2x::serialize_document` / `serialize_document_lossless` (deterministic
+//! Writing routes through `crate::hwp_engine::rhwp_compat::serialize_document` / `serialize_document_lossless` (deterministic
 //! `CleanCfbWriter`, compliant `FileHeader`/`DocInfo`/`BodyText`/`\x05HwpSummaryInformation`).
 //! Reading validates the OLE2 container and HWP 5.0 `FileHeader` under ConsorsOffice PD-262
-//! budgets, then parses compliant HWP 5.0 documents via `hwp2x::parse_bytes_with_limits` with a
+//! budgets, then parses compliant HWP 5.0 documents via `crate::hwp_engine::rhwp_compat::parse_bytes_with_limits` with a
 //! bounded compatibility fallback for synthetic legacy record-stream fixtures.
 
-use hwp2x::model::{InlineControl, Paragraph, Run, StyleDef, Table, TableCell, TableRow};
-use hwp2x::{
+use crate::hwp_engine::rhwp_compat::model::{
+    InlineControl, Paragraph, Run, StyleDef, Table, TableCell, TableRow,
+};
+use crate::hwp_engine::rhwp_compat::{
     Document, DocumentVersion, Hwp5SerializeOptions, HwpUnit, SerializeFormat, SerializeOptions,
 };
 
@@ -248,16 +250,17 @@ impl Hwp5Codec {
             ..SerializeOptions::for_format(SerializeFormat::Hwp5)
         };
 
-        let mut out = hwp2x::serialize_document(&doc, &opts).map_err(|err| {
-            map_hwp2x_error(
-                err,
-                if payload.is_template {
-                    DocumentFormat::Hwt
-                } else {
-                    DocumentFormat::Hwp
-                },
-            )
-        })?;
+        let mut out =
+            crate::hwp_engine::rhwp_compat::serialize_document(&doc, &opts).map_err(|err| {
+                map_hwp2x_error(
+                    err,
+                    if payload.is_template {
+                        DocumentFormat::Hwt
+                    } else {
+                        DocumentFormat::Hwp
+                    },
+                )
+            })?;
         if payload.is_template {
             let streams: Vec<(String, Vec<u8>)> = Ole2ContainerCodec::unpack(&out)?
                 .into_iter()
@@ -554,8 +557,12 @@ impl Hwp5Codec {
             } else {
                 DocumentFormat::Hwp
             };
-            let doc = hwp2x::parse_bytes_with_limits(bytes, None, &pd262_parse_limits())
-                .map_err(|err| map_hwp2x_error(err, fmt))?;
+            let doc = crate::hwp_engine::rhwp_compat::parse_bytes_with_limits(
+                bytes,
+                None,
+                &pd262_parse_limits(),
+            )
+            .map_err(|err| map_hwp2x_error(err, fmt))?;
             return Self::extract_from_hwp2x_doc(&doc, version, is_template, collect_all_tables);
         }
 

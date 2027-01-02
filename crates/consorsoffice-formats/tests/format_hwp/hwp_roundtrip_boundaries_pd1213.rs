@@ -1,11 +1,11 @@
 //! HWPX equation geometry/treat-as-char and HWP5 PageNum field kind round-trip boundaries.
 
-use consorsoffice_formats::hwp_engine::HwpEditorSession;
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     ApplyPageTarget, BorderEdge, BorderFill, EquationObject, FieldControl, FieldKind, HeaderFooter,
     InlineControl, Paragraph, Run, Table, TextBoxObject, TextWrapMode, VerticalAlign,
 };
-use hwp2x::{ColorRef, EditCommand, HwpUnit};
+use consorsoffice_formats::hwp_engine::HwpEditorSession;
+use consorsoffice_formats::hwp_engine::{ColorRef, EditCommand, HwpUnit};
 
 fn table_para(table: Table) -> Paragraph {
     let mut paragraph = Paragraph::default();
@@ -23,7 +23,10 @@ fn recalc(session: &mut HwpEditorSession) {
         .expect("recalc");
 }
 
-fn collect_equations(paragraph: &Paragraph, out: &mut Vec<hwp2x::model::EquationObject>) {
+fn collect_equations(
+    paragraph: &Paragraph,
+    out: &mut Vec<consorsoffice_formats::hwp_engine::model::EquationObject>,
+) {
     for run in &paragraph.runs {
         let Some(control) = run.control.as_ref() else {
             continue;
@@ -54,7 +57,9 @@ fn collect_equations(paragraph: &Paragraph, out: &mut Vec<hwp2x::model::Equation
     }
 }
 
-fn document_equations(session: &HwpEditorSession) -> Vec<hwp2x::model::EquationObject> {
+fn document_equations(
+    session: &HwpEditorSession,
+) -> Vec<consorsoffice_formats::hwp_engine::model::EquationObject> {
     let doc = session.editor().document();
     let mut out = Vec::new();
     for section in &doc.sections {

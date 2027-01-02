@@ -3,7 +3,7 @@
 //! original `hwp2x` output byte for byte; documents with typeset notes render the same augmented
 //! page trees the editor shows through the public Paint IR v2 backends.
 
-use hwp2x::{
+use crate::hwp_engine::rhwp_compat::{
     layout_document_to_paint_document, render_paint_document_to_pdf_with_fonts,
     render_paint_document_to_svg, render_paint_document_to_svg_with_options, PaintDocument,
     PdfRenderOptions, PdfTextMode, RenderProfile, SvgRenderOptions,

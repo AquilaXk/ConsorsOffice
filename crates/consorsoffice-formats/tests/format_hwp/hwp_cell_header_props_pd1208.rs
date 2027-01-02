@@ -1,12 +1,12 @@
 //! Cell by-path, header/footer and EMF picture/shape property RPC storage and round-trip.
 
 use base64::Engine as _;
-use consorsoffice_formats::hwp_engine::{HeaderFooterKind, HwpCellPathStep, HwpEditorSession};
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     ApplyPageTarget, BinDataItem, EmfObject, HeaderFooter, InlineControl, Paragraph, PictureObject,
     Run, ShapeKind, ShapeObject, Table, TextWrapMode,
 };
-use hwp2x::{ColorRef, EditCommand, HwpUnit};
+use consorsoffice_formats::hwp_engine::{ColorRef, EditCommand, HwpUnit};
+use consorsoffice_formats::hwp_engine::{HeaderFooterKind, HwpCellPathStep, HwpEditorSession};
 use serde_json::{json, Value};
 
 fn tiny_png() -> Vec<u8> {

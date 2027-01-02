@@ -7,8 +7,8 @@
 //! those children into the exported `Contents/section*.xml` equations that need non-default
 //! geometry or `treatAsChar="0"`.
 
+use crate::hwp_engine::rhwp_compat::model::{Document, EquationObject, InlineControl, Paragraph};
 use crate::{ConsorsOfficeError, ZipArchiveCodec, ZipSecurityPolicy};
-use hwp2x::model::{Document, EquationObject, InlineControl, Paragraph};
 
 fn zip_policy() -> ZipSecurityPolicy {
     ZipSecurityPolicy {
@@ -67,7 +67,9 @@ fn collect_paragraph_equations<'a>(paragraph: &'a Paragraph, out: &mut Vec<&'a E
     }
 }
 
-fn section_equations(section: &hwp2x::model::Section) -> Vec<&EquationObject> {
+fn section_equations(
+    section: &crate::hwp_engine::rhwp_compat::model::Section,
+) -> Vec<&EquationObject> {
     let mut out = Vec::new();
     // `render_section_prefix_run` serializes headers then footers before the body paragraphs.
     for item in section.headers.iter().chain(section.footers.iter()) {

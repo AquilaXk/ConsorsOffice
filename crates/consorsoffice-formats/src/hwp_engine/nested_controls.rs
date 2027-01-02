@@ -8,10 +8,10 @@
 
 use std::collections::HashMap;
 
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     Document, HeaderFooter, InlineControl, Paragraph, ShapeKind, Table, TextWrapMode,
 };
-use hwp2x::EditorSession;
+use crate::hwp_engine::rhwp_compat::EditorSession;
 use serde_json::Value;
 
 use super::control_layout::RenderedPage;
@@ -222,7 +222,7 @@ fn has_bin_item(doc: &Document, bin_item_id: u16) -> bool {
 )]
 fn picture_instance(
     doc: &Document,
-    pic: &hwp2x::model::PictureObject,
+    pic: &crate::hwp_engine::rhwp_compat::model::PictureObject,
     base_w: f64,
     root_para: usize,
     control_idx: usize,
@@ -261,7 +261,7 @@ fn picture_instance(
 }
 
 fn shape_instance(
-    shape: &hwp2x::model::ShapeObject,
+    shape: &crate::hwp_engine::rhwp_compat::model::ShapeObject,
     base_w: f64,
     root_para: usize,
     control_idx: usize,
@@ -306,7 +306,7 @@ fn shape_instance(
 }
 
 fn textbox_instance(
-    text_box: &hwp2x::model::TextBoxObject,
+    text_box: &crate::hwp_engine::rhwp_compat::model::TextBoxObject,
     base_w: f64,
     root_para: usize,
     control_idx: usize,

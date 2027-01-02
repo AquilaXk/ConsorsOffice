@@ -10,8 +10,10 @@
 
 use std::collections::HashMap;
 
-use hwp2x::model::{Document, InlineControl, Paragraph, Table, VerticalAlign};
-use hwp2x::{EditorSession, HwpUnit};
+use crate::hwp_engine::rhwp_compat::model::{
+    Document, InlineControl, Paragraph, Table, VerticalAlign,
+};
+use crate::hwp_engine::rhwp_compat::{EditorSession, HwpUnit};
 use serde_json::{json, Value};
 
 use super::session::{paragraph_at_cell_path, HwpCellPathStep};
@@ -89,8 +91,11 @@ fn compute_col_widths(table: &Table, cols: usize, total_w: f64) -> Vec<f64> {
     }
 }
 
-fn compute_line_height(font_size_px: f64, ps: &hwp2x::model::ParaShape) -> f64 {
-    use hwp2x::model::LineSpacingKind;
+fn compute_line_height(
+    font_size_px: f64,
+    ps: &crate::hwp_engine::rhwp_compat::model::ParaShape,
+) -> f64 {
+    use crate::hwp_engine::rhwp_compat::model::LineSpacingKind;
     match ps.line_spacing_kind {
         LineSpacingKind::Percent => {
             font_size_px * (f64::from(ps.line_spacing_value.max(50)) / 100.0)
@@ -118,7 +123,7 @@ fn fallback_paragraph_height(doc: &Document, para: &Paragraph, width: f64) -> f6
             max_fs = max_fs.max(cs.base_size.to_px());
         }
     }
-    let line_h = compute_line_height(max_fs, &ps).max(4.0);
+    let line_h = compute_line_height(max_fs, ps).max(4.0);
     let usable = (width - ps.margin_left.to_px() - ps.margin_right.to_px()).max(8.0);
     let mut lines = 0usize;
     for segment in text.split('\n') {
@@ -361,7 +366,7 @@ fn trim_connected_grid(
 )]
 fn table_origin_y(
     doc: &Document,
-    parent_cell: &hwp2x::model::TableCell,
+    parent_cell: &crate::hwp_engine::rhwp_compat::model::TableCell,
     parent_para_idx: usize,
     parent_rect: Rect,
     pad_l: f64,

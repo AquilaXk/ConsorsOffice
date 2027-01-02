@@ -440,9 +440,9 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
     "Quick Look Cargo.lock pins rhwp 0.9.3 for HWP rendering (PD-1218)",
   );
   assert.equal(
-    singleLockPackage("hwp2x").version,
-    "0.5.8",
-    "Quick Look Cargo.lock keeps hwp2x 0.5.8 only via consorsoffice-formats until Step 4B (PD-1218)",
+    (byName.get("hwp2x") ?? []).length,
+    0,
+    "Quick Look Cargo.lock has zero hwp2x packages after Step 4B",
   );
   assert.equal(
     singleLockPackage("svg2pdf").version,

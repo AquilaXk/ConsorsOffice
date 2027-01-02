@@ -2,15 +2,15 @@
 //! GIF/WebP bitmap effects and content-stable textbox property addressing.
 
 use base64::Engine as _;
+use consorsoffice_formats::hwp_engine::model::{
+    BinDataItem, InlineControl, Paragraph, PictureObject, Run, ShapeKind, ShapeObject, Table,
+    TextBoxObject, TextWrapMode,
+};
 use consorsoffice_formats::hwp_engine::{
     layout_hwp_bytes, render_hwp_page_svg, render_hwp_to_pdf_default, render_hwp_to_pngs,
     HwpEditorSession,
 };
-use hwp2x::model::{
-    BinDataItem, InlineControl, Paragraph, PictureObject, Run, ShapeKind, ShapeObject, Table,
-    TextBoxObject, TextWrapMode,
-};
-use hwp2x::{ColorRef, HwpUnit, RenderProfile};
+use consorsoffice_formats::hwp_engine::{ColorRef, HwpUnit, RenderProfile};
 use serde_json::{json, Value};
 
 const GIF_B64: &str = "R0lGODdhAgACAIEAAP///wD/AP8AAAAA/ywAAAAAAgACAAAIBwAFBBgAICAAOw==";

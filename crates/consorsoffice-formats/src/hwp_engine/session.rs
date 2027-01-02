@@ -6,11 +6,13 @@ use std::fmt;
 use std::sync::atomic::{compiler_fence, Ordering};
 use std::sync::{Arc, Mutex};
 
-use base64::Engine as _;
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     FieldControl, FieldKind, InlineControl, Paragraph, Run, Table, TablePageBreak, TextWrapMode,
 };
-use hwp2x::{Document, EditCommand, EditorSession, Hwp2xError, ParseLimits, RenderProfile};
+use crate::hwp_engine::rhwp_compat::{
+    Document, EditCommand, EditorSession, HwpEngineError, ParseLimits, RenderProfile,
+};
+use base64::Engine as _;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -237,7 +239,7 @@ pub fn encode_standard_base64(bytes: &[u8]) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-/// Registers a host TrueType/OpenType font face into the process-wide `hwp2x` [`hwp2x::SharedFontDb`]
+/// Registers a host TrueType/OpenType font face into the process-wide `hwp2x` [`crate::hwp_engine::rhwp_compat::SharedFontDb`]
 /// after enforcing the 16 MiB font size limit.
 pub fn register_session_host_font(
     family: &str,
@@ -602,7 +604,7 @@ pub struct HwpParagraphCursorPage {
     pub paragraphs: Vec<HwpDirectParagraphEntry>,
 }
 
-/// Table layout and geometry properties read directly from `hwp2x::model::Table`.
+/// Table layout and geometry properties read directly from `crate::hwp_engine::rhwp_compat::model::Table`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HwpTablePropertiesReport {
@@ -657,19 +659,21 @@ pub fn render_equation_preview_svg(
     if script.trim().is_empty() {
         return Ok(String::new());
     }
-    let mut equation = hwp2x::model::EquationObject::new(script);
-    equation.base_size = hwp2x::HwpUnit(font_size_hu);
-    equation.color = hwp2x::ColorRef::from_hwp_bgr(color);
+    let mut equation = crate::hwp_engine::rhwp_compat::model::EquationObject::new(script);
+    equation.base_size = crate::hwp_engine::rhwp_compat::HwpUnit(font_size_hu);
+    equation.color = crate::hwp_engine::rhwp_compat::ColorRef::from_hwp_bgr(color);
     let mut paragraph = Paragraph::default();
-    paragraph.runs.push(hwp2x::model::Run::control(
-        0,
-        InlineControl::Equation(equation),
-    ));
+    paragraph
+        .runs
+        .push(crate::hwp_engine::rhwp_compat::model::Run::control(
+            0,
+            InlineControl::Equation(equation),
+        ));
     let mut doc = Document::new_blank();
     if let Some(section) = doc.sections.first_mut() {
         section.paragraphs = vec![paragraph];
     }
-    let options = hwp2x::SemanticHtmlOptions {
+    let options = crate::hwp_engine::rhwp_compat::SemanticHtmlOptions {
         lang: "ko".to_string(),
         embed_styles: false,
         embed_images_base64: false,
@@ -678,7 +682,7 @@ pub fn render_equation_preview_svg(
         render_equations_svg: true,
         render_charts_svg: false,
     };
-    let html = hwp2x::render_document_to_semantic_html(&doc, &options)
+    let html = crate::hwp_engine::rhwp_compat::render_document_to_semantic_html(&doc, &options)
         .map_err(|err| map_hwp2x_error(err, DocumentFormat::Hwp))?;
     let marker = html.find("class=\"hwp-eq-svg\"").ok_or_else(|| {
         ConsorsOfficeError::InvalidArgument("수식 미리보기 SVG를 만들지 못했습니다.".to_string())
@@ -1669,13 +1673,17 @@ impl HwpEditorSession {
         })
     }
 
-    fn encrypt_options(&self) -> hwp2x::EncryptOptions {
-        hwp2x::EncryptOptions {
+    fn encrypt_options(&self) -> crate::hwp_engine::rhwp_compat::EncryptOptions {
+        crate::hwp_engine::rhwp_compat::EncryptOptions {
             cipher: match self.security_level {
-                HwpSecurityLevel::Normal => hwp2x::CipherAlgorithm::Aes128Cbc,
-                HwpSecurityLevel::High => hwp2x::CipherAlgorithm::Aes256Cbc,
+                HwpSecurityLevel::Normal => {
+                    crate::hwp_engine::rhwp_compat::CipherAlgorithm::Aes128Cbc
+                }
+                HwpSecurityLevel::High => {
+                    crate::hwp_engine::rhwp_compat::CipherAlgorithm::Aes256Cbc
+                }
             },
-            ..hwp2x::EncryptOptions::default()
+            ..crate::hwp_engine::rhwp_compat::EncryptOptions::default()
         }
     }
 
@@ -2771,9 +2779,10 @@ impl HwpEditorSession {
             .to_string();
         };
         let plot = match chart.kind {
-            hwp2x::model::ChartKind::Column | hwp2x::model::ChartKind::Bar => "bar",
-            hwp2x::model::ChartKind::Line => "line",
-            hwp2x::model::ChartKind::Pie => "pie",
+            crate::hwp_engine::rhwp_compat::model::ChartKind::Column
+            | crate::hwp_engine::rhwp_compat::model::ChartKind::Bar => "bar",
+            crate::hwp_engine::rhwp_compat::model::ChartKind::Line => "line",
+            crate::hwp_engine::rhwp_compat::model::ChartKind::Pie => "pie",
         };
         let series: Vec<Value> = chart
             .series
@@ -2866,7 +2875,8 @@ impl HwpEditorSession {
                 "series count does not match",
             ));
         }
-        let mut new_series: Vec<hwp2x::model::ChartSeries> = Vec::with_capacity(raw_series.len());
+        let mut new_series: Vec<crate::hwp_engine::rhwp_compat::model::ChartSeries> =
+            Vec::with_capacity(raw_series.len());
         let mut changed_count = usize::from(kind_changed);
         for (si, raw) in raw_series.iter().enumerate() {
             let existing = chart.series.get(si);
@@ -2922,7 +2932,7 @@ impl HwpEditorSession {
             } else {
                 changed_count += 1;
             }
-            new_series.push(hwp2x::model::ChartSeries {
+            new_series.push(crate::hwp_engine::rhwp_compat::model::ChartSeries {
                 name,
                 values,
                 color: existing.and_then(|s| s.color),
@@ -3039,10 +3049,10 @@ impl HwpEditorSession {
             .to_ascii_lowercase()
             .as_str()
         {
-            "bar" => hwp2x::model::ChartKind::Bar,
-            "line" => hwp2x::model::ChartKind::Line,
-            "pie" => hwp2x::model::ChartKind::Pie,
-            _ => hwp2x::model::ChartKind::Column,
+            "bar" => crate::hwp_engine::rhwp_compat::model::ChartKind::Bar,
+            "line" => crate::hwp_engine::rhwp_compat::model::ChartKind::Line,
+            "pie" => crate::hwp_engine::rhwp_compat::model::ChartKind::Pie,
+            _ => crate::hwp_engine::rhwp_compat::model::ChartKind::Column,
         };
         let categories: Vec<String> = spec
             .get("categories")
@@ -3075,7 +3085,7 @@ impl HwpEditorSession {
                             .collect()
                     })
                     .unwrap_or_default();
-                series.push(hwp2x::model::ChartSeries {
+                series.push(crate::hwp_engine::rhwp_compat::model::ChartSeries {
                     name,
                     values,
                     color: None,
@@ -3114,7 +3124,9 @@ impl HwpEditorSession {
                     let Some(InlineControl::Field(field)) = &run.control else {
                         continue;
                     };
-                    let hwp2x::model::FieldKind::Unknown(tag) = &field.kind else {
+                    let crate::hwp_engine::rhwp_compat::model::FieldKind::Unknown(tag) =
+                        &field.kind
+                    else {
                         continue;
                     };
                     if tag != "TRACK_INSERT" && tag != "TRACK_DELETE" {
@@ -3217,7 +3229,9 @@ impl HwpEditorSession {
             for run in para.runs.iter_mut().rev() {
                 if let Some(InlineControl::Field(field)) = &mut run.control {
                     if field.name == "%pat" && field.command == "$F" && field.text == display_text {
-                        field.kind = hwp2x::model::FieldKind::Unknown("CROSS_REF".to_string());
+                        field.kind = crate::hwp_engine::rhwp_compat::model::FieldKind::Unknown(
+                            "CROSS_REF".to_string(),
+                        );
                         field.name = "%xrf".to_string();
                         field.command = target.to_string();
                         field.instruction = kind.to_string();
@@ -5257,17 +5271,18 @@ fn unsafe_chart_text(text: &str) -> bool {
         .any(|c| matches!(c, '<' | '>' | '&') || c.is_control())
 }
 
-/// Maps an [`Hwp2xError`] from a session edit or query to a neutral [`ConsorsOfficeError`].
-pub fn map_session_command_error(err: Hwp2xError) -> ConsorsOfficeError {
+/// Maps an [`HwpEngineError`] from a session edit or query to a neutral [`ConsorsOfficeError`].
+pub fn map_session_command_error(err: HwpEngineError) -> ConsorsOfficeError {
     if err.is_limit_exceeded() {
         return ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "한글 편집 작업이 보안 상한을 초과했습니다: {err}"
         ));
     }
     match err.root_cause() {
-        Hwp2xError::InvalidIndex(_) | Hwp2xError::Command(_) | Hwp2xError::Json(_) => {
-            ConsorsOfficeError::InvalidArgument(err.to_string())
-        }
+        HwpEngineError::InvalidIndex(_)
+        | HwpEngineError::Command(_)
+        | HwpEngineError::Json(_)
+        | HwpEngineError::EditError(_) => ConsorsOfficeError::InvalidArgument(err.to_string()),
         _ => map_hwp2x_error(err, DocumentFormat::Hwpx),
     }
 }
@@ -5312,7 +5327,9 @@ fn validate_new_password(password: &str) -> Result<(), ConsorsOfficeError> {
     Ok(())
 }
 
-fn parse_inner_json(res: hwp2x::Result<String>) -> Result<Value, ConsorsOfficeError> {
+fn parse_inner_json(
+    res: crate::hwp_engine::rhwp_compat::Result<String>,
+) -> Result<Value, ConsorsOfficeError> {
     let raw = res.map_err(map_session_command_error)?;
     serde_json::from_str(&raw).map_err(|err| {
         ConsorsOfficeError::CorruptedContainer(format!("문서 정보 직렬화 오류: {err}"))
@@ -5587,7 +5604,7 @@ pub(crate) fn table_properties_report(
 
 fn validate_writable_cell_anchor(
     tbl: &Table,
-    row_obj: &hwp2x::model::TableRow,
+    row_obj: &crate::hwp_engine::rhwp_compat::model::TableRow,
     target_row: usize,
     target_col: usize,
 ) -> Result<(), ConsorsOfficeError> {
@@ -6467,7 +6484,7 @@ fn header_footer_paragraph_mut<'a>(
 fn equation_at(
     paragraph: &Paragraph,
     ordinal: usize,
-) -> Result<&hwp2x::model::EquationObject, ConsorsOfficeError> {
+) -> Result<&crate::hwp_engine::rhwp_compat::model::EquationObject, ConsorsOfficeError> {
     paragraph
         .runs
         .iter()
@@ -6486,7 +6503,7 @@ fn equation_at(
 fn equation_at_mut(
     paragraph: &mut Paragraph,
     ordinal: usize,
-) -> Result<&mut hwp2x::model::EquationObject, ConsorsOfficeError> {
+) -> Result<&mut crate::hwp_engine::rhwp_compat::model::EquationObject, ConsorsOfficeError> {
     paragraph
         .runs
         .iter_mut()
@@ -6502,7 +6519,9 @@ fn equation_at_mut(
         })
 }
 
-fn equation_properties_of(eq: &hwp2x::model::EquationObject) -> HwpEquationProperties {
+fn equation_properties_of(
+    eq: &crate::hwp_engine::rhwp_compat::model::EquationObject,
+) -> HwpEquationProperties {
     HwpEquationProperties {
         script: eq.script.clone(),
         font_size: eq.base_size.raw(),
@@ -6515,9 +6534,11 @@ fn equation_properties_of(eq: &hwp2x::model::EquationObject) -> HwpEquationPrope
     }
 }
 
-fn patch_color_ref(value: &Value) -> Option<hwp2x::ColorRef> {
+fn patch_color_ref(value: &Value) -> Option<crate::hwp_engine::rhwp_compat::ColorRef> {
     if let Some(raw) = value.as_u64() {
-        return u32::try_from(raw).ok().map(hwp2x::ColorRef::from_hwp_bgr);
+        return u32::try_from(raw)
+            .ok()
+            .map(crate::hwp_engine::rhwp_compat::ColorRef::from_hwp_bgr);
     }
     let map = value.as_object()?;
     let r = map.get("r")?.as_u64()?;
@@ -6526,11 +6547,13 @@ fn patch_color_ref(value: &Value) -> Option<hwp2x::ColorRef> {
     if r > 255 || g > 255 || b > 255 {
         return None;
     }
-    Some(hwp2x::ColorRef::rgb(r as u8, g as u8, b as u8))
+    Some(crate::hwp_engine::rhwp_compat::ColorRef::rgb(
+        r as u8, g as u8, b as u8,
+    ))
 }
 
 fn apply_equation_patch(
-    eq: &mut hwp2x::model::EquationObject,
+    eq: &mut crate::hwp_engine::rhwp_compat::model::EquationObject,
     patch: &Value,
 ) -> Result<(), ConsorsOfficeError> {
     let Some(map) = patch.as_object() else {
@@ -6572,7 +6595,7 @@ fn apply_equation_patch(
                 "수식 글자 크기는 1pt 이상 127pt 이하여야 합니다.".to_string(),
             ));
         }
-        eq.base_size = hwp2x::HwpUnit(size as i32);
+        eq.base_size = crate::hwp_engine::rhwp_compat::HwpUnit(size as i32);
     }
     if let Some(color) = map.get("color") {
         let Some(color) = patch_color_ref(color) else {
@@ -6601,7 +6624,7 @@ fn apply_equation_patch(
                 "수식 너비 값이 허용 범위를 벗어났습니다.".to_string(),
             ));
         }
-        eq.width = hwp2x::HwpUnit(width);
+        eq.width = crate::hwp_engine::rhwp_compat::HwpUnit(width);
     }
     if let Some(height) = map.get("height") {
         let Some(height) = height.as_i64().and_then(|v| i32::try_from(v).ok()) else {
@@ -6614,7 +6637,7 @@ fn apply_equation_patch(
                 "수식 높이 값이 허용 범위를 벗어났습니다.".to_string(),
             ));
         }
-        eq.height = hwp2x::HwpUnit(height);
+        eq.height = crate::hwp_engine::rhwp_compat::HwpUnit(height);
     }
     Ok(())
 }
@@ -6741,7 +6764,10 @@ fn apply_picture_control_patch(
     }
 }
 
-fn emf_props_json(emf: &hwp2x::model::EmfObject, ext: Option<&Value>) -> Value {
+fn emf_props_json(
+    emf: &crate::hwp_engine::rhwp_compat::model::EmfObject,
+    ext: Option<&Value>,
+) -> Value {
     let width = emf.width.raw();
     let height = emf.height.raw();
     let mut map = object_props_map(&[
@@ -6818,7 +6844,7 @@ fn emf_props_json(emf: &hwp2x::model::EmfObject, ext: Option<&Value>) -> Value {
 }
 
 fn apply_emf_patch(
-    emf: &mut hwp2x::model::EmfObject,
+    emf: &mut crate::hwp_engine::rhwp_compat::model::EmfObject,
     patch: &Value,
 ) -> Result<(), ConsorsOfficeError> {
     if let Some(width) = patch_hwp_unit(patch, "width")? {
@@ -6935,7 +6961,7 @@ fn object_props_map(parts: &[Value]) -> serde_json::Map<String, Value> {
     map
 }
 
-fn default_picture_props_json(pic: &hwp2x::model::PictureObject) -> Value {
+fn default_picture_props_json(pic: &crate::hwp_engine::rhwp_compat::model::PictureObject) -> Value {
     let width = pic.width.raw();
     let height = pic.height.raw();
     let map = object_props_map(&[
@@ -7010,7 +7036,10 @@ fn default_picture_props_json(pic: &hwp2x::model::PictureObject) -> Value {
     Value::Object(map)
 }
 
-fn picture_props_json(pic: &hwp2x::model::PictureObject, ext: Option<&Value>) -> Value {
+fn picture_props_json(
+    pic: &crate::hwp_engine::rhwp_compat::model::PictureObject,
+    ext: Option<&Value>,
+) -> Value {
     let mut map = default_picture_props_json(pic)
         .as_object()
         .cloned()
@@ -7019,7 +7048,7 @@ fn picture_props_json(pic: &hwp2x::model::PictureObject, ext: Option<&Value>) ->
     Value::Object(map)
 }
 
-fn default_shape_props_json(shape: &hwp2x::model::ShapeObject) -> Value {
+fn default_shape_props_json(shape: &crate::hwp_engine::rhwp_compat::model::ShapeObject) -> Value {
     let map = object_props_map(&[
         serde_json::json!({
             "width": shape.width.raw(),
@@ -7106,7 +7135,10 @@ fn default_shape_props_json(shape: &hwp2x::model::ShapeObject) -> Value {
     Value::Object(map)
 }
 
-fn shape_props_json(shape: &hwp2x::model::ShapeObject, ext: Option<&Value>) -> Value {
+fn shape_props_json(
+    shape: &crate::hwp_engine::rhwp_compat::model::ShapeObject,
+    ext: Option<&Value>,
+) -> Value {
     let mut map = default_shape_props_json(shape)
         .as_object()
         .cloned()
@@ -7115,7 +7147,10 @@ fn shape_props_json(shape: &hwp2x::model::ShapeObject, ext: Option<&Value>) -> V
     Value::Object(map)
 }
 
-fn textbox_props_json(tb: &hwp2x::model::TextBoxObject, ext: Option<&Value>) -> Value {
+fn textbox_props_json(
+    tb: &crate::hwp_engine::rhwp_compat::model::TextBoxObject,
+    ext: Option<&Value>,
+) -> Value {
     let mut map = object_props_map(&[
         serde_json::json!({
             "width": tb.width.raw(),
@@ -7201,7 +7236,10 @@ fn textbox_props_json(tb: &hwp2x::model::TextBoxObject, ext: Option<&Value>) -> 
     Value::Object(map)
 }
 
-fn patch_hwp_unit(patch: &Value, key: &str) -> Result<Option<hwp2x::HwpUnit>, ConsorsOfficeError> {
+fn patch_hwp_unit(
+    patch: &Value,
+    key: &str,
+) -> Result<Option<crate::hwp_engine::rhwp_compat::HwpUnit>, ConsorsOfficeError> {
     let Some(raw) = patch.get(key) else {
         return Ok(None);
     };
@@ -7218,7 +7256,7 @@ fn patch_hwp_unit(patch: &Value, key: &str) -> Result<Option<hwp2x::HwpUnit>, Co
             "{key} 값이 허용 범위를 벗어났습니다."
         )));
     }
-    Ok(Some(hwp2x::HwpUnit(value)))
+    Ok(Some(crate::hwp_engine::rhwp_compat::HwpUnit(value)))
 }
 
 fn patch_bool(patch: &Value, key: &str) -> Option<bool> {
@@ -7232,16 +7270,16 @@ fn patch_wrap(patch: &Value) -> Option<TextWrapMode> {
         .and_then(wrap_mode_from_str)
 }
 
-fn patch_color(patch: &Value, key: &str) -> Option<hwp2x::ColorRef> {
+fn patch_color(patch: &Value, key: &str) -> Option<crate::hwp_engine::rhwp_compat::ColorRef> {
     patch
         .get(key)
         .and_then(Value::as_u64)
         .and_then(|value| u32::try_from(value).ok())
-        .map(hwp2x::ColorRef::from_hwp_bgr)
+        .map(crate::hwp_engine::rhwp_compat::ColorRef::from_hwp_bgr)
 }
 
 fn apply_picture_patch(
-    pic: &mut hwp2x::model::PictureObject,
+    pic: &mut crate::hwp_engine::rhwp_compat::model::PictureObject,
     patch: &Value,
 ) -> Result<(), ConsorsOfficeError> {
     if let Some(width) = patch_hwp_unit(patch, "width")? {
@@ -7264,7 +7302,7 @@ fn apply_picture_patch(
 }
 
 fn apply_shape_patch(
-    shape: &mut hwp2x::model::ShapeObject,
+    shape: &mut crate::hwp_engine::rhwp_compat::model::ShapeObject,
     patch: &Value,
 ) -> Result<(), ConsorsOfficeError> {
     if let Some(width) = patch_hwp_unit(patch, "width")? {
@@ -7281,12 +7319,12 @@ fn apply_shape_patch(
     }
     if let Some(offset) = patch.get("horzOffset").and_then(Value::as_i64) {
         if let Ok(offset) = i32::try_from(offset) {
-            shape.x_offset = hwp2x::HwpUnit(offset);
+            shape.x_offset = crate::hwp_engine::rhwp_compat::HwpUnit(offset);
         }
     }
     if let Some(offset) = patch.get("vertOffset").and_then(Value::as_i64) {
         if let Ok(offset) = i32::try_from(offset) {
-            shape.y_offset = hwp2x::HwpUnit(offset);
+            shape.y_offset = crate::hwp_engine::rhwp_compat::HwpUnit(offset);
         }
     }
     if let Some(color) = patch_color(patch, "borderColor") {
@@ -7301,7 +7339,7 @@ fn apply_shape_patch(
             "solid" | "gradient" => {
                 let color = patch_color(patch, "fillBgColor")
                     .or(shape.fill_color)
-                    .unwrap_or(hwp2x::ColorRef::BLACK);
+                    .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::BLACK);
                 shape.fill_color = Some(color);
             }
             _ => {}
@@ -7313,7 +7351,7 @@ fn apply_shape_patch(
 }
 
 fn apply_textbox_patch(
-    tb: &mut hwp2x::model::TextBoxObject,
+    tb: &mut crate::hwp_engine::rhwp_compat::model::TextBoxObject,
     patch: &Value,
 ) -> Result<(), ConsorsOfficeError> {
     if let Some(width) = patch_hwp_unit(patch, "width")? {
@@ -8178,12 +8216,12 @@ fn layout_extras_key(
     hash
 }
 
-fn chart_kind_discriminant(kind: hwp2x::model::ChartKind) -> u64 {
+fn chart_kind_discriminant(kind: crate::hwp_engine::rhwp_compat::model::ChartKind) -> u64 {
     match kind {
-        hwp2x::model::ChartKind::Column => 1,
-        hwp2x::model::ChartKind::Bar => 2,
-        hwp2x::model::ChartKind::Line => 3,
-        hwp2x::model::ChartKind::Pie => 4,
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Column => 1,
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Bar => 2,
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Line => 3,
+        crate::hwp_engine::rhwp_compat::model::ChartKind::Pie => 4,
     }
 }
 

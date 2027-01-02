@@ -9,8 +9,10 @@
     dead_code,
     reason = "equation note renderer retained as the fallback path and contract reference"
 )]
-use hwp2x::model::{Document, InlineControl, Paragraph, Section, VerticalTextMode};
-use hwp2x::{EditorSession, HwpUnit, Margins};
+use crate::hwp_engine::rhwp_compat::model::{
+    Document, InlineControl, Paragraph, Section, VerticalTextMode,
+};
+use crate::hwp_engine::rhwp_compat::{EditorSession, HwpUnit, Margins};
 use serde_json::{json, Value};
 
 use super::render::host_hwp_font_env;

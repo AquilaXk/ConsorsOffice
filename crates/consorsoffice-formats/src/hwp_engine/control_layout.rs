@@ -24,11 +24,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     Alignment, ApplyPageTarget, ChartObject, Document, InlineControl, LineSpacingKind, Paragraph,
     ShapeKind, TextBoxObject, TextWrapMode,
 };
-use hwp2x::EditorSession;
+use crate::hwp_engine::rhwp_compat::EditorSession;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -490,7 +490,10 @@ fn equation_size(
     size
 }
 
-fn compute_line_height_compat(font_size_px: f64, ps: &hwp2x::model::ParaShape) -> f64 {
+fn compute_line_height_compat(
+    font_size_px: f64,
+    ps: &crate::hwp_engine::rhwp_compat::model::ParaShape,
+) -> f64 {
     match ps.line_spacing_kind {
         LineSpacingKind::Percent => {
             font_size_px * (f64::from(ps.line_spacing_value.max(50)) / 100.0)
@@ -604,7 +607,7 @@ fn estimate_paragraph_height(doc: &Document, paragraph: &Paragraph, inner_w: f64
             _ => {}
         }
     }
-    let line_h = compute_line_height_compat(max_fs, &ps);
+    let line_h = compute_line_height_compat(max_fs, ps);
     ps.space_before.to_px() + lines as f64 * line_h + ps.space_after.to_px()
 }
 
@@ -737,7 +740,10 @@ struct Prepared {
 }
 
 fn map_line_points(
-    points: &[(hwp2x::HwpUnit, hwp2x::HwpUnit)],
+    points: &[(
+        crate::hwp_engine::rhwp_compat::HwpUnit,
+        crate::hwp_engine::rhwp_compat::HwpUnit,
+    )],
     w: f64,
     h: f64,
 ) -> Option<[(f64, f64); 2]> {
@@ -2054,7 +2060,7 @@ fn take_equation_box(
 struct CellEquationEntry<'a> {
     path: Vec<HwpCellPathEntry>,
     eq_ord: usize,
-    eq: &'a hwp2x::model::EquationObject,
+    eq: &'a crate::hwp_engine::rhwp_compat::model::EquationObject,
 }
 
 fn walk_cell_equations<'a>(
@@ -2104,7 +2110,7 @@ fn walk_cell_equations<'a>(
 )]
 fn append_cell_equation_items(
     session: &EditorSession,
-    table: &hwp2x::model::Table,
+    table: &crate::hwp_engine::rhwp_compat::model::Table,
     table_index: usize,
     sec: usize,
     para: usize,
@@ -2227,7 +2233,7 @@ fn append_cell_equation_items(
 }
 
 fn active_header_footer_index(
-    list: &[hwp2x::model::HeaderFooter],
+    list: &[crate::hwp_engine::rhwp_compat::model::HeaderFooter],
     page_index_0_based: usize,
 ) -> Option<usize> {
     let page_num = page_index_0_based + 1;

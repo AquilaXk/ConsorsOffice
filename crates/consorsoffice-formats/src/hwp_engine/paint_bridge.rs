@@ -7,7 +7,7 @@
 //! and builds a `PaintDocument` from the augmented page trees. Pages without typeset notes never
 //! take this path: callers keep using the original `hwp2x` output byte for byte.
 
-use hwp2x::{PaintDocument, RenderProfile};
+use crate::hwp_engine::rhwp_compat::{PaintDocument, RenderProfile};
 use serde_json::{json, Map, Value};
 
 /// Converts an augmented v1 page tree JSON into a scene-tree JSON value for `PaintDocument`.

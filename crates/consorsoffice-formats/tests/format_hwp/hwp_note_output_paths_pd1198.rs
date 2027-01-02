@@ -3,16 +3,16 @@
 
 use std::collections::HashSet;
 
-use consorsoffice_formats::hwp_engine::{
-    layout_hwp_bytes, render_hwp_first_page_png, render_hwp_to_pdf_default, render_hwp_to_pngs,
-    render_hwp_to_svgs, HwpEditorSession,
-};
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     ApplyPageTarget, BinDataItem, ChartKind, ChartObject, ChartSeries, EquationObject,
     FootnoteObject, HeaderFooter, InlineControl, Paragraph, PictureObject, Run, ShapeKind,
     ShapeObject, Table, TextBoxObject, TextWrapMode,
 };
-use hwp2x::{HwpUnit, RenderProfile};
+use consorsoffice_formats::hwp_engine::{
+    layout_hwp_bytes, render_hwp_first_page_png, render_hwp_to_pdf_default, render_hwp_to_pngs,
+    render_hwp_to_svgs, HwpEditorSession,
+};
+use consorsoffice_formats::hwp_engine::{HwpUnit, RenderProfile};
 use serde_json::Value;
 
 fn chart(title: &str, w_mm: f64, h_mm: f64) -> ChartObject {
@@ -57,9 +57,9 @@ fn rich_note_paragraphs() -> Vec<Paragraph> {
         kind: ShapeKind::Rectangle,
         width: HwpUnit::from_mm(30.0),
         height: HwpUnit::from_mm(12.0),
-        stroke_color: hwp2x::ColorRef::BLACK,
+        stroke_color: consorsoffice_formats::hwp_engine::ColorRef::BLACK,
         stroke_width: HwpUnit::from_mm(0.25),
-        fill_color: Some(hwp2x::ColorRef::WHITE),
+        fill_color: Some(consorsoffice_formats::hwp_engine::ColorRef::WHITE),
         ..ShapeObject::default()
     };
     let text_box = TextBoxObject {
@@ -386,8 +386,11 @@ fn plain_text_notes_keep_existing_output_identical() {
     // The v2 Paint IR path also stays on the original layout when notes are plain text.
     let bytes = session.export_hwp().unwrap();
     let paint = layout_hwp_bytes(&bytes, RenderProfile::Print).unwrap();
-    let doc = hwp2x::parse_bytes(&bytes).unwrap();
-    let expected = hwp2x::layout_document_to_paint_document(&doc, RenderProfile::Print);
+    let doc = consorsoffice_formats::hwp_engine::parse_bytes(&bytes).unwrap();
+    let expected = consorsoffice_formats::hwp_engine::layout_document_to_paint_document(
+        &doc,
+        RenderProfile::Print,
+    );
     assert_eq!(
         serde_json::to_value(&paint).unwrap(),
         serde_json::to_value(&expected).unwrap()

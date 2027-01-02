@@ -2,11 +2,11 @@
 //! addressing survives round-trips, and protected/distribution exports carry encrypted note
 //! metadata with fail-closed tamper handling.
 
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     BinDataItem, FootnoteObject, InlineControl, Paragraph, PictureObject, Run, ShapeKind,
     ShapeObject, TextBoxObject, TextWrapMode,
 };
-use hwp2x::{ColorRef, HwpUnit};
+use consorsoffice_formats::hwp_engine::{ColorRef, HwpUnit};
 use serde_json::{json, Value};
 
 use consorsoffice_formats::hwp_engine::{
@@ -551,11 +551,11 @@ fn note_style_fields_render_across_tree_svg_png_pdf_and_roundtrip() {
     assert_ne!(styled_pdf, baseline_pdf);
 
     let hwp_bytes = session.export_hwp().unwrap();
-    hwp2x::parse_bytes(&hwp_bytes).expect("styled hwp parses");
+    consorsoffice_formats::hwp_engine::parse_bytes(&hwp_bytes).expect("styled hwp parses");
     let paint_json = serde_json::to_string(
         &consorsoffice_formats::hwp_engine::layout_hwp_bytes(
             &hwp_bytes,
-            hwp2x::RenderProfile::Print,
+            consorsoffice_formats::hwp_engine::RenderProfile::Print,
         )
         .unwrap(),
     )
@@ -570,7 +570,7 @@ fn note_style_fields_render_across_tree_svg_png_pdf_and_roundtrip() {
     assert!(paint_json.contains("그러데이션"), "paint caption text");
     let svgs = consorsoffice_formats::hwp_engine::render_hwp_to_svgs(
         &hwp_bytes,
-        hwp2x::RenderProfile::Print,
+        consorsoffice_formats::hwp_engine::RenderProfile::Print,
     )
     .unwrap();
     assert!(svgs[0].contains("linearGradient"));
@@ -589,7 +589,8 @@ fn note_style_fields_render_across_tree_svg_png_pdf_and_roundtrip() {
         ("hwp", hwp_bytes.clone()),
         ("hwpx", session.export_hwpx().unwrap()),
     ] {
-        hwp2x::parse_bytes(&bytes).unwrap_or_else(|err| panic!("{label} parses: {err}"));
+        consorsoffice_formats::hwp_engine::parse_bytes(&bytes)
+            .unwrap_or_else(|err| panic!("{label} parses: {err}"));
         let reopened = HwpEditorSession::open_bytes(&bytes, None, None)
             .unwrap_or_else(|err| panic!("{label} reopen: {err}"));
         let reopened_shape = props(

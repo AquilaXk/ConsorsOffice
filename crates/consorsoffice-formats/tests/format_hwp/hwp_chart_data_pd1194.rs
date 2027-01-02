@@ -1,9 +1,11 @@
 //! PD-1194: native HWP chart listing, data edit, snapshot/delta cache fields, and HWP/HWPX
 //! export round-trip; engine boundaries (chart kind, nested containers) stay fail closed.
 
+use consorsoffice_formats::hwp_engine::model::{
+    ChartKind, ChartObject, InlineControl, Paragraph, Run, Table,
+};
 use consorsoffice_formats::hwp_engine::HwpEditorSession;
-use hwp2x::model::{ChartKind, ChartObject, InlineControl, Paragraph, Run, Table};
-use hwp2x::HwpUnit;
+use consorsoffice_formats::hwp_engine::HwpUnit;
 use serde_json::{json, Value};
 
 fn data_of(session: &HwpEditorSession, index: usize) -> Value {

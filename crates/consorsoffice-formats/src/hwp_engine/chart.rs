@@ -15,13 +15,13 @@
 //! kind changes are applied to the live document through a document address and this module's
 //! export replacement path carries the edited model across export.
 
-use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
-use aes::Aes128;
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     ChartKind, ChartObject, Document, FootnoteObject, InlineControl, Paragraph, ShapeObject, Table,
     TextBoxObject,
 };
-use hwp2x::ColorRef;
+use crate::hwp_engine::rhwp_compat::ColorRef;
+use aes::cipher::{BlockCipherDecrypt, BlockCipherEncrypt, KeyInit};
+use aes::Aes128;
 use serde::Serialize;
 
 use crate::hwp_engine::hwp5::Hwp5Codec;

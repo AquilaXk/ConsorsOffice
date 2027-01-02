@@ -30,8 +30,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
-use hwp2x::model::{ColumnDef, Document, InlineControl, Paragraph, Run, Section, VerticalTextMode};
-use hwp2x::{EditorSession, HwpUnit};
+use crate::hwp_engine::rhwp_compat::model::{
+    ColumnDef, Document, InlineControl, Paragraph, Run, Section, VerticalTextMode,
+};
+use crate::hwp_engine::rhwp_compat::{EditorSession, HwpUnit};
 use serde_json::{json, Value};
 
 use super::chart::{
@@ -534,7 +536,7 @@ fn layout_note_slices_range(
     temp_section.vertical_mode = VerticalTextMode::Horizontal;
     temp_section.column_def = ColumnDef {
         count: 1,
-        gap: hwp2x::HwpUnit::from_mm(0.0),
+        gap: crate::hwp_engine::rhwp_compat::HwpUnit::from_mm(0.0),
         same_width: true,
         separator_line: false,
     };
@@ -555,6 +557,7 @@ fn layout_note_slices_range(
         summary: doc.summary.clone(),
         doc_info: doc.doc_info.clone(),
         sections: vec![temp_section],
+        is_distribution: false,
         unsupported_elements: Vec::new(),
     };
 

@@ -14,8 +14,8 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use hwp2x::model::{InlineControl, Paragraph, ShapeKind};
-use hwp2x::{ColorRef, HwpUnit};
+use crate::hwp_engine::rhwp_compat::model::{InlineControl, Paragraph, ShapeKind};
+use crate::hwp_engine::rhwp_compat::{ColorRef, HwpUnit};
 use serde_json::{json, Map, Value};
 
 use super::control_layout::HwpControlLayoutItem;
@@ -1819,7 +1819,7 @@ pub(crate) fn apply_note_object_props(
 /// Equation note fallback used by the merged note render contract (`noteEquationBoxes`).
 #[allow(dead_code, reason = "retained for the merged note render contract")]
 pub(crate) fn augment_note_equations(
-    session: &hwp2x::EditorSession,
+    session: &crate::hwp_engine::rhwp_compat::EditorSession,
     tree: &mut serde_json::Value,
     page_index: usize,
 ) -> bool {

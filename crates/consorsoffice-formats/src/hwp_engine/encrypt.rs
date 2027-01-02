@@ -7,6 +7,7 @@
 //! crypto_write.rs`, `parser/hwp5/crypto.rs`, `parser/hwpx/crypto.rs`) on top of the public
 //! `EncryptOptions`, applied to our already-patched plain serialization.
 
+use super::rhwp_compat::{CipherAlgorithm, EncryptOptions, KdfHash};
 use aes::cipher::{
     block_padding::Pkcs7, BlockCipherDecrypt, BlockCipherEncrypt, BlockModeDecrypt,
     BlockModeEncrypt, KeyInit, KeyIvInit,
@@ -14,7 +15,6 @@ use aes::cipher::{
 use aes::Aes128;
 use base64::Engine as _;
 use cbc::{Decryptor, Encryptor};
-use hwp2x::{CipherAlgorithm, EncryptOptions, KdfHash};
 use sha1::Sha1;
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
@@ -602,4 +602,352 @@ pub(crate) fn decrypt_distribution_note_meta(raw: &[u8]) -> Result<Vec<u8>, Cons
         return Err(export_error("배포용 각주 메타 복호문이 비어 있습니다."));
     }
     Ok(out)
+}
+
+/// Decrypts a password-protected HWP 5.0 CFB buffer encrypted by [`encrypt_hwp5_cfb`]
+/// (`EncryptVersion = 4` + `/EncryptionInfo` PBKDF2 + AES-128/256-CBC PKCS7) into a plain HWP 5.0
+/// CFB buffer readable by `rhwp::parser::parse_document`.
+pub(crate) fn decrypt_hwp5_cfb(
+    encrypted_cfb: &[u8],
+    password: &str,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let streams = Ole2ContainerCodec::unpack(encrypted_cfb)?;
+    let header = streams
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case("FileHeader"))
+        .ok_or_else(|| export_error("HWP 5.0 FileHeader 스트림이 없습니다."))?;
+    if header.data.len() < 48 {
+        return Err(export_error("HWP 5.0 FileHeader 길이가 짧습니다."));
+    }
+    let flags = u32::from_le_bytes(header.data[36..40].try_into().unwrap_or([0; 4]));
+    if (flags & Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED) == 0 {
+        return Ok(encrypted_cfb.to_vec());
+    }
+    let encrypt_version = u32::from_le_bytes(header.data[44..48].try_into().unwrap_or([0; 4]));
+    if encrypt_version != 4 {
+        return Err(export_error("지원하지 않는 HWP 5.0 암호화 버전입니다."));
+    }
+    let params = streams
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case("EncryptionInfo"))
+        .map(|s| s.data.as_slice())
+        .filter(|d| d.len() >= 44)
+        .or_else(|| header.data.get(48..).filter(|d| d.len() >= 44))
+        .ok_or_else(|| export_error("HWP 5.0 암호화 파라미터가 없습니다."))?;
+    let iterations = u32::from_le_bytes(params[0..4].try_into().unwrap_or([0; 4]));
+    let key_bits = u32::from_le_bytes(params[4..8].try_into().unwrap_or([0; 4]));
+    let hash_code = u32::from_le_bytes(params[8..12].try_into().unwrap_or([0; 4]));
+    if iterations == 0 || iterations > 1_000_000 || (key_bits != 128 && key_bits != 256) {
+        return Err(export_error("HWP 5.0 암호화 파라미터가 유효하지 않습니다."));
+    }
+    let mut salt = [0u8; 16];
+    let mut iv = [0u8; 16];
+    salt.copy_from_slice(&params[12..28]);
+    iv.copy_from_slice(&params[28..44]);
+    let verifier = &params[44..];
+    let dk_len = if key_bits == 256 { 32 } else { 16 };
+    let password_utf16: Vec<u8> = password.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let dk = if hash_code == 0 {
+        pbkdf2_hmac_sha256(&password_utf16, &salt, iterations, dk_len)
+    } else {
+        pbkdf2_hmac_sha1(&password_utf16, &salt, iterations, dk_len)
+    };
+    let mut verifier_input = Vec::with_capacity(dk.len() + salt.len());
+    verifier_input.extend_from_slice(&dk);
+    verifier_input.extend_from_slice(&salt);
+    let digest = if hash_code == 0 {
+        Sha256::digest(&verifier_input).to_vec()
+    } else {
+        Sha1::digest(&verifier_input).to_vec()
+    };
+    if verifier.len() != digest.len() || !bool::from(verifier.ct_eq(digest.as_slice())) {
+        return Err(ConsorsOfficeError::WrongPassword);
+    }
+    let cipher = if key_bits == 256 {
+        let mut key = [0u8; 32];
+        key.copy_from_slice(&dk);
+        StreamCipher::Aes256(key)
+    } else {
+        let mut key = [0u8; 16];
+        key.copy_from_slice(&dk);
+        StreamCipher::Aes128(key)
+    };
+    let mut plain_streams: Vec<(String, Vec<u8>)> = Vec::with_capacity(streams.len());
+    for stream in streams {
+        let normalized = stream.name.trim_start_matches('/');
+        if normalized.eq_ignore_ascii_case("EncryptionInfo") {
+            continue;
+        }
+        if normalized.eq_ignore_ascii_case("FileHeader") {
+            let mut data = stream.data;
+            if data.len() < 256 {
+                data.resize(256, 0);
+            }
+            let cleaned_flags = flags & !Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED;
+            data[36..40].copy_from_slice(&cleaned_flags.to_le_bytes());
+            data[44..48].copy_from_slice(&0u32.to_le_bytes());
+            data[48..].fill(0);
+            plain_streams.push((stream.name, data));
+        } else if normalized.eq_ignore_ascii_case("DocInfo")
+            || normalized.starts_with("BodyText/")
+            || normalized.starts_with("BinData/")
+            || normalized.eq_ignore_ascii_case("EoNoteMeta")
+        {
+            let plain = cipher
+                .decrypt(&stream.data, &iv)
+                .map_err(|_| ConsorsOfficeError::WrongPassword)?;
+            plain_streams.push((stream.name, plain));
+        } else {
+            plain_streams.push((stream.name, stream.data));
+        }
+    }
+    Ole2ContainerCodec::pack(&plain_streams)
+}
+
+/// Decrypts an ODF 1.2 manifest-encrypted HWPX package written by [`encrypt_hwpx_package`]
+/// into a plain HWPX ZIP readable by `rhwp::parser::parse_document`.
+pub(crate) fn decrypt_hwpx_package(
+    encrypted_zip: &[u8],
+    password: &str,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let policy = ZipSecurityPolicy {
+        max_compression_ratio: f64::INFINITY,
+        ..ZipSecurityPolicy::default()
+    };
+    let entries = ZipArchiveCodec::unpack(encrypted_zip, &policy)?;
+    let manifest_entry = entries
+        .iter()
+        .find(|e| {
+            e.path
+                .trim_start_matches('/')
+                .eq_ignore_ascii_case("META-INF/manifest.xml")
+        })
+        .ok_or_else(|| export_error("암호화 HWPX manifest.xml이 없습니다."))?;
+    let manifest_str = std::str::from_utf8(&manifest_entry.data)
+        .map_err(|_| export_error("HWPX manifest.xml이 올바른 UTF-8이 아닙니다."))?;
+    let parsed = parse_odf_manifest_entries(manifest_str)?;
+    if parsed.is_empty() {
+        return Ok(encrypted_zip.to_vec());
+    }
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let mut plain_entries: Vec<(String, Vec<u8>)> = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if entry
+            .path
+            .trim_start_matches('/')
+            .eq_ignore_ascii_case("META-INF/manifest.xml")
+        {
+            continue;
+        }
+        let Some(meta) = parsed.get(&entry.path) else {
+            plain_entries.push((entry.path, entry.data));
+            continue;
+        };
+        let iv_vec = b64
+            .decode(&meta.iv_b64)
+            .map_err(|_| export_error("HWPX IV base64 오류"))?;
+        let salt_vec = b64
+            .decode(&meta.salt_b64)
+            .map_err(|_| export_error("HWPX salt base64 오류"))?;
+        let expected_cksum = b64
+            .decode(&meta.checksum_b64)
+            .map_err(|_| export_error("HWPX checksum base64 오류"))?;
+        if iv_vec.len() != 16
+            || salt_vec.is_empty()
+            || meta.iterations == 0
+            || meta.iterations > 1_000_000
+        {
+            return Err(export_error("HWPX 암호화 파라미터 오류"));
+        }
+        let mut iv = [0u8; 16];
+        iv.copy_from_slice(&iv_vec);
+        let use_sha1 = meta.start_key_uri.to_ascii_lowercase().contains("sha1");
+        let start_key = if use_sha1 {
+            Sha1::digest(password.as_bytes()).to_vec()
+        } else {
+            Sha256::digest(password.as_bytes()).to_vec()
+        };
+        let cipher_lower = meta.cipher_uri.to_ascii_lowercase();
+        let key_len = if cipher_lower.contains("aes128") || cipher_lower.contains("aes-128") {
+            16
+        } else if cipher_lower.contains("aes256") || cipher_lower.contains("aes-256") {
+            32
+        } else {
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
+                "지원하지 않는 HWPX 암호화 알고리즘입니다: {}",
+                meta.cipher_uri
+            )));
+        };
+        let prf_sha1 = meta.prf_uri.to_ascii_lowercase().contains("sha1");
+        let key = if prf_sha1 {
+            pbkdf2_hmac_sha1(&start_key, &salt_vec, meta.iterations, key_len)
+        } else {
+            pbkdf2_hmac_sha256(&start_key, &salt_vec, meta.iterations, key_len)
+        };
+        let cipher = if key_len == 32 {
+            let mut k = [0u8; 32];
+            k.copy_from_slice(&key);
+            StreamCipher::Aes256(k)
+        } else {
+            let mut k = [0u8; 16];
+            k.copy_from_slice(&key);
+            StreamCipher::Aes128(k)
+        };
+        let pre_encrypt = cipher
+            .decrypt(&entry.data, &iv)
+            .map_err(|_| ConsorsOfficeError::WrongPassword)?;
+        let actual_cksum = if meta.checksum_type.to_ascii_lowercase().contains("sha1") {
+            Sha1::digest(&pre_encrypt[..pre_encrypt.len().min(1024)]).to_vec()
+        } else {
+            Sha256::digest(&pre_encrypt[..pre_encrypt.len().min(1024)]).to_vec()
+        };
+        if actual_cksum.len() != expected_cksum.len()
+            || !bool::from(actual_cksum.as_slice().ct_eq(expected_cksum.as_slice()))
+        {
+            return Err(ConsorsOfficeError::WrongPassword);
+        }
+        let plain = if meta.compressed {
+            crate::deflate::inflate_raw(&pre_encrypt, super::MAX_HWP_ENTRY_BYTES).map_err(
+                |err| match err {
+                    ConsorsOfficeError::ResourceBudgetExceeded(_) => err,
+                    _ => ConsorsOfficeError::WrongPassword,
+                },
+            )?
+        } else {
+            pre_encrypt
+        };
+        plain_entries.push((entry.path, plain));
+    }
+    ZipArchiveCodec::pack_compressed(&plain_entries)
+}
+
+struct ParsedOdfEntry {
+    cipher_uri: String,
+    iv_b64: String,
+    salt_b64: String,
+    iterations: u32,
+    start_key_uri: String,
+    prf_uri: String,
+    checksum_type: String,
+    checksum_b64: String,
+    compressed: bool,
+}
+
+fn parse_odf_manifest_entries(
+    xml: &str,
+) -> Result<std::collections::HashMap<String, ParsedOdfEntry>, ConsorsOfficeError> {
+    use crate::xml_stream::{local_name, unescape_cow, XmlEvent, XmlReader};
+
+    let mut out = std::collections::HashMap::new();
+    let mut current_path: Option<String> = None;
+    let mut current: Option<ParsedOdfEntry> = None;
+    for ev in XmlReader::new(xml) {
+        match ev? {
+            XmlEvent::Start { name, attrs } => {
+                let attr_val = |want: &str| -> Option<String> {
+                    for (k, v) in attrs.iter_raw() {
+                        if local_name(k) == want {
+                            return Some(unescape_cow(v).into_owned());
+                        }
+                    }
+                    None
+                };
+                match local_name(name) {
+                    "file-entry" => {
+                        current_path = attr_val("full-path");
+                        current = None;
+                    }
+                    "encryption-data" => {
+                        current = Some(ParsedOdfEntry {
+                            cipher_uri: String::new(),
+                            iv_b64: String::new(),
+                            salt_b64: String::new(),
+                            iterations: 1024,
+                            start_key_uri: URI_SHA256.to_string(),
+                            prf_uri: URI_HMAC_SHA256.to_string(),
+                            checksum_type: attr_val("checksum-type")
+                                .unwrap_or_else(|| URI_CHECKSUM_SHA256_1K.to_string()),
+                            checksum_b64: attr_val("checksum").unwrap_or_default(),
+                            compressed: attr_val("compressed")
+                                .map(|v| v != "false")
+                                .unwrap_or(true),
+                        });
+                    }
+                    "algorithm" => {
+                        if let Some(c) = current.as_mut() {
+                            if let Some(v) = attr_val("algorithm-name") {
+                                c.cipher_uri = v;
+                            }
+                            if let Some(v) = attr_val("initialisation-vector") {
+                                c.iv_b64 = v;
+                            }
+                        }
+                    }
+                    "start-key-generation" => {
+                        if let Some(c) = current.as_mut() {
+                            if let Some(v) = attr_val("start-key-generation-name") {
+                                c.start_key_uri = v;
+                            }
+                        }
+                    }
+                    "key-derivation" => {
+                        if let Some(c) = current.as_mut() {
+                            if let Some(v) = attr_val("prf") {
+                                c.prf_uri = v;
+                            }
+                            if let Some(v) = attr_val("salt") {
+                                c.salt_b64 = v;
+                            }
+                            if let Some(v) = attr_val("iteration-count") {
+                                if let Ok(n) = v.parse::<u32>() {
+                                    c.iterations = n;
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            XmlEvent::End(name) => {
+                if local_name(name) == "file-entry" {
+                    if let (Some(path), Some(meta)) = (current_path.take(), current.take()) {
+                        out.insert(path, meta);
+                    }
+                }
+            }
+            XmlEvent::Text(_) => {}
+        }
+    }
+    Ok(out)
+}
+
+/// Converts a plain HWP 5.0 CFB buffer into a distribution (view-only) HWP 5.0 container:
+/// sets `HWP5_FLAG_DISTRIBUTION` in `/FileHeader`, moves every `/BodyText/Section*` stream to
+/// `/ViewText/Section*`, and wraps each section payload in the standard `DISTRIBUTE_DOC_DATA`
+/// (tag 28, 256-byte MSVC-LCG-masked key block) + AES-128-ECB envelope that
+/// `rhwp::parser::crypto::decrypt_viewtext_section` opens cleanly without a password.
+pub(crate) fn encrypt_hwp5_distribution_cfb(
+    plain_cfb: &[u8],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let streams = Ole2ContainerCodec::unpack(plain_cfb)?;
+    let mut out: Vec<(String, Vec<u8>)> = Vec::with_capacity(streams.len());
+    for stream in streams {
+        let normalized = stream.name.trim_start_matches('/');
+        if normalized.eq_ignore_ascii_case("FileHeader") {
+            let mut data = stream.data;
+            if data.len() < 256 {
+                data.resize(256, 0);
+            }
+            let mut flags = u32::from_le_bytes([data[36], data[37], data[38], data[39]]);
+            flags |= Ole2SecurityGuard::HWP5_FLAG_DISTRIBUTION;
+            data[36..40].copy_from_slice(&flags.to_le_bytes());
+            out.push((stream.name, data));
+        } else if let Some(section_suffix) = normalized.strip_prefix("BodyText/") {
+            let wrapped = encrypt_distribution_note_meta(&stream.data)?;
+            out.push((format!("ViewText/{section_suffix}"), wrapped));
+        } else {
+            out.push((stream.name, stream.data));
+        }
+    }
+    Ole2ContainerCodec::pack(&out)
 }

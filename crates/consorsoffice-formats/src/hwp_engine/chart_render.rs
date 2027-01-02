@@ -10,11 +10,11 @@
 
 use std::collections::HashMap;
 
-use hwp2x::model::{
+use crate::hwp_engine::rhwp_compat::model::{
     ChartKind, ChartObject, ColumnDef, DocInfo, Document, InlineControl, Paragraph, Run, Section,
     VerticalTextMode,
 };
-use hwp2x::{EditorSession, HwpUnit};
+use crate::hwp_engine::rhwp_compat::{EditorSession, HwpUnit};
 use serde_json::{json, Value};
 
 use super::chart::{chart_by_ref, collect_chart_refs};
@@ -200,7 +200,7 @@ fn baseline_block(
     section.page_def.width = HwpUnit::from_px(frame_w.max(80.0));
     section.page_def.height = HwpUnit::from_mm(297.0);
     section.page_def.landscape = false;
-    section.page_def.margins = hwp2x::Margins {
+    section.page_def.margins = crate::hwp_engine::rhwp_compat::Margins {
         left: HwpUnit::ZERO,
         right: HwpUnit::ZERO,
         top: HwpUnit::from_mm(10.0),
@@ -226,6 +226,7 @@ fn baseline_block(
         summary: doc.summary.clone(),
         doc_info: info,
         sections: vec![section],
+        is_distribution: false,
         unsupported_elements: Vec::new(),
     };
     let session = EditorSession::from_document(temp, "", false, host_hwp_font_env());

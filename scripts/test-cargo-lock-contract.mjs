@@ -730,19 +730,14 @@ test("duplicate package names are distinct versions with explicit dependency ref
   }
 });
 
-test("lock files pin rhwp 0.9.3 for desktop/Quick Look and keep hwp2x isolated (PD-963, PD-1218)", () => {
+test("lock files pin rhwp 0.9.3 across workspace, Quick Look, and fuzz with zero hwp2x (PD-963, PD-1218)", () => {
   assert.equal(exists("third_party/rhwp"), false, "third_party/rhwp submodule stays removed (PD-963)");
-  for (const rel of ["Cargo.lock", "apps/quicklook/rust/Cargo.lock"]) {
-    const rhwp = locks.get(rel).byName.get("rhwp") ?? [];
-    assert.equal(rhwp.length, 1, `${rel}: one rhwp package pinned after Step 4A (PD-1218)`);
-    assert.equal(rhwp[0].version, "0.9.3", `${rel}: rhwp pinned at 0.9.3`);
-  }
-  const fuzzRhwp = locks.get("fuzz/Cargo.lock").byName.get("rhwp") ?? [];
-  assert.equal(fuzzRhwp.length, 0, "fuzz/Cargo.lock: zero rhwp packages (formats only)");
   for (const rel of ["Cargo.lock", "apps/quicklook/rust/Cargo.lock", "fuzz/Cargo.lock"]) {
+    const rhwp = locks.get(rel).byName.get("rhwp") ?? [];
+    assert.equal(rhwp.length, 1, `${rel}: one rhwp package pinned after Step 4B (PD-1218)`);
+    assert.equal(rhwp[0].version, "0.9.3", `${rel}: rhwp pinned at 0.9.3`);
     const hwp2x = locks.get(rel).byName.get("hwp2x") ?? [];
-    assert.equal(hwp2x.length, 1, `${rel}: one hwp2x package`);
-    assert.equal(hwp2x[0].version, "0.5.8", `${rel}: hwp2x pinned at 0.5.8`);
+    assert.equal(hwp2x.length, 0, `${rel}: zero hwp2x packages after Step 4B`);
   }
 });
 

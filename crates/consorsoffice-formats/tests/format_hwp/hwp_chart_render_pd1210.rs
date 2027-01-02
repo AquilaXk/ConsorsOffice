@@ -1,12 +1,12 @@
 //! PD-1210: small nested chart layouts stay inside their frame with disjoint axis labels,
 //! separated legend/plot bands and visible text box borders across chart render paths.
 
-use consorsoffice_formats::hwp_engine::{render_hwp_to_pngs, HwpEditorSession};
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     ApplyPageTarget, ChartKind, ChartObject, ChartSeries, FootnoteObject, HeaderFooter,
     InlineControl, Paragraph, Run, Table, TextBoxObject, TextWrapMode,
 };
-use hwp2x::HwpUnit;
+use consorsoffice_formats::hwp_engine::HwpUnit;
+use consorsoffice_formats::hwp_engine::{render_hwp_to_pngs, HwpEditorSession};
 use serde_json::Value;
 
 const PX_PER_MM: f64 = 96.0 / 25.4;
@@ -85,7 +85,7 @@ fn recalc(session: &mut HwpEditorSession) {
     session
         .editor_mut()
         .core_mut()
-        .execute(hwp2x::EditCommand::RecalculateTables)
+        .execute(consorsoffice_formats::hwp_engine::EditCommand::RecalculateTables)
         .expect("recalc");
 }
 
@@ -147,7 +147,7 @@ fn nested_cell_session() -> HwpEditorSession {
         let text = "혼합 문단 본문 줄 높이를 예약해 컨트롤 겹침을 막는 검증용 문장입니다. 가나다라마바사아자차카타파하";
         let mut table = Table::new_grid(401, 1, 2, HwpUnit::from_mm(150.0));
         table.wrap_mode = TextWrapMode::TopAndBottom;
-        table.outer_margin = hwp2x::Margins::uniform(HwpUnit::ZERO);
+        table.outer_margin = consorsoffice_formats::hwp_engine::Margins::uniform(HwpUnit::ZERO);
         for row in &mut table.rows {
             for cell in &mut row.cells {
                 cell.height = HwpUnit::from_mm(70.0);

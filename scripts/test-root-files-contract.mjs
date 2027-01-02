@@ -370,8 +370,8 @@ test("root Cargo.lock header, package blocks, checksums, dependencies and worksp
   assert.ok(memberNames.length >= 3, "workspace members resolve to package names");
   const lock = read("Cargo.lock");
   assert.deepEqual(auditCargoLock(lock, { workspaceVersion: version, memberNames }), []);
-  assert.match(lock, /^name = "rhwp"$/m, "root Cargo.lock pins rhwp 0.9.3 for desktop HWP rendering (PD-1218)");
-  assert.match(lock, /^name = "hwp2x"$/m, "the pinned hwp2x package stays isolated in consorsoffice-formats");
+  assert.match(lock, /^name = "rhwp"$/m, "root Cargo.lock pins rhwp 0.9.3 for HWP engine and desktop rendering (PD-1218)");
+  assert.doesNotMatch(lock, /^name = "hwp2x"$/m, "removed legacy hwp2x package must not remain in root Cargo.lock (Step 4B)");
 });
 
 test("root Markdown documents have balanced fences, valid tables and document-specific structure", () => {

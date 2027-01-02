@@ -1,8 +1,10 @@
 //! PD-1202: extended picture/shape properties and HWP 5 memo metadata round-trip.
 
+use consorsoffice_formats::hwp_engine::model::{
+    InlineControl, PictureObject, Run, ShapeKind, ShapeObject, TextWrapMode,
+};
+use consorsoffice_formats::hwp_engine::{EditCommand, HwpUnit};
 use consorsoffice_formats::hwp_engine::{HwpEditorSession, HwpMemoShape};
-use hwp2x::model::{InlineControl, PictureObject, Run, ShapeKind, ShapeObject, TextWrapMode};
-use hwp2x::{EditCommand, HwpUnit};
 use serde_json::{json, Value};
 
 fn merged(parts: &[Value]) -> Value {
@@ -37,9 +39,9 @@ fn add_picture_and_shape(session: &mut HwpEditorSession) {
             kind: ShapeKind::Rectangle,
             width: HwpUnit::from_mm(50.0),
             height: HwpUnit::from_mm(20.0),
-            stroke_color: hwp2x::ColorRef::BLACK,
+            stroke_color: consorsoffice_formats::hwp_engine::ColorRef::BLACK,
             stroke_width: HwpUnit::from_mm(0.25),
-            fill_color: Some(hwp2x::ColorRef::WHITE),
+            fill_color: Some(consorsoffice_formats::hwp_engine::ColorRef::WHITE),
             ..ShapeObject::default()
         })),
     ));
@@ -335,7 +337,7 @@ fn memo_metadata_roundtrips_through_hwp5_export() {
 }
 
 fn nested_fixture() -> HwpEditorSession {
-    use hwp2x::model::{
+    use consorsoffice_formats::hwp_engine::model::{
         ApplyPageTarget, EquationObject, FootnoteObject, HeaderFooter, Paragraph, Table,
     };
     let mut session = HwpEditorSession::create_blank(Some("nested.hwp".to_string()));
@@ -557,8 +559,8 @@ fn nested_equation_addressing_layout_and_roundtrip() {
 
 #[test]
 fn table_cell_hyperlink_address_cache_and_roundtrip() {
+    use consorsoffice_formats::hwp_engine::model::{Paragraph, Table};
     use consorsoffice_formats::hwp_engine::HwpCellPathStep;
-    use hwp2x::model::{Paragraph, Table};
     let mut session = HwpEditorSession::create_blank(Some("cell-link.hwp".to_string()));
     {
         let doc = session.editor_mut().core_mut().document_mut();

@@ -7,7 +7,7 @@
 //! here on the page layer tree right before rendering:
 //!
 //! - The augmented v1 tree JSON drives the studio Canvas2D renderer (`getPageLayerTree`).
-//! - The same tree is converted into a Paint IR v2 [`hwp2x::PaintDocument`] JSON and deserialized
+//! - The same tree is converted into a Paint IR v2 [`crate::hwp_engine::rhwp_compat::PaintDocument`] JSON and deserialized
 //!   so SVG, PNG, PDF and print preview share one implementation.
 //! - Custom `transformPush` / `transformPop` ops wrap rotated or flipped shapes/text boxes. The
 //!   Canvas2D renderer and the conversion below understand them; all other consumers ignore
@@ -26,9 +26,9 @@
 )]
 use std::collections::{BTreeMap, HashMap};
 
+use crate::hwp_engine::rhwp_compat::model::{Document, InlineControl, Paragraph, ShapeKind};
+use crate::hwp_engine::rhwp_compat::{EditorSession, PaintDocument, RenderProfile};
 use base64::Engine as _;
-use hwp2x::model::{Document, InlineControl, Paragraph, ShapeKind};
-use hwp2x::{EditorSession, PaintDocument, RenderProfile};
 use image::{Rgba, RgbaImage};
 use serde_json::{json, Map, Value};
 
@@ -68,7 +68,7 @@ fn color_obj(r: u8, g: u8, b: u8, alpha: u8) -> Value {
     }
 }
 
-fn color_ref_obj(color: hwp2x::ColorRef, alpha: u8) -> Value {
+fn color_ref_obj(color: crate::hwp_engine::rhwp_compat::ColorRef, alpha: u8) -> Value {
     color_obj(color.r, color.g, color.b, alpha)
 }
 
@@ -77,8 +77,8 @@ fn alpha_from_transparency(percent: i64) -> u8 {
     ((100.0 - pct) * 2.55).round().clamp(0.0, 255.0) as u8
 }
 
-fn hex_bgr(raw: u32) -> hwp2x::ColorRef {
-    hwp2x::ColorRef::from_hwp_bgr(raw)
+fn hex_bgr(raw: u32) -> crate::hwp_engine::rhwp_compat::ColorRef {
+    crate::hwp_engine::rhwp_compat::ColorRef::from_hwp_bgr(raw)
 }
 
 // ---------------------------------------------------------------------------
@@ -88,13 +88,13 @@ fn hex_bgr(raw: u32) -> hwp2x::ColorRef {
 #[derive(Debug, Clone)]
 enum ResolvedObject<'a> {
     Picture {
-        pic: &'a hwp2x::model::PictureObject,
+        pic: &'a crate::hwp_engine::rhwp_compat::model::PictureObject,
     },
     Shape {
-        shape: &'a hwp2x::model::ShapeObject,
+        shape: &'a crate::hwp_engine::rhwp_compat::model::ShapeObject,
     },
     TextBox {
-        tb: &'a hwp2x::model::TextBoxObject,
+        tb: &'a crate::hwp_engine::rhwp_compat::model::TextBoxObject,
     },
 }
 
@@ -145,14 +145,15 @@ fn resolve_page_objects<'a>(
         };
         match item.kind {
             "image" => {
-                let pictures: Vec<&hwp2x::model::PictureObject> = paragraph
-                    .runs
-                    .iter()
-                    .filter_map(|run| match run.control.as_ref() {
-                        Some(InlineControl::Picture(pic)) => Some(pic),
-                        _ => None,
-                    })
-                    .collect();
+                let pictures: Vec<&crate::hwp_engine::rhwp_compat::model::PictureObject> =
+                    paragraph
+                        .runs
+                        .iter()
+                        .filter_map(|run| match run.control.as_ref() {
+                            Some(InlineControl::Picture(pic)) => Some(pic),
+                            _ => None,
+                        })
+                        .collect();
                 let Some(pic) = pictures.get(control_idx) else {
                     continue;
                 };
@@ -658,7 +659,15 @@ fn radial_gradient_radius(x: f64, y: f64, w: f64, h: f64, cx: f64, cy: f64) -> f
         .fold(1.0f64, f64::max)
         .max(1.0)
 }
-fn caption_font(doc: &Document) -> (String, f64, hwp2x::ColorRef, bool, bool) {
+fn caption_font(
+    doc: &Document,
+) -> (
+    String,
+    f64,
+    crate::hwp_engine::rhwp_compat::ColorRef,
+    bool,
+    bool,
+) {
     let cs = doc.doc_info.char_shape(0);
     let family = doc.doc_info.font_name(cs.font_ids[0]).trim();
     let family = if family.is_empty() {
@@ -794,19 +803,22 @@ fn emit_caption_ops(
 
 struct FillSpec {
     kind: String,
-    bg: hwp2x::ColorRef,
-    pat: hwp2x::ColorRef,
+    bg: crate::hwp_engine::rhwp_compat::ColorRef,
+    pat: crate::hwp_engine::rhwp_compat::ColorRef,
     pat_type: i64,
     alpha: u8,
     grad_type: i64,
     grad_angle: f64,
     grad_center_x: f64,
     grad_center_y: f64,
-    grad_start: hwp2x::ColorRef,
-    grad_end: hwp2x::ColorRef,
+    grad_start: crate::hwp_engine::rhwp_compat::ColorRef,
+    grad_end: crate::hwp_engine::rhwp_compat::ColorRef,
 }
 
-fn fill_spec(ext: &Map<String, Value>, shape: Option<&hwp2x::model::ShapeObject>) -> FillSpec {
+fn fill_spec(
+    ext: &Map<String, Value>,
+    shape: Option<&crate::hwp_engine::rhwp_compat::model::ShapeObject>,
+) -> FillSpec {
     let legacy_fill = shape.and_then(|s| s.fill_color);
     let kind = sval(ext, "fillType")
         .map(str::to_string)
@@ -821,7 +833,7 @@ fn fill_spec(ext: &Map<String, Value>, shape: Option<&hwp2x::model::ShapeObject>
         .and_then(|v| u32::try_from(v).ok())
         .map(hex_bgr)
         .or(legacy_fill)
-        .unwrap_or(hwp2x::ColorRef::WHITE);
+        .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::WHITE);
     let pat = inum(ext, "fillPatColor")
         .and_then(|v| u32::try_from(v).ok())
         .map(hex_bgr)
@@ -845,11 +857,11 @@ fn fill_spec(ext: &Map<String, Value>, shape: Option<&hwp2x::model::ShapeObject>
         grad_start: inum(ext, "gradientStartColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
-            .unwrap_or(hwp2x::ColorRef::WHITE),
+            .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::WHITE),
         grad_end: inum(ext, "gradientEndColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
-            .unwrap_or(hwp2x::ColorRef::BLACK),
+            .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::BLACK),
     }
 }
 
@@ -946,7 +958,7 @@ fn push_shape_effect_ops(
         let color = inum(ext, "shadowColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
-            .unwrap_or(hwp2x::ColorRef::BLACK);
+            .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::BLACK);
         let alpha = alpha_from_transparency(inum(ext, "shadowTransparency").unwrap_or(0));
         let dx = fnum(ext, "shadowOffsetX").unwrap_or(0.0) / HU_PER_PX;
         let dy = fnum(ext, "shadowOffsetY").unwrap_or(0.0) / HU_PER_PX;
@@ -983,7 +995,7 @@ fn push_shape_effect_ops(
         let color = inum(ext, "glowColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
-            .unwrap_or(hwp2x::ColorRef::WHITE);
+            .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::WHITE);
         let alpha = alpha_from_transparency(inum(ext, "glowTransparency").unwrap_or(0));
         let spread = fnum(ext, "glowSize").unwrap_or(0.0) / 100.0 * w.min(h) * 0.25;
         for ring in (1..=3).rev() {
@@ -1007,7 +1019,7 @@ fn push_shape_effect_ops(
                 "op": "strokePath",
                 "cmds": path,
                 "width": width,
-                "color": color_ref_obj(hwp2x::ColorRef::BLACK, 64),
+                "color": color_ref_obj(crate::hwp_engine::rhwp_compat::ColorRef::BLACK, 64),
             }));
         }
     }
@@ -1041,7 +1053,7 @@ fn push_shape_effect_ops(
             after.push(json!({
                 "op": "fillPath",
                 "cmds": refl,
-                "color": color_ref_obj(hwp2x::ColorRef::WHITE, 72),
+                "color": color_ref_obj(crate::hwp_engine::rhwp_compat::ColorRef::WHITE, 72),
             }));
         }
     }
@@ -1050,14 +1062,14 @@ fn push_shape_effect_ops(
 fn emit_shape_border(
     out: &mut Vec<Value>,
     ext: &Map<String, Value>,
-    shape: Option<&hwp2x::model::ShapeObject>,
+    shape: Option<&crate::hwp_engine::rhwp_compat::model::ShapeObject>,
     rect_box: (f64, f64, f64, f64),
     path: &[Value],
 ) {
     let line_type = inum(ext, "lineType").unwrap_or(-1);
-    let (color, width_hu): (hwp2x::ColorRef, i64) = match shape {
+    let (color, width_hu): (crate::hwp_engine::rhwp_compat::ColorRef, i64) = match shape {
         Some(s) => (s.stroke_color, i64::from(s.stroke_width.raw())),
-        None => (hwp2x::ColorRef::BLACK, 0),
+        None => (crate::hwp_engine::rhwp_compat::ColorRef::BLACK, 0),
     };
     let color = inum(ext, "borderColor")
         .and_then(|v| u32::try_from(v).ok())
@@ -1101,7 +1113,7 @@ fn emit_line_arrows(
     out: &mut Vec<Value>,
     ext: &Map<String, Value>,
     item: &HwpControlLayoutItem,
-    color: hwp2x::ColorRef,
+    color: crate::hwp_engine::rhwp_compat::ColorRef,
 ) {
     let (Some(x1), Some(y1), Some(x2), Some(y2)) = (item.x1, item.y1, item.x2, item.y2) else {
         return;
@@ -1207,7 +1219,7 @@ fn apply_picture_augmentation(
     doc: &Document,
     item: &HwpControlLayoutItem,
     ext: &Map<String, Value>,
-    _pic: &hwp2x::model::PictureObject,
+    _pic: &crate::hwp_engine::rhwp_compat::model::PictureObject,
 ) -> bool {
     let Some((li, oi)) = find_picture_op(tree, item) else {
         return false;
@@ -1241,7 +1253,7 @@ fn apply_picture_augmentation(
         let color = inum(ext, "shadowColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
-            .unwrap_or(hwp2x::ColorRef::BLACK);
+            .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::BLACK);
         let alpha = alpha_from_transparency(inum(ext, "shadowTransparency").unwrap_or(0));
         let dx = fnum(ext, "shadowOffsetX").unwrap_or(0.0) / HU_PER_PX;
         let dy = fnum(ext, "shadowOffsetY").unwrap_or(0.0) / HU_PER_PX;
@@ -1258,7 +1270,7 @@ fn apply_picture_augmentation(
         let color = inum(ext, "glowColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
-            .unwrap_or(hwp2x::ColorRef::WHITE);
+            .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::WHITE);
         let alpha = alpha_from_transparency(inum(ext, "glowTransparency").unwrap_or(0));
         let spread = fnum(ext, "glowSize").unwrap_or(0.0) / 100.0 * box_w.min(box_h) * 0.25;
         for ring in (1..=3).rev() {
@@ -1364,7 +1376,7 @@ fn apply_picture_augmentation(
         let color = inum(ext, "borderColor")
             .and_then(|v| u32::try_from(v).ok())
             .map(hex_bgr)
-            .unwrap_or(hwp2x::ColorRef::BLACK);
+            .unwrap_or(crate::hwp_engine::rhwp_compat::ColorRef::BLACK);
         replacement.push(json!({
             "op": "strokePath",
             "cmds": rounded_rect_cmds(box_x, box_y, box_w, box_h, 0.0),
@@ -1390,7 +1402,7 @@ fn apply_shape_augmentation(
     doc: &Document,
     item: &HwpControlLayoutItem,
     ext: &Map<String, Value>,
-    shape: &hwp2x::model::ShapeObject,
+    shape: &crate::hwp_engine::rhwp_compat::model::ShapeObject,
 ) -> bool {
     let is_line = matches!(shape.kind, ShapeKind::Line) || item.kind == "line";
     let preferred = plane_name_for_code(item.plane);
@@ -1505,7 +1517,7 @@ fn apply_shape_augmentation(
     replacement.extend(after);
     emit_caption_ops(&mut replacement, doc, ext, box_geom);
     if replacement.is_empty() {
-        replacement.push(json!({"op": "fillPath", "cmds": path, "color": color_ref_obj(hwp2x::ColorRef::BLACK, 0)}));
+        replacement.push(json!({"op": "fillPath", "cmds": path, "color": color_ref_obj(crate::hwp_engine::rhwp_compat::ColorRef::BLACK, 0)}));
     }
     if let Some(ops) = tree["layers"][li]["ops"].as_array_mut() {
         let first = hits[0];
@@ -1525,7 +1537,7 @@ fn apply_line_augmentation(
     oi: usize,
     item: &HwpControlLayoutItem,
     ext: &Map<String, Value>,
-    shape: &hwp2x::model::ShapeObject,
+    shape: &crate::hwp_engine::rhwp_compat::model::ShapeObject,
 ) -> bool {
     let cs = vec![
         json!({"c": "moveTo", "x": item.x1.unwrap_or(item.x), "y": item.y1.unwrap_or(item.y)}),
@@ -1567,7 +1579,7 @@ fn apply_textbox_augmentation(
     doc: &Document,
     item: &HwpControlLayoutItem,
     ext: &Map<String, Value>,
-    _tb: &hwp2x::model::TextBoxObject,
+    _tb: &crate::hwp_engine::rhwp_compat::model::TextBoxObject,
 ) -> bool {
     let Some(layers) = tree["layers"].as_array() else {
         return false;
@@ -2463,11 +2475,12 @@ pub(crate) fn render_tree_to_svg(
             "확장 개체 속성 SVG 문서를 만들지 못했습니다: {err}"
         ))
     })?;
-    let options = hwp2x::SvgRenderOptions {
+    let options = crate::hwp_engine::rhwp_compat::SvgRenderOptions {
         include_debug: debug_overlay,
-        ..hwp2x::SvgRenderOptions::default()
+        ..crate::hwp_engine::rhwp_compat::SvgRenderOptions::default()
     };
-    let mut svgs = hwp2x::render_paint_document_to_svg_with_options(&doc, &options);
+    let mut svgs =
+        crate::hwp_engine::rhwp_compat::render_paint_document_to_svg_with_options(&doc, &options);
     let svg = svgs.pop().ok_or_else(|| {
         ConsorsOfficeError::CorruptedContainer("쪽을 그리지 못했습니다.".to_string())
     })?;

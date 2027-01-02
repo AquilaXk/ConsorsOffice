@@ -1,8 +1,10 @@
 //! PD-1201: native ClickHere field, hyperlink and object property round-trip through HWP 5 / HWPX.
 
+use consorsoffice_formats::hwp_engine::model::{
+    InlineControl, PictureObject, Run, ShapeKind, ShapeObject, TextWrapMode,
+};
 use consorsoffice_formats::hwp_engine::HwpEditorSession;
-use hwp2x::model::{InlineControl, PictureObject, Run, ShapeKind, ShapeObject, TextWrapMode};
-use hwp2x::{EditCommand, HwpUnit};
+use consorsoffice_formats::hwp_engine::{EditCommand, HwpUnit};
 use serde_json::json;
 
 fn insert_text(

@@ -1,13 +1,10 @@
-// Step 2/4A/5B/6B/7B Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
+// Step 2/4B/5B/6B/7B Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
 // Enforces:
 //   1. `pgx2*` is imported ONLY inside `crates/consorsoffice-formats/src/pages_engine/` (and format_pages tests).
-//   2. `docx4*`, `pptx5*`, `xlsx6*` are COMPLETELY REMOVED (Step 5B/6B/7B): ZERO imports anywhere in Rust
-//      sources, ZERO Cargo.toml dependencies or `[patch.crates-io]` entries, and ZERO packages in
+//   2. `docx4*`, `pptx5*`, `xlsx6*`, and `hwp2x*` are COMPLETELY REMOVED (Phase B): ZERO imports anywhere
+//      in Rust sources, ZERO Cargo.toml dependencies or `[patch.crates-io]` entries, and ZERO packages in
 //      `cargo metadata` across workspace, Quick Look, and fuzz.
-//   3. `hwp2x*` has ZERO direct imports or Cargo.toml dependencies outside
-//      `crates/consorsoffice-formats/src/hwp_engine/` (and matching format_hwp tests).
-//   4. `HWP2X_TEMP_ALLOWLIST` is locked empty (0 files) after Step 4A (`rhwp 0.9.3` migration in
-//      `consorsoffice-desktop` and `apps/quicklook/rust`).
+//   3. `HWP2X_TEMP_ALLOWLIST` stays locked empty (0 files).
 //   5. `cargo metadata` confirms workspace dependency boundaries cleanly.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -42,6 +39,12 @@ const STRICT_ENGINE_RULES = [
     allowedPrefixes: [],
   },
   {
+    engine: "hwp2x",
+    pattern: /\bhwp2x(?:_[a-z0-9_]+)?::|\buse\s+hwp2x(?:_[a-z0-9_]+)?\b|\bextern\s+crate\s+hwp2x(?:_[a-z0-9_]+)?\b/g,
+    depPrefix: "hwp2x",
+    allowedPrefixes: [],
+  },
+  {
     engine: "xlsx6",
     pattern: /\bxlsx6(?:_[a-z0-9_]+)?::|\buse\s+xlsx6(?:_[a-z0-9_]+)?\b|\bextern\s+crate\s+xlsx6(?:_[a-z0-9_]+)?\b/g,
     depPrefix: "xlsx6",
@@ -49,10 +52,7 @@ const STRICT_ENGINE_RULES = [
   },
 ];
 
-const HWP2X_PATTERN = /\bhwp2x::|\buse\s+hwp2x\b|\bextern\s+crate\s+hwp2x\b/g;
-
-// Locked empty after Step 4A: zero `hwp2x` callers are permitted outside
-// `crates/consorsoffice-formats/src/hwp_engine/` and `crates/consorsoffice-formats/tests/format_hwp/`.
+// Locked empty permanently after Step 4B (`hwp2x` completely removed).
 export const HWP2X_TEMP_ALLOWLIST = new Set();
 
 const SCAN_ROOTS = [
@@ -102,15 +102,6 @@ export function findEngineImportViolations(entries) {
         violations.push(`${rel}: forbidden direct '${rule.engine}' import ${suffix}`);
       }
     }
-    HWP2X_PATTERN.lastIndex = 0;
-    if (HWP2X_PATTERN.test(code)) {
-      const inHwpEngine =
-        rel.startsWith("crates/consorsoffice-formats/src/hwp_engine/") ||
-        rel.startsWith("crates/consorsoffice-formats/tests/format_hwp/");
-      if (!inHwpEngine && !HWP2X_TEMP_ALLOWLIST.has(rel)) {
-        violations.push(`${rel}: unauthorized new 'hwp2x' caller outside temporary Step 4 allowlist`);
-      }
-    }
   }
   return violations.sort(compareCodeUnits);
 }
@@ -118,8 +109,8 @@ export function findEngineImportViolations(entries) {
 /** Pure validator checking parsed `cargo metadata` packages for engine crate boundaries. */
 export function findCargoMetadataViolations(metadata) {
   const violations = [];
-  const bannedPrefixes = ["docx4", "pptx5", "xlsx6"];
-  const strictPrefixes = ["pgx2", "hwp2x"];
+  const bannedPrefixes = ["docx4", "pptx5", "xlsx6", "hwp2x"];
+  const strictPrefixes = ["pgx2"];
   const workspaceMembers = Array.isArray(metadata.workspace_members)
     ? new Set(metadata.workspace_members)
     : null;
@@ -187,8 +178,8 @@ test("Cargo.toml manifests and cargo metadata enforce workspace engine dependenc
   ]) {
     assert.doesNotMatch(
       toml,
-      /^\s*(?:docx4|pptx5)(?:-[a-z0-9_-]+)?\s*=/m,
-      `${name} Cargo.toml must not declare any docx4* or pptx5* dependency or patch (Step 6B/7B)`,
+      /^\s*(?:docx4|pptx5|hwp2x)(?:-[a-z0-9_-]+)?\s*=/m,
+      `${name} Cargo.toml must not declare any docx4*, pptx5*, or hwp2x* dependency or patch (Step 4B/6B/7B)`,
     );
   }
 

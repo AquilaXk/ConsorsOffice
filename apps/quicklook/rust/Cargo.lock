@@ -248,7 +248,7 @@ checksum = "a863fe11fe52c6219fa87ebd17ed30b212fd8a2d5275ab20762595417a94bfc6"
 dependencies = [
  "atoi_simd",
  "byteorder",
- "cfb 0.17.0",
+ "cfb",
  "codepage",
  "encoding_rs",
  "fast-float2",
@@ -275,17 +275,6 @@ checksum = "355a626255fbe048b67062f9259b69c73477cf818a1e6a2d106bc5a02759bf6d"
 dependencies = [
  "find-msvc-tools",
  "shlex",
-]
-
-[[package]]
-name = "cfb"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fef29b910ef2b9dbecc60168d1568d643c633b0518af970c17e83bd5f6e2c94f"
-dependencies = [
- "fnv",
- "uuid",
- "web-time",
 ]
 
 [[package]]
@@ -403,7 +392,6 @@ dependencies = [
  "encoding_rs",
  "getrandom",
  "hmac",
- "hwp2x",
  "image",
  "ironcalc_base",
  "miniz_oxide 0.9.1",
@@ -424,6 +412,7 @@ dependencies = [
  "pgx2-table",
  "pgx2-wire",
  "quick-xml",
+ "rhwp",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
@@ -912,28 +901,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
  "digest",
-]
-
-[[package]]
-name = "hwp2x"
-version = "0.5.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3968f9029e673a690b44c0cb5b16404606255143f5467eb0f84470954f96c88"
-dependencies = [
- "aes",
- "base64 0.23.1",
- "cfb 0.16.0",
- "flate2",
- "getrandom",
- "png 0.17.16",
- "quick-xml",
- "serde",
- "serde_json",
- "skrifa 0.50.0",
- "thiserror",
- "tiny-skia 0.11.4",
- "ttf-parser",
- "zip",
 ]
 
 [[package]]
@@ -2026,7 +1993,7 @@ dependencies = [
  "blake3",
  "byteorder",
  "cbc",
- "cfb 0.17.0",
+ "cfb",
  "chacha20poly1305",
  "chrono",
  "cipher",

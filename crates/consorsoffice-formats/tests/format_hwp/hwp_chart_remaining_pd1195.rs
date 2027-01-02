@@ -1,6 +1,11 @@
 //! PD-1195: nested chart enumeration/editing, chart kind changes, and protected/distribution
 //! chart export round trips.
 
+use consorsoffice_formats::hwp_engine::model::{
+    ApplyPageTarget, ChartKind, ChartObject, ChartSeries, Document, FootnoteObject, HeaderFooter,
+    InlineControl, Paragraph, Run, Table, TextBoxObject, TextWrapMode,
+};
+use consorsoffice_formats::hwp_engine::HwpUnit;
 use consorsoffice_formats::hwp_engine::{
     HwpDistributionOptions, HwpEditorSession, HwpSecurityLevel, HWP5_LICENSE_COPY_PROTECT,
     HWP5_LICENSE_PRINT_PROTECT,
@@ -8,11 +13,6 @@ use consorsoffice_formats::hwp_engine::{
 use consorsoffice_formats::{
     Ole2ContainerCodec, Ole2SecurityGuard, ZipArchiveCodec, ZipSecurityPolicy,
 };
-use hwp2x::model::{
-    ApplyPageTarget, ChartKind, ChartObject, ChartSeries, Document, FootnoteObject, HeaderFooter,
-    InlineControl, Paragraph, Run, Table, TextBoxObject, TextWrapMode,
-};
-use hwp2x::HwpUnit;
 use serde_json::{json, Value};
 
 fn chart(

@@ -1,8 +1,10 @@
 //! PD-1203: depth-2 table cell cache, context, selection boxes and cell memos.
 
+use consorsoffice_formats::hwp_engine::model::{
+    EquationObject, InlineControl, Paragraph, Run, Table,
+};
+use consorsoffice_formats::hwp_engine::HwpUnit;
 use consorsoffice_formats::hwp_engine::{HwpCellPathStep, HwpEditorSession};
-use hwp2x::model::{EquationObject, InlineControl, Paragraph, Run, Table};
-use hwp2x::HwpUnit;
 use serde_json::json;
 
 fn nested_fixture() -> HwpEditorSession {

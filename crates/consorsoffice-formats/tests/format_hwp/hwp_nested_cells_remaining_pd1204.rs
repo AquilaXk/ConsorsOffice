@@ -1,11 +1,13 @@
 //! PD-1204: nested table cell bboxes from the rendered layout, nested cell/table edits by
 //! cellPath, and footnote/endnote paragraph memos addressed by noteRef.
 
+use consorsoffice_formats::hwp_engine::model::{
+    EquationObject, FootnoteObject, InlineControl, Paragraph, Run, Table,
+};
+use consorsoffice_formats::hwp_engine::HwpUnit;
 use consorsoffice_formats::hwp_engine::{
     HwpCellPathStep, HwpEditorSession, HwpMemoPathEntry, HwpNoteRef, HwpTablePageBreak,
 };
-use hwp2x::model::{EquationObject, FootnoteObject, InlineControl, Paragraph, Run, Table};
-use hwp2x::HwpUnit;
 use serde_json::Value;
 
 fn nested_fixture() -> HwpEditorSession {

@@ -5,9 +5,9 @@ material that is pinned, vendored or bundled, with the notices their licenses re
 
 ## rhwp HWP/HWPX engine & rhwp-studio UI shell (MIT)
 
-Source: https://github.com/edwardkim/rhwp (MIT License, Copyright (c) 2025-2026 Edward Kim; crates.io `rhwp` version `0.9.3`, `Cargo.lock` checksum `cb449733b5ae0e1c722a46ab521f74ed2379f8c9dcdf9e1c782e413871a4cbb7`, built with `default-features = false` in `crates/consorsoffice-desktop` and `apps/quicklook/rust` with zero HTTP/TLS or copyleft dependencies; ejected UI shell files under `apps/hwp-studio/src/upstream/` and `apps/hwp-studio/static/`, PD-958).
+Source: https://github.com/edwardkim/rhwp (MIT License, Copyright (c) 2025-2026 Edward Kim; crates.io `rhwp` version `0.9.3`, `Cargo.lock` checksum `cb449733b5ae0e1c722a46ab521f74ed2379f8c9dcdf9e1c782e413871a4cbb7`, built with `default-features = false` in `crates/consorsoffice-formats`, `crates/consorsoffice-desktop`, and `apps/quicklook/rust` with zero HTTP/TLS or copyleft dependencies; ejected UI shell files under `apps/hwp-studio/src/upstream/` and `apps/hwp-studio/static/`, PD-958).
 The selection colour on paper, `rgba(51,144,255,0.35)` in `crates/consorsoffice-app/ui/content.css`, is the overlay colour of `rhwp-studio/src/engine/selection-renderer.ts:94` (PD-267).
-This notice covers the `rhwp 0.9.3` crate used by `crates/consorsoffice-desktop` and `apps/quicklook/rust` for HWP 5.0 / HWPX parsing, layout, HWP 5.0 export, and SVG/PNG/PDF preview rendering, the ejected MIT UI shell files in `apps/hwp-studio/src/upstream/` and `apps/hwp-studio/static/`, as well as the HWPX/UI code adapted into ConsorsOffice: the HWPX OWPML `hh:numberings`, `hh:bullets` and `hh:paraHead` multi-level list schema adapted into `crates/consorsoffice-formats/src/rich_list_writers.rs` (PD-234), the HWPX OWPML `<hh:borderFill>` cell border and fill brush parser adapted into `crates/consorsoffice-formats/src/hwp_engine/hwpx_rich/table_style.rs`, the HWPX OWPML drawing shapes (`hp:rect`, `hp:ellipse`, `hp:polygon`, `hp:curve`, `hp:arc`, `hp:line`, `hp:connectLine`, `hp:container`, `hp:textart`, `hp:drawText`, `hp:caption`), `hp:equation` scripts, table-cell `hp:pic` attachments, and `hp:pagePr` / `hp:footNote` / `hp:endNote` / `hp:footNotePr` / `hp:endNotePr` controls adapted into `crates/consorsoffice-formats/src/hwp_engine/hwpx_rich/objects.rs` and `frame.rs` (PD-247), and the rhwp-studio code adapted into the ConsorsOffice WebUI (PD-098, PD-277, PD-379): `crates/consorsoffice-app/ui/tokens.css`, `crates/consorsoffice-app/ui/theme.js` (from `rhwp-studio/src/core/theme.ts` and `public/theme-init.js`, rewritten as plain JavaScript with the same `data-theme-mode` / `data-theme-effective` attributes), `crates/consorsoffice-app/ui/menu-bar.css`, `crates/consorsoffice-app/ui/toolbar.css`, `crates/consorsoffice-app/ui/shell.css`, `doc-page-setup.js`, `doc-paste-sanitize.js`, `doc-clipboard-images.js`, `doc-paste.js`, `doc-ime.js`, `command-history.js`, `doc-table-tab.js`, and `crates/consorsoffice-formats/src/hwp_engine/char_fx.rs`. The interactive HWP Studio WebAssembly module was replaced by native Rust IPC (PD-1095).
+This notice covers the `rhwp 0.9.3` crate used by `crates/consorsoffice-formats`, `crates/consorsoffice-desktop`, and `apps/quicklook/rust` for HWP 5.0 / HWPX parsing, layout, HWP 5.0 export, and SVG/PNG/PDF preview rendering, the ejected MIT UI shell files in `apps/hwp-studio/src/upstream/` and `apps/hwp-studio/static/`, as well as the HWPX/UI code adapted into ConsorsOffice: the HWPX OWPML `hh:numberings`, `hh:bullets` and `hh:paraHead` multi-level list schema adapted into `crates/consorsoffice-formats/src/rich_list_writers.rs` (PD-234), the HWPX OWPML `<hh:borderFill>` cell border and fill brush parser adapted into `crates/consorsoffice-formats/src/hwp_engine/hwpx_rich/table_style.rs`, the HWPX OWPML drawing shapes (`hp:rect`, `hp:ellipse`, `hp:polygon`, `hp:curve`, `hp:arc`, `hp:line`, `hp:connectLine`, `hp:container`, `hp:textart`, `hp:drawText`, `hp:caption`), `hp:equation` scripts, table-cell `hp:pic` attachments, and `hp:pagePr` / `hp:footNote` / `hp:endNote` / `hp:footNotePr` / `hp:endNotePr` controls adapted into `crates/consorsoffice-formats/src/hwp_engine/hwpx_rich/objects.rs` and `frame.rs` (PD-247), and the rhwp-studio code adapted into the ConsorsOffice WebUI (PD-098, PD-277, PD-379): `crates/consorsoffice-app/ui/tokens.css`, `crates/consorsoffice-app/ui/theme.js` (from `rhwp-studio/src/core/theme.ts` and `public/theme-init.js`, rewritten as plain JavaScript with the same `data-theme-mode` / `data-theme-effective` attributes), `crates/consorsoffice-app/ui/menu-bar.css`, `crates/consorsoffice-app/ui/toolbar.css`, `crates/consorsoffice-app/ui/shell.css`, `doc-page-setup.js`, `doc-paste-sanitize.js`, `doc-clipboard-images.js`, `doc-paste.js`, `doc-ime.js`, `command-history.js`, `doc-table-tab.js`, and `crates/consorsoffice-formats/src/hwp_engine/char_fx.rs`. The interactive HWP Studio WebAssembly module was replaced by native Rust IPC (PD-1095).
 
 ```
 MIT License
@@ -1387,29 +1387,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-```
-
-## hwp2x (Apache-2.0, PD-957, PD-958, PD-1095)
-
-Source: https://github.com/AquilaXk/hwp2x (crates.io version `0.5.8`, `Cargo.lock` checksum `a3968f9029e673a690b44c0cb5b16404606255143f5467eb0f84470954f96c88`).
-Used natively by `crates/consorsoffice-formats/src/hwp_engine/`, `crates/consorsoffice-app/src/hwp_session.rs`, `crates/consorsoffice-desktop`, and `apps/quicklook/rust` as the pure-Rust HWP 5.0 / HWPX core engine (OLE2/CFB and KS X 6101 parser, serializer, encryption detection/decryption, stateful editor session, page layout, Paint IR v2, and native SVG/PNG/PDF 1.7 renderer). Its transitive dependencies are covered by the workspace `Cargo.lock` and verified by `scripts/verify-licenses.mjs`; the legacy vendored WebAssembly module was completely removed in PD-1095.
-
-```text
-Apache License, Version 2.0
-
-Copyright (c) 2026 hwp2x Contributors
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
 ```
 
 ## Copilot agent harness loop guards, compaction, inspection, skills and offline eval patterns (`PD-1126`)

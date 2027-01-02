@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::io::Cursor;
 
-use hwp2x::model::{Document, InlineControl, Paragraph, ShapeKind};
+use crate::hwp_engine::rhwp_compat::model::{Document, InlineControl, Paragraph, ShapeKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -554,7 +554,7 @@ fn note_paragraphs_for<'a>(doc: &'a Document, key: &ParsedNotePropKey) -> Option
 }
 
 /// Shape-with-paragraph conversion predicate mirroring `hwp2x` legacy shape projection.
-fn shape_projects_as_textbox(shape: &hwp2x::model::ShapeObject) -> bool {
+fn shape_projects_as_textbox(shape: &crate::hwp_engine::rhwp_compat::model::ShapeObject) -> bool {
     matches!(shape.kind, ShapeKind::Rectangle)
         && shape.paragraphs.iter().any(|paragraph| {
             !paragraph.plain_text().trim().is_empty()
@@ -1001,10 +1001,10 @@ mod tests {
     #[test]
     fn legacy_shape_meta_migrates_to_textbox_after_roundtrip() {
         use super::super::session::HwpEditorSession;
-        use hwp2x::model::{
+        use crate::hwp_engine::rhwp_compat::model::{
             FootnoteObject, InlineControl, Paragraph, Run, TextBoxObject, TextWrapMode,
         };
-        use hwp2x::HwpUnit;
+        use crate::hwp_engine::rhwp_compat::HwpUnit;
         let mut session = HwpEditorSession::create_blank(None);
         {
             let doc = session.editor_mut().core_mut().document_mut();
@@ -1055,11 +1055,11 @@ mod tests {
     #[test]
     fn export_prediction_shifts_textbox_ordinals_for_paragraph_shapes() {
         use super::super::session::HwpEditorSession;
-        use hwp2x::model::{
+        use crate::hwp_engine::rhwp_compat::model::{
             FootnoteObject, InlineControl, Paragraph, Run, ShapeKind, ShapeObject, TextBoxObject,
             TextWrapMode,
         };
-        use hwp2x::{ColorRef, HwpUnit};
+        use crate::hwp_engine::rhwp_compat::{ColorRef, HwpUnit};
         let mut session = HwpEditorSession::create_blank(None);
         {
             let doc = session.editor_mut().core_mut().document_mut();

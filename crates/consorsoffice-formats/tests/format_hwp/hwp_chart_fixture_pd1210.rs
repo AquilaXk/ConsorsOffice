@@ -1,11 +1,11 @@
 //! Temporary fixture writer for PD-1210 WebKit captures.
 use base64::Engine as _;
-use consorsoffice_formats::hwp_engine::HwpEditorSession;
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     BinDataItem, ChartKind, ChartObject, ChartSeries, InlineControl, Paragraph, PictureObject, Run,
     ShapeKind, ShapeObject, Table, TextBoxObject, TextWrapMode,
 };
-use hwp2x::{ColorRef, HwpUnit};
+use consorsoffice_formats::hwp_engine::HwpEditorSession;
+use consorsoffice_formats::hwp_engine::{ColorRef, HwpUnit};
 
 fn chart() -> ChartObject {
     ChartObject {
@@ -99,7 +99,7 @@ fn write_capture_fixture() {
     session
         .editor_mut()
         .core_mut()
-        .execute(hwp2x::EditCommand::RecalculateTables)
+        .execute(consorsoffice_formats::hwp_engine::EditCommand::RecalculateTables)
         .expect("recalc");
     let bytes = session.export_hwp().expect("export");
     let path = std::env::temp_dir().join(format!("eo-pd1210-fixture-{}.hwp", std::process::id()));

@@ -13,11 +13,11 @@ use consorsoffice_formats::hwp_engine::{
     Hwp5DocumentPayload, Hwp5ParagraphRecord, HwpxCodec, HwpxPayload, MAX_HWP_ENTRIES,
     MAX_HWP_ENTRY_BYTES, MAX_HWP_INPUT_BYTES, MAX_HWP_TOTAL_UNCOMPRESSED_BYTES, MAX_HWP_XML_DEPTH,
 };
+use consorsoffice_formats::hwp_engine::{Document, EncryptOptions, RenderProfile};
 use consorsoffice_formats::{
     deflate, ConsorsOfficeError, DocumentFormat, Ole2ContainerCodec, Ole2SecurityGuard,
     ZipArchiveCodec, ZipSecurityPolicy,
 };
-use hwp2x::{Document, EncryptOptions, RenderProfile};
 
 fn collect_doc_text(doc: &Document) -> String {
     let mut out = String::new();
@@ -104,7 +104,10 @@ fn hwp2x_encrypted_hwp5_and_hwpx_fail_closed_without_password_and_decrypt_with_p
     let mut doc = Document::new_blank();
     doc.sections[0].paragraphs[0]
         .runs
-        .push(hwp2x::model::Run::text(0, "암호화 문서 본문 확인"));
+        .push(consorsoffice_formats::hwp_engine::model::Run::text(
+            0,
+            "암호화 문서 본문 확인",
+        ));
 
     let hwp5_enc = serialize_hwp5_encrypted_bytes(
         &doc,
@@ -349,7 +352,10 @@ fn hwp5_codec_unpack_does_not_swallow_hwp2x_errors_and_patches_template_file_hea
     let mut doc = Document::new_blank();
     doc.sections[0].paragraphs[0]
         .runs
-        .push(hwp2x::model::Run::text(0, "비밀 문서"));
+        .push(consorsoffice_formats::hwp_engine::model::Run::text(
+            0,
+            "비밀 문서",
+        ));
     let enc = serialize_hwp5_encrypted_bytes(
         &doc,
         "pw-1234",
@@ -454,7 +460,7 @@ fn hwp2x_repetitive_benign_hwpx_self_save_passes_90x_ratio_guard_and_reloads() {
     for _ in 0..160 {
         doc.sections[0]
             .paragraphs
-            .push(hwp2x::model::Paragraph::from_text(&repeated));
+            .push(consorsoffice_formats::hwp_engine::model::Paragraph::from_text(&repeated));
     }
 
     let hwpx = serialize_document_to_hwpx(&doc).expect("serialize repetitive HWPX");

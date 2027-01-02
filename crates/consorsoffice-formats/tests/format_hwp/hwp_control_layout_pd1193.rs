@@ -1,12 +1,12 @@
 //! PD-1193: native HWP page control layout matches the v1 page renderer and fail-closed
 //! boundaries for controls the public `hwp2x` surface cannot address.
 
-use consorsoffice_formats::hwp_engine::{HwpControlLayoutItem, HwpEditorSession};
-use hwp2x::model::{
+use consorsoffice_formats::hwp_engine::model::{
     ChartObject, EquationObject, FootnoteObject, InlineControl, Paragraph, PictureObject, Run,
     ShapeKind, ShapeObject, Table, TextBoxObject, TextWrapMode,
 };
-use hwp2x::HwpUnit;
+use consorsoffice_formats::hwp_engine::HwpUnit;
+use consorsoffice_formats::hwp_engine::{HwpControlLayoutItem, HwpEditorSession};
 use serde_json::{json, Value};
 
 fn layout_items(session: &HwpEditorSession) -> Vec<HwpControlLayoutItem> {

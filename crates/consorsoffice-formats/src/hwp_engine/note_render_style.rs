@@ -4,8 +4,8 @@
 //! `note_props.rs`. `note_render.rs` resolves ownership, applies object transforms, and feeds the
 //! resulting ops to the screen Canvas2D renderer and the Paint IR v2 converter (SVG/PNG/PDF).
 
-use hwp2x::model::ShapeKind;
-use hwp2x::ColorRef;
+use crate::hwp_engine::rhwp_compat::model::ShapeKind;
+use crate::hwp_engine::rhwp_compat::ColorRef;
 use serde_json::{json, Map, Value};
 
 pub(crate) const HU_PER_PX: f64 = 75.0;

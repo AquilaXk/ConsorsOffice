@@ -5,10 +5,10 @@
 //! password is supplied), HWP 5.0 `FileHeader` encryption/DRM flags, and lightweight header/manifest
 //! encryption detection before invoking `hwp2x`.
 
+use crate::hwp_engine::rhwp_compat::ParseLimits;
 use aes::cipher::{block_padding::Pkcs7, BlockModeDecrypt, KeyIvInit};
 use base64::Engine as _;
 use hmac::{KeyInit as _, Mac as _};
-use hwp2x::ParseLimits;
 use miniz_oxide::inflate::core::{decompress, DecompressorOxide};
 use miniz_oxide::inflate::TINFLStatus;
 use sha1::Digest as _;
@@ -344,7 +344,7 @@ pub(crate) fn preflight_hwpx_limits(
     Ok(encrypted)
 }
 
-/// Lightweight header/manifest-only encryption probe (never invokes `hwp2x::parse_bytes_with_limits`).
+/// Lightweight header/manifest-only encryption probe (never invokes `crate::hwp_engine::rhwp_compat::parse_bytes_with_limits`).
 pub(crate) fn is_hwp_encrypted_preflight(bytes: &[u8]) -> bool {
     if bytes.is_empty() || bytes.len() > MAX_HWP_INPUT_BYTES {
         return false;
@@ -865,12 +865,12 @@ fn preflight_decrypted_hwpx_xml_parts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hwp_engine::rhwp_compat::{Document, EncryptOptions};
     use crate::hwp_engine::{
         parse_hwp_bytes_with_limits, pd262_parse_limits, serialize_hwpx_encrypted_bytes,
         verify_hwp_bytes,
     };
     use aes::cipher::{block_padding::NoPadding, BlockModeEncrypt};
-    use hwp2x::{Document, EncryptOptions};
 
     fn encrypt_aes256_pkcs7(plain: &[u8], key: &[u8], iv: &[u8; 16]) -> Vec<u8> {
         let mut buf = vec![0u8; plain.len() + 16];
@@ -1093,7 +1093,10 @@ mod tests {
         let mut doc = Document::new_blank();
         doc.sections[0].paragraphs[0]
             .runs
-            .push(hwp2x::model::Run::text(0, "암호화 왕복 안정성 검증"));
+            .push(crate::hwp_engine::rhwp_compat::model::Run::text(
+                0,
+                "암호화 왕복 안정성 검증",
+            ));
         for seed_byte in 0u8..32u8 {
             let hwpx = serialize_hwpx_encrypted_bytes(
                 &doc,

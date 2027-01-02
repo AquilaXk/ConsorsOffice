@@ -25,9 +25,11 @@ test("the PDF toolbar is an rhwp toolbar: icon-above-label buttons, sb-* fields,
   assert.ok(apply.querySelector('.tb-icon-svg[data-icon="stamp"] svg.eo-icon') && apply.querySelector(".tb-label")?.textContent.trim(), "the apply button shows the shared stamp SVG over its label");
   assert.ok(apply.getAttribute("aria-label"));
   assert.ok(bar.querySelector(".sb-field-grid"));
-  for (const id of ["pdf-watermark-input", "pdf-form-applicant", "pdf-form-dept"]) {
-    assert.ok(document.getElementById(id).classList.contains("sb-select"), `${id} uses .sb-select`);
-  }
+  const pdfOpen = document.getElementById("btn-pdf-open");
+  assert.ok(pdfOpen && pdfOpen.classList.contains("tb-btn") && !pdfOpen.disabled, "#btn-pdf-open leads #pdf-toolbar");
+  assert.ok(document.getElementById("pdf-watermark-input").classList.contains("sb-select"), "pdf-watermark-input uses .sb-select");
+  assert.equal(document.getElementById("pdf-form-applicant"), null, "hardcoded applicant field removed");
+  assert.equal(document.getElementById("pdf-form-dept"), null, "hardcoded dept field removed");
   assertCombo(document, "pdf-stamp-select");
   for (const legacy of [".secondary-btn", ".primary-btn", ".cmd-input", ".ctx-badge"]) {
     assert.equal(document.querySelector(`#pane-pdf ${legacy}`), null, `${legacy} is gone from the PDF screen`);

@@ -61,13 +61,13 @@ test("PD-1042 옵션(O)... sits after 인쇄 미리 보기 in the page setup act
   const { document } = h;
   const dialog = document.getElementById("sheet-page-dialog");
   const options = document.getElementById("btn-sheet-page-options");
-  assert.equal(options.textContent, "옵션(O)...");
+  assert.equal(options.textContent, "옵션(O)…");
   assert.deepEqual(
     [...dialog.querySelectorAll(".sheet-page-actions button")].map((b) => b.textContent.trim()),
-    ["인쇄(P)...", "인쇄 미리 보기(W)...", "옵션(O)..."],
+    ["인쇄(P)…", "인쇄 미리 보기(W)…", "옵션(O)…"],
   );
   assert.equal(declarations("#sheet-page-dialog .sheet-page-actions").get("justify-content"), "center");
-  assert.ok(HTML.includes("옵션(O)&#46;&#46;&#46;"), "entities keep index.html free of raw three-dot ellipses");
+  assert.ok(HTML.includes("옵션(O)…"), "index.html uses proper U+2026 ellipsis");
   dialog.close();
 });
 

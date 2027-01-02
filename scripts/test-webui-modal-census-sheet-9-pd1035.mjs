@@ -36,7 +36,7 @@ test("PD-1035 list dialog uses the MS Korean capture label, 셀 참조 column an
   const block = /<dialog id="sheet-ranges-dialog"[\s\S]*?<\/dialog>/.exec(INDEX_HTML)[0];
   assert.ok(block.includes("시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(<span class=\"dialog-key\">R</span>):"));
   assert.ok(block.includes("<span>제목</span><span>셀 참조</span>"));
-  assert.ok(block.includes(">시트 보호(<span class=\"dialog-key\">O</span>)&#46;&#46;&#46;</button>"));
+  assert.ok(block.includes(">시트 보호(<span class=\"dialog-key\">O</span>)…</button>"));
   assert.doesNotMatch(block, /참조 셀|암호를 사용하여|시트 보호\(P\)/);
 });
 
@@ -54,7 +54,7 @@ test("PD-1035 dialogs expose the captured wording at runtime through new and edi
   const ranges = byId(h, "sheet-ranges-dialog");
   assert.equal(ranges.querySelector(".sheet-ranges-label").textContent, "시트가 보호되어 있을 때 암호로 잠금을 해제한 범위(R):");
   assert.deepEqual([...ranges.querySelectorAll(".sheet-names-head span")].map((el) => el.textContent), ["제목", "셀 참조"]);
-  assert.equal(byId(h, "btn-sheet-ranges-protect").textContent.trim(), "시트 보호(O)...");
+  assert.equal(byId(h, "btn-sheet-ranges-protect").textContent.trim(), "시트 보호(O)…");
 
   await h.click("btn-sheet-ranges-new");
   const edit = byId(h, "sheet-range-edit-dialog");

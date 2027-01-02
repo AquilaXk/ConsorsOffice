@@ -23460,13 +23460,16 @@
         item.dataset.splitActive = anySplit ? "true" : "false";
       }
 
+      const empty = isPdfEmpty();
       const btnSplit = doc?.getElementById?.("btn-pdf-split");
       if (btnSplit) {
+        btnSplit.disabled = empty;
         btnSplit.classList.toggle("active", splitOn);
         btnSplit.setAttribute("aria-pressed", splitOn ? "true" : "false");
       }
       const btnSheet = doc?.getElementById?.("btn-pdf-spreadsheet-split");
       if (btnSheet) {
+        btnSheet.disabled = empty;
         btnSheet.classList.toggle("active", sheetOn);
         btnSheet.setAttribute("aria-pressed", sheetOn ? "true" : "false");
       }
@@ -24926,9 +24929,14 @@
       .join(", ");
   }
 
-  function formatShortcut(raw, isMac) {
+  function formatShortcut(raw, isMac, macOverride) {
+    if (isMac && typeof macOverride === "string" && macOverride) return macOverride;
     const text = String(raw || "");
     if (!text) return text;
+    if (isMac) {
+      if (/^Ctrl\+H$/i.test(text.trim())) return "⌃H";
+      if (/^Ctrl\+Y$/i.test(text.trim())) return "⇧⌘Z";
+    }
     return isMac ? toMacShortcut(text) : text;
   }
 
@@ -24945,29 +24953,24 @@
     return toMacShortcut(expanded).toLowerCase();
   }
 
-  const openEnginePreviewAction = () => {
-    const api = host.__CONSORSOFFICE_ENGINE_PREVIEW__;
-    if (typeof api?.open === "function") void api.open();
-  };
-
   const HELP_ENTRIES = Object.freeze([
     // DOC
-    { mod: "DOC", command: "새 문서", shortcut: "Ctrl+N", selector: '.md-item[data-studio-menu-cmd="doc-template-new"]' },
+    { mod: "DOC", command: "새 문서", shortcut: "Ctrl+N", selector: 'button[data-window-new="DOC"]' },
     { mod: "DOC", command: "열기", shortcut: "Ctrl+O", selector: '.md-item[data-file-open="true"]' },
     { mod: "DOC", command: "저장", shortcut: "Ctrl+S", selector: '.md-item[data-studio-menu-cmd="studio-save"]' },
     { mod: "DOC", command: "인쇄", shortcut: "Ctrl+P", selector: '.md-item[data-studio-menu-cmd="print"]' },
+    { mod: "DOC", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     { mod: "DOC", command: "실행 취소", shortcut: "Ctrl+Z", selector: '.md-item[data-studio-menu-cmd="studio-undo"]' },
-    { mod: "DOC", command: "다시 실행", shortcut: "Ctrl+Y", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
+    { mod: "DOC", command: "다시 실행", shortcut: "Ctrl+Shift+Z", macShortcut: "⇧⌘Z", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
     { mod: "DOC", command: "찾기", shortcut: "Ctrl+F", selector: '.md-item[data-studio-menu-cmd="find"]' },
-    { mod: "DOC", command: "바꾸기", shortcut: "Ctrl+H", selector: '.md-item[data-studio-menu-cmd="replace"]' },
+    { mod: "DOC", command: "바꾸기", shortcut: "Ctrl+H", macShortcut: "⌃H", selector: '.md-item[data-studio-menu-cmd="replace"]' },
     { mod: "DOC", command: "굵게", shortcut: "Ctrl+B", selector: "#btn-stylebar-bold" },
     { mod: "DOC", command: "기울임꼴", shortcut: "Ctrl+I", selector: "#btn-stylebar-italic" },
     { mod: "DOC", command: "밑줄", shortcut: "Ctrl+U", selector: "#btn-stylebar-underline" },
     { mod: "DOC", command: "링크", shortcut: "Ctrl+K", selector: '.md-item[data-kinds~="DOC"][data-studio-menu-cmd="insert-link"]' },
-    { mod: "DOC", command: "서식복사", shortcut: "Ctrl+Shift+C", selector: '#icon-toolbar [data-studio-cmd="format-painter"]' },
+    { mod: "DOC", command: "서식복사", shortcut: "Ctrl+Shift+C", selector: '.md-item[data-kinds="DOC"][data-studio-menu-cmd="format-painter"]' },
     { mod: "DOC", command: "페이지 나누기", shortcut: "Ctrl+Enter", selector: '.md-item[data-kinds~="DOC"][data-studio-menu-cmd="doc-mod-page-break"]' },
     { mod: "DOC", command: "선택 창", shortcut: "Alt+F10", selector: '.md-item[data-kinds~="DOC"][data-studio-menu-cmd="doc-obj-select-pane"]' },
-    { mod: "DOC", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
     { mod: "DOC", command: "명령 검색", shortcut: "Ctrl+/", selector: '.md-item[data-studio-menu-cmd="palette"]' },
     { mod: "DOC", command: "코파일럿", shortcut: "Ctrl+Shift+K", selector: "#btn-copilot-toggle" },
     { mod: "DOC", command: "도움말", shortcut: "F1" },
@@ -24977,11 +24980,11 @@
     { mod: "SHEET", command: "셀 서식", shortcut: "Ctrl+1", selector: '.md-item[data-sheet-numfmt="dialog"]' },
     { mod: "SHEET", command: "자동 필터", shortcut: "Ctrl+Shift+L", selector: '.md-item[data-sheet-act="filter-toggle"]' },
     { mod: "SHEET", command: "모두 새로 고침", shortcut: "Alt+F5", selector: '[data-pivot-act="refresh-all"]' },
-    { mod: "SHEET", command: "찾기 및 바꾸기", shortcut: "Ctrl+H", selector: '.md-item[data-kinds~="SHEET"][data-studio-menu-cmd="replace"]' },
+    { mod: "SHEET", command: "찾기 및 바꾸기", shortcut: "Ctrl+H", macShortcut: "⌃H", selector: '.md-item[data-kinds~="SHEET"][data-studio-menu-cmd="replace"]' },
     { mod: "SHEET", command: "하이퍼링크", shortcut: "Ctrl+K", selector: '.md-item[data-studio-menu-cmd="insert-link"]:not([data-kinds])' },
-    { mod: "SHEET", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "SHEET", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     { mod: "SHEET", command: "실행 취소", shortcut: "Ctrl+Z", selector: '.md-item[data-studio-menu-cmd="studio-undo"]' },
-    { mod: "SHEET", command: "다시 실행", shortcut: "Ctrl+Y", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
+    { mod: "SHEET", command: "다시 실행", shortcut: "Ctrl+Shift+Z", macShortcut: "⇧⌘Z", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
     // SLIDE
     { mod: "SLIDE", command: "처음부터 슬라이드 쇼", shortcut: "F5", selector: "#btn-slide-show" },
     { mod: "SLIDE", command: "현재 슬라이드부터", shortcut: "Shift+F5", selector: "#btn-slide-show-current" },
@@ -24990,9 +24993,9 @@
     { mod: "SLIDE", command: "스마트 가이드", shortcut: "Ctrl+;", selector: '.md-item[data-slide-act="view-guides"]' },
     { mod: "SLIDE", command: "개체 그룹", shortcut: "Ctrl+G", selector: '.md-item[data-slide-act="group"]' },
     { mod: "SLIDE", command: "개체 그룹 해제", shortcut: "Ctrl+Shift+G", selector: '.md-item[data-slide-act="ungroup"]' },
-    { mod: "SLIDE", command: "슬라이드 위로 이동", shortcut: "Alt+Up" },
-    { mod: "SLIDE", command: "슬라이드 아래로 이동", shortcut: "Alt+Down" },
-    { mod: "SLIDE", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "SLIDE", command: "슬라이드 위로 이동", shortcut: "Alt+Up", selector: "#btn-slide-move-up" },
+    { mod: "SLIDE", command: "슬라이드 아래로 이동", shortcut: "Alt+Down", selector: "#btn-slide-move-down" },
+    { mod: "SLIDE", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     // HWP
     { mod: "HWP", command: "글자 모양", shortcut: "Alt+L", selector: '.md-item[data-kinds~="HWP"][data-hwp-web-cmd="hwp-char-shape"]' },
     { mod: "HWP", command: "문단 모양", shortcut: "Alt+T", selector: '.md-item[data-kinds~="HWP"][data-hwp-web-cmd="hwp-para-shape"]' },
@@ -25000,43 +25003,43 @@
     { mod: "HWP", command: "표 만들기", shortcut: "Ctrl+N, T", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="insert-table"]' },
     { mod: "HWP", command: "문자표", shortcut: "Ctrl+F10", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="mod-symbol"]' },
     { mod: "HWP", command: "찾기", shortcut: "Ctrl+F", selector: '.md-item[data-studio-menu-cmd="find"]' },
-    { mod: "HWP", command: "찾아 바꾸기", shortcut: "Ctrl+H", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="replace"]' },
-    { mod: "HWP", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "HWP", command: "찾아 바꾸기", shortcut: "Ctrl+H", macShortcut: "⌃H", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="replace"]' },
     // PDF
     { mod: "PDF", command: "형광펜·밑줄 주석", shortcut: "Ctrl+Shift+H", selector: '.md-item[data-studio-menu-cmd="pdf-mod-highlight"]' },
     { mod: "PDF", command: "90° 회전", shortcut: "Ctrl+Shift+R", selector: "#btn-pdf-rotate" },
-    { mod: "PDF", command: "지우개", shortcut: "도구 막대", selector: "#btn-pdf-eraser" },
-    { mod: "PDF", command: "잉크", shortcut: "도구 막대", selector: "#btn-pdf-ink" },
-    { mod: "PDF", command: "페이지 분할·병합", shortcut: "도구 메뉴", selector: '.md-item[data-kinds~="PDF"][data-studio-menu-cmd="pdf-mod-splitmerge"]' },
-    { mod: "PDF", command: "분할", shortcut: "도구 막대", selector: "#btn-pdf-split" },
+    { mod: "PDF", command: "지우개", shortcut: "", selector: "#btn-pdf-eraser" },
+    { mod: "PDF", command: "잉크", shortcut: "", selector: "#btn-pdf-ink" },
+    { mod: "PDF", command: "페이지 분할·병합", shortcut: "", selector: '.md-item[data-kinds~="PDF"][data-studio-menu-cmd="pdf-mod-splitmerge"]' },
+    { mod: "PDF", command: "분할", shortcut: "", selector: "#btn-pdf-split" },
+    { mod: "PDF", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     // PAGES
     { mod: "PAGES", command: "눈금자", shortcut: "Ctrl+R", selector: "#btn-doc-status-ruler" },
     { mod: "PAGES", command: "레이아웃 보기", shortcut: "Ctrl+Shift+L", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="pages-layout-view"]' },
     { mod: "PAGES", command: "단락 표시", shortcut: "Ctrl+Shift+I", selector: "#btn-toggle-para-marks" },
     { mod: "PAGES", command: "단어 수", shortcut: "Ctrl+Shift+W", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="review-stats"]' },
-    { mod: "PAGES", command: "도형으로 마스크", shortcut: "서식 메뉴", selector: '.md-item[data-studio-menu-cmd="image-mask-shape"]' },
-    { mod: "PAGES", command: "도구 막대 사용자화", shortcut: "보기 메뉴", selector: '[data-pages-toolbar-customize="true"]' },
+    { mod: "PAGES", command: "도형으로 마스크", shortcut: "", selector: '.md-item[data-studio-menu-cmd="image-mask-shape"]' },
+    { mod: "PAGES", command: "도구 막대 사용자화", shortcut: "", selector: '[data-pages-toolbar-customize="true"]' },
     { mod: "PAGES", command: "링크", shortcut: "Ctrl+K", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="insert-link"]' },
     { mod: "PAGES", command: "책갈피", shortcut: "Ctrl+Alt+B", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="insert-bookmark"]' },
-    { mod: "PAGES", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "PAGES", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     // BASE
-    { mod: "BASE", command: "새 레코드", shortcut: "도구 막대", selector: "#btn-base-add-record" },
-    { mod: "BASE", command: "필드 추가", shortcut: "도구 막대", selector: "#btn-base-add-field" },
-    { mod: "BASE", command: "필터", shortcut: "도구 막대", selector: "#btn-base-filter" },
-    { mod: "BASE", command: "정렬", shortcut: "도구 막대", selector: "#btn-base-sort" },
-    { mod: "BASE", command: "가져오기", shortcut: "도구 막대", selector: "#btn-base-import" },
-    { mod: "BASE", command: "XLSX로 내보내기", shortcut: "도구 막대", selector: "#btn-base-export-xlsx" },
-    { mod: "BASE", command: "새 테이블", shortcut: "탭 막대", selector: "#btn-base-add-table" },
+    { mod: "BASE", command: "새 레코드", shortcut: "", selector: "#btn-base-add-record" },
+    { mod: "BASE", command: "필드 추가", shortcut: "", selector: "#btn-base-add-field" },
+    { mod: "BASE", command: "필터", shortcut: "", selector: "#btn-base-filter" },
+    { mod: "BASE", command: "정렬", shortcut: "", selector: "#btn-base-sort" },
+    { mod: "BASE", command: "가져오기", shortcut: "", selector: "#btn-base-import" },
+    { mod: "BASE", command: "XLSX로 내보내기", shortcut: "", selector: "#btn-base-export-xlsx" },
+    { mod: "BASE", command: "새 테이블", shortcut: "", selector: "#btn-base-add-table" },
     // BOARD
-    { mod: "BOARD", command: "선택", shortcut: "도구 막대", selector: "#btn-board-select" },
-    { mod: "BOARD", command: "도형", shortcut: "도구 막대", selector: "#btn-board-add-shape" },
-    { mod: "BOARD", command: "텍스트", shortcut: "도구 막대", selector: "#btn-board-add-text" },
-    { mod: "BOARD", command: "차트", shortcut: "도구 막대", selector: "#btn-board-add-chart" },
-    { mod: "BOARD", command: "직각 연결선", shortcut: "도구 막대", selector: "#btn-board-connect-ortho" },
-    { mod: "BOARD", command: "곡선 연결선", shortcut: "도구 막대", selector: "#btn-board-connect-curved" },
-    { mod: "BOARD", command: "전체 맞춤", shortcut: "도구 막대", selector: "#btn-board-fit-all" },
-    { mod: "BOARD", command: "요소 분석", shortcut: "도구 막대", selector: "#btn-board-analyze" },
-    { mod: "BOARD", command: "PDF로 내보내기", shortcut: "도구 막대", selector: "#btn-board-export-pdf" },
+    { mod: "BOARD", command: "선택", shortcut: "", selector: "#btn-board-select" },
+    { mod: "BOARD", command: "도형", shortcut: "", selector: "#btn-board-add-shape" },
+    { mod: "BOARD", command: "텍스트", shortcut: "", selector: "#btn-board-add-text" },
+    { mod: "BOARD", command: "차트", shortcut: "", selector: "#btn-board-add-chart" },
+    { mod: "BOARD", command: "직각 연결선", shortcut: "", selector: "#btn-board-connect-ortho" },
+    { mod: "BOARD", command: "곡선 연결선", shortcut: "", selector: "#btn-board-connect-curved" },
+    { mod: "BOARD", command: "전체 맞춤", shortcut: "", selector: "#btn-board-fit-all" },
+    { mod: "BOARD", command: "요소 분석", shortcut: "", selector: "#btn-board-analyze" },
+    { mod: "BOARD", command: "PDF로 내보내기", shortcut: "", selector: "#btn-board-export-pdf" },
   ]);
 
   function filterEntries(query, mod) {
@@ -25047,7 +25050,7 @@
       if (targetMod !== "ALL" && entry.mod !== targetMod) return false;
       if (!q) return true;
       const modLabel = (MODULE_LABELS[entry.mod] || entry.mod).toLowerCase();
-      const macShortcut = formatShortcut(entry.shortcut, true).toLowerCase();
+      const macShortcut = formatShortcut(entry.shortcut, true, entry.macShortcut).toLowerCase();
       const canonicalEntry = canonicalShortcutKey(entry.shortcut);
       return (
         entry.mod.toLowerCase().includes(q)
@@ -25134,29 +25137,33 @@
       const items = filterEntries(query, mod);
       tbody.replaceChildren();
       for (const entry of items) {
+        const actionable = Boolean(typeof entry.run === "function" || entry.selector);
         const tr = document.createElement("tr");
         tr.dataset.helpModule = entry.mod;
         tr.dataset.helpCommand = entry.command;
-        tr.setAttribute("tabindex", "0");
+        tr.dataset.helpActionable = actionable ? "true" : "false";
+        if (actionable) tr.setAttribute("tabindex", "0");
         const tdMod = document.createElement("td");
         tdMod.textContent = MODULE_LABELS[entry.mod] || entry.mod;
         const tdCmd = document.createElement("td");
         tdCmd.textContent = entry.command;
         const tdKey = document.createElement("td");
-        tdKey.textContent = formatShortcut(entry.shortcut, mac);
+        tdKey.textContent = formatShortcut(entry.shortcut, mac, entry.macShortcut);
         tr.appendChild(tdMod);
         tr.appendChild(tdCmd);
         tr.appendChild(tdKey);
-        tr.addEventListener("click", () => {
-          activateEntry(entry);
-        });
-        tr.addEventListener("keydown", (ev) => {
-          if (ev.key === "Enter" || ev.key === " ") {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
+        if (actionable) {
+          tr.addEventListener("click", () => {
             activateEntry(entry);
-          }
-        });
+          });
+          tr.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              activateEntry(entry);
+            }
+          });
+        }
         tbody.appendChild(tr);
       }
       if (status) status.textContent = `${items.length}건`;
@@ -25260,22 +25267,23 @@
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
 ;
 
-/* === module: engine-preview.js === */
+/* === module: engine-print-raster.js === */
 (function (host) {
   "use strict";
 
-  // 엔진 일치 미리보기 대화상자 (`#engine-preview-dialog`, PD-1225).
-  // 순수 Rust 소프트웨어 래스터라이저(`FontResolutionMode::DeterministicBundledOnly`)가 생성한
-  // 100% OS-독립 PNG를 `convert_document_format` (`action: "render_engine_page"`) IPC로 받아 표시한다.
-  // SVG는 `innerHTML`에 절대 주입하지 않으며, `pngBase64`는 엄격한 Base64·길이 상한 검증 후에만 사용한다.
+  // Internal deterministic raster preview helper for official 인쇄 미리 보기 (`#print-preview-pane`).
+  // Calls `convert_document_format` (`action: "render_engine_page"`) at fixed 144 DPI with
+  // `includeSvg: false, includePng: true` and enforces strict Base64 + 32 MiB bounds.
+  // Never exposes hash/DPI debug UI and never injects SVG into the DOM.
 
-  const DIALOG_ID = "engine-preview-dialog";
-  const ALLOWED_DPIS = Object.freeze([96, 144, 192]);
   const DEFAULT_DPI = 144;
   const MAX_PNG_BASE64_LEN = 32 * 1024 * 1024;
   const MAX_SOURCE_BASE64_LEN = Math.floor((64 * 1024 * 1024) / 3) * 4 + 16;
+  const MAX_RASTER_PAGES = 200;
   const STRICT_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
-  const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+  const PT_TO_MM = 25.4 / 72;
+  const FALLBACK_PAGE_MM = Object.freeze({ width: 210, height: 297 });
+
   const SUPPORTED_FORMATS = new Set([
     "docx", "dotx", "doc", "odt", "rtf",
     "xlsx", "xlsm", "xls", "ods",
@@ -25298,503 +25306,236 @@
     return STRICT_BASE64_RE.test(raw);
   }
 
-  function isValidSha256Hex(raw) {
-    return typeof raw === "string" && SHA256_HEX_RE.test(raw);
-  }
-
-  function normalizeDpi(raw) {
-    const num = Number(raw);
-    return ALLOWED_DPIS.includes(num) ? num : DEFAULT_DPI;
-  }
-
   function normalizeFormat(raw, fallbackKind) {
     const ext = String(raw || "").trim().toLowerCase().replace(/^\./, "");
     if (SUPPORTED_FORMATS.has(ext)) return ext;
     return DEFAULT_FORMAT_BY_KIND[fallbackKind] || "";
   }
 
-  function createEnginePreview(deps = {}) {
+  function pageSizeMmFromResponse(res) {
+    const wPt = Number(res?.widthPt);
+    const hPt = Number(res?.heightPt);
+    if (Number.isFinite(wPt) && wPt > 0 && Number.isFinite(hPt) && hPt > 0) {
+      return {
+        width: Math.round(wPt * PT_TO_MM * 100) / 100,
+        height: Math.round(hPt * PT_TO_MM * 100) / 100,
+      };
+    }
+    return { width: FALLBACK_PAGE_MM.width, height: FALLBACK_PAGE_MM.height };
+  }
+
+  function isBridgeConnected(deps = {}) {
+    if (typeof deps.isBridgeAvailable === "function") {
+      return deps.isBridgeAvailable() === true;
+    }
+    if (typeof host.__CONSORSOFFICE_TEST_IPC__ === "function") return true;
+    return deps.desktopBridge?.isAvailable?.() === true;
+  }
+
+  async function resolveDocumentSource(deps, kind, invokeIpc) {
+    if (deps.explicitSource && typeof deps.explicitSource === "object") {
+      const b64 = String(deps.explicitSource.sourceBase64 || "").trim();
+      const fmt = normalizeFormat(deps.explicitSource.format, kind);
+      if (isValidBase64Payload(b64, MAX_SOURCE_BASE64_LEN) && fmt) {
+        return {
+          ok: true,
+          sourceBase64: b64,
+          format: fmt,
+          fileName: String(deps.explicitSource.fileName || `document.${fmt}`),
+        };
+      }
+      return { ok: false, reason: "no-source" };
+    }
+
+    if (typeof deps.resolveSource === "function") {
+      const resolved = await deps.resolveSource(kind);
+      if (resolved && isValidBase64Payload(resolved.sourceBase64, MAX_SOURCE_BASE64_LEN)) {
+        const fmt = normalizeFormat(resolved.format, kind);
+        if (fmt) {
+          return {
+            ok: true,
+            sourceBase64: resolved.sourceBase64,
+            format: fmt,
+            fileName: String(resolved.fileName || `document.${fmt}`),
+          };
+        }
+      }
+      return { ok: false, reason: "no-source" };
+    }
+
+    if (!Object.hasOwn(DEFAULT_FORMAT_BY_KIND, kind)) {
+      return { ok: false, reason: "unsupported-kind" };
+    }
+
+    const isDirty = deps.isDirty?.() === true;
+    if (kind === "HWP") {
+      const hwpSession = deps.getHwpSession?.();
+      const hwpSrc = await hwpSession?.getConverterSource?.("hwpx").catch(() => null);
+      const hwpB64 = hwpSrc?.fields?.sourceBase64;
+      if (isValidBase64Payload(hwpB64, MAX_SOURCE_BASE64_LEN)) {
+        return {
+          ok: true,
+          sourceBase64: hwpB64,
+          format: normalizeFormat(hwpSrc.format || "hwpx", "HWP"),
+          fileName: String(hwpSrc.fields?.fileName || "document.hwpx"),
+        };
+      }
+    }
+
+    const fileOpen = deps.getFileOpen?.();
+    const opened = fileOpen?.getLastOpenedSource?.(kind)
+      || (kind === "PAGES" ? fileOpen?.getLastOpenedSource?.("DOC") : null);
+    if (!isDirty && opened && isValidBase64Payload(opened.sourceBase64, MAX_SOURCE_BASE64_LEN)) {
+      const fmt = normalizeFormat(opened.format, kind);
+      if (fmt) {
+        return {
+          ok: true,
+          sourceBase64: opened.sourceBase64,
+          format: fmt,
+          fileName: String(opened.fileName || `document.${fmt}`),
+        };
+      }
+    }
+
+    const tools = deps.getWorkspaceTools?.();
+    if (tools && typeof tools.buildConversionContent === "function" && typeof invokeIpc === "function") {
+      const targetMod = kind === "PAGES" ? "DOC" : kind;
+      const fmt = DEFAULT_FORMAT_BY_KIND[kind];
+      const title = tools.resolveSaveFileBase?.(targetMod) || `ConsorsOffice_${kind}`;
+      const content = tools.buildConversionContent(targetMod);
+      if (content && typeof content === "object") {
+        try {
+          const packed = await invokeIpc("convert_document_format", JSON.stringify({
+            sourceFormat: fmt,
+            targetFormat: fmt,
+            title,
+            ...content,
+            forSave: true,
+          }));
+          const b64 = String(packed?.convertedBase64 || "");
+          if (isValidBase64Payload(b64, MAX_SOURCE_BASE64_LEN)) {
+            return {
+              ok: true,
+              sourceBase64: b64,
+              format: fmt,
+              fileName: `${title}.${fmt}`,
+            };
+          }
+        } catch {
+          // Fall through to opened source or DOM fallback.
+        }
+      }
+    }
+
+    if (opened && isValidBase64Payload(opened.sourceBase64, MAX_SOURCE_BASE64_LEN)) {
+      const fmt = normalizeFormat(opened.format, kind);
+      if (fmt) {
+        return {
+          ok: true,
+          sourceBase64: opened.sourceBase64,
+          format: fmt,
+          fileName: String(opened.fileName || `document.${fmt}`),
+        };
+      }
+    }
+
+    return { ok: false, reason: "no-source" };
+  }
+
+  function buildRasterPageNode(document, pngBase64) {
+    const page = document.createElement("div");
+    page.className = "eo-print-page eo-print-engine-sheet";
+    const img = document.createElement("img");
+    img.className = "eo-print-engine-page";
+    img.setAttribute("alt", "");
+    img.setAttribute("src", "data:image/png;base64," + pngBase64);
+    page.appendChild(img);
+    return page;
+  }
+
+  async function renderDeterministicPreview(deps = {}) {
     const document = deps.document || host.document;
-    const shellChrome = deps.shellChrome || null;
-    const desktopBridge = deps.desktopBridge || host.__CONSORSOFFICE_DESKTOP_BRIDGE__ || null;
     const invokeIpc = typeof deps.invokeIpc === "function"
       ? deps.invokeIpc
       : (...args) => host.__CONSORSOFFICE_INVOKE_BACKEND__?.(...args);
-    const byId = (id) => document?.getElementById?.(id) || null;
+    const kind = String(deps.kind || "DOC").toUpperCase();
 
-    let previousFocusEl = null;
-    let hydratedBound = false;
-    let globalBound = false;
-    let currentPageIndex = 0;
-    let currentPageCount = 0;
-    let currentDpi = DEFAULT_DPI;
-    let fitMode = "fit";
-    let currentHash = "";
-    let cachedSource = null;
-    let loading = false;
-    let requestSeq = 0;
-
-    function isBridgeConnected() {
-      if (typeof deps.isBridgeAvailable === "function") {
-        return deps.isBridgeAvailable() === true;
-      }
-      if (typeof host.__CONSORSOFFICE_TEST_IPC__ === "function") return true;
-      if (desktopBridge?.isAvailable?.() === true) return true;
-      const proto = host.location?.protocol;
-      return (proto === "http:" || proto === "https:") && typeof host.fetch === "function";
+    if (!document || !Object.hasOwn(DEFAULT_FORMAT_BY_KIND, kind)) {
+      return { ok: false, reason: "unsupported-kind" };
+    }
+    if (!isBridgeConnected(deps) || typeof invokeIpc !== "function") {
+      return { ok: false, reason: "bridge-unavailable" };
     }
 
-    function activeDocumentKind() {
-      const mod = String(deps.getActiveModule?.() || "DOC").toUpperCase();
-      if (mod === "DOC" && document?.getElementById?.("doc-editor")?.dataset?.eoDocFlavor === "pages") {
-        return "PAGES";
-      }
-      return mod;
+    const source = await resolveDocumentSource(deps, kind, invokeIpc);
+    if (!source.ok) return source;
+
+    const requestPage = async (pageIndex) => {
+      const req = {
+        action: "render_engine_page",
+        sourceBase64: source.sourceBase64,
+        format: source.format,
+        fileName: source.fileName,
+        pageIndex,
+        dpi: DEFAULT_DPI,
+        includeSvg: false,
+        includePng: true,
+      };
+      return invokeIpc("convert_document_format", JSON.stringify(req));
+    };
+
+    let first;
+    try {
+      first = await requestPage(0);
+    } catch {
+      return { ok: false, reason: "ipc-error" };
+    }
+    if (!first || first.status !== "OK") {
+      return { ok: false, reason: "bad-status" };
+    }
+    if (!isValidBase64Payload(first.pngBase64, MAX_PNG_BASE64_LEN)) {
+      return { ok: false, reason: "invalid-png-base64" };
     }
 
-    function setStatus(text) {
-      const el = byId("engine-preview-status");
-      if (el) el.textContent = String(text || "");
-    }
+    const rawCount = Number.isInteger(first.pageCount) && first.pageCount > 0 ? first.pageCount : 1;
+    const pageCount = Math.min(rawCount, MAX_RASTER_PAGES);
+    const pages = [buildRasterPageNode(document, first.pngBase64)];
+    const pageSizesMm = [pageSizeMmFromResponse(first)];
 
-    function clearPreviewSurface() {
-      const img = byId("engine-preview-img");
-      if (img) {
-        img.removeAttribute("src");
-        img.hidden = true;
-      }
-      currentHash = "";
-      const hashEl = byId("engine-preview-hash");
-      if (hashEl) {
-        hashEl.textContent = "-";
-        hashEl.setAttribute("title", "");
-      }
-      syncControls();
-    }
-
-    function syncControls() {
-      const prevBtn = byId("btn-engine-preview-prev");
-      const nextBtn = byId("btn-engine-preview-next");
-      const pageInfo = byId("engine-preview-page-info");
-      const copyBtn = byId("btn-engine-preview-copy-hash");
-      const refreshBtn = byId("btn-engine-preview-refresh");
-      if (prevBtn) prevBtn.disabled = loading || currentPageCount <= 0 || currentPageIndex <= 0;
-      if (nextBtn) nextBtn.disabled = loading || currentPageCount <= 0 || currentPageIndex >= currentPageCount - 1;
-      if (pageInfo) {
-        pageInfo.textContent = currentPageCount > 0
-          ? `${currentPageIndex + 1} / ${currentPageCount}`
-          : "0 / 0";
-      }
-      if (copyBtn) copyBtn.disabled = loading || !currentHash;
-      if (refreshBtn) refreshBtn.disabled = loading;
-      syncFitMode();
-    }
-
-    function syncFitMode() {
-      const stage = byId("engine-preview-stage");
-      const fitBtn = byId("btn-engine-preview-fit");
-      const isFit = fitMode !== "actual";
-      if (stage) stage.dataset.fitMode = isFit ? "fit" : "actual";
-      if (fitBtn) {
-        fitBtn.textContent = isFit ? "맞춤" : "100%";
-        fitBtn.setAttribute("aria-pressed", isFit ? "true" : "false");
-      }
-    }
-
-    function setFitMode(nextMode) {
-      fitMode = nextMode === "actual" ? "actual" : "fit";
-      syncFitMode();
-      return fitMode;
-    }
-
-    function toggleFitMode() {
-      return setFitMode(fitMode === "fit" ? "actual" : "fit");
-    }
-
-    function isInteractiveFormTarget(target) {
-      if (!target) return false;
-      const tag = String(target.tagName || "").toUpperCase();
-      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return true;
-      if (target.closest?.(".custom-select.open")) return true;
-      if (target.classList?.contains?.("custom-select-option")) return true;
-      return false;
-    }
-
-    async function resolveDocumentSource(explicitSource) {
-      if (explicitSource && typeof explicitSource === "object") {
-        const b64 = String(explicitSource.sourceBase64 || "").trim();
-        const fmt = normalizeFormat(explicitSource.format, activeDocumentKind());
-        if (isValidBase64Payload(b64, MAX_SOURCE_BASE64_LEN) && fmt) {
-          return {
-            ok: true,
-            sourceBase64: b64,
-            format: fmt,
-            fileName: String(explicitSource.fileName || `document.${fmt}`),
-          };
-        }
-        return { ok: false, status: "원본 문서 데이터 없음" };
-      }
-
-      if (typeof deps.resolveSource === "function") {
-        const resolved = await deps.resolveSource();
-        if (resolved && isValidBase64Payload(resolved.sourceBase64, MAX_SOURCE_BASE64_LEN)) {
-          const fmt = normalizeFormat(resolved.format, activeDocumentKind());
-          if (fmt) {
-            return {
-              ok: true,
-              sourceBase64: resolved.sourceBase64,
-              format: fmt,
-              fileName: String(resolved.fileName || `document.${fmt}`),
-            };
-          }
-        }
-        return { ok: false, status: "원본 문서 데이터 없음" };
-      }
-
-      const kind = activeDocumentKind();
-      if (!Object.hasOwn(DEFAULT_FORMAT_BY_KIND, kind)) {
-        return { ok: false, status: "미지원 문서 형식" };
-      }
-
-      const isDirty = deps.isDirty?.() === true;
-      if (kind === "HWP") {
-        const hwpSession = deps.getHwpSession?.();
-        const hwpSrc = await hwpSession?.getConverterSource?.("hwpx").catch(() => null);
-        const hwpB64 = hwpSrc?.fields?.sourceBase64;
-        if (isValidBase64Payload(hwpB64, MAX_SOURCE_BASE64_LEN)) {
-          return {
-            ok: true,
-            sourceBase64: hwpB64,
-            format: normalizeFormat(hwpSrc.format || "hwpx", "HWP"),
-            fileName: String(hwpSrc.fields?.fileName || "document.hwpx"),
-          };
-        }
-      }
-
-      const fileOpen = deps.getFileOpen?.();
-      const opened = fileOpen?.getLastOpenedSource?.(kind) || (kind === "PAGES" ? fileOpen?.getLastOpenedSource?.("DOC") : null);
-      if (!isDirty && opened && isValidBase64Payload(opened.sourceBase64, MAX_SOURCE_BASE64_LEN)) {
-        const fmt = normalizeFormat(opened.format, kind);
-        if (fmt) {
-          return {
-            ok: true,
-            sourceBase64: opened.sourceBase64,
-            format: fmt,
-            fileName: String(opened.fileName || `document.${fmt}`),
-          };
-        }
-      }
-
-      const tools = deps.getWorkspaceTools?.();
-      if (tools && typeof tools.buildConversionContent === "function" && typeof invokeIpc === "function") {
-        const targetMod = kind === "PAGES" ? "DOC" : kind;
-        const fmt = DEFAULT_FORMAT_BY_KIND[kind];
-        const title = tools.resolveSaveFileBase?.(targetMod) || `ConsorsOffice_${kind}`;
-        const content = tools.buildConversionContent(targetMod);
-        if (content && typeof content === "object") {
-          try {
-            const packed = await invokeIpc("convert_document_format", JSON.stringify({
-              sourceFormat: fmt,
-              targetFormat: fmt,
-              title,
-              ...content,
-              forSave: true,
-            }));
-            const b64 = String(packed?.convertedBase64 || "");
-            if (isValidBase64Payload(b64, MAX_SOURCE_BASE64_LEN)) {
-              return {
-                ok: true,
-                sourceBase64: b64,
-                format: fmt,
-                fileName: `${title}.${fmt}`,
-              };
-            }
-          } catch {
-            // Fall through to unavailable-source status below.
-          }
-        }
-      }
-
-      if (opened && isValidBase64Payload(opened.sourceBase64, MAX_SOURCE_BASE64_LEN)) {
-        const fmt = normalizeFormat(opened.format, kind);
-        if (fmt) {
-          return {
-            ok: true,
-            sourceBase64: opened.sourceBase64,
-            format: fmt,
-            fileName: String(opened.fileName || `document.${fmt}`),
-          };
-        }
-      }
-
-      return { ok: false, status: "원본 문서 데이터 없음" };
-    }
-
-    async function renderPage(pageIndex, options = {}) {
-      const seq = ++requestSeq;
-      const requestedPage = Number.isInteger(pageIndex) && pageIndex >= 0 ? pageIndex : 0;
-      const requestedDpi = normalizeDpi(options.dpi ?? currentDpi);
-      currentDpi = requestedDpi;
-
-      const dpiSelect = byId("engine-preview-dpi");
-      if (dpiSelect && String(dpiSelect.value) !== String(currentDpi)) {
-        dpiSelect.value = String(currentDpi);
-        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(dpiSelect);
-      }
-
-      if (!isBridgeConnected() || typeof invokeIpc !== "function") {
-        loading = false;
-        currentPageIndex = 0;
-        currentPageCount = 0;
-        clearPreviewSurface();
-        setStatus("엔진 브리지 미연결");
-        return { ok: false, reason: "bridge-unavailable" };
-      }
-
-      loading = true;
-      syncControls();
-      setStatus("렌더링 중…");
-
-      if (options.refreshSource || !cachedSource) {
-        const resolved = await resolveDocumentSource(options.source);
-        if (seq !== requestSeq) return { ok: false, reason: "stale" };
-        if (!resolved.ok) {
-          loading = false;
-          currentPageIndex = 0;
-          currentPageCount = 0;
-          cachedSource = null;
-          clearPreviewSurface();
-          setStatus(resolved.status || "원본 문서 데이터 없음");
-          return { ok: false, reason: "no-source" };
-        }
-        cachedSource = {
-          sourceBase64: resolved.sourceBase64,
-          format: resolved.format,
-          fileName: resolved.fileName,
-        };
-      }
-
+    for (let idx = 1; idx < pageCount; idx += 1) {
       let res;
       try {
-        const req = {
-          action: "render_engine_page",
-          sourceBase64: cachedSource.sourceBase64,
-          format: cachedSource.format,
-          fileName: cachedSource.fileName,
-          pageIndex: requestedPage,
-          dpi: currentDpi,
-          includeSvg: false,
-          includePng: true,
-        };
-        res = await invokeIpc("convert_document_format", JSON.stringify(req));
-      } catch (err) {
-        if (seq !== requestSeq) return { ok: false, reason: "stale" };
-        loading = false;
-        clearPreviewSurface();
-        setStatus("렌더링 실패: " + String(err?.message || "오류"));
+        res = await requestPage(idx);
+      } catch {
         return { ok: false, reason: "ipc-error" };
       }
-
-      if (seq !== requestSeq) return { ok: false, reason: "stale" };
-      loading = false;
-
       if (!res || res.status !== "OK") {
-        clearPreviewSurface();
-        setStatus("렌더링 실패");
         return { ok: false, reason: "bad-status" };
       }
-
       if (!isValidBase64Payload(res.pngBase64, MAX_PNG_BASE64_LEN)) {
-        clearPreviewSurface();
-        setStatus("유효하지 않은 이미지 데이터");
         return { ok: false, reason: "invalid-png-base64" };
       }
-
-      const nextCount = Number.isInteger(res.pageCount) && res.pageCount > 0 ? res.pageCount : 1;
-      const nextIndex = Number.isInteger(res.pageIndex) && res.pageIndex >= 0 && res.pageIndex < nextCount
-        ? res.pageIndex
-        : Math.min(requestedPage, nextCount - 1);
-      currentPageCount = nextCount;
-      currentPageIndex = nextIndex;
-
-      const img = byId("engine-preview-img");
-      if (img) {
-        img.setAttribute("src", "data:image/png;base64," + res.pngBase64);
-        img.hidden = false;
-      }
-
-      const hash = isValidSha256Hex(res.pixelSha256) ? String(res.pixelSha256).toLowerCase() : "";
-      currentHash = hash;
-      const hashEl = byId("engine-preview-hash");
-      if (hashEl) {
-        hashEl.textContent = hash ? hash.slice(0, 12) : "-";
-        hashEl.setAttribute("title", hash);
-      }
-
-      const dims = Number.isInteger(res.widthPx) && Number.isInteger(res.heightPx)
-        ? ` · ${res.widthPx}×${res.heightPx}px`
-        : "";
-      setStatus(`${String(res.format || cachedSource.format).toUpperCase()} · ${currentDpi} DPI${dims}`);
-      syncControls();
-      return { ok: true, pageIndex: currentPageIndex, pageCount: currentPageCount, pixelSha256: currentHash };
+      pages.push(buildRasterPageNode(document, res.pngBase64));
+      pageSizesMm.push(pageSizeMmFromResponse(res));
     }
 
-    async function copyHash() {
-      if (!currentHash) return false;
-      const writer = host.navigator?.clipboard?.writeText;
-      if (typeof writer !== "function") {
-        setStatus("클립보드 복사 불가");
-        return false;
-      }
-      try {
-        await writer.call(host.navigator.clipboard, currentHash);
-        setStatus("검증 해시 복사됨");
-        return true;
-      } catch {
-        setStatus("클립보드 복사 실패");
-        return false;
-      }
-    }
-
-    function restoreFocus() {
-      const target = previousFocusEl;
-      previousFocusEl = null;
-      if (target && typeof target.focus === "function" && target.isConnected !== false) {
-        target.focus();
-      }
-    }
-
-    function close() {
-      requestSeq += 1;
-      loading = false;
-      cachedSource = null;
-      const dialog = byId(DIALOG_ID);
-      if (dialog?.open && typeof dialog.close === "function") {
-        dialog.close();
-      }
-      restoreFocus();
-    }
-
-    function bindDialogControls() {
-      if (hydratedBound) return;
-      const dialog = byId(DIALOG_ID);
-      if (!dialog) return;
-      hydratedBound = true;
-      shellChrome?.enableDialogDrag?.(dialog);
-      shellChrome?.enableDialogKeys?.(dialog);
-
-      byId("btn-engine-preview-prev")?.addEventListener("click", () => {
-        if (currentPageIndex > 0) void renderPage(currentPageIndex - 1);
-      });
-      byId("btn-engine-preview-next")?.addEventListener("click", () => {
-        if (currentPageIndex < currentPageCount - 1) void renderPage(currentPageIndex + 1);
-      });
-      byId("engine-preview-dpi")?.addEventListener("change", (ev) => {
-        const nextDpi = normalizeDpi(ev?.target?.value ?? byId("engine-preview-dpi")?.value);
-        void renderPage(currentPageIndex, { dpi: nextDpi });
-      });
-      byId("btn-engine-preview-copy-hash")?.addEventListener("click", () => {
-        void copyHash();
-      });
-      byId("btn-engine-preview-refresh")?.addEventListener("click", () => {
-        void renderPage(currentPageIndex, { refreshSource: true });
-      });
-      byId("btn-engine-preview-fit")?.addEventListener("click", () => {
-        toggleFitMode();
-      });
-      for (const closer of dialog.querySelectorAll("[data-dialog-close]")) {
-        closer.addEventListener("click", () => close());
-      }
-      dialog.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape") {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          close();
-          return;
-        }
-        if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-        if (isInteractiveFormTarget(ev.target || document.activeElement)) return;
-        if (ev.key === "ArrowLeft" || ev.key === "PageUp") {
-          if (!loading && currentPageIndex > 0) {
-            ev.preventDefault?.();
-            void renderPage(currentPageIndex - 1);
-          }
-        } else if (ev.key === "ArrowRight" || ev.key === "PageDown") {
-          if (!loading && currentPageIndex < currentPageCount - 1) {
-            ev.preventDefault?.();
-            void renderPage(currentPageIndex + 1);
-          }
-        }
-      });
-      dialog.addEventListener("close", restoreFocus);
-    }
-
-    function open(options = {}) {
-      const dialog = byId(DIALOG_ID);
-      if (!dialog) return Promise.resolve({ ok: false, reason: "missing-dialog" });
-      host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.(DIALOG_ID, document);
-      bindDialogControls();
-      if (!dialog.open) {
-        previousFocusEl = document.activeElement || null;
-      }
-      currentPageIndex = Number.isInteger(options.pageIndex) && options.pageIndex >= 0 ? options.pageIndex : 0;
-      currentPageCount = 0;
-      currentDpi = normalizeDpi(options.dpi ?? DEFAULT_DPI);
-      fitMode = options.fitMode === "actual" ? "actual" : "fit";
-      cachedSource = null;
-      clearPreviewSurface();
-
-      const dpiSelect = byId("engine-preview-dpi");
-      if (dpiSelect) {
-        dpiSelect.value = String(currentDpi);
-        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(dpiSelect);
-      }
-
-      if (typeof dialog.showModal === "function" && !dialog.open) {
-        dialog.showModal();
-      }
-      const focusTarget = dialog.querySelector('.custom-select[data-select-id="engine-preview-dpi"] .custom-select-trigger')
-        || byId("engine-preview-dpi")
-        || byId("btn-engine-preview-close");
-      focusTarget?.focus?.();
-      return renderPage(currentPageIndex, { refreshSource: true, source: options.source, dpi: currentDpi });
-    }
-
-    function bind() {
-      if (globalBound || !document) return;
-      globalBound = true;
-      for (const item of document.querySelectorAll("[data-engine-preview-open]")) {
-        item.addEventListener("click", (ev) => {
-          ev.stopPropagation?.();
-          host.__CONSORSOFFICE_CLOSE_MENUS__?.(document);
-          void open();
-        });
-      }
-      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
-      if (lazy?.onHydrate) lazy.onHydrate(DIALOG_ID, bindDialogControls, document);
-      else bindDialogControls();
-    }
-
-    const api = Object.freeze({
-      bind,
-      open,
-      close,
-      renderPage,
-      copyHash,
-      setFitMode,
-      toggleFitMode,
-      getFitMode: () => fitMode,
-      isValidBase64Payload,
-      isValidSha256Hex,
-      defaultDpi: DEFAULT_DPI,
-      allowedDpis: ALLOWED_DPIS,
-      maxPngBase64Len: MAX_PNG_BASE64_LEN,
-    });
-    host.__CONSORSOFFICE_ENGINE_PREVIEW__ = api;
-    return api;
+    return {
+      ok: true,
+      pages,
+      pageSizesMm,
+      paperMm: pageSizesMm[0],
+      dpi: DEFAULT_DPI,
+    };
   }
 
-  host.__CONSORSOFFICE_CREATE_ENGINE_PREVIEW__ = createEnginePreview;
+  host.__CONSORSOFFICE_ENGINE_PRINT_RASTER__ = Object.freeze({
+    renderDeterministicPreview,
+    isValidBase64Payload,
+    isBridgeConnected,
+    defaultDpi: DEFAULT_DPI,
+    maxPngBase64Len: MAX_PNG_BASE64_LEN,
+    maxRasterPages: MAX_RASTER_PAGES,
+  });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);
 ;
 
@@ -25815,7 +25556,7 @@
   }
   reg?.markChunkLoaded?.("doc-core", {
     domain: "doc",
-    files: ["doc-batch.js","doc-open-type.js","doc-text-fx.js","doc-runs.js","doc-ime.js","doc-paste-sanitize.js","doc-clipboard-images.js","doc-rtf.js","doc-paste-model.js","doc-text-picture.js","doc-paste-dom.js","doc-paste.js","doc-paste-special.js","doc-line-spacing.js","doc-paragraph-dialog.js","doc-font-defaults.js","doc-font-dialog.js","doc-font-styles.js","doc-runs-para.js","doc-runs-ui.js","doc-link.js","doc-toc.js","doc-table-grid.js","doc-image.js","doc-notes.js","doc-review-nav.js","doc-nav-pane.js","doc-notes-ui.js","doc-note-dialog.js","doc-table-style.js","doc-table-runs.js","doc-table-tab.js","doc-table.js","doc-pages-core.js","doc-pages.js","doc-page-frame.js","doc-page-setup.js","doc-page-overlays.js","doc-page-print.js","doc-ribbon-custom.js","pdf-window-split.js","pdf-studio.js","help-dialog.js","engine-preview.js"],
+    files: ["doc-batch.js","doc-open-type.js","doc-text-fx.js","doc-runs.js","doc-ime.js","doc-paste-sanitize.js","doc-clipboard-images.js","doc-rtf.js","doc-paste-model.js","doc-text-picture.js","doc-paste-dom.js","doc-paste.js","doc-paste-special.js","doc-line-spacing.js","doc-paragraph-dialog.js","doc-font-defaults.js","doc-font-dialog.js","doc-font-styles.js","doc-runs-para.js","doc-runs-ui.js","doc-link.js","doc-toc.js","doc-table-grid.js","doc-image.js","doc-notes.js","doc-review-nav.js","doc-nav-pane.js","doc-notes-ui.js","doc-note-dialog.js","doc-table-style.js","doc-table-runs.js","doc-table-tab.js","doc-table.js","doc-pages-core.js","doc-pages.js","doc-page-frame.js","doc-page-setup.js","doc-page-overlays.js","doc-page-print.js","doc-ribbon-custom.js","pdf-window-split.js","pdf-studio.js","help-dialog.js","engine-print-raster.js"],
     bridgedGlobals: bridged,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

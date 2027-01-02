@@ -92,7 +92,7 @@ test("converter launch shows the converter pane with source, format and run cont
   }
   assert.equal(document.getElementById("btn-run-convert").textContent, "변환");
   assert.equal(document.getElementById("conv-result-box").textContent, "");
-  assert.equal(document.getElementById("conv-source-name").textContent, "선택 안 함");
+  assert.equal(document.getElementById("conv-source-name").textContent, "선택된 파일 없음");
   assert.equal(document.getElementById("btn-conv-clear-source").hidden, true);
 
   const input = document.getElementById("conv-source-file");
@@ -104,7 +104,7 @@ test("converter launch shows the converter pane with source, format and run cont
   assert.equal(document.getElementById("btn-conv-clear-source").hidden, false);
   assert.match(document.getElementById("conv-result-box").textContent, /^원본 파일 선택됨: 메모\.pages$/);
   userClick(document.getElementById("btn-conv-clear-source"));
-  assert.equal(document.getElementById("conv-source-name").textContent, "선택 안 함");
+  assert.equal(document.getElementById("conv-source-name").textContent, "선택된 파일 없음");
   assert.equal(document.getElementById("btn-conv-clear-source").hidden, true);
 });
 

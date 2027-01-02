@@ -588,7 +588,7 @@
       }
       return true;
     });
-    feedback((kind === "glass" ? "클래스모피즘: " : "뉴모피즘: ") + preset.label);
+    feedback((kind === "glass" ? "글래스모피즘: " : "뉴모피즘: ") + preset.label);
   }
 
   function openArtMenu(kind, arg) {
@@ -695,9 +695,9 @@
     const body = document.createElement("div"); body.className = "dialog-body";
     const list = document.createElement("ul"); list.className = "dialog-list"; list.id = "slide-artspace-guide-list";
     for (const line of [
-      "디자인 라이브러리에서 테마를 골라 슬라이드 전체의 색과 배경을 바꿀 수 있습니다.",
-      "클래스모피즘과 뉴모피즘 메뉴에서 배경과 도형 그림자 스타일을 적용할 수 있습니다.",
-      "디자인 리소스에서 클립아트를 골라 현재 슬라이드에 그림으로 넣을 수 있습니다.",
+      "디자인 라이브러리: 테마·배경",
+      "글래스모피즘 · 뉴모피즘: 도형 그림자 스타일",
+      "디자인 리소스: 클립아트",
     ]) {
       const li = document.createElement("li");
       li.textContent = line;
@@ -798,7 +798,7 @@
     }, "차트");
     register("slide.translate", () => openTranslateDialog(), "번역");
     register("slide.artspace.library", () => openLibrary(), "디자인 라이브러리");
-    register("slide.artspace.glass", (arg) => openArtMenu("glass", arg), "클래스모피즘");
+    register("slide.artspace.glass", (arg) => openArtMenu("glass", arg), "글래스모피즘");
     register("slide.artspace.neu", (arg) => openArtMenu("neu", arg), "뉴모피즘");
     register("slide.artspace.resources", () => openClipartGallery("slide-artspace-resources-dialog", "디자인 리소스", "디자인 리소스"), "디자인 리소스");
     register("slide.artspace.guide", () => {

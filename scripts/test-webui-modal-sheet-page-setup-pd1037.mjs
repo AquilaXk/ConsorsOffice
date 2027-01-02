@@ -69,19 +69,19 @@ test("PD-1037 print and print-preview buttons sit above the cancel/confirm foote
   const h = await openSheetPage();
   const { document } = h;
   const dialog = document.getElementById("sheet-page-dialog");
-  assert.equal(document.getElementById("btn-sheet-page-print").textContent, "인쇄(P)...");
-  assert.equal(document.getElementById("btn-sheet-page-print-preview").textContent, "인쇄 미리 보기(W)...");
-  assert.equal(document.getElementById("btn-sheet-page-options").textContent, "옵션(O)...");
+  assert.equal(document.getElementById("btn-sheet-page-print").textContent, "인쇄(P)…");
+  assert.equal(document.getElementById("btn-sheet-page-print-preview").textContent, "인쇄 미리 보기(W)…");
+  assert.equal(document.getElementById("btn-sheet-page-options").textContent, "옵션(O)…");
   assert.equal(declarations("#sheet-page-dialog .sheet-page-actions").get("justify-content"), "center");
   assert.deepEqual(
     [...dialog.querySelectorAll(".sheet-page-actions button")].map((b) => b.textContent.trim()),
-    ["인쇄(P)...", "인쇄 미리 보기(W)...", "옵션(O)..."],
+    ["인쇄(P)…", "인쇄 미리 보기(W)…", "옵션(O)…"],
   );
   assert.deepEqual(
     [...dialog.querySelectorAll(".dialog-footer button")].map((b) => b.textContent.trim()),
     ["취소", "확인"],
   );
-  assert.ok(HTML.includes("인쇄(P)&#46;&#46;&#46;") && HTML.includes("인쇄 미리 보기(W)&#46;&#46;&#46;"), "entities keep index.html free of raw three-dot ellipses");
+  assert.ok(HTML.includes("인쇄(P)…") && HTML.includes("인쇄 미리 보기(W)…"), "index.html uses proper U+2026 ellipsis");
   dialog.close();
 });
 

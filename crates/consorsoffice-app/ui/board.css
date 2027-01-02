@@ -22,6 +22,7 @@
 
 #pane-board .custom-select[data-select-id="board-shape-kind"] {
   width: var(--control-width-lg);
+  align-self: center;
 }
 
 #pane-board .custom-select-value {

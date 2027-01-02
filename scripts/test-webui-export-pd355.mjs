@@ -54,8 +54,9 @@ test("PDF AcroForm grid stays hidden with empty status for non-form PDFs and act
   const status = document.getElementById("pdf-form-status");
   assert.equal(grid.hidden, true, "plain PDF must hide form grid");
   assert.equal(status.textContent, "", "plain PDF must not show fake readiness message");
-  assert.equal(document.getElementById("pdf-form-applicant").value, "");
-  assert.equal(document.getElementById("pdf-form-dept").value, "");
+  assert.equal(document.getElementById("pdf-form-applicant"), null);
+  assert.equal(document.getElementById("pdf-form-dept"), null);
+  assert.equal(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]").length, 0);
 
   userClick(studioItem(document, "studio-save"));
   await flushAsyncTurns(8);
@@ -76,8 +77,8 @@ test("PDF AcroForm grid stays hidden with empty status for non-form PDFs and act
   );
   await flushAsyncTurns(10);
   assert.equal(grid.hidden, false, "AcroForm PDF reveals extracted fields");
-  assert.equal(document.getElementById("pdf-form-applicant").value, "박민준");
-  assert.equal(document.getElementById("pdf-form-dept").value, "재무팀");
+  assert.equal(document.querySelector('#pdf-form-extracted input[data-pdf-form-field="신청인"]')?.value, "박민준");
+  assert.equal(document.querySelector('#pdf-form-extracted input[data-pdf-form-field="부서"]')?.value, "재무팀");
   assert.match(status.textContent, /양식 필드 2개 감지됨/);
 });
 
@@ -293,9 +294,9 @@ test("PDF form toggle does not dirty clean document, extracted AcroForm fields r
   ]);
 
   // Typing a form field value marks dirty and opening another file asks confirm.
-  const applicantInput = document.getElementById("pdf-form-applicant");
-  applicantInput.value = "김철수";
-  applicantInput.dispatchEvent({ type: "input", bubbles: true });
+  const contractInput = extractedInputs[0];
+  contractInput.value = "2026-099";
+  contractInput.dispatchEvent({ type: "input", bubbles: true });
   await flushAsyncTurns(8);
   await pickFile(
     document,

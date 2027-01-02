@@ -790,15 +790,18 @@
         }
         return config;
       }
+      let visibleCount = 0;
       for (const key of config.order) {
         const btn = byKey.get(key);
         if (!btn) continue;
         const hide = hiddenSet.has(key);
         btn.hidden = hide;
+        if (!hide) visibleCount += 1;
         if (hide) btn.dataset.pagesCustomHidden = "1";
         else delete btn.dataset.pagesCustomHidden;
         if (group && btn.parentElement === group) group.appendChild(btn);
       }
+      if (group) group.hidden = visibleCount === 0;
       return config;
     }
 

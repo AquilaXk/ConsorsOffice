@@ -171,8 +171,8 @@ test("PDF masking masks stamp, watermark and form fields on the original file an
   assert.equal(stampBadge.textContent, "승인 010-****-****");
   assert.doesNotMatch(wmInput.value, /audit@example\.org/);
   assert.doesNotMatch(h.document.getElementById("pdf-watermark-layer").textContent, /audit@example\.org/);
-  assert.doesNotMatch(h.document.getElementById("pdf-form-dept").value, /010-5555-6666/);
-  assert.doesNotMatch(h.document.querySelector("#pdf-form-extracted input").value, /010-6666-7777/);
+  assert.doesNotMatch(h.document.querySelector('#pdf-form-extracted input[data-pdf-form-field="부서"]').value, /010-5555-6666/);
+  assert.doesNotMatch(h.document.querySelector('#pdf-form-extracted input[data-pdf-form-field="연락처"]').value, /010-6666-7777/);
 
   h.userClick(studioItem(h.document, "studio-save"));
   await flushAsyncTurns(12);

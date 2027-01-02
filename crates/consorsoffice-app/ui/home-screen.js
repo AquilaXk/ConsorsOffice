@@ -28,7 +28,7 @@
     { kind: "SLIDE", railIcon: "home-rail-slide", fileIcon: "home-file-slide", shortLabel: "PPTX", title: "프레젠테이션" },
     { kind: "BASE", railIcon: "home-rail-base", fileIcon: "home-file-base", shortLabel: "BASE", title: "데이터베이스" },
     { kind: "BOARD", railIcon: "home-rail-board", fileIcon: "home-file-board", shortLabel: "BOARD", title: "보드" },
-    { kind: "PDF", railIcon: "home-rail-pdf", fileIcon: "home-file-pdf", shortLabel: "PDF", title: "PDF 스튜디오" },
+    { kind: "PDF", railIcon: "home-rail-pdf", fileIcon: "home-file-pdf", shortLabel: "PDF", title: "PDF" },
     { kind: "CONV", railIcon: "home-rail-convert", fileIcon: "home-file-convert", shortLabel: "변환", title: "포맷 변환기" },
   ]);
   const KIND_LABELS = Object.freeze({

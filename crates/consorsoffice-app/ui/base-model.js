@@ -110,9 +110,10 @@
     { id: "fld-1", name: "제목", type: "text", validation: {} }, { id: "fld-2", name: "상태", type: "select", options: ["대기", "진행 중", "완료"], validation: {} },
     { id: "fld-3", name: "마감일", type: "date", validation: {} }, { id: "fld-4", name: "금액", type: "number", validation: {} },
   ];
+  const currentLocalYearMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
   const createInitialBaseState = () => ({
     version: 1, activeTableId: "tbl-1", nextTableSeq: 2, nextFieldSeq: 5, nextRecordSeq: 1,
-    tables: [{ id: "tbl-1", name: "테이블 1", view: "grid", kanbanFieldId: "fld-2", calendarFieldId: "fld-3", calendarMonth: "2026-11",
+    tables: [{ id: "tbl-1", name: "테이블 1", view: "grid", kanbanFieldId: "fld-2", calendarFieldId: "fld-3", calendarMonth: currentLocalYearMonth(),
       filters: [], filterConjunction: "and", sorts: [], groupByFieldId: "", collapsedGroups: [], fields: defaultFields(), records: [] }],
   });
   function buildStateIndex(state) {
@@ -670,7 +671,7 @@
     const table = {
       id: idRes.id, name: nameRes.value, view: VIEW_MODES.has(spec.view) ? spec.view : "grid",
       kanbanFieldId: spec.kanbanFieldId ?? (fields.find((f) => f.type === "select")?.id || ""),
-      calendarFieldId: spec.calendarFieldId ?? (fields.find((f) => f.type === "date")?.id || ""), calendarMonth: spec.calendarMonth ?? "2026-11",
+      calendarFieldId: spec.calendarFieldId ?? (fields.find((f) => f.type === "date")?.id || ""), calendarMonth: spec.calendarMonth ?? currentLocalYearMonth(),
       filters: [], filterConjunction: "and", sorts: [], groupByFieldId: "", collapsedGroups: [], fields, records: [],
     };
     state.tables.push(table);
@@ -878,7 +879,7 @@
   function cloneTableProps(t, fallbackName, fields, records) {
     const out = {
       id: String(t.id), name: String(t.name || fallbackName).trim().slice(0, 128) || fallbackName, view: VIEW_MODES.has(t.view) ? t.view : "grid",
-      kanbanFieldId: String(t.kanbanFieldId || ""), calendarFieldId: String(t.calendarFieldId || ""), calendarMonth: MONTH_RE.test(String(t.calendarMonth || "")) ? String(t.calendarMonth) : "2026-11",
+      kanbanFieldId: String(t.kanbanFieldId || ""), calendarFieldId: String(t.calendarFieldId || ""), calendarMonth: MONTH_RE.test(String(t.calendarMonth || "")) ? String(t.calendarMonth) : currentLocalYearMonth(),
       filters: sanitizeFilters(t.filters), filterConjunction: t.filterConjunction === "or" ? "or" : "and", sorts: sanitizeSorts(t.sorts), groupByFieldId: String(t.groupByFieldId || ""), collapsedGroups: Array.isArray(t.collapsedGroups) ? t.collapsedGroups.map(String) : [], fields, records,
     };
     if (t.rowHeight !== undefined) out.rowHeight = t.rowHeight;
@@ -971,8 +972,7 @@
       nextTableSeq: Math.max(tables.length + 1, parsed.nextTableSeq || tables.length + 1, seqAfterIds(TBL_ID_RE, tables, (t) => [t])),
       nextFieldSeq: Math.max(1, parsed.nextFieldSeq || 1, seqAfterIds(FLD_ID_RE, tables, (t) => t.fields)), nextRecordSeq: Math.max(1, parsed.nextRecordSeq || 1, seqAfterIds(REC_ID_RE, tables, (t) => t.records)), tables,
     };
-    const linked = checkStateLinks(tables);
-    if (!linked.ok) return linked;
+    const linked = checkStateLinks(tables); if (!linked.ok) return linked;
     const idx = buildStateIndex(nextState);
     for (const tbl of tables) for (const rec of tbl.records) { const vRes = validateRecordValues(tbl.fields, rec.values, nextState, idx); if (!vRes.ok) return vRes; rec.values = vRes.values; }
     return { ok: true, state: nextState };

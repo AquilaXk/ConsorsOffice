@@ -1014,8 +1014,8 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       for (const btn of document.querySelectorAll("#icon-toolbar button")) {
         const cmd = btn.dataset.studioCmd || TOOLBAR_ID_COMMANDS[btn.id];
         if (!cmd) continue;
-        // PDF 창은 전용 #pdf-toolbar를 쓰므로 공용 #icon-toolbar 줄을 띄우지 않는다(편집 메뉴·단축키 경로는 유지).
-        const on = commandModule !== "PDF" && studioCommandApplies(cmd, commandModule);
+        // PDF·BASE·BOARD 창은 전용 도구 막대를 쓰므로 공용 #icon-toolbar 줄을 띄우지 않는다(편집 메뉴·단축키 경로는 유지).
+        const on = commandModule !== "PDF" && commandModule !== "BASE" && commandModule !== "BOARD" && studioCommandApplies(cmd, commandModule);
         btn.disabled = !on;
         btn.hidden = !on;
         btn.setAttribute("aria-disabled", on ? "false" : "true");
@@ -1097,7 +1097,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       bootstrapRetry = onRetry;
       const banner = document.getElementById("bootstrap-error");
       const text = document.getElementById("bootstrap-error-text");
-      if (text) text.textContent = "작업 공간을 불러오지 못했습니다: " + message + " · 앱을 다시 시작한 뒤 다시 연결해 주세요.";
+      if (text) text.textContent = "작업 공간을 불러오지 못했습니다: " + message;
       if (banner) banner.hidden = false;
     }
 

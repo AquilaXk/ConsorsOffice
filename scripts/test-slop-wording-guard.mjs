@@ -232,7 +232,7 @@ test("the removed screens keep their function labels, errors and disabled states
   const html = read(path.join(UI_DIR, "index.html"));
   for (const label of [
     'id="office-open-pwd-prompt"',
-    ">암호를 입력하세요<",
+    ">암호<",
     '>표에 사용할 데이터를 지정하십시오<',
     'id="btn-slide-opt-ac-open"',
     ">자동 고침 옵션…<",

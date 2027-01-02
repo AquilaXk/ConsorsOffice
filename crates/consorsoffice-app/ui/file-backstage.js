@@ -17,10 +17,10 @@
     BASE: "데이터베이스", BOARD: "보드", PDF: "PDF",
   });
   const FILTERS = Object.freeze({
-    DOC: { label: "WORD만 보기", kinds: ["DOC", "PAGES", "HWP"] },
-    PAGES: { label: "PAGES만 보기", kinds: ["PAGES"] },
-    SHEET: { label: "SHEET만 보기", kinds: ["SHEET"] },
-    SLIDE: { label: "SLIDE만 보기", kinds: ["SLIDE"] },
+    DOC: { label: "문서만 보기", kinds: ["DOC", "PAGES", "HWP"] },
+    PAGES: { label: "Pages 문서만 보기", kinds: ["PAGES"] },
+    SHEET: { label: "스프레드시트만 보기", kinds: ["SHEET"] },
+    SLIDE: { label: "프레젠테이션만 보기", kinds: ["SLIDE"] },
   });
 
   let isOpen = false;
@@ -299,6 +299,7 @@
       action = next;
       if (next === "open") filterOn = false;
       render();
+      overlay()?.querySelector?.(`[data-backstage-action="${next}"]`)?.focus?.();
     }
   }
 

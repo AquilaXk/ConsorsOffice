@@ -57,25 +57,28 @@ async function createPdfShellHarness() {
 test("1. PDF 지우개(화이트아웃)·필기(잉크) UI 도구: 도구 전환·화이트아웃 redaction 연동·자유곡선 잉크·실행 취소/다시 실행·악의적 입력 차단", async () => {
   const { document, host, sandbox, userClick, calls } = await createPdfShellHarness();
 
-  // 빈 PDF 상태: PDF 파일 열기… 진입점 단추 노출 및 클릭 시 파일 열기 흐름 호출
-  const emptyOpenBtn = document.getElementById("btn-pdf-empty-open");
-  const emptyState = document.getElementById("pdf-empty-state");
-  assert.ok(emptyOpenBtn && emptyState, "#btn-pdf-empty-open 빈 PDF 진입점 존재");
-  assert.equal(emptyOpenBtn.hidden, false, "PDF 미로드 상태에서 열기 단추 표시");
-  assert.equal(emptyOpenBtn.textContent.trim(), "PDF 파일 열기…");
-  assert.equal(emptyState.querySelectorAll("p").length, 0, "빈 PDF 상태에 설명 문장 없음");
-  userClick(emptyOpenBtn);
+  // 빈 PDF 상태: 중앙 빈 상태 버튼(#btn-pdf-empty-open) 제거, 상단 #pdf-toolbar의 #btn-pdf-open이 상시 활성화
+  assert.equal(document.getElementById("btn-pdf-empty-open"), null, "#btn-pdf-empty-open 제거됨");
+  assert.equal(document.getElementById("pdf-empty-state"), null, "#pdf-empty-state 제거됨");
+  const pdfOpenBtn = document.getElementById("btn-pdf-open");
+  assert.ok(pdfOpenBtn, "#btn-pdf-open 도구 막대 열기 단추 존재");
+  assert.equal(pdfOpenBtn.disabled, false, "빈 PDF 상태에서도 #btn-pdf-open 활성");
+  assert.equal(pdfOpenBtn.getAttribute("aria-label"), "열기");
+  assert.equal(document.getElementById("btn-pdf-split").disabled, true, "빈 PDF 상태에서 분할 단추 비활성");
+  assert.equal(document.getElementById("btn-pdf-spreadsheet-split").disabled, true, "빈 PDF 상태에서 스프레드시트 분할 단추 비활성");
+  userClick(pdfOpenBtn);
   await flushAsyncTurns(4);
   assert.equal(
     calls.some((c) => c.name === "open_file_in_new_window"),
     true,
-    "빈 PDF 열기 단추 클릭 시 데스크톱 파일 열기 흐름 호출",
+    "PDF 열기 단추 클릭 시 데스크톱 파일 열기 흐름 호출",
   );
 
   await pickFile(document, makeFixtureFile("계약서.pdf", PDF_MODEL));
   await flushAsyncTurns(10);
-  assert.equal(emptyOpenBtn.hidden, true, "PDF 로드 후 빈 PDF 열기 단추 자동 숨김");
-  assert.equal(emptyState.hidden, true, "PDF 로드 후 빈 PDF 영역 자동 숨김");
+  assert.equal(pdfOpenBtn.disabled, false, "PDF 로드 후에도 #btn-pdf-open 활성 유지");
+  assert.equal(document.getElementById("btn-pdf-split").disabled, false, "PDF 로드 후 분할 단추 활성");
+  assert.equal(document.getElementById("btn-pdf-spreadsheet-split").disabled, false, "PDF 로드 후 스프레드시트 분할 단추 활성");
 
   const eraserBtn = document.getElementById("btn-pdf-eraser");
   const inkBtn = document.getElementById("btn-pdf-ink");
@@ -264,10 +267,11 @@ test("2. F1 오프라인 내장 도움말: F1/메뉴 열기·6모듈 실시간 �
   assert.ok(modOptionValues.some(([v, t]) => v === "BOARD" && t === "보드"), "#help-module-select에 BOARD 옵션 포함");
   assert.ok(modOptionValues.some(([v, t]) => v === "HWP" && t === "HWP"), "HWP는 PD-545 준수로 HWP 유지");
 
-  // 엔진 일치 미리보기 항목이 DOC·SHEET·SLIDE·HWP·PAGES 모두 포함됨
+  // 공식 인쇄 미리 보기 항목이 DOC·SHEET·SLIDE·PDF·PAGES에 포함되고 개발자 '엔진 일치 미리보기'는 제거됨
   const helpApi = document.defaultView.__CONSORSOFFICE_HELP_DIALOG__;
-  const previewEntries = helpApi.filterEntries("엔진 일치 미리보기", "ALL");
-  assert.deepEqual(previewEntries.map((e) => e.mod), ["DOC", "SHEET", "SLIDE", "HWP", "PAGES"]);
+  assert.deepEqual(helpApi.filterEntries("엔진 일치 미리보기", "ALL"), [], "개발자 엔진 일치 미리보기 항목 제거됨");
+  const previewEntries = helpApi.filterEntries("인쇄 미리 보기", "ALL");
+  assert.deepEqual(previewEntries.map((e) => e.mod), ["DOC", "SHEET", "SLIDE", "PDF", "PAGES"]);
 
   // 원문(Ctrl+P)과 macOS 표기(⌘P, Cmd+P) 모두 검색 매칭
   assert.ok(helpApi.filterEntries("Ctrl+P", "DOC").some((e) => e.command === "인쇄"));

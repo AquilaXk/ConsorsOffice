@@ -341,8 +341,16 @@ test("highlight/underline markup and applicant/department form fields sync to th
   userClick(document.getElementById("btn-pdf-highlight-apply"));
   await flushAsyncTurns(8);
 
-  document.getElementById("pdf-form-applicant").value = "홍길동";
-  document.getElementById("pdf-form-dept").value = "법무지원팀";
+  const extractedBox = document.getElementById("pdf-form-extracted");
+  extractedBox.hidden = false;
+  const appInp = document.createElement("input");
+  appInp.dataset.pdfFormField = "신청인";
+  appInp.value = "홍길동";
+  const deptInp = document.createElement("input");
+  deptInp.dataset.pdfFormField = "부서";
+  deptInp.value = "법무지원팀";
+  extractedBox.appendChild(appInp);
+  extractedBox.appendChild(deptInp);
 
   userClick(studioItem(document, "studio-save"));
   await flushAsyncTurns(12);
@@ -356,8 +364,8 @@ test("highlight/underline markup and applicant/department form fields sync to th
 
   // Clearing both after they were sent transmits one clearing op each, then goes quiet on a third save.
   document.getElementById("pdf-highlight-input").value = "";
-  document.getElementById("pdf-form-applicant").value = "";
-  document.getElementById("pdf-form-dept").value = "";
+  appInp.value = "";
+  deptInp.value = "";
   userClick(studioItem(document, "studio-save"));
   await flushAsyncTurns(12);
 
@@ -424,16 +432,12 @@ test("generic AcroForm fields render editable and their changes sync to the shel
     { kind: "overlay", stamp: "", watermark: "" },
   ]);
 
-  // Applying the form summarizes generic extracted fields without printing empty applicant/department labels.
+  // Applying the form summarizes generic extracted fields without printing hardcoded applicant/department labels.
   userClick(document.getElementById("btn-pdf-apply"));
   await flushAsyncTurns(8);
   assert.equal(document.getElementById("pdf-form-status").textContent, "양식 반영 완료 · 양식 필드 2개 / 회전: 0°");
-
-  document.getElementById("pdf-form-applicant").value = "홍길동";
-  document.getElementById("pdf-form-dept").value = "법무팀";
-  userClick(document.getElementById("btn-pdf-apply"));
-  await flushAsyncTurns(8);
-  assert.equal(document.getElementById("pdf-form-status").textContent, "양식 반영 완료 · 신청인: 홍길동 / 부서: 법무팀 / 추가 필드 2개 / 회전: 0°");
+  assert.equal(document.getElementById("pdf-form-applicant"), null, "hardcoded applicant field absent");
+  assert.equal(document.getElementById("pdf-form-dept"), null, "hardcoded dept field absent");
 });
 
 test("pdfEdit.addRedactionRegion and pdfEdit.setFormFieldValue sync to Rust backend and fail closed on invalid bounds", async () => {

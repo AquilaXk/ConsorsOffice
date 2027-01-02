@@ -4,9 +4,9 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 327,
-    "totalSourceBytes": 6947658,
-    "totalBundleBytes": 6966433,
-    "lazySourceBytes": 448026
+    "totalSourceBytes": 6939115,
+    "totalBundleBytes": 6957900,
+    "lazySourceBytes": 449411
   },
   "chunks": [
     {
@@ -15,9 +15,9 @@
       "lazy": true,
       "output": "chunks/base-board.bundle.js",
       "fileCount": 15,
-      "sourceBytes": 448026,
-      "bundleBytes": 450002,
-      "sha256": "8c3cbe596487de26db84570a6e58b770ce548685abf157a3669356c42b3efb2d",
+      "sourceBytes": 449411,
+      "bundleBytes": 451387,
+      "sha256": "5dff9457d1bc9cb90dce51362713a27c74982039c788907e0a150da39d34112b",
       "files": [
         "base-model.js",
         "base-query-cache.js",
@@ -42,9 +42,9 @@
       "lazy": false,
       "output": "chunks/doc-core.bundle.js",
       "fileCount": 44,
-      "sourceBytes": 1152637,
-      "bundleBytes": 1156333,
-      "sha256": "1b78e7f9dc3d361d3b5b40d64728622e4e8f548e6bdb2e64b02b9edc86c15e38",
+      "sourceBytes": 1142709,
+      "bundleBytes": 1146415,
+      "sha256": "175169fd9e2fe99872e1ba55bc42962b138b2b6fb0bab670a722da2922b80f24",
       "files": [
         "doc-batch.js",
         "doc-open-type.js",
@@ -89,7 +89,7 @@
         "pdf-window-split.js",
         "pdf-studio.js",
         "help-dialog.js",
-        "engine-preview.js"
+        "engine-print-raster.js"
       ]
     },
     {

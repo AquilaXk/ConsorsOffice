@@ -603,7 +603,10 @@
       if (!grid) return;
       const nextVisible = Boolean(grid.hidden);
       setPdfFormVisibility(nextVisible);
-      if (nextVisible) document.getElementById("pdf-form-applicant")?.focus?.();
+      if (nextVisible) {
+        const firstField = document.querySelector("#pdf-form-extracted input[data-pdf-form-field]");
+        firstField?.focus?.();
+      }
     }
 
     function restorePdfStudioState(pdfStudio, options = {}) {
@@ -677,9 +680,11 @@
       "btn-pdf-ink",
       "pdf-ink-color",
       "pdf-ink-width",
+      "btn-pdf-split",
+      "btn-pdf-spreadsheet-split",
     ];
 
-    // Without an opened file the pane shows only the home screen's empty hint, no paper card.
+    // Without an opened file the pane shows only an empty work area, no paper card.
     function syncPdfEmptyState() {
       const pane = document.getElementById("pane-pdf");
       const text = document.querySelectorAll("#pdf-page-card h3, #pdf-page-card p:not(#pdf-form-status)");
@@ -688,10 +693,6 @@
       pane.dataset.empty = String(empty);
       const card = document.getElementById("pdf-page-card");
       if (card) card.hidden = empty;
-      const emptyState = document.getElementById("pdf-empty-state");
-      if (emptyState) emptyState.hidden = !empty;
-      const emptyOpenBtn = document.getElementById("btn-pdf-empty-open");
-      if (emptyOpenBtn) emptyOpenBtn.hidden = !empty;
       for (const id of PDF_FILE_CONTROL_IDS) {
         const control = document.getElementById(id);
         if (control) control.disabled = empty;
@@ -752,15 +753,17 @@
       const hasFormValues = hasNamedValues || extractedInputs.some((input) => (input.value || "").trim() !== "");
       const gridVisible = !document.getElementById("pdf-acroform-grid")?.hidden;
       if (hasFormValues && !gridVisible) setPdfFormVisibility(true);
-      if (formStatus && appInput && deptInput) {
+      if (formStatus) {
         if (hasFormValues || gridVisible) {
-          if (!hasNamedValues && hasExtracted) {
+          if (hasNamedValues) {
+            const extraSuffix = hasExtracted ? " / 추가 필드 " + extractedInputs.length + "개" : "";
+            formStatus.textContent =
+              "양식 반영 완료 · 신청인: " + appVal + " / 부서: " + deptVal + extraSuffix + " / 회전: " + getPdfRotationDeg() + "°";
+          } else if (hasExtracted) {
             formStatus.textContent =
               "양식 반영 완료 · 양식 필드 " + extractedInputs.length + "개 / 회전: " + getPdfRotationDeg() + "°";
           } else {
-            const extraSuffix = hasExtracted ? " / 추가 필드 " + extractedInputs.length + "개" : "";
-            formStatus.textContent =
-              "양식 반영 완료 · 신청인: " + appInput.value + " / 부서: " + deptInput.value + extraSuffix + " / 회전: " + getPdfRotationDeg() + "°";
+            formStatus.textContent = "적용 완료 · 회전: " + getPdfRotationDeg() + "°";
           }
         } else {
           formStatus.textContent = "적용 완료 · 회전: " + getPdfRotationDeg() + "°";

@@ -304,8 +304,6 @@ test("PD-1140 PDF shared windows sync rotation, stamp/watermark/form/highlight, 
 
   w1.document.getElementById("pdf-stamp-select").value = "대외비";
   w1.document.getElementById("pdf-watermark-input").value = "사내 검토용";
-  w1.document.getElementById("pdf-form-applicant").value = "홍길동";
-  w1.document.getElementById("pdf-form-dept").value = "법무팀";
   const extInput1 = w1.document.querySelector('#pdf-form-extracted input[data-pdf-form-field="contractNo"]');
   assert.ok(extInput1);
   extInput1.value = "C-2026-99";
@@ -314,8 +312,6 @@ test("PD-1140 PDF shared windows sync rotation, stamp/watermark/form/highlight, 
 
   assert.equal(w2.document.getElementById("pdf-stamp-badge").textContent, "대외비");
   assert.equal(w2.document.getElementById("pdf-watermark-layer").textContent, "사내 검토용");
-  assert.equal(w2.document.getElementById("pdf-form-applicant").value, "홍길동");
-  assert.equal(w2.document.getElementById("pdf-form-dept").value, "법무팀");
   assert.equal(w2.document.querySelector('#pdf-form-extracted input[data-pdf-form-field="contractNo"]').value, "C-2026-99");
 
   // Window 2 independent view state (page 3, formVisible=true, scrollTop=340) is untouched!

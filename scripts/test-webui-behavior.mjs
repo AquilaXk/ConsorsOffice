@@ -433,9 +433,13 @@ test("security audit blocks >512-char and whitespace XXE plus PDF inputs while P
   switchModule(document, "PDF");
   await flushAsyncTurns();
   const wmInput = document.getElementById("pdf-watermark-input");
-  const applicantInput = document.getElementById("pdf-form-applicant");
+  const extractedBox = document.getElementById("pdf-form-extracted");
+  extractedBox.hidden = false;
+  const formInput = document.createElement("input");
+  formInput.dataset.pdfFormField = "연락처";
+  formInput.value = "김연구 010-5555-6666";
+  extractedBox.appendChild(formInput);
   wmInput.value = '대외비 audit@example.org <!DOCTYPE x [<!ENTITY e "x">]>';
-  applicantInput.value = "김연구 010-5555-6666";
   userClick(document.getElementById("btn-pdf-apply"));
   await flushAsyncTurns();
 
@@ -448,12 +452,12 @@ test("security audit blocks >512-char and whitespace XXE plus PDF inputs while P
   assert.match(document.getElementById("pii-result-text").textContent, /2건 마스킹 완료/);
   assert.ok(!wmInput.value.includes("audit@example.org"));
   assert.ok(!document.getElementById("pdf-watermark-layer").textContent.includes("audit@example.org"));
-  assert.ok(!applicantInput.value.includes("010-5555-6666"));
+  assert.ok(!document.querySelector('#pdf-form-extracted input[data-pdf-form-field="연락처"]').value.includes("010-5555-6666"));
 
   sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
   await flushAsyncTurns();
   assert.ok(wmInput.value.includes("audit@example.org"));
-  assert.equal(applicantInput.value, "김연구 010-5555-6666");
+  assert.equal(document.querySelector('#pdf-form-extracted input[data-pdf-form-field="연락처"]').value, "김연구 010-5555-6666");
 
   const offlineRpc = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",

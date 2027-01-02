@@ -801,7 +801,6 @@
         await call("createBlankDocument", { skipUnsavedGuard: true });
         if (stale()) return;
         setStatus("ready");
-        notify("HWP 편집기 준비 완료: 빈 문서에서 시작합니다");
       } catch (err) {
         if (stale()) return;
         closeConnection("연결 실패");

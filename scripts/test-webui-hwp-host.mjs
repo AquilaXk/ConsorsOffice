@@ -170,7 +170,7 @@ test("lazy start: no frame until HWP is activated, then connect handshake, ready
   assert.equal(JSON.stringify(studio.requests[1].params), JSON.stringify({ skipUnsavedGuard: true }));
   assert.equal(hostApi.getStatus(), "ready");
   assert.ok(hostApi.getCapabilities().includes("blank-document-v1"));
-  assert.equal(document.byId.get("status-command-feedback").textContent.includes("준비 완료"), true);
+  assert.equal(document.byId.get("status-command-feedback").textContent, "", "normal HWP boot does not emit routine toast");
 });
 
 test("request/response uses incrementing ids and surfaces editor errors", async () => {

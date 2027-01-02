@@ -345,9 +345,20 @@
         last = await bridge.apply({ kind: "markup", text: hlText, style, color });
         sentMarkup = hlText !== "";
       }
-      const applicant = valOf(FORM_APPLICANT_ID);
-      const department = valOf(FORM_DEPT_ID);
-      const fields = collectChangedFormFields();
+      let applicant = valOf(FORM_APPLICANT_ID);
+      let department = valOf(FORM_DEPT_ID);
+      const rawFields = collectChangedFormFields();
+      const fields = [];
+      for (const f of rawFields) {
+        const lower = String(f.name || "").trim().toLowerCase();
+        if (!applicant && ["applicant", "신청인", "신청인 성명", "성명", "이름", "신청자", "작성자"].includes(lower)) {
+          applicant = f.value;
+        } else if (!department && ["dept", "department", "부서", "부서명", "소속", "소속 부서명"].includes(lower)) {
+          department = f.value;
+        } else {
+          fields.push(f);
+        }
+      }
       if (applicant !== "" || department !== "" || fields.length > 0 || sentForm) {
         const op = { kind: "form", applicant, department };
         if (fields.length > 0) op.fields = fields;

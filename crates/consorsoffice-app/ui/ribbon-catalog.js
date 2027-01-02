@@ -6,7 +6,7 @@
     HWP: "HWP (HWP/HWPX)",
     SHEET: "시트 (XLSX)",
     SLIDE: "슬라이드 (PPTX)",
-    PDF: "PDF 스튜디오",
+    PDF: "PDF",
     CONV: "일괄 변환기",
   };
 

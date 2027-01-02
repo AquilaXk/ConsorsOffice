@@ -53,7 +53,7 @@
   } = host.__CONSORSOFFICE_CREATE_PII_SCRUBBER__({ document, invokeIpc });
 
   let sheetController = null, workspacePanels = null, slideStudio = null, shellChrome = null;
-  let pdfStudio = null, helpDialog = null, overviewRuler = null, enginePreview = null;
+  let pdfStudio = null, helpDialog = null, overviewRuler = null;
   const snapshotDomSheetCells = () => sheetController.snapshotDomSheetCells();
 
   const sheetStoreHelpers = host.__CONSORSOFFICE_CREATE_SHEET_STORE__({
@@ -327,8 +327,12 @@
   const hwpPrint = host.__CONSORSOFFICE_CREATE_HWP_PRINT__({ document, hwpHost, env: host, notify: (text) => setStatusFeedback(text), desktopBridge });
 
   const officePrint = host.__CONSORSOFFICE_CREATE_OFFICE_PRINT__({
-    document, env: host, desktopBridge, getActiveModule: () => activeModule, slideDeckState, sheetController, notify: (text) => setStatusFeedback(text),
+    document, env: host, desktopBridge, invokeIpc, getActiveModule: () => activeModule, slideDeckState, sheetController, notify: (text) => setStatusFeedback(text),
     restoreDomChildren: host.__CONSORSOFFICE_SHEET_UTILS__.restoreDomChildren,
+    getFileOpen: () => fileOpen,
+    getHwpSession: () => hwpSession,
+    getWorkspaceTools: () => workspacePanels,
+    isDirty: () => workspaceSession?.isDirty?.() === true,
   });
   findReplace = host.__CONSORSOFFICE_CREATE_FIND_REPLACE__({
     document, env: host, getActiveModule: () => activeModule, setFeedback: (text) => setStatusFeedback(text),
@@ -1138,18 +1142,6 @@
         shellChrome,
       }) || null;
       helpDialog?.bind?.();
-      enginePreview = host.__CONSORSOFFICE_CREATE_ENGINE_PREVIEW__?.({
-        document,
-        shellChrome,
-        desktopBridge,
-        invokeIpc,
-        getActiveModule: () => activeModule,
-        getFileOpen: () => fileOpen,
-        getHwpSession: () => hwpSession,
-        getWorkspaceTools: () => workspacePanels,
-        isDirty: () => workspaceSession?.isDirty?.() === true,
-      }) || null;
-      enginePreview?.bind?.();
       overviewRuler = host.__CONSORSOFFICE_CREATE_COPILOT_OVERVIEW_RULER__?.({
         document,
         getSheetController: () => sheetController,

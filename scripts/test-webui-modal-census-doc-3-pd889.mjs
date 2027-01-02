@@ -137,7 +137,7 @@ test("날짜 및 시간 has the reference format list, language, calendar, auto-
   assert.deepEqual(Array.from(byId(h, "doc-dt-language").querySelectorAll("option"), (el) => el.textContent), ["한국어", "영어"]);
   assert.deepEqual(Array.from(byId(h, "doc-dt-calendar").querySelectorAll("option"), (el) => el.textContent), ["서기", "단기"]);
   assert.equal(byId(h, "doc-dt-update").closest("label").textContent.trim(), "자동으로 업데이트");
-  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-datetime-dialog .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인", "기본값..."]);
+  assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-datetime-dialog .dialog-btn"), (el) => el.textContent.trim()), ["취소", "확인", "기본값…"]);
   assert.equal(h.document.querySelectorAll("#doc-datetime-dialog .doc-dt-footer .dialog-btn").length, 2);
   assert.equal(byId(h, "btn-doc-dt-default").classList.contains("doc-dt-default"), true);
   const api = h.host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
@@ -201,16 +201,16 @@ test("각주 및 미주 has the reference radio group, three fields, number form
   assert.equal(byId(h, "doc-note-kind-footnote").checked, true);
   assert.deepEqual(Array.from(h.document.querySelectorAll("#doc-note-dialog .dialog-label"), (el) => el.textContent.trim()), ["번호 서식:", "시작 번호:", "번호 매기기:"]);
   assert.deepEqual(Array.from(byId(h, "doc-note-format").querySelectorAll("option"), (el) => el.textContent), [
-    "1, 2, 3, ...",
-    "a, b, c, ...",
-    "A, B, C, ...",
-    "ⅰ,ⅱ,ⅲ, ...",
-    "Ⅰ,Ⅱ,Ⅲ, ...",
-    "*, †, ‡, ...",
-    "가, 나, 다 ...",
-    "ㄱ, ㄴ, ㄷ ...",
-    "일, 이, 삼 ...",
-    "일, 십, 백 ...",
+    "1, 2, 3, …",
+    "a, b, c, …",
+    "A, B, C, …",
+    "ⅰ,ⅱ,ⅲ, …",
+    "Ⅰ,Ⅱ,Ⅲ, …",
+    "*, †, ‡, …",
+    "가, 나, 다 …",
+    "ㄱ, ㄴ, ㄷ …",
+    "일, 이, 삼 …",
+    "일, 십, 백 …",
   ]);
   assert.deepEqual(Array.from(byId(h, "doc-note-numbering").querySelectorAll("option"), (el) => el.textContent), [
     "이어서",

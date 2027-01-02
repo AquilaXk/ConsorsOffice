@@ -79,7 +79,7 @@ test("C13: module status bars show page/word/char/language/track, sheet ready, s
   assert.match(byId("status-word-count").textContent, /^\d+개 단어$/);
   assert.match(byId("status-char-count").textContent, /^\d+자$/);
   assert.equal(byId("status-doc-language").textContent, "한국어");
-  assert.equal(byId("status-track-changes").textContent, "변경 내용 추적:해제");
+  assert.equal(byId("status-track-changes").textContent, "변경 내용 추적: 해제");
   assert.equal(byId("status-save-state").textContent, "저장됨");
   const docViewButtons = [...byId("status-doc-views").querySelectorAll("button")];
   assert.equal(docViewButtons.length, 4, "DOC 4 view icons");
@@ -96,7 +96,7 @@ test("C13: module status bars show page/word/char/language/track, sheet ready, s
 
   h.userClick(studioItem(document, "review-track"));
   await flushAsyncTurns(4);
-  assert.equal(byId("status-track-changes").textContent, "변경 내용 추적:켜짐");
+  assert.equal(byId("status-track-changes").textContent, "변경 내용 추적: 켜짐");
 
   assert.equal(byId("app").dataset.docRuler, "hidden", "DOC 눈금자는 기본 숨김");
   assert.equal(byId("btn-doc-status-ruler").getAttribute("aria-pressed"), "false");
@@ -163,7 +163,7 @@ test("C08: file tab opens a local-only backstage with recent list, kind filter, 
   assert.deepEqual([...backstage.querySelectorAll(".file-backstage-center-item")].map((b) => b.textContent.trim()), ["최근 문서", "내 컴퓨터"]);
   const items = () => [...backstage.querySelectorAll(".file-backstage-recent-item")];
   assert.deepEqual(items().map((i) => i.querySelector(".file-backstage-recent-name").textContent), ["예산.xlsx", "보고서.docx", "발표.pptx"]);
-  assert.equal(byId("eo-backstage-filter").parentElement.textContent.trim(), "WORD만 보기");
+  assert.equal(byId("eo-backstage-filter").parentElement.textContent.trim(), "문서만 보기");
   const filter = byId("eo-backstage-filter");
   filter.checked = true;
   filter.dispatchEvent({ type: "change", target: filter });

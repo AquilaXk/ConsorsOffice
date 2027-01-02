@@ -692,7 +692,7 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
       height: el.getBoundingClientRect().height,
       lineHeight: parseFloat(getComputedStyle(el).lineHeight) || 16,
     }));
-    const fileW = document.getElementById("base-import-file").getBoundingClientRect().width;
+    const fileW = dlg.querySelector(".base-import-file-row").getBoundingClientRect().width;
     const nameW = document.getElementById("base-import-table-name").getBoundingClientRect().width;
     const selWrap = dlg.querySelector(".base-dlg-wide-pick.custom-select");
     const selCs = getComputedStyle(selWrap);

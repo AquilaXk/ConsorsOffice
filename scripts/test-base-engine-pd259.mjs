@@ -369,9 +369,12 @@ test("PD-259 DOM 뷰 동기화(데이터시트 보기 ↔ 보드 드래그/선�
   doneCol.dispatchEvent({ type: "drop", target: doneCol, dataTransfer: { getData: () => recId } });
   assert.equal(studio.getState().tables[0].records[0].values["fld-2"], "완료");
 
-  // Switch to Calendar ("일정"), verify record chip on 2026-11-18, navigate months, add record on 2026-12-05
+  // Switch to Calendar ("일정"), verify default is current month, set explicit month 2026-11 for fixture record chip
   root.querySelector('[data-base-view="calendar"]').click();
   assertAllLabeled(root, document, "calendar view");
+  const now = new Date();
+  assert.equal(document.getElementById("base-cal-title").textContent, `${now.getFullYear()}년 ${now.getMonth() + 1}월`);
+  studio.runStateMutation((st) => { st.tables[0].calendarMonth = "2026-11"; return { ok: true }; });
   assert.equal(document.getElementById("base-cal-title").textContent, "2026년 11월");
   const novCell = root.querySelector('.base-cal-cell[data-date="2026-11-18"]');
   assert.ok(novCell?.textContent.includes("기획안 작성"));

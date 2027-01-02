@@ -152,7 +152,12 @@ test("saving the PDF Studio sends rotation, watermark and stamp as page fields, 
   const { document, userClick, converts } = await createConverterHarness();
   switchModule(document, "PDF");
   await flushAsyncTurns(10);
-  document.getElementById("pdf-form-applicant").value = "이수현 수석연구원";
+  const extracted = document.getElementById("pdf-form-extracted");
+  extracted.hidden = false;
+  const fieldInput = document.createElement("input");
+  fieldInput.dataset.pdfFormField = "신청인";
+  fieldInput.value = "이수현 수석연구원";
+  extracted.appendChild(fieldInput);
   document.getElementById("pdf-watermark-input").value = "대외비 사본";
   document.getElementById("pdf-stamp-select").value = "최종본";
   userClick(document.getElementById("btn-pdf-apply"));
@@ -217,9 +222,9 @@ test("the highlight command opens the reference-style dialog: phrase row, then k
   assert.ok([...selects[1].querySelectorAll("option")].every((o) => /^#[0-9A-F]{6}$/.test(o.value)));
   assert.ok(dialog.querySelector(".dialog-footer #btn-pdf-highlight-apply.dialog-btn-primary"));
   assert.ok(dialog.querySelector(".dialog-footer [data-dialog-close]"), "취소");
-  // The paper card keeps no input for it: the state is hidden.
+  // The paper card keeps no hardcoded inputs for it: the state is hidden and AcroForm renders dynamically.
   const card = document.getElementById("pdf-page-card");
-  assert.equal(card.querySelector(".pdf-acroform-grid").querySelectorAll("label").length, 2);
+  assert.equal(card.querySelector(".pdf-acroform-grid").querySelectorAll("label").length, 0);
   assert.equal(document.getElementById("pdf-highlight-input").getAttribute("type"), "hidden");
 
   userClick(document.querySelector('.md-item[data-studio-menu-cmd="pdf-mod-highlight"]'));

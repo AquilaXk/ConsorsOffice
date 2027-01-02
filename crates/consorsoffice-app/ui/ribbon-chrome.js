@@ -503,7 +503,7 @@
       artspace: [
         group("아트 스페이스", [
           cmd("디자인\n라이브러리", "artspace-library", COMMAND("slide.artspace.library")),
-          cmd("클래스모피즘", "artspace-glass", COMMAND("slide.artspace.glass"), { dropdown: true }),
+          cmd("글래스모피즘", "artspace-glass", COMMAND("slide.artspace.glass"), { dropdown: true }),
           cmd("뉴모피즘", "artspace-neu", COMMAND("slide.artspace.neu"), { dropdown: true }),
           cmd("디자인\n리소스", "artspace-resources", COMMAND("slide.artspace.resources")),
         ]),

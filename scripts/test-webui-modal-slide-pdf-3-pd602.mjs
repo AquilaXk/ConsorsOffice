@@ -51,7 +51,7 @@ test("문서 암호 열기 has the reference prompt, insecure mask field and can
   assert.equal(byId(h, "office-open-pwd-title").textContent, "암호");
   const prompt = byId(h, "office-open-pwd-prompt");
   assert.equal(prompt.tagName, "LABEL");
-  assert.equal(prompt.textContent.trim(), "암호를 입력하세요");
+  assert.equal(prompt.textContent.trim(), "암호");
   assert.equal(prompt.getAttribute("for"), "office-open-pwd-input");
   const input = byId(h, "office-open-pwd-input");
   assert.equal(input.getAttribute("type"), "password");

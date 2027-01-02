@@ -16,7 +16,7 @@
   const MAX_HWP_LABEL = "64 MiB";
   const HWP_EXTENSIONS = new Set(["hwp", "hwpx", "hwt", "hwtx"]);
   const GRID_LIMITS = { maxRows: 1048576, maxCols: 16384 }; // the sheet editor addresses the full XLSX grid (A..XFD)
-  const MODULE_LABELS = { DOC: "문서", HWP: "HWP 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF 스튜디오" };
+  const MODULE_LABELS = { DOC: "문서", HWP: "HWP 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF" };
   const SUPPORTED_EXTENSIONS = [
     "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt",
     "hwp", "hwpx", "hwt", "hwtx",
@@ -177,6 +177,13 @@
     const formFields = rawFields
       .filter((f) => f && typeof f.name === "string" && f.name.trim())
       .map((f) => ({ name: f.name.trim(), value: f.value == null ? "" : String(f.value) }));
+    const hasNamedField = (aliases) => formFields.some((f) => aliases.includes(f.name.toLowerCase()));
+    if (applicant && !hasNamedField(["applicant", "신청인", "신청인 성명", "성명", "이름", "신청자", "작성자"])) {
+      formFields.push({ name: "신청인", value: applicant });
+    }
+    if (dept && !hasNamedField(["dept", "department", "부서", "부서명", "소속", "소속 부서명"])) {
+      formFields.push({ name: "부서", value: dept });
+    }
     const hasForm = Boolean(
       formInfo.hasAcroForm && (fieldCount > 0 || applicant || dept || formFields.length > 0)
     );
@@ -476,7 +483,7 @@
     function renderConverterSource() {
       const label = document.getElementById("conv-source-name");
       const clearBtn = document.getElementById("btn-conv-clear-source");
-      if (label) label.textContent = converterSource ? converterSource.name + " (" + converterSource.bytes.length + "B)" : "선택 안 함";
+      if (label) label.textContent = converterSource ? converterSource.name + " (" + converterSource.bytes.length + "B)" : "선택된 파일 없음";
       if (clearBtn) clearBtn.hidden = !converterSource;
     }
 
@@ -547,6 +554,9 @@
         });
       });
       const convInput = document.getElementById("conv-source-file");
+      document.getElementById("btn-conv-pick-source")?.addEventListener("click", () => {
+        convInput?.click?.();
+      });
       convInput?.addEventListener("change", () => {
         const file = convInput.files?.[0];
         convInput.value = "";

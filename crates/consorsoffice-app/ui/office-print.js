@@ -817,8 +817,48 @@
       };
     }
 
-    async function buildPreview() {
+    function previewRasterKind(mod) {
+      if (mod === "DOC" && document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages") {
+        return "PAGES";
+      }
+      if (mod === "SLIDE") {
+        const handout = host.__CONSORSOFFICE_SLIDE_HANDOUT__;
+        if (handout && handout.layout() !== "slides") return "";
+      }
+      if (mod === "DOC" || mod === "SHEET" || mod === "SLIDE" || mod === "HWP") return mod;
+      return "";
+    }
+
+    async function buildPreview(options = {}) {
       const mod = getActiveModule();
+      const rasterHelper = host.__CONSORSOFFICE_ENGINE_PRINT_RASTER__;
+      const rasterKind = previewRasterKind(mod);
+      if (rasterHelper && rasterKind && options?.forceDom !== true) {
+        const raster = await rasterHelper.renderDeterministicPreview({
+          document,
+          kind: rasterKind,
+          desktopBridge: bridge,
+          invokeIpc: deps.invokeIpc,
+          isBridgeAvailable: deps.isBridgeAvailable,
+          resolveSource: deps.resolveSource,
+          explicitSource: options?.source,
+          getFileOpen: deps.getFileOpen,
+          getHwpSession: deps.getHwpSession,
+          getWorkspaceTools: deps.getWorkspaceTools,
+          isDirty: deps.isDirty,
+        });
+        if (raster?.ok && Array.isArray(raster.pages) && raster.pages.length > 0) {
+          return {
+            module: mod,
+            pages: raster.pages,
+            paperMm: raster.paperMm || PORTRAIT_MM,
+            pageSizesMm: raster.pageSizesMm,
+            flowMargin: DOC_MARGIN_MM + "mm",
+            rulesCss: [],
+            deterministicRaster: true,
+          };
+        }
+      }
       const build = BUILDERS[mod];
       if (!build) throw new Error(MSG_UNSUPPORTED);
       await warmSheetFormats();

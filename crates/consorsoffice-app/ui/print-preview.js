@@ -22,7 +22,7 @@
 
   let openState = false;
   let arrangement = "single";
-  let zoomMode = "custom";
+  let zoomMode = "fit-width";
   let zoomPercent = 100;
   let currentPage = 1;
   let totalPages = 1;
@@ -96,8 +96,12 @@
     stage.dataset.arrangement = arrangement;
     const singleBtn = $("btn-pp-single");
     const spreadBtn = $("btn-pp-spread");
+    const fitWidthBtn = $("btn-pp-fit-width");
+    const fitPageBtn = $("btn-pp-fit-page");
     singleBtn?.setAttribute("aria-pressed", arrangement === "single" ? "true" : "false");
     spreadBtn?.setAttribute("aria-pressed", arrangement === "spread" ? "true" : "false");
+    fitWidthBtn?.setAttribute("aria-pressed", zoomMode === "fit-width" ? "true" : "false");
+    fitPageBtn?.setAttribute("aria-pressed", zoomMode === "fit-page" ? "true" : "false");
 
     const refPaper = lastPageSizesMm[Math.max(0, currentPage - 1)] || lastPageSizesMm[0] || { width: 210, height: 297 };
     const effective = computeEffectiveZoom(refPaper);
@@ -242,6 +246,7 @@
     }
     host.__CONSORSOFFICE_DOC_READING_MODE__?.close?.(true);
     openState = true;
+    zoomMode = "fit-width";
     pane.hidden = false;
     host.__CONSORSOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(doc);
     await refreshNow();

@@ -398,13 +398,16 @@
         item.dataset.splitActive = anySplit ? "true" : "false";
       }
 
+      const empty = isPdfEmpty();
       const btnSplit = doc?.getElementById?.("btn-pdf-split");
       if (btnSplit) {
+        btnSplit.disabled = empty;
         btnSplit.classList.toggle("active", splitOn);
         btnSplit.setAttribute("aria-pressed", splitOn ? "true" : "false");
       }
       const btnSheet = doc?.getElementById?.("btn-pdf-spreadsheet-split");
       if (btnSheet) {
+        btnSheet.disabled = empty;
         btnSheet.classList.toggle("active", sheetOn);
         btnSheet.setAttribute("aria-pressed", sheetOn ? "true" : "false");
       }

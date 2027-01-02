@@ -90,7 +90,7 @@ export const UI_CHUNKS = Object.freeze([
       "pdf-window-split.js",
       "pdf-studio.js",
       "help-dialog.js",
-      "engine-preview.js",
+      "engine-print-raster.js",
     ]),
   }),
   Object.freeze({

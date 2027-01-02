@@ -59,9 +59,14 @@
       .join(", ");
   }
 
-  function formatShortcut(raw, isMac) {
+  function formatShortcut(raw, isMac, macOverride) {
+    if (isMac && typeof macOverride === "string" && macOverride) return macOverride;
     const text = String(raw || "");
     if (!text) return text;
+    if (isMac) {
+      if (/^Ctrl\+H$/i.test(text.trim())) return "⌃H";
+      if (/^Ctrl\+Y$/i.test(text.trim())) return "⇧⌘Z";
+    }
     return isMac ? toMacShortcut(text) : text;
   }
 
@@ -78,29 +83,24 @@
     return toMacShortcut(expanded).toLowerCase();
   }
 
-  const openEnginePreviewAction = () => {
-    const api = host.__CONSORSOFFICE_ENGINE_PREVIEW__;
-    if (typeof api?.open === "function") void api.open();
-  };
-
   const HELP_ENTRIES = Object.freeze([
     // DOC
-    { mod: "DOC", command: "새 문서", shortcut: "Ctrl+N", selector: '.md-item[data-studio-menu-cmd="doc-template-new"]' },
+    { mod: "DOC", command: "새 문서", shortcut: "Ctrl+N", selector: 'button[data-window-new="DOC"]' },
     { mod: "DOC", command: "열기", shortcut: "Ctrl+O", selector: '.md-item[data-file-open="true"]' },
     { mod: "DOC", command: "저장", shortcut: "Ctrl+S", selector: '.md-item[data-studio-menu-cmd="studio-save"]' },
     { mod: "DOC", command: "인쇄", shortcut: "Ctrl+P", selector: '.md-item[data-studio-menu-cmd="print"]' },
+    { mod: "DOC", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     { mod: "DOC", command: "실행 취소", shortcut: "Ctrl+Z", selector: '.md-item[data-studio-menu-cmd="studio-undo"]' },
-    { mod: "DOC", command: "다시 실행", shortcut: "Ctrl+Y", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
+    { mod: "DOC", command: "다시 실행", shortcut: "Ctrl+Shift+Z", macShortcut: "⇧⌘Z", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
     { mod: "DOC", command: "찾기", shortcut: "Ctrl+F", selector: '.md-item[data-studio-menu-cmd="find"]' },
-    { mod: "DOC", command: "바꾸기", shortcut: "Ctrl+H", selector: '.md-item[data-studio-menu-cmd="replace"]' },
+    { mod: "DOC", command: "바꾸기", shortcut: "Ctrl+H", macShortcut: "⌃H", selector: '.md-item[data-studio-menu-cmd="replace"]' },
     { mod: "DOC", command: "굵게", shortcut: "Ctrl+B", selector: "#btn-stylebar-bold" },
     { mod: "DOC", command: "기울임꼴", shortcut: "Ctrl+I", selector: "#btn-stylebar-italic" },
     { mod: "DOC", command: "밑줄", shortcut: "Ctrl+U", selector: "#btn-stylebar-underline" },
     { mod: "DOC", command: "링크", shortcut: "Ctrl+K", selector: '.md-item[data-kinds~="DOC"][data-studio-menu-cmd="insert-link"]' },
-    { mod: "DOC", command: "서식복사", shortcut: "Ctrl+Shift+C", selector: '#icon-toolbar [data-studio-cmd="format-painter"]' },
+    { mod: "DOC", command: "서식복사", shortcut: "Ctrl+Shift+C", selector: '.md-item[data-kinds="DOC"][data-studio-menu-cmd="format-painter"]' },
     { mod: "DOC", command: "페이지 나누기", shortcut: "Ctrl+Enter", selector: '.md-item[data-kinds~="DOC"][data-studio-menu-cmd="doc-mod-page-break"]' },
     { mod: "DOC", command: "선택 창", shortcut: "Alt+F10", selector: '.md-item[data-kinds~="DOC"][data-studio-menu-cmd="doc-obj-select-pane"]' },
-    { mod: "DOC", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
     { mod: "DOC", command: "명령 검색", shortcut: "Ctrl+/", selector: '.md-item[data-studio-menu-cmd="palette"]' },
     { mod: "DOC", command: "코파일럿", shortcut: "Ctrl+Shift+K", selector: "#btn-copilot-toggle" },
     { mod: "DOC", command: "도움말", shortcut: "F1" },
@@ -110,11 +110,11 @@
     { mod: "SHEET", command: "셀 서식", shortcut: "Ctrl+1", selector: '.md-item[data-sheet-numfmt="dialog"]' },
     { mod: "SHEET", command: "자동 필터", shortcut: "Ctrl+Shift+L", selector: '.md-item[data-sheet-act="filter-toggle"]' },
     { mod: "SHEET", command: "모두 새로 고침", shortcut: "Alt+F5", selector: '[data-pivot-act="refresh-all"]' },
-    { mod: "SHEET", command: "찾기 및 바꾸기", shortcut: "Ctrl+H", selector: '.md-item[data-kinds~="SHEET"][data-studio-menu-cmd="replace"]' },
+    { mod: "SHEET", command: "찾기 및 바꾸기", shortcut: "Ctrl+H", macShortcut: "⌃H", selector: '.md-item[data-kinds~="SHEET"][data-studio-menu-cmd="replace"]' },
     { mod: "SHEET", command: "하이퍼링크", shortcut: "Ctrl+K", selector: '.md-item[data-studio-menu-cmd="insert-link"]:not([data-kinds])' },
-    { mod: "SHEET", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "SHEET", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     { mod: "SHEET", command: "실행 취소", shortcut: "Ctrl+Z", selector: '.md-item[data-studio-menu-cmd="studio-undo"]' },
-    { mod: "SHEET", command: "다시 실행", shortcut: "Ctrl+Y", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
+    { mod: "SHEET", command: "다시 실행", shortcut: "Ctrl+Shift+Z", macShortcut: "⇧⌘Z", selector: '.md-item[data-studio-menu-cmd="studio-redo"]' },
     // SLIDE
     { mod: "SLIDE", command: "처음부터 슬라이드 쇼", shortcut: "F5", selector: "#btn-slide-show" },
     { mod: "SLIDE", command: "현재 슬라이드부터", shortcut: "Shift+F5", selector: "#btn-slide-show-current" },
@@ -123,9 +123,9 @@
     { mod: "SLIDE", command: "스마트 가이드", shortcut: "Ctrl+;", selector: '.md-item[data-slide-act="view-guides"]' },
     { mod: "SLIDE", command: "개체 그룹", shortcut: "Ctrl+G", selector: '.md-item[data-slide-act="group"]' },
     { mod: "SLIDE", command: "개체 그룹 해제", shortcut: "Ctrl+Shift+G", selector: '.md-item[data-slide-act="ungroup"]' },
-    { mod: "SLIDE", command: "슬라이드 위로 이동", shortcut: "Alt+Up" },
-    { mod: "SLIDE", command: "슬라이드 아래로 이동", shortcut: "Alt+Down" },
-    { mod: "SLIDE", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "SLIDE", command: "슬라이드 위로 이동", shortcut: "Alt+Up", selector: "#btn-slide-move-up" },
+    { mod: "SLIDE", command: "슬라이드 아래로 이동", shortcut: "Alt+Down", selector: "#btn-slide-move-down" },
+    { mod: "SLIDE", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     // HWP
     { mod: "HWP", command: "글자 모양", shortcut: "Alt+L", selector: '.md-item[data-kinds~="HWP"][data-hwp-web-cmd="hwp-char-shape"]' },
     { mod: "HWP", command: "문단 모양", shortcut: "Alt+T", selector: '.md-item[data-kinds~="HWP"][data-hwp-web-cmd="hwp-para-shape"]' },
@@ -133,43 +133,43 @@
     { mod: "HWP", command: "표 만들기", shortcut: "Ctrl+N, T", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="insert-table"]' },
     { mod: "HWP", command: "문자표", shortcut: "Ctrl+F10", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="mod-symbol"]' },
     { mod: "HWP", command: "찾기", shortcut: "Ctrl+F", selector: '.md-item[data-studio-menu-cmd="find"]' },
-    { mod: "HWP", command: "찾아 바꾸기", shortcut: "Ctrl+H", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="replace"]' },
-    { mod: "HWP", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "HWP", command: "찾아 바꾸기", shortcut: "Ctrl+H", macShortcut: "⌃H", selector: '.md-item[data-kinds~="HWP"][data-studio-menu-cmd="replace"]' },
     // PDF
     { mod: "PDF", command: "형광펜·밑줄 주석", shortcut: "Ctrl+Shift+H", selector: '.md-item[data-studio-menu-cmd="pdf-mod-highlight"]' },
     { mod: "PDF", command: "90° 회전", shortcut: "Ctrl+Shift+R", selector: "#btn-pdf-rotate" },
-    { mod: "PDF", command: "지우개", shortcut: "도구 막대", selector: "#btn-pdf-eraser" },
-    { mod: "PDF", command: "잉크", shortcut: "도구 막대", selector: "#btn-pdf-ink" },
-    { mod: "PDF", command: "페이지 분할·병합", shortcut: "도구 메뉴", selector: '.md-item[data-kinds~="PDF"][data-studio-menu-cmd="pdf-mod-splitmerge"]' },
-    { mod: "PDF", command: "분할", shortcut: "도구 막대", selector: "#btn-pdf-split" },
+    { mod: "PDF", command: "지우개", shortcut: "", selector: "#btn-pdf-eraser" },
+    { mod: "PDF", command: "잉크", shortcut: "", selector: "#btn-pdf-ink" },
+    { mod: "PDF", command: "페이지 분할·병합", shortcut: "", selector: '.md-item[data-kinds~="PDF"][data-studio-menu-cmd="pdf-mod-splitmerge"]' },
+    { mod: "PDF", command: "분할", shortcut: "", selector: "#btn-pdf-split" },
+    { mod: "PDF", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     // PAGES
     { mod: "PAGES", command: "눈금자", shortcut: "Ctrl+R", selector: "#btn-doc-status-ruler" },
     { mod: "PAGES", command: "레이아웃 보기", shortcut: "Ctrl+Shift+L", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="pages-layout-view"]' },
     { mod: "PAGES", command: "단락 표시", shortcut: "Ctrl+Shift+I", selector: "#btn-toggle-para-marks" },
     { mod: "PAGES", command: "단어 수", shortcut: "Ctrl+Shift+W", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="review-stats"]' },
-    { mod: "PAGES", command: "도형으로 마스크", shortcut: "서식 메뉴", selector: '.md-item[data-studio-menu-cmd="image-mask-shape"]' },
-    { mod: "PAGES", command: "도구 막대 사용자화", shortcut: "보기 메뉴", selector: '[data-pages-toolbar-customize="true"]' },
+    { mod: "PAGES", command: "도형으로 마스크", shortcut: "", selector: '.md-item[data-studio-menu-cmd="image-mask-shape"]' },
+    { mod: "PAGES", command: "도구 막대 사용자화", shortcut: "", selector: '[data-pages-toolbar-customize="true"]' },
     { mod: "PAGES", command: "링크", shortcut: "Ctrl+K", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="insert-link"]' },
     { mod: "PAGES", command: "책갈피", shortcut: "Ctrl+Alt+B", selector: '.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="insert-bookmark"]' },
-    { mod: "PAGES", command: "엔진 일치 미리보기", shortcut: "보기 메뉴", run: openEnginePreviewAction },
+    { mod: "PAGES", command: "인쇄 미리 보기", shortcut: "", selector: '.md-item[data-verify-act="print-preview"]' },
     // BASE
-    { mod: "BASE", command: "새 레코드", shortcut: "도구 막대", selector: "#btn-base-add-record" },
-    { mod: "BASE", command: "필드 추가", shortcut: "도구 막대", selector: "#btn-base-add-field" },
-    { mod: "BASE", command: "필터", shortcut: "도구 막대", selector: "#btn-base-filter" },
-    { mod: "BASE", command: "정렬", shortcut: "도구 막대", selector: "#btn-base-sort" },
-    { mod: "BASE", command: "가져오기", shortcut: "도구 막대", selector: "#btn-base-import" },
-    { mod: "BASE", command: "XLSX로 내보내기", shortcut: "도구 막대", selector: "#btn-base-export-xlsx" },
-    { mod: "BASE", command: "새 테이블", shortcut: "탭 막대", selector: "#btn-base-add-table" },
+    { mod: "BASE", command: "새 레코드", shortcut: "", selector: "#btn-base-add-record" },
+    { mod: "BASE", command: "필드 추가", shortcut: "", selector: "#btn-base-add-field" },
+    { mod: "BASE", command: "필터", shortcut: "", selector: "#btn-base-filter" },
+    { mod: "BASE", command: "정렬", shortcut: "", selector: "#btn-base-sort" },
+    { mod: "BASE", command: "가져오기", shortcut: "", selector: "#btn-base-import" },
+    { mod: "BASE", command: "XLSX로 내보내기", shortcut: "", selector: "#btn-base-export-xlsx" },
+    { mod: "BASE", command: "새 테이블", shortcut: "", selector: "#btn-base-add-table" },
     // BOARD
-    { mod: "BOARD", command: "선택", shortcut: "도구 막대", selector: "#btn-board-select" },
-    { mod: "BOARD", command: "도형", shortcut: "도구 막대", selector: "#btn-board-add-shape" },
-    { mod: "BOARD", command: "텍스트", shortcut: "도구 막대", selector: "#btn-board-add-text" },
-    { mod: "BOARD", command: "차트", shortcut: "도구 막대", selector: "#btn-board-add-chart" },
-    { mod: "BOARD", command: "직각 연결선", shortcut: "도구 막대", selector: "#btn-board-connect-ortho" },
-    { mod: "BOARD", command: "곡선 연결선", shortcut: "도구 막대", selector: "#btn-board-connect-curved" },
-    { mod: "BOARD", command: "전체 맞춤", shortcut: "도구 막대", selector: "#btn-board-fit-all" },
-    { mod: "BOARD", command: "요소 분석", shortcut: "도구 막대", selector: "#btn-board-analyze" },
-    { mod: "BOARD", command: "PDF로 내보내기", shortcut: "도구 막대", selector: "#btn-board-export-pdf" },
+    { mod: "BOARD", command: "선택", shortcut: "", selector: "#btn-board-select" },
+    { mod: "BOARD", command: "도형", shortcut: "", selector: "#btn-board-add-shape" },
+    { mod: "BOARD", command: "텍스트", shortcut: "", selector: "#btn-board-add-text" },
+    { mod: "BOARD", command: "차트", shortcut: "", selector: "#btn-board-add-chart" },
+    { mod: "BOARD", command: "직각 연결선", shortcut: "", selector: "#btn-board-connect-ortho" },
+    { mod: "BOARD", command: "곡선 연결선", shortcut: "", selector: "#btn-board-connect-curved" },
+    { mod: "BOARD", command: "전체 맞춤", shortcut: "", selector: "#btn-board-fit-all" },
+    { mod: "BOARD", command: "요소 분석", shortcut: "", selector: "#btn-board-analyze" },
+    { mod: "BOARD", command: "PDF로 내보내기", shortcut: "", selector: "#btn-board-export-pdf" },
   ]);
 
   function filterEntries(query, mod) {
@@ -180,7 +180,7 @@
       if (targetMod !== "ALL" && entry.mod !== targetMod) return false;
       if (!q) return true;
       const modLabel = (MODULE_LABELS[entry.mod] || entry.mod).toLowerCase();
-      const macShortcut = formatShortcut(entry.shortcut, true).toLowerCase();
+      const macShortcut = formatShortcut(entry.shortcut, true, entry.macShortcut).toLowerCase();
       const canonicalEntry = canonicalShortcutKey(entry.shortcut);
       return (
         entry.mod.toLowerCase().includes(q)
@@ -267,29 +267,33 @@
       const items = filterEntries(query, mod);
       tbody.replaceChildren();
       for (const entry of items) {
+        const actionable = Boolean(typeof entry.run === "function" || entry.selector);
         const tr = document.createElement("tr");
         tr.dataset.helpModule = entry.mod;
         tr.dataset.helpCommand = entry.command;
-        tr.setAttribute("tabindex", "0");
+        tr.dataset.helpActionable = actionable ? "true" : "false";
+        if (actionable) tr.setAttribute("tabindex", "0");
         const tdMod = document.createElement("td");
         tdMod.textContent = MODULE_LABELS[entry.mod] || entry.mod;
         const tdCmd = document.createElement("td");
         tdCmd.textContent = entry.command;
         const tdKey = document.createElement("td");
-        tdKey.textContent = formatShortcut(entry.shortcut, mac);
+        tdKey.textContent = formatShortcut(entry.shortcut, mac, entry.macShortcut);
         tr.appendChild(tdMod);
         tr.appendChild(tdCmd);
         tr.appendChild(tdKey);
-        tr.addEventListener("click", () => {
-          activateEntry(entry);
-        });
-        tr.addEventListener("keydown", (ev) => {
-          if (ev.key === "Enter" || ev.key === " ") {
-            ev.preventDefault?.();
-            ev.stopPropagation?.();
+        if (actionable) {
+          tr.addEventListener("click", () => {
             activateEntry(entry);
-          }
-        });
+          });
+          tr.addEventListener("keydown", (ev) => {
+            if (ev.key === "Enter" || ev.key === " ") {
+              ev.preventDefault?.();
+              ev.stopPropagation?.();
+              activateEntry(entry);
+            }
+          });
+        }
         tbody.appendChild(tr);
       }
       if (status) status.textContent = `${items.length}건`;

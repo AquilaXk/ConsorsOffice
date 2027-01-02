@@ -282,7 +282,8 @@
 
     // Palette hint and quick-access tooltips; returns the active modifier glyph.
     function applyPlatformChrome(info) {
-      const modifier = info?.shortcutModifier || "⌘";
+      const rawModifier = info?.shortcutModifier || "⌘";
+      const modifier = rawModifier === "Cmd" ? "⌘" : rawModifier;
       const hint = document.getElementById("shortcut-hint");
       if (hint) hint.textContent = modifier === "⌘" ? "⌘/" : modifier + "+/";
       normalizeMenuShortcuts(modifier);

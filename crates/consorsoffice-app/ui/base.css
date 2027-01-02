@@ -131,6 +131,8 @@
 .base-import-dialog .base-dlg-wide-pick.custom-select { height: var(--control-height-sm); padding: 0; border: 0; background: transparent; }
 .base-import-dialog .base-dlg-wide-pick.custom-select[data-select-id="base-import-mode"] { width: var(--control-width-lg); }
 .base-import-dialog .base-dlg-wide-pick.custom-select .custom-select-trigger { width: 100%; }
+.base-import-file-row { display: flex; align-items: center; gap: var(--space-3); margin-left: var(--modal-import-field-indent); }
+#base-import-file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--control-font-size); color: var(--ui-text-secondary); }
 .base-import-header { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3) var(--modal-import-field-indent); font-size: var(--font-size-base); color: var(--ui-text); }
 .base-import-preview { margin: 0 0 var(--space-1) var(--modal-import-field-indent); font-size: var(--font-size-sm); color: var(--ui-text-muted); }
 .base-import-status { margin: 0 0 var(--space-1) var(--modal-import-field-indent); font-size: var(--font-size-sm); color: var(--ui-danger); }

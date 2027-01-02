@@ -413,6 +413,8 @@
       selectedFileName = "";
       const fileInp = byId("base-import-file");
       if (fileInp) fileInp.value = "";
+      const fileNameEl = byId("base-import-file-name");
+      if (fileNameEl) fileNameEl.textContent = "선택된 파일 없음";
       const sheetSel = byId("base-import-sheet");
       if (sheetSel) { sheetSel.replaceChildren(); sheetSel.hidden = true; host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sheetSel); }
       const sheetRow = byId("base-import-sheet-row");
@@ -433,7 +435,7 @@
       if (applyBtn) applyBtn.disabled = true;
       if (typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
       else dlg.setAttribute?.("open", "");
-      byId("base-import-file")?.focus?.();
+      (byId("btn-base-import-pick") || byId("base-import-file"))?.focus?.();
     }
 
     function updatePreview() {
@@ -474,8 +476,14 @@
       if (sheetSel) { sheetSel.replaceChildren(); sheetSel.hidden = true; host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sheetSel); }
       if (sheetRow) sheetRow.hidden = true;
       if (prev) prev.textContent = "";
-      if (!file) { if (applyBtn) applyBtn.disabled = true; return; }
+      const fileNameEl = byId("base-import-file-name");
+      if (!file) {
+        if (fileNameEl) fileNameEl.textContent = "선택된 파일 없음";
+        if (applyBtn) applyBtn.disabled = true;
+        return;
+      }
       selectedFileName = file.name || "";
+      if (fileNameEl) fileNameEl.textContent = selectedFileName || "선택된 파일 없음";
       if ((file.size || 0) > MAX_IMPORT_BYTES) {
         if (status) status.textContent = "가져올 파일 크기가 상한(10 MiB)을 초과했습니다.";
         if (applyBtn) applyBtn.disabled = true;
@@ -553,11 +561,25 @@
         return appendAll(row, lbl, inputEl);
       };
 
-      const fileInp = el("input", "dialog-text-input base-dlg-wide-text");
+      const fileInp = el("input", "visually-hidden");
       fileInp.id = "base-import-file";
       fileInp.type = "file";
       fileInp.accept = ".csv,.tsv,.xlsx";
+      fileInp.setAttribute("tabindex", "-1");
+      fileInp.setAttribute("aria-label", "가져올 파일 선택");
       fileInp.addEventListener("change", (ev) => { void handleFileSelect(ev); });
+      const filePickBtn = el("button", "dialog-btn", "파일 선택…");
+      filePickBtn.id = "btn-base-import-pick";
+      filePickBtn.type = "button";
+      filePickBtn.dataset.buttonWidth = "md";
+      filePickBtn.addEventListener("click", () => fileInp.click());
+      const fileNameSpan = el("span", "dialog-value", "선택된 파일 없음");
+      fileNameSpan.id = "base-import-file-name";
+      const filePickerWrap = appendAll(el("div", "base-import-file-row"), fileInp, filePickBtn, fileNameSpan);
+      const fileRow = el("div", "dialog-row");
+      const fileLbl = el("label", "dialog-label", "파일 (CSV·TSV·XLSX)");
+      fileLbl.setAttribute("for", "base-import-file");
+      appendAll(fileRow, fileLbl, filePickerWrap);
 
       const sheetSel = el("select", "sb-combo base-dlg-wide-pick");
       sheetSel.id = "base-import-sheet";
@@ -596,7 +618,7 @@
       status.setAttribute("aria-live", "polite");
 
       const body = appendAll(el("div", "dialog-body"),
-        mkRow("파일 (CSV·TSV·XLSX)", fileInp), sheetRow, mkRow("가져오기 방식", modeSel), nameRow, hdrLbl, preview, status
+        fileRow, sheetRow, mkRow("가져오기 방식", modeSel), nameRow, hdrLbl, preview, status
       );
 
       const cancelBtn = el("button", "dialog-btn", "취소");

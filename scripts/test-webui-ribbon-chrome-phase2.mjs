@@ -224,13 +224,10 @@ test("80px 리본 큰 단추 치수(74px·32px·12px/15px), 화살표 여백, �
   assert.match(toolbar, /#pdf-toolbar #pdf-rotation-badge, #pdf-toolbar #pdf-page-indicator/);
 });
 
-test("비리본 창(BASE·BOARD) #icon-toolbar는 숨은 그룹을 접어 구분선을 1개만 표시한다", async () => {
+test("비리본 창(BASE·BOARD)은 전용 도구 막대를 쓰므로 공용 #icon-toolbar 줄을 숨긴다", async () => {
   for (const mod of ["BASE", "BOARD"]) {
     const { document } = await openModule(mod);
-    const track = document.querySelector("#icon-toolbar .tb-scroll-track") || document.getElementById("icon-toolbar");
-    const visibleSeps = [...track.children].filter(
-      (el) => String(el.className).split(/\s+/).includes("tb-sep") && !el.hidden,
-    );
-    assert.equal(visibleSeps.length, 1, `${mod} #icon-toolbar should render exactly 1 separator, got ${visibleSeps.length}`);
+    const toolbar = document.getElementById("icon-toolbar");
+    assert.equal(toolbar.hidden, true, `${mod} should hide shared #icon-toolbar`);
   }
 });

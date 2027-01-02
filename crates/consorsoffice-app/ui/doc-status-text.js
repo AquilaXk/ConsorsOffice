@@ -56,7 +56,7 @@
     const el = document.getElementById("status-track-changes");
     if (!el) return;
     const editor = document.getElementById("doc-editor");
-    el.textContent = "변경 내용 추적:" + (editor?.dataset?.eoTrackChanges === "true" ? "켜짐" : "해제");
+    el.textContent = "변경 내용 추적: " + (editor?.dataset?.eoTrackChanges === "true" ? "켜짐" : "해제");
   }
 
   host.__CONSORSOFFICE_DOC_STATUS_TEXT__ = { statusTexts, render, syncTrackState };

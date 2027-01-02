@@ -577,7 +577,9 @@ select:focus-visible,
 .pdf-watermark-input { width: var(--control-width-md); }
 #pdf-toolbar { margin: 0 0 12px; padding: 0 8px; flex-wrap: nowrap; }
 .conv-source-row .sb-select[type="file"] { height: auto; max-width: 280px; }
+.conv-arrow-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-secondary); }
 .security-card { padding: 10px 12px; font-size: 12px; color: var(--ui-text); background: var(--ui-surface-raised); border: 1px solid var(--ui-border); border-radius: var(--radius-sm); }
+#conv-result-box:empty { display: none; }
 .canvas-stage[data-split-view="true"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 0.85fr);

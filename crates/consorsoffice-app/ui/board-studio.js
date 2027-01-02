@@ -1117,7 +1117,7 @@
       on("btn-board-add-text", () => { const st = (state.nodes.length % 6) * 28; addNode({ kind: "text", x: 120 + st, y: 120 + st, w: 200, h: 72, text: "텍스트" }); });
       on("btn-board-add-image", () => imageInputEl.click?.());
       imageInputEl.addEventListener("change", async () => { const f = imageInputEl.files?.[0]; if (f) { const buf = await f.arrayBuffer?.(); if (buf) await insertPictureFromBytes(new Uint8Array(buf), f.name); imageInputEl.value = ""; } });
-      on("btn-board-add-chart", () => { const st = (state.nodes.length % 5) * 28; addNode({ kind: "chart", chartType: "column", x: 140 + st, y: 140 + st, w: 340, h: 210, title: "분기 실적" }); });
+      on("btn-board-add-chart", () => { const st = (state.nodes.length % 5) * 28; addNode({ kind: "chart", chartType: "column", x: 140 + st, y: 140 + st, w: 340, h: 210, title: "차트" }); });
       on("btn-board-connect-ortho", () => setMode(mode === "connect-ortho" ? "select" : "connect-ortho"));
       on("btn-board-connect-curved", () => setMode(mode === "connect-curved" ? "select" : "connect-curved"));
       on("btn-board-front", () => reorderSelected(true));

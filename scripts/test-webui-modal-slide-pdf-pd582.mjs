@@ -96,10 +96,10 @@ test("PDF split and merge carry the two reference panes, titles, labels and acti
   assert.equal(split.querySelector(".dialog-section-title").textContent.trim(), "PDF 나누기 옵션");
   assert.deepEqual(
     Array.from(split.querySelectorAll('input[name="pdf-split-kind"]'), (el) => el.closest("label").textContent.trim()),
-    ["원본 PDF에서 나누기 할 페이지 번호나 범위를 입력하세요", "원본 PDF에서 삭제할 페이지 번호나 범위를 입력하세요"],
+    ["나눌 페이지 범위", "삭제할 페이지 범위"],
   );
   assert.equal(byId(h, "pdf-split-delete-radio").disabled, true);
-  assert.equal(byId(h, "pdf-splitmerge-range").getAttribute("placeholder"), "예) 1, 3, 5-7");
+  assert.equal(byId(h, "pdf-splitmerge-range").getAttribute("placeholder"), "1, 3, 5-7");
   assert.equal(byId(h, "pdf-split-filename").value, "계약서.pdf");
 
   byId(h, "pdf-split-individual").checked = true;

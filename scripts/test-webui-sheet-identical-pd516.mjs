@@ -365,5 +365,5 @@ test("SHEET 상황 메뉴·파일 메뉴: 참조 배열과 로컬 전용 백스�
   const nav = [...backstage.querySelectorAll(".file-backstage-nav-item")].map((n) => n.textContent.trim());
   assert.deepEqual(nav, ["새 문서", "열기", "저장", "다른 이름으로 저장", "내보내기", "인쇄", "문서 정보", "옵션"]);
   assert.equal(nav.includes("전자 메일 공유"), false);
-  assert.equal(backstage.querySelector(".file-backstage-filter")?.textContent.trim(), "SHEET만 보기");
+  assert.equal(backstage.querySelector(".file-backstage-filter")?.textContent.trim(), "스프레드시트만 보기");
 });

@@ -2,8 +2,8 @@
   "use strict";
 
   const NEW_DOCUMENT_LABELS = Object.freeze({
-    DOC: "문서 (DOCX)", HWP: "HWP 문서 (HWP/HWPX)", SHEET: "스프레드시트 (XLSX)",
-    SLIDE: "프레젠테이션 (PPTX)", BASE: "데이터베이스 (BASE)", BOARD: "보드 (BOARD)", PDF: "PDF 스튜디오", CONV: "포맷 변환기",
+    DOC: "문서 (DOCX)", PAGES: "Pages 문서 (.pages)", HWP: "HWP 문서 (HWP/HWPX)", SHEET: "스프레드시트 (XLSX)",
+    SLIDE: "프레젠테이션 (PPTX)", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF", CONV: "포맷 변환기",
   });
 
   const EXCLUDED_PALETTE_SUFFIX = Object.freeze({

@@ -233,8 +233,14 @@ test("pdf: prints opened card text, stamp, watermark, rotation, and active form 
   doc.getElementById("pdf-watermark-layer").textContent = "사내한";
   doc.getElementById("pdf-rotation-badge").textContent = "회전: 90°";
   doc.getElementById("pdf-acroform-grid").hidden = false;
-  doc.getElementById("pdf-form-applicant").value = "이서연";
-  doc.getElementById("pdf-form-dept").value = "기획팀";
+  const extracted = doc.getElementById("pdf-form-extracted");
+  extracted.hidden = false;
+  for (const [name, value] of [["신청인", "이서연"], ["부서", "기획팀"]]) {
+    const inp = doc.createElement("input");
+    inp.dataset.pdfFormField = name;
+    inp.value = value;
+    extracted.appendChild(inp);
+  }
 
   await t.print();
   assert.equal(t.printed.length, 1, t.feedback());

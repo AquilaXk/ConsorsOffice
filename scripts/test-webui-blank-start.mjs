@@ -54,12 +54,15 @@ test("the PDF screen without a file shows only an empty work area, and a file br
   const pane = byId(document, "pane-pdf");
   assert.equal(pane.dataset.empty, "true");
   assert.equal(byId(document, "pdf-empty-hint"), null, "no instruction sentence");
-  for (const id of ["pdf-form-applicant", "pdf-form-dept", "pdf-watermark-input"]) {
-    assert.equal(byId(document, id).value, "", id);
-  }
+  assert.equal(byId(document, "pdf-empty-state"), null, "no lone centered empty-open overlay");
+  assert.equal(byId(document, "btn-pdf-empty-open"), null, "no lone centered empty-open button");
+  assert.equal(byId(document, "pdf-form-applicant"), null, "no hardcoded applicant field");
+  assert.equal(byId(document, "pdf-form-dept"), null, "no hardcoded dept field");
+  assert.equal(byId(document, "btn-pdf-open").disabled, false, "top toolbar open button is always enabled");
+  assert.equal(byId(document, "pdf-watermark-input").value, "", "pdf-watermark-input");
   assert.equal(byId(document, "pdf-stamp-badge").textContent, "");
   assert.equal(byId(document, "pdf-page-card").hidden, true);
-  const controls = ["btn-pdf-rotate", "pdf-stamp-select", "pdf-watermark-input", "btn-pdf-apply"];
+  const controls = ["btn-pdf-rotate", "pdf-stamp-select", "pdf-watermark-input", "btn-pdf-apply", "btn-pdf-split", "btn-pdf-spreadsheet-split"];
   for (const id of controls) assert.equal(byId(document, id).disabled, true, id + " is disabled without a file");
   const css = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/styles.css", import.meta.url)));
   assert.match(css, /\.pdf-page-card\[hidden\][^{]*\{\s*display:\s*none/);

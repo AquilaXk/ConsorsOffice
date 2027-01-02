@@ -52,6 +52,7 @@ mod pdf_edit_incremental_sanitize;
 mod pdf_edit_incremental_val;
 mod pdf_edit_incremental_writer;
 mod pdf_edit_incremental_xref;
+mod pdf_edit_ink;
 mod pdf_edit_inspect;
 mod pdf_edit_job;
 mod pdf_edit_labels;

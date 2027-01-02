@@ -11,10 +11,13 @@
 //! placement matrix ([`upright_matrix`]) turns the overlay back into the page's own space.
 
 use crate::pdf_edit_budget::{
-    MAX_FORM_CHARS, MAX_FORM_FIELDS, MAX_MARKUP_CHARS, MAX_OVERLAY_CHARS, MAX_REDACTION_REGIONS,
-    MAX_REDACT_COORD_PT,
+    MAX_FORM_CHARS, MAX_FORM_FIELDS, MAX_INK_COORD, MAX_INK_POINTS_PER_STROKE, MAX_INK_STROKES,
+    MAX_INK_TOTAL_POINTS, MAX_INK_WIDTH_PT, MAX_MARKUP_CHARS, MAX_OVERLAY_CHARS,
+    MAX_REDACTION_REGIONS, MAX_REDACT_COORD_PT, MIN_INK_WIDTH_PT,
 };
-use crate::pdf_edit_wire::{OverlayKind, WireForm, WireFormField, WireMarkup, WireRedaction};
+use crate::pdf_edit_wire::{
+    OverlayKind, WireForm, WireFormField, WireInkStroke, WireMarkup, WireRedaction,
+};
 
 /// Space between the stamp and the edges of the page (points).
 const STAMP_MARGIN: f32 = 36.0;
@@ -38,11 +41,12 @@ pub const MSG_MARKUP_STYLE: &str = "지원하지 않는 주석 종류 또는 색
 pub const MSG_FORM_TEXT: &str = "양식 필드 값은 줄바꿈 없이 200자 이내여야 합니다.";
 pub const MSG_FORM_NAME: &str = "양식 필드 이름은 256자 이내여야 합니다.";
 pub const MSG_REDACT_REGION: &str = "영구 가리기 영역 좌표가 올바르지 않습니다.";
+pub const MSG_INK_STROKE: &str = "잉크 주석 데이터(쪽·색상·굵기·좌표)가 올바르지 않습니다.";
 
 /// Longest generic form field name accepted from the page (characters).
 const MAX_FORM_NAME_CHARS: usize = 256;
 
-/// What is laid over or written into the pages: watermark, first-page stamp, phrase markup, form edits, and physical redactions.
+/// What is laid over or written into the pages: watermark, first-page stamp, phrase markup, form edits, physical redactions, and freehand ink strokes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Overlay {
     pub watermark: Option<String>,
@@ -51,6 +55,7 @@ pub struct Overlay {
     pub form: WireForm,
     pub fields: Vec<WireFormField>,
     pub redactions: Vec<WireRedaction>,
+    pub ink_strokes: Vec<WireInkStroke>,
 }
 
 impl Overlay {
@@ -63,6 +68,7 @@ impl Overlay {
             form: WireForm::default(),
             fields: Vec::new(),
             redactions: Vec::new(),
+            ink_strokes: Vec::new(),
         })
     }
 
@@ -160,7 +166,7 @@ pub fn parse_markup(
     }))
 }
 
-fn parse_hex_rgb(raw: &str) -> Option<[u8; 3]> {
+pub fn parse_hex_rgb(raw: &str) -> Option<[u8; 3]> {
     let hex = raw.strip_prefix('#')?;
     if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
@@ -170,6 +176,78 @@ fn parse_hex_rgb(raw: &str) -> Option<[u8; 3]> {
         u8::from_str_radix(&hex[2..4], 16).ok()?,
         u8::from_str_radix(&hex[4..6], 16).ok()?,
     ])
+}
+
+/// Validates and parses an ink `#RRGGBB` hex color string fail-closed (PD-262).
+pub fn parse_ink_color(raw: &str) -> Result<[u8; 3], String> {
+    parse_hex_rgb(raw.trim()).ok_or_else(|| MSG_INK_STROKE.to_string())
+}
+
+/// Validates and normalizes freehand ink strokes fail-closed against PD-262 limits:
+/// at most [`MAX_INK_STROKES`] strokes, [`MAX_INK_POINTS_PER_STROKE`] points per stroke,
+/// [`MAX_INK_TOTAL_POINTS`] total points, `page >= 1`, finite width in
+/// [`MIN_INK_WIDTH_PT`]..=[`MAX_INK_WIDTH_PT`], and finite coordinates in `0.0..=`[`MAX_INK_COORD`].
+pub fn parse_ink_strokes(strokes: &[WireInkStroke]) -> Result<Vec<WireInkStroke>, String> {
+    if strokes.len() > MAX_INK_STROKES {
+        return Err(format!(
+            "PDF 잉크 주석 수가 한도({MAX_INK_STROKES}개)를 초과합니다."
+        ));
+    }
+    let mut total_points = 0usize;
+    let mut out = Vec::with_capacity(strokes.len());
+    for stroke in strokes {
+        if stroke.page == 0
+            || !stroke.width.is_finite()
+            || !(MIN_INK_WIDTH_PT..=MAX_INK_WIDTH_PT).contains(&stroke.width)
+            || stroke.points.is_empty()
+        {
+            return Err(MSG_INK_STROKE.to_string());
+        }
+        if stroke.points.len() > MAX_INK_POINTS_PER_STROKE {
+            return Err(format!(
+                "잉크 획 하나의 점 수가 한도({MAX_INK_POINTS_PER_STROKE}개)를 초과합니다."
+            ));
+        }
+        total_points = total_points
+            .checked_add(stroke.points.len())
+            .ok_or_else(|| MSG_INK_STROKE.to_string())?;
+        if total_points > MAX_INK_TOTAL_POINTS {
+            return Err(format!(
+                "전체 잉크 주석 점 수가 한도({MAX_INK_TOTAL_POINTS}개)를 초과합니다."
+            ));
+        }
+        for dim in [stroke.view_width, stroke.view_height]
+            .into_iter()
+            .flatten()
+        {
+            if !dim.is_finite() || dim <= 0.0 || dim > MAX_INK_COORD {
+                return Err(MSG_INK_STROKE.to_string());
+            }
+        }
+        let mut points = Vec::with_capacity(stroke.points.len());
+        for &[x, y] in &stroke.points {
+            if !x.is_finite()
+                || !y.is_finite()
+                || !(0.0..=MAX_INK_COORD).contains(&x)
+                || !(0.0..=MAX_INK_COORD).contains(&y)
+            {
+                return Err(MSG_INK_STROKE.to_string());
+            }
+            points.push([
+                if x == 0.0 { 0.0 } else { x },
+                if y == 0.0 { 0.0 } else { y },
+            ]);
+        }
+        out.push(WireInkStroke {
+            page: stroke.page,
+            color_rgb: stroke.color_rgb,
+            width: stroke.width,
+            points,
+            view_width: stroke.view_width,
+            view_height: stroke.view_height,
+        });
+    }
+    Ok(out)
 }
 
 /// Validates and trims interactive form field edits (`Some("")` clears an existing field).

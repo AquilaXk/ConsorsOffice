@@ -16,7 +16,7 @@ use crate::pdf_edit_budget;
 use crate::pdf_edit_budget::{Jobs, MSG_BUSY, MSG_MEMORY, MSG_TIMEOUT, MSG_WORKER_DIED};
 use crate::pdf_edit_fixtures::{hand_written_with_xref, hidden_object_stream_bomb, sample_pdf};
 use crate::pdf_edit_supervisor::Supervisor;
-use crate::pdf_edit_wire::{BatchHead, BuildHead, OverlayKind, PagePlan, WireForm};
+use crate::pdf_edit_wire::{BatchHead, BuildHead, OverlayKind, PagePlan, WireForm, WireInkStroke};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -57,6 +57,7 @@ fn head(pages: Vec<PagePlan>, sources: usize) -> BuildHead {
         form: WireForm::default(),
         fields: Vec::new(),
         redactions: Vec::new(),
+        ink_strokes: Vec::new(),
     }
 }
 
@@ -97,6 +98,28 @@ fn a_file_is_inspected_and_built_by_the_worker() {
         rotates,
         ["Horizontal", "Flipped", "Horizontal", "Horizontal"]
     );
+}
+
+#[test]
+fn worker_persists_ink_annotations_across_process_boundary() {
+    let supervisor = normal();
+    let source = Arc::new(sample_pdf(1, 1, &[]));
+    let mut h = head(plan(1, 0), 1);
+    h.ink_strokes.push(WireInkStroke {
+        page: 1,
+        color_rgb: [220, 38, 38],
+        width: 4.0,
+        points: vec![[20.0, 30.0], [120.0, 140.0]],
+        view_width: Some(595.0),
+        view_height: Some(842.0),
+    });
+    let built = supervisor
+        .build(&[source], &h, &mut no_overlay)
+        .expect("worker build with ink");
+    let text = String::from_utf8_lossy(&built.bytes);
+    assert!(text.contains("/Subtype /Ink"));
+    assert!(text.contains("/InkList"));
+    assert!(text.contains("/AP"));
 }
 
 #[test]
@@ -152,6 +175,7 @@ fn a_split_batch_builds_each_range_in_one_worker() {
         form: WireForm::default(),
         fields: Vec::new(),
         redactions: Vec::new(),
+        ink_strokes: Vec::new(),
     };
     let stand_in = sample_pdf(9, 1, &[]);
     let mut asked = 0usize;

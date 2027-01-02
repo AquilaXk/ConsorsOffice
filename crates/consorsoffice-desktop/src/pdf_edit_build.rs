@@ -33,12 +33,14 @@ use crate::pdf_edit_carry::{
     skipped_fields_sentence, Carry, Copies, Warnings, MSG_CATALOG_SIGNATURE,
 };
 use crate::pdf_edit_forms::{process_forms, write_catalog_acroform, PageGeom};
+use crate::pdf_edit_ink::write_page_ink_annotations;
 use crate::pdf_edit_inspect::{open_pdf, page_content_bytes, resource_entries, Limits};
 use crate::pdf_edit_outlines::preserve_outlines;
-use crate::pdf_edit_overlay::{upright_matrix, Overlay};
+use crate::pdf_edit_overlay::{parse_ink_strokes, upright_matrix, Overlay};
 use crate::pdf_edit_preserve::{preserve_page_annots, MarkupKey, PageDestMap};
 use crate::pdf_edit_redact::{redact_page_stream, redaction_rect, verify_zero_residual_redactions};
 use crate::pdf_edit_text_pos::add_page_phrase_markups;
+use crate::pdf_edit_wire::WireInkStroke;
 pub use crate::pdf_edit_wire::{Built, OverlayKind, OverlayMaker, PagePlan};
 use crate::pdf_extract::{extract, extract_redacted_page_xobject, ExtractionQuery};
 use hayro::hayro_interpret::InterpreterCache;
@@ -176,6 +178,19 @@ pub fn build(
             .or_default()
             .push(redaction_rect(region));
     }
+    let validated_ink = parse_ink_strokes(&overlay.ink_strokes)?;
+    let mut ink_by_page: HashMap<usize, Vec<&WireInkStroke>> = HashMap::new();
+    for stroke in &validated_ink {
+        let page_num = stroke.page as usize;
+        if page_num == 0 || page_num > pages.len() {
+            return Err(format!(
+                "잉크 주석 대상 쪽({})이 문서 쪽 수({})를 벗어났습니다.",
+                stroke.page,
+                pages.len()
+            ));
+        }
+        ink_by_page.entry(page_num - 1).or_default().push(stroke);
+    }
     let fallback_warning = match crate::pdf_edit_incremental::try_incremental_build(
         sources,
         pages,
@@ -298,6 +313,20 @@ pub fn build(
                 &mut added_markups,
                 &mut total_annots,
                 &mut seen_markups,
+            )?;
+            page_annots[n].extend(added);
+        }
+        if let Some(strokes) = ink_by_page.get(&n) {
+            let added = write_page_ink_annotations(
+                &mut out,
+                &mut next,
+                strokes,
+                place.width,
+                place.height,
+                place.rotate,
+                (0.0, 0.0),
+                page_ref,
+                &mut total_annots,
             )?;
             page_annots[n].extend(added);
         }

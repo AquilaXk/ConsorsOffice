@@ -104,6 +104,7 @@ impl PdfEngine for ChildEngine {
             form: overlay.form.clone(),
             fields: overlay.fields.clone(),
             redactions: overlay.redactions.clone(),
+            ink_strokes: overlay.ink_strokes.clone(),
         };
         self.supervisor
             .build(sources, &head, &mut |width, height, kind| {
@@ -130,6 +131,7 @@ impl PdfEngine for ChildEngine {
             form: overlay.form.clone(),
             fields: overlay.fields.clone(),
             redactions: overlay.redactions.clone(),
+            ink_strokes: overlay.ink_strokes.clone(),
         };
         self.supervisor.build_batch(
             sources,

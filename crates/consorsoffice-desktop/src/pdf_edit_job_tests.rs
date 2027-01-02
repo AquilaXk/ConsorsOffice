@@ -437,3 +437,80 @@ fn pdf_page_render_makes_a_bounded_jpeg_and_maps_merged_pages_to_their_source() 
         "out-of-range page refused"
     );
 }
+
+#[test]
+fn pdf_edit_save_args_and_ink_op_are_backward_compatible_and_fail_closed() {
+    // Omitting inkStrokes keeps 100% compatibility with existing callers.
+    let legacy: PdfEditSaveArgs = serde_json::from_str(r#"{"fileName":"out.pdf"}"#).unwrap();
+    assert_eq!(legacy.file_name.as_deref(), Some("out.pdf"));
+    assert_eq!(legacy.open_password, None);
+    assert_eq!(legacy.ink_strokes, None);
+
+    let empty: PdfEditSaveArgs = serde_json::from_str(r#"{}"#).unwrap();
+    assert_eq!(empty, PdfEditSaveArgs::default());
+
+    // Accepts camelCase inkStrokes (including pdf-studio.js `id` and optional viewWidth/viewHeight).
+    let with_ink: PdfEditSaveArgs = serde_json::from_str(
+        r##"{"fileName":"signed.pdf","inkStrokes":[{"id":7,"page":1,"color":"#dc2626","width":4.0,"points":[[20,30],[120,140]],"viewWidth":595,"viewHeight":842}]}"##,
+    )
+    .unwrap();
+    let strokes = with_ink.ink_strokes.as_deref().unwrap();
+    assert_eq!(strokes.len(), 1);
+    assert_eq!(strokes[0].page, 1);
+    assert_eq!(strokes[0].color, "#dc2626");
+
+    // Accepts snake_case ink_strokes too.
+    let snake: PdfEditSaveArgs = serde_json::from_str(
+        r##"{"ink_strokes":[{"page":1,"color":"#2563eb","width":2.0,"points":[[10,10],[40,40]]}]}"##,
+    )
+    .unwrap();
+    assert_eq!(snake.ink_strokes.as_ref().map(Vec::len), Some(1));
+
+    // Unknown fields rejected.
+    assert!(serde_json::from_str::<PdfEditSaveArgs>(r#"{"unknown":1}"#).is_err());
+    assert!(serde_json::from_str::<PdfEditOp>(
+        r##"{"kind":"ink","strokes":[{"page":1,"color":"#111827","width":2,"points":[[1,2]],"extra":true}]}"##
+    )
+    .is_err());
+
+    // Valid ink op & prepare_save_session persist /Subtype /Ink in output PDF.
+    let s = session(2);
+    let prepared = prepare_save_session(s, with_ink.ink_strokes.as_deref()).unwrap();
+    let built = prepared.render(None, &engine()).unwrap();
+    let text = String::from_utf8_lossy(&built.bytes);
+    assert!(text.contains("/Subtype /Ink"));
+    assert!(text.contains("/InkList"));
+    assert!(text.contains("/AP"));
+
+    // Invalid ink inputs fail closed before save.
+    let bad_color = vec![InkStrokeInput {
+        id: None,
+        page: 1,
+        color: "not-hex".to_string(),
+        width: 2.0,
+        points: vec![[10.0, 20.0]],
+        view_width: None,
+        view_height: None,
+    }];
+    assert!(prepare_save_session(session(1), Some(&bad_color)).is_err());
+
+    let bad_page = vec![InkStrokeInput {
+        id: None,
+        page: 3,
+        color: "#111827".to_string(),
+        width: 2.0,
+        points: vec![[10.0, 20.0]],
+        view_width: None,
+        view_height: None,
+    }];
+    assert!(prepare_save_session(session(1), Some(&bad_page)).is_err());
+
+    // PdfEditOp::Ink applies cleanly.
+    let mut s2 = session(1);
+    let ink_op: PdfEditOp = serde_json::from_str(
+        r##"{"kind":"ink","strokes":[{"page":1,"color":"#16a34a","width":3,"points":[[5,5],[50,50]]}]}"##,
+    )
+    .unwrap();
+    apply(&mut s2, ink_op).unwrap();
+    assert_eq!(s2.overlay().ink_strokes.len(), 1);
+}

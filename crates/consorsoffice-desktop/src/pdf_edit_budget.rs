@@ -75,6 +75,18 @@ pub const MAX_FORM_FIELDS: usize = 2_048;
 pub const MAX_REDACTION_REGIONS: usize = 256;
 /// Maximum absolute coordinate or dimension in points accepted for a redaction rectangle.
 pub const MAX_REDACT_COORD_PT: f32 = 100_000.0;
+/// Most freehand ink strokes accepted in one PDF edit build (PD-262).
+pub const MAX_INK_STROKES: usize = 512;
+/// Most points accepted in a single freehand ink stroke (PD-262).
+pub const MAX_INK_POINTS_PER_STROKE: usize = 2_048;
+/// Most cumulative points accepted across all freehand ink strokes in one build (PD-262).
+pub const MAX_INK_TOTAL_POINTS: usize = 65_536;
+/// Narrowest freehand ink stroke width in points (PD-262).
+pub const MIN_INK_WIDTH_PT: f32 = 1.0;
+/// Widest freehand ink stroke width in points (PD-262).
+pub const MAX_INK_WIDTH_PT: f32 = 24.0;
+/// Maximum coordinate or viewport dimension accepted for an ink stroke (PD-262).
+pub const MAX_INK_COORD: f32 = 100_000.0;
 /// Pages between two looks at the deadline, as a mask (a power of two minus one).
 pub const PAGES_PER_CHECK_MASK: usize = 63;
 /// Most nodes (numbers, names, strings, arrays, dictionaries) read from one object that is carried

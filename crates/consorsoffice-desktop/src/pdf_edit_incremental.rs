@@ -37,6 +37,7 @@ use crate::pdf_edit_incremental_sanitize::{
 use crate::pdf_edit_incremental_val::{scan_pdf_writer_chunk, IncVal};
 use crate::pdf_edit_incremental_writer::IncWriter;
 use crate::pdf_edit_incremental_xref::{inspect_xref, XRefInspectResult};
+use crate::pdf_edit_ink::write_page_ink_annotations;
 use crate::pdf_edit_inspect::{check_page_limits, open_pdf, open_scanned_within, Limits};
 use crate::pdf_edit_overlay::{upright_matrix, Overlay};
 use crate::pdf_edit_preserve::{
@@ -44,7 +45,7 @@ use crate::pdf_edit_preserve::{
 };
 use crate::pdf_edit_text_pos::add_page_phrase_markups_in_space;
 use crate::pdf_edit_value::Budget;
-use crate::pdf_edit_wire::{OverlayKind, OverlayMaker, PagePlan};
+use crate::pdf_edit_wire::{OverlayKind, OverlayMaker, PagePlan, WireInkStroke};
 use crate::pdf_extract::{extract, ExtractionQuery};
 use hayro::hayro_interpret::InterpreterCache;
 use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjectIdentifier, Stream};
@@ -470,6 +471,12 @@ fn process_incremental_pages(
     added_markups: &mut usize,
 ) -> Result<bool, String> {
     let interp_cache = overlay.markup.as_ref().map(|_| InterpreterCache::new());
+    let mut ink_by_page: HashMap<usize, Vec<&WireInkStroke>> = HashMap::new();
+    for stroke in &overlay.ink_strokes {
+        if let Some(idx) = (stroke.page as usize).checked_sub(1) {
+            ink_by_page.entry(idx).or_default().push(stroke);
+        }
+    }
     let mut wrote_visual_edit = false;
     for (idx, (plan, &page_id)) in pages.iter().zip(page_ids).enumerate() {
         deadline.check()?;
@@ -559,6 +566,43 @@ fn process_incremental_pages(
                 total_annots,
                 &mut seen_markups,
                 false,
+            )?;
+            if !added.is_empty() {
+                let offsets = scan_pdf_writer_chunk(&chunk)?;
+                writer.append_chunk(&chunk)?;
+                writer.advance_next_to(next)?;
+                for r in added {
+                    let obj_id = ObjectIdentifier::new(
+                        u32::try_from(r.get()).map_err(|_| "주석 번호 오류")?,
+                        0,
+                    );
+                    if page_id.gen_number != 0 {
+                        patch_annot_parent_ref(writer, &chunk, &offsets, obj_id, page_id, budget)?;
+                    }
+                    pending_annots[idx].push(obj_id);
+                }
+                page_dirty[idx] = true;
+                wrote_visual_edit = true;
+            }
+        }
+        if let Some(strokes) = ink_by_page.get(&idx) {
+            let mut chunk = Chunk::new();
+            let mut next = writer.peek_next_ref()?;
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "PDF page crop-box offset is stored in f32"
+            )]
+            let origin_offset = (crop.x0 as f32, crop.y0 as f32);
+            let added = write_page_ink_annotations(
+                &mut chunk,
+                &mut next,
+                strokes,
+                width,
+                height,
+                new_rot,
+                origin_offset,
+                Ref::new(page_ref_i32),
+                total_annots,
             )?;
             if !added.is_empty() {
                 let offsets = scan_pdf_writer_chunk(&chunk)?;

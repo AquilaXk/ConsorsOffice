@@ -210,6 +210,56 @@ impl PartialEq for WireRedaction {
 
 impl Eq for WireRedaction {}
 
+/// One freehand ink stroke annotation on a 1-based output page (ISO 32000-1 §12.5.6.13, PD-262).
+/// Coordinates are in top-left viewport space (`0.0..=100_000.0`) and mapped to bottom-left PDF
+/// page coordinates using optional `view_width`/`view_height` (or page dimensions when omitted).
+#[derive(Clone, Debug)]
+pub struct WireInkStroke {
+    pub page: u32,
+    pub color_rgb: [u8; 3],
+    pub width: f32,
+    pub points: Vec<[f32; 2]>,
+    pub view_width: Option<f32>,
+    pub view_height: Option<f32>,
+}
+
+impl WireInkStroke {
+    #[inline]
+    fn norm_bits(v: f32) -> u32 {
+        if v == 0.0 {
+            0.0_f32.to_bits()
+        } else {
+            v.to_bits()
+        }
+    }
+
+    #[inline]
+    fn opt_bits(v: Option<f32>) -> Option<u32> {
+        v.map(Self::norm_bits)
+    }
+}
+
+impl PartialEq for WireInkStroke {
+    fn eq(&self, other: &Self) -> bool {
+        self.page == other.page
+            && self.color_rgb == other.color_rgb
+            && Self::norm_bits(self.width) == Self::norm_bits(other.width)
+            && Self::opt_bits(self.view_width) == Self::opt_bits(other.view_width)
+            && Self::opt_bits(self.view_height) == Self::opt_bits(other.view_height)
+            && self.points.len() == other.points.len()
+            && self
+                .points
+                .iter()
+                .zip(&other.points)
+                .all(|(&[ax, ay], &[bx, by])| {
+                    Self::norm_bits(ax) == Self::norm_bits(bx)
+                        && Self::norm_bits(ay) == Self::norm_bits(by)
+                })
+    }
+}
+
+impl Eq for WireInkStroke {}
+
 /// Makes the PDF of an overlay or widget appearance of `width` x `height` points.
 /// The shell makes them: the worker process has no fonts and no files.
 pub type OverlayMaker<'a> = dyn FnMut(f32, f32, OverlayKind) -> Result<Vec<u8>, String> + 'a;
@@ -268,6 +318,8 @@ pub fn from_worker_cap(tag: u8) -> usize {
     }
 }
 
+/// Largest [`BuildHead`] payload: 5,000 pages, overlay/form/redaction edits, and up to 65,536 ink points.
+pub const MAX_BUILD_HEAD_BYTES: usize = 1024 * 1024;
 /// Largest [`BatchHead`] payload: 200 files of 5,000 pages of 12 bytes plus the overlay texts.
 pub const MAX_BATCH_HEAD_BYTES: usize = 16 * 1024 * 1024;
 
@@ -275,8 +327,7 @@ pub const MAX_BATCH_HEAD_BYTES: usize = 16 * 1024 * 1024;
 pub fn from_shell_cap(tag: u8) -> usize {
     match tag {
         REQ_INSPECT | REQ_RENDER | REQ_RENDER_PAGE | SOURCE => MAX_FRAME_BYTES,
-        // 5,000 pages of 10 bytes, two 100-character texts and the counts.
-        REQ_BUILD => 128 * 1024,
+        REQ_BUILD => MAX_BUILD_HEAD_BYTES,
         REQ_BUILD_BATCH => MAX_BATCH_HEAD_BYTES,
         OVERLAY_REPLY => 16 * 1_048_576,
         OVERLAY_FAIL => 4096,
@@ -317,6 +368,17 @@ const MAX_HEAD_FORM_FIELDS: usize = 2048;
 const MAX_HEAD_REDACTIONS: usize = 256;
 /// Maximum absolute coordinate/dimension accepted on the wire (points).
 const MAX_HEAD_REDACT_COORD: f32 = 100_000.0;
+/// Most freehand ink strokes encoded in a [`BuildHead`] (PD-262).
+const MAX_HEAD_INK_STROKES: usize = 512;
+/// Most points per freehand ink stroke encoded in a [`BuildHead`] (PD-262).
+const MAX_HEAD_INK_POINTS_PER_STROKE: usize = 2_048;
+/// Most cumulative points across all freehand ink strokes in a [`BuildHead`] (PD-262).
+const MAX_HEAD_INK_TOTAL_POINTS: usize = 65_536;
+/// Allowed ink stroke width range on the wire (points).
+const MIN_HEAD_INK_WIDTH: f32 = 1.0;
+const MAX_HEAD_INK_WIDTH: f32 = 24.0;
+/// Maximum ink coordinate or viewport dimension accepted on the wire.
+const MAX_HEAD_INK_COORD: f32 = 100_000.0;
 
 /// The plan of a build, sent before the sources.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -329,6 +391,7 @@ pub struct BuildHead {
     pub form: WireForm,
     pub fields: Vec<WireFormField>,
     pub redactions: Vec<WireRedaction>,
+    pub ink_strokes: Vec<WireInkStroke>,
 }
 
 fn put_text(out: &mut Vec<u8>, text: &Option<String>) {
@@ -362,8 +425,23 @@ struct OverlayHead {
     form: WireForm,
     fields: Vec<WireFormField>,
     redactions: Vec<WireRedaction>,
+    ink_strokes: Vec<WireInkStroke>,
 }
 
+fn put_opt_f32(out: &mut Vec<u8>, value: Option<f32>) {
+    match value {
+        None => out.push(0),
+        Some(v) => {
+            out.push(1);
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "wire encoder writes all BuildHead overlay sections sequentially"
+)]
 fn put_overlay_head(
     out: &mut Vec<u8>,
     watermark: &Option<String>,
@@ -372,6 +450,7 @@ fn put_overlay_head(
     form: &WireForm,
     fields: &[WireFormField],
     redactions: &[WireRedaction],
+    ink_strokes: &[WireInkStroke],
 ) {
     put_text(out, watermark);
     put_text(out, stamp);
@@ -400,6 +479,95 @@ fn put_overlay_head(
         out.extend_from_slice(&region.height.to_le_bytes());
         out.push(u8::from(region.verify_zero_residual));
     }
+    out.extend_from_slice(
+        &u32::try_from(ink_strokes.len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
+    for stroke in ink_strokes {
+        out.extend_from_slice(&stroke.page.to_le_bytes());
+        out.extend_from_slice(&stroke.color_rgb);
+        out.extend_from_slice(&stroke.width.to_le_bytes());
+        put_opt_f32(out, stroke.view_width);
+        put_opt_f32(out, stroke.view_height);
+        out.extend_from_slice(
+            &u32::try_from(stroke.points.len())
+                .unwrap_or(u32::MAX)
+                .to_le_bytes(),
+        );
+        for &[x, y] in &stroke.points {
+            out.extend_from_slice(&x.to_le_bytes());
+            out.extend_from_slice(&y.to_le_bytes());
+        }
+    }
+}
+
+fn read_opt_positive_coord(at: &mut Cursor<'_>) -> Option<Option<f32>> {
+    match at.take(1)?[0] {
+        0 => Some(None),
+        1 => {
+            let v = at.f32()?;
+            if !v.is_finite() || v <= 0.0 || v > MAX_HEAD_INK_COORD {
+                return None;
+            }
+            Some(Some(v))
+        }
+        _ => None,
+    }
+}
+
+fn read_ink_strokes(at: &mut Cursor<'_>) -> Option<Vec<WireInkStroke>> {
+    let ink_count = at.u32()? as usize;
+    if ink_count > MAX_HEAD_INK_STROKES {
+        return None;
+    }
+    let mut total_points = 0usize;
+    let mut strokes = Vec::with_capacity(ink_count);
+    for _ in 0..ink_count {
+        let page = at.u32()?;
+        let color_rgb: [u8; 3] = at.take(3)?.try_into().ok()?;
+        let width = at.f32()?;
+        let view_width = read_opt_positive_coord(at)?;
+        let view_height = read_opt_positive_coord(at)?;
+        let point_count = at.u32()? as usize;
+        if page == 0
+            || !width.is_finite()
+            || !(MIN_HEAD_INK_WIDTH..=MAX_HEAD_INK_WIDTH).contains(&width)
+            || point_count == 0
+            || point_count > MAX_HEAD_INK_POINTS_PER_STROKE
+        {
+            return None;
+        }
+        total_points = total_points.checked_add(point_count)?;
+        if total_points > MAX_HEAD_INK_TOTAL_POINTS {
+            return None;
+        }
+        let mut points = Vec::with_capacity(point_count);
+        for _ in 0..point_count {
+            let x = at.f32()?;
+            let y = at.f32()?;
+            if !x.is_finite()
+                || !y.is_finite()
+                || !(0.0..=MAX_HEAD_INK_COORD).contains(&x)
+                || !(0.0..=MAX_HEAD_INK_COORD).contains(&y)
+            {
+                return None;
+            }
+            points.push([
+                if x == 0.0 { 0.0 } else { x },
+                if y == 0.0 { 0.0 } else { y },
+            ]);
+        }
+        strokes.push(WireInkStroke {
+            page,
+            color_rgb,
+            width,
+            points,
+            view_width,
+            view_height,
+        });
+    }
+    Some(strokes)
 }
 
 fn read_overlay_head(at: &mut Cursor<'_>) -> Option<OverlayHead> {
@@ -459,6 +627,7 @@ fn read_overlay_head(at: &mut Cursor<'_>) -> Option<OverlayHead> {
             verify_zero_residual,
         });
     }
+    let ink_strokes = read_ink_strokes(at)?;
     Some(OverlayHead {
         watermark,
         stamp,
@@ -466,6 +635,7 @@ fn read_overlay_head(at: &mut Cursor<'_>) -> Option<OverlayHead> {
         form,
         fields,
         redactions,
+        ink_strokes,
     })
 }
 
@@ -515,6 +685,7 @@ impl BuildHead {
             &self.form,
             &self.fields,
             &self.redactions,
+            &self.ink_strokes,
         );
         encode_pages(&mut out, &self.pages);
         out
@@ -540,6 +711,7 @@ impl BuildHead {
             form: overlay.form,
             fields: overlay.fields,
             redactions: overlay.redactions,
+            ink_strokes: overlay.ink_strokes,
         })
     }
 }
@@ -558,6 +730,7 @@ pub struct BatchHead {
     pub form: WireForm,
     pub fields: Vec<WireFormField>,
     pub redactions: Vec<WireRedaction>,
+    pub ink_strokes: Vec<WireInkStroke>,
 }
 
 impl BatchHead {
@@ -583,6 +756,7 @@ impl BatchHead {
             &self.form,
             &self.fields,
             &self.redactions,
+            &self.ink_strokes,
         );
         for job in &self.jobs {
             out.extend_from_slice(&u32::try_from(job.len()).unwrap_or(u32::MAX).to_le_bytes());
@@ -625,6 +799,7 @@ impl BatchHead {
             form: overlay.form,
             fields: overlay.fields,
             redactions: overlay.redactions,
+            ink_strokes: overlay.ink_strokes,
         })
     }
 }
@@ -802,8 +977,16 @@ mod tests {
             "a render never asks for an overlay"
         );
         // The same for what the worker takes from the shell.
-        assert!(read_frame(&mut &frame(REQ_BUILD, 128 * 1024)[..], from_shell_cap).is_ok());
-        assert!(read_frame(&mut &frame(REQ_BUILD, 128 * 1024 + 1)[..], from_shell_cap).is_err());
+        assert!(read_frame(
+            &mut &frame(REQ_BUILD, MAX_BUILD_HEAD_BYTES)[..],
+            from_shell_cap
+        )
+        .is_ok());
+        assert!(read_frame(
+            &mut &frame(REQ_BUILD, MAX_BUILD_HEAD_BYTES + 1)[..],
+            from_shell_cap
+        )
+        .is_err());
         assert!(read_frame(
             &mut &frame(REQ_BUILD_BATCH, MAX_BATCH_HEAD_BYTES)[..],
             from_shell_cap
@@ -856,6 +1039,14 @@ mod tests {
                 height: 24.0,
                 verify_zero_residual: true,
             }],
+            ink_strokes: vec![WireInkStroke {
+                page: 1,
+                color_rgb: [220, 38, 38],
+                width: 3.5,
+                points: vec![[12.0, 24.0], [100.0, 140.0]],
+                view_width: Some(595.0),
+                view_height: Some(842.0),
+            }],
         };
         let bytes = head.encode();
         assert_eq!(BuildHead::decode(&bytes, 64, 5000), Some(head.clone()));
@@ -907,6 +1098,14 @@ mod tests {
                 value: "B".into(),
             }],
             redactions: Vec::new(),
+            ink_strokes: vec![WireInkStroke {
+                page: 1,
+                color_rgb: [37, 99, 235],
+                width: 2.0,
+                points: vec![[10.0, 10.0], [50.0, 50.0]],
+                view_width: None,
+                view_height: None,
+            }],
         };
         let bytes = head.encode();
         assert_eq!(BatchHead::decode(&bytes, 64, 200, 5000), Some(head.clone()));
@@ -1008,5 +1207,78 @@ mod tests {
             MAX_RENDER_PAGE_RESPONSE_BYTES
         );
         assert_eq!(from_worker_render_page_cap(WARNING), 0);
+    }
+
+    #[test]
+    fn wire_ink_strokes_reject_over_limit_and_hostile_values_on_decode() {
+        let valid = WireInkStroke {
+            page: 1,
+            color_rgb: [220, 38, 38],
+            width: 3.0,
+            points: vec![[10.0, 20.0], [30.0, 40.0]],
+            view_width: Some(595.0),
+            view_height: Some(842.0),
+        };
+        let make_head = |strokes: Vec<WireInkStroke>| BuildHead {
+            sources: 1,
+            pages: vec![PagePlan {
+                source: 0,
+                index: 0,
+                turn: 0,
+            }],
+            watermark: None,
+            stamp: None,
+            markup: None,
+            form: WireForm::default(),
+            fields: Vec::new(),
+            redactions: Vec::new(),
+            ink_strokes: strokes,
+        };
+        let ok_bytes = make_head(vec![valid.clone()]).encode();
+        assert!(BuildHead::decode(&ok_bytes, 64, 5000).is_some());
+
+        // > 512 strokes rejected
+        assert!(BuildHead::decode(
+            &make_head(vec![valid.clone(); MAX_HEAD_INK_STROKES + 1]).encode(),
+            64,
+            5000
+        )
+        .is_none());
+        // > 2,048 points rejected
+        let mut too_many_pts = valid.clone();
+        too_many_pts.points = vec![[1.0, 2.0]; MAX_HEAD_INK_POINTS_PER_STROKE + 1];
+        assert!(BuildHead::decode(&make_head(vec![too_many_pts]).encode(), 64, 5000).is_none());
+        // page 0, bad width, NaN/negative/huge coord, empty points rejected
+        let mut bad_cases = Vec::new();
+        let mut c = valid.clone();
+        c.page = 0;
+        bad_cases.push(c);
+        let mut c = valid.clone();
+        c.width = 0.0;
+        bad_cases.push(c);
+        let mut c = valid.clone();
+        c.width = 100.0;
+        bad_cases.push(c);
+        let mut c = valid.clone();
+        c.points = Vec::new();
+        bad_cases.push(c);
+        let mut c = valid.clone();
+        c.points = vec![[f32::NAN, 1.0]];
+        bad_cases.push(c);
+        let mut c = valid.clone();
+        c.points = vec![[-1.0, 1.0]];
+        bad_cases.push(c);
+        let mut c = valid.clone();
+        c.points = vec![[MAX_HEAD_INK_COORD + 1.0, 1.0]];
+        bad_cases.push(c);
+        let mut c = valid;
+        c.view_width = Some(0.0);
+        bad_cases.push(c);
+        for bad in bad_cases {
+            assert!(
+                BuildHead::decode(&make_head(vec![bad]).encode(), 64, 5000).is_none(),
+                "hostile ink head must fail decode"
+            );
+        }
     }
 }

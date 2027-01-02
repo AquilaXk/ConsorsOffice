@@ -10,9 +10,9 @@ use crate::pdf_edit_budget::{
 };
 use crate::pdf_edit_engine::PdfEngine;
 use crate::pdf_edit_overlay::{
-    parse_form, parse_form_fields, parse_markup, parse_redactions, Overlay,
+    parse_form, parse_form_fields, parse_ink_strokes, parse_markup, parse_redactions, Overlay,
 };
-use crate::pdf_edit_wire::{Built, PagePlan, WireFormField, WireRedaction};
+use crate::pdf_edit_wire::{Built, PagePlan, WireFormField, WireInkStroke, WireRedaction};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -183,6 +183,22 @@ impl EditSession {
             }
         }
         self.overlay.redactions = cleaned;
+        Ok(())
+    }
+
+    /// Replaces the freehand ink stroke annotations queued for the next PDF save (PD-262).
+    pub fn set_ink_strokes(&mut self, strokes: &[WireInkStroke]) -> Result<(), String> {
+        let cleaned = parse_ink_strokes(strokes)?;
+        let total_pages = self.pages.len();
+        for stroke in &cleaned {
+            if stroke.page as usize > total_pages {
+                return Err(format!(
+                    "없는 페이지입니다: {} (전체 {total_pages}페이지)",
+                    stroke.page
+                ));
+            }
+        }
+        self.overlay.ink_strokes = cleaned;
         Ok(())
     }
 

@@ -15,9 +15,12 @@ use crate::pdf_edit_budget::{
 };
 use crate::pdf_edit_carry::Warnings;
 use crate::pdf_edit_engine::{ChildEngine, PdfEngine};
+use crate::pdf_edit_overlay::{parse_ink_color, parse_ink_strokes};
 use crate::pdf_edit_session::EditSession;
 use crate::pdf_edit_supervisor::Supervisor;
-use crate::pdf_edit_wire::{Built, WireFormField, WireRedaction, MAX_RENDER_FONT_BYTES};
+use crate::pdf_edit_wire::{
+    Built, WireFormField, WireInkStroke, WireRedaction, MAX_RENDER_FONT_BYTES,
+};
 use crate::save_error::SaveError;
 use crate::save_file::{
     claim_new_file, split_file_name, write_claimed_file, write_document_bytes, SaveRequest,
@@ -203,6 +206,63 @@ pub struct RedactionRegionInput {
     verify_zero_residual: bool,
 }
 
+/// One freehand ink stroke sent by the PDF studio UI (PD-262).
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InkStrokeInput {
+    #[serde(default)]
+    pub id: Option<u64>,
+    pub page: u32,
+    pub color: String,
+    pub width: f32,
+    pub points: Vec<[f32; 2]>,
+    #[serde(default, alias = "view_width")]
+    pub view_width: Option<f32>,
+    #[serde(default, alias = "view_height")]
+    pub view_height: Option<f32>,
+}
+
+/// JSON arguments accepted by `pdf_edit_save` (backward compatible with callers omitting `inkStrokes`).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PdfEditSaveArgs {
+    #[serde(default, alias = "fileName")]
+    pub file_name: Option<String>,
+    #[serde(default, alias = "openPassword")]
+    pub open_password: Option<String>,
+    #[serde(default, alias = "inkStrokes")]
+    pub ink_strokes: Option<Vec<InkStrokeInput>>,
+}
+
+/// Converts and validates UI ink strokes fail-closed into [`WireInkStroke`] values.
+fn convert_ink_strokes(inputs: &[InkStrokeInput]) -> Result<Vec<WireInkStroke>, String> {
+    let mut wire = Vec::with_capacity(inputs.len());
+    for input in inputs {
+        let _ = input.id;
+        let color_rgb = parse_ink_color(&input.color)?;
+        wire.push(WireInkStroke {
+            page: input.page,
+            color_rgb,
+            width: input.width,
+            points: input.points.clone(),
+            view_width: input.view_width,
+            view_height: input.view_height,
+        });
+    }
+    parse_ink_strokes(&wire)
+}
+
+fn prepare_save_session(
+    mut session: EditSession,
+    ink_strokes: Option<&[InkStrokeInput]>,
+) -> Result<EditSession, String> {
+    if let Some(inputs) = ink_strokes {
+        let wire = convert_ink_strokes(inputs)?;
+        session.set_ink_strokes(&wire)?;
+    }
+    Ok(session)
+}
+
 /// What `pdf_edit_apply` can be asked to do. An unknown kind or field fails to deserialize and the
 /// command is refused.
 #[derive(Debug, Deserialize, PartialEq)]
@@ -239,6 +299,9 @@ pub enum PdfEditOp {
     /// Set or clear physical redaction rectangles (PD-1133 / PD-1158).
     #[serde(rename_all = "camelCase")]
     Redact { regions: Vec<RedactionRegionInput> },
+    /// Set or clear freehand ink stroke annotations (PD-262).
+    #[serde(rename_all = "camelCase")]
+    Ink { strokes: Vec<InkStrokeInput> },
 }
 
 fn apply(session: &mut EditSession, op: PdfEditOp) -> Result<(), String> {
@@ -279,6 +342,10 @@ fn apply(session: &mut EditSession, op: PdfEditOp) -> Result<(), String> {
                 })
                 .collect();
             session.set_redactions(&wire)
+        }
+        PdfEditOp::Ink { strokes } => {
+            let wire = convert_ink_strokes(&strokes)?;
+            session.set_ink_strokes(&wire)
         }
     }
 }
@@ -818,10 +885,18 @@ pub async fn pdf_edit_save(
     edits: State<'_, Arc<PdfEdits>>,
     file_name: Option<String>,
     open_password: Option<String>,
+    ink_strokes: Option<Vec<InkStrokeInput>>,
 ) -> Result<PdfEditSaved, IpcError> {
+    let args = PdfEditSaveArgs {
+        file_name,
+        open_password,
+        ink_strokes,
+    };
     let (session, _) = edits.snapshot(window.label()).map_err(IpcError::new)?;
+    let session =
+        prepare_save_session(session, args.ink_strokes.as_deref()).map_err(IpcError::new)?;
     let suggestion =
-        resolve_pdf_save_name(file_name.as_deref(), session.stem()).map_err(IpcError::new)?;
+        resolve_pdf_save_name(args.file_name.as_deref(), session.stem()).map_err(IpcError::new)?;
     let Some(target) = crate::pick_save_path(
         &app,
         &window,
@@ -836,7 +911,7 @@ pub async fn pdf_edit_save(
     };
     let pages = session.page_count();
     let engine = ChildEngine::new(pdf_job::pdf_font_dirs(&app)).map_err(IpcError::new)?;
-    let password = open_password.filter(|p| !p.is_empty());
+    let password = args.open_password.filter(|p| !p.is_empty());
     let built = tauri::async_runtime::spawn_blocking(move || {
         let mut built = session.render(None, &engine)?;
         if let Some(pw) = password {

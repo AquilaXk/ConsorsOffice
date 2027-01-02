@@ -867,7 +867,7 @@ export const sheetSteps = [
 
     // 2. Typing 1e309 into <input type="number"> triggers WebKit badInput and must fail closed.
     await page.click("#sheet-chart-y-min");
-    await page.keyboard.press("Meta+a");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+a" : "Control+a");
     await page.keyboard.type("1e309");
     await page.fill("#sheet-chart-y-max", "");
     await page.click("#btn-sheet-chart-ok");

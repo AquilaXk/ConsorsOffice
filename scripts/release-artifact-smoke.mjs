@@ -218,20 +218,26 @@ export async function verifyPublishedUpdaterArtifacts({
   return results;
 }
 
-function parseCliArgs(argv) {
+export function parseCliArgs(argv) {
   const options = { files: [], platforms: [] };
+  const optionalTagKeys = new Set(["event-tag", "input-tag"]);
+  const requiredValueKeys = new Set(["repo", "github-output", "dir", "version", "tag"]);
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (!arg.startsWith("--")) continue;
     const key = arg.slice(2);
+    const next = index + 1 < argv.length ? argv[index + 1] : undefined;
     if (key === "file") {
-      if (!argv[index + 1]) throw new Error("--file requires a value");
+      if (!next || next.startsWith("--")) throw new Error("--file requires a value");
       options.files.push(argv[(index += 1)]);
     } else if (key === "platform") {
-      if (!argv[index + 1]) throw new Error("--platform requires a value");
+      if (!next || next.startsWith("--")) throw new Error("--platform requires a value");
       options.platforms.push(argv[(index += 1)]);
-    } else if (["repo", "event-tag", "input-tag", "github-output", "dir", "version", "tag"].includes(key)) {
-      if (!argv[index + 1]) throw new Error(`--${key} requires a value`);
+    } else if (optionalTagKeys.has(key)) {
+      if (next === undefined || next.startsWith("--")) throw new Error(`--${key} requires a value`);
+      options[key] = argv[(index += 1)];
+    } else if (requiredValueKeys.has(key)) {
+      if (!next || next.startsWith("--")) throw new Error(`--${key} requires a value`);
       options[key] = argv[(index += 1)];
     } else {
       throw new Error(`unknown option '${arg}'`);

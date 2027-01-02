@@ -436,10 +436,11 @@ mod tests {
             at += 46 + usize::from(u16::from_le_bytes([bytes[at + 28], bytes[at + 29]]));
         }
         bytes[at + 24..at + 28].copy_from_slice(&(600_u32 * 1_048_576).to_le_bytes());
-        assert!(matches!(
-            verify_document_bytes("hwpx", &bytes),
-            Err(ConsorsOfficeError::DecompressionBombDetected { .. })
-        ));
+        let err = verify_document_bytes("hwpx", &bytes).unwrap_err();
+        assert!(
+            matches!(&err, ConsorsOfficeError::ResourceBudgetExceeded(msg) if msg.contains("512 MiB")),
+            "oversized Hangul picture must fail with ResourceBudgetExceeded(512 MiB): {err:?}"
+        );
     }
 
     const MIB: u64 = 1_048_576;
@@ -466,10 +467,10 @@ mod tests {
         ZipSecurityGuard::validate_archive(&descriptors, &zip_policy(DocumentFormat::Hwpx))
     }
 
-    fn is_bomb(verdict: Result<(), ConsorsOfficeError>) -> bool {
+    fn is_budget_exceeded(verdict: Result<(), ConsorsOfficeError>, limit_label: &str) -> bool {
         matches!(
             verdict,
-            Err(ConsorsOfficeError::DecompressionBombDetected { .. })
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(ref msg)) if msg.contains(limit_label)
         )
     }
 
@@ -489,30 +490,39 @@ mod tests {
         assert!(
             ZipSecurityGuard::validate_archive(&docx, &zip_policy(DocumentFormat::Docx)).is_err()
         );
-        // Past the editor's limit: refused.
-        assert!(is_bomb(picture(HANGUL_PICTURE_LIMIT + 1)));
+        // Past the editor's limit: refused with the 512 MiB per-entry budget error (PD-1185).
+        assert!(is_budget_exceeded(
+            picture(HANGUL_PICTURE_LIMIT + 1),
+            "512 MiB"
+        ));
     }
 
     #[test]
     fn hangul_text_parts_are_limited_like_the_editors_reader() {
         let xml = |size: u64| hangul_verdict(&[("Contents/section0.xml", size)]);
         assert!(xml(256 * MIB).is_ok());
-        assert!(is_bomb(xml(256 * MIB + 1)));
+        assert!(is_budget_exceeded(xml(256 * MIB + 1), "256 MiB"));
         // 256 + 256 MiB of text is the editor's total; one byte more is refused.
         let section = |size| ("Contents/section0.xml", size);
         let header = |size| ("Contents/header.xml", size);
         assert!(hangul_verdict(&[section(256 * MIB), header(256 * MIB)]).is_ok());
-        assert!(is_bomb(hangul_verdict(&[
-            section(256 * MIB),
-            header(256 * MIB),
-            ("Contents/content.hpf", 1),
-        ])));
+        assert!(is_budget_exceeded(
+            hangul_verdict(&[
+                section(256 * MIB),
+                header(256 * MIB),
+                ("Contents/content.hpf", 1),
+            ]),
+            "512 MiB"
+        ));
         // The OPF package file counts as text whatever the case of its name.
-        assert!(is_bomb(hangul_verdict(&[
-            section(256 * MIB),
-            ("Contents/content.HPF", 256 * MIB),
-            ("version.xml", 1),
-        ])));
+        assert!(is_budget_exceeded(
+            hangul_verdict(&[
+                section(256 * MIB),
+                ("Contents/content.HPF", 256 * MIB),
+                ("version.xml", 1),
+            ]),
+            "512 MiB"
+        ));
     }
 
     #[test]
@@ -530,7 +540,7 @@ mod tests {
         assert!(hangul_verdict(&eight).is_ok());
         let mut nine = eight;
         nine.push((PICTURE_NAMES[8], 1));
-        assert!(is_bomb(hangul_verdict(&nine)));
+        assert!(is_budget_exceeded(hangul_verdict(&nine), "4096 MiB"));
     }
 
     #[test]
@@ -554,10 +564,10 @@ mod tests {
                 )
             })
             .collect();
-        assert!(is_bomb(ZipSecurityGuard::validate_archive(
-            &descriptors,
-            &zip_policy(DocumentFormat::Hwpx)
-        )));
+        assert!(is_budget_exceeded(
+            ZipSecurityGuard::validate_archive(&descriptors, &zip_policy(DocumentFormat::Hwpx)),
+            "4096 MiB"
+        ));
         // A real package: one picture whose data inflates past the size its header declares.
         let mut bytes = flat_picture_package("Contents/header.xml");
         let mut at = bytes

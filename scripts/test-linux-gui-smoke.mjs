@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -422,4 +423,31 @@ test("the Linux GUI smoke decision is recorded as PD-677 and supplemented by PD-
   }
   const development = read("docs/DEVELOPMENT.md");
   assert.match(development, /PD-699/);
+});
+
+test("run.mjs CLI entrypoint forwards process.argv after -- and rejects missing separator", (t) => {
+  const dir = tempDir(t);
+  const logDir = path.join(dir, "cli-logs");
+  const scriptPath = path.join(REPO, "scripts/linux-gui-smoke/run.mjs");
+  const okRun = spawnSync(
+    process.execPath,
+    [scriptPath, "--", process.execPath, "-e", 'console.log("cli-out"); process.exit(7);'],
+    {
+      encoding: "utf8",
+      env: { ...process.env, EO_SMOKE_LOG_DIR: logDir, GITHUB_STEP_SUMMARY: "" },
+      timeout: 15_000,
+    },
+  );
+  assert.equal(okRun.status, 7, `expected wrapped command exit 7, got ${okRun.status}: ${okRun.stderr}`);
+  assert.match(okRun.stdout, /cli-out/);
+  assert.equal(fs.readFileSync(path.join(logDir, "smoke-stdout.txt"), "utf8"), "cli-out\n");
+  assert.match(fs.readFileSync(path.join(logDir, "smoke-summary.txt"), "utf8"), /^exit_code=7$/m);
+
+  const badUsage = spawnSync(process.execPath, [scriptPath], {
+    encoding: "utf8",
+    env: { ...process.env, EO_SMOKE_LOG_DIR: logDir, GITHUB_STEP_SUMMARY: "" },
+    timeout: 15_000,
+  });
+  assert.equal(badUsage.status, 2);
+  assert.match(badUsage.stderr, /usage: run\.mjs -- <command>/);
 });

@@ -3910,7 +3910,7 @@
           <label class="dialog-label" for="doc-bm-name">책갈피 이름(B):</label>
           <div class="dialog-row" id="doc-bm-name-row">
             <input id="doc-bm-name" class="dialog-text-input" type="text" maxlength="40" autocomplete="off" spellcheck="false">
-            <button id="btn-doc-bm-add" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">추가(A)</button>
+            <button id="btn-doc-bm-add" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">추가(A)</button>
           </div>
           <div id="doc-bm-list-row">
             <ul id="doc-bm-list" class="dialog-list" role="listbox" aria-label="책갈피 목록"></ul>
@@ -4031,7 +4031,7 @@
           <div class="dialog-status-row"><span id="doc-xe-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-xe-mark-all" type="button" class="dialog-btn">모두 표시(A)</button>
+          <button id="btn-doc-xe-mark-all" type="button" class="dialog-btn" data-button-width="lg">모두 표시(A)</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-xe-mark" type="button" class="dialog-btn dialog-btn-primary">표시</button>
         </div>
@@ -4287,7 +4287,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-compare-title">문서 비교</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="doc-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-doc-compare-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button></div>
+          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="doc-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-doc-compare-pick" type="button" class="dialog-btn" data-button-width="lg">파일 선택…</button></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-compare-only-changes" type="checkbox" />변경된 문단만 보기</label></div>
           <div class="dialog-status-row"><span id="doc-compare-summary" class="dialog-status" role="status" aria-live="polite"></span></div>
           <div class="dialog-status-row"><span id="doc-compare-status" class="dialog-status" role="status" aria-live="polite"></span></div>
@@ -4679,11 +4679,11 @@
         <div class="dialog-body">
           <div id="doc-styles-gallery" class="slide-wa-grid" role="group" aria-label="스타일 갤러리"></div>
           <div class="dialog-row"><select id="doc-styles-list" class="sb-combo dialog-select" size="6" aria-label="스타일 목록"></select></div>
-          <div class="dialog-row"><button id="btn-doc-styles-new" type="button" class="dialog-btn" data-button-width="lg">새 스타일(N)…</button><button id="btn-doc-styles-edit" type="button" class="dialog-btn" data-button-width="lg">스타일 수정(M)…</button><button id="btn-doc-styles-delete" type="button" class="dialog-btn" data-button-width="md">삭제(D)</button></div>
+          <div class="dialog-row"><button id="btn-doc-styles-new" type="button" class="dialog-btn" data-button-width="lg">새 스타일(N)…</button><button id="btn-doc-styles-edit" type="button" class="dialog-btn" data-button-width="xl">스타일 수정(M)…</button><button id="btn-doc-styles-delete" type="button" class="dialog-btn" data-button-width="md">삭제(D)</button></div>
           <div class="dialog-status-row"><span id="doc-styles-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-styles-apply" type="button" class="dialog-btn dialog-btn-primary">적용(A)</button>
+          <button id="btn-doc-styles-apply" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">적용(A)</button>
           <button type="button" class="dialog-btn" data-dialog-close>닫기</button>
         </div>
       </div>
@@ -4866,7 +4866,7 @@
             <label class="dialog-checkbox doc-wm-choice doc-wm-mode-text"><input type="radio" name="doc-wm-mode" id="doc-wm-mode-text" value="text" />텍스트 워터마크</label>
           </div>
           <div id="doc-wm-picture-box" class="doc-wm-group">
-            <button id="btn-doc-wm-pick" type="button" class="dialog-btn" data-button-width="md">그림 선택…</button>
+            <button id="btn-doc-wm-pick" type="button" class="dialog-btn" data-button-width="lg">그림 선택…</button>
             <input id="doc-wm-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden aria-label="워터마크 그림 선택" />
             <label class="dialog-label doc-wm-scale-label" for="doc-wm-scale">배율:</label>
             <select id="doc-wm-scale" class="sb-combo dialog-select doc-wm-scale" aria-label="배율"><option value="auto">자동</option><option value="50">50%</option><option value="100" selected>100%</option><option value="150">150%</option><option value="200">200%</option></select>
@@ -4924,7 +4924,7 @@
         </div>
         <div class="dialog-body">
           <div id="doc-pc-pane-solid" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-solid">
-            <div class="dialog-row" id="doc-pc-color-row"><span class="dialog-label">색(C):</span><div id="doc-pc-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="페이지 색" aria-label="페이지 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-color" type="color" value="#ffffff" aria-label="페이지 색" /><div id="doc-pc-color-palette" class="sb-hl-palette" hidden></div></div><button id="btn-doc-pc-none" type="button" class="dialog-btn" aria-pressed="false">색 없음</button></div>
+            <div class="dialog-row" id="doc-pc-color-row"><span class="dialog-label">색(C):</span><div id="doc-pc-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="페이지 색" aria-label="페이지 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="doc-pc-color" type="color" value="#ffffff" aria-label="페이지 색" /><div id="doc-pc-color-palette" class="sb-hl-palette" hidden></div></div><button id="btn-doc-pc-none" type="button" class="dialog-btn" data-button-width="md" aria-pressed="false">색 없음</button></div>
           </div>
           <div id="doc-pc-pane-picture" class="doc-pc-pane" role="tabpanel" aria-labelledby="doc-pc-tab-picture" hidden>
             <div class="dialog-row" id="doc-pc-picture-row" hidden><span class="dialog-label">그림:</span><button id="btn-doc-pc-file" type="button" class="dialog-btn" data-button-width="md">그림 선택…</button><button id="btn-doc-pc-clear" type="button" class="dialog-btn" data-button-width="md">그림 지우기</button></div>
@@ -5482,7 +5482,7 @@
             <legend>문서 관련 설정</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-privacy-warn-review" type="checkbox" /><span>추적된 변경 내용이나 메모가 포함된 파일을 인쇄, 저장 또는 보내기 전에 경고 표시</span></label></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-privacy-remove-save" type="checkbox" /><span class="doc-opt-cmd-glyph" data-icon="opt-trust-shield" aria-hidden="true"></span><span>저장할 때 파일 속성에서 개인 정보 제거</span></label></div>
-            <div class="dialog-row"><button type="button" id="btn-doc-opt-privacy-check" class="dialog-btn" data-button-width="md">문서 검사…</button></div>
+            <div class="dialog-row"><button type="button" id="btn-doc-opt-privacy-check" class="dialog-btn" data-button-width="lg">문서 검사…</button></div>
           </fieldset>
         </div>
         <div class="dialog-footer">
@@ -6291,7 +6291,7 @@
         <div class="dialog-body">
           <div class="dialog-row doc-sel-bar">
             <button id="btn-doc-select-show-all" type="button" class="dialog-btn" data-button-width="md">모두 보기</button>
-            <button id="btn-doc-select-hide-all" type="button" class="dialog-btn" data-button-width="md">모두 숨기기</button>
+            <button id="btn-doc-select-hide-all" type="button" class="dialog-btn" data-button-width="lg">모두 숨기기</button>
             <span class="doc-sel-fill" aria-hidden="true"></span>
             <button id="btn-doc-select-front" type="button" class="dialog-btn" aria-label="앞으로" title="앞으로"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
             <button id="btn-doc-select-back" type="button" class="dialog-btn" aria-label="뒤로" title="뒤로"><span class="eo-chevron" aria-hidden="true"></span></button>
@@ -6358,7 +6358,7 @@
             <legend>예외(선택 사항)</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-restrict-everyone" type="checkbox" /><span>모든 사용자</span></label></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-restrict-exception-principal">사용자 추가</label><input id="doc-restrict-exception-principal" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
-            <div class="dialog-row"><button id="btn-doc-restrict-add-exception" type="button" class="dialog-btn" data-button-width="lg">선택 구역 예외 추가</button><button id="btn-doc-restrict-clear-exceptions" type="button" class="dialog-btn" data-button-width="md">예외 지우기</button></div>
+            <div class="dialog-row"><button id="btn-doc-restrict-add-exception" type="button" class="dialog-btn" data-button-width="xl">선택 구역 예외 추가</button><button id="btn-doc-restrict-clear-exceptions" type="button" class="dialog-btn" data-button-width="lg">예외 지우기</button></div>
             <div class="dialog-status-row"><span id="doc-restrict-exceptions" class="dialog-status" role="status" aria-live="polite">등록된 예외 없음</span></div>
           </fieldset>
           <fieldset class="dialog-group">
@@ -6374,7 +6374,7 @@
         </div>
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
-          <button id="btn-doc-restrict-start" type="button" class="dialog-btn dialog-btn-primary" data-button-width="lg">예, 보호 적용 시작</button>
+          <button id="btn-doc-restrict-start" type="button" class="dialog-btn dialog-btn-primary" data-button-width="xl">예, 보호 적용 시작</button>
           <button id="btn-doc-restrict-stop" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md" hidden>보호 중지</button>
         </div>
       </div>
@@ -6449,7 +6449,7 @@
           <button id="btn-doc-env-lbl-print" type="button" class="dialog-btn">인쇄</button>
           <button id="btn-doc-env-lbl-options" type="button" class="dialog-btn">옵션…</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
-          <button id="btn-doc-env-lbl-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="md">문서에 추가</button>
+          <button id="btn-doc-env-lbl-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="lg">문서에 추가</button>
         </div>
       </div>
     </template></dialog>
@@ -6530,8 +6530,8 @@
           </div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-lbl-opt-details" type="button" class="dialog-btn" data-button-width="md">세부 정보…</button>
-          <button id="btn-doc-lbl-opt-new" type="button" class="dialog-btn" data-button-width="md">새 레이블…</button>
+          <button id="btn-doc-lbl-opt-details" type="button" class="dialog-btn" data-button-width="lg">세부 정보…</button>
+          <button id="btn-doc-lbl-opt-new" type="button" class="dialog-btn" data-button-width="lg">새 레이블…</button>
           <button id="btn-doc-lbl-opt-delete" type="button" class="dialog-btn" disabled>삭제</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-lbl-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
@@ -6932,7 +6932,7 @@
           <div class="dialog-status-row"><span id="doc-textfx-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer doc-textfx-footer">
-          <button id="btn-doc-textfx-clear" type="button" class="dialog-btn" data-button-width="md">효과 지우기</button>
+          <button id="btn-doc-textfx-clear" type="button" class="dialog-btn" data-button-width="lg">효과 지우기</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-doc-textfx-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
@@ -8079,7 +8079,7 @@
             </select>
           </div>
           <div id="copilot-enterprise-row" class="dialog-row" hidden><span class="dialog-label">관리자 정책</span><output id="copilot-enterprise-summary" class="dialog-preview-code"></output></div>
-          <div id="copilot-audit-row" class="dialog-row"><span class="dialog-label">감사 로그</span><button id="btn-copilot-audit-verify" type="button" class="dialog-btn" data-button-width="md">무결성 검증</button><button id="btn-copilot-audit-export" type="button" class="dialog-btn" data-button-width="md">내보내기</button><output id="copilot-audit-status" class="dialog-preview-code"></output></div>
+          <div id="copilot-audit-row" class="dialog-row"><span class="dialog-label">감사 로그</span><button id="btn-copilot-audit-verify" type="button" class="dialog-btn" data-button-width="lg">무결성 검증</button><button id="btn-copilot-audit-export" type="button" class="dialog-btn" data-button-width="md">내보내기</button><output id="copilot-audit-status" class="dialog-preview-code"></output></div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-key">API 키</label><input id="copilot-provider-key" class="dialog-text-input" type="password" maxlength="4096" autocomplete="off" spellcheck="false" /><button id="btn-copilot-clear-key" type="button" class="dialog-btn" hidden>키 삭제</button></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-keychain-toggle" type="checkbox" /><span>시스템 키체인에 API 키 저장</span></label></div>
           <div id="copilot-system-proxy-row" class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-system-proxy-toggle" type="checkbox" checked /><span>시스템 프록시(HTTPS_PROXY) 사용</span></label></div>
@@ -8206,7 +8206,7 @@
           <div class="dialog-row sheet-cf-scope"><label class="dialog-label" for="sheet-cf-scope-select">서식 규칙 표시:</label><select id="sheet-cf-scope-select" class="sb-combo dialog-select"><option value="selection">현재 선택 영역</option><option value="sheet">이 워크시트</option><option value="table" disabled>이 표</option><option value="pivot" disabled>이 피벗 테이블</option></select></div>
           <div class="sheet-cf-tools" role="toolbar" aria-label="규칙">
             <button id="btn-sheet-cf-new" type="button" class="dialog-btn" data-button-width="md">새 규칙…</button>
-            <button id="btn-sheet-cf-edit" type="button" class="dialog-btn" data-button-width="md">규칙 편집…</button>
+            <button id="btn-sheet-cf-edit" type="button" class="dialog-btn" data-button-width="lg">규칙 편집…</button>
             <button id="btn-sheet-cf-delete" type="button" class="dialog-btn" data-button-width="md">규칙 삭제</button>
             <button id="btn-sheet-cf-up" type="button" class="dialog-btn sheet-cf-move" aria-label="위로" title="위로"><svg xmlns="http://www.w3.org/2000/svg" class="sheet-cf-arrow" width="7" height="6" viewBox="0 0 7 6" aria-hidden="true" focusable="false"><path d="M3.5 0.5L7 5.5H0Z" fill="currentColor" /></svg></button>
             <button id="btn-sheet-cf-down" type="button" class="dialog-btn sheet-cf-move" aria-label="아래로" title="아래로"><svg xmlns="http://www.w3.org/2000/svg" class="sheet-cf-arrow" width="7" height="6" viewBox="0 0 7 6" aria-hidden="true" focusable="false"><path d="M0 0.5H7L3.5 5.5Z" fill="currentColor" /></svg></button>
@@ -8667,8 +8667,8 @@
         <div class="dialog-title"><span id="sheet-select-dialog-title">선택 창</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <ul id="sheet-select-list" class="dialog-list" role="listbox" aria-label="시트의 개체 목록"></ul>
-          <div class="dialog-row"><button id="btn-sheet-select-front" type="button" class="dialog-btn">앞으로</button><button id="btn-sheet-select-back" type="button" class="dialog-btn">뒤로</button><button id="btn-sheet-select-rename" type="button" class="dialog-btn" data-button-width="md">이름 바꾸기</button></div>
-          <div class="dialog-row"><button id="btn-sheet-select-show-all" type="button" class="dialog-btn" data-button-width="md">모두 표시</button><button id="btn-sheet-select-hide-all" type="button" class="dialog-btn" data-button-width="md">모두 숨기기</button></div>
+          <div class="dialog-row"><button id="btn-sheet-select-front" type="button" class="dialog-btn">앞으로</button><button id="btn-sheet-select-back" type="button" class="dialog-btn">뒤로</button><button id="btn-sheet-select-rename" type="button" class="dialog-btn" data-button-width="lg">이름 바꾸기</button></div>
+          <div class="dialog-row"><button id="btn-sheet-select-show-all" type="button" class="dialog-btn" data-button-width="md">모두 표시</button><button id="btn-sheet-select-hide-all" type="button" class="dialog-btn" data-button-width="lg">모두 숨기기</button></div>
           <div class="dialog-status-row"><span id="sheet-select-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -9117,7 +9117,7 @@
         <div class="dialog-body">
           <div class="dialog-row">
             <span class="dialog-label">통합 문서</span>
-            <button id="btn-sheet-cellstyle-merge-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button>
+            <button id="btn-sheet-cellstyle-merge-pick" type="button" class="dialog-btn" data-button-width="lg">파일 선택…</button>
             <input id="sheet-cellstyle-merge-file" type="file" accept=".xlsx,.ods" hidden aria-label="병합할 통합 문서 파일" />
           </div>
           <div class="dialog-status-row"><span id="sheet-cellstyle-merge-book" class="dialog-status">선택된 파일 없음</span></div>
@@ -11319,7 +11319,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-compare-title">비교</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="slide-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-slide-compare-pick" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button></div>
+          <div class="dialog-row"><span class="dialog-label">비교할 파일</span><span id="slide-compare-filename" class="dialog-value">선택 안 함</span><button id="btn-slide-compare-pick" type="button" class="dialog-btn" data-button-width="lg">파일 선택…</button></div>
           <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-compare-only-changes" type="checkbox" />변경된 슬라이드만 보기</label></div>
           <div class="dialog-status-row"><span id="slide-compare-summary" class="dialog-status" role="status" aria-live="polite"></span></div>
           <div class="dialog-status-row"><span id="slide-compare-status" class="dialog-status" role="status" aria-live="polite"></span></div>

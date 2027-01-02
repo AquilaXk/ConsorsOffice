@@ -289,10 +289,30 @@ fn footnote_objects_render_through_every_output_path() {
         .unwrap()
         .contains("각주 차트"));
 
-    // exportPdf.
+    // exportPdf: verify valid PDF 1.7 output carrying the embedded note picture and extra
+    // footnote object streams beyond the raw v1 export without assuming host CJK fonts exist.
+    let raw_pdf = session.editor().export_pdf(false);
     let pdf = session.export_pdf_output(false);
     assert!(pdf.starts_with(b"%PDF"), "exportPdf output is a PDF");
-    assert!(pdf.len() > 5_000);
+    assert!(
+        pdf.windows(5).any(|w| w == b"%%EOF"),
+        "exportPdf output has EOF trailer"
+    );
+    assert!(
+        pdf.windows(b"/Subtype /Image".len())
+            .any(|w| w == b"/Subtype /Image"),
+        "exportPdf embeds the footnote picture XObject"
+    );
+    assert_ne!(
+        pdf, raw_pdf,
+        "augmented note export differs from raw v1 PDF"
+    );
+    assert!(
+        pdf.len() > raw_pdf.len(),
+        "augmented note export ({}) must carry more content than raw v1 PDF ({})",
+        pdf.len(),
+        raw_pdf.len()
+    );
 
     // Paint IR v2 helpers (PNG / PDF / SVG used by previews and conversions).
     let hwp_bytes = session.export_hwp().unwrap();
@@ -312,7 +332,23 @@ fn footnote_objects_render_through_every_output_path() {
     assert_eq!(&first_png[..8], b"\x89PNG\r\n\x1a\n");
     let v2_pdf = render_hwp_to_pdf_default(&hwp_bytes).unwrap();
     assert!(v2_pdf.starts_with(b"%PDF"));
-    assert!(v2_pdf.len() > 5_000);
+    assert!(
+        v2_pdf.windows(5).any(|w| w == b"%%EOF"),
+        "v2 PDF output has EOF trailer"
+    );
+    assert!(
+        v2_pdf
+            .windows(b"/Type /Page".len())
+            .any(|w| w == b"/Type /Page"),
+        "v2 PDF contains a rendered page object"
+    );
+    assert_ne!(v2_pdf, raw_pdf, "v2 PDF differs from raw v1 PDF");
+    assert!(
+        v2_pdf.len() > raw_pdf.len(),
+        "v2 PDF ({}) must carry more content than raw v1 PDF ({})",
+        v2_pdf.len(),
+        raw_pdf.len()
+    );
     let paint = layout_hwp_bytes(&hwp_bytes, RenderProfile::Print).unwrap();
     assert_eq!(paint.pages.len(), 1);
 }

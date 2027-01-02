@@ -1129,7 +1129,7 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
    rule manager = style-dialog.ts:69 (560), validation = options-dialog.ts:30 (480), pivot = formula-dialog.ts:75 (420), alert = confirm-dialog.ts:14-26 (360, body 16px 20px, line-height 1.6, pre-line). */
 #sheet-cf-dialog { width: min(var(--sheet-cf-dialog-width), calc(100vw - 32px)); overflow: visible; }
 #sheet-dv-dialog { width: min(var(--sheet-dv-dialog-width), calc(100vw - 32px)); overflow: visible; }
-#sheet-pivot-dialog { width: min(460px, calc(100vw - 32px)); overflow: visible; }
+#sheet-pivot-dialog { width: min(484px, calc(100vw - 32px)); overflow: visible; }
 #sheet-pivot-dialog .dialog-label { min-width: 68px; flex-shrink: 0; }
 /* PD-1176: 피벗 테이블 옵션 대화상자(대체 텍스트 탭). 피벗 테이블 분석 도구줄 `옵션`에서 연다.
    대체 텍스트 제목은 한 줄 이름이라 최대 --control-width-xl 248px, 설명은 여러 줄 긴 텍스트라 full을 쓴다. */
@@ -1186,6 +1186,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 #sheet-opt-default-layout-dialog .custom-select.sheet-opt-layout-select,
 #sheet-opt-default-layout-dialog .sheet-opt-layout-select { flex: 0 0 var(--control-width-md); width: var(--control-width-md); min-width: 0; }
 #sheet-opt-default-layout-dialog .custom-select[data-select-id="sheet-opt-layout-subtotals"],
+#sheet-opt-default-layout-dialog .custom-select[data-select-id="sheet-opt-layout-grand-totals"],
+#sheet-opt-default-layout-dialog .custom-select[data-select-id="sheet-opt-layout-apply-target"],
 #sheet-opt-default-layout-dialog .custom-select[data-select-id="sheet-opt-layout-report-layout"] { flex: 0 0 var(--control-width-lg); width: var(--control-width-lg); }
 #sheet-opt-default-layout-dialog .sheet-opt-layout-import-row { flex-wrap: nowrap; }
 #sheet-opt-default-layout-dialog .sheet-opt-layout-import-box { position: relative; display: flex; align-items: center; flex: 1 1 auto; min-width: 0; }
@@ -7817,20 +7819,50 @@ dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="
 
 /* Linux CJK font metrics run taller and wider than the macOS stack; keep text inside its token box. */
 #sheet-pivot-options-dialog .dialog-tab { height: calc(var(--dialog-tab-height) + 2 * var(--control-border-width)); }
+#sheet-link-pane-doc .dialog-label,
+#sheet-link-pane-new .dialog-label,
 #sheet-link-pane-email .dialog-label { transform: translateY(1px); }
+#slide-shows-edit-pane .dialog-row > span.dialog-label { width: auto; min-width: 0; max-width: none; text-align: left; }
 #doc-page-color-dialog label[for="doc-pc-grad-style"],
+#doc-toc-dialog label[for="doc-toc-figures-label"],
+#sheet-options-dialog label[for="sheet-opt-recent-folders"],
 #doc-options-dialog label[for="doc-opt-adv-paste-style-conflict"] { font-size: var(--font-size-xs); }
 #doc-options-dialog .doc-opt-qat-col { gap: calc(var(--label-control-gap-above) - var(--space-1)); }
 #btn-sheet-opt-custom-dictionary,
+#btn-slide-opt-custom-dictionary,
 #btn-sheet-link-bookmark { letter-spacing: -0.1em; }
-#btn-doc-tab-clear-all { letter-spacing: -0.05em; }
+#btn-doc-tab-clear-all,
+#btn-sheet-opt-reset-ignored { letter-spacing: -0.05em; }
+#btn-sheet-opt-edit-custom-lists,
+#sp-first-header-edit-btn,
+#sp-first-footer-edit-btn,
+#btn-pages-template-add,
+#btn-doc-toc-options-reset,
+#btn-doc-pc-file,
+#btn-doc-pc-clear,
+#btn-doc-pc-texture,
+#btn-doc-pc-texture-clear { letter-spacing: -0.08em; }
+#sp-even-header-edit-btn,
+#sp-even-footer-edit-btn { font-size: var(--font-size-xs); letter-spacing: -0.08em; }
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-apply-to"] { font-size: var(--font-size-xs); letter-spacing: -0.06em; }
 dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-numfmt-negative-select"],
 dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-fill-mode"],
 dialog#slide-bg-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-bg-mode"],
-dialog#doc-style-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-type"] { letter-spacing: -0.04em; }
+dialog#doc-style-edit-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-st-type"],
+dialog#sheet-filter-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-filter-op1"],
+dialog#sheet-filter-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-filter-op2"],
+dialog#sheet-pivot-chart-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-pchart-source"] { letter-spacing: -0.04em; }
+dialog#doc-toc-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-format"],
+dialog#doc-toc-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-figures-format"],
+dialog#doc-toc-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-auth-format"],
 dialog#doc-toc-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-toc-index-format"],
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-art"],
+dialog#sheet-page-dialog[open] .dialog-wrap .custom-select[data-select-id="sp-memo"],
+dialog#doc-source-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-src-type"],
+dialog#doc-textfx-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-textfx-grad-dir"],
 dialog#doc-envelope-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-env-opt-size"],
 dialog#slide-colors-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-colors-fonts"] { letter-spacing: -0.06em; }
 dialog#sheet-analysis-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-analysis-tool"],
 dialog#sheet-cfq-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-cfq-format-select"],
+dialog#slide-wa-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-wa-warp"],
 dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-adv-update-style-match"] { letter-spacing: -0.09em; }

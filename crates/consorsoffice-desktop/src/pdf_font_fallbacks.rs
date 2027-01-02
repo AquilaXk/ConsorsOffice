@@ -67,7 +67,9 @@ const FONT_CLASSES: &[(&str, FontClass)] = &[
 ];
 
 // Bit positions in `u64` for fallback families (document faces use `1u64 << index` in `0..35`).
+#[cfg(not(target_os = "linux"))]
 const BIT_MALGUN: u64 = 1u64 << 18; // "맑은 고딕" in FONT_CLASSES[18]
+#[cfg(not(target_os = "linux"))]
 const BIT_BATANG: u64 = 1u64 << 20; // "바탕" in FONT_CLASSES[20]
 const BIT_APPLE_GOTHIC: u64 = 1u64 << 35;
 const BIT_APPLE_MYEONGJO: u64 = 1u64 << 36;

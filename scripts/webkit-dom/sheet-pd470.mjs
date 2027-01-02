@@ -18,7 +18,7 @@ const sheetAct = (page, act) =>
 
 async function typeCell(page, ref, text) {
   await page.click(`#pane-sheet td[data-cell="${ref}"]`);
-  await page.keyboard.press("Meta+a").catch(() => {});
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+a" : "Control+a").catch(() => {});
   await page.keyboard.type(text);
   await page.keyboard.press("Enter");
 }

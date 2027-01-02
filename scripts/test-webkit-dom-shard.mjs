@@ -506,3 +506,23 @@ test("runSteps recycles before a heavy group when adding its weight would exceed
     fs.rmSync(captureDir, { recursive: true, force: true });
   }
 });
+
+test("webkit-dom steps never hardcode Meta+ keyboard shortcuts without platform branching", () => {
+  const dir = path.join(REPO, "scripts/webkit-dom");
+  const offenders = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith(".mjs")) continue;
+    const text = fs.readFileSync(path.join(dir, name), "utf8");
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      if (/keyboard\.press\(\s*["']Meta\+/.test(lines[i])) {
+        offenders.push(`${name}:${i + 1}: ${lines[i].trim()}`);
+      }
+    }
+  }
+  assert.deepEqual(
+    offenders,
+    [],
+    `use platform-aware shortcut (darwin ? "Meta+..." : "Control+...") or ControlOrMeta+ instead of hardcoded Meta+: ${offenders.join("; ")}`,
+  );
+});

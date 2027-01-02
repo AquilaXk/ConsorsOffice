@@ -186,7 +186,16 @@ test("fuzz workflow matrix covers every target and every seed directory matches 
   assert.match(workflow, /^\s+default:\s*"60"\s*$/m);
   assert.match(workflow, /^permissions:\s*\n\s+contents:\s*read\s*$/m);
   assert.match(workflow, /^\s+fail-fast:\s*false\s*$/m);
-  assert.match(workflow, /^\s+timeout-minutes:\s+\d+\s*$/m);
+  const timeoutMatch = /^\s+timeout-minutes:\s+(\d+)\s*$/m.exec(workflow);
+  assert.ok(timeoutMatch, "fuzz workflow declares timeout-minutes");
+  assert.ok(
+    Number(timeoutMatch[1]) >= 45,
+    `fuzz workflow timeout-minutes (${timeoutMatch[1]}) must allow cold nightly sanitizer builds (>= 45)`,
+  );
+  assert.match(workflow, /^\s+CARGO_INCREMENTAL:\s*"0"\s*$/m);
+  assert.match(workflow, /^\s+CARGO_PROFILE_RELEASE_DEBUG:\s*"1"\s*$/m);
+  assert.match(workflow, /^\s+CARGO_PROFILE_RELEASE_LTO:\s*"off"\s*$/m);
+  assert.match(workflow, /^\s+CARGO_PROFILE_RELEASE_CODEGEN_UNITS:\s*"16"\s*$/m);
 
   const matrixBlock = workflow.slice(workflow.indexOf("matrix:"), workflow.indexOf("steps:"));
   const lines = matrixBlock.split("\n");

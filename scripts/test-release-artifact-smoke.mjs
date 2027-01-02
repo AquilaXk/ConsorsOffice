@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,6 +12,7 @@ import {
   SUMS_FILE,
   WINDOWS_ASSET_SUFFIX,
   parseChecksums,
+  parseCliArgs,
   parseReleaseTag,
   resolveReleaseTag,
   verifyDownloadedArtifacts,
@@ -823,4 +825,53 @@ test("published Linux updater verification checks every Linux package signature 
   } finally {
     fs.rmSync(wrongUrl.dir, { recursive: true, force: true });
   }
+});
+
+test("CLI arg parser accepts empty optional --event-tag and --input-tag on scheduled runs and rejects omitted values", () => {
+  const parsed = parseCliArgs([
+    "--event-tag",
+    "",
+    "--input-tag",
+    "",
+    "--repo",
+    "owner/repo",
+    "--github-output",
+    "/tmp/out",
+  ]);
+  assert.deepEqual(parsed, {
+    files: [],
+    platforms: [],
+    "event-tag": "",
+    "input-tag": "",
+    repo: "owner/repo",
+    "github-output": "/tmp/out",
+  });
+
+  for (const bad of [
+    ["--event-tag"],
+    ["--event-tag", "--repo", "owner/repo"],
+    ["--input-tag", "--repo", "owner/repo"],
+    ["--repo", ""],
+    ["--tag", ""],
+    ["--file", ""],
+  ]) {
+    assert.throws(() => parseCliArgs(bad), /requires a value/, `expected rejection for ${JSON.stringify(bad)}`);
+  }
+
+  const cli = spawnSync(
+    process.execPath,
+    [
+      path.join(REPO, "scripts/release-artifact-smoke.mjs"),
+      "resolve",
+      "--event-tag",
+      "",
+      "--input-tag",
+      "",
+      "--repo",
+      "invalid-repo-no-slash",
+    ],
+    { encoding: "utf8", timeout: 15_000 },
+  );
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /invalid repository/, "empty optional tags must pass CLI parsing into resolveReleaseTag");
 });

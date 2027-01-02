@@ -106,7 +106,7 @@ export const sheetWindowSplitPd1142Steps = [
     // 3) Direct click, edit, and formula recalc in bottomRight pane + F6 pane cycling.
     const brCell = page.locator('#sheet-split-pane-br td[data-split-cell="E7"]');
     await brCell.dblclick();
-    await page.keyboard.press("Meta+A");
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
     await page.keyboard.type("555");
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_CONTROLLER__.getEntry("E7")?.value === "555");

@@ -89,7 +89,7 @@ function writeSummary(pathName, data, writeFile) {
  * timeout and lingering-process paths stay deterministic in unit tests.
  */
 export async function runSmoke({
-  argv,
+  argv = process.argv.slice(2),
   env = process.env,
   spawnImpl = spawn,
   listProcesses = () => defaultListAppProcesses(env.EO_APP_PROCESS_NAME || APP_PROCESS_NAME),
@@ -217,7 +217,7 @@ export async function runSmoke({
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const result = await runSmoke();
+    const result = await runSmoke({ argv: process.argv.slice(2) });
     if (!result.ok) process.exitCode = result.exitCode && result.exitCode !== 0 ? result.exitCode : 1;
   } catch (error) {
     process.stderr.write(`linux-gui-smoke: ${error instanceof Error ? error.message : String(error)}\n`);

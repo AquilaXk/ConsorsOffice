@@ -37,9 +37,10 @@ use crate::pdf_edit_inspect::{open_pdf, page_content_bytes, resource_entries, Li
 use crate::pdf_edit_outlines::preserve_outlines;
 use crate::pdf_edit_overlay::{upright_matrix, Overlay};
 use crate::pdf_edit_preserve::{preserve_page_annots, MarkupKey, PageDestMap};
+use crate::pdf_edit_redact::{redact_page_stream, redaction_rect, verify_zero_residual_redactions};
 use crate::pdf_edit_text_pos::add_page_phrase_markups;
 pub use crate::pdf_edit_wire::{Built, OverlayKind, OverlayMaker, PagePlan};
-use crate::pdf_extract::{extract, ExtractionQuery};
+use crate::pdf_extract::{extract, extract_redacted_page_xobject, ExtractionQuery};
 use hayro::hayro_interpret::InterpreterCache;
 use hayro_syntax::page::{Page, Rotation};
 use hayro_syntax::Pdf as ReadPdf;
@@ -161,6 +162,20 @@ pub fn build(
     if pages.len() > MAX_PAGES {
         return Err(format!("결과의 쪽 수가 한도({MAX_PAGES})를 초과합니다."));
     }
+    let mut redactions_by_page: HashMap<usize, Vec<[f32; 4]>> = HashMap::new();
+    for region in &overlay.redactions {
+        if region.page == 0 || region.page > pages.len() {
+            return Err(format!(
+                "영구 가리기 대상 쪽({})이 문서 쪽 수({})를 벗어났습니다.",
+                region.page,
+                pages.len()
+            ));
+        }
+        redactions_by_page
+            .entry(region.page - 1)
+            .or_default()
+            .push(redaction_rect(region));
+    }
     let fallback_warning = match crate::pdf_edit_incremental::try_incremental_build(
         sources,
         pages,
@@ -179,8 +194,36 @@ pub fn build(
     let mut next = Ref::new(1);
     let (catalog_ref, tree_ref, info_ref) = (next.bump(), next.bump(), next.bump());
     let mut out = Pdf::new();
-    let copied = copy_pages(&mut out, &mut next, &parsed, pages, &carry, deadline)?;
+    let unredacted_sources: BTreeSet<(usize, usize)> = pages
+        .iter()
+        .enumerate()
+        .filter(|(n, _)| !redactions_by_page.contains_key(n))
+        .map(|(_, p)| (p.source, p.index))
+        .collect();
+    let copied = copy_pages(
+        &mut out,
+        &mut next,
+        &parsed,
+        &unredacted_sources,
+        &carry,
+        deadline,
+    )?;
     let forms = &copied.forms;
+    let mut redacted_forms: HashMap<usize, Ref> = HashMap::new();
+    for (&out_idx, rects) in &redactions_by_page {
+        deadline.check()?;
+        let plan = &pages[out_idx];
+        let pdf = parsed
+            .get(&plan.source)
+            .ok_or("쪽의 원본 PDF가 없습니다.")?;
+        let src_page = pdf.pages().get(plan.index).ok_or("없는 쪽을 가리킵니다.")?;
+        let redacted_stream = redact_page_stream(pdf, src_page, rects, deadline)?;
+        let (chunk, form_ref) =
+            extract_redacted_page_xobject(pdf, || next.bump(), plan.index, &redacted_stream)
+                .map_err(|_| "영구 가리기 쪽을 생성하지 못했습니다.".to_string())?;
+        out.extend(&chunk);
+        redacted_forms.insert(out_idx, form_ref);
+    }
     let overlays = copy_overlays(
         &mut out,
         &mut next,
@@ -219,6 +262,7 @@ pub fn build(
             .ok_or("쪽의 원본 PDF가 없습니다.")?;
         let src_page = pdf.pages().get(plan.index).ok_or("없는 쪽을 가리킵니다.")?;
         let mut seen_markups: HashSet<MarkupKey> = HashSet::new();
+        let page_redacts = redactions_by_page.get(&n).map_or(&[][..], Vec::as_slice);
         let kept = preserve_page_annots(
             &mut out,
             &mut next,
@@ -229,6 +273,7 @@ pub fn build(
             page_ref,
             &mut total_annots,
             &mut seen_markups,
+            page_redacts,
         )?;
         page_annots[n].extend(kept);
         let carried = carry.write_page_annots(
@@ -295,8 +340,10 @@ pub fn build(
         if n & PAGES_PER_CHECK_MASK == 0 {
             deadline.check()?;
         }
-        let form = *forms
-            .get(&(plan.source, plan.index))
+        let form = redacted_forms
+            .get(&n)
+            .copied()
+            .or_else(|| forms.get(&(plan.source, plan.index)).copied())
             .ok_or("쪽 복사 결과가 없습니다.")?;
         let shown = shown_size(place);
         let overlay_form = overlays
@@ -308,6 +355,13 @@ pub fn build(
             .transform(place.form)
             .x_object(ORIGINAL_FORM)
             .restore_state();
+        if let Some(rects) = redactions_by_page.get(&n) {
+            content.save_state().set_fill_rgb(0.0, 0.0, 0.0);
+            for &[x0, y0, x1, y1] in rects {
+                content.rect(x0, y0, x1 - x0, y1 - y0).fill_nonzero();
+            }
+            content.restore_state();
+        }
         if overlay_form.is_some() {
             content
                 .save_state()
@@ -349,6 +403,9 @@ pub fn build(
     let bytes = out.finish();
     if bytes.len() > MAX_OUTPUT_BYTES {
         return Err(MSG_TOO_BIG.to_string());
+    }
+    if !overlay.redactions.is_empty() {
+        verify_zero_residual_redactions(&bytes, &overlay.redactions, deadline)?;
     }
     let mut warnings = Warnings::default();
     if let Some(reason) = fallback_warning {
@@ -427,7 +484,7 @@ fn copy_pages(
     out: &mut Pdf,
     next: &mut Ref,
     parsed: &BTreeMap<usize, ReadPdf>,
-    pages: &[PagePlan],
+    unredacted_sources: &BTreeSet<(usize, usize)>,
     carry: &Carry,
     deadline: &Deadline,
 ) -> Result<Copied, String> {
@@ -437,12 +494,15 @@ fn copy_pages(
     };
     for (&source, pdf) in parsed {
         deadline.check()?;
-        let indexes: BTreeSet<usize> = pages
+        let indexes: BTreeSet<usize> = unredacted_sources
             .iter()
-            .filter(|p| p.source == source)
-            .map(|p| p.index)
+            .filter(|&&(s, _)| s == source)
+            .map(|&(_, idx)| idx)
             .collect();
         let roots = carry.roots(source);
+        if indexes.is_empty() && roots.is_empty() {
+            continue;
+        }
         let queries: Vec<ExtractionQuery> = indexes
             .iter()
             .map(|&i| ExtractionQuery::new_xobject(i))

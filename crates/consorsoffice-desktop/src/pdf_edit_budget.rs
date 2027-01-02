@@ -71,6 +71,10 @@ pub const MAX_PAGE_GLYPHS: usize = 200_000;
 pub const MAX_ADDED_MARKUPS: usize = 2_000;
 /// Most interactive form fields preserved across one output PDF (PD-245).
 pub const MAX_FORM_FIELDS: usize = 2_048;
+/// Most physical redaction rectangles accepted in one PDF edit build (PD-1133 / PD-1158).
+pub const MAX_REDACTION_REGIONS: usize = 256;
+/// Maximum absolute coordinate or dimension in points accepted for a redaction rectangle.
+pub const MAX_REDACT_COORD_PT: f32 = 100_000.0;
 /// Pages between two looks at the deadline, as a mask (a power of two minus one).
 pub const PAGES_PER_CHECK_MASK: usize = 63;
 /// Most nodes (numbers, names, strings, arrays, dictionaries) read from one object that is carried

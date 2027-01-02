@@ -435,3 +435,135 @@ test("generic AcroForm fields render editable and their changes sync to the shel
   await flushAsyncTurns(8);
   assert.equal(document.getElementById("pdf-form-status").textContent, "양식 반영 완료 · 신청인: 홍길동 / 부서: 법무팀 / 추가 필드 2개 / 회전: 0°");
 });
+
+test("pdfEdit.addRedactionRegion and pdfEdit.setFormFieldValue sync to Rust backend and fail closed on invalid bounds", async () => {
+  const { document, host, named, userClick } = await createPdfShell();
+  await open(document);
+
+  const actions = host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+    document,
+    sheetDataStore: {},
+    sheetRowCounts: {},
+    slideDeckState: [],
+    getActiveModule: () => "PDF",
+    getActiveSheetName: () => "Sheet1",
+    getActiveSlideIndex: () => 0,
+    getSheetController: () => null,
+    getWorkspacePanels: () => ({}),
+    getPdfEdit: () => {
+      const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
+      return host.__CONSORSOFFICE_CREATE_PDF_EDIT__({
+        document,
+        desktopBridge: bridge,
+        getPdfRotationDeg: () => 0,
+      });
+    },
+    activatePane: async () => {},
+    captureWorkspaceSnapshot: () => ({}),
+    restoreWorkspaceSnapshot: async () => {},
+    commitDeferredUndoSnapshot: () => {},
+    performWorkspaceUndo: async () => {},
+    getHistoryMutationEpoch: () => 1,
+    beginHistoryGroup: () => {},
+    endHistoryGroup: () => {},
+    noteActivity: () => {},
+    extractEditableDocumentText: () => "",
+  });
+
+  // Directly exercise real pdfEdit instance with active shell session.
+  const realPdfEdit = host.__CONSORSOFFICE_CREATE_PDF_EDIT__({
+    document,
+    desktopBridge: host.__CONSORSOFFICE_DESKTOP_BRIDGE__,
+    getPdfRotationDeg: () => 0,
+  });
+  // Before open(): fail-closed on redaction and unknown form field.
+  assert.throws(
+    () => realPdfEdit.addRedactionRegion({ page: 1, x: 10, y: 20, width: 80, height: 24 }),
+    /원본 PDF 편집 세션이 활성화되어 있지 않아 영구 가리기를 적용할 수 없습니다\./,
+  );
+  assert.throws(
+    () => realPdfEdit.setFormFieldValue("unmatched_field", "val"),
+    /원본 PDF 편집 세션이 활성화되어 있지 않아 양식 필드를 채울 수 없습니다\./,
+  );
+
+  await realPdfEdit.open("계약서.pdf", new Uint8Array([37, 80, 68, 70, 45, 49, 46, 52]));
+  assert.equal(realPdfEdit.isActive(), true);
+  assert.equal(realPdfEdit.pageCount(), 3);
+
+  // Invalid redaction bounds fail closed.
+  for (const bad of [
+    { page: 0, x: 10, y: 20, width: 50, height: 20 },
+    { page: 4, x: 10, y: 20, width: 50, height: 20 },
+    { page: 1, x: Number.NaN, y: 20, width: 50, height: 20 },
+    { page: 1, x: 10, y: 20, width: 0, height: 20 },
+    { page: 1, x: 10, y: 20, width: 50, height: -5 },
+    { page: 1, x: 200000, y: 20, width: 50, height: 20 },
+  ]) {
+    assert.throws(() => realPdfEdit.addRedactionRegion(bad));
+  }
+  // Invalid form field names/values fail closed.
+  assert.throws(() => realPdfEdit.setFormFieldValue("", "x"));
+  assert.throws(() => realPdfEdit.setFormFieldValue("bad\nname", "x"));
+  assert.throws(() => realPdfEdit.setFormFieldValue("ok", "a".repeat(201)));
+
+  // Valid copilot operations through copilot-actions wired to realPdfEdit.
+  const wired = host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
+    document,
+    sheetDataStore: {},
+    sheetRowCounts: {},
+    slideDeckState: [],
+    getActiveModule: () => "PDF",
+    getActiveSheetName: () => "Sheet1",
+    getActiveSlideIndex: () => 0,
+    getSheetController: () => null,
+    getWorkspacePanels: () => ({}),
+    getPdfEdit: () => realPdfEdit,
+    activatePane: async () => {},
+    captureWorkspaceSnapshot: () => ({}),
+    restoreWorkspaceSnapshot: async () => {},
+    commitDeferredUndoSnapshot: () => {},
+    performWorkspaceUndo: async () => {},
+    getHistoryMutationEpoch: () => 1,
+    beginHistoryGroup: () => {},
+    endHistoryGroup: () => {},
+    noteActivity: () => {},
+    extractEditableDocumentText: () => "",
+  });
+  const res = await wired.applyOperations("PDF", "edit", [
+    { kind: "pdf.redact_region", page: 2, x: 40, y: 600, width: 140, height: 22, verifyZeroResidual: true },
+    { kind: "pdf.fill_form_field", fieldName: "agree_terms", value: "true" },
+    { kind: "pdf.fill_form_field", fieldName: "region_code", value: "대한민국" },
+  ], "t-pdf-real-bridge");
+  assert.equal(res.applied, true);
+  assert.equal(realPdfEdit.getRedactionRegions().length, 1);
+
+  await realPdfEdit.save("계약서-편집.pdf");
+  const ops = named("pdf_edit_apply").map((c) => c.args.op);
+  assert.ok(
+    ops.some(
+      (op) =>
+        op.kind === "form" &&
+        Array.isArray(op.fields) &&
+        op.fields.some((f) => f.name === "agree_terms" && f.value === "true") &&
+        op.fields.some((f) => f.name === "region_code" && f.value === "대한민국"),
+    ),
+    JSON.stringify(ops),
+  );
+  assert.ok(
+    ops.some(
+      (op) =>
+        op.kind === "redact" &&
+        Array.isArray(op.regions) &&
+        op.regions.length === 1 &&
+        op.regions[0].page === 2 &&
+        op.regions[0].x === 40 &&
+        op.regions[0].y === 600 &&
+        op.regions[0].width === 140 &&
+        op.regions[0].height === 22 &&
+        op.regions[0].verifyZeroResidual === true,
+    ),
+    JSON.stringify(ops),
+  );
+  // Keep unused variables clean.
+  assert.ok(actions && userClick);
+});

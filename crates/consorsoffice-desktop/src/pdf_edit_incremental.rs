@@ -80,6 +80,11 @@ pub(crate) fn try_incremental_build(
     make_overlay: &mut OverlayMaker<'_>,
     deadline: &Deadline,
 ) -> Result<IncrementalOutcome, String> {
+    // Physical redaction must rewrite content streams from scratch so redacted text bytes never
+    // remain in the original byte prefix of an incremental update.
+    if !overlay.redactions.is_empty() {
+        return Ok(IncrementalOutcome::NotApplicable);
+    }
     if sources.len() != 1
         || pages.is_empty()
         || !pages

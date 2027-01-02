@@ -56,6 +56,7 @@ fn head(pages: Vec<PagePlan>, sources: usize) -> BuildHead {
         markup: None,
         form: WireForm::default(),
         fields: Vec::new(),
+        redactions: Vec::new(),
     }
 }
 
@@ -150,6 +151,7 @@ fn a_split_batch_builds_each_range_in_one_worker() {
         markup: None,
         form: WireForm::default(),
         fields: Vec::new(),
+        redactions: Vec::new(),
     };
     let stand_in = sample_pdf(9, 1, &[]);
     let mut asked = 0usize;

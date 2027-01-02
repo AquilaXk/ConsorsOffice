@@ -521,6 +521,7 @@ pub fn preserve_page_annots(
     out_page_ref: Ref,
     total_annots: &mut usize,
     seen_markups: &mut HashSet<MarkupKey>,
+    redact_rects: &[[f32; 4]],
 ) -> Result<Vec<Ref>, String> {
     let Some(annots) = src_page.raw().get::<Array<'_>>(b"Annots") else {
         return Ok(Vec::new());
@@ -545,6 +546,12 @@ pub fn preserve_page_annots(
         let Some(rect) = read_shifted_rect(&annot, dx, dy) else {
             continue;
         };
+        if redact_rects
+            .iter()
+            .any(|&r| crate::pdf_edit_redact::rects_intersect(rect, r))
+        {
+            continue;
+        }
         let added = match subtype.as_str() {
             "Link" => write_link_annot(out, next, dest_map, source, pdf, &annot, rect, dx, dy),
             "Highlight" | "Underline" | "StrikeOut" | "Squiggly" => write_existing_markup_annot(

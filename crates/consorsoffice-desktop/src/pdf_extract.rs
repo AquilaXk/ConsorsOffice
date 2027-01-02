@@ -6,7 +6,8 @@
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use hayro_syntax::object::dict::keys::{
-    DECODE_PARMS, DP, F, FILTER, GROUP, LENGTH, PARENT, RESOURCES,
+    BBOX, DECODE_PARMS, DP, F, FILTER, GROUP, LENGTH, MATRIX, PARENT, RESOURCES, SUBTYPE, TYPE,
+    XOBJECT,
 };
 use hayro_syntax::object::{Array, Dict, MaybeRef, ObjRef, Object, Stream};
 use hayro_syntax::{Filter as SynFilter, Pdf as ReadPdf};
@@ -409,6 +410,272 @@ impl<'a, F: FnMut() -> Ref> CopyContext<'a, F> {
         Ok(form_ref)
     }
 
+    fn compress_content(raw_content: &[u8]) -> Result<Vec<u8>, ExtractionError> {
+        if raw_content.len() > MAX_STREAM_BYTES {
+            return Err(ExtractionError::BudgetExceeded);
+        }
+        if raw_content.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+        if enc.write_all(raw_content).is_err() {
+            return Err(ExtractionError::BudgetExceeded);
+        }
+        let out = enc.finish().map_err(|_| ExtractionError::BudgetExceeded)?;
+        if out.len() > MAX_STREAM_BYTES || i32::try_from(out.len()).is_err() {
+            return Err(ExtractionError::BudgetExceeded);
+        }
+        Ok(out)
+    }
+
+    fn write_resources_with_overrides(
+        &mut self,
+        chunk: &mut Chunk,
+        res_dict: &Dict<'a>,
+        overrides: &HashMap<Vec<u8>, crate::pdf_edit_redact::RedactedFormStream>,
+        depth: usize,
+    ) -> Result<Ref, ExtractionError> {
+        if depth > self.max_depth {
+            return Err(ExtractionError::BudgetExceeded);
+        }
+        let mut rewritten_xobjs: HashMap<Vec<u8>, Ref> = HashMap::new();
+        if !overrides.is_empty() {
+            if let Some(xobj_dict) = res_dict.get::<Dict<'a>>(XOBJECT) {
+                for (name, ov) in overrides {
+                    if let Some(src_stream) = xobj_dict.get::<Stream<'a>>(name.as_slice()) {
+                        let new_ref =
+                            self.write_redacted_form_xobject(chunk, &src_stream, ov, depth + 1)?;
+                        rewritten_xobjs.insert(name.clone(), new_ref);
+                    }
+                }
+            }
+        }
+        let new_res_ref = self.alloc_root()?;
+        let mut out_res = chunk.indirect(new_res_ref).dict();
+        let mut entry_count = 0usize;
+        for (key, value) in res_dict.entries() {
+            entry_count += 1;
+            if entry_count > MAX_INLINE_ITEMS {
+                return Err(ExtractionError::BudgetExceeded);
+            }
+            let k = key.as_ref();
+            if k == XOBJECT && !rewritten_xobjs.is_empty() {
+                if let Some(src_xobjs) = res_dict.get::<Dict<'a>>(XOBJECT) {
+                    let mut xo_writer = out_res.insert(Name(XOBJECT)).dict();
+                    let mut xo_count = 0usize;
+                    for (xk, xv) in src_xobjs.entries() {
+                        xo_count += 1;
+                        if xo_count > MAX_INLINE_ITEMS {
+                            return Err(ExtractionError::BudgetExceeded);
+                        }
+                        if let Some(&replacement) = rewritten_xobjs.get(xk.as_ref()) {
+                            xo_writer.pair(Name(xk.as_ref()), replacement);
+                        } else {
+                            self.write_maybe_ref(
+                                xo_writer.insert(Name(xk.as_ref())),
+                                &xv,
+                                depth + 2,
+                            )?;
+                        }
+                    }
+                    xo_writer.finish();
+                    continue;
+                }
+            }
+            self.write_maybe_ref(out_res.insert(Name(k)), &value, depth + 1)?;
+        }
+        out_res.finish();
+        Ok(new_res_ref)
+    }
+
+    fn write_redacted_form_xobject(
+        &mut self,
+        chunk: &mut Chunk,
+        src_stream: &Stream<'a>,
+        redacted: &crate::pdf_edit_redact::RedactedFormStream,
+        depth: usize,
+    ) -> Result<Ref, ExtractionError> {
+        if depth > self.max_depth {
+            return Err(ExtractionError::BudgetExceeded);
+        }
+        let compressed = Self::compress_content(&redacted.content)?;
+        let res_override = if !redacted.nested_overrides.is_empty() {
+            match src_stream.dict().get::<Dict<'a>>(RESOURCES) {
+                Some(res_dict) => Some(self.write_resources_with_overrides(
+                    chunk,
+                    &res_dict,
+                    &redacted.nested_overrides,
+                    depth + 1,
+                )?),
+                None => None,
+            }
+        } else {
+            None
+        };
+        let form_ref = self.alloc_root()?;
+        let mut writer = chunk.stream(form_ref, &compressed);
+        if !compressed.is_empty() {
+            writer.filter(WriteFilter::FlateDecode);
+        }
+        let mut entry_count = 0usize;
+        for (key, value) in src_stream.dict().entries() {
+            entry_count += 1;
+            if entry_count > MAX_INLINE_ITEMS {
+                return Err(ExtractionError::BudgetExceeded);
+            }
+            let k = key.as_ref();
+            if k == LENGTH || k == FILTER || k == F || k == DECODE_PARMS || k == DP {
+                continue;
+            }
+            if k == RESOURCES {
+                if let Some(new_res) = res_override {
+                    writer.pair(Name(RESOURCES), new_res);
+                    continue;
+                }
+            }
+            self.write_maybe_ref(writer.insert(Name(k)), &value, depth + 1)?;
+        }
+        if src_stream
+            .dict()
+            .get::<hayro_syntax::object::Name<'_>>(TYPE)
+            .is_none()
+        {
+            writer.pair(Name(TYPE), Name(XOBJECT));
+        }
+        if src_stream
+            .dict()
+            .get::<hayro_syntax::object::Name<'_>>(SUBTYPE)
+            .is_none()
+        {
+            writer.pair(Name(SUBTYPE), Name(b"Form"));
+        }
+        if src_stream.dict().get::<Array<'_>>(BBOX).is_none() {
+            writer
+                .insert(Name(BBOX))
+                .array()
+                .items([0.0_f32, 0.0, 1.0, 1.0]);
+        }
+        let _ = MATRIX;
+        writer.finish();
+        Ok(form_ref)
+    }
+
+    fn extract_page_xobject_redacted(
+        &mut self,
+        chunk: &mut Chunk,
+        page_idx: usize,
+        redacted: &crate::pdf_edit_redact::RedactedPageStream,
+    ) -> Result<Ref, ExtractionError> {
+        let Some(page) = self.pdf.pages().get(page_idx) else {
+            return Err(ExtractionError::InvalidPageIndex);
+        };
+        let compressed = Self::compress_content(&redacted.content)?;
+
+        let crop = page.intersected_crop_box();
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "checked PDF numeric and coordinate conversion to i32/f32"
+        )]
+        let bbox = Rect::new(
+            crop.x0 as f32,
+            crop.y0 as f32,
+            crop.x1 as f32,
+            crop.y1 as f32,
+        );
+        let baked = page.initial_transform(false).as_coeffs();
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "checked PDF numeric and coordinate conversion to i32/f32"
+        )]
+        let matrix = [
+            baked[0] as f32,
+            baked[1] as f32,
+            baked[2] as f32,
+            baked[3] as f32,
+            baked[4] as f32,
+            baked[5] as f32,
+        ];
+        if !bbox.x1.is_finite()
+            || !bbox.y1.is_finite()
+            || !bbox.x2.is_finite()
+            || !bbox.y2.is_finite()
+            || !matrix.iter().all(|v| v.is_finite())
+        {
+            return Err(ExtractionError::BudgetExceeded);
+        }
+
+        let res_src = find_page_resources(self.pdf, page.raw());
+        let rewritten_res_ref = if !redacted.form_xobject_overrides.is_empty() {
+            match &res_src {
+                Some(MaybeRef::Ref(r)) => match self.pdf.xref().get::<Dict<'a>>((*r).into()) {
+                    Some(dict) => Some(self.write_resources_with_overrides(
+                        chunk,
+                        &dict,
+                        &redacted.form_xobject_overrides,
+                        0,
+                    )?),
+                    None => None,
+                },
+                Some(MaybeRef::NotRef(dict)) => Some(self.write_resources_with_overrides(
+                    chunk,
+                    dict,
+                    &redacted.form_xobject_overrides,
+                    0,
+                )?),
+                None => None,
+            }
+        } else {
+            None
+        };
+
+        let res_ref_or_inline = if let Some(new_res) = rewritten_res_ref {
+            Some(Err(Some(new_res)))
+        } else {
+            match res_src {
+                Some(MaybeRef::Ref(r)) => Some(Err(self.map_or_enqueue(r)?)),
+                Some(MaybeRef::NotRef(dict)) => Some(Ok(dict)),
+                None => None,
+            }
+        };
+        let group_ref_or_inline = match page.raw().get_raw::<Dict<'a>>(GROUP) {
+            Some(MaybeRef::Ref(r)) => Some(Err(self.map_or_enqueue(r)?)),
+            Some(MaybeRef::NotRef(dict)) => Some(Ok(dict)),
+            None => None,
+        };
+
+        let form_ref = self.alloc_root()?;
+        let mut form = chunk.form_xobject(form_ref, &compressed);
+        if !compressed.is_empty() {
+            form.filter(WriteFilter::FlateDecode);
+        }
+        form.bbox(bbox);
+        form.matrix(matrix);
+        match res_ref_or_inline {
+            Some(Err(Some(r))) => {
+                form.pair(Name(RESOURCES), r);
+            }
+            Some(Err(None)) | None => {
+                form.resources();
+            }
+            Some(Ok(dict)) => {
+                let mut res_dict = form.insert(Name(RESOURCES)).dict();
+                self.copy_dict_entries(&mut res_dict, &dict, 1, false, false)?;
+            }
+        }
+        match group_ref_or_inline {
+            Some(Err(Some(r))) => {
+                form.pair(Name(GROUP), r);
+            }
+            Some(Ok(dict)) => {
+                let mut grp_dict = form.insert(Name(GROUP)).dict();
+                self.copy_dict_entries(&mut grp_dict, &dict, 1, false, false)?;
+            }
+            Some(Err(None)) | None => {}
+        }
+        form.finish();
+        Ok(form_ref)
+    }
+
     fn drain_queue(&mut self, chunk: &mut Chunk) -> Result<(), ExtractionError> {
         while let Some((dest, obj)) = self.queue.pop_front() {
             self.write_indirect_object(chunk, dest, &obj)?;
@@ -464,6 +731,21 @@ pub fn extract(
     }
     ctx.drain_queue(&mut chunk)?;
     Ok(ExtractionResult { chunk, root_refs })
+}
+
+/// Extracts one page as a Form XObject using a physically redacted content stream and optional
+/// redacted Form XObject overrides while preserving all remaining fonts, images, and resources.
+pub(crate) fn extract_redacted_page_xobject(
+    pdf: &ReadPdf,
+    alloc_ref: impl FnMut() -> Ref,
+    page_idx: usize,
+    redacted: &crate::pdf_edit_redact::RedactedPageStream,
+) -> Result<(Chunk, Ref), ExtractionError> {
+    let mut ctx = CopyContext::new(pdf, alloc_ref);
+    let mut chunk = Chunk::new();
+    let form_ref = ctx.extract_page_xobject_redacted(&mut chunk, page_idx, redacted)?;
+    ctx.drain_queue(&mut chunk)?;
+    Ok((chunk, form_ref))
 }
 
 #[cfg(test)]

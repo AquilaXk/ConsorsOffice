@@ -19,10 +19,7 @@ use consorsoffice_formats::{
     FormatDetector, OdsUnpacked, PdfWriteOptions, RichSlideDeck, SheetStyling,
     UniversalFormatConverter, XmlSanitizer,
 };
-use hayro::hayro_interpret::font::{FontData, FontQuery};
-use hayro::hayro_interpret::hayro_cmap::CidFamily;
 use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_interpret::InterpreterSettings;
 use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
@@ -627,30 +624,6 @@ fn render_hwp_pages(
     })
 }
 
-fn pdf_interpreter_settings(cjk_font: Option<&[u8]>) -> InterpreterSettings {
-    let cjk_font: Option<FontData> = cjk_font.map(|b| Arc::new(b.to_vec()) as FontData);
-    let mut settings = InterpreterSettings::default();
-    let stock = Arc::clone(&settings.font_resolver);
-    settings.font_resolver = Arc::new(move |query| {
-        if let (FontQuery::Fallback(fallback), Some(font)) = (query, &cjk_font) {
-            let cjk = fallback.character_collection.as_ref().is_some_and(|c| {
-                matches!(
-                    c.family,
-                    CidFamily::AdobeKorea1
-                        | CidFamily::AdobeJapan1
-                        | CidFamily::AdobeGB1
-                        | CidFamily::AdobeCNS1
-                )
-            });
-            if cjk {
-                return Some((Arc::clone(font), 0));
-            }
-        }
-        stock(query)
-    });
-    settings
-}
-
 fn render_pdf_pages(
     pdf_bytes: Vec<u8>,
     ctx: RenderCtx<'_>,
@@ -665,7 +638,8 @@ fn render_pdf_pages(
     let selected = resolve_requested_pages(ctx.pages, page_count)?;
 
     let cache = RenderCache::new();
-    let settings = pdf_interpreter_settings(ctx.cjk_font);
+    let settings =
+        crate::pdf_first_page::cjk_interpreter_settings(ctx.cjk_font.map(<[u8]>::to_vec));
     let render_settings = RenderSettings::default();
     let mut resources = Resources::default();
     let mut entries = Vec::with_capacity(selected.len());

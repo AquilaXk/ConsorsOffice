@@ -852,8 +852,11 @@ pub(crate) mod tests {
             .filter(|(k, _)| k.as_ref() == b"Rect")
             .count();
         assert_eq!(rect_count, 1);
-        assert!(!annots[3].contains_key(b"AP"));
-        assert!(annots[4].contains_key(b"AP"));
+        // hayro-syntax 0.10 resolves duplicate dictionary keys first-wins: obj 8's first `/AP`
+        // points to safe form stream 13 (kept), while obj 9's first `/AP` points to page object 3
+        // (stripped fail-closed).
+        assert!(annots[3].contains_key(b"AP"));
+        assert!(!annots[4].contains_key(b"AP"));
         assert!(out.objects().into_iter().count() < 20);
     }
 }

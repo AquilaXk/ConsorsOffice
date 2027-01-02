@@ -9,8 +9,10 @@ use crate::pdf_edit_budget::{
     Deadline, MAX_PAGES, MAX_SESSION_BYTES, MAX_SOURCES, MAX_SPLIT_FILES,
 };
 use crate::pdf_edit_engine::PdfEngine;
-use crate::pdf_edit_overlay::{parse_form, parse_form_fields, parse_markup, Overlay};
-use crate::pdf_edit_wire::{Built, PagePlan, WireFormField};
+use crate::pdf_edit_overlay::{
+    parse_form, parse_form_fields, parse_markup, parse_redactions, Overlay,
+};
+use crate::pdf_edit_wire::{Built, PagePlan, WireFormField, WireRedaction};
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -149,7 +151,8 @@ impl EditSession {
         Ok(())
     }
 
-    /// Updates generic `/AcroForm` `/Tx` fields by name; a repeated name replaces its value.
+    /// Updates generic `/AcroForm` fields (`/Tx`, `/Btn`, `/Ch`) by name; a repeated name replaces
+    /// its value.
     pub fn set_form_fields(&mut self, fields: &[WireFormField]) -> Result<(), String> {
         let cleaned = parse_form_fields(fields)?;
         for field in cleaned {
@@ -164,6 +167,22 @@ impl EditSession {
                 self.overlay.fields.push(field);
             }
         }
+        Ok(())
+    }
+
+    /// Replaces the physical redaction rectangles queued for the next PDF save.
+    pub fn set_redactions(&mut self, regions: &[WireRedaction]) -> Result<(), String> {
+        let cleaned = parse_redactions(regions)?;
+        let total_pages = self.pages.len();
+        for region in &cleaned {
+            if region.page > total_pages {
+                return Err(format!(
+                    "없는 페이지입니다: {} (전체 {total_pages}페이지)",
+                    region.page
+                ));
+            }
+        }
+        self.overlay.redactions = cleaned;
         Ok(())
     }
 

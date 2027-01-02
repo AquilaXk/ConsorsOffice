@@ -96,6 +96,9 @@ pub struct SourceInfo {
 /// spelled. The reader's own error becomes a fixed sentence; the detail is not sent to the page or
 /// the log.
 pub fn open_pdf(bytes: &Arc<Vec<u8>>) -> Result<Pdf, String> {
+    if consorsoffice_formats::is_pdf_encrypted(bytes) {
+        return Err(MSG_ENCRYPTED.to_string());
+    }
     Pdf::new_with_password(Arc::clone(bytes), PROBE_PASSWORD).map_err(|err| match err {
         LoadPdfError::Decryption(_) => MSG_ENCRYPTED.to_string(),
         LoadPdfError::Invalid => MSG_UNREADABLE.to_string(),

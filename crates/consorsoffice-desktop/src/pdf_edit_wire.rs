@@ -167,12 +167,48 @@ pub struct WireForm {
     pub department: Option<String>,
 }
 
-/// One generic `/AcroForm` `/Tx` field edit by its displayed or PDF name.
+/// One generic `/AcroForm` field edit by its displayed or PDF name (`/Tx`, `/Btn`, `/Ch`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WireFormField {
     pub name: String,
     pub value: String,
 }
+
+/// One physical redaction rectangle on a 1-based output page, in visible page coordinates (points,
+/// crop box shifted to `(0, 0)`). Coordinates are always finite and bounded.
+#[derive(Clone, Copy, Debug)]
+pub struct WireRedaction {
+    pub page: usize,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub verify_zero_residual: bool,
+}
+
+impl WireRedaction {
+    #[inline]
+    fn norm_bits(v: f32) -> u32 {
+        if v == 0.0 {
+            0.0_f32.to_bits()
+        } else {
+            v.to_bits()
+        }
+    }
+}
+
+impl PartialEq for WireRedaction {
+    fn eq(&self, other: &Self) -> bool {
+        self.page == other.page
+            && Self::norm_bits(self.x) == Self::norm_bits(other.x)
+            && Self::norm_bits(self.y) == Self::norm_bits(other.y)
+            && Self::norm_bits(self.width) == Self::norm_bits(other.width)
+            && Self::norm_bits(self.height) == Self::norm_bits(other.height)
+            && self.verify_zero_residual == other.verify_zero_residual
+    }
+}
+
+impl Eq for WireRedaction {}
 
 /// Makes the PDF of an overlay or widget appearance of `width` x `height` points.
 /// The shell makes them: the worker process has no fonts and no files.
@@ -277,6 +313,10 @@ pub fn read_frame<R: Read + ?Sized>(
 const MAX_HEAD_TEXT_BYTES: usize = 2048;
 /// Most generic form field edits encoded in a [`BuildHead`].
 const MAX_HEAD_FORM_FIELDS: usize = 2048;
+/// Most physical redaction regions encoded in a [`BuildHead`].
+const MAX_HEAD_REDACTIONS: usize = 256;
+/// Maximum absolute coordinate/dimension accepted on the wire (points).
+const MAX_HEAD_REDACT_COORD: f32 = 100_000.0;
 
 /// The plan of a build, sent before the sources.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -288,6 +328,7 @@ pub struct BuildHead {
     pub markup: Option<WireMarkup>,
     pub form: WireForm,
     pub fields: Vec<WireFormField>,
+    pub redactions: Vec<WireRedaction>,
 }
 
 fn put_text(out: &mut Vec<u8>, text: &Option<String>) {
@@ -320,6 +361,7 @@ struct OverlayHead {
     markup: Option<WireMarkup>,
     form: WireForm,
     fields: Vec<WireFormField>,
+    redactions: Vec<WireRedaction>,
 }
 
 fn put_overlay_head(
@@ -329,6 +371,7 @@ fn put_overlay_head(
     markup: &Option<WireMarkup>,
     form: &WireForm,
     fields: &[WireFormField],
+    redactions: &[WireRedaction],
 ) {
     put_text(out, watermark);
     put_text(out, stamp);
@@ -343,6 +386,19 @@ fn put_overlay_head(
     for field in fields {
         put_text(out, &Some(field.name.clone()));
         put_text(out, &Some(field.value.clone()));
+    }
+    out.extend_from_slice(
+        &u32::try_from(redactions.len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
+    for region in redactions {
+        out.extend_from_slice(&u32::try_from(region.page).unwrap_or(u32::MAX).to_le_bytes());
+        out.extend_from_slice(&region.x.to_le_bytes());
+        out.extend_from_slice(&region.y.to_le_bytes());
+        out.extend_from_slice(&region.width.to_le_bytes());
+        out.extend_from_slice(&region.height.to_le_bytes());
+        out.push(u8::from(region.verify_zero_residual));
     }
 }
 
@@ -364,12 +420,52 @@ fn read_overlay_head(at: &mut Cursor<'_>) -> Option<OverlayHead> {
         let value = at.text()??;
         fields.push(WireFormField { name, value });
     }
+    let redaction_count = at.u32()? as usize;
+    if redaction_count > MAX_HEAD_REDACTIONS {
+        return None;
+    }
+    let mut redactions = Vec::with_capacity(redaction_count);
+    for _ in 0..redaction_count {
+        let page = at.u32()? as usize;
+        let x = at.f32()?;
+        let y = at.f32()?;
+        let width = at.f32()?;
+        let height = at.f32()?;
+        let verify_zero_residual = match at.take(1)?[0] {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
+        if page == 0
+            || !x.is_finite()
+            || !y.is_finite()
+            || !width.is_finite()
+            || !height.is_finite()
+            || width <= 0.0
+            || height <= 0.0
+            || x.abs() > MAX_HEAD_REDACT_COORD
+            || y.abs() > MAX_HEAD_REDACT_COORD
+            || width > MAX_HEAD_REDACT_COORD
+            || height > MAX_HEAD_REDACT_COORD
+        {
+            return None;
+        }
+        redactions.push(WireRedaction {
+            page,
+            x: if x == 0.0 { 0.0 } else { x },
+            y: if y == 0.0 { 0.0 } else { y },
+            width,
+            height,
+            verify_zero_residual,
+        });
+    }
     Some(OverlayHead {
         watermark,
         stamp,
         markup,
         form,
         fields,
+        redactions,
     })
 }
 
@@ -418,6 +514,7 @@ impl BuildHead {
             &self.markup,
             &self.form,
             &self.fields,
+            &self.redactions,
         );
         encode_pages(&mut out, &self.pages);
         out
@@ -442,6 +539,7 @@ impl BuildHead {
             markup: overlay.markup,
             form: overlay.form,
             fields: overlay.fields,
+            redactions: overlay.redactions,
         })
     }
 }
@@ -459,6 +557,7 @@ pub struct BatchHead {
     pub markup: Option<WireMarkup>,
     pub form: WireForm,
     pub fields: Vec<WireFormField>,
+    pub redactions: Vec<WireRedaction>,
 }
 
 impl BatchHead {
@@ -483,6 +582,7 @@ impl BatchHead {
             &self.markup,
             &self.form,
             &self.fields,
+            &self.redactions,
         );
         for job in &self.jobs {
             out.extend_from_slice(&u32::try_from(job.len()).unwrap_or(u32::MAX).to_le_bytes());
@@ -524,6 +624,7 @@ impl BatchHead {
             markup: overlay.markup,
             form: overlay.form,
             fields: overlay.fields,
+            redactions: overlay.redactions,
         })
     }
 }
@@ -543,6 +644,10 @@ impl<'a> Cursor<'a> {
 
     fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
+    }
+
+    fn f32(&mut self) -> Option<f32> {
+        Some(f32::from_le_bytes(self.take(4)?.try_into().ok()?))
     }
 
     fn text(&mut self) -> Option<Option<String>> {
@@ -743,6 +848,14 @@ mod tests {
                 name: "계약 번호".into(),
                 value: "2026-043".into(),
             }],
+            redactions: vec![WireRedaction {
+                page: 1,
+                x: 40.0,
+                y: 700.0,
+                width: 120.0,
+                height: 24.0,
+                verify_zero_residual: true,
+            }],
         };
         let bytes = head.encode();
         assert_eq!(BuildHead::decode(&bytes, 64, 5000), Some(head.clone()));
@@ -793,6 +906,7 @@ mod tests {
                 name: "A".into(),
                 value: "B".into(),
             }],
+            redactions: Vec::new(),
         };
         let bytes = head.encode();
         assert_eq!(BatchHead::decode(&bytes, 64, 200, 5000), Some(head.clone()));

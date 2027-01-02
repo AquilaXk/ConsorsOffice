@@ -21,3 +21,4 @@ mod pdf_edit_wire;
 mod page_screenshot_pd258;
 mod pdf_isolation;
 mod pdf_preview;
+mod pdf_renderer_step4;

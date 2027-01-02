@@ -11,9 +11,10 @@
 //! placement matrix ([`upright_matrix`]) turns the overlay back into the page's own space.
 
 use crate::pdf_edit_budget::{
-    MAX_FORM_CHARS, MAX_FORM_FIELDS, MAX_MARKUP_CHARS, MAX_OVERLAY_CHARS,
+    MAX_FORM_CHARS, MAX_FORM_FIELDS, MAX_MARKUP_CHARS, MAX_OVERLAY_CHARS, MAX_REDACTION_REGIONS,
+    MAX_REDACT_COORD_PT,
 };
-use crate::pdf_edit_wire::{OverlayKind, WireForm, WireFormField, WireMarkup};
+use crate::pdf_edit_wire::{OverlayKind, WireForm, WireFormField, WireMarkup, WireRedaction};
 
 /// Space between the stamp and the edges of the page (points).
 const STAMP_MARGIN: f32 = 36.0;
@@ -36,11 +37,12 @@ pub const MSG_MARKUP_TEXT: &str = "형광펜·밑줄 주석 문구는 줄바꿈 
 pub const MSG_MARKUP_STYLE: &str = "지원하지 않는 주석 종류 또는 색상입니다.";
 pub const MSG_FORM_TEXT: &str = "양식 필드 값은 줄바꿈 없이 200자 이내여야 합니다.";
 pub const MSG_FORM_NAME: &str = "양식 필드 이름은 256자 이내여야 합니다.";
+pub const MSG_REDACT_REGION: &str = "영구 가리기 영역 좌표가 올바르지 않습니다.";
 
 /// Longest generic form field name accepted from the page (characters).
 const MAX_FORM_NAME_CHARS: usize = 256;
 
-/// What is laid over or written into the pages: watermark, first-page stamp, phrase markup and form edits.
+/// What is laid over or written into the pages: watermark, first-page stamp, phrase markup, form edits, and physical redactions.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Overlay {
     pub watermark: Option<String>,
@@ -48,6 +50,7 @@ pub struct Overlay {
     pub markup: Option<WireMarkup>,
     pub form: WireForm,
     pub fields: Vec<WireFormField>,
+    pub redactions: Vec<WireRedaction>,
 }
 
 impl Overlay {
@@ -59,6 +62,7 @@ impl Overlay {
             markup: None,
             form: WireForm::default(),
             fields: Vec::new(),
+            redactions: Vec::new(),
         })
     }
 
@@ -196,6 +200,42 @@ pub fn parse_form_fields(fields: &[WireFormField]) -> Result<Vec<WireFormField>,
         out.push(WireFormField {
             name: name.to_string(),
             value,
+        });
+    }
+    Ok(out)
+}
+
+/// Validates and normalizes physical PDF redaction rectangles (fail-closed on NaN/Inf, zero/negative
+/// size, page 0, absurd coordinates, or region count past [`MAX_REDACTION_REGIONS`]).
+pub fn parse_redactions(regions: &[WireRedaction]) -> Result<Vec<WireRedaction>, String> {
+    if regions.len() > MAX_REDACTION_REGIONS {
+        return Err(format!(
+            "PDF 영구 가리기 영역 수가 한도({MAX_REDACTION_REGIONS}개)를 초과합니다."
+        ));
+    }
+    let mut out = Vec::with_capacity(regions.len());
+    for region in regions {
+        if region.page == 0
+            || !region.x.is_finite()
+            || !region.y.is_finite()
+            || !region.width.is_finite()
+            || !region.height.is_finite()
+            || region.width <= 0.0
+            || region.height <= 0.0
+            || region.x.abs() > MAX_REDACT_COORD_PT
+            || region.y.abs() > MAX_REDACT_COORD_PT
+            || region.width > MAX_REDACT_COORD_PT
+            || region.height > MAX_REDACT_COORD_PT
+        {
+            return Err(MSG_REDACT_REGION.to_string());
+        }
+        out.push(WireRedaction {
+            page: region.page,
+            x: if region.x == 0.0 { 0.0 } else { region.x },
+            y: if region.y == 0.0 { 0.0 } else { region.y },
+            width: region.width,
+            height: region.height,
+            verify_zero_residual: region.verify_zero_residual,
         });
     }
     Ok(out)

@@ -58,6 +58,7 @@ mod pdf_edit_os;
 mod pdf_edit_outlines;
 mod pdf_edit_overlay;
 mod pdf_edit_preserve;
+mod pdf_edit_redact;
 mod pdf_edit_scan;
 mod pdf_edit_session;
 mod pdf_edit_supervisor;

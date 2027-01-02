@@ -110,7 +110,15 @@ fn make_quad(s0: (f64, f64), s1: (f64, f64), u_up: (f64, f64), em: f64) -> Orien
 impl<'a> Device<'a> for GlyphCollector {
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
     fn push_clip_path(&mut self, _: &ClipPath) {}
-    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
+    fn push_transparency_group(
+        &mut self,
+        _: f32,
+        _: Option<SoftMask<'a>>,
+        _: BlendMode,
+        _: bool,
+        _: bool,
+    ) {
+    }
     fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
@@ -439,4 +447,158 @@ pub(crate) fn add_page_phrase_markups_in_space<'a>(
         refs.push(annot_ref);
     }
     Ok(refs)
+}
+
+/// One extracted character glyph and its axis-aligned bounding box `[x0, y0, x1, y1]` in visible
+/// page coordinates (crop box shifted to `(0, 0)`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GlyphBox {
+    #[cfg(test)]
+    pub ch: char,
+    pub bbox: [f32; 4],
+}
+
+impl GlyphBox {
+    #[inline]
+    fn new(_ch: char, bbox: [f32; 4]) -> Self {
+        Self {
+            #[cfg(test)]
+            ch: _ch,
+            bbox,
+        }
+    }
+}
+
+/// Collects positioned character boxes for `src_page` using `hayro_interpret`, including invisible
+/// text (`3 Tr`) when `include_invisible` is true so post-redaction verification catches hidden
+/// OCR/metadata text inside a redacted rectangle.
+pub(crate) fn collect_page_glyph_boxes<'a>(
+    cache: &InterpreterCache<'a>,
+    xref: &'a hayro_syntax::xref::XRef,
+    src_page: &Page<'a>,
+    include_invisible: bool,
+) -> Result<Vec<GlyphBox>, String> {
+    struct StrictGlyphCollector {
+        boxes: Vec<GlyphBox>,
+        glyphs_seen: usize,
+        overflow: bool,
+        include_invisible: bool,
+    }
+
+    impl<'a> Device<'a> for StrictGlyphCollector {
+        fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
+        fn push_clip_path(&mut self, _: &ClipPath) {}
+        fn push_transparency_group(
+            &mut self,
+            _: f32,
+            _: Option<SoftMask<'a>>,
+            _: BlendMode,
+            _: bool,
+            _: bool,
+        ) {
+        }
+        fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
+        fn pop_clip(&mut self) {}
+        fn pop_transparency_group(&mut self) {}
+
+        fn draw_glyph_run(
+            &mut self,
+            glyph_run: &GlyphRun<'_, 'a>,
+            _: DrawProps<'a>,
+            draw_mode: &DrawMode,
+        ) {
+            if self.overflow {
+                return;
+            }
+            let glyphs = glyph_run.glyphs();
+            if glyphs.is_empty() {
+                return;
+            }
+            self.glyphs_seen = self.glyphs_seen.saturating_add(glyphs.len());
+            if self.glyphs_seen > MAX_PAGE_GLYPHS {
+                self.overflow = true;
+                return;
+            }
+            for (i, pos_glyph) in glyphs.iter().enumerate() {
+                let [c0, c1, c2, c3, c4, c5] = pos_glyph.transform().as_coeffs();
+                let up_vec = (1000.0 * c2, 1000.0 * c3);
+                let em = up_vec.0.hypot(up_vec.1);
+                if !em.is_finite() || em < 0.05 {
+                    continue;
+                }
+                if !self.include_invisible
+                    && matches!(draw_mode, DrawMode::Invisible)
+                    && em < HIDDEN_METADATA_MAX_EM
+                {
+                    continue;
+                }
+                let u_up = (up_vec.0 / em, up_vec.1 / em);
+                let nx = c0.hypot(c1);
+                let u_adv = if nx > 1e-9 {
+                    (c0 / nx, c1 / nx)
+                } else {
+                    (u_up.1, -u_up.0)
+                };
+                let p0 = (c4, c5);
+                let nominal_adv = glyph_advance_units(pos_glyph) * (em / 1000.0);
+                let adv_len = if let Some(next_glyph) = glyphs.get(i + 1) {
+                    let nc = next_glyph.transform().as_coeffs();
+                    let (dx, dy) = (nc[4] - p0.0, nc[5] - p0.1);
+                    let along = dx * u_adv.0 + dy * u_adv.1;
+                    let across = (dx * u_up.0 + dy * u_up.1).abs();
+                    if across <= 0.25 * em && along > 0.0 && along <= nominal_adv * 1.6 + 0.5 * em {
+                        along.min(nominal_adv.max(0.1 * em))
+                    } else {
+                        nominal_adv
+                    }
+                } else {
+                    nominal_adv
+                };
+                let p1 = (p0.0 + adv_len * u_adv.0, p0.1 + adv_len * u_adv.1);
+                let quad = make_quad(p0, p1, u_up, em);
+                let bbox = quads_bbox(&[quad]);
+                match glyph_text(pos_glyph) {
+                    Some(BfString::Char(ch)) if !ch.is_whitespace() => {
+                        self.boxes.push(GlyphBox::new(ch, bbox));
+                    }
+                    Some(BfString::String(s)) => {
+                        for ch in s.chars().filter(|c| !c.is_whitespace()) {
+                            self.boxes.push(GlyphBox::new(ch, bbox));
+                        }
+                    }
+                    _ => {
+                        // Even without a Unicode map, an outline glyph inside a redacted region
+                        // must be treated as residual unless it is purely blank space.
+                        let code = pos_glyph.char_code();
+                        if code != 0 && code != 0x20 {
+                            self.boxes.push(GlyphBox::new('\u{FFFD}', bbox));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let crop = src_page.intersected_crop_box();
+    let (width, height) = src_page.base_dimensions();
+    let initial = Affine::translate((-crop.x0, -crop.y0));
+    let bbox = KRect::new(0.0, 0.0, f64::from(width), f64::from(height));
+    let settings = InterpreterSettings {
+        render_content: RenderContent::PAGE,
+        ..Default::default()
+    };
+    let mut context = Context::new(initial, bbox, cache, xref, settings);
+    let mut collector = StrictGlyphCollector {
+        boxes: Vec::new(),
+        glyphs_seen: 0,
+        overflow: false,
+        include_invisible,
+    };
+    interpret_page(src_page, &mut context, &mut collector);
+    if collector.overflow {
+        return Err(format!(
+            "쪽 하나의 글자 수가 한도({MAX_PAGE_GLYPHS})를 초과해 영구 가리기를 검증할 수 없습니다."
+        ));
+    }
+    Ok(collector.boxes)
 }

@@ -16,13 +16,22 @@
   const HIGHLIGHT_COLOR_ID = "pdf-highlight-color";
   const FORM_APPLICANT_ID = "pdf-form-applicant";
   const FORM_DEPT_ID = "pdf-form-dept";
+  const MAX_REDACTION_REGIONS = 256;
+  const MAX_REDACT_COORD_PT = 100000;
+  const MAX_FORM_NAME_CHARS = 256;
+  const MAX_FORM_VALUE_CHARS = 200;
+  const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
 
   function createPdfEdit(deps) {
     const { document, desktopBridge, getPdfRotationDeg } = deps;
     let active = false;
+    let lastPageCount = 0;
     let sentMarkup = false;
     let sentForm = false;
+    let sentRedactions = false;
     let formBaselines = new Map();
+    let pendingFormFields = new Map();
+    let redactionRegions = [];
     let openToken = 0;
     let openChain = Promise.resolve();
 
@@ -33,11 +42,19 @@
       return active;
     }
 
+    function pageCount() {
+      return lastPageCount;
+    }
+
     function dropSessionState() {
       active = false;
+      lastPageCount = 0;
       sentMarkup = false;
       sentForm = false;
+      sentRedactions = false;
       formBaselines = new Map();
+      pendingFormFields = new Map();
+      redactionRegions = [];
     }
 
     // Leaving the module or restoring another document drops the local session so a later save never
@@ -74,6 +91,7 @@
         const state = await run;
         if (token !== openToken) return "";
         active = true;
+        lastPageCount = Number.isSafeInteger(state?.pages) && state.pages > 0 ? state.pages : 0;
         return " · 원본 PDF 편집 사용 (" + state.pages + "페이지 · 그림·글꼴·배치 보존)";
       } catch (err) {
         if (token !== openToken) return "";
@@ -90,19 +108,117 @@
     }
 
     function collectChangedFormFields() {
-      return Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]"))
-        .filter((input) => input.value !== (formBaselines.get(input.dataset.pdfFormField) ?? ""))
-        .map((input) => ({ name: input.dataset.pdfFormField, value: input.value }));
+      const merged = new Map();
+      for (const input of document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")) {
+        if (input.value !== (formBaselines.get(input.dataset.pdfFormField) ?? "")) {
+          merged.set(input.dataset.pdfFormField, input.value);
+        }
+      }
+      for (const [name, value] of pendingFormFields.entries()) {
+        merged.set(name, value);
+      }
+      return Array.from(merged.entries()).map(([name, value]) => ({ name, value }));
     }
 
     function markFormFieldsSaved() {
       for (const input of document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")) {
         formBaselines.set(input.dataset.pdfFormField, input.value);
       }
+      pendingFormFields.clear();
     }
 
-    // What the page shows now, as the shell needs it: rotation, stamp/watermark, and (when set or
-    // cleared after being set) the highlight/underline phrase and applicant/department/generic form fields.
+    // Queues a physical redaction rectangle for the open PDF (PD-1133 / PD-1158).
+    // Fails closed when no original PDF shell session is active or when bounds/coordinates are invalid.
+    function addRedactionRegion(region) {
+      if (!active) {
+        throw new Error("원본 PDF 편집 세션이 활성화되어 있지 않아 영구 가리기를 적용할 수 없습니다.");
+      }
+      if (!region || typeof region !== "object") {
+        throw new Error("영구 가리기 영역 정보가 올바르지 않습니다.");
+      }
+      if (redactionRegions.length >= MAX_REDACTION_REGIONS) {
+        throw new Error(`PDF 영구 가리기 영역 수가 한도(${MAX_REDACTION_REGIONS}개)를 초과합니다.`);
+      }
+      const page = Number(region.page);
+      if (!Number.isSafeInteger(page) || page < 1 || (lastPageCount > 0 && page > lastPageCount)) {
+        throw new Error(`영구 가리기 대상 쪽(${String(region.page)})이 올바르지 않습니다.`);
+      }
+      const x = Number(region.x);
+      const y = Number(region.y);
+      const width = Number(region.width ?? region.w);
+      const height = Number(region.height ?? region.h);
+      if (
+        !Number.isFinite(x) ||
+        !Number.isFinite(y) ||
+        !Number.isFinite(width) ||
+        !Number.isFinite(height) ||
+        width <= 0 ||
+        height <= 0 ||
+        Math.abs(x) > MAX_REDACT_COORD_PT ||
+        Math.abs(y) > MAX_REDACT_COORD_PT ||
+        width > MAX_REDACT_COORD_PT ||
+        height > MAX_REDACT_COORD_PT
+      ) {
+        throw new Error("영구 가리기 영역 좌표가 올바르지 않습니다.");
+      }
+      const normalized = {
+        page,
+        x: x === 0 ? 0 : x,
+        y: y === 0 ? 0 : y,
+        width,
+        height,
+        verifyZeroResidual: region.verifyZeroResidual !== false,
+      };
+      redactionRegions.push(normalized);
+      return { ...normalized };
+    }
+
+    function getRedactionRegions() {
+      return redactionRegions.map((r) => ({ ...r }));
+    }
+
+    // Updates an AcroForm field value (`/Tx`, `/Btn`, `/Ch`) by field name and syncs any matching
+    // studio input (PD-1133 / PD-1158). Fails closed on invalid names/values or inactive session.
+    function setFormFieldValue(fieldName, value) {
+      const name = String(fieldName ?? "").trim();
+      if (!name || Array.from(name).length > MAX_FORM_NAME_CHARS || CONTROL_CHAR_RE.test(name)) {
+        throw new Error("양식 필드 이름은 제어문자 없이 256자 이내여야 합니다.");
+      }
+      const text = String(value ?? "").trim();
+      if (Array.from(text).length > MAX_FORM_VALUE_CHARS || CONTROL_CHAR_RE.test(text)) {
+        throw new Error("양식 필드 값은 줄바꿈 없이 200자 이내여야 합니다.");
+      }
+      const lower = name.toLowerCase();
+      let matchedDom = false;
+      const appEl = document.getElementById(FORM_APPLICANT_ID);
+      const deptEl = document.getElementById(FORM_DEPT_ID);
+      if (["applicant", "신청인", "성명", "이름", "신청자", "작성자"].includes(lower) && appEl) {
+        appEl.value = text;
+        matchedDom = true;
+      } else if (["dept", "department", "부서", "부서명", "소속"].includes(lower) && deptEl) {
+        deptEl.value = text;
+        matchedDom = true;
+      } else {
+        for (const input of document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")) {
+          const domName = String(input.dataset.pdfFormField || "").trim();
+          if (domName === name || domName.toLowerCase() === lower) {
+            input.value = text;
+            matchedDom = true;
+            break;
+          }
+        }
+      }
+      if (!active && !matchedDom) {
+        throw new Error("원본 PDF 편집 세션이 활성화되어 있지 않아 양식 필드를 채울 수 없습니다.");
+      }
+      if (active) {
+        pendingFormFields.set(name, text);
+      }
+      return { name, value: text };
+    }
+
+    // What the page shows now, as the shell needs it: rotation, stamp/watermark, markup,
+    // applicant/department/generic AcroForm fields, and physical redaction regions.
     async function syncFromUi() {
       const bridge = shell();
       if (!active || !bridge) return null;
@@ -125,6 +241,23 @@
         last = await bridge.apply(op);
         sentForm = applicant !== "" || department !== "";
         markFormFieldsSaved();
+      }
+      if (redactionRegions.length > 0 || sentRedactions) {
+        last = await bridge.apply({
+          kind: "redact",
+          regions: redactionRegions.map((r) => ({
+            page: r.page,
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+            verifyZeroResidual: r.verifyZeroResidual,
+          })),
+        });
+        sentRedactions = redactionRegions.length > 0;
+      }
+      if (Number.isSafeInteger(last?.pages) && last.pages > 0) {
+        lastPageCount = last.pages;
       }
       return last;
     }
@@ -283,6 +416,7 @@
       try {
         if (choice.mode !== "merge") await syncFromUi();
         const res = await shell().splitMerge(choice);
+        if (Number.isSafeInteger(res?.pages) && res.pages > 0) lastPageCount = res.pages;
         if (res.action === "merged") return "PDF " + res.count + "개를 이어 붙였습니다 (총 " + res.pages + "페이지 · 실행 취소로 되돌릴 수 없습니다)";
         if (res.action === "split") {
           return (choice.mode === "range" ? "페이지 범위 " + res.count + "개를 파일로 나누어 저장했습니다" : "페이지마다 " + res.count + "개 파일로 나누어 저장했습니다") + warningNotes(res.warnings);
@@ -309,16 +443,30 @@
         const turn = ((Math.round(Number(getPdfRotationDeg()) || 0) % 360) + 360) % 360;
         const run = openChain.then(() => bridge.apply({ kind: "turn", degrees: turn }));
         openChain = run.then(() => {}, () => {});
-        await run;
+        const state = await run;
         if (token !== openToken) return false;
         active = true;
+        lastPageCount = Number.isSafeInteger(state?.pages) && state.pages > 0 ? state.pages : 0;
         return true;
       } catch {
         return false;
       }
     }
 
-    return Object.freeze({ isActive, open, attachClonedSession, reset, syncFromUi, noteApplied, save, splitMerge });
+    return Object.freeze({
+      isActive,
+      pageCount,
+      open,
+      attachClonedSession,
+      reset,
+      syncFromUi,
+      noteApplied,
+      save,
+      splitMerge,
+      addRedactionRegion,
+      getRedactionRegions,
+      setFormFieldValue,
+    });
   }
 
   host.__CONSORSOFFICE_CREATE_PDF_EDIT__ = createPdfEdit;

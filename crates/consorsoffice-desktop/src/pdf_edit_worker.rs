@@ -20,12 +20,14 @@ use crate::pdf_edit_budget::{
 use crate::pdf_edit_build::build;
 use crate::pdf_edit_inspect::inspect;
 use crate::pdf_edit_os::{limit_own_address_space, own_resident_bytes};
-use crate::pdf_edit_overlay::{parse_form, parse_form_fields, Overlay, MSG_MARKUP_TEXT};
+use crate::pdf_edit_overlay::{
+    parse_form, parse_form_fields, parse_redactions, Overlay, MSG_MARKUP_TEXT,
+};
 use crate::pdf_edit_wire::{
     from_shell_cap, read_frame, split_render_page_request, split_render_request, write_frame,
-    BatchHead, BuildHead, Built, OverlayKind, WireForm, WireFormField, WireMarkup, BATCH_ITEM,
-    EXIT_DEADLINE, EXIT_MEMORY, NEED_OVERLAY, OVERLAY_REPLY, REQ_BUILD, REQ_BUILD_BATCH,
-    REQ_INSPECT, REQ_RENDER, REQ_RENDER_PAGE, RES_ERR, RES_OK, SOURCE, WARNING,
+    BatchHead, BuildHead, Built, OverlayKind, WireForm, WireFormField, WireMarkup, WireRedaction,
+    BATCH_ITEM, EXIT_DEADLINE, EXIT_MEMORY, NEED_OVERLAY, OVERLAY_REPLY, REQ_BUILD,
+    REQ_BUILD_BATCH, REQ_INSPECT, REQ_RENDER, REQ_RENDER_PAGE, RES_ERR, RES_OK, SOURCE, WARNING,
 };
 use crate::pdf_first_page::{first_page_png, render_page_jpeg};
 use std::io::{self, Read, Write};
@@ -164,6 +166,7 @@ fn overlay_from_parts(
     markup: Option<&WireMarkup>,
     form: &WireForm,
     fields: &[WireFormField],
+    redactions: &[WireRedaction],
 ) -> Result<Overlay, String> {
     let mut overlay = Overlay::new(watermark, stamp)?;
     if let Some(markup) = markup {
@@ -182,6 +185,7 @@ fn overlay_from_parts(
     }
     overlay.form = parse_form(form.applicant.as_deref(), form.department.as_deref())?;
     overlay.fields = parse_form_fields(fields)?;
+    overlay.redactions = parse_redactions(redactions)?;
     Ok(overlay)
 }
 
@@ -201,6 +205,7 @@ fn build_request(
         head.markup.as_ref(),
         &head.form,
         &head.fields,
+        &head.redactions,
     )?;
     let mut ask = |width: f32, height: f32, kind: OverlayKind| -> Result<Vec<u8>, String> {
         let need = crate::pdf_edit_wire::encode_overlay_need(width, height, kind);
@@ -239,6 +244,7 @@ fn batch_request(
         head.markup.as_ref(),
         &head.form,
         &head.fields,
+        &head.redactions,
     ) {
         Ok(overlay) => overlay,
         Err(message) => return write_frame(output, RES_ERR, &[message.as_bytes()]),

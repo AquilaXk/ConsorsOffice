@@ -17,7 +17,7 @@ use crate::pdf_edit_carry::Warnings;
 use crate::pdf_edit_engine::{ChildEngine, PdfEngine};
 use crate::pdf_edit_session::EditSession;
 use crate::pdf_edit_supervisor::Supervisor;
-use crate::pdf_edit_wire::{Built, WireFormField, MAX_RENDER_FONT_BYTES};
+use crate::pdf_edit_wire::{Built, WireFormField, WireRedaction, MAX_RENDER_FONT_BYTES};
 use crate::save_error::SaveError;
 use crate::save_file::{
     claim_new_file, split_file_name, write_claimed_file, write_document_bytes, SaveRequest,
@@ -186,9 +186,26 @@ pub struct FormFieldInput {
     value: String,
 }
 
+fn default_verify_zero_residual() -> bool {
+    true
+}
+
+/// One physical redaction rectangle sent by the page.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RedactionRegionInput {
+    page: usize,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    #[serde(default = "default_verify_zero_residual")]
+    verify_zero_residual: bool,
+}
+
 /// What `pdf_edit_apply` can be asked to do. An unknown kind or field fails to deserialize and the
 /// command is refused.
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum PdfEditOp {
     /// Set the turn of every page to `degrees` (the rotation control of the page shows one number
@@ -211,7 +228,7 @@ pub enum PdfEditOp {
         style: Option<String>,
         color: Option<String>,
     },
-    /// Set or clear the interactive applicant / department form fields (PD-245).
+    /// Set or clear interactive AcroForm fields (`/Tx`, `/Btn`, `/Ch`, PD-245 / PD-1158).
     #[serde(rename_all = "camelCase")]
     Form {
         applicant: Option<String>,
@@ -219,6 +236,9 @@ pub enum PdfEditOp {
         #[serde(default)]
         fields: Vec<FormFieldInput>,
     },
+    /// Set or clear physical redaction rectangles (PD-1133 / PD-1158).
+    #[serde(rename_all = "camelCase")]
+    Redact { regions: Vec<RedactionRegionInput> },
 }
 
 fn apply(session: &mut EditSession, op: PdfEditOp) -> Result<(), String> {
@@ -245,6 +265,20 @@ fn apply(session: &mut EditSession, op: PdfEditOp) -> Result<(), String> {
                 })
                 .collect();
             session.set_form_fields(&fields)
+        }
+        PdfEditOp::Redact { regions } => {
+            let wire: Vec<WireRedaction> = regions
+                .into_iter()
+                .map(|r| WireRedaction {
+                    page: r.page,
+                    x: r.x,
+                    y: r.y,
+                    width: r.width,
+                    height: r.height,
+                    verify_zero_residual: r.verify_zero_residual,
+                })
+                .collect();
+            session.set_redactions(&wire)
         }
     }
 }

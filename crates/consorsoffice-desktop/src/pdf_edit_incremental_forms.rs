@@ -8,9 +8,11 @@
 
 use crate::pdf_edit_budget::{Deadline, MAX_FORM_FIELDS, MAX_TOTAL_ANNOTS, MAX_WIDGET_OVERLAYS};
 use crate::pdf_edit_forms::{
-    allocate_field_name, build_widget_ap, match_field_role, match_generic_field, new_widget_rect,
-    read_inherited_field, widget_cache_key, write_merged_widget, FormRole, InheritedField,
-    PageGeom, SavedValue, WidgetCacheKey, DEFAULT_DA, EO_LABELED_TAG,
+    allocate_field_name, build_button_ap_streams, build_widget_ap, first_button_on_state,
+    match_field_role, match_generic_field, new_widget_rect, read_inherited_field,
+    resolve_button_value, resolve_choice_value, validate_text_max_len, widget_cache_key,
+    write_merged_widget, FormRole, InheritedField, PageGeom, SavedValue, WidgetAp, WidgetCacheKey,
+    DEFAULT_DA, EO_LABELED_TAG,
 };
 use crate::pdf_edit_incremental_locks::{
     collect_field_name_parts, collect_lock_rule_from_lock, extract_sig_restrictions,
@@ -342,11 +344,174 @@ fn update_existing_widget(
     }
 
     let depends_on_viewer = depends_on_need_appearances(&field, annot);
-    if field.field_type != FieldType::Text {
-        state.viewer_draws_untouched |= depends_on_viewer;
+    if annot_obj_id.is_some_and(|id| sigs.sig_field_ids.contains(&id)) {
         return Ok(());
     }
-    if annot_obj_id.is_some_and(|id| sigs.sig_field_ids.contains(&id)) {
+
+    if field.field_type == FieldType::Button {
+        let Some((_, request)) = match_generic_field(fields, &field) else {
+            state.viewer_draws_untouched |= depends_on_viewer;
+            return Ok(());
+        };
+        if sigs.locked_all {
+            state.locked_field_modified = true;
+        } else if !sigs.lock_rules.is_empty() {
+            let parts = collect_field_name_parts(pdf, annot_obj_id, annot)?;
+            if is_field_locked(sigs, &parts, &field) {
+                state.locked_field_modified = true;
+            }
+        }
+        let resolved = resolve_button_value(&field, request.value.as_str())?;
+        let is_radio = (field.flags & (1 << 15)) != 0;
+        let on_name = if resolved.as_slice() != b"Off" {
+            resolved.clone()
+        } else {
+            first_button_on_state(&field)
+        };
+        let mut chunk = Chunk::new();
+        let mut next = writer.peek_next_ref()?;
+        let (on_ref, off_ref) = build_button_ap_streams(&mut chunk, &mut next, rect, is_radio);
+        writer.append_chunk(&chunk)?;
+        writer.advance_next_to(next)?;
+        let on_id = ObjectIdentifier::new(
+            u32::try_from(on_ref.get()).map_err(|_| "버튼 외형 객체 번호 오류")?,
+            0,
+        );
+        let off_id = ObjectIdentifier::new(
+            u32::try_from(off_ref.get()).map_err(|_| "버튼 외형 객체 번호 오류")?,
+            0,
+        );
+        let mut n_dict = BTreeMap::new();
+        n_dict.insert(on_name, IncVal::Ref(on_id));
+        n_dict.insert(b"Off".to_vec(), IncVal::Ref(off_id));
+        let mut ap_dict = BTreeMap::new();
+        ap_dict.insert(b"N".to_vec(), IncVal::Dict(n_dict));
+        let encoded_v = IncVal::Name(resolved.clone());
+        let encoded_as = IncVal::Name(resolved);
+        state.wrote_custom_ap = true;
+        if let Some(annot_id) = annot_obj_id {
+            let mut remove_child_v = false;
+            if let Some((owner_id, owner_dict)) =
+                find_value_owner(pdf, annot, annot_id, &sigs.sig_field_ids)?
+            {
+                let owner_val = load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+                owner_val.set(b"V", encoded_v);
+                remove_child_v = owner_id != annot_id;
+            }
+            let annot_val = load_obj_val(pdf, annot_id, annot, modified_objs, budget)?;
+            if remove_child_v {
+                annot_val.remove(b"V");
+            }
+            annot_val.set(b"AS", encoded_as);
+            annot_val.set(b"AP", IncVal::Dict(ap_dict));
+        } else {
+            let mut inline_val =
+                IncVal::read_dict(annot, budget).map_err(|r| r.sentence("PDF 양식 위젯"))?;
+            if annot.get_ref(b"Parent").is_some() {
+                if let Some((owner_id, owner_dict)) =
+                    find_parent_owner(pdf, annot, &sigs.sig_field_ids)?
+                {
+                    let owner_val =
+                        load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+                    owner_val.set(b"V", encoded_v);
+                    inline_val.remove(b"V");
+                }
+            } else {
+                inline_val.set(b"V", encoded_v);
+            }
+            inline_val.set(b"AS", encoded_as);
+            inline_val.set(b"AP", IncVal::Dict(ap_dict));
+            patches.insert(annot_idx, inline_val);
+            page_dirty[page_idx] = true;
+        }
+        return Ok(());
+    }
+
+    if field.field_type == FieldType::Choice {
+        let Some((index, request)) = match_generic_field(fields, &field) else {
+            state.viewer_draws_untouched |= depends_on_viewer;
+            return Ok(());
+        };
+        if sigs.locked_all {
+            state.locked_field_modified = true;
+        } else if !sigs.lock_rules.is_empty() {
+            let parts = collect_field_name_parts(pdf, annot_obj_id, annot)?;
+            if is_field_locked(sigs, &parts, &field) {
+                state.locked_field_modified = true;
+            }
+        }
+        let (chosen, sel_idx) = resolve_choice_value(&field, request.value.as_str())?;
+        let ap_ref = build_cached_widget_ap(
+            writer,
+            rect,
+            geom.rotate,
+            &chosen,
+            OverlayKind::GenericField(index),
+            &mut state.widget_cache,
+            make_overlay,
+        )?;
+        let ap_id = ObjectIdentifier::new(
+            u32::try_from(ap_ref.get()).map_err(|_| "양식 외형 객체 번호 오류")?,
+            0,
+        );
+        state.wrote_custom_ap = true;
+        let encoded_v = IncVal::Str(encode_pdf_text_bytes(&chosen));
+        let encoded_i = sel_idx.map(|i| IncVal::Array(vec![IncVal::Int(i64::from(i))]));
+        let mut ap_dict = BTreeMap::new();
+        ap_dict.insert(b"N".to_vec(), IncVal::Ref(ap_id));
+        if let Some(annot_id) = annot_obj_id {
+            let mut remove_child_v = false;
+            if let Some((owner_id, owner_dict)) =
+                find_value_owner(pdf, annot, annot_id, &sigs.sig_field_ids)?
+            {
+                let owner_val = load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+                owner_val.set(b"V", encoded_v);
+                if let Some(ref i_val) = encoded_i {
+                    owner_val.set(b"I", i_val.clone());
+                } else {
+                    owner_val.remove(b"I");
+                }
+                remove_child_v = owner_id != annot_id;
+            }
+            let annot_val = load_obj_val(pdf, annot_id, annot, modified_objs, budget)?;
+            if remove_child_v {
+                annot_val.remove(b"V");
+            }
+            annot_val.set(b"AP", IncVal::Dict(ap_dict));
+        } else {
+            let mut inline_val =
+                IncVal::read_dict(annot, budget).map_err(|r| r.sentence("PDF 양식 위젯"))?;
+            if annot.get_ref(b"Parent").is_some() {
+                if let Some((owner_id, owner_dict)) =
+                    find_parent_owner(pdf, annot, &sigs.sig_field_ids)?
+                {
+                    let owner_val =
+                        load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+                    owner_val.set(b"V", encoded_v);
+                    if let Some(ref i_val) = encoded_i {
+                        owner_val.set(b"I", i_val.clone());
+                    } else {
+                        owner_val.remove(b"I");
+                    }
+                    inline_val.remove(b"V");
+                }
+            } else {
+                inline_val.set(b"V", encoded_v);
+                if let Some(i_val) = encoded_i {
+                    inline_val.set(b"I", i_val);
+                } else {
+                    inline_val.remove(b"I");
+                }
+            }
+            inline_val.set(b"AP", IncVal::Dict(ap_dict));
+            patches.insert(annot_idx, inline_val);
+            page_dirty[page_idx] = true;
+        }
+        return Ok(());
+    }
+
+    if field.field_type != FieldType::Text {
+        state.viewer_draws_untouched |= depends_on_viewer;
         return Ok(());
     }
     let mut update_spec: Option<(&str, OverlayKind)> = match match_field_role(&field) {
@@ -383,6 +548,7 @@ fn update_existing_widget(
         state.viewer_draws_untouched |= depends_on_viewer;
         return Ok(());
     };
+    validate_text_max_len(&field, val)?;
     if sigs.locked_all {
         state.locked_field_modified = true;
     } else if !sigs.lock_rules.is_empty() {
@@ -535,6 +701,9 @@ fn add_missing_labeled_widgets(
                 quadding: None,
                 max_len: None,
                 options: Vec::new(),
+                opt_pairs: Vec::new(),
+                selected_index: None,
+                ap_normal_states: Vec::new(),
             };
             let unique_name = allocate_field_name(&spec, &mut state.used_names);
             let widget_ref = write_merged_widget(
@@ -545,7 +714,7 @@ fn add_missing_labeled_widgets(
                 rect,
                 AnnotationFlags::PRINT,
                 first_geom.page_ref,
-                Some(ap_ref),
+                Some(WidgetAp::Stream(ap_ref)),
             );
             let offsets = scan_pdf_writer_chunk(&chunk)?;
             writer.append_chunk(&chunk)?;

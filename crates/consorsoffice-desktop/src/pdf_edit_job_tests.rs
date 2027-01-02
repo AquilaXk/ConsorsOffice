@@ -107,11 +107,29 @@ fn ops_are_read_from_the_page_and_nothing_else_is_accepted() {
             watermark: None
         }
     );
+    let redact: PdfEditOp = serde_json::from_str(
+        r#"{"kind":"redact","regions":[{"page":1,"x":40.0,"y":600.0,"width":120.0,"height":24.0,"verifyZeroResidual":true}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        redact,
+        PdfEditOp::Redact {
+            regions: vec![RedactionRegionInput {
+                page: 1,
+                x: 40.0,
+                y: 600.0,
+                width: 120.0,
+                height: 24.0,
+                verify_zero_residual: true,
+            }],
+        }
+    );
     for bad in [
         r#"{"kind":"delete"}"#,
         r#"{"kind":"rotate"}"#,
         r#"{"kind":"rotate","degrees":90,"path":"/etc/passwd"}"#,
         r#"{"kind":"overlay","stamp":1}"#,
+        r#"{"kind":"redact","regions":[{"page":1,"x":0,"y":0,"width":10,"height":10,"extra":1}]}"#,
         r#"{"degrees":90}"#,
         r#""rotate""#,
     ] {

@@ -491,12 +491,14 @@ fn render_picture_ops(
 fn render_shape_ops(
     doc: &Document,
     sh: &ShapeObject,
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+    rect: [f64; 4],
     ops: &mut Vec<Value>,
+    depth: usize,
 ) {
+    if depth > 6 {
+        return;
+    }
+    let [x, y, w, h] = rect;
     let sw = sh.stroke_width.to_px().max(0.75);
     match sh.kind {
         ShapeKind::Ellipse => {
@@ -602,7 +604,7 @@ fn render_shape_ops(
             y + 8.0,
             (w - 16.0).max(8.0),
             ops,
-            0,
+            depth + 1,
         );
     }
 }
@@ -614,7 +616,11 @@ fn render_textbox_ops(
     y: f64,
     max_w: f64,
     ops: &mut Vec<Value>,
+    depth: usize,
 ) -> f64 {
+    if depth > 6 {
+        return 0.0;
+    }
     let w = tb.width.to_px().max(40.0).min(max_w.max(40.0));
     let declared_h = tb.height.to_px();
     let pad = 8.0;
@@ -627,7 +633,7 @@ fn render_textbox_ops(
         y + pad,
         inner_w,
         &mut text_ops,
-        0,
+        depth + 1,
     );
     let h = if declared_h >= 20.0 {
         declared_h
@@ -1113,12 +1119,12 @@ fn render_sub_paragraphs(
                     InlineControl::Shape(sh) => {
                         let sw = sh.width.to_px().max(20.0).min(avail_w);
                         let sh_h = sh.height.to_px().max(16.0);
-                        render_shape_ops(doc, sh, x, cy + 2.0, sw, sh_h, ops);
+                        render_shape_ops(doc, sh, [x, cy + 2.0, sw, sh_h], ops, depth + 1);
                         cy += sh_h + 6.0;
                         cx = x;
                     }
                     InlineControl::TextBox(tb) => {
-                        let tbh = render_textbox_ops(doc, tb, x, cy + 2.0, avail_w, ops);
+                        let tbh = render_textbox_ops(doc, tb, x, cy + 2.0, avail_w, ops, depth + 1);
                         cy += tbh + 6.0;
                         cx = x;
                     }
@@ -1641,11 +1647,9 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
                                 render_shape_ops(
                                     doc,
                                     sh,
-                                    sh.x_offset.to_px(),
-                                    sh.y_offset.to_px(),
-                                    w,
-                                    h,
+                                    [sh.x_offset.to_px(), sh.y_offset.to_px(), w, h],
                                     ops,
+                                    0,
                                 );
                                 has_any_block = true;
                             } else if is_float {
@@ -1655,11 +1659,14 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
                                 render_shape_ops(
                                     doc,
                                     sh,
-                                    para_left + sh.x_offset.to_px(),
-                                    para_start_y + space_before + 2.0 + sh.y_offset.to_px(),
-                                    w,
-                                    h,
+                                    [
+                                        para_left + sh.x_offset.to_px(),
+                                        para_start_y + space_before + 2.0 + sh.y_offset.to_px(),
+                                        w,
+                                        h,
+                                    ],
                                     ops,
+                                    0,
                                 );
                                 has_any_block = true;
                             } else {
@@ -1678,6 +1685,7 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
                                     para_start_y + space_before + 2.0,
                                     para_avail_w,
                                     ops,
+                                    0,
                                 );
                                 has_any_block = true;
                             } else {
@@ -1841,11 +1849,14 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
                         render_shape_ops(
                             doc,
                             sh,
-                            para_left + sh.x_offset.to_px(),
-                            cursor_y + 2.0 + y_off,
-                            sw,
-                            sh_h,
+                            [
+                                para_left + sh.x_offset.to_px(),
+                                cursor_y + 2.0 + y_off,
+                                sw,
+                                sh_h,
+                            ],
                             ops,
+                            0,
                         );
                         cursor_y += sh_h + y_off.max(0.0) + 6.0;
                     }
@@ -1858,6 +1869,7 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
                             cursor_y + 2.0,
                             para_avail_w,
                             ops,
+                            0,
                         );
                         cursor_y += tbh + 6.0;
                     }
@@ -2005,4 +2017,46 @@ pub fn layout_document_to_paint_document(doc: &Document, profile: RenderProfile)
         .collect();
     paint_document_from_trees(&trees, 1, profile, false)
         .unwrap_or_else(|_| PaintDocument::new(1, profile))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hwp_engine::rhwp_compat::model::Run;
+
+    #[test]
+    fn nested_shape_and_textbox_recursion_is_bounded_by_depth_limit() {
+        let mut inner_para = Paragraph::from_text("DEEP_LEAF_MARKER");
+        for level in 0..20 {
+            let ctrl = if level % 2 == 0 {
+                InlineControl::Shape(Box::new(ShapeObject {
+                    kind: ShapeKind::Rectangle,
+                    width: HwpUnit::from_mm(40.0),
+                    height: HwpUnit::from_mm(20.0),
+                    paragraphs: vec![inner_para],
+                    ..ShapeObject::default()
+                }))
+            } else {
+                InlineControl::TextBox(Box::new(TextBoxObject {
+                    width: HwpUnit::from_mm(50.0),
+                    height: HwpUnit::from_mm(25.0),
+                    paragraphs: vec![inner_para],
+                    ..TextBoxObject::default()
+                }))
+            };
+            inner_para = Paragraph {
+                runs: vec![Run::control(0, ctrl)],
+                ..Paragraph::default()
+            };
+        }
+        let mut doc = Document::new_blank();
+        doc.sections[0].paragraphs = vec![inner_para];
+        let layout = layout_document(&doc);
+        assert!(!layout.pages.is_empty());
+        let serialized = serde_json::to_string(&layout.pages[0].body_ops).expect("serialize ops");
+        assert!(
+            !serialized.contains("DEEP_LEAF_MARKER"),
+            "nesting past depth 6 must be truncated instead of resetting depth to 0"
+        );
+    }
 }

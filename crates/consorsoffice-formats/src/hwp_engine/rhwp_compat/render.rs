@@ -366,7 +366,15 @@ fn emit_commands_svg(
                         .and_then(Value::as_str)
                         .unwrap_or("image/png");
                     let b64 = cmd.get("data_base64").and_then(Value::as_str).unwrap_or("");
-                    if !b64.is_empty() {
+                    let is_valid_b64 = !b64.is_empty()
+                        && b64.bytes().all(|b| {
+                            b.is_ascii_alphanumeric()
+                                || matches!(
+                                    b,
+                                    b'+' | b'/' | b'=' | b'-' | b'_' | b' ' | b'\t' | b'\r' | b'\n'
+                                )
+                        });
+                    if is_valid_b64 {
                         *def_seq += 1;
                         let id = format!("inl-img-{def_seq}");
                         let x = num(r, "x");
@@ -377,7 +385,7 @@ fn emit_commands_svg(
                             defs,
                             "    <image id=\"{id}\" width=\"{w:.2}\" height=\"{h:.2}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"/>",
                             xml_escape(mime),
-                            b64
+                            xml_escape(b64)
                         );
                         let _ = writeln!(
                             body,
@@ -1115,4 +1123,53 @@ pub fn render_document_to_semantic_html(
     }
     out.push_str("</body></html>\n");
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hwp_engine::rhwp_compat::paint::{
+        PaintPage, PaintPlane, RenderProfile, SceneLayerTree, ScenePlane,
+    };
+    use serde_json::json;
+
+    #[test]
+    fn draw_inline_image_rejects_svg_attribute_injection_in_base64() {
+        let mut paint_doc = PaintDocument::new(1, RenderProfile::Print);
+        paint_doc.pages.push(PaintPage {
+            page_index: 0,
+            width_px: 595.0,
+            height_px: 842.0,
+            tree: SceneLayerTree {
+                schema_version: 2,
+                revision: 1,
+                page_index: 0,
+                width_px: 595.0,
+                height_px: 842.0,
+                profile: RenderProfile::Print,
+                planes: vec![ScenePlane {
+                    plane: PaintPlane::FlowContent,
+                    nodes: vec![SceneNode::Leaf {
+                        commands: vec![json!({
+                            "cmd": "drawInlineImage",
+                            "rect": { "x": 10.0, "y": 10.0, "width": 100.0, "height": 50.0 },
+                            "mime": "image/png",
+                            "data_base64": "AAAA\"/><script>alert(1)</script><image href=\""
+                        })],
+                    }],
+                }],
+                links: Vec::new(),
+            },
+        });
+        let svgs = render_paint_document_to_svg(&paint_doc);
+        assert_eq!(svgs.len(), 1);
+        assert!(
+            !svgs[0].contains("<script>"),
+            "SVG output must never allow attribute breakout from data_base64"
+        );
+        assert!(
+            !svgs[0].contains("alert(1)"),
+            "malformed non-base64 payload must not be embedded in SVG"
+        );
+    }
 }

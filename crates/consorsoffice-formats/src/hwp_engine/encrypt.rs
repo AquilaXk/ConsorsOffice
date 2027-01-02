@@ -640,6 +640,13 @@ pub(crate) fn decrypt_hwp5_cfb(
     if iterations == 0 || iterations > 1_000_000 || (key_bits != 128 && key_bits != 256) {
         return Err(export_error("HWP 5.0 암호화 파라미터가 유효하지 않습니다."));
     }
+    let kdf_hash = match hash_code {
+        0 => KdfHash::Sha256,
+        1 => KdfHash::Sha1,
+        _ => {
+            return Err(export_error("지원하지 않는 HWP 5.0 KDF 해시 코드입니다."));
+        }
+    };
     let mut salt = [0u8; 16];
     let mut iv = [0u8; 16];
     salt.copy_from_slice(&params[12..28]);
@@ -647,18 +654,16 @@ pub(crate) fn decrypt_hwp5_cfb(
     let verifier = &params[44..];
     let dk_len = if key_bits == 256 { 32 } else { 16 };
     let password_utf16: Vec<u8> = password.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let dk = if hash_code == 0 {
-        pbkdf2_hmac_sha256(&password_utf16, &salt, iterations, dk_len)
-    } else {
-        pbkdf2_hmac_sha1(&password_utf16, &salt, iterations, dk_len)
+    let dk = match kdf_hash {
+        KdfHash::Sha256 => pbkdf2_hmac_sha256(&password_utf16, &salt, iterations, dk_len),
+        KdfHash::Sha1 => pbkdf2_hmac_sha1(&password_utf16, &salt, iterations, dk_len),
     };
     let mut verifier_input = Vec::with_capacity(dk.len() + salt.len());
     verifier_input.extend_from_slice(&dk);
     verifier_input.extend_from_slice(&salt);
-    let digest = if hash_code == 0 {
-        Sha256::digest(&verifier_input).to_vec()
-    } else {
-        Sha1::digest(&verifier_input).to_vec()
+    let digest = match kdf_hash {
+        KdfHash::Sha256 => Sha256::digest(&verifier_input).to_vec(),
+        KdfHash::Sha1 => Sha1::digest(&verifier_input).to_vec(),
     };
     if verifier.len() != digest.len() || !bool::from(verifier.ct_eq(digest.as_slice())) {
         return Err(ConsorsOfficeError::WrongPassword);
@@ -704,15 +709,145 @@ pub(crate) fn decrypt_hwp5_cfb(
     Ole2ContainerCodec::pack(&plain_streams)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HwpxStartKeyHash {
+    Sha256,
+    Sha1,
+    Raw,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HwpxChecksumKind {
+    Sha256First1k,
+    Sha1First1k,
+    Sha256Full,
+    Sha1Full,
+}
+
+fn parse_hwpx_cipher_key_len(uri: &str) -> Result<usize, ConsorsOfficeError> {
+    match uri.trim().to_ascii_lowercase().as_str() {
+        "http://www.w3.org/2001/04/xmlenc#aes128-cbc"
+        | "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#aes128-cbc"
+        | "aes128-cbc"
+        | "aes-128-cbc" => Ok(16),
+        "http://www.w3.org/2001/04/xmlenc#aes256-cbc"
+        | "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#aes256-cbc"
+        | "aes256-cbc"
+        | "aes-256-cbc" => Ok(32),
+        _ => Err(ConsorsOfficeError::CorruptedContainer(format!(
+            "지원하지 않는 HWPX 암호화 알고리즘입니다: {uri}"
+        ))),
+    }
+}
+
+fn parse_hwpx_start_key_hash(uri: &str) -> Result<HwpxStartKeyHash, ConsorsOfficeError> {
+    match uri.trim().to_ascii_lowercase().as_str() {
+        "http://www.w3.org/2000/09/xmldsig#sha256"
+        | "http://www.w3.org/2001/04/xmlenc#sha256"
+        | "sha256"
+        | "sha-256" => Ok(HwpxStartKeyHash::Sha256),
+        "http://www.w3.org/2000/09/xmldsig#sha1" | "sha1" | "sha-1" => Ok(HwpxStartKeyHash::Sha1),
+        "none" | "raw" => Ok(HwpxStartKeyHash::Raw),
+        _ => Err(ConsorsOfficeError::CorruptedContainer(format!(
+            "지원하지 않는 HWPX start-key-generation 알고리즘입니다: {uri}"
+        ))),
+    }
+}
+
+fn parse_hwpx_prf_hash(uri: &str) -> Result<KdfHash, ConsorsOfficeError> {
+    match uri.trim().to_ascii_lowercase().as_str() {
+        "http://www.w3.org/2001/04/xmldsig-more#hmac-sha256"
+        | "http://www.w3.org/2000/09/xmldsig#hmac-sha256"
+        | "http://www.w3.org/2000/09/xmldsig#sha256"
+        | "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256"
+        | "hmac-sha256"
+        | "sha256"
+        | "sha-256" => Ok(KdfHash::Sha256),
+        "http://www.w3.org/2000/09/xmldsig#hmac-sha1"
+        | "http://www.w3.org/2000/09/xmldsig#sha1"
+        | "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1"
+        | "hmac-sha1"
+        | "sha1"
+        | "sha-1" => Ok(KdfHash::Sha1),
+        _ => Err(ConsorsOfficeError::CorruptedContainer(format!(
+            "지원하지 않는 HWPX PBKDF2 PRF 알고리즘입니다: {uri}"
+        ))),
+    }
+}
+
+fn parse_hwpx_checksum_kind(uri: &str) -> Result<HwpxChecksumKind, ConsorsOfficeError> {
+    match uri.trim().to_ascii_lowercase().as_str() {
+        "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k"
+        | "sha256-1k"
+        | "sha-256-1k" => Ok(HwpxChecksumKind::Sha256First1k),
+        "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1-1k" | "sha1-1k" | "sha-1-1k" => {
+            Ok(HwpxChecksumKind::Sha1First1k)
+        }
+        "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256"
+        | "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256/1k"
+        | "http://www.w3.org/2000/09/xmldsig#sha256"
+        | "sha256"
+        | "sha-256" => Ok(HwpxChecksumKind::Sha256Full),
+        "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1"
+        | "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1/1k"
+        | "http://www.w3.org/2000/09/xmldsig#sha1"
+        | "sha1"
+        | "sha-1" => Ok(HwpxChecksumKind::Sha1Full),
+        _ => Err(ConsorsOfficeError::CorruptedContainer(format!(
+            "지원하지 않는 HWPX 체크섬 알고리즘입니다: {uri}"
+        ))),
+    }
+}
+
+fn is_hwpx_xml_part(path: &str, data: &[u8]) -> bool {
+    let lower = path.to_ascii_lowercase();
+    if lower.ends_with(".xml") || lower.ends_with(".hpf") || lower.ends_with(".rels") {
+        return true;
+    }
+    let trimmed = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(data);
+    trimmed
+        .iter()
+        .find(|&&b| !b.is_ascii_whitespace())
+        .is_some_and(|&b| b == b'<')
+}
+
+fn validate_hwpx_xml_part(path: &str, data: &[u8]) -> Result<(), ConsorsOfficeError> {
+    if !is_hwpx_xml_part(path, data) {
+        return Ok(());
+    }
+    if let Ok(xml_str) = std::str::from_utf8(data) {
+        crate::XmlSanitizer::validate_safe_xml(xml_str)?;
+    }
+    super::preflight::check_xml_max_depth(data, super::MAX_HWP_XML_DEPTH)?;
+    Ok(())
+}
+
 /// Decrypts an ODF 1.2 manifest-encrypted HWPX package written by [`encrypt_hwpx_package`]
 /// into a plain HWPX ZIP readable by `rhwp::parser::parse_document`.
 pub(crate) fn decrypt_hwpx_package(
     encrypted_zip: &[u8],
     password: &str,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
+    decrypt_hwpx_package_with_limits(
+        encrypted_zip,
+        password,
+        super::MAX_HWP_ENTRY_BYTES,
+        super::MAX_HWP_TOTAL_UNCOMPRESSED_BYTES,
+    )
+}
+
+fn decrypt_hwpx_package_with_limits(
+    encrypted_zip: &[u8],
+    password: &str,
+    max_entry_bytes: usize,
+    max_total_bytes: usize,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let policy = ZipSecurityPolicy {
-        max_compression_ratio: f64::INFINITY,
-        ..ZipSecurityPolicy::default()
+        max_entries: super::MAX_HWP_ENTRIES,
+        max_single_entry_uncompressed_bytes: max_entry_bytes as u64,
+        max_total_uncompressed_bytes: max_total_bytes as u64,
+        max_compression_ratio: super::MAX_HWP_COMPRESSION_RATIO,
+        binary_budget: None,
     };
     let entries = ZipArchiveCodec::unpack(encrypted_zip, &policy)?;
     let manifest_entry = entries
@@ -725,12 +860,15 @@ pub(crate) fn decrypt_hwpx_package(
         .ok_or_else(|| export_error("암호화 HWPX manifest.xml이 없습니다."))?;
     let manifest_str = std::str::from_utf8(&manifest_entry.data)
         .map_err(|_| export_error("HWPX manifest.xml이 올바른 UTF-8이 아닙니다."))?;
+    crate::XmlSanitizer::validate_safe_xml(manifest_str)?;
+    super::preflight::check_xml_max_depth(manifest_str.as_bytes(), super::MAX_HWP_XML_DEPTH)?;
     let parsed = parse_odf_manifest_entries(manifest_str)?;
     if parsed.is_empty() {
         return Ok(encrypted_zip.to_vec());
     }
     let b64 = base64::engine::general_purpose::STANDARD;
     let mut plain_entries: Vec<(String, Vec<u8>)> = Vec::with_capacity(entries.len());
+    let mut total_uncompressed: usize = 0;
     for entry in entries {
         if entry
             .path
@@ -740,6 +878,21 @@ pub(crate) fn decrypt_hwpx_package(
             continue;
         }
         let Some(meta) = parsed.get(&entry.path) else {
+            if entry.data.len() > max_entry_bytes {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "HWPX 항목 크기({} 바이트)가 단일 항목 상한({max_entry_bytes} 바이트)을 초과했습니다.",
+                    entry.data.len()
+                )));
+            }
+            total_uncompressed = total_uncompressed
+                .checked_add(entry.data.len())
+                .filter(|&sum| sum <= max_total_bytes)
+                .ok_or_else(|| {
+                    ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "HWPX 누적 복호화 크기가 보안 상한({max_total_bytes} 바이트)을 초과했습니다."
+                    ))
+                })?;
+            validate_hwpx_xml_part(&entry.path, &entry.data)?;
             plain_entries.push((entry.path, entry.data));
             continue;
         };
@@ -761,28 +914,18 @@ pub(crate) fn decrypt_hwpx_package(
         }
         let mut iv = [0u8; 16];
         iv.copy_from_slice(&iv_vec);
-        let use_sha1 = meta.start_key_uri.to_ascii_lowercase().contains("sha1");
-        let start_key = if use_sha1 {
-            Sha1::digest(password.as_bytes()).to_vec()
-        } else {
-            Sha256::digest(password.as_bytes()).to_vec()
+        let start_key_hash = parse_hwpx_start_key_hash(&meta.start_key_uri)?;
+        let start_key = match start_key_hash {
+            HwpxStartKeyHash::Sha256 => Sha256::digest(password.as_bytes()).to_vec(),
+            HwpxStartKeyHash::Sha1 => Sha1::digest(password.as_bytes()).to_vec(),
+            HwpxStartKeyHash::Raw => password.as_bytes().to_vec(),
         };
-        let cipher_lower = meta.cipher_uri.to_ascii_lowercase();
-        let key_len = if cipher_lower.contains("aes128") || cipher_lower.contains("aes-128") {
-            16
-        } else if cipher_lower.contains("aes256") || cipher_lower.contains("aes-256") {
-            32
-        } else {
-            return Err(ConsorsOfficeError::CorruptedContainer(format!(
-                "지원하지 않는 HWPX 암호화 알고리즘입니다: {}",
-                meta.cipher_uri
-            )));
-        };
-        let prf_sha1 = meta.prf_uri.to_ascii_lowercase().contains("sha1");
-        let key = if prf_sha1 {
-            pbkdf2_hmac_sha1(&start_key, &salt_vec, meta.iterations, key_len)
-        } else {
-            pbkdf2_hmac_sha256(&start_key, &salt_vec, meta.iterations, key_len)
+        let key_len = parse_hwpx_cipher_key_len(&meta.cipher_uri)?;
+        let prf_hash = parse_hwpx_prf_hash(&meta.prf_uri)?;
+        let checksum_kind = parse_hwpx_checksum_kind(&meta.checksum_type)?;
+        let key = match prf_hash {
+            KdfHash::Sha1 => pbkdf2_hmac_sha1(&start_key, &salt_vec, meta.iterations, key_len),
+            KdfHash::Sha256 => pbkdf2_hmac_sha256(&start_key, &salt_vec, meta.iterations, key_len),
         };
         let cipher = if key_len == 32 {
             let mut k = [0u8; 32];
@@ -796,10 +939,15 @@ pub(crate) fn decrypt_hwpx_package(
         let pre_encrypt = cipher
             .decrypt(&entry.data, &iv)
             .map_err(|_| ConsorsOfficeError::WrongPassword)?;
-        let actual_cksum = if meta.checksum_type.to_ascii_lowercase().contains("sha1") {
-            Sha1::digest(&pre_encrypt[..pre_encrypt.len().min(1024)]).to_vec()
-        } else {
-            Sha256::digest(&pre_encrypt[..pre_encrypt.len().min(1024)]).to_vec()
+        let actual_cksum = match checksum_kind {
+            HwpxChecksumKind::Sha256First1k => {
+                Sha256::digest(&pre_encrypt[..pre_encrypt.len().min(1024)]).to_vec()
+            }
+            HwpxChecksumKind::Sha1First1k => {
+                Sha1::digest(&pre_encrypt[..pre_encrypt.len().min(1024)]).to_vec()
+            }
+            HwpxChecksumKind::Sha256Full => Sha256::digest(&pre_encrypt).to_vec(),
+            HwpxChecksumKind::Sha1Full => Sha1::digest(&pre_encrypt).to_vec(),
         };
         if actual_cksum.len() != expected_cksum.len()
             || !bool::from(actual_cksum.as_slice().ct_eq(expected_cksum.as_slice()))
@@ -807,15 +955,32 @@ pub(crate) fn decrypt_hwpx_package(
             return Err(ConsorsOfficeError::WrongPassword);
         }
         let plain = if meta.compressed {
-            crate::deflate::inflate_raw(&pre_encrypt, super::MAX_HWP_ENTRY_BYTES).map_err(
-                |err| match err {
-                    ConsorsOfficeError::ResourceBudgetExceeded(_) => err,
-                    _ => ConsorsOfficeError::WrongPassword,
-                },
-            )?
+            super::preflight::probe_hwp5_deflate_stream(
+                &pre_encrypt,
+                max_entry_bytes,
+                &mut total_uncompressed,
+                max_total_bytes,
+                false,
+            )?;
+            crate::deflate::inflate_raw(&pre_encrypt, max_entry_bytes)?
         } else {
+            if pre_encrypt.len() > max_entry_bytes {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "HWPX 복호화 항목 크기({} 바이트)가 단일 항목 상한({max_entry_bytes} 바이트)을 초과했습니다.",
+                    pre_encrypt.len()
+                )));
+            }
+            total_uncompressed = total_uncompressed
+                .checked_add(pre_encrypt.len())
+                .filter(|&sum| sum <= max_total_bytes)
+                .ok_or_else(|| {
+                    ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                        "HWPX 누적 복호화 크기가 보안 상한({max_total_bytes} 바이트)을 초과했습니다."
+                    ))
+                })?;
             pre_encrypt
         };
+        validate_hwpx_xml_part(&entry.path, &plain)?;
         plain_entries.push((entry.path, plain));
     }
     ZipArchiveCodec::pack_compressed(&plain_entries)
@@ -878,7 +1043,9 @@ fn parse_odf_manifest_entries(
                             if let Some(v) = attr_val("algorithm-name") {
                                 c.cipher_uri = v;
                             }
-                            if let Some(v) = attr_val("initialisation-vector") {
+                            if let Some(v) = attr_val("initialisation-vector")
+                                .or_else(|| attr_val("initialization-vector"))
+                            {
                                 c.iv_b64 = v;
                             }
                         }
@@ -899,9 +1066,12 @@ fn parse_odf_manifest_entries(
                                 c.salt_b64 = v;
                             }
                             if let Some(v) = attr_val("iteration-count") {
-                                if let Ok(n) = v.parse::<u32>() {
-                                    c.iterations = n;
-                                }
+                                let n = v.trim().parse::<u32>().map_err(|_| {
+                                    export_error(
+                                        "HWPX manifest.xml iteration-count 값이 유효한 정수가 아닙니다.",
+                                    )
+                                })?;
+                                c.iterations = n;
                             }
                         }
                     }
@@ -950,4 +1120,308 @@ pub(crate) fn encrypt_hwp5_distribution_cfb(
         }
     }
     Ole2ContainerCodec::pack(&out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct HwpxEncryptFixture<'a> {
+        entry_path: &'a str,
+        plain_payload: &'a [u8],
+        password: &'a str,
+        compressed: bool,
+        start_key_uri: &'a str,
+        prf_uri: &'a str,
+        cipher_uri: &'a str,
+        checksum_type: &'a str,
+        iteration_attr: &'a str,
+    }
+
+    fn make_encrypted_hwpx_entry(spec: &HwpxEncryptFixture<'_>) -> Vec<u8> {
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let salt = [0x11u8; 16];
+        let iv = [0x22u8; 16];
+        let pre_encrypt = if spec.compressed {
+            crate::deflate::deflate_raw(spec.plain_payload)
+        } else {
+            spec.plain_payload.to_vec()
+        };
+        let start_key = Sha256::digest(spec.password.as_bytes()).to_vec();
+        let key_vec = pbkdf2_hmac_sha256(&start_key, &salt, 16, 32);
+        let mut key = [0u8; 32];
+        key.copy_from_slice(&key_vec);
+        let ct = StreamCipher::Aes256(key)
+            .encrypt(&pre_encrypt, &iv)
+            .expect("encrypt fixture");
+        let cksum = if spec.checksum_type.contains("-1k") {
+            Sha256::digest(&pre_encrypt[..pre_encrypt.len().min(1024)]).to_vec()
+        } else {
+            Sha256::digest(&pre_encrypt).to_vec()
+        };
+        let compressed_attr = if spec.compressed { "true" } else { "false" };
+        let manifest = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
+  <manifest:file-entry manifest:full-path="{entry_path}" manifest:media-type="application/xml">
+    <manifest:encryption-data manifest:checksum-type="{checksum_type}" manifest:checksum="{cksum_b64}" manifest:compressed="{compressed_attr}">
+      <manifest:algorithm manifest:algorithm-name="{cipher_uri}" manifest:initialisation-vector="{iv_b64}"/>
+      <manifest:start-key-generation manifest:start-key-generation-name="{start_key_uri}" manifest:key-size="32"/>
+      <manifest:key-derivation manifest:key-derivation-name="PBKDF2" manifest:prf="{prf_uri}" manifest:salt="{salt_b64}" manifest:iteration-count="{iteration_attr}" manifest:key-size="32"/>
+    </manifest:encryption-data>
+  </manifest:file-entry>
+</manifest:manifest>"#,
+            entry_path = spec.entry_path,
+            checksum_type = spec.checksum_type,
+            cipher_uri = spec.cipher_uri,
+            start_key_uri = spec.start_key_uri,
+            prf_uri = spec.prf_uri,
+            iteration_attr = spec.iteration_attr,
+            cksum_b64 = b64.encode(&cksum),
+            iv_b64 = b64.encode(iv),
+            salt_b64 = b64.encode(salt),
+        );
+        ZipArchiveCodec::pack_compressed(&[
+            ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
+            (spec.entry_path.to_string(), ct),
+        ])
+        .expect("pack encrypted hwpx fixture")
+    }
+
+    #[test]
+    fn decrypt_hwp5_cfb_rejects_unsupported_hash_code_fail_closed() {
+        let mut header = vec![0u8; 256];
+        header[..17].copy_from_slice(b"HWP Document File");
+        header[36..40].copy_from_slice(&Ole2SecurityGuard::HWP5_FLAG_ENCRYPTED.to_le_bytes());
+        header[44..48].copy_from_slice(&4u32.to_le_bytes());
+        let mut enc_info = Vec::new();
+        enc_info.extend_from_slice(&16u32.to_le_bytes()); // iterations
+        enc_info.extend_from_slice(&256u32.to_le_bytes()); // key_bits
+        enc_info.extend_from_slice(&2u32.to_le_bytes()); // unsupported hash_code (> 1)
+        enc_info.extend_from_slice(&[0x33u8; 16]); // salt
+        enc_info.extend_from_slice(&[0x44u8; 16]); // iv
+        enc_info.extend_from_slice(&[0x55u8; 32]); // verifier
+        let cfb = Ole2ContainerCodec::pack(&[
+            ("FileHeader".to_string(), header),
+            ("EncryptionInfo".to_string(), enc_info),
+        ])
+        .expect("pack cfb");
+        let err = decrypt_hwp5_cfb(&cfb, "secret").expect_err("hash_code=2 must fail closed");
+        assert!(
+            matches!(err, ConsorsOfficeError::CorruptedContainer(_)),
+            "expected CorruptedContainer, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn decrypt_hwpx_package_rejects_unsupported_uris_and_malformed_iteration_count() {
+        let xml = b"<?xml version=\"1.0\"?><root>ok</root>";
+        let cases = [
+            (
+                "http://example.invalid/md5",
+                URI_HMAC_SHA256,
+                URI_AES256_CBC,
+                URI_CHECKSUM_SHA256_1K,
+                "16",
+                "unsupported start-key URI",
+            ),
+            (
+                URI_SHA256,
+                "http://example.invalid/hmac-md5",
+                URI_AES256_CBC,
+                URI_CHECKSUM_SHA256_1K,
+                "16",
+                "unsupported PRF URI",
+            ),
+            (
+                URI_SHA256,
+                URI_HMAC_SHA256,
+                URI_AES256_CBC,
+                "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#md5-1k",
+                "16",
+                "unsupported checksum URI",
+            ),
+            (
+                URI_SHA256,
+                URI_HMAC_SHA256,
+                URI_AES256_CBC,
+                URI_CHECKSUM_SHA256_1K,
+                "not-a-number",
+                "non-numeric iteration-count",
+            ),
+            (
+                URI_SHA256,
+                URI_HMAC_SHA256,
+                URI_AES256_CBC,
+                URI_CHECKSUM_SHA256_1K,
+                "99999999999999",
+                "overflowing iteration-count",
+            ),
+        ];
+        for (sk, prf, cipher, cksum, iters, label) in cases {
+            let pkg = make_encrypted_hwpx_entry(&HwpxEncryptFixture {
+                entry_path: "Contents/section0.xml",
+                plain_payload: xml,
+                password: "secret",
+                compressed: true,
+                start_key_uri: sk,
+                prf_uri: prf,
+                cipher_uri: cipher,
+                checksum_type: cksum,
+                iteration_attr: iters,
+            });
+            let err = decrypt_hwpx_package(&pkg, "secret")
+                .expect_err(&format!("{label} must fail closed"));
+            assert!(
+                matches!(err, ConsorsOfficeError::CorruptedContainer(_)),
+                "{label}: expected CorruptedContainer, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn decrypt_hwpx_package_enforces_full_checksum_on_non_1k_uri() {
+        let mut payload = vec![b'A'; 2048];
+        payload[0] = b'<';
+        payload[1] = b'a';
+        payload[2] = b'>';
+        payload[2044..].copy_from_slice(b"</a>");
+        let b64 = base64::engine::general_purpose::STANDARD;
+        let salt = [0x11u8; 16];
+        let iv = [0x22u8; 16];
+        let start_key = Sha256::digest(b"secret").to_vec();
+        let key_vec = pbkdf2_hmac_sha256(&start_key, &salt, 16, 32);
+        let mut key = [0u8; 32];
+        key.copy_from_slice(&key_vec);
+        let ct = StreamCipher::Aes256(key)
+            .encrypt(&payload, &iv)
+            .expect("encrypt");
+        // Put only first-1k digest into a non-1k (`#sha256`) checksum slot: must fail!
+        let first_1k_digest = Sha256::digest(&payload[..1024]);
+        let manifest = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
+  <manifest:file-entry manifest:full-path="Contents/section0.xml" manifest:media-type="application/xml">
+    <manifest:encryption-data manifest:checksum-type="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256" manifest:checksum="{ck}" manifest:compressed="false">
+      <manifest:algorithm manifest:algorithm-name="{URI_AES256_CBC}" manifest:initialisation-vector="{iv_b64}"/>
+      <manifest:start-key-generation manifest:start-key-generation-name="{URI_SHA256}" manifest:key-size="32"/>
+      <manifest:key-derivation manifest:key-derivation-name="PBKDF2" manifest:prf="{URI_HMAC_SHA256}" manifest:salt="{salt_b64}" manifest:iteration-count="16" manifest:key-size="32"/>
+    </manifest:encryption-data>
+  </manifest:file-entry>
+</manifest:manifest>"#,
+            ck = b64.encode(first_1k_digest),
+            iv_b64 = b64.encode(iv),
+            salt_b64 = b64.encode(salt),
+        );
+        let pkg = ZipArchiveCodec::pack_compressed(&[
+            ("META-INF/manifest.xml".to_string(), manifest.into_bytes()),
+            ("Contents/section0.xml".to_string(), ct),
+        ])
+        .expect("pack");
+        let err = decrypt_hwpx_package(&pkg, "secret")
+            .expect_err("full sha256 checksum must cover bytes past 1024");
+        assert!(
+            matches!(err, ConsorsOfficeError::WrongPassword),
+            "expected WrongPassword on full-checksum mismatch, got {err:?}"
+        );
+    }
+
+    #[test]
+    fn decrypt_hwpx_package_enforces_outer_zip_bomb_inner_deflate_bomb_cumulative_budget_and_xml_depth(
+    ) {
+        // 1. Outer ZIP bomb (>100:1 compression ratio on an entry in the outer ZIP).
+        let outer_bomb = {
+            use std::io::Write as _;
+            let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            zw.start_file("META-INF/manifest.xml", opts)
+                .expect("start manifest");
+            zw.write_all(b"<?xml version=\"1.0\"?><manifest:manifest/>")
+                .expect("write manifest");
+            zw.start_file("Contents/bomb.xml", opts)
+                .expect("start bomb");
+            zw.write_all(&vec![b'0'; 512 * 1024]).expect("write bomb");
+            zw.finish().expect("finish bomb zip").into_inner()
+        };
+        let err = decrypt_hwpx_package(&outer_bomb, "secret")
+            .expect_err("outer 100:1 ZIP bomb must be rejected");
+        assert!(
+            matches!(
+                err,
+                ConsorsOfficeError::DecompressionBombDetected { .. }
+                    | ConsorsOfficeError::ResourceBudgetExceeded(_)
+            ),
+            "expected bomb/budget error, got {err:?}"
+        );
+
+        // 2. Inner encrypted DEFLATE bomb (>100:1 ratio after decryption).
+        let inner_bomb_pkg = make_encrypted_hwpx_entry(&HwpxEncryptFixture {
+            entry_path: "Contents/section0.xml",
+            plain_payload: &vec![b'0'; 256 * 1024],
+            password: "secret",
+            compressed: true,
+            start_key_uri: URI_SHA256,
+            prf_uri: URI_HMAC_SHA256,
+            cipher_uri: URI_AES256_CBC,
+            checksum_type: URI_CHECKSUM_SHA256_1K,
+            iteration_attr: "16",
+        });
+        let err = decrypt_hwpx_package(&inner_bomb_pkg, "secret")
+            .expect_err("inner 100:1 DEFLATE bomb must be rejected");
+        assert!(
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+            "expected ResourceBudgetExceeded for inner deflate bomb, got {err:?}"
+        );
+
+        // 3. Cumulative uncompressed budget across multiple entries.
+        let entry_a = vec![b'x'; 2000];
+        let pkg_cum = make_encrypted_hwpx_entry(&HwpxEncryptFixture {
+            entry_path: "BinData/a.bin",
+            plain_payload: &entry_a,
+            password: "secret",
+            compressed: false,
+            start_key_uri: URI_SHA256,
+            prf_uri: URI_HMAC_SHA256,
+            cipher_uri: URI_AES256_CBC,
+            checksum_type: URI_CHECKSUM_SHA256_1K,
+            iteration_attr: "16",
+        });
+        let err = decrypt_hwpx_package_with_limits(&pkg_cum, "secret", 4096, 1000)
+            .expect_err("cumulative budget overflow must fail closed");
+        assert!(
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+            "expected ResourceBudgetExceeded, got {err:?}"
+        );
+
+        // 4. Decrypted XML exceeding MAX_HWP_XML_DEPTH.
+        let mut deep_xml = String::from("<?xml version=\"1.0\"?>");
+        for _ in 0..(super::super::MAX_HWP_XML_DEPTH + 10) {
+            deep_xml.push_str("<a>");
+        }
+        for _ in 0..(super::super::MAX_HWP_XML_DEPTH + 10) {
+            deep_xml.push_str("</a>");
+        }
+        let deep_pkg = make_encrypted_hwpx_entry(&HwpxEncryptFixture {
+            entry_path: "Contents/section0.xml",
+            plain_payload: deep_xml.as_bytes(),
+            password: "secret",
+            compressed: false,
+            start_key_uri: URI_SHA256,
+            prf_uri: URI_HMAC_SHA256,
+            cipher_uri: URI_AES256_CBC,
+            checksum_type: URI_CHECKSUM_SHA256_1K,
+            iteration_attr: "16",
+        });
+        let err = decrypt_hwpx_package(&deep_pkg, "secret")
+            .expect_err("deep decrypted XML must fail closed");
+        assert!(
+            matches!(
+                err,
+                ConsorsOfficeError::ResourceBudgetExceeded(_)
+                    | ConsorsOfficeError::SecurityViolation(_)
+            ),
+            "expected depth rejection, got {err:?}"
+        );
+    }
 }

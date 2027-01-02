@@ -6,7 +6,14 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { openDemoDeck } from "./test-support/demo-fixtures.mjs";
 import { createRunHarness, p } from "./test-support/doc-run-harness.mjs";
 
-const PDF_MODEL = { title: "계약서", blocks: [{ type: "paragraph", runs: [{ text: "제1조 목적" }] }] };
+const PDF_MODEL = {
+  title: "계약서",
+  blocks: [{ type: "paragraph", runs: [{ text: "제1조 목적" }] }],
+  pdfPages: [
+    { pageNumber: 1, text: "제1조 목적" },
+    { pageNumber: 2, text: "제2조 효력" },
+  ],
+};
 
 function memoryStorage() {
   const map = new Map();
@@ -94,7 +101,23 @@ test("1. PDF 지우개(화이트아웃)·필기(잉크) UI 도구: 도구 전환
   assert.equal(redactCall.args.op.regions.length, 1);
   assert.equal(redactCall.args.op.regions[0].width, 120);
 
-  // 실행 취소 / 다시 실행으로 화이트아웃과 잉크가 복원된다
+  // 페이지 이동 시 쪽별 주석 분리 표시 회귀 검증 (1쪽 ↔ 2쪽)
+  userClick(document.getElementById("btn-pdf-next-page"));
+  await flushAsyncTurns(6);
+  assert.equal(document.getElementById("pdf-page-card").dataset.activePage, "2");
+  assert.equal(document.querySelectorAll("#pdf-ink-layer .pdf-ink-path").length, 0, "2쪽 이동 시 1쪽 잉크 숨김");
+  assert.equal(document.querySelectorAll("#pdf-ink-layer .pdf-whiteout-rect").length, 0, "2쪽 이동 시 1쪽 화이트아웃 숨김");
+  studio.addInkStroke([[15, 15], [30, 30]]);
+  assert.equal(document.querySelectorAll("#pdf-ink-layer .pdf-ink-path").length, 1, "2쪽에 새 잉크 스트로크 표시");
+  userClick(document.getElementById("btn-pdf-prev-page"));
+  await flushAsyncTurns(6);
+  assert.equal(document.getElementById("pdf-page-card").dataset.activePage, "1");
+  assert.equal(document.querySelectorAll("#pdf-ink-layer .pdf-ink-path").length, 1, "1쪽 복귀 시 1쪽 잉크 표시");
+  assert.equal(document.querySelectorAll("#pdf-ink-layer .pdf-whiteout-rect").length, 1, "1쪽 복귀 시 1쪽 화이트아웃 표시");
+
+  // 2쪽 잉크 실행 취소 후 1쪽 화이트아웃/잉크 실행 취소 및 다시 실행 검증
+  userClick(studioItem(document, "studio-undo"));
+  await flushAsyncTurns(10);
   userClick(studioItem(document, "studio-undo"));
   await flushAsyncTurns(10);
   assert.equal(studio.getWhiteouts().length, 0, "실행 취소로 화이트아웃이 제거된다");
@@ -219,6 +242,27 @@ test("3. 코파일럿 대용량 AI-Aware 개요 눈금자(PD-1129): 3레인 마�
   userClick(buttons[2]);
   assert.equal(ruler.getLastJumped()?.id, "m3");
   assert.equal(ruler.getLastJumped()?.lane, "mismatch");
+
+  // syncFromCopilot 부분 소스 업데이트 시 3레인 상호 덮어쓰기 방지 회귀 검증
+  ruler.clear("DOC");
+  ruler.syncFromCopilot({
+    module: "DOC",
+    revisions: [
+      { actor: "ai", status: "pending", paragraphIndex: 0, summary: "미검토 초안" },
+      { actor: "ai", status: "accepted", paragraphIndex: 0, summary: "수락 완료" },
+    ],
+  });
+  ruler.syncFromCopilot({
+    module: "DOC",
+    mismatches: [{ paragraphIndex: 0, metric: "합계 불일치" }],
+  });
+  const mergedLanes = new Set(ruler.getMarkers("DOC").map((m) => m.lane));
+  assert.deepEqual([...mergedLanes].sort((a, b) => a.localeCompare(b)), ["accepted", "mismatch", "unreviewed"], "mismatches 갱신 후에도 unreviewed/accepted가 보존된다");
+  ruler.syncFromCopilot({
+    module: "DOC",
+    revisions: [{ actor: "ai", status: "accepted", paragraphIndex: 0, summary: "수락 갱신" }],
+  });
+  assert.ok(ruler.getMarkers("DOC").some((m) => m.lane === "mismatch"), "revisions 갱신 후에도 mismatch 레인이 보존된다");
 
   // SHEET 마커 점프
   switchModule(document, "SHEET");
@@ -356,25 +400,41 @@ test("5B. Pages 도구 막대 사용자화 UI: 표시/순서 토글·localStorag
 
   const menuItem = h.document.querySelector('[data-pages-toolbar-customize="true"]');
   assert.ok(menuItem, "보기 ▸ 도구 막대 사용자화… 메뉴 항목 존재");
-  h.userClick(menuItem);
+  editor.focus();
+  assert.equal(h.document.activeElement?.id, "doc-editor");
+  h.host.__CONSORSOFFICE_PAGES_UI__.openToolbarCustomizeDialog();
   await flushAsyncTurns(6);
 
   const dlg = h.document.getElementById("pages-toolbar-custom-dialog");
   assert.ok(dlg && dlg.open, "도구 막대 사용자화 대화상자 열림");
 
-  // '확대/축소' 숨기고 '삽입'을 위로 이동
+  // '확대/축소' 숨기고 '삽입'을 위로 이동하며 키보드 포커스 유지 검증
   const zoomCb = dlg.querySelector('input[data-pages-tb-visible="zoom"]');
   assert.ok(zoomCb && zoomCb.checked);
   zoomCb.checked = false;
   zoomCb.dispatchEvent({ type: "change", bubbles: true });
 
   const insertRow = dlg.querySelector('.pages-tb-custom-row[data-pages-tb-key="insert"]');
-  h.userClick(insertRow.querySelector('button[data-pages-tb-move="up"]'));
+  const insertUp = insertRow.querySelector('button[data-pages-tb-move="up"]');
+  insertUp.focus();
+  h.userClick(insertUp);
+  await flushAsyncTurns(4);
+  assert.equal(h.document.activeElement?.dataset?.pagesTbMove, "up", "위로 이동 후 이동된 항목의 활성 위로 단추에 포커스 유지");
+  assert.equal(h.document.activeElement?.closest?.(".pages-tb-custom-row")?.dataset?.pagesTbKey, "insert");
+
+  // 최상단(인덱스 0)까지 이동해 위로 단추가 비활성화되면 아래로 단추로 포커스 전환
+  h.userClick(h.document.activeElement);
+  await flushAsyncTurns(4);
+  assert.equal(h.document.activeElement?.dataset?.pagesTbMove, "down", "최상단 도달 시 아래로 단추로 포커스 유지");
+  assert.equal(h.document.activeElement?.closest?.(".pages-tb-custom-row")?.dataset?.pagesTbKey, "insert");
+  // 원래 테스트 순서(인덱스 1)로 한 칸 아래로 복귀
+  h.userClick(h.document.activeElement);
   await flushAsyncTurns(4);
 
   h.userClick(h.document.getElementById("btn-pages-toolbar-ok"));
   await flushAsyncTurns(6);
   assert.equal(dlg.open, false);
+  assert.equal(h.document.activeElement?.id, "doc-editor", "확인 닫기 후 호출 지점으로 포커스 복원");
 
   // 도구 막대 DOM과 localStorage에 반영됨
   assert.equal(h.document.querySelector('#icon-toolbar [data-pages-tool="zoom"]').hidden, true, "확대/축소 단추 숨김 적용");
@@ -382,7 +442,15 @@ test("5B. Pages 도구 막대 사용자화 UI: 표시/순서 토글·localStorag
   assert.deepEqual(saved.hidden, ["zoom"]);
   assert.equal(saved.order[1], "insert", "삽입 단추가 위로 이동됨");
 
-  // 기본값 복원
+  // Esc 닫기 시에도 포커스 복원 + 기본값 복원
+  editor.focus();
+  h.host.__CONSORSOFFICE_PAGES_UI__.openToolbarCustomizeDialog();
+  await flushAsyncTurns(4);
+  dlg.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopPropagation() {} });
+  await flushAsyncTurns(4);
+  assert.equal(dlg.open, false);
+  assert.equal(h.document.activeElement?.id, "doc-editor", "Esc 닫기 후 포커스 복원");
+
   h.userClick(menuItem);
   await flushAsyncTurns(4);
   h.userClick(h.document.getElementById("btn-pages-toolbar-reset"));

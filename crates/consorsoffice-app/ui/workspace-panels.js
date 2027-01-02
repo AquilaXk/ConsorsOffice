@@ -379,6 +379,7 @@
       const badge = document.getElementById("pdf-page-indicator");
       if (badge) { badge.textContent = "페이지 " + next + " / " + total; badge.hidden = pdfPages.length === 0; }
       const card = document.getElementById("pdf-page-card"); if (card) card.dataset.activePage = String(next);
+      host.__CONSORSOFFICE_PDF_STUDIO__?.renderAnnotations?.();
       if (options?.skipSplitSync !== true) {
         pdfSplit?.syncMirrors?.();
       } else {

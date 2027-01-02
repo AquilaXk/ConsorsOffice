@@ -718,6 +718,7 @@
     const DEFAULT_TOOLBAR_ORDER = PAGES_TOOLBAR_ITEMS.map((item) => item.key);
     let draftToolbarState = null;
     let toolbarCustomBound = false;
+    let toolbarCustomPreviousFocus = null;
 
     function normalizeToolbarConfig(raw) {
       const order = [];
@@ -799,7 +800,23 @@
       return config;
     }
 
-    function renderToolbarCustomList() {
+    function restoreToolbarCustomFocus() {
+      const target = toolbarCustomPreviousFocus;
+      toolbarCustomPreviousFocus = null;
+      if (target && typeof target.focus === "function" && target.isConnected !== false) {
+        target.focus();
+      }
+    }
+
+    function closeToolbarCustomizeDialog() {
+      const dlg = byId(TOOLBAR_CUSTOM_DIALOG);
+      if (dlg?.open && typeof dlg.close === "function") {
+        dlg.close();
+      }
+      restoreToolbarCustomFocus();
+    }
+
+    function renderToolbarCustomList(focusTarget = null) {
       const list = byId("pages-toolbar-custom-list");
       const status = byId("pages-toolbar-custom-status");
       if (!list || !draftToolbarState) return;
@@ -844,7 +861,7 @@
           if (idx <= 0) return;
           const arr = draftToolbarState.order;
           [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
-          renderToolbarCustomList();
+          renderToolbarCustomList({ key, direction: "up" });
         });
         const downBtn = doc.createElement("button");
         downBtn.type = "button";
@@ -857,7 +874,7 @@
           if (idx >= draftToolbarState.order.length - 1) return;
           const arr = draftToolbarState.order;
           [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
-          renderToolbarCustomList();
+          renderToolbarCustomList({ key, direction: "down" });
         });
         group.appendChild(upBtn);
         group.appendChild(downBtn);
@@ -867,6 +884,20 @@
         list.appendChild(row);
       });
       if (status) status.textContent = `표시 ${draftToolbarState.order.length - draftToolbarState.hidden.length} / ${draftToolbarState.order.length}`;
+      if (focusTarget?.key) {
+        const movedRow = list.querySelector(`.pages-tb-custom-row[data-pages-tb-key="${focusTarget.key}"]`);
+        if (movedRow) {
+          const preferred = movedRow.querySelector(`button[data-pages-tb-move="${focusTarget.direction}"]`);
+          const opposite = movedRow.querySelector(`button[data-pages-tb-move="${focusTarget.direction === "up" ? "down" : "up"}"]`);
+          const fallback = movedRow.querySelector('input[data-pages-tb-visible]');
+          const nextFocus = (preferred && !preferred.disabled)
+            ? preferred
+            : (opposite && !opposite.disabled)
+              ? opposite
+              : fallback;
+          nextFocus?.focus?.();
+        }
+      }
     }
 
     function bindToolbarCustomDialog() {
@@ -883,11 +914,19 @@
           saveToolbarConfig(draftToolbarState);
           applyToolbarCustomization(isPagesActive());
         }
-        dlg.close?.();
+        closeToolbarCustomizeDialog();
       });
       for (const closer of dlg.querySelectorAll("[data-dialog-close]")) {
-        closer.addEventListener("click", () => dlg.close?.());
+        closer.addEventListener("click", () => closeToolbarCustomizeDialog());
       }
+      dlg.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeToolbarCustomizeDialog();
+        }
+      });
+      dlg.addEventListener("close", restoreToolbarCustomFocus);
     }
 
     function openToolbarCustomizeDialog() {
@@ -895,6 +934,9 @@
       if (!dlg) return false;
       host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.(TOOLBAR_CUSTOM_DIALOG, doc);
       bindToolbarCustomDialog();
+      if (!dlg.open) {
+        toolbarCustomPreviousFocus = doc.activeElement || null;
+      }
       draftToolbarState = loadToolbarConfig();
       renderToolbarCustomList();
       if (typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();

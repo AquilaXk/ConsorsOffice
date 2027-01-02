@@ -76,6 +76,10 @@
     const state = {
       DOC: [],
       SHEET: [],
+      sources: {
+        DOC: { pending: [], revisions: [], mismatches: [] },
+        SHEET: { pending: [], revisions: [], mismatches: [] },
+      },
       lastJumped: null,
     };
 
@@ -204,7 +208,7 @@
       nav.hidden = list.length === 0;
     }
 
-    function setMarkers(mod, markers) {
+    function applyMarkers(mod, markers) {
       const key = mod === "SHEET" ? "SHEET" : "DOC";
       const list = Array.isArray(markers) ? markers : [];
       const clean = [];
@@ -218,14 +222,22 @@
       return clean.length;
     }
 
+    function setMarkers(mod, markers) {
+      const key = mod === "SHEET" ? "SHEET" : "DOC";
+      state.sources[key] = { pending: [], revisions: [], mismatches: [] };
+      return applyMarkers(key, markers);
+    }
+
     function clear(mod) {
       if (mod && MODULES.includes(mod)) {
         state[mod] = [];
+        state.sources[mod] = { pending: [], revisions: [], mismatches: [] };
         render(mod);
         return;
       }
       for (const m of MODULES) {
         state[m] = [];
+        state.sources[m] = { pending: [], revisions: [], mismatches: [] };
         render(m);
       }
     }
@@ -237,60 +249,75 @@
       return clampRatio((row - 1) / Math.max(1, 100));
     }
 
-    function syncFromCopilot({ module: mod = "DOC", revisions = [], mismatches = [], pending = [] } = {}) {
-      const key = mod === "SHEET" ? "SHEET" : "DOC";
-      const next = [];
+    function syncFromCopilot(payload = {}) {
+      const key = payload?.module === "SHEET" ? "SHEET" : "DOC";
       const editor = byId("doc-editor");
       const totalBlocks = Math.max(
         1,
         editor ? editor.querySelectorAll("p, h1, h2, h3, h4, ul, ol, blockquote, table").length : 1,
       );
+      const bucket = state.sources[key];
 
-      for (let i = 0; i < (Array.isArray(pending) ? pending.length : 0); i += 1) {
-        const item = pending[i];
-        const pIdx = Number.isInteger(item?.paragraphIndex) ? item.paragraphIndex : i;
-        const cellRef = String(item?.cellRef || item?.cell || "").trim().toUpperCase();
-        next.push({
-          id: `unreviewed-${i + 1}`,
-          lane: "unreviewed",
-          ratio: key === "SHEET" && cellRef ? extractCellRatio(cellRef) : clampRatio(pIdx / totalBlocks),
-          paragraphIndex: key === "DOC" ? pIdx : null,
-          cellRef: key === "SHEET" ? cellRef : "",
-          label: item?.label || item?.summary || (cellRef || `문단 ${pIdx + 1}`),
-        });
+      if (payload.pending !== undefined) {
+        const nextPending = [];
+        const list = Array.isArray(payload.pending) ? payload.pending : [];
+        for (let i = 0; i < list.length; i += 1) {
+          const item = list[i];
+          const pIdx = Number.isInteger(item?.paragraphIndex) ? item.paragraphIndex : i;
+          const cellRef = String(item?.cellRef || item?.cell || "").trim().toUpperCase();
+          nextPending.push({
+            id: `unreviewed-${i + 1}`,
+            lane: "unreviewed",
+            ratio: key === "SHEET" && cellRef ? extractCellRatio(cellRef) : clampRatio(pIdx / totalBlocks),
+            paragraphIndex: key === "DOC" ? pIdx : null,
+            cellRef: key === "SHEET" ? cellRef : "",
+            label: item?.label || item?.summary || (cellRef || `문단 ${pIdx + 1}`),
+          });
+        }
+        bucket.pending = nextPending;
       }
 
-      for (let i = 0; i < (Array.isArray(revisions) ? revisions.length : 0); i += 1) {
-        const rev = revisions[i];
-        if (!rev || rev.actor !== "ai") continue;
-        const lane = rev.status === "pending" || rev.unreviewed ? "unreviewed" : "accepted";
-        const pIdx = Number.isInteger(rev.paragraphIndex) ? rev.paragraphIndex : i;
-        const cellRef = String(rev.cellRef || "").trim().toUpperCase();
-        next.push({
-          id: `${lane}-rev-${i + 1}`,
-          lane,
-          ratio: key === "SHEET" && cellRef ? extractCellRatio(cellRef) : clampRatio(pIdx / totalBlocks),
-          paragraphIndex: key === "DOC" ? pIdx : null,
-          cellRef: key === "SHEET" ? cellRef : "",
-          label: rev.summary || rev.title || (cellRef || `문단 ${pIdx + 1}`),
-        });
+      if (payload.revisions !== undefined) {
+        const nextRevisions = [];
+        const list = Array.isArray(payload.revisions) ? payload.revisions : [];
+        for (let i = 0; i < list.length; i += 1) {
+          const rev = list[i];
+          if (!rev || rev.actor !== "ai") continue;
+          const lane = rev.status === "pending" || rev.unreviewed ? "unreviewed" : "accepted";
+          const pIdx = Number.isInteger(rev.paragraphIndex) ? rev.paragraphIndex : i;
+          const cellRef = String(rev.cellRef || "").trim().toUpperCase();
+          nextRevisions.push({
+            id: `${lane}-rev-${i + 1}`,
+            lane,
+            ratio: key === "SHEET" && cellRef ? extractCellRatio(cellRef) : clampRatio(pIdx / totalBlocks),
+            paragraphIndex: key === "DOC" ? pIdx : null,
+            cellRef: key === "SHEET" ? cellRef : "",
+            label: rev.summary || rev.title || (cellRef || `문단 ${pIdx + 1}`),
+          });
+        }
+        bucket.revisions = nextRevisions;
       }
 
-      for (let i = 0; i < (Array.isArray(mismatches) ? mismatches.length : 0); i += 1) {
-        const m = mismatches[i];
-        const pIdx = Number.isInteger(m?.paragraphIndex) ? m.paragraphIndex : i;
-        const cellRef = String(m?.cellRef || m?.cell || "").trim().toUpperCase();
-        next.push({
-          id: `mismatch-${i + 1}`,
-          lane: "mismatch",
-          ratio: key === "SHEET" && cellRef ? extractCellRatio(cellRef) : clampRatio(pIdx / totalBlocks),
-          paragraphIndex: key === "DOC" ? pIdx : null,
-          cellRef: key === "SHEET" ? cellRef : "",
-          label: m?.label || m?.metric || (cellRef || `문단 ${pIdx + 1}`),
-        });
+      if (payload.mismatches !== undefined) {
+        const nextMismatches = [];
+        const list = Array.isArray(payload.mismatches) ? payload.mismatches : [];
+        for (let i = 0; i < list.length; i += 1) {
+          const m = list[i];
+          const pIdx = Number.isInteger(m?.paragraphIndex) ? m.paragraphIndex : i;
+          const cellRef = String(m?.cellRef || m?.cell || "").trim().toUpperCase();
+          nextMismatches.push({
+            id: `mismatch-${i + 1}`,
+            lane: "mismatch",
+            ratio: key === "SHEET" && cellRef ? extractCellRatio(cellRef) : clampRatio(pIdx / totalBlocks),
+            paragraphIndex: key === "DOC" ? pIdx : null,
+            cellRef: key === "SHEET" ? cellRef : "",
+            label: m?.label || m?.metric || (cellRef || `문단 ${pIdx + 1}`),
+          });
+        }
+        bucket.mismatches = nextMismatches;
       }
 
-      return setMarkers(key, next);
+      return applyMarkers(key, [...bucket.pending, ...bucket.revisions, ...bucket.mismatches]);
     }
 
     function bind() {

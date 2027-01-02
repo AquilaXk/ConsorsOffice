@@ -1521,6 +1521,16 @@ Nothing here is vendored or linked at runtime. Each permissive MIT or Apache-2.0
 - **FIDES / CaMeL dual-axis information-flow security model (research concepts, clean-room implementation)** — References: arXiv:2505.23643 (FIDES), arXiv:2503.18813 (CaMeL):
   - Monotone Most-Restrictive-Wins `Integrity x Confidentiality` taint lattice and deterministic taint-to-sink enforcement (formula/hyperlink exfiltration, outbound MCP, and cloud egress blocking): implemented clean-room in `crates/consorsoffice-app/src/copilot/taint.rs` and `crates/consorsoffice-app/ui/copilot-taint-guard.js`.
 
+## Open-source spreadsheet engine crates (`calamine`, `ironcalc_base`, `rust_xlsxwriter`)
+
+`crates/consorsoffice-formats/src/sheet_engine/oss_backend/` depends on three permissive pure-Rust spreadsheet crates (all optional default features disabled, zero GPL/AGPL/LGPL/MPL dependencies in the resolved closure checked with `cargo metadata`):
+
+- **`calamine` 0.41.0 (`MIT`)** — Copyright (c) Johann Tuffe, <https://github.com/tafia/calamine>. Used unmodified for resilient `.xlsx`, `.xlsm`, `.xls`, and `.ods` ingestion behind ConsorsOffice's Fail-Closed PD-262 preflight.
+- **`ironcalc_base` 0.10.0 (`MIT OR Apache-2.0`)** — Copyright (c) Nicolás Hatcher and IronCalc Contributors, <https://github.com/ironcalc/ironcalc>. Used unmodified for real-time Excel formula evaluation and workbook state modeling.
+- **`rust_xlsxwriter` 0.109.0 (`MIT OR Apache-2.0`)** — Copyright (c) John McNamara, <https://github.com/jmcnamara/rust_xlsxwriter>. Used unmodified for standards-compliant `.xlsx` export with Fail-Closed cell/size bounds.
+
+Additional transitive permissive crates added to `Cargo.lock` by these three dependencies: `atoi_simd` 0.18.1 (`MIT OR Apache-2.0`), `bitcode` 0.6.9 and `bitcode_derive` 0.6.9 (`MIT OR Apache-2.0`), `cfb` 0.17.0 (`MIT`), `chrono-tz` 0.10.4 (`MIT OR Apache-2.0`), `codepage` 0.1.3 (`Apache-2.0 OR MIT`), `csv` 1.4.0 and `csv-core` 0.1.13 (`Unlicense/MIT`), `debug_unsafe` 0.1.4 (`MIT OR Apache-2.0`), `fast-float2` 0.2.4 (`MIT OR Apache-2.0`), `glam` 0.34.4 (`MIT OR Apache-2.0`), `phf` 0.12.1 and `phf_shared` 0.12.1 (`MIT`), `regex-lite` 0.1.9 (`MIT OR Apache-2.0`), and `zopfli` 0.8.4 (`Apache-2.0`). No source code from these crates was copied into the repository; their license texts travel in their crates.io packages.
+
 ```text
 MIT License
 

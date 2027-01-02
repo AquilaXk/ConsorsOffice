@@ -1205,86 +1205,7 @@ fn normalize_date_iso(raw: &str) -> Result<String, &'static str> {
 }
 
 fn normalize_number_clean(raw: &str, target_unit: Option<&str>) -> Result<String, &'static str> {
-    let mut s = raw.trim().to_string();
-    if s.is_empty() {
-        return Err("빈 숫자입니다.");
-    }
-    let mut neg = false;
-    if s.starts_with('(') && s.ends_with(')') && s.len() >= 3 {
-        neg = true;
-        s = s[1..s.len() - 1].trim().to_string();
-    } else if let Some(rest) = s.strip_prefix('△').or_else(|| s.strip_prefix('▲')) {
-        neg = true;
-        s = rest.trim().to_string();
-    }
-    let is_pct = s.ends_with('%');
-    if is_pct {
-        s.pop();
-        s = s.trim().to_string();
-    }
-    for prefix in ["₩", "$", "€", "£", "¥", "KRW", "USD", "EUR"] {
-        if let Some(rest) = s.strip_prefix(prefix) {
-            s = rest.trim().to_string();
-        }
-    }
-    let mut unit_scale = 1.0_f64;
-    const KR_UNITS: [(&str, f64); 6] = [
-        ("백만원", 1_000_000.0),
-        ("억원", 100_000_000.0),
-        ("천원", 1_000.0),
-        ("만원", 10_000.0),
-        ("억", 100_000_000.0),
-        ("원", 1.0),
-    ];
-    for (suffix, scale) in KR_UNITS {
-        if let Some(rest) = s.strip_suffix(suffix) {
-            s = rest.trim().to_string();
-            unit_scale = scale;
-            break;
-        }
-    }
-    for suffix in ["₩", "$", "KRW", "USD"] {
-        if let Some(rest) = s.strip_suffix(suffix) {
-            s = rest.trim().to_string();
-        }
-    }
-    let cleaned: String = s
-        .chars()
-        .filter(|&c| c != ',' && !c.is_whitespace())
-        .collect();
-    let Ok(mut val) = cleaned.parse::<f64>() else {
-        return Err("숫자로 변환할 수 없는 값입니다.");
-    };
-    if !val.is_finite() {
-        return Err("유한한 숫자가 아닙니다.");
-    }
-    val *= unit_scale;
-    if !is_pct {
-        if let Some(unit) = target_unit {
-            let divisor = match unit {
-                "thousand" => 1_000.0,
-                "million" => 1_000_000.0,
-                "hundred_million" => 100_000_000.0,
-                _ => 1.0,
-            };
-            val /= divisor;
-        }
-    }
-    if neg {
-        val = -val.abs();
-    }
-    if is_pct {
-        val /= 100.0;
-    }
-    if !val.is_finite() {
-        return Err("유한한 숫자가 아닙니다.");
-    }
-    if val == 0.0 {
-        val = 0.0;
-    }
-    Ok(consorsoffice_formats::sheet_engine::format_general_number(
-        val,
-    ))
+    consorsoffice_formats::sheet_engine::oss_backend::normalize_number_clean_kr(raw, target_unit)
 }
 
 fn normalize_phone_kr(raw: &str) -> Result<String, &'static str> {
@@ -1666,15 +1587,8 @@ fn expand_vector_op(
             let mut unmerged = Vec::with_capacity(intersecting.len());
             for box_ref in intersecting {
                 let top_left = PackedCellCoordinate::new(box_ref.row0, box_ref.col0)?;
-                let fill_raw = match sh.raw_cells().get(&top_left) {
-                    Some(raw) if raw.starts_with('=') => session
-                        .prev_value(s_idx, top_left)
-                        .filter(|v| !matches!(v, EvaluatedCellValue::Error(_)))
-                        .map(EvaluatedCellValue::to_display_string)
-                        .unwrap_or_else(|| raw.clone()),
-                    Some(raw) => raw.clone(),
-                    None => String::new(),
-                };
+                let anchor_raw = sh.raw_cells().get(&top_left).cloned().unwrap_or_default();
+                let is_formula = anchor_raw.starts_with('=');
                 for r in box_ref.row0..=box_ref.row1 {
                     if skip_hidden
                         && (is_row_in_runs(r, sess_hidden)
@@ -1682,6 +1596,15 @@ fn expand_vector_op(
                     {
                         continue;
                     }
+                    let dr = i64::from(r) - i64::from(box_ref.row0);
+                    let row_fill_raw = if is_formula {
+                        consorsoffice_formats::sheet_engine::oss_backend::shift_formula_relative_rows(
+                            &anchor_raw,
+                            dr,
+                        )
+                    } else {
+                        anchor_raw.clone()
+                    };
                     for c in box_ref.col0..=box_ref.col1 {
                         if r == box_ref.row0 && c == box_ref.col0 {
                             continue;
@@ -1698,7 +1621,7 @@ fn expand_vector_op(
                         changes.push(TypedCellChange {
                             sheet: sheet.clone(),
                             coord,
-                            raw: fill_raw.clone(),
+                            raw: row_fill_raw.clone(),
                             kind: None,
                             phonetic: None,
                         });
@@ -3814,6 +3737,170 @@ impl ConsorsOfficeIpcRouter {
         );
         Ok(out)
     }
+
+    /// Evaluates inline sheets/cells via the Step 5 OSS backend (`ironcalc_base`) and returns an
+    /// O(viewport) [`consorsoffice_formats::sheet_engine::oss_backend::ViewportWindow`] JSON
+    /// payload (`sessionAction: "ossEvaluate"`).
+    pub(crate) fn sheet_session_oss_evaluate(
+        entries: &[(String, StrictJsonValue)],
+    ) -> Result<String, ConsorsOfficeError> {
+        use consorsoffice_formats::sheet_engine::oss_backend::OssWorkbookEngine;
+
+        let sheet_items = StrictJsonValue::get_field(entries, "sheets")
+            .and_then(StrictJsonValue::as_array)
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "ossEvaluate에는 'sheets' 문자열 배열이 필요합니다.".to_string(),
+                )
+            })?;
+        let mut sheet_names = Vec::with_capacity(sheet_items.len());
+        for item in sheet_items {
+            let name = item
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(
+                        "ossEvaluate 'sheets' 항목은 비어 있지 않은 문자열이어야 합니다."
+                            .to_string(),
+                    )
+                })?;
+            sheet_names.push(name);
+        }
+
+        let mut engine = OssWorkbookEngine::new_with_sheets(&sheet_names)?;
+        if let Some(cells_val) = StrictJsonValue::get_field(entries, "cells")
+            .filter(|v| !matches!(v, StrictJsonValue::Null))
+        {
+            let arr = cells_val.as_array().ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "ossEvaluate 'cells'는 배열이어야 합니다.".to_string(),
+                )
+            })?;
+            if arr.len() > MAX_VIEWPORT_CELLS {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "ossEvaluate 입력 셀 수({})가 상한({MAX_VIEWPORT_CELLS}개)을 초과했습니다.",
+                    arr.len()
+                )));
+            }
+            for item in arr {
+                let obj = item.as_object().ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(
+                        "ossEvaluate 'cells' 항목은 객체여야 합니다.".to_string(),
+                    )
+                })?;
+                let sh_name = Self::optional_json_str(obj, "sheet")?.unwrap_or(sheet_names[0]);
+                let s_idx = engine.sheet_index(sh_name).ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "시트를 찾을 수 없습니다: {sh_name}"
+                    ))
+                })?;
+                let cell_a1 = Self::optional_json_str(obj, "cell")?.ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(
+                        "ossEvaluate 셀 항목에 'cell'이 필요합니다.".to_string(),
+                    )
+                })?;
+                let coord = PackedCellCoordinate::parse_a1(cell_a1.trim())?;
+                let raw = Self::optional_json_str(obj, "value")?.unwrap_or("");
+                engine.set_cell_input(s_idx, coord.row(), coord.col(), raw)?;
+            }
+        }
+
+        engine.evaluate();
+
+        let target_sheet_idx = match Self::optional_json_str(entries, "sheet")?
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(name) => engine.sheet_index(name).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
+            })?,
+            None => 0,
+        };
+        let viewport = parse_oss_viewport(entries, target_sheet_idx)?;
+        let window = engine.query_viewport(viewport)?;
+        let payload = serde_json::json!({
+            "ok": true,
+            "backend": "oss_formula_engine",
+            "sheets": engine.sheet_names(),
+            "lossReport": engine.loss_report(),
+            "viewport": window,
+        });
+        serde_json::to_string(&payload)
+            .map_err(|e| ConsorsOfficeError::InvalidArgument(format!("OSS 결과 직렬화 실패: {e}")))
+    }
+
+    /// Runs Fail-Closed PD-262 preflight, multi-format ingestion, formula evaluation,
+    /// chart/pivot loss auditing, and O(viewport) virtual grid windowing on a base64 spreadsheet
+    /// payload (`sessionAction: "ossAudit"`).
+    pub(crate) fn sheet_session_oss_audit(
+        entries: &[(String, StrictJsonValue)],
+    ) -> Result<String, ConsorsOfficeError> {
+        use consorsoffice_formats::sheet_engine::oss_backend::OssWorkbookEngine;
+
+        let b64 = Self::optional_json_str(entries, "payloadBase64")?
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(
+                    "ossAudit에는 'payloadBase64' 필드가 필요합니다.".to_string(),
+                )
+            })?;
+        let bytes = consorsoffice_formats::base64_codec::decode(b64).ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "ossAudit 'payloadBase64' 디코딩에 실패했습니다.".to_string(),
+            )
+        })?;
+        let engine = OssWorkbookEngine::from_bytes(&bytes)?;
+        let target_sheet_idx = match Self::optional_json_str(entries, "sheet")?
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(name) => engine.sheet_index(name).ok_or_else(|| {
+                ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
+            })?,
+            None => 0,
+        };
+        let viewport = parse_oss_viewport(entries, target_sheet_idx)?;
+        let window = engine.query_viewport(viewport)?;
+        let payload = serde_json::json!({
+            "ok": true,
+            "backend": "oss_spreadsheet_engine",
+            "containerKind": engine.container_kind(),
+            "sheets": engine.sheet_summaries(),
+            "lossReport": engine.loss_report(),
+            "viewport": window,
+        });
+        serde_json::to_string(&payload).map_err(|e| {
+            ConsorsOfficeError::InvalidArgument(format!("OSS 감사 결과 직렬화 실패: {e}"))
+        })
+    }
+}
+
+fn parse_oss_viewport(
+    entries: &[(String, StrictJsonValue)],
+    sheet_idx: usize,
+) -> Result<consorsoffice_formats::sheet_engine::oss_backend::VirtualGridViewport, ConsorsOfficeError>
+{
+    use consorsoffice_formats::sheet_engine::oss_backend::VirtualGridViewport;
+    let opt_u32 = |key: &str, default: u32| -> Result<u32, ConsorsOfficeError> {
+        match StrictJsonValue::get_field(entries, key) {
+            None | Some(StrictJsonValue::Null) => Ok(default),
+            Some(v) => v
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| {
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "JSON '{key}'는 0 이상의 정수여야 합니다."
+                    ))
+                }),
+        }
+    };
+    let row_start = opt_u32("rowStart", 0)?;
+    let row_end = opt_u32("rowEnd", 63)?;
+    let col_start = opt_u32("colStart", 0)?;
+    let col_end = opt_u32("colEnd", 15)?;
+    VirtualGridViewport::new(sheet_idx, row_start, row_end, col_start, col_end)
 }
 
 #[cfg(test)]

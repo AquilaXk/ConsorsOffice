@@ -65,6 +65,9 @@ docx4-opc = "0.9.3"
 docx4-model = "0.9.3"
 docx4-xml = "0.9.3"
 xlsx6 = "0.3.4"
+calamine = { version = "0.41", default-features = false }
+ironcalc_base = { version = "0.10", default-features = false }
+rust_xlsxwriter = { version = "0.109", default-features = false }
 hayro-syntax = { version = "0.9", default-features = false, features = ["std"] }
 hayro = "0.9"
 serde = { version = "1", features = ["derive"] }
@@ -76,7 +79,7 @@ proptest = { version = "1.11", default-features = false, features = ["std"] }
 version = "0.4.5"
 edition = "2021"
 license = "Apache-2.0"
-rust-version = "1.88"
+rust-version = "1.89"
 
 # Staged workspace lint policy (PD-424): every workspace member inherits these lints via
 # `[lints] workspace = true`. Individual lints are opted into by name so toolchain upgrades stay

@@ -939,6 +939,8 @@ impl ConsorsOfficeIpcRouter {
             "readViewport" | "readWindow" => Self::sheet_session_read_viewport(entries, owner),
             "tracePrecedents" => Self::sheet_session_trace_precedents(entries, owner),
             "detectAnomalies" => Self::sheet_session_detect_anomalies(entries, owner),
+            "ossEvaluate" => Self::sheet_session_oss_evaluate(entries),
+            "ossAudit" => Self::sheet_session_oss_audit(entries),
             "protectHash" => Self::sheet_protect_hash(entries),
             "protectVerify" => Self::sheet_protect_verify(entries),
             "close" => {

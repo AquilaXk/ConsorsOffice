@@ -42,6 +42,9 @@ pgx2-table = { workspace = true }
 pgx2-wire = { workspace = true }
 pptx5 = { workspace = true }
 xlsx6 = { workspace = true }
+calamine = { workspace = true }
+ironcalc_base = { workspace = true }
+rust_xlsxwriter = { workspace = true }
 quick-xml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

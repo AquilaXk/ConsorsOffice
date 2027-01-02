@@ -20,6 +20,7 @@ pub mod filter;
 pub(crate) mod formula_ext;
 pub mod names_pivots;
 pub(crate) mod ods;
+pub mod oss_backend;
 pub mod render;
 pub mod rules;
 pub mod session;

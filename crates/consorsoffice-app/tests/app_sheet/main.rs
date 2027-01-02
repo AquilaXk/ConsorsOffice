@@ -36,6 +36,7 @@ mod sheet_look_payload;
 mod sheet_media_notes_ipc_pd256;
 mod sheet_names_payload;
 mod sheet_numfmt_export;
+mod sheet_oss_backend_ipc;
 mod sheet_page_payload;
 mod sheet_pdf_cell_font_pd340;
 mod sheet_pdf_icon_sets_pd342;

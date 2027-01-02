@@ -46,6 +46,7 @@ mod sheet_numfmt_roundtrip;
 mod sheet_object_arrange_pd468;
 mod sheet_ods_font_row_height_pd345;
 mod sheet_ods_row_heights_pd300;
+mod sheet_oss_backend;
 mod sheet_page_roundtrip;
 mod sheet_pdf_cell_font_pd340;
 mod sheet_pdf_icon_sets_pd342;

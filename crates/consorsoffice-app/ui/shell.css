@@ -7970,7 +7970,7 @@ dialog#slide-show-dialog[open] .dialog-wrap .custom-select[data-select-id="slide
 }
 dialog#slide-show-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-show-resolution"] {
   flex: none;
-  width: var(--control-width-lg);
+  width: var(--control-width-md);
   min-width: 0;
 }
 

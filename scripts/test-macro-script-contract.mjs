@@ -64,19 +64,23 @@ test("product menus and command tables expose no macro, VBA or script execution 
   assert.match(functions, /`IMAGE`·`CALL`·`REGISTER\.ID`: 보안 설정·XLM 매크로 차단으로 `#BLOCKED!`를 돌려준다/);
 });
 
-test("slide actions accept only slide jumps and reject program, macro and external actions", () => {
+test("slide actions accept only safe slide jumps/OLE verbs and reject program, macro and external actions", () => {
   const action = read("crates/consorsoffice-formats/src/rich_slide_ext/action.rs");
-  assert.match(action, /pub enum SlideJump\s*\{[\s\S]*?Next,[\s\S]*?Previous,[\s\S]*?First,[\s\S]*?Last,[\s\S]*?Slide\(u16\),\s*\}/);
-  assert.doesNotMatch(slice(action, "pub enum SlideJump", "impl SlideJump"), /Program|Macro|Script|Sound|Verb/);
+  assert.match(action, /pub enum SlideJump\s*\{[\s\S]*?Next,[\s\S]*?Previous,[\s\S]*?First,[\s\S]*?Last,[\s\S]*?Slide\(u16\),[\s\S]*?OleVerb\(u16\),\s*\}/);
+  assert.doesNotMatch(slice(action, "pub enum SlideJump", "impl SlideJump"), /Program|Macro|Script/);
   const pptx = read("crates/consorsoffice-formats/src/slide_engine/pptx/action.rs");
   assert.match(pptx, /const SHOW_JUMP: &str = "ppaction:\/\/hlinkshowjump\?jump="/);
   assert.match(pptx, /const SLIDE_JUMP: &str = "ppaction:\/\/hlinksldjump"/);
-  assert.match(pptx, /Some\("nextslide"\) => Some\(SlideJump::Next\)/);
-  assert.match(pptx, /Some\("previousslide"\) => Some\(SlideJump::Previous\)/);
-  assert.match(pptx, /Some\("firstslide"\) => Some\(SlideJump::First\)/);
-  assert.match(pptx, /Some\("lastslide"\) => Some\(SlideJump::Last\)/);
-  assert.match(pptx, /Some\(_\) => None,/);
-  assert.doesNotMatch(slice(pptx, "pub(crate) fn jump_of", "}\n"), /program|macro|javascript|file:/i);
+  assert.match(pptx, /const OLE_ACTION: &str = "ppaction:\/\/ole"/);
+  assert.match(pptx, /"nextslide" => Ok\(Some\(SlideJump::Next\)\)/);
+  assert.match(pptx, /"previousslide" => Ok\(Some\(SlideJump::Previous\)\)/);
+  assert.match(pptx, /"firstslide" => Ok\(Some\(SlideJump::First\)\)/);
+  assert.match(pptx, /"lastslide" => Ok\(Some\(SlideJump::Last\)\)/);
+  assert.match(pptx, /pub fn is_forbidden_action_uri/);
+  for (const blocked of ['"ppaction://program"', '"ppaction://macro"', '"ppaction://hlinkfile"', '"javascript:"', '"file:"']) {
+    assert.ok(pptx.includes(blocked), `pptx/action.rs blocks ${blocked}`);
+  }
+  assert.match(pptx, /ConsorsOfficeError::SecurityViolation/);
   const odp = read("crates/consorsoffice-formats/src/slide_engine/odp/rich_extras.rs");
   const listeners = slice(odp, "pub(crate) fn read_action_listeners", "pub(crate) fn resolve_odp_actions");
   for (const allowed of ['"next-page"', '"previous-page"', '"first-page"', '"last-page"', '"show"']) assert.ok(listeners.includes(allowed), allowed);
@@ -100,7 +104,9 @@ test("slide actions accept only slide jumps and reject program, macro and extern
 
 test("sheet macro hooks are blocked and non-worksheet XLSX sheets are skipped", () => {
   const sheetEngine = read("crates/consorsoffice-formats/src/sheet_engine/mod.rs");
-  assert.match(sheetEngine, /OoxmlSecurityLimits::strict/);
+  for (const cap of ["MAX_SHEET_ZIP_ENTRIES", "MAX_SHEET_COMPRESSION_RATIO", "MAX_SHEET_ENTRY_BYTES", "MAX_SHEET_TOTAL_BYTES", "MAX_SHEET_SPIN_COUNT"]) {
+    assert.ok(sheetEngine.includes(cap), `sheet_engine/mod.rs defines ${cap}`);
+  }
   const stateTests = read("crates/consorsoffice-formats/tests/format_sheet/xls_sheet_state.rs");
   assert.match(stateTests, /fn xlsx_skips_macro_chart_and_dialog_sheets_and_keeps_worksheet_name_scopes\(\)/);
 });

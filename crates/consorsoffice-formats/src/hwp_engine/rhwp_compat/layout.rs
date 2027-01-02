@@ -1379,10 +1379,10 @@ fn emit_page_number(
     };
     let is_odd = page_num_1based % 2 == 1;
     let h_align = match cfg.position {
-        1 | 4 => 0,                  // Left
-        2 | 5 => 1,                  // Center
-        3 | 6 => 2,                  // Right
-        7 | 8 => usize::from(is_odd) * 2, // Outside: odd=Right(2), even=Left(0)
+        1 | 4 => 0,                         // Left
+        2 | 5 => 1,                         // Center
+        3 | 6 => 2,                         // Right
+        7 | 8 => usize::from(is_odd) * 2,   // Outside: odd=Right(2), even=Left(0)
         9 | 10 => usize::from(!is_odd) * 2, // Inside: odd=Left(0), even=Right(2)
         _ => 1,
     };
@@ -1429,7 +1429,12 @@ fn emit_page_number(
     };
     if !side.is_empty() {
         push_run(&mut page.body_ops, start_x, side, side_w);
-        push_run(&mut page.body_ops, start_x + side_w + gap, &formatted, num_w);
+        push_run(
+            &mut page.body_ops,
+            start_x + side_w + gap,
+            &formatted,
+            num_w,
+        );
         push_run(
             &mut page.body_ops,
             start_x + side_w + gap + num_w + gap,
@@ -1614,13 +1619,9 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
             let mut table_ordinal = 0usize;
             let mut deferred_controls: Vec<&InlineControl> = Vec::new();
 
-            if let Some(prefix) = resolve_heading_prefix(
-                doc,
-                sec,
-                &ps,
-                &mut outline_counters,
-                &mut number_counters,
-            ) {
+            if let Some(prefix) =
+                resolve_heading_prefix(doc, sec, &ps, &mut outline_counters, &mut number_counters)
+            {
                 let prefix_font = resolve_font_name(&doc.doc_info, &default_cs);
                 let prefix_w = measure_text_px(&prefix, default_fs);
                 cur_page.body_ops.push(json!({

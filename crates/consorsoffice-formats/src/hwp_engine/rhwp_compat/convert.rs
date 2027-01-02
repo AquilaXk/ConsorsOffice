@@ -14,10 +14,9 @@ use super::model::{
     ColumnDef, DocInfo, Document, DocumentFormat, DocumentSummary, DocumentVersion, EquationObject,
     FieldControl, FieldKind, FontFace, FootnoteObject, HeaderFooter, HeadingKind, InlineControl,
     LineSpacingKind, NumberingDef, OutlineType, PageDef, PageNumberConfig, ParaShape,
-    ParaVerticalAlign, Paragraph,
-    PictureObject, Run, Section, ShadowType, ShapeKind, ShapeObject, StyleDef, SymMark, TabAlign,
-    TabDef, TabStop, Table, TableCell, TablePageBreak, TableRow, TextBoxObject, TextWrapMode,
-    UnderlineKind, VerticalAlign, VerticalTextMode,
+    ParaVerticalAlign, Paragraph, PictureObject, Run, Section, ShadowType, ShapeKind, ShapeObject,
+    StyleDef, SymMark, TabAlign, TabDef, TabStop, Table, TableCell, TablePageBreak, TableRow,
+    TextBoxObject, TextWrapMode, UnderlineKind, VerticalAlign, VerticalTextMode,
 };
 use super::units::{ColorRef, HwpUnit, Margins};
 
@@ -1634,7 +1633,9 @@ pub fn from_rhwp_document(src: &rm::document::Document) -> Result<Document> {
                         if p_idx == 0 {
                             column_def = parsed_cd.clone();
                         }
-                        column_def_breaks.entry(p_idx).or_insert((parsed_cd, col_type));
+                        column_def_breaks
+                            .entry(p_idx)
+                            .or_insert((parsed_cd, col_type));
                     }
                     rm::control::Control::PageNumberPos(pnp) => {
                         let has_dash = pnp.dash_char == '-'

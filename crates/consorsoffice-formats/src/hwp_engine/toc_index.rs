@@ -1047,9 +1047,13 @@ mod tests {
     fn toc_collects_outline_and_style_headings_with_numbers_and_pages() {
         let mut doc = Document::new_blank();
         let ps1 = doc.doc_info.para_shapes.len() as u16;
-        doc.doc_info.para_shapes.push(make_outline_para_shape(ps1, 0));
+        doc.doc_info
+            .para_shapes
+            .push(make_outline_para_shape(ps1, 0));
         let ps2 = doc.doc_info.para_shapes.len() as u16;
-        doc.doc_info.para_shapes.push(make_outline_para_shape(ps2, 1));
+        doc.doc_info
+            .para_shapes
+            .push(make_outline_para_shape(ps2, 1));
         let st_h3 = doc.doc_info.styles.len() as u16;
         doc.doc_info.styles.push(StyleDef {
             id: st_h3,

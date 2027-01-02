@@ -740,7 +740,9 @@ pub struct BulletDef {
 
 impl Default for BulletDef {
     fn default() -> Self {
-        Self { id: 0, glyph: '●' }
+        Self {
+            id: 0, glyph: '●'
+        }
     }
 }
 
@@ -841,10 +843,9 @@ pub fn parse_number_format_code(s: &str) -> Option<u8> {
         | "CircledHangulJamo" => Some(11),
         "hangul_digit" | "hangulDigit" | "HANGUL_PHONETIC" | "HangulDigit" => Some(12),
         "hanja" | "hanja_digit" | "hanjaDigit" | "IDEOGRAPH" | "HanjaDigit" => Some(13),
-        "circled_hanja_digit"
-        | "circledHanjaDigit"
-        | "CIRCLED_IDEOGRAPH"
-        | "CircledHanjaDigit" => Some(14),
+        "circled_hanja_digit" | "circledHanjaDigit" | "CIRCLED_IDEOGRAPH" | "CircledHanjaDigit" => {
+            Some(14)
+        }
         "hanja_gap_eul" | "hanjaGapEul" | "DECAGON_CIRCLE" | "HanjaGapEul" => Some(15),
         "hanja_gap_eul_hanja"
         | "hanjaGapEulHanja"
@@ -990,7 +991,8 @@ pub fn format_number_by_code(n: u32, format_code: u8) -> String {
             CIRCLED_JAMO[idx % CIRCLED_JAMO.len()].to_string()
         }
         12 => {
-            const KO_DIGITS: &[&str] = &["일", "이", "삼", "사", "오", "육", "칠", "팔", "구", "십"];
+            const KO_DIGITS: &[&str] =
+                &["일", "이", "삼", "사", "오", "육", "칠", "팔", "구", "십"];
             if v <= 10 {
                 KO_DIGITS[idx].to_string()
             } else {
@@ -1006,7 +1008,8 @@ pub fn format_number_by_code(n: u32, format_code: u8) -> String {
             }
         }
         14 => {
-            const CIRCLED_HANJA: &[char] = &['㊀', '㊁', '㊂', '㊃', '㊄', '㊅', '㊆', '㊇', '㊈', '㊉'];
+            const CIRCLED_HANJA: &[char] =
+                &['㊀', '㊁', '㊂', '㊃', '㊄', '㊅', '㊆', '㊇', '㊈', '㊉'];
             if v <= 10 {
                 CIRCLED_HANJA[idx].to_string()
             } else {
@@ -1018,7 +1021,8 @@ pub fn format_number_by_code(n: u32, format_code: u8) -> String {
             GAP_EUL[idx % GAP_EUL.len()].to_string()
         }
         16 => {
-            const GAP_EUL_HANJA: &[&str] = &["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
+            const GAP_EUL_HANJA: &[&str] =
+                &["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
             GAP_EUL_HANJA[idx % GAP_EUL_HANJA.len()].to_string()
         }
         _ => v.to_string(),
@@ -1147,8 +1151,7 @@ impl DocInfo {
                 number_formats: vec![0, 8, 0, 8, 0, 8, 1],
             }],
             bullets: vec![BulletDef {
-                id: 1,
-                glyph: '●',
+                id: 1, glyph: '●'
             }],
             bin_data: Vec::new(),
         }

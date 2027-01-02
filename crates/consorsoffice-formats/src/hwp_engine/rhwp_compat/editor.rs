@@ -998,11 +998,7 @@ impl EditorSession {
         let cell = tbl
             .cell(row, col)
             .ok_or_else(|| HwpEngineError::EditError(format!("cell ({row},{col}) not found")))?;
-        let paragraphs: Vec<String> = cell
-            .paragraphs
-            .iter()
-            .map(Paragraph::plain_text)
-            .collect();
+        let paragraphs: Vec<String> = cell.paragraphs.iter().map(Paragraph::plain_text).collect();
         let text = paragraphs.join("\n");
         serde_json::to_string(&json!({
             "row": cell.row,
@@ -1623,7 +1619,9 @@ impl EditorSession {
         let val: Value = serde_json::from_str(spec_json)
             .map_err(|err| HwpEngineError::EditError(format!("JSON error: {err}")))?;
         if section_index >= self.section_count() {
-            return Err(HwpEngineError::EditError("section out of range".to_string()));
+            return Err(HwpEngineError::EditError(
+                "section out of range".to_string(),
+            ));
         }
         let before = self.core.document().clone();
         let doc = self.core.document_mut();

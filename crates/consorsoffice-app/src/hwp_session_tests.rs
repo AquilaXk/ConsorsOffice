@@ -4045,10 +4045,22 @@ fn rhwp_compat_regression_page_number_roundtrip_and_svg_pd403() {
         json!({ "op": "getPageNumberPosition", "sessionId": sid2, "section": 0 }),
         now,
     );
-    assert_eq!(read_reopened["pageNumberPosition"]["position_code"], 7, "{read_reopened}");
-    assert_eq!(read_reopened["pageNumberPosition"]["format_code"], 2, "{read_reopened}");
-    assert_eq!(read_reopened["pageNumberPosition"]["dash"], true, "{read_reopened}");
-    assert_eq!(read_reopened["pageNumberPosition"]["start_number"], 3, "{read_reopened}");
+    assert_eq!(
+        read_reopened["pageNumberPosition"]["position_code"], 7,
+        "{read_reopened}"
+    );
+    assert_eq!(
+        read_reopened["pageNumberPosition"]["format_code"], 2,
+        "{read_reopened}"
+    );
+    assert_eq!(
+        read_reopened["pageNumberPosition"]["dash"], true,
+        "{read_reopened}"
+    );
+    assert_eq!(
+        read_reopened["pageNumberPosition"]["start_number"], 3,
+        "{read_reopened}"
+    );
     let _ = call(
         &reg,
         "win-reg-2",

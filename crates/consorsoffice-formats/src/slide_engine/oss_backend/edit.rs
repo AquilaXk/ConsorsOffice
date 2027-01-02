@@ -75,6 +75,7 @@ impl OssPresentation {
     }
 
     /// Translates the bounding box of the element identified by `source_node_id` by `(dx_pt, dy_pt)`.
+    /// Fails closed on empty IDs, non-finite deltas, or post-move coordinates outside `±1_000_000 pt`.
     pub fn move_element_by(
         &mut self,
         source_node_id: &str,
@@ -87,11 +88,19 @@ impl OssPresentation {
             ));
         }
         let target_id = source_node_id.trim();
+        if target_id.is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "source_node_id가 비어 있습니다.".to_string(),
+            ));
+        }
         for slide in &mut self.slides {
-            if move_bbox_in_elements(&mut slide.elements, target_id, dx_pt, dy_pt)
-                || move_bbox_in_elements(&mut slide.inherited_elements, target_id, dx_pt, dy_pt)
+            if let Some(res) = move_bbox_in_elements(&mut slide.elements, target_id, dx_pt, dy_pt) {
+                return res;
+            }
+            if let Some(res) =
+                move_bbox_in_elements(&mut slide.inherited_elements, target_id, dx_pt, dy_pt)
             {
-                return Ok(());
+                return res;
             }
         }
         Err(ConsorsOfficeError::InvalidArgument(format!(
@@ -219,41 +228,54 @@ fn set_bbox_in_elements(elements: &mut [SlideElement], target_id: &str, new_bbox
     false
 }
 
-fn move_bbox_in_elements(elements: &mut [SlideElement], target_id: &str, dx: f64, dy: f64) -> bool {
+fn try_shift_rect(rect: &mut RectPt, dx: f64, dy: f64) -> Result<(), ConsorsOfficeError> {
+    let candidate = RectPt::new(rect.x + dx, rect.y + dy, rect.width, rect.height);
+    if !candidate.is_valid()
+        || candidate.x.abs() > 1_000_000.0
+        || candidate.y.abs() > 1_000_000.0
+        || candidate.width > 1_000_000.0
+        || candidate.height > 1_000_000.0
+    {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "이동 후 도형 경계 상자가 허용 범위(±1_000_000 pt)를 벗어났습니다: {candidate:?}"
+        )));
+    }
+    *rect = candidate;
+    Ok(())
+}
+
+fn move_bbox_in_elements(
+    elements: &mut [SlideElement],
+    target_id: &str,
+    dx: f64,
+    dy: f64,
+) -> Option<Result<(), ConsorsOfficeError>> {
     for el in elements {
         match el {
             SlideElement::Shape(shape) => {
                 if shape.source_node_id == target_id {
-                    shape.bbox_pt.x += dx;
-                    shape.bbox_pt.y += dy;
-                    return true;
+                    return Some(try_shift_rect(&mut shape.bbox_pt, dx, dy));
                 }
             }
             SlideElement::Group(group) => {
                 if group.source_node_id == target_id {
-                    group.bbox_pt.x += dx;
-                    group.bbox_pt.y += dy;
-                    return true;
+                    return Some(try_shift_rect(&mut group.bbox_pt, dx, dy));
                 }
-                if move_bbox_in_elements(&mut group.children, target_id, dx, dy) {
-                    return true;
+                if let Some(res) = move_bbox_in_elements(&mut group.children, target_id, dx, dy) {
+                    return Some(res);
                 }
             }
             SlideElement::Table(tbl) => {
                 if tbl.source_node_id == target_id {
-                    tbl.bbox_pt.x += dx;
-                    tbl.bbox_pt.y += dy;
-                    return true;
+                    return Some(try_shift_rect(&mut tbl.bbox_pt, dx, dy));
                 }
             }
             SlideElement::Picture(pic) => {
                 if pic.source_node_id == target_id {
-                    pic.bbox_pt.x += dx;
-                    pic.bbox_pt.y += dy;
-                    return true;
+                    return Some(try_shift_rect(&mut pic.bbox_pt, dx, dy));
                 }
             }
         }
     }
-    false
+    None
 }

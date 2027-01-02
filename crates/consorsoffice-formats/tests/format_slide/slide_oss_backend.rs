@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use consorsoffice_formats::paint_ir::{extract_layout_ledger, PaintLayerKind, PaintOp, RectPt};
 use consorsoffice_formats::slide_engine::oss_backend::{
     open_pptx_oss, render_pptx_to_page_layer_tree, render_presentation_to_page_layer_tree,
-    SlideElement, SlideRenderOptions, SlideUnsupportedFeatureKind,
+    FillSpec, OssPresentation, SlideElement, SlideFeatureLossReport, SlideModel,
+    SlideRenderOptions, SlideUnsupportedFeatureKind, TableCellBorders, TableCellModel, TableModel,
+    TableRowModel, DEFAULT_SLIDE_HEIGHT_EMU, DEFAULT_SLIDE_WIDTH_EMU,
 };
 use consorsoffice_formats::{ConsorsOfficeError, ZipArchiveCodec};
 use quick_xml::events::Event;
@@ -609,6 +611,14 @@ fn structural_editing_text_update_shape_move_and_slide_reorder_roundtrip() {
         Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     assert!(matches!(
+        pres.move_element_by(&shape_id, 2_000_000.0, 0.0),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+    assert!(matches!(
+        pres.move_element_by("   ", 1.0, 1.0),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+    assert!(matches!(
         pres.reorder_slides(&[0, 0, 1, 2]),
         Err(ConsorsOfficeError::InvalidArgument(_))
     ));
@@ -755,6 +765,108 @@ fn adversarial_malformed_zip_xxe_group_depth_and_missing_rels_fail_closed() {
     .expect("pack deep xml");
     assert!(matches!(
         open_pptx_oss(&deep_xml_zip),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+
+    // 9. Quadratic table grid/span DoS (`gridCol` * `tr` / `gridSpan` * `rowSpan`) fails closed at parse.
+    let mut bomb_tbl = String::from(
+        r#"<?xml version="1.0"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="BombTbl"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="9144000" cy="6858000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>"#,
+    );
+    for _ in 0..300 {
+        bomb_tbl.push_str(r#"<a:gridCol w="10000"/>"#);
+    }
+    bomb_tbl.push_str(r#"</a:tblGrid><a:tr h="10000"><a:tc gridSpan="300" rowSpan="300"><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree></p:cSld></p:sld>"#);
+    let bomb_tbl_zip = ZipArchiveCodec::pack(&[
+        (
+            "ppt/presentation.xml".to_string(),
+            br#"<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>"#.to_vec(),
+        ),
+        (
+            "ppt/_rels/presentation.xml.rels".to_string(),
+            br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>"#.to_vec(),
+        ),
+        ("ppt/slides/slide1.xml".to_string(), bomb_tbl.into_bytes()),
+    ])
+    .expect("pack bomb tbl");
+    assert!(matches!(
+        open_pptx_oss(&bomb_tbl_zip),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+
+    // 9b. Logical grid exceeding `max_table_cells` (250 cols x 250 rows = 62,500 > 50,000) fails closed.
+    let mut wide_tall_tbl = String::from(
+        r#"<?xml version="1.0"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="WideTall"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="9144000" cy="6858000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblGrid>"#,
+    );
+    for _ in 0..250 {
+        wide_tall_tbl.push_str(r#"<a:gridCol w="10000"/>"#);
+    }
+    wide_tall_tbl.push_str("</a:tblGrid>");
+    for _ in 0..250 {
+        wide_tall_tbl.push_str(r#"<a:tr h="10000"><a:tc gridSpan="250" rowSpan="250"><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc></a:tr>"#);
+    }
+    wide_tall_tbl.push_str(
+        "</a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree></p:cSld></p:sld>",
+    );
+    let wide_tall_zip = ZipArchiveCodec::pack(&[
+        (
+            "ppt/presentation.xml".to_string(),
+            br#"<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>"#.to_vec(),
+        ),
+        (
+            "ppt/_rels/presentation.xml.rels".to_string(),
+            br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>"#.to_vec(),
+        ),
+        (
+            "ppt/slides/slide1.xml".to_string(),
+            wide_tall_tbl.into_bytes(),
+        ),
+    ])
+    .expect("pack wide tall tbl");
+    assert!(matches!(
+        open_pptx_oss(&wide_tall_zip),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+
+    // 10. Defense-in-depth: synthetic TableModel with oversized span fails closed in emit_table.
+    let synth_pres = OssPresentation {
+        document_id: Some("synth-bomb".to_string()),
+        slide_width_emu: DEFAULT_SLIDE_WIDTH_EMU,
+        slide_height_emu: DEFAULT_SLIDE_HEIGHT_EMU,
+        slides: vec![SlideModel {
+            slide_id: 256,
+            part_path: "ppt/slides/slide1.xml".to_string(),
+            background: None,
+            elements: vec![SlideElement::Table(TableModel {
+                source_node_id: "slide:0:tbl:1_0".to_string(),
+                byte_range: None,
+                name: "SynthBomb".to_string(),
+                bbox_pt: RectPt::new(0.0, 0.0, 720.0, 540.0),
+                col_widths_emu: vec![10_000; 250],
+                rows: (0..250)
+                    .map(|r| TableRowModel {
+                        height_emu: 10_000,
+                        cells: vec![TableCellModel {
+                            source_node_id: format!("slide:0:tbl:1_0:r{r}c0"),
+                            byte_range: None,
+                            grid_span: 250,
+                            row_span: 250,
+                            h_merge: false,
+                            v_merge: false,
+                            fill: FillSpec::None,
+                            borders: TableCellBorders::default(),
+                            paragraphs: Vec::new(),
+                        }],
+                    })
+                    .collect(),
+            })],
+            inherited_elements: Vec::new(),
+            notes_text: Vec::new(),
+        }],
+        media: HashMap::new(),
+        loss_report: SlideFeatureLossReport::default(),
+    };
+    assert!(matches!(
+        render_presentation_to_page_layer_tree(&synth_pres, &SlideRenderOptions::default()),
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

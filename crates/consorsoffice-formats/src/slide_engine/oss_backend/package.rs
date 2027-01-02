@@ -17,7 +17,10 @@ use crate::{
     ZipSecurityGuard, ZipSecurityPolicy,
 };
 
-use super::model::{DEFAULT_SLIDE_HEIGHT_EMU, DEFAULT_SLIDE_WIDTH_EMU, MAX_GROUP_NESTING_DEPTH};
+use super::model::{
+    DEFAULT_SLIDE_HEIGHT_EMU, DEFAULT_SLIDE_WIDTH_EMU, MAX_GROUP_NESTING_DEPTH, MAX_TABLE_CELLS,
+    MAX_TABLE_COLS, MAX_TABLE_ROWS,
+};
 
 const ZIP_MAGIC: [u8; 2] = [0x50, 0x4B];
 
@@ -34,6 +37,9 @@ pub struct OssSlideLimits {
     pub max_xml_nodes: usize,
     pub max_slides: usize,
     pub max_group_depth: usize,
+    pub max_table_rows: usize,
+    pub max_table_cols: usize,
+    pub max_table_cells: usize,
 }
 
 impl Default for OssSlideLimits {
@@ -49,6 +55,9 @@ impl Default for OssSlideLimits {
             max_xml_nodes: 250_000,
             max_slides: 2_000,
             max_group_depth: MAX_GROUP_NESTING_DEPTH,
+            max_table_rows: MAX_TABLE_ROWS,
+            max_table_cols: MAX_TABLE_COLS,
+            max_table_cells: MAX_TABLE_CELLS,
         }
     }
 }
@@ -231,37 +240,15 @@ impl OoxmlSlidePackage {
         }
         pkg.master_paths = masters;
 
-        // Discover presentation-level theme if referenced.
-        if let Some(map) = pkg.rels_for(&pres_path) {
-            for rel in map.values() {
-                if !rel.is_external
-                    && rel.rel_type.ends_with("/theme")
-                    && pkg.contains_part(&rel.target)
-                {
-                    pkg.default_theme_path = Some(
-                        pkg.canonical_path(&rel.target)
-                            .unwrap_or_else(|| rel.target.clone()),
-                    );
-                    break;
-                }
-            }
-        }
+        // Discover presentation-level theme deterministically (sorted by rId).
+        pkg.default_theme_path = pkg.find_rel_target_by_type_suffix(&pres_path, "/theme");
 
         Ok(pkg)
     }
 
     fn resolve_presentation_part(&self) -> Result<String, ConsorsOfficeError> {
-        if let Some(root_rels) = self.rels_for("") {
-            for rel in root_rels.values() {
-                if !rel.is_external
-                    && rel.rel_type.ends_with("/officeDocument")
-                    && self.contains_part(&rel.target)
-                {
-                    return Ok(self
-                        .canonical_path(&rel.target)
-                        .unwrap_or_else(|| rel.target.clone()));
-                }
-            }
+        if let Some(target) = self.find_rel_target_by_type_suffix("", "/officeDocument") {
+            return Ok(target);
         }
         if let Some(canon) = self.canonical_path("ppt/presentation.xml") {
             return Ok(canon);

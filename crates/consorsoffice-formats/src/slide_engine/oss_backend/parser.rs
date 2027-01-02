@@ -300,7 +300,7 @@ fn parse_sp_tree_children(
                 out.push(SlideElement::Group(grp));
             }
             "graphicFrame" => {
-                if let Some(tbl) = parse_graphic_frame(child, child_idx, ctx) {
+                if let Some(tbl) = parse_graphic_frame(child, child_idx, ctx)? {
                     out.push(SlideElement::Table(tbl));
                 }
             }
@@ -529,7 +529,7 @@ fn parse_graphic_frame(
     frame: &XmlNode,
     child_idx: usize,
     ctx: &mut ParseCtx<'_>,
-) -> Option<TableModel> {
+) -> Result<Option<TableModel>, ConsorsOfficeError> {
     let c_nv_pr = frame
         .child("nvGraphicFramePr")
         .and_then(|nv| nv.child("cNvPr"));
@@ -554,9 +554,9 @@ fn parse_graphic_frame(
         )
     };
 
-    let graphic_data = frame
-        .child("graphic")
-        .and_then(|g| g.child("graphicData"))?;
+    let Some(graphic_data) = frame.child("graphic").and_then(|g| g.child("graphicData")) else {
+        return Ok(None);
+    };
     let uri = graphic_data.attr("uri").unwrap_or("");
 
     // Detect Charts, SmartArt, and OLE objects and record them in SlideFeatureLossReport.
@@ -575,7 +575,7 @@ fn parse_graphic_frame(
                 format!("DrawingML 차트({chart_rel})"),
             );
         }
-        return None;
+        return Ok(None);
     }
     if uri.contains("/diagram") || graphic_data.child("relIds").is_some() {
         if let Some(ref mut report) = ctx.loss_report {
@@ -587,7 +587,7 @@ fn parse_graphic_frame(
                 "DrawingML SmartArt(dgm:relIds)".to_string(),
             );
         }
-        return None;
+        return Ok(None);
     }
     if uri.contains("/ole") || graphic_data.child("oleObj").is_some() {
         if let Some(ref mut report) = ctx.loss_report {
@@ -599,10 +599,12 @@ fn parse_graphic_frame(
                 "포함된 OLE 개체".to_string(),
             );
         }
-        return None;
+        return Ok(None);
     }
 
-    let tbl = graphic_data.child("tbl")?;
+    let Some(tbl) = graphic_data.child("tbl") else {
+        return Ok(None);
+    };
     let col_widths_emu: Vec<i64> = tbl
         .child("tblGrid")
         .map(|grid| {
@@ -612,15 +614,45 @@ fn parse_graphic_frame(
         })
         .unwrap_or_default();
 
+    if col_widths_emu.len() > ctx.limits.max_table_cols {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "슬라이드 {} 표('{}')의 열 수({})가 허용 상한({})을 초과했습니다.",
+            ctx.slide_index + 1,
+            source_node_id,
+            col_widths_emu.len(),
+            ctx.limits.max_table_cols
+        )));
+    }
+
     let noop = |_: &str| None;
     let mut rows = Vec::new();
+    let mut max_seen_cols = col_widths_emu.len();
+    let mut span_cells_budget: usize = 0;
+
     for (row_idx, tr) in tbl.children_named("tr").enumerate() {
+        if row_idx >= ctx.limits.max_table_rows {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "슬라이드 {} 표('{}')의 행 수가 허용 상한({})을 초과했습니다.",
+                ctx.slide_index + 1,
+                source_node_id,
+                ctx.limits.max_table_rows
+            )));
+        }
         let height_emu = tr
             .attr("h")
             .and_then(|v| v.parse::<i64>().ok())
             .unwrap_or(370_840);
         let mut cells = Vec::new();
         for (col_idx, tc) in tr.children_named("tc").enumerate() {
+            if col_idx >= ctx.limits.max_table_cols {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "슬라이드 {} 표('{}')의 행 {} 셀 수가 열 상한({})을 초과했습니다.",
+                    ctx.slide_index + 1,
+                    source_node_id,
+                    row_idx + 1,
+                    ctx.limits.max_table_cols
+                )));
+            }
             let cell_id = format!("{source_node_id}:r{row_idx}c{col_idx}");
             let grid_span = tc
                 .attr("gridSpan")
@@ -632,6 +664,29 @@ fn parse_graphic_frame(
                 .and_then(|v| v.parse::<usize>().ok())
                 .unwrap_or(1)
                 .max(1);
+            if grid_span > ctx.limits.max_table_cols || row_span > ctx.limits.max_table_rows {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "슬라이드 {} 표('{}') 셀('{cell_id}') 병합 범위({row_span}x{grid_span})가 허용 상한을 초과했습니다.",
+                    ctx.slide_index + 1,
+                    source_node_id
+                )));
+            }
+            let cell_area = row_span.checked_mul(grid_span).ok_or_else(|| {
+                ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "슬라이드 {} 표('{}') 셀('{cell_id}') 병합 면적이 오버플로했습니다.",
+                    ctx.slide_index + 1,
+                    source_node_id
+                ))
+            })?;
+            span_cells_budget = span_cells_budget.saturating_add(cell_area);
+            if span_cells_budget > ctx.limits.max_table_cells {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "슬라이드 {} 표('{}')의 누적 셀 병합 수({span_cells_budget})가 허용 상한({})을 초과했습니다.",
+                    ctx.slide_index + 1,
+                    source_node_id,
+                    ctx.limits.max_table_cells
+                )));
+            }
             let h_merge = tc
                 .attr("hMerge")
                 .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
@@ -677,17 +732,34 @@ fn parse_graphic_frame(
                 paragraphs,
             });
         }
+        max_seen_cols = max_seen_cols.max(cells.len());
         rows.push(TableRowModel { height_emu, cells });
     }
 
-    Some(TableModel {
+    let grid_cells = rows.len().checked_mul(max_seen_cols).ok_or_else(|| {
+        ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "슬라이드 {} 표('{}') 그리드 크기가 오버플로했습니다.",
+            ctx.slide_index + 1,
+            source_node_id
+        ))
+    })?;
+    if grid_cells > ctx.limits.max_table_cells {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "슬라이드 {} 표('{}')의 논리 그리드 셀 수({grid_cells})가 허용 상한({})을 초과했습니다.",
+            ctx.slide_index + 1,
+            source_node_id,
+            ctx.limits.max_table_cells
+        )));
+    }
+
+    Ok(Some(TableModel {
         source_node_id,
         byte_range: Some(frame.byte_range),
         name,
         bbox_pt,
         col_widths_emu,
         rows,
-    })
+    }))
 }
 
 fn parse_picture(pic: &XmlNode, child_idx: usize, ctx: &ParseCtx<'_>) -> Option<PictureModel> {

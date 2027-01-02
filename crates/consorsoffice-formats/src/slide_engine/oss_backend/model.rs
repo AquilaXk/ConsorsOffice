@@ -22,6 +22,16 @@ pub const DEFAULT_SLIDE_HEIGHT_EMU: i64 = 6_858_000;
 /// Maximum recursive `<p:grpSp>` nesting depth permitted before failing closed.
 pub const MAX_GROUP_NESTING_DEPTH: usize = 32;
 
+/// Maximum rows permitted in a single DrawingML `<a:tbl>` before failing closed.
+pub const MAX_TABLE_ROWS: usize = 2_000;
+
+/// Maximum columns permitted in a single DrawingML `<a:tbl>` before failing closed.
+pub const MAX_TABLE_COLS: usize = 256;
+
+/// Maximum logical grid cells (`rows * cols` and merge-span expansions) permitted in a single
+/// DrawingML `<a:tbl>` before failing closed.
+pub const MAX_TABLE_CELLS: usize = 50_000;
+
 /// Converts OOXML EMUs to points (`emu / 12700.0`).
 #[inline]
 #[must_use]

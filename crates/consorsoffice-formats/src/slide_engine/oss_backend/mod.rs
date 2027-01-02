@@ -27,7 +27,7 @@ pub use model::{
     SlideFeatureLossReport, SlideModel, SlideUnsupportedFeatureKind, StrokeSpec, TableCellBorders,
     TableCellModel, TableModel, TableRowModel, TextAlign, TextRunModel, UnsupportedSlideFeature,
     XfrmEmu, DEFAULT_SLIDE_HEIGHT_EMU, DEFAULT_SLIDE_WIDTH_EMU, EMU_PER_PT,
-    MAX_GROUP_NESTING_DEPTH,
+    MAX_GROUP_NESTING_DEPTH, MAX_TABLE_CELLS, MAX_TABLE_COLS, MAX_TABLE_ROWS,
 };
 pub use package::{
     rels_path_for, resolve_opc_target, OoxmlRelationship, OoxmlSlidePackage, OssSlideLimits,
@@ -67,6 +67,9 @@ pub fn render_pptx_to_page_layer_tree(
         bytes,
         &OssSlideLimits {
             max_group_depth: options.max_group_depth,
+            max_table_rows: options.max_table_rows,
+            max_table_cols: options.max_table_cols,
+            max_table_cells: options.max_table_cells,
             ..OssSlideLimits::default()
         },
         options.document_id.clone(),

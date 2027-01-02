@@ -24,7 +24,7 @@ use crate::ConsorsOfficeError;
 use super::model::{
     FillSpec, GroupModel, OssPresentation, ParagraphModel, PictureModel, ShapeGeometry, ShapeModel,
     SlideBackground, SlideElement, SlideModel, StrokeSpec, TableModel, TextAlign,
-    MAX_GROUP_NESTING_DEPTH,
+    MAX_GROUP_NESTING_DEPTH, MAX_TABLE_CELLS, MAX_TABLE_COLS, MAX_TABLE_ROWS,
 };
 use super::style::resolve_run_font;
 
@@ -40,6 +40,12 @@ pub struct SlideRenderOptions {
     pub gradient_bands: usize,
     /// Maximum allowed recursive group depth during rendering (Fail-Closed).
     pub max_group_depth: usize,
+    /// Maximum rows permitted per table during rendering (defense-in-depth Fail-Closed).
+    pub max_table_rows: usize,
+    /// Maximum columns permitted per table during rendering (defense-in-depth Fail-Closed).
+    pub max_table_cols: usize,
+    /// Maximum logical grid / merge-expanded cells permitted per table during rendering.
+    pub max_table_cells: usize,
 }
 
 impl Default for SlideRenderOptions {
@@ -49,6 +55,9 @@ impl Default for SlideRenderOptions {
             installed_fonts: InstalledFontSet::new(),
             gradient_bands: 8,
             max_group_depth: MAX_GROUP_NESTING_DEPTH,
+            max_table_rows: MAX_TABLE_ROWS,
+            max_table_cols: MAX_TABLE_COLS,
+            max_table_cells: MAX_TABLE_CELLS,
         }
     }
 }
@@ -106,6 +115,9 @@ struct SlideRenderCtx<'a> {
     font_resolver: &'a FontResolver<InstalledFontSet>,
     gradient_bands: usize,
     max_group_depth: usize,
+    max_table_rows: usize,
+    max_table_cols: usize,
+    max_table_cells: usize,
 }
 
 /// Renders an [`OssPresentation`] into a validated [`PageLayerTree`].
@@ -133,6 +145,9 @@ pub fn render_presentation_to_page_layer_tree(
         font_resolver: &font_resolver,
         gradient_bands: options.gradient_bands.clamp(1, 32),
         max_group_depth: options.max_group_depth,
+        max_table_rows: options.max_table_rows,
+        max_table_cols: options.max_table_cols,
+        max_table_cells: options.max_table_cells,
     };
 
     let mut pages = Vec::with_capacity(pres.slides.len());
@@ -221,7 +236,7 @@ fn render_slide_page(
                 )?;
             }
             SlideElement::Table(tbl) => {
-                emit_table(tbl, Affine2d::IDENTITY, ctx, &mut badges, &mut table_ops);
+                emit_table(tbl, Affine2d::IDENTITY, ctx, &mut badges, &mut table_ops)?;
             }
             SlideElement::Picture(pic) => {
                 emit_picture(pic, Affine2d::IDENTITY, &mut float_ops);
@@ -285,7 +300,7 @@ fn emit_element(
             emit_group(group, affine, group_depth + 1, ctx, badges, ops)?;
         }
         SlideElement::Table(tbl) => {
-            emit_table(tbl, affine, ctx, badges, ops);
+            emit_table(tbl, affine, ctx, badges, ops)?;
         }
         SlideElement::Picture(pic) => {
             emit_picture(pic, affine, ops);
@@ -437,18 +452,36 @@ fn emit_table(
     ctx: &SlideRenderCtx<'_>,
     badges: &mut Vec<FontSubstitutionBadge>,
     ops: &mut Vec<PaintOp>,
-) {
+) -> Result<(), ConsorsOfficeError> {
     let frame_rect = affine.map_rect(tbl.bbox_pt);
     let num_rows = tbl.rows.len();
     if num_rows == 0 {
-        return;
+        return Ok(());
     }
     let num_cols = tbl
         .col_widths_emu
         .len()
         .max(tbl.rows.iter().map(|r| r.cells.len()).max().unwrap_or(0));
     if num_cols == 0 {
-        return;
+        return Ok(());
+    }
+    if num_rows > ctx.max_table_rows || num_cols > ctx.max_table_cols {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "표('{}') 크기({num_rows}x{num_cols})가 렌더링 상한({}x{})을 초과했습니다.",
+            tbl.source_node_id, ctx.max_table_rows, ctx.max_table_cols
+        )));
+    }
+    let total_grid_cells = num_rows.checked_mul(num_cols).ok_or_else(|| {
+        ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "표('{}') 그리드 크기가 오버플로했습니다.",
+            tbl.source_node_id
+        ))
+    })?;
+    if total_grid_cells > ctx.max_table_cells {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "표('{}') 그리드 셀 수({total_grid_cells})가 렌더링 상한({})을 초과했습니다.",
+            tbl.source_node_id, ctx.max_table_cells
+        )));
     }
 
     // Compute scaled column widths matching `frame_rect.width`.
@@ -504,6 +537,7 @@ fn emit_table(
     }
 
     let mut covered: HashSet<(usize, usize)> = HashSet::new();
+    let mut span_ops_budget: usize = 0;
 
     for (r_idx, row) in tbl.rows.iter().enumerate() {
         for (c_idx, cell) in row.cells.iter().enumerate() {
@@ -512,6 +546,19 @@ fn emit_table(
             }
             let span_c = cell.grid_span.min(num_cols - c_idx).max(1);
             let span_r = cell.row_span.min(num_rows - r_idx).max(1);
+            let span_area = span_r.checked_mul(span_c).ok_or_else(|| {
+                ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "표('{}') 셀('{}') 병합 면적이 오버플로했습니다.",
+                    tbl.source_node_id, cell.source_node_id
+                ))
+            })?;
+            span_ops_budget = span_ops_budget.saturating_add(span_area);
+            if span_ops_budget > ctx.max_table_cells {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                    "표('{}') 병합 전개 수({span_ops_budget})가 렌더링 상한({})을 초과했습니다.",
+                    tbl.source_node_id, ctx.max_table_cells
+                )));
+            }
             let cell_rect = sanitize_rect(RectPt::new(
                 col_x[c_idx],
                 row_y[r_idx],
@@ -566,6 +613,7 @@ fn emit_table(
             emit_paragraphs(&cell.paragraphs, cell_rect, ctx.font_resolver, badges, ops);
         }
     }
+    Ok(())
 }
 
 fn emit_cell_borders(

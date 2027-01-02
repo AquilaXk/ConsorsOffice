@@ -125,7 +125,7 @@ pub(crate) fn expr_needs_ext_rewrite(expr: &Expr) -> bool {
 /// static/standard formulas.
 pub(crate) fn expr_needs_post_pass(expr: &Expr) -> bool {
     match expr {
-        Expr::SpillRef(_, _) => true,
+        Expr::SpillRef(_, _) | Expr::ErrorLit(CalcError::Blocked | CalcError::Connect) => true,
         Expr::Call(name, args) => {
             let bare = strip_xlfn_prefix(name);
             if bare.eq_ignore_ascii_case("PHONETIC")
@@ -137,6 +137,7 @@ pub(crate) fn expr_needs_post_pass(expr: &Expr) -> bool {
                 || bare.eq_ignore_ascii_case("INDIRECT")
                 || bare.eq_ignore_ascii_case("OFFSET")
                 || (bare.eq_ignore_ascii_case("XLOOKUP") && xlookup_has_array_lit(args))
+                || unavailable_function_error(name).is_some()
             {
                 return true;
             }

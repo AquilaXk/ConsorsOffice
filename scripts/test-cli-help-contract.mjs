@@ -95,6 +95,7 @@ const CLI_CONTRACT = {
   "check-security-local.mjs": {
     options: ["-h", "--help", "--npm-audit-only", "--semgrep-only", "--changed", "--base", "--sarif"],
   },
+  "check-third-party-notices.mjs": {},
   "ci-full-alert.mjs": {},
   "ci-select-scope.mjs": { options: ["--json", "--files", "--github-output", "--event", "--base", "--head", "--shard"] },
   "copilot-eval-harness.mjs": { options: ["-h", "--help", "--live"] },

@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1216);
+  assert.equal(stats.max, 1220);
   assert.ok(stats.sections >= 994);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
@@ -150,6 +150,10 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1207).title, /^HWP 개체 속성 대화상자 라벨 열과 박스 시작선 통일/);
   assert.match(byNumber.get(1208).title, /^HWP 셀·머리말\/꼬리말 그림·도형 속성 RPC와 중첩 선택 프레임/);
   assert.match(byNumber.get(1209).title, /^HWP 셀 나누기 대화상자 줄\/칸 라벨 열 정렬/);
+  assert.match(byNumber.get(1217).title, /^Step 3 공통 `PageLayerTree` Paint IR/);
+  assert.match(byNumber.get(1218).title, /^Step 4 PDF 순수 Rust 렌더러/);
+  assert.match(byNumber.get(1219).title, /^Steps 5~7 오픈소스 포맷 백엔드/);
+  assert.match(byNumber.get(1220).title, /^Step 8 라이선스 정책\(`deny\.toml`\)/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

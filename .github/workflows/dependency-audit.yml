@@ -8,8 +8,11 @@ on:
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - .cargo/audit-allowlist.json
+      - deny.toml
+      - THIRD_PARTY_NOTICES.md
       - .github/workflows/dependency-audit.yml
       - scripts/cargo-audit-report.mjs
+      - scripts/check-third-party-notices.mjs
       - scripts/workflow-command.mjs
   push:
     branches:
@@ -20,8 +23,11 @@ on:
       - "**/Cargo.lock"
       - "**/Cargo.toml"
       - .cargo/audit-allowlist.json
+      - deny.toml
+      - THIRD_PARTY_NOTICES.md
       - .github/workflows/dependency-audit.yml
       - scripts/cargo-audit-report.mjs
+      - scripts/check-third-party-notices.mjs
       - scripts/workflow-command.mjs
   schedule:
     - cron: "17 3 * * 1"
@@ -137,3 +143,6 @@ jobs:
             --report "workspace=$RUNNER_TEMP/audit-workspace.json" \
             --report "quicklook=$RUNNER_TEMP/audit-quicklook.json" \
             --allowlist .cargo/audit-allowlist.json
+
+      - name: Verify dependency licenses and THIRD_PARTY_NOTICES.md
+        run: node scripts/check-third-party-notices.mjs

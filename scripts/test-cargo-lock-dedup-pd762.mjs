@@ -128,8 +128,8 @@ test("remaining renderer and font-stack versions stay deduplicated after Step 4/
   assert.deepEqual(versionsOf(quicklookLock, "usvg"), ["0.45.1", "0.47.0"]);
   assert.deepEqual(versionsOf(quicklookLock, "resvg"), ["0.45.1", "0.47.0"]);
   assert.deepEqual(versionsOf(quicklookLock, "tiny-skia"), ["0.11.4", "0.12.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "read-fonts"), ["0.47.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "skrifa"), ["0.50.0"]);
+  assert.deepEqual(versionsOf(quicklookLock, "read-fonts"), ["0.46.0", "0.47.0"]);
+  assert.deepEqual(versionsOf(quicklookLock, "skrifa"), ["0.49.0", "0.50.0"]);
   assert.deepEqual(versionsOf(quicklookLock, "write-fonts"), ["0.56.0"]);
   assert.deepEqual(versionsOf(quicklookLock, "font-types"), ["0.12.7"]);
 

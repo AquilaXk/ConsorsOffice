@@ -28,7 +28,6 @@ export const NAME_HASHES = new Set([
   "33b98ff5d4f01e2df65dcecffc9a6920f6b8bdcaee52e33bec1accd98a144f09",
   "c1fa00cda12647ce3261d2310c286ea3efb80aea78bebf85354feb47d4bec933",
   "96fd1c63dfeae65e4e322d470b76a8e75b114c371035337024363d53a2ab1c16",
-  "205634c6dcb323fc879f335b2e64b67d53aa43b28615fbdc8f1b3069c663e63b",
   "da4b50eb5e28a5efd88cfafc59739fac3dfec8d333f418785a08277e9db629a5",
   "faba1e00af8e6c89837f711eeb6f67c0d1bdb573c63abcdcdb2fbf7ab5ad2295",
   "750fda7b74e35f2168cc9d25246d17d22b7c8aafad0395e68a36742ca143c547",
@@ -90,6 +89,7 @@ export const MARKDOWN_NAME_HASHES = new Set([
   "2e48a0c10c4f8d09049174e57735441badda5ca6eb861fbead1b0bc6245d95d6",
   "74c09a34d636245bc46dc4e8cfb8e716079e53f46247666576616653053cf7e0",
   "1bca179f86fe2cf14eae9905e62fcdb798bf9ecfeacd2661f5481c78e1b5feab",
+  "205634c6dcb323fc879f335b2e64b67d53aa43b28615fbdc8f1b3069c663e63b",
 ]);
 
 // Paths that carry names by obligation: license notices, vendored or submodule sources, font provenance,

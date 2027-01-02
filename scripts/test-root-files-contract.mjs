@@ -31,6 +31,7 @@ const REQUIRED_ROOT_FILES = [
   "SECURITY.md",
   "THIRD_PARTY_NOTICES.md",
   "clippy.toml",
+  "deny.toml",
   "sonar-project.properties",
 ];
 // The editor configuration belongs to the root-config contract; accept it when that branch lands.
@@ -369,8 +370,8 @@ test("root Cargo.lock header, package blocks, checksums, dependencies and worksp
   assert.ok(memberNames.length >= 3, "workspace members resolve to package names");
   const lock = read("Cargo.lock");
   assert.deepEqual(auditCargoLock(lock, { workspaceVersion: version, memberNames }), []);
-  assert.doesNotMatch(lock, /^name = "rhwp"$/m, "root Cargo.lock must not depend on rhwp after PD-956");
-  assert.match(lock, /^name = "hwp2x"$/m, "the pinned hwp2x package is present in the root lock file");
+  assert.match(lock, /^name = "rhwp"$/m, "root Cargo.lock pins rhwp 0.9.3 for desktop HWP rendering (PD-1218)");
+  assert.match(lock, /^name = "hwp2x"$/m, "the pinned hwp2x package stays isolated in consorsoffice-formats");
 });
 
 test("root Markdown documents have balanced fences, valid tables and document-specific structure", () => {

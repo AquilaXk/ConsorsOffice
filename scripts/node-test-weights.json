@@ -815,5 +815,6 @@
   "test-webui-removed-wording-guard.mjs": 1,
   "test-engine-isolation-guard.mjs": 1,
   "test-engine-oracle-runner.mjs": 1,
-  "test-track-pa-residuals.mjs": 1
+  "test-track-pa-residuals.mjs": 1,
+  "test-third-party-notices.mjs": 1
 }

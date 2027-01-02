@@ -1,0 +1,61 @@
+# Workspace dependency license and source policy (PD-1220).
+# Verified by `scripts/check-third-party-notices.mjs` alongside `scripts/verify-licenses.mjs`.
+
+[graph]
+all-features = false
+no-default-features = false
+
+[licenses]
+confidence-threshold = 0.8
+# Permissive SPDX allow list. Dual/triple disjunctive expressions such as
+# `MIT OR Apache-2.0 OR LGPL-2.1-or-later` satisfy this list through MIT or Apache-2.0,
+# while any copyleft-only crate (GPL/AGPL/LGPL-only) is denied fail-closed.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-1-Clause",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "0BSD",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+    "OFL-1.1",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "OpenSSL",
+    "IJG",
+    "Unlicense",
+]
+
+# Unmodified crates.io MPL-2.0 libraries linked solely by the desktop shell (`consorsoffice-desktop`)
+# via Tauri 2.x; never allowed in engine crates or Quick Look. Each entry is documented with exact
+# version, crates.io source URL, and full MPL-2.0 text in `THIRD_PARTY_NOTICES.md`.
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "cssparser"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "cssparser-macros"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "selectors"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "dtoa-short"
+
+[[licenses.exceptions]]
+allow = ["MPL-2.0"]
+crate = "option-ext"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

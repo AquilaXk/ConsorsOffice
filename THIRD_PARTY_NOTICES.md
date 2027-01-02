@@ -98,9 +98,9 @@ The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depend
 
 The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depends on `tauri-plugin-updater` 2.x (Apache-2.0 OR MIT; built with `native-tls` and `system-proxy`, without the default `rustls-tls`, so the download uses the operating system's TLS stack like the release check above) and `futures-util` (already in the dependency closure) to download, verify with a minisign public key and install the new version. The plugin's JavaScript commands are registered but never granted to a window. Licenses of the crates the plugin adds to the lock file (checked with `cargo metadata`): `minisign-verify` and `tokio-native-tls` are MIT; `tauri-plugin-updater`, `zeroize`, `rustls-pki-types`, `tar`, `core-foundation` 0.9.4, `system-configuration`, `system-configuration-sys`, `windows-registry`, `xattr`, `osakit`, `filetime` and `hyper-tls` are MIT OR Apache-2.0 (or MIT/Apache-2.0); `objc2-osa-kit` is Zlib OR Apache-2.0 OR MIT. No MPL, GPL or unlicensed crate, no bundled TLS library.
 
-## Desktop shell first-page preview crates (start-window cards, PD-142, PD-957, PD-963)
+## Desktop shell first-page preview crates (start-window cards, PD-142, PD-957, PD-963, PD-1218)
 
-The desktop shell (`crates/consorsoffice-desktop`) lays out the first page of a Hangul document that has no embedded preview picture via `hwp2x` (Apache-2.0, see the `hwp2x` section below) and draws SVG previews via `usvg`, `resvg`, and `tiny-skia` (already in the shell, PD-132). The legacy `rhwp` Rust dependency and git submodule were removed in PD-957 and PD-963.
+The desktop shell (`crates/consorsoffice-desktop`) lays out the first page of a Hangul document that has no embedded preview picture via `rhwp` `0.9.3` (MIT, `default-features = false`, migrated back from `hwp2x` in PD-1218) and draws SVG previews via `usvg`, `resvg`, and `tiny-skia` (already in the shell, PD-132). The legacy `third_party/rhwp` git submodule stays removed (PD-963).
 
 ## Desktop shell PDF editing crates (PD-170)
 
@@ -682,7 +682,36 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 ## Engine open-source Rust crates and font metrics
 
-Since PD-269 the engine crates link maintained crates under permissive licences instead of re-implementing them. `crates/consorsoffice-formats` depends on `adler2` (`0BSD OR MIT OR Apache-2.0`), `base64` (`MIT OR Apache-2.0`), `cfb` (`MIT`), `crc32fast` (`MIT OR Apache-2.0`), `encoding_rs` (`(Apache-2.0 OR MIT) AND BSD-3-Clause`), `image` (`MIT OR Apache-2.0`), `miniz_oxide` (`MIT OR Zlib OR Apache-2.0`), `pdf-writer` 0.12 (`MIT OR Apache-2.0`, PD-269 step 4: the PDF dictionaries and cross-reference table of `pdf_writer.rs`, `pdf_image.rs` and `pdf_highlight.rs`; the version the desktop shell links, so the lock file holds one copy), `quick-xml` (`MIT`), `serde` and `serde_json` (`MIT OR Apache-2.0`), `sha1` and `sha2` (`MIT OR Apache-2.0`) and `zip` (`MIT`, no compression feature on); their transitive crates are the ones counted in the sections above and below (`cargo metadata --locked`). No code of these crates is copied; the licence texts travel in their source packages, and the texts of the three notices that name a copyright holder are kept below. Code that is still ported or re-implemented from another project is listed after them.
+Since PD-269 the engine crates link maintained crates under permissive licences instead of re-implementing them. `crates/consorsoffice-formats` depends on `adler2` (`0BSD OR MIT OR Apache-2.0`), `base64` 0.23.1 (`MIT OR Apache-2.0`), `cfb` (`MIT`), `crc32fast` 1.5.4 (`MIT OR Apache-2.0`), `encoding_rs` 0.8.44 (`(Apache-2.0 OR MIT) AND BSD-3-Clause`), `flate2` 1.1.10 (`MIT OR Apache-2.0`), `image` 0.25.10 (`MIT OR Apache-2.0`), `miniz_oxide` 0.9.1 (`MIT OR Zlib OR Apache-2.0`), `pdf-writer` 0.12.1 (`MIT OR Apache-2.0`, PD-269 step 4: the PDF dictionaries and cross-reference table of `pdf_writer.rs`, `pdf_image.rs` and `pdf_highlight.rs`; the version the desktop shell links, so the lock file holds one copy), `quick-xml` 0.42.0 (`MIT`), `serde` 1.0.229 (`MIT OR Apache-2.0`), `serde_json` 1.0.157 (`MIT OR Apache-2.0`), `sha1` and `sha2` (`MIT OR Apache-2.0`) and `zip` 9.9.0 / 9.10.1 (`MIT`, no compression feature on); their transitive crates are the ones counted in the sections above and below (`cargo metadata --locked`). No code of these crates is copied; the licence texts travel in their source packages, and the texts of the three notices that name a copyright holder are kept below. Code that is still ported or re-implemented from another project is listed after them.
+
+### Direct permissive engine and format crates index (PD-1220)
+
+Verified automatically by `scripts/check-third-party-notices.mjs` against `deny.toml` and `cargo metadata --format-version 1 --locked` across both workspace root `Cargo.toml` and `apps/quicklook/rust/Cargo.toml`:
+
+| Crate | Resolved version(s) | License |
+| --- | --- | --- |
+| `rhwp` | 0.9.3 | `MIT` |
+| `hayro` | 0.10.0 | `Apache-2.0 OR MIT` |
+| `hayro-syntax` | 0.10.0 | `Apache-2.0 OR MIT` |
+| `calamine` | 0.41.0 | `MIT` |
+| `ironcalc_base` | 0.10.0 | `MIT OR Apache-2.0` |
+| `rust_xlsxwriter` | 0.109.0 | `MIT OR Apache-2.0` |
+| `parley` | 0.13.0 | `Apache-2.0 OR MIT` |
+| `parlance` | 0.1.1 | `Apache-2.0 OR MIT` |
+| `taffy` | 0.17.0 | `MIT` |
+| `pdf-writer` | 0.12.1 | `MIT OR Apache-2.0` |
+| `quick-xml` | 0.42.0 | `MIT` |
+| `zip` | 9.9.0, 9.10.1 | `MIT` |
+| `image` | 0.25.10 | `MIT OR Apache-2.0` |
+| `encoding_rs` | 0.8.44 | `(Apache-2.0 OR MIT) AND BSD-3-Clause` |
+| `flate2` | 1.1.10, 1.1.11 | `MIT OR Apache-2.0` |
+| `miniz_oxide` | 0.9.1 | `MIT OR Zlib OR Apache-2.0` |
+| `crc32fast` | 1.5.4, 1.5.6 | `MIT OR Apache-2.0` |
+| `base64` | 0.23.1 | `MIT OR Apache-2.0` |
+| `serde` | 1.0.229, 1.0.230 | `MIT OR Apache-2.0` |
+| `serde_json` | 1.0.157 | `MIT OR Apache-2.0` |
+| `svg2pdf` | 0.13.0 | `MIT OR Apache-2.0` |
+| `subsetter` | 0.2.6 | `MIT OR Apache-2.0` |
 
 ### base64 (MIT OR Apache-2.0)
 

@@ -116,26 +116,26 @@ test("root and Quick Look manifests wire the vendored subsetter patch and defaul
   }
 });
 
-test("remaining renderer and font-stack versions stay deduplicated after hwp2x migration", () => {
-  assert.deepEqual(versionsOf(rootLock, "usvg"), ["0.45.1"]);
-  assert.deepEqual(versionsOf(rootLock, "resvg"), ["0.45.1"]);
-  assert.deepEqual(versionsOf(rootLock, "tiny-skia"), ["0.11.4"]);
-  assert.deepEqual(versionsOf(rootLock, "read-fonts"), ["0.41.0", "0.46.0", "0.47.0"]);
-  assert.deepEqual(versionsOf(rootLock, "skrifa"), ["0.44.0", "0.49.0", "0.50.0"]);
-  assert.deepEqual(versionsOf(rootLock, "write-fonts"), []);
+test("remaining renderer and font-stack versions stay deduplicated after Step 4/7 OSS engine migration", () => {
+  assert.deepEqual(versionsOf(rootLock, "usvg"), ["0.45.1", "0.47.0"]);
+  assert.deepEqual(versionsOf(rootLock, "resvg"), ["0.45.1", "0.47.0"]);
+  assert.deepEqual(versionsOf(rootLock, "tiny-skia"), ["0.11.4", "0.12.0"]);
+  assert.deepEqual(versionsOf(rootLock, "read-fonts"), ["0.46.0", "0.47.0"]);
+  assert.deepEqual(versionsOf(rootLock, "skrifa"), ["0.49.0", "0.50.0"]);
+  assert.deepEqual(versionsOf(rootLock, "write-fonts"), ["0.56.0"]);
   assert.deepEqual(versionsOf(rootLock, "font-types"), ["0.12.7"]);
 
-  assert.deepEqual(versionsOf(quicklookLock, "usvg"), ["0.45.1"]);
-  assert.deepEqual(versionsOf(quicklookLock, "resvg"), ["0.45.1"]);
-  assert.deepEqual(versionsOf(quicklookLock, "tiny-skia"), ["0.11.4"]);
+  assert.deepEqual(versionsOf(quicklookLock, "usvg"), ["0.45.1", "0.47.0"]);
+  assert.deepEqual(versionsOf(quicklookLock, "resvg"), ["0.45.1", "0.47.0"]);
+  assert.deepEqual(versionsOf(quicklookLock, "tiny-skia"), ["0.11.4", "0.12.0"]);
   assert.deepEqual(versionsOf(quicklookLock, "read-fonts"), ["0.47.0"]);
   assert.deepEqual(versionsOf(quicklookLock, "skrifa"), ["0.50.0"]);
-  assert.deepEqual(versionsOf(quicklookLock, "write-fonts"), []);
+  assert.deepEqual(versionsOf(quicklookLock, "write-fonts"), ["0.56.0"]);
   assert.deepEqual(versionsOf(quicklookLock, "font-types"), ["0.12.7"]);
 
   for (const [lockRel, packages] of [[ROOT_LOCK, rootLock], [QUICKLOOK_LOCK, quicklookLock]]) {
-    assert.deepEqual(versionsOf(packages, "rhwp"), [], `${lockRel}: rhwp removed`);
-    assert.deepEqual(versionsOf(packages, "hwp2x"), ["0.5.8"], `${lockRel}: hwp2x pinned`);
+    assert.deepEqual(versionsOf(packages, "rhwp"), ["0.9.3"], `${lockRel}: rhwp 0.9.3 pinned (Step 4A)`);
+    assert.deepEqual(versionsOf(packages, "hwp2x"), ["0.5.8"], `${lockRel}: hwp2x isolated inside formats until Step 4B`);
     assert.equal(hasDependency(packages, "svg2pdf", "subsetter"), true, `${lockRel}: workspace PDF writer uses the patched subsetter`);
   }
 });

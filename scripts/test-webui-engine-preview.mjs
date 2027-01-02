@@ -93,7 +93,7 @@ test("1. 보기 메뉴 노출 범위 및 IPC 계약(render_engine_page)·쪽 이
   assert.equal(dlg.querySelectorAll("p").length, 0, "설명 문단(<p>)이 없다");
   assert.doesNotMatch(dlg.textContent, /(?:하세요|하십시오|해 주세요|클릭해)/);
 
-  // 첫 IPC 요청 계약 검증
+  // 첫 IPC 요청 계약 검증 (기본 해상도 144 DPI)
   assert.equal(ipcCalls.length, 1);
   assert.deepEqual(ipcCalls[0], {
     action: "render_engine_page",
@@ -101,10 +101,12 @@ test("1. 보기 메뉴 노출 범위 및 IPC 계약(render_engine_page)·쪽 이
     format: "docx",
     fileName: "report.docx",
     pageIndex: 0,
-    dpi: 96,
+    dpi: 144,
     includeSvg: false,
     includePng: true,
   });
+  assert.equal(api.defaultDpi, 144);
+  assert.equal(h.document.getElementById("engine-preview-dpi").value, "144");
 
   // PNG img 설정 및 비신뢰 SVG 미주입 검증
   const img = h.document.getElementById("engine-preview-img");
@@ -137,33 +139,68 @@ test("1. 보기 메뉴 노출 범위 및 IPC 계약(render_engine_page)·쪽 이
   await flushAsyncTurns(6);
   assert.equal(ipcCalls.length, 2);
   assert.equal(ipcCalls[1].pageIndex, 1);
-  assert.equal(ipcCalls[1].dpi, 96);
+  assert.equal(ipcCalls[1].dpi, 144);
   assert.equal(pageInfo.textContent, "2 / 3");
   assert.equal(prevBtn.disabled, false);
   assert.equal(nextBtn.disabled, false);
   assert.equal(hashEl.textContent, SAMPLE_SHA256_P2.slice(0, 12));
   assert.equal(hashEl.getAttribute("title"), SAMPLE_SHA256_P2);
 
-  // 해상도 전환 (96 -> 144 -> 192 DPI)
+  // 키보드 쪽 넘기기 (ArrowRight/PageDown → 다음, ArrowLeft/PageUp → 이전, select 포커스 시 무시)
   const dpiSel = h.document.getElementById("engine-preview-dpi");
-  dpiSel.value = "144";
-  dpiSel.dispatchEvent({ type: "change", bubbles: true });
+  const stage = h.document.getElementById("engine-preview-stage");
+  dlg.dispatchEvent({ type: "keydown", key: "ArrowRight", target: dpiSel, preventDefault() {} });
+  await flushAsyncTurns(4);
+  assert.equal(ipcCalls.length, 2, "<select> 포커스 중 ArrowRight는 쪽 이동을 방해하지 않음");
+
+  dlg.dispatchEvent({ type: "keydown", key: "ArrowRight", target: stage, preventDefault() {} });
   await flushAsyncTurns(6);
   assert.equal(ipcCalls.length, 3);
-  assert.equal(ipcCalls[2].pageIndex, 1);
-  assert.equal(ipcCalls[2].dpi, 144);
+  assert.equal(ipcCalls[2].pageIndex, 2);
+  assert.equal(pageInfo.textContent, "3 / 3");
+
+  dlg.dispatchEvent({ type: "keydown", key: "PageUp", target: stage, preventDefault() {} });
+  await flushAsyncTurns(6);
+  assert.equal(ipcCalls.length, 4);
+  assert.equal(ipcCalls[3].pageIndex, 1);
+  assert.equal(pageInfo.textContent, "2 / 3");
+
+  // 화면 맞춤 ↔ 100% 전환 단추 검증
+  const fitBtn = h.document.getElementById("btn-engine-preview-fit");
+  assert.ok(fitBtn, "#btn-engine-preview-fit 단추 존재");
+  assert.equal(fitBtn.textContent, "맞춤");
+  assert.equal(fitBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(stage.dataset.fitMode, "fit");
+
+  h.userClick(fitBtn);
+  assert.equal(fitBtn.textContent, "100%");
+  assert.equal(fitBtn.getAttribute("aria-pressed"), "false");
+  assert.equal(stage.dataset.fitMode, "actual");
+
+  h.userClick(fitBtn);
+  assert.equal(fitBtn.textContent, "맞춤");
+  assert.equal(fitBtn.getAttribute("aria-pressed"), "true");
+  assert.equal(stage.dataset.fitMode, "fit");
+
+  // 해상도 전환 (144 -> 96 -> 192 DPI)
+  dpiSel.value = "96";
+  dpiSel.dispatchEvent({ type: "change", bubbles: true });
+  await flushAsyncTurns(6);
+  assert.equal(ipcCalls.length, 5);
+  assert.equal(ipcCalls[4].pageIndex, 1);
+  assert.equal(ipcCalls[4].dpi, 96);
 
   dpiSel.value = "192";
   dpiSel.dispatchEvent({ type: "change", bubbles: true });
   await flushAsyncTurns(6);
-  assert.equal(ipcCalls.length, 4);
-  assert.equal(ipcCalls[3].pageIndex, 1);
-  assert.equal(ipcCalls[3].dpi, 192);
+  assert.equal(ipcCalls.length, 6);
+  assert.equal(ipcCalls[5].pageIndex, 1);
+  assert.equal(ipcCalls[5].dpi, 192);
 
-  // 이전 쪽 이동
-  h.userClick(prevBtn);
+  // 이전 쪽 이동 (ArrowLeft)
+  dlg.dispatchEvent({ type: "keydown", key: "ArrowLeft", target: stage, preventDefault() {} });
   await flushAsyncTurns(6);
-  assert.equal(ipcCalls[4].pageIndex, 0);
+  assert.equal(ipcCalls[6].pageIndex, 0);
   assert.equal(pageInfo.textContent, "1 / 3");
 
   // Esc 닫기 시 포커스 복원

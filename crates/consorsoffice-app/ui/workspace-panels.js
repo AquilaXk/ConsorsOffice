@@ -688,6 +688,10 @@
       pane.dataset.empty = String(empty);
       const card = document.getElementById("pdf-page-card");
       if (card) card.hidden = empty;
+      const emptyState = document.getElementById("pdf-empty-state");
+      if (emptyState) emptyState.hidden = !empty;
+      const emptyOpenBtn = document.getElementById("btn-pdf-empty-open");
+      if (emptyOpenBtn) emptyOpenBtn.hidden = !empty;
       for (const id of PDF_FILE_CONTROL_IDS) {
         const control = document.getElementById(id);
         if (control) control.disabled = empty;

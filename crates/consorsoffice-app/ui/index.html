@@ -3213,6 +3213,9 @@
             <div id="pdf-split-host" class="pdf-split-host" data-pdf-split-mode="none">
               <button id="pdf-split-top-handle" type="button" class="pdf-split-top-handle" title="분할" aria-label="분할" hidden></button>
               <div id="pdf-split-pane-0" class="pdf-split-pane is-active" data-pdf-pane="0" tabindex="-1">
+                <div id="pdf-empty-state" class="pdf-empty-state">
+                  <button id="btn-pdf-empty-open" type="button" class="dialog-btn" data-file-open="true" data-button-width="lg">PDF 파일 열기…</button>
+                </div>
                 <div class="pdf-pane-scale-wrap" data-pdf-pane-scale="0">
                   <div class="pdf-page-card" id="pdf-page-card" hidden>
                     <div class="pdf-stamp" id="pdf-stamp-badge"></div>
@@ -3500,6 +3503,7 @@
 
       <footer id="status-bar" class="statusbar" role="contentinfo">
         <span class="statusbar-left-group">
+          <span id="doc-pages-mode-badge" class="statusbar-mode-badge" hidden>Pages</span>
           <span id="doc-page-zone-indicator" class="eo-style-zone" hidden>1 / 1 페이지 · 삽입</span>
           <span id="status-studio-pos" class="statusbar-pos-metrics">1/1 페이지</span>
           <button id="status-word-count" class="statusbar-mode-btn" type="button" title="단어 수" hidden>0개 단어</button>
@@ -11576,6 +11580,8 @@
               <option value="HWP">HWP</option>
               <option value="PDF">PDF</option>
               <option value="PAGES">Pages</option>
+              <option value="BASE">데이터베이스</option>
+              <option value="BOARD">보드</option>
             </select>
           </div>
           <div id="help-index-list" class="dialog-list" role="region" aria-label="단축키 및 명령 색인">
@@ -11617,12 +11623,13 @@
             <button id="btn-engine-preview-next" type="button" class="dialog-btn" data-button-width="md" disabled>다음 쪽</button>
             <label class="dialog-label" for="engine-preview-dpi">해상도</label>
             <select id="engine-preview-dpi" class="sb-combo dialog-select" aria-label="해상도">
-              <option value="96" selected>96 DPI</option>
-              <option value="144">144 DPI</option>
+              <option value="96">96 DPI</option>
+              <option value="144" selected>144 DPI</option>
               <option value="192">192 DPI</option>
             </select>
+            <button id="btn-engine-preview-fit" type="button" class="dialog-btn" data-button-width="sm" aria-pressed="true" title="보기 배율 전환">맞춤</button>
           </div>
-          <div id="engine-preview-stage" class="dialog-list engine-preview-stage" role="region" aria-label="엔진 일치 페이지 미리보기">
+          <div id="engine-preview-stage" class="dialog-list engine-preview-stage" data-fit-mode="fit" role="region" aria-label="엔진 일치 페이지 미리보기">
             <img id="engine-preview-img" class="engine-preview-img" alt="엔진 일치 페이지 미리보기" hidden />
           </div>
           <div class="dialog-row">

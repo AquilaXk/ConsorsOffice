@@ -182,6 +182,21 @@
       syncLayerVisibility();
     }
 
+    function syncInkBridge() {
+      if (typeof pdfEdit?.setInkStrokes !== "function") return;
+      const { w, h } = cardSize();
+      pdfEdit.setInkStrokes(
+        state.strokes.map((s) => ({
+          page: s.page,
+          color: s.color,
+          width: s.width,
+          points: s.points.map((p) => [p[0], p[1]]),
+          viewWidth: s.viewWidth || w,
+          viewHeight: s.viewHeight || h,
+        })),
+      );
+    }
+
     function syncRedactionBridge() {
       if (!pdfEdit?.isActive?.()) return;
       if (typeof pdfEdit.replaceRedactionRegions === "function") {
@@ -216,10 +231,18 @@
 
     function setTool(nextTool) {
       const normalized = ALLOWED_TOOLS.has(nextTool) ? nextTool : "";
+      const prevTool = state.tool;
       state.tool = state.tool === normalized && normalized !== "" ? "" : normalized;
+      if (!state.tool) {
+        state.activeDraw?.preview?.remove?.();
+        state.activeDraw = null;
+        state.activeErase?.preview?.remove?.();
+        state.activeErase = null;
+      }
       syncToolbarButtons();
       if (state.tool === "eraser") setStatusFeedback("지우개");
       else if (state.tool === "ink") setStatusFeedback("잉크");
+      else if (prevTool) setStatusFeedback("선택 도구");
       return state.tool;
     }
 
@@ -261,14 +284,18 @@
       const color = sanitizeColor(opts.color ?? state.color);
       const width = sanitizeWidth(opts.width ?? state.width);
       if (opts.recordUndo !== false) pushHistoryBeforeMutation();
+      const { w, h } = cardSize();
       const stroke = {
         id: ++state.seq,
         page,
         color,
         width,
         points: cleanPoints,
+        viewWidth: Number.isFinite(Number(opts.viewWidth)) && Number(opts.viewWidth) > 0 ? Number(opts.viewWidth) : w,
+        viewHeight: Number.isFinite(Number(opts.viewHeight)) && Number(opts.viewHeight) > 0 ? Number(opts.viewHeight) : h,
       };
       state.strokes.push(stroke);
+      syncInkBridge();
       renderAnnotations();
       host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
       return { ...stroke, points: stroke.points.map((p) => [p[0], p[1]]) };
@@ -280,9 +307,27 @@
       if (idx < 0) return false;
       if (opts.recordUndo !== false) pushHistoryBeforeMutation();
       state.strokes.splice(idx, 1);
+      syncInkBridge();
       renderAnnotations();
       host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
       return true;
+    }
+
+    function clearPageInk(page, opts = {}) {
+      const targetPage = page === undefined || page === null ? currentPageNum() : Number(page);
+      if (!Number.isSafeInteger(targetPage) || targetPage < 1) return 0;
+      let removed = 0;
+      for (const stroke of state.strokes) {
+        if (stroke.page === targetPage) removed += 1;
+      }
+      if (removed === 0) return 0;
+      if (opts.recordUndo !== false) pushHistoryBeforeMutation();
+      state.strokes = state.strokes.filter((s) => s.page !== targetPage);
+      syncInkBridge();
+      renderAnnotations();
+      host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.syncMirrors?.();
+      setStatusFeedback(`현재 쪽 잉크 지움 (${removed}건)`);
+      return removed;
     }
 
     function applyWhiteoutRect(rawRect, opts = {}) {
@@ -468,6 +513,7 @@
       state.seq = maxId;
       state.strokes = nextStrokes;
       state.whiteouts = nextWhiteouts;
+      syncInkBridge();
       syncRedactionBridge();
       renderAnnotations();
     }
@@ -478,8 +524,74 @@
       state.whiteouts = [];
       state.activeDraw = null;
       state.activeErase = null;
+      syncInkBridge();
       syncToolbarButtons();
       renderAnnotations();
+    }
+
+    function isTextInputTarget(target) {
+      if (!target) return false;
+      const tag = String(target.tagName || "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (target.isContentEditable) return true;
+      const ce = target.closest?.("[contenteditable]");
+      if (ce) {
+        const attr = ce.getAttribute?.("contenteditable");
+        if (attr === "" || attr === "true" || attr === "plaintext-only") return true;
+      }
+      return false;
+    }
+
+    function hasOpenOverlay() {
+      if (document.querySelector?.("dialog[open]")) return true;
+      const dialogs = document.querySelectorAll?.("dialog") || [];
+      for (const dlg of dialogs) {
+        if (dlg?.open) return true;
+      }
+      if (document.querySelector?.(".menu-item.open, .custom-select.open")) return true;
+      const popups = document.querySelectorAll?.(".context-menu, .eo-ribbon-popup-menu, .sb-hl-palette") || [];
+      for (const popup of popups) {
+        if (popup && !popup.hidden && !popup.closest?.("[hidden]")) return true;
+      }
+      return false;
+    }
+
+    const handledKeyEvents = new WeakSet();
+    function onKeydown(ev) {
+      if (!ev || ev.defaultPrevented || ev.isComposing) return;
+      if (typeof ev === "object" && handledKeyEvents.has(ev)) return;
+      if (!state.tool) return;
+      const pane = byId("pane-pdf");
+      if (pane?.hidden) return;
+      if (hasOpenOverlay()) {
+        if (typeof ev === "object") handledKeyEvents.add(ev);
+        return;
+      }
+
+      if (ev.key === "Escape") {
+        if (typeof ev === "object") handledKeyEvents.add(ev);
+        ev.preventDefault?.();
+        setTool("");
+        return;
+      }
+
+      if (state.tool === "ink" && (ev.key === "Delete" || ev.key === "Backspace") && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        if (isTextInputTarget(ev.target) || isTextInputTarget(document.activeElement)) return;
+        const page = currentPageNum();
+        let lastStroke = null;
+        for (let i = state.strokes.length - 1; i >= 0; i -= 1) {
+          if (state.strokes[i].page === page) {
+            lastStroke = state.strokes[i];
+            break;
+          }
+        }
+        if (!lastStroke) return;
+        if (typeof ev === "object") handledKeyEvents.add(ev);
+        ev.preventDefault?.();
+        if (eraseInkStrokeById(lastStroke.id)) {
+          setStatusFeedback("마지막 잉크 획 제거");
+        }
+      }
     }
 
     let bound = false;
@@ -505,6 +617,8 @@
         layer.addEventListener("pointerup", onPointerUp);
         layer.addEventListener("pointercancel", onPointerUp);
       }
+      document.addEventListener?.("keydown", onKeydown);
+      host.addEventListener?.("keydown", onKeydown);
       syncToolbarButtons();
     }
 
@@ -519,6 +633,7 @@
       getInkWidth: () => state.width,
       addInkStroke,
       eraseInkStrokeById,
+      clearPageInk,
       applyWhiteoutRect,
       getStrokes: () => state.strokes.map((s) => ({ ...s, points: s.points.map((p) => [p[0], p[1]]) })),
       getWhiteouts: () => state.whiteouts.map((r) => ({ ...r })),

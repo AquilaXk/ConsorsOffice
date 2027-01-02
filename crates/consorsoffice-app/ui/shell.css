@@ -152,6 +152,8 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .statusbar-reading[hidden] { display: none; }
 .status-reading-menu:not([hidden]) { display: block; position: fixed; top: auto; left: auto; right: 10px; bottom: 26px; z-index: 1001; min-width: 120px; }
 .statusbar-sheet-mode { flex-shrink: 0; font-weight: 600; color: var(--ui-text); }
+.statusbar-mode-badge { display: inline-flex; align-items: center; flex-shrink: 0; padding: 0 var(--space-2); border: var(--control-border-width) solid var(--ui-border-subtle); border-radius: var(--control-radius); background: var(--ui-selected); color: var(--accent-strong); font-size: var(--statusbar-font-size); font-weight: 600; white-space: nowrap; }
+.statusbar-mode-badge[hidden] { display: none; }
 .app-shell[data-module="SHEET"] .statusbar-diag-group { flex: 1 1 auto; justify-content: flex-start; }
 .app-shell[data-module="SHEET"] #status-command-feedback { text-align: left; }
 .app-shell[data-module="SHEET"] #status-sheet-agg { margin-left: auto; }
@@ -1482,7 +1484,9 @@ body:has(> #app[data-doc-reading]) #find-dialog { top: calc(var(--control-height
 .tool-dialog .sheet-color-sample { display: inline-flex; align-items: center; min-width: 160px; height: 40px; padding: 0 var(--space-4); border: 1px solid var(--color-border-dark); background: var(--sample-fill, var(--color-surface)); color: var(--sample-text, var(--color-text)); }
 .tool-dialog .dialog-stack { display: flex; flex-direction: column; }
 .tool-dialog .dialog-list { list-style: none; margin: 0 0 6px; padding: 0; max-height: 120px; overflow-y: auto; border: 1px solid var(--color-border); background: var(--color-surface); font-size: var(--font-size-sm); }
-.tool-dialog .dialog-list:empty::before { content: "규칙 없음"; display: block; padding: var(--list-row-padding-y) var(--list-row-padding-x); color: var(--color-text-muted); }
+.tool-dialog .dialog-list:empty::before { content: none; display: block; padding: var(--list-row-padding-y) var(--list-row-padding-x); color: var(--color-text-muted); }
+.tool-dialog .dialog-list[data-empty-label]:empty::before { content: attr(data-empty-label); }
+#sheet-cf-dialog #sheet-cf-list:empty::before { content: "규칙 없음"; }
 .tool-dialog .dialog-list li { padding: var(--list-row-padding-y) var(--list-row-padding-x); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tool-dialog .dialog-list li[aria-selected="true"] { background: var(--color-accent-bg); font-weight: 700; }
 .tool-dialog .dialog-list:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
@@ -7876,6 +7880,16 @@ dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-
 #pdf-toolbar .custom-select[data-select-id="pdf-ink-color"] {
   width: var(--control-width-sm);
 }
+.pdf-empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+}
+.pdf-empty-state[hidden],
+#pane-pdf[data-empty="false"] .pdf-empty-state {
+  display: none;
+}
 #pdf-page-card {
   position: relative;
 }
@@ -7953,8 +7967,16 @@ dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-
   white-space: nowrap;
   color: var(--ui-text-secondary);
 }
+#help-dialog .help-index-table tbody tr {
+  cursor: pointer;
+}
 #help-dialog .help-index-table tbody tr:hover {
   background: var(--ui-hover);
+}
+#help-dialog .help-index-table tbody tr:focus-visible {
+  outline: var(--control-border-width) solid var(--color-focus-border);
+  outline-offset: calc(-1 * var(--control-border-width));
+  background: var(--ui-selected);
 }
 dialog#help-dialog[open] .dialog-wrap .custom-select[data-select-id="help-module-select"] {
   flex: none;
@@ -8048,17 +8070,29 @@ dialog#slide-show-dialog[open] .dialog-wrap .custom-select[data-select-id="slide
   max-height: var(--engine-preview-stage-height);
   overflow: auto;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
   background: var(--doc-workspace);
   padding: var(--space-4);
 }
+#engine-preview-dialog .engine-preview-stage[data-fit-mode="actual"] {
+  align-items: flex-start;
+  justify-content: flex-start;
+}
 #engine-preview-dialog .engine-preview-img {
   display: block;
   max-width: 100%;
+  max-height: 100%;
+  width: auto;
   height: auto;
+  object-fit: contain;
   background: var(--doc-paper);
   border: var(--control-border-width) solid var(--ui-border);
+}
+#engine-preview-dialog .engine-preview-stage[data-fit-mode="actual"] .engine-preview-img {
+  max-width: none;
+  max-height: none;
+  object-fit: none;
 }
 #engine-preview-dialog .engine-preview-img[hidden] {
   display: none;

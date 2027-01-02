@@ -531,6 +531,7 @@
 
   function installMaskDialog(env0) {
     const document = env0.document;
+    host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.("doc-mask-shape-dialog", document);
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const SVG_NS = "http://www.w3.org/2000/svg";
     let env = env0;
@@ -577,7 +578,9 @@
     }
 
     kit.fillOptions("doc-mask-shape-select", MASK_LABELS);
-    document.getElementById("doc-mask-shape-select")?.addEventListener("change", () => {
+    const maskSelectInitEl = document.getElementById("doc-mask-shape-select");
+    host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(maskSelectInitEl, { rebuild: true });
+    maskSelectInitEl?.addEventListener("change", () => {
       const chosen = kit.val("doc-mask-shape-select") || "none";
       const input = document.getElementById("doc-mask-points-input");
       if (CUSTOM_MASK_KINDS.has(chosen) && input) {
@@ -645,6 +648,8 @@
       const img = imgApi()?.selected?.() || e.editor?.querySelector?.("img.doc-inline-image");
       const currentMask = img?.dataset?.eoImageMask || "ellipse";
       kit.setSelect("doc-mask-shape-select", currentMask);
+      const selectEl = document.getElementById("doc-mask-shape-select");
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(selectEl, { rebuild: true });
       const input = document.getElementById("doc-mask-points-input");
       if (input) {
         input.value = img?.dataset?.eoImageMaskPoints || M().DEFAULT_CUSTOM_MASK_POINTS?.[currentMask] || "";
@@ -652,6 +657,7 @@
       syncCustomMaskPanel();
       kit.note("doc-mask-shape-status", img ? "" : "이미지를 먼저 선택합니다");
       kit.openDialog("doc-mask-shape-dialog");
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(selectEl);
     };
   }
 

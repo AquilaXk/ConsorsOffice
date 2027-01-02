@@ -180,6 +180,7 @@
         return sub.parentElement.focus();
       }
       const inside = menu.contains(ev.target);
+      ev.preventDefault?.();
       closeAll();
       if (inside) titleOf(menu)?.focus();
     }

@@ -496,6 +496,8 @@
         if (isPages) app.dataset.docFlavor = "pages";
         else delete app.dataset.docFlavor;
       }
+      const pagesBadge = byId("doc-pages-mode-badge");
+      if (pagesBadge) pagesBadge.hidden = !isPages;
       const insp = byId("pages-inspector");
       if (insp) insp.hidden = !(isPages && inspectorOpen);
       applyToolbarCustomization(isPages);

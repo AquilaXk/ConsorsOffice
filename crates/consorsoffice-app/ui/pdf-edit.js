@@ -18,6 +18,13 @@
   const FORM_DEPT_ID = "pdf-form-dept";
   const MAX_REDACTION_REGIONS = 256;
   const MAX_REDACT_COORD_PT = 100000;
+  const MAX_INK_STROKES = 512;
+  const MAX_INK_POINTS_PER_STROKE = 2048;
+  const MAX_INK_TOTAL_POINTS = 65536;
+  const MIN_INK_WIDTH = 1;
+  const MAX_INK_WIDTH = 24;
+  const MAX_INK_COORD = 100000;
+  const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   const MAX_FORM_NAME_CHARS = 256;
   const MAX_FORM_VALUE_CHARS = 200;
   const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
@@ -32,6 +39,7 @@
     let formBaselines = new Map();
     let pendingFormFields = new Map();
     let redactionRegions = [];
+    let inkStrokes = [];
     let openToken = 0;
     let openChain = Promise.resolve();
 
@@ -55,6 +63,7 @@
       formBaselines = new Map();
       pendingFormFields = new Map();
       redactionRegions = [];
+      inkStrokes = [];
     }
 
     // Leaving the module or restoring another document drops the local session so a later save never
@@ -209,6 +218,78 @@
       return getRedactionRegions();
     }
 
+    function getInkStrokes() {
+      return inkStrokes.map((s) => {
+        const copy = {
+          page: s.page,
+          color: s.color,
+          width: s.width,
+          points: s.points.map((p) => [p[0], p[1]]),
+        };
+        if (s.viewWidth !== undefined && s.viewHeight !== undefined) {
+          copy.viewWidth = s.viewWidth;
+          copy.viewHeight = s.viewHeight;
+        }
+        return copy;
+      });
+    }
+
+    // Validates and stores freehand ink strokes for ISO 32000-1 `/Subtype /Ink` persistence on save.
+    // Rejects invalid coordinates, colors, widths, pages, or point/stroke counts over limits.
+    function setInkStrokes(strokes) {
+      if (!Array.isArray(strokes) || strokes.length === 0) {
+        inkStrokes = [];
+        return [];
+      }
+      const next = [];
+      let totalPoints = 0;
+      for (let i = 0; i < strokes.length && next.length < MAX_INK_STROKES; i += 1) {
+        const raw = strokes[i];
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+        const page = Number(raw.page);
+        if (!Number.isSafeInteger(page) || page < 1 || (lastPageCount > 0 && page > lastPageCount)) continue;
+        const color = String(raw.color || "").trim().toLowerCase();
+        if (!HEX_COLOR_RE.test(color)) continue;
+        const width = Number(raw.width);
+        if (!Number.isFinite(width) || width < MIN_INK_WIDTH || width > MAX_INK_WIDTH) continue;
+        if (!Array.isArray(raw.points) || raw.points.length === 0 || raw.points.length > MAX_INK_POINTS_PER_STROKE) continue;
+        if (totalPoints + raw.points.length > MAX_INK_TOTAL_POINTS) break;
+        const cleanPoints = [];
+        let pointsValid = true;
+        for (let j = 0; j < raw.points.length; j += 1) {
+          const pt = raw.points[j];
+          if (!Array.isArray(pt) || pt.length < 2) {
+            pointsValid = false;
+            break;
+          }
+          const x = Number(pt[0]);
+          const y = Number(pt[1]);
+          if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > MAX_INK_COORD || y > MAX_INK_COORD) {
+            pointsValid = false;
+            break;
+          }
+          cleanPoints.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+        }
+        if (!pointsValid || cleanPoints.length === 0) continue;
+        const entry = {
+          page,
+          color,
+          width: Math.round(width * 10) / 10,
+          points: cleanPoints,
+        };
+        const vw = Number(raw.viewWidth);
+        const vh = Number(raw.viewHeight);
+        if (Number.isFinite(vw) && Number.isFinite(vh) && vw > 0 && vh > 0 && vw <= MAX_INK_COORD && vh <= MAX_INK_COORD) {
+          entry.viewWidth = Math.round(vw * 10) / 10;
+          entry.viewHeight = Math.round(vh * 10) / 10;
+        }
+        next.push(entry);
+        totalPoints += cleanPoints.length;
+      }
+      inkStrokes = next;
+      return getInkStrokes();
+    }
+
     // Updates an AcroForm field value (`/Tx`, `/Btn`, `/Ch`) by field name and syncs any matching
     // studio input (PD-1133 / PD-1158). Fails closed on invalid names/values or inactive session.
     function setFormFieldValue(fieldName, value) {
@@ -310,7 +391,8 @@
     async function save(fileName) {
       await syncFromUi();
       const openPassword = host.__CONSORSOFFICE_OFFICE_PASSWORD__?.getForModule?.("PDF") || "";
-      const res = await shell().save(fileName, openPassword);
+      const saveOpts = inkStrokes.length > 0 ? { inkStrokes: getInkStrokes() } : undefined;
+      const res = await shell().save(fileName, openPassword, saveOpts);
       return res.status === "cancelled" ? { cancelled: true } : { cancelled: false, name: String(res.name || ""), bytes: res.bytes, pages: res.pages, notes: warningNotes(res.warnings) };
     }
 
@@ -498,6 +580,8 @@
       addRedactionRegion,
       getRedactionRegions,
       replaceRedactionRegions,
+      setInkStrokes,
+      getInkStrokes,
       setFormFieldValue,
     });
   }

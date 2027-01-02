@@ -8,7 +8,7 @@
 
   const DIALOG_ID = "engine-preview-dialog";
   const ALLOWED_DPIS = Object.freeze([96, 144, 192]);
-  const DEFAULT_DPI = 96;
+  const DEFAULT_DPI = 144;
   const MAX_PNG_BASE64_LEN = 32 * 1024 * 1024;
   const MAX_SOURCE_BASE64_LEN = Math.floor((64 * 1024 * 1024) / 3) * 4 + 16;
   const STRICT_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -65,6 +65,7 @@
     let currentPageIndex = 0;
     let currentPageCount = 0;
     let currentDpi = DEFAULT_DPI;
+    let fitMode = "fit";
     let currentHash = "";
     let cachedSource = null;
     let loading = false;
@@ -123,6 +124,37 @@
       }
       if (copyBtn) copyBtn.disabled = loading || !currentHash;
       if (refreshBtn) refreshBtn.disabled = loading;
+      syncFitMode();
+    }
+
+    function syncFitMode() {
+      const stage = byId("engine-preview-stage");
+      const fitBtn = byId("btn-engine-preview-fit");
+      const isFit = fitMode !== "actual";
+      if (stage) stage.dataset.fitMode = isFit ? "fit" : "actual";
+      if (fitBtn) {
+        fitBtn.textContent = isFit ? "맞춤" : "100%";
+        fitBtn.setAttribute("aria-pressed", isFit ? "true" : "false");
+      }
+    }
+
+    function setFitMode(nextMode) {
+      fitMode = nextMode === "actual" ? "actual" : "fit";
+      syncFitMode();
+      return fitMode;
+    }
+
+    function toggleFitMode() {
+      return setFitMode(fitMode === "fit" ? "actual" : "fit");
+    }
+
+    function isInteractiveFormTarget(target) {
+      if (!target) return false;
+      const tag = String(target.tagName || "").toUpperCase();
+      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return true;
+      if (target.closest?.(".custom-select.open")) return true;
+      if (target.classList?.contains?.("custom-select-option")) return true;
+      return false;
     }
 
     async function resolveDocumentSource(explicitSource) {
@@ -404,6 +436,9 @@
       byId("btn-engine-preview-refresh")?.addEventListener("click", () => {
         void renderPage(currentPageIndex, { refreshSource: true });
       });
+      byId("btn-engine-preview-fit")?.addEventListener("click", () => {
+        toggleFitMode();
+      });
       for (const closer of dialog.querySelectorAll("[data-dialog-close]")) {
         closer.addEventListener("click", () => close());
       }
@@ -412,6 +447,20 @@
           ev.preventDefault?.();
           ev.stopPropagation?.();
           close();
+          return;
+        }
+        if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (isInteractiveFormTarget(ev.target || document.activeElement)) return;
+        if (ev.key === "ArrowLeft" || ev.key === "PageUp") {
+          if (!loading && currentPageIndex > 0) {
+            ev.preventDefault?.();
+            void renderPage(currentPageIndex - 1);
+          }
+        } else if (ev.key === "ArrowRight" || ev.key === "PageDown") {
+          if (!loading && currentPageIndex < currentPageCount - 1) {
+            ev.preventDefault?.();
+            void renderPage(currentPageIndex + 1);
+          }
         }
       });
       dialog.addEventListener("close", restoreFocus);
@@ -428,6 +477,7 @@
       currentPageIndex = Number.isInteger(options.pageIndex) && options.pageIndex >= 0 ? options.pageIndex : 0;
       currentPageCount = 0;
       currentDpi = normalizeDpi(options.dpi ?? DEFAULT_DPI);
+      fitMode = options.fitMode === "actual" ? "actual" : "fit";
       cachedSource = null;
       clearPreviewSurface();
 
@@ -468,8 +518,12 @@
       close,
       renderPage,
       copyHash,
+      setFitMode,
+      toggleFitMode,
+      getFitMode: () => fitMode,
       isValidBase64Payload,
       isValidSha256Hex,
+      defaultDpi: DEFAULT_DPI,
       allowedDpis: ALLOWED_DPIS,
       maxPngBase64Len: MAX_PNG_BASE64_LEN,
     });

@@ -4,8 +4,8 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 327,
-    "totalSourceBytes": 6930880,
-    "totalBundleBytes": 6949655,
+    "totalSourceBytes": 6947658,
+    "totalBundleBytes": 6966433,
     "lazySourceBytes": 448026
   },
   "chunks": [
@@ -42,9 +42,9 @@
       "lazy": false,
       "output": "chunks/doc-core.bundle.js",
       "fileCount": 44,
-      "sourceBytes": 1135859,
-      "bundleBytes": 1139555,
-      "sha256": "75f6d4e20231bcdbe55fda59ff6e0bdb02731fd2ace6110170ba5e69816bd760",
+      "sourceBytes": 1152637,
+      "bundleBytes": 1156333,
+      "sha256": "1b78e7f9dc3d361d3b5b40d64728622e4e8f548e6bdb2e64b02b9edc86c15e38",
       "files": [
         "doc-batch.js",
         "doc-open-type.js",

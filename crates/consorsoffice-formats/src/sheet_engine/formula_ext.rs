@@ -423,6 +423,12 @@ pub(crate) fn rewrite_ext_expr(
         }
         Expr::Call(name, args) => {
             let bare = strip_xlfn_prefix(name);
+            if bare.eq_ignore_ascii_case("ROW") && args.is_empty() {
+                return Expr::Number(f64::from(caller_addr.row));
+            }
+            if bare.eq_ignore_ascii_case("COLUMN") && args.is_empty() {
+                return Expr::Number(f64::from(caller_addr.col));
+            }
             if bare.eq_ignore_ascii_case("PHONETIC") {
                 return eval_phonetic_expr(wb, eval_wb, spill_rects, caller_sid, args);
             }
@@ -615,10 +621,13 @@ pub(crate) fn resolve_sheet_qual(
 ) -> Option<SheetId> {
     match qual {
         SheetQual::Local => Some(caller_sid),
-        SheetQual::Named(name) => {
-            let unq = unquote_sheet_name(name);
-            wb.sheet_index(&unq).map(|i| SheetId(i as u16))
-        }
+        SheetQual::Named(name) => wb
+            .sheet_index(name)
+            .or_else(|| {
+                let unq = unquote_sheet_name(name);
+                (unq != *name).then(|| wb.sheet_index(&unq)).flatten()
+            })
+            .map(|i| SheetId(i as u16)),
     }
 }
 

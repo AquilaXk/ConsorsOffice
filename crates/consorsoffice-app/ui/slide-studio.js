@@ -833,8 +833,16 @@
       delete overlay.dataset.screen;
       inWindow = options.inWindow === true;
       if (inWindow) overlay.dataset.view = "reading";
+      const display = host.__CONSORSOFFICE_SLIDE_SHOW_SETTINGS__?.get?.() || {
+        monitor: deck[0]?.showMonitor || "auto",
+        resolution: deck[0]?.showResolution || "current",
+        usePresenterView: deck[0]?.usePresenterView === true,
+      };
+      overlay.dataset.showMonitor = display.monitor;
+      overlay.dataset.showResolution = display.resolution;
       const presenter = byId("slide-show-presenter");
-      if (presenter) presenter.hidden = options.presenter !== true;
+      const openPresenter = options.presenter === true || (options.presenter !== false && !inWindow && display.usePresenterView === true);
+      if (presenter) presenter.hidden = !openPresenter;
       overlay.hidden = false;
       document.activeElement?.blur?.();
       overlay.focus?.();
@@ -859,6 +867,8 @@
         overlay.hidden = true;
         delete overlay.dataset.view;
         delete overlay.dataset.screen;
+        delete overlay.dataset.showMonitor;
+        delete overlay.dataset.showResolution;
       }
       inWindow = false;
       byId("slide-show-viewport")?.replaceChildren();

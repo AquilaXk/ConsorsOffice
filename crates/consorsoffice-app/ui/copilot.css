@@ -3671,3 +3671,79 @@ del.eo-copilot-del + ins.eo-copilot-ins {
     animation: none;
   }
 }
+
+/* 코파일럿 대용량 AI-Aware 개요 눈금자 (Overview Ruler, PD-1129) */
+#pane-doc,
+#pane-sheet .sheet-frame {
+  position: relative;
+}
+
+.eo-copilot-overview-ruler {
+  --eo-copilot-ruler-unreviewed: var(--copilot-ruler-unreviewed);
+  --eo-copilot-ruler-accepted: var(--copilot-ruler-accepted);
+  --eo-copilot-ruler-mismatch: var(--copilot-ruler-mismatch);
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  width: var(--copilot-ruler-width);
+  display: grid;
+  grid-template-columns: repeat(3, var(--copilot-ruler-lane-width));
+  background: var(--copilot-ruler-bg);
+  border-left: var(--control-border-width) solid var(--copilot-ruler-border);
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.eo-copilot-overview-ruler[hidden] {
+  display: none;
+}
+
+.eo-copilot-ruler-lane {
+  position: relative;
+  height: 100%;
+}
+
+.eo-copilot-ruler-marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--copilot-ruler-marker-height);
+  min-height: var(--copilot-ruler-marker-height);
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.eo-copilot-ruler-marker[data-lane="unreviewed"] {
+  background: var(--eo-copilot-ruler-unreviewed);
+}
+
+.eo-copilot-ruler-marker[data-lane="accepted"] {
+  background: var(--eo-copilot-ruler-accepted);
+}
+
+.eo-copilot-ruler-marker[data-lane="mismatch"] {
+  background: var(--eo-copilot-ruler-mismatch);
+  border-radius: 0;
+}
+
+.eo-copilot-ruler-marker:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--control-border-width);
+  z-index: 2;
+}
+
+@media (forced-colors: active) {
+  .eo-copilot-overview-ruler {
+    background-color: Canvas;
+    border-left-color: CanvasText;
+  }
+  .eo-copilot-ruler-marker {
+    background-color: Highlight;
+    border: var(--control-border-width) solid CanvasText;
+  }
+}

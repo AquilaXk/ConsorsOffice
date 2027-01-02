@@ -449,6 +449,8 @@
       );
       const headingEl = document.querySelector("#pdf-page-card h3");
       const card = document.getElementById("pdf-page-card");
+      const studioAnns = host.__CONSORSOFFICE_PDF_STUDIO__?.captureAnnotations?.();
+      const hasAnns = Boolean(studioAnns && (studioAnns.strokes.length > 0 || studioAnns.whiteouts.length > 0));
       return {
         stampValue: document.getElementById("pdf-stamp-select")?.value ?? "승인필",
         stampBadge: document.getElementById("pdf-stamp-badge")?.textContent ?? "승인필",
@@ -472,6 +474,7 @@
         outlines: pdfOutlines.slice(),
         pages: pdfPages.slice(),
         currentPage: pdfCurrentPage,
+        ...(hasAnns ? { annotations: studioAnns } : {}),
       };
     }
 
@@ -655,12 +658,25 @@
       }
       const formStatus = document.getElementById("pdf-form-status");
       if (formStatus && pdfStudio.formStatus !== undefined) formStatus.textContent = pdfStudio.formStatus;
+      host.__CONSORSOFFICE_PDF_STUDIO__?.restoreAnnotations?.(pdfStudio.annotations || null);
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(document.getElementById("pdf-ink-color"));
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(document.getElementById("pdf-ink-width"));
       syncPdfEmptyState();
       host.__CONSORSOFFICE_PDF_WINDOW_SPLIT__?.onDocumentLoaded?.({ preserveView });
     }
 
     // The toolbar controls that act on an opened file (rhwp-studio disables its tools without a document).
-    const PDF_FILE_CONTROL_IDS = ["btn-pdf-rotate", "pdf-stamp-select", "pdf-watermark-input", "btn-pdf-form-toggle", "btn-pdf-apply"];
+    const PDF_FILE_CONTROL_IDS = [
+      "btn-pdf-rotate",
+      "pdf-stamp-select",
+      "pdf-watermark-input",
+      "btn-pdf-form-toggle",
+      "btn-pdf-apply",
+      "btn-pdf-eraser",
+      "btn-pdf-ink",
+      "pdf-ink-color",
+      "pdf-ink-width",
+    ];
 
     // Without an opened file the pane shows only the home screen's empty hint, no paper card.
     function syncPdfEmptyState() {

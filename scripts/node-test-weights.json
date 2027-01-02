@@ -202,6 +202,7 @@
   "test-webui-a11y-check-pd463.mjs": 50,
   "test-webui-a11y-remaining-pd472.mjs": 24,
   "test-webui-a11y.mjs": 32,
+  "test-webui-approved-ui-wave.mjs": 3,
   "test-webui-base-board-drop-pd263.mjs": 24,
   "test-webui-base-board-fixes-pd265.mjs": 47,
   "test-webui-base-board-package-pd265.mjs": 113,

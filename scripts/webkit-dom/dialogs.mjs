@@ -1118,6 +1118,7 @@ export const DOC_DIALOGS = [
   ["옵션 보안 센터 탭", "doc-options-dialog", [DOC_MENU("doc-options"), click('[data-opt-tab="trust"]')]],
   ["문서 선택 창", "doc-select-dialog", [DOC_MENU("doc-obj-select-pane")]],
   ["도형으로 마스크", "doc-mask-shape-dialog", [asPagesWindow, DOC_MENU("image-mask-shape")]],
+  ["Pages 도구 막대 사용자화", "pages-toolbar-custom-dialog", [asPagesWindow, click('[data-pages-toolbar-customize="true"]')]],
   ["문서 디자인", "doc-design-dialog", [DOC_MENU("doc-design"), click("#eo-theme-popup .eo-theme-popup-options")]],
   ["편집 제한", "doc-restrict-dialog", [DOC_MENU("doc-restrict-editing")]],
   ["봉투 및 레이블", "doc-envelope-label-dialog", [DOC_MENU("doc-envelopes")]],
@@ -1456,6 +1457,7 @@ export const PDF_DIALOGS = [
   ["개인정보 지우기", "pii-dialog", [click('[data-studio-menu-cmd="scrub-pii"]')]],
   ["문서 보안 검사", "security-dialog", [click('[data-studio-menu-cmd="review-verify"]')]],
   ["제품 정보", "about-dialog", [click('[data-about-open="true"]')]],
+  ["도움말", "help-dialog", [click('[data-help-open="true"]')]],
 ];
 
 export const BASE_DIALOGS = [

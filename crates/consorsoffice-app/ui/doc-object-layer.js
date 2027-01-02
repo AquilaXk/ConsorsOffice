@@ -22,7 +22,10 @@
     ["star5", "별"],
     ["hexagon", "육각형"],
     ["rtTriangle", "직각 삼각형"],
+    ["freeform", "자유 곡선"],
+    ["customPolygon", "사용자 지정 다각형"],
   ]);
+  const CUSTOM_MASK_KINDS = new Set(["freeform", "customPolygon"]);
   const SHAPE_TO_MASK = Object.freeze({
     rect: "none",
     roundRect: "roundRect",
@@ -494,7 +497,7 @@
 
   // ---- Shape Mask (`도형으로 마스크…` / `선택 항목으로 마스크`)
 
-  function applyMaskToPicture(env, img, maskShape) {
+  function applyMaskToPicture(env, img, maskShape, maskPoints) {
     if (guardEdit(env)) return false;
     if (!img) return false;
     if (img.dataset?.eoObjLocked === "1") {
@@ -502,21 +505,117 @@
       return false;
     }
     const layout = M().imageLayoutOf(img);
-    if (!maskShape || maskShape === "none") delete layout.maskShape;
-    else layout.maskShape = maskShape;
+    if (!maskShape || maskShape === "none") {
+      delete layout.maskShape;
+      delete layout.maskPoints;
+    } else {
+      layout.maskShape = maskShape;
+      if (CUSTOM_MASK_KINDS.has(maskShape)) {
+        const cleanPts = M().sanitizeCustomMaskPoints?.(maskPoints || "") || "";
+        if (cleanPts) layout.maskPoints = cleanPts;
+        else delete layout.maskPoints;
+      } else {
+        delete layout.maskPoints;
+      }
+    }
     env.runs.withUndo(() => {
       wordImg().applyLayout(img, layout);
       return { changed: true };
     });
     imgApi()?.syncResizer?.();
+    if (env.editor?.dataset?.eoDocFlavor === "pages") {
+      host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(env.document);
+    }
     return true;
   }
 
   function installMaskDialog(env0) {
     const document = env0.document;
     const kit = host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
+    const SVG_NS = "http://www.w3.org/2000/svg";
     let env = env0;
+
+    const makeSvg = (tag) => (
+      typeof document.createElementNS === "function"
+        ? document.createElementNS(SVG_NS, tag)
+        : document.createElement(tag)
+    );
+
+    function renderMaskCanvas(pointsStr) {
+      const canvas = document.getElementById("doc-mask-canvas");
+      if (!canvas) return;
+      canvas.replaceChildren();
+      const clean = M().sanitizeCustomMaskPoints?.(pointsStr || "") || "";
+      if (!clean) return;
+      const poly = makeSvg("polygon");
+      poly.setAttribute("class", "doc-mask-preview-poly");
+      poly.setAttribute("points", clean);
+      canvas.appendChild(poly);
+      for (const pair of clean.split(" ")) {
+        const [x, y] = pair.split(",");
+        const dot = makeSvg("circle");
+        dot.setAttribute("class", "doc-mask-vertex");
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", y);
+        dot.setAttribute("r", "2.5");
+        canvas.appendChild(dot);
+      }
+    }
+
+    function syncCustomMaskPanel() {
+      const chosen = kit.val("doc-mask-shape-select") || "none";
+      const custom = CUSTOM_MASK_KINDS.has(chosen);
+      const panel = document.getElementById("doc-mask-custom-row");
+      const input = document.getElementById("doc-mask-points-input");
+      if (panel) panel.hidden = !custom;
+      if (custom && input) {
+        if (!M().sanitizeCustomMaskPoints?.(input.value)) {
+          input.value = M().DEFAULT_CUSTOM_MASK_POINTS?.[chosen] || "50,0 100,38 82,100 18,100 0,38";
+        }
+        renderMaskCanvas(input.value);
+      }
+    }
+
     kit.fillOptions("doc-mask-shape-select", MASK_LABELS);
+    document.getElementById("doc-mask-shape-select")?.addEventListener("change", () => {
+      const chosen = kit.val("doc-mask-shape-select") || "none";
+      const input = document.getElementById("doc-mask-points-input");
+      if (CUSTOM_MASK_KINDS.has(chosen) && input) {
+        input.value = M().DEFAULT_CUSTOM_MASK_POINTS?.[chosen] || "";
+      }
+      syncCustomMaskPanel();
+      kit.note("doc-mask-shape-status", "");
+    });
+    document.getElementById("doc-mask-points-input")?.addEventListener("input", (ev) => {
+      renderMaskCanvas(ev.target.value);
+    });
+    document.getElementById("btn-doc-mask-points-reset")?.addEventListener("click", () => {
+      const chosen = kit.val("doc-mask-shape-select") || "customPolygon";
+      const input = document.getElementById("doc-mask-points-input");
+      if (input) {
+        input.value = M().DEFAULT_CUSTOM_MASK_POINTS?.[chosen] || "50,0 100,38 82,100 18,100 0,38";
+        renderMaskCanvas(input.value);
+      }
+      kit.note("doc-mask-shape-status", "");
+    });
+    document.getElementById("doc-mask-canvas")?.addEventListener("click", (ev) => {
+      const canvas = ev.currentTarget;
+      const input = document.getElementById("doc-mask-points-input");
+      if (!canvas || !input) return;
+      const rect = canvas.getBoundingClientRect?.() || { left: 0, top: 0, width: 100, height: 100 };
+      const w = rect.width > 0 ? rect.width : 100;
+      const h = rect.height > 0 ? rect.height : 100;
+      const x = Math.min(100, Math.max(0, Math.round((((Number(ev.clientX) || 0) - rect.left) / w) * 100)));
+      const y = Math.min(100, Math.max(0, Math.round((((Number(ev.clientY) || 0) - rect.top) / h) * 100)));
+      const cur = String(input.value || "").trim();
+      const parts = cur ? cur.split(/\s+/) : [];
+      if (parts.length < 64) {
+        parts.push(`${x},${y}`);
+        input.value = parts.join(" ");
+        renderMaskCanvas(input.value);
+      }
+    });
+
     document.getElementById("btn-doc-mask-shape-ok")?.addEventListener("click", () => {
       const img = imgApi()?.selected?.() || env.editor?.querySelector?.("img.doc-inline-image");
       if (!img) {
@@ -524,7 +623,16 @@
         return;
       }
       const chosen = kit.val("doc-mask-shape-select") || "none";
-      if (applyMaskToPicture(env, img, chosen)) {
+      let customPoints = "";
+      if (CUSTOM_MASK_KINDS.has(chosen)) {
+        const rawPoints = document.getElementById("doc-mask-points-input")?.value || "";
+        customPoints = M().sanitizeCustomMaskPoints?.(rawPoints) || "";
+        if (!customPoints) {
+          kit.note("doc-mask-shape-status", "꼭짓점 좌표는 0~100 범위로 3개 이상 필요합니다");
+          return;
+        }
+      }
+      if (applyMaskToPicture(env, img, chosen, customPoints)) {
         kit.closeDialog("doc-mask-shape-dialog");
         const label = MASK_LABELS.find(([k]) => k === chosen)?.[1] || chosen;
         feedback(document, "도형으로 마스크: " + label);
@@ -535,7 +643,13 @@
     return (e) => {
       env = e;
       const img = imgApi()?.selected?.() || e.editor?.querySelector?.("img.doc-inline-image");
-      kit.setSelect("doc-mask-shape-select", img?.dataset?.eoImageMask || "ellipse");
+      const currentMask = img?.dataset?.eoImageMask || "ellipse";
+      kit.setSelect("doc-mask-shape-select", currentMask);
+      const input = document.getElementById("doc-mask-points-input");
+      if (input) {
+        input.value = img?.dataset?.eoImageMaskPoints || M().DEFAULT_CUSTOM_MASK_POINTS?.[currentMask] || "";
+      }
+      syncCustomMaskPanel();
       kit.note("doc-mask-shape-status", img ? "" : "이미지를 먼저 선택합니다");
       kit.openDialog("doc-mask-shape-dialog");
     };

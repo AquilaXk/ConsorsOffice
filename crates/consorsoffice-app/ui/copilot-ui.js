@@ -76,7 +76,14 @@
       restoreSnapshot: deps.restoreWorkspaceSnapshot, applyDocBlockDelta, revertHwpEdit, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
       getHistoryMutationEpoch: deps.getHistoryMutationEpoch, getActiveModule,
       syncAfterRestore: (mod) => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document); if (mod === "SHEET" || getActiveModule() === "SHEET") void deps.getSheetController?.()?.recalculateActiveSheetFormulas?.({ updateFocusedDisplay: true }); deps.noteActivity?.(); syncSelectionBadge({ forcePages: true }); },
-      onChange: () => revisionsPanel?.render(),
+      onChange: () => {
+        revisionsPanel?.render();
+        const mod = getActiveModule();
+        if (mod === "DOC" || mod === "SHEET") {
+          const list = typeof revisionStore?.list === "function" ? revisionStore.list() : [];
+          host.__CONSORSOFFICE_COPILOT_OVERVIEW_RULER__?.syncFromCopilot?.({ module: mod, revisions: list });
+        }
+      },
     }) || null;
     const onAiEditCommitted = (info) => revisionStore?.recordAiEdit(info);
     const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);

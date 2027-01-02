@@ -13,6 +13,10 @@
   const MAX_TRANSITION_MS = ext.MAX_TRANSITION_MS; // the file engine's limit for the run time of a transition (PD-443)
   const SHOW_DIALOG = "slide-show-dialog";
   const TRANS_DIALOG = "slide-trans-dialog";
+  const SHOW_MONITORS = new Set(["auto", "primary", "secondary"]);
+  const SHOW_RESOLUTIONS = new Set(["current", "1920x1080", "1280x720", "1024x768"]);
+  const normalizeShowMonitor = (raw) => (SHOW_MONITORS.has(raw) ? raw : "auto");
+  const normalizeShowResolution = (raw) => (SHOW_RESOLUTIONS.has(raw) ? raw : "current");
 
   function createSlideShowSetup(deps, canvas) {
     const { document, slideDeckState: deck, getActiveSlideIndex, getPanels, pushUndoSnapshot, noteActivity } = deps;
@@ -23,12 +27,56 @@
 
     // ---- 쇼 설정 -----------------------------------------------------------------------------------
 
+    function readShowDisplaySettings() {
+      const first = deck[0] || {};
+      return {
+        monitor: normalizeShowMonitor(first.showMonitor),
+        resolution: normalizeShowResolution(first.showResolution),
+        usePresenterView: first.usePresenterView === true,
+      };
+    }
+
+    function writeShowDisplaySettings(patch = {}, opts = {}) {
+      const current = readShowDisplaySettings();
+      const monitor = patch.monitor !== undefined ? normalizeShowMonitor(patch.monitor) : current.monitor;
+      const resolution = patch.resolution !== undefined ? normalizeShowResolution(patch.resolution) : current.resolution;
+      const usePresenterView = patch.usePresenterView !== undefined ? Boolean(patch.usePresenterView) : current.usePresenterView;
+      if (opts.recordUndo !== false) pushUndoSnapshot(false);
+      for (const s of deck) {
+        s.showMonitor = monitor === "auto" ? undefined : monitor;
+        s.showResolution = resolution === "current" ? undefined : resolution;
+        s.usePresenterView = usePresenterView || undefined;
+      }
+      const ribMon = $("slide-ribbon-monitor");
+      if (ribMon && ribMon.value !== monitor) {
+        ribMon.value = monitor;
+        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(ribMon);
+      }
+      const ribRes = $("slide-ribbon-resolution");
+      if (ribRes && ribRes.value !== resolution) {
+        ribRes.value = resolution;
+        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(ribRes);
+      }
+      const overlay = $("slide-show-overlay");
+      if (overlay && !overlay.hidden) {
+        overlay.dataset.showMonitor = monitor;
+        overlay.dataset.showResolution = resolution;
+      }
+      host.__CONSORSOFFICE_DOC_SHARED_BUFFER__?.notifyLocalMutation?.();
+      noteActivity();
+      return { monitor, resolution, usePresenterView };
+    }
+
     function openShowSetup() {
       const first = deck[0] || {};
+      const display = readShowDisplaySettings();
       kit.note("slide-show-status", "");
       kit.setChecked("slide-show-loop", first.showLoop === true);
       kit.setChecked("slide-show-manual", first.manualAdvance === true);
       kit.setChecked("slide-show-timed", first.manualAdvance !== true);
+      kit.setSelect("slide-show-monitor", display.monitor);
+      kit.setSelect("slide-show-resolution", display.resolution);
+      kit.setChecked("slide-show-use-presenter", display.usePresenterView);
       kit.openDialog(SHOW_DIALOG);
       $("btn-slide-show-ok")?.focus?.();
     }
@@ -36,13 +84,19 @@
     function applyShowSetup() {
       const loop = kit.checked("slide-show-loop");
       const manual = kit.checked("slide-show-manual");
+      const monitor = normalizeShowMonitor(kit.val("slide-show-monitor"));
+      const resolution = normalizeShowResolution(kit.val("slide-show-resolution"));
+      const usePresenterView = kit.checked("slide-show-use-presenter");
       kit.closeDialog(SHOW_DIALOG);
       pushUndoSnapshot(false);
       for (const s of deck) {
         s.showLoop = loop || undefined;
         s.manualAdvance = manual || undefined;
+        s.showMonitor = monitor === "auto" ? undefined : monitor;
+        s.showResolution = resolution === "current" ? undefined : resolution;
+        s.usePresenterView = usePresenterView || undefined;
       }
-      noteActivity();
+      writeShowDisplaySettings({ monitor, resolution, usePresenterView }, { recordUndo: false });
     }
 
     // ---- 화면 전환 ---------------------------------------------------------------------------------
@@ -272,6 +326,12 @@
       return true;
     }
     host.__CONSORSOFFICE_SLIDE_TRANSITION_API__ = { applyAll: applyTransitionToAll };
+    host.__CONSORSOFFICE_SLIDE_SHOW_SETTINGS__ = Object.freeze({
+      get: readShowDisplaySettings,
+      set: writeShowDisplaySettings,
+      monitors: Object.freeze(["auto", "primary", "secondary"]),
+      resolutions: Object.freeze(["current", "1920x1080", "1280x720", "1024x768"]),
+    });
     return { bind, run, closeAll: () => [SHOW_DIALOG, TRANS_DIALOG].forEach((id) => kit.closeDialog(id)), canvas };
   }
 

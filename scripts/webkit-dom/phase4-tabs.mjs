@@ -220,7 +220,8 @@ export const slidePhase4Steps = [
     await page.waitForFunction(() => (window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().anims || []).length === 0);
 
     await openTab(page, "SLIDE", "slideshow");
-    assert.deepEqual(await page.evaluate(() => [...document.getElementById("slide-ribbon-monitor").querySelectorAll("option")].map((o) => o.textContent)), ["자동"]);
+    assert.deepEqual(await page.evaluate(() => [...document.getElementById("slide-ribbon-monitor").querySelectorAll("option")].map((o) => o.textContent)), ["자동", "주 모니터", "보조 모니터"]);
+    assert.deepEqual(await page.evaluate(() => [...document.getElementById("slide-ribbon-resolution").querySelectorAll("option")].map((o) => o.textContent)), ["현재 해상도 사용", "1920×1080", "1280×720", "1024×768"]);
     await page.click('#eo-ribbon-tab-body input[aria-label="이전 슬라이드 이동 시 효과 생략"]');
     await page.waitForFunction(() => window.__CONSORSOFFICE_OFFICE_OPTIONS__.slideSkipTransitionOnBack() === true);
     await page.click('.eo-ribbon-btn[aria-label="현재 슬라이드 숨기기"]');

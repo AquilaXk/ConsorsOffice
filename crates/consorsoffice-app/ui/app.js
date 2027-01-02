@@ -53,6 +53,7 @@
   } = host.__CONSORSOFFICE_CREATE_PII_SCRUBBER__({ document, invokeIpc });
 
   let sheetController = null, workspacePanels = null, slideStudio = null, shellChrome = null;
+  let pdfStudio = null, helpDialog = null, overviewRuler = null;
   const snapshotDomSheetCells = () => sheetController.snapshotDomSheetCells();
 
   const sheetStoreHelpers = host.__CONSORSOFFICE_CREATE_SHEET_STORE__({
@@ -972,6 +973,7 @@
       "zoom-out": () => void runNativeMenu("view:zoom-out"),
       "studio-undo": () => void ribbonHistory.performWorkspaceUndo().catch(() => {}),
       "studio-redo": () => void ribbonHistory.performWorkspaceRedo().catch(() => {}),
+      "help-dialog": () => helpDialog?.open?.(),
       ribbon: (suffix) => {
         if (suffix === "view-zoom" && !RIBBON_CATEGORY_TOOLS[activeModule]) {
           applyZoomPercent(100);
@@ -984,6 +986,11 @@
   }
 
   function handleWorkspaceShortcutKeydown(e, modal, cmdSearchInput) {
+    if (e.key === "F1" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+      e.preventDefault?.();
+      helpDialog?.open?.();
+      return;
+    }
     if (slideStudio.handleKeydown(e)) return;
     workspaceSession.handleShortcutKeydown(e, shortcutActions(modal, cmdSearchInput));
   }
@@ -1118,6 +1125,25 @@
       docPages.attach(document.getElementById("doc-editor")); docPageFrame.attach(document.getElementById("doc-editor"), docPages);
       setupSheetAndConverterHandlers();
       setupSlideAndPdfHandlers();
+      pdfStudio = host.__CONSORSOFFICE_CREATE_PDF_STUDIO__?.({
+        document,
+        pdfEdit,
+        ribbonHistory,
+        getCurrentPage: () => workspacePanels.getPdfCurrentPage?.() || 1,
+        setStatusFeedback,
+      }) || null;
+      pdfStudio?.bind?.();
+      helpDialog = host.__CONSORSOFFICE_CREATE_HELP_DIALOG__?.({
+        document,
+        shellChrome,
+      }) || null;
+      helpDialog?.bind?.();
+      overviewRuler = host.__CONSORSOFFICE_CREATE_COPILOT_OVERVIEW_RULER__?.({
+        document,
+        getSheetController: () => sheetController,
+        setStatusFeedback,
+      }) || null;
+      overviewRuler?.bind?.();
       setupSmartAndSecurityHandlers();
       setupCommandPaletteHandlers();
       syncSlideStageMaxWidth();

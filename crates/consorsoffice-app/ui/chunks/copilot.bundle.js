@@ -23022,7 +23022,17 @@
       read_hwp_outline: (args) => extOps.readHwpOutlineTool?.(args) || Promise.resolve({ outlineSummary: "", items: [] }),
       read_hwp_table_rows: (args) => extOps.readHwpTableRowsTool?.(args) || Promise.resolve({ rows: [], lines: [] }),
       read_hwp_fields: (args) => extOps.readHwpFieldsTool?.(args) || Promise.resolve({ fields: [], fieldMap: Object.create(null), count: 0, lines: [] }),
-      verify_doc_numbers: (args, ctx) => extOps.verifyDocNumbersTool?.(ctx?.mod || getActiveModule(), args, docBlocksOf) || Promise.resolve({ ok: true, matched: [], mismatched: [], lines: [] }),
+      verify_doc_numbers: async (args, ctx) => {
+        const mod = ctx?.mod || getActiveModule();
+        const result = await (extOps.verifyDocNumbersTool?.(mod, args, docBlocksOf) || Promise.resolve({ ok: true, matched: [], mismatched: [], lines: [] }));
+        if (mod === "DOC" || mod === "SHEET") {
+          host.__CONSORSOFFICE_COPILOT_OVERVIEW_RULER__?.syncFromCopilot?.({
+            module: mod,
+            mismatches: Array.isArray(result?.mismatched) ? result.mismatched : [],
+          });
+        }
+        return result;
+      },
       read_base_records: (args) => extOps.readBaseRecordsTool(args),
       read_slides: (args) => slideRead.readSlidesTool(args),
       read_sheet_range: (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
@@ -39394,7 +39404,14 @@
       restoreSnapshot: deps.restoreWorkspaceSnapshot, applyDocBlockDelta, revertHwpEdit, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
       getHistoryMutationEpoch: deps.getHistoryMutationEpoch, getActiveModule,
       syncAfterRestore: (mod) => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document); if (mod === "SHEET" || getActiveModule() === "SHEET") void deps.getSheetController?.()?.recalculateActiveSheetFormulas?.({ updateFocusedDisplay: true }); deps.noteActivity?.(); syncSelectionBadge({ forcePages: true }); },
-      onChange: () => revisionsPanel?.render(),
+      onChange: () => {
+        revisionsPanel?.render();
+        const mod = getActiveModule();
+        if (mod === "DOC" || mod === "SHEET") {
+          const list = typeof revisionStore?.list === "function" ? revisionStore.list() : [];
+          host.__CONSORSOFFICE_COPILOT_OVERVIEW_RULER__?.syncFromCopilot?.({ module: mod, revisions: list });
+        }
+      },
     }) || null;
     const onAiEditCommitted = (info) => revisionStore?.recordAiEdit(info);
     const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);

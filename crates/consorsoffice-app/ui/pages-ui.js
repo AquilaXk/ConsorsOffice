@@ -498,6 +498,7 @@
       }
       const insp = byId("pages-inspector");
       if (insp) insp.hidden = !(isPages && inspectorOpen);
+      applyToolbarCustomization(isPages);
       host.__CONSORSOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(doc);
       const toggleItem = doc.querySelector("[data-pages-inspector-toggle]");
       if (toggleItem) toggleItem.setAttribute("aria-checked", isPages && inspectorOpen ? "true" : "false");
@@ -703,10 +704,218 @@
       (menu.querySelector(".eo-ribbon-popup-item") || menu).focus?.();
     }
 
+    // ---- Pages 도구 막대 사용자화 (PD-399, localStorage 저장) ------------------------------------------
+    const TOOLBAR_CUSTOM_KEY = "consorsoffice.pages.toolbar-custom.v1";
+    const TOOLBAR_CUSTOM_DIALOG = "pages-toolbar-custom-dialog";
+    const PAGES_TOOLBAR_ITEMS = Object.freeze([
+      { key: "view", label: "보기", selector: '#icon-toolbar [data-pages-tool="view"]' },
+      { key: "zoom", label: "확대/축소", selector: '#icon-toolbar [data-pages-tool="zoom"]' },
+      { key: "insert", label: "삽입", selector: '#icon-toolbar [data-pages-tool="insert"]' },
+      { key: "format", label: "서식", selector: '#icon-toolbar [data-pages-sidebar-toggle="format"]' },
+      { key: "document", label: "문서", selector: '#icon-toolbar [data-pages-sidebar-toggle="document"]' },
+    ]);
+    const PAGES_TOOLBAR_KEYS = new Set(PAGES_TOOLBAR_ITEMS.map((item) => item.key));
+    const DEFAULT_TOOLBAR_ORDER = PAGES_TOOLBAR_ITEMS.map((item) => item.key);
+    let draftToolbarState = null;
+    let toolbarCustomBound = false;
+
+    function normalizeToolbarConfig(raw) {
+      const order = [];
+      const seen = new Set();
+      if (Array.isArray(raw?.order)) {
+        for (const key of raw.order) {
+          if (typeof key === "string" && PAGES_TOOLBAR_KEYS.has(key) && !seen.has(key)) {
+            seen.add(key);
+            order.push(key);
+          }
+        }
+      }
+      for (const key of DEFAULT_TOOLBAR_ORDER) {
+        if (!seen.has(key)) order.push(key);
+      }
+      const hidden = [];
+      const hiddenSeen = new Set();
+      if (Array.isArray(raw?.hidden)) {
+        for (const key of raw.hidden) {
+          if (typeof key === "string" && PAGES_TOOLBAR_KEYS.has(key) && !hiddenSeen.has(key)) {
+            hiddenSeen.add(key);
+            hidden.push(key);
+          }
+        }
+      }
+      return { order, hidden };
+    }
+
+    function loadToolbarConfig() {
+      try {
+        const raw = host.localStorage?.getItem?.(TOOLBAR_CUSTOM_KEY);
+        if (!raw) return normalizeToolbarConfig(null);
+        return normalizeToolbarConfig(JSON.parse(raw));
+      } catch {
+        return normalizeToolbarConfig(null);
+      }
+    }
+
+    function saveToolbarConfig(config) {
+      const clean = normalizeToolbarConfig(config);
+      try {
+        host.localStorage?.setItem?.(TOOLBAR_CUSTOM_KEY, JSON.stringify(clean));
+      } catch {
+        // Storage unavailable
+      }
+      return clean;
+    }
+
+    function applyToolbarCustomization(activePages = isPagesActive()) {
+      const config = loadToolbarConfig();
+      const hiddenSet = new Set(config.hidden);
+      const group = doc.querySelector('#icon-toolbar .tb-group[data-kinds="PAGES"]');
+      const byKey = new Map();
+      for (const item of PAGES_TOOLBAR_ITEMS) {
+        const btn = doc.querySelector(item.selector);
+        if (btn) byKey.set(item.key, btn);
+      }
+      if (!activePages) {
+        for (const key of DEFAULT_TOOLBAR_ORDER) {
+          const btn = byKey.get(key);
+          if (!btn) continue;
+          if (btn.dataset.pagesCustomHidden === "1") {
+            delete btn.dataset.pagesCustomHidden;
+            btn.hidden = false;
+          }
+          if (group && btn.parentElement === group) group.appendChild(btn);
+        }
+        return config;
+      }
+      for (const key of config.order) {
+        const btn = byKey.get(key);
+        if (!btn) continue;
+        const hide = hiddenSet.has(key);
+        btn.hidden = hide;
+        if (hide) btn.dataset.pagesCustomHidden = "1";
+        else delete btn.dataset.pagesCustomHidden;
+        if (group && btn.parentElement === group) group.appendChild(btn);
+      }
+      return config;
+    }
+
+    function renderToolbarCustomList() {
+      const list = byId("pages-toolbar-custom-list");
+      const status = byId("pages-toolbar-custom-status");
+      if (!list || !draftToolbarState) return;
+      list.replaceChildren();
+      const hiddenSet = new Set(draftToolbarState.hidden);
+      const itemMap = new Map(PAGES_TOOLBAR_ITEMS.map((item) => [item.key, item]));
+      draftToolbarState.order.forEach((key, idx) => {
+        const item = itemMap.get(key);
+        if (!item) return;
+        const row = doc.createElement("div");
+        row.className = "pages-tb-custom-row";
+        row.dataset.pagesTbKey = key;
+
+        const label = doc.createElement("label");
+        label.className = "dialog-checkbox";
+        const cb = doc.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = !hiddenSet.has(key);
+        cb.dataset.pagesTbVisible = key;
+        cb.addEventListener("change", () => {
+          const next = new Set(draftToolbarState.hidden);
+          if (cb.checked) next.delete(key);
+          else next.add(key);
+          draftToolbarState.hidden = Array.from(next);
+          if (status) status.textContent = `표시 ${draftToolbarState.order.length - draftToolbarState.hidden.length} / ${draftToolbarState.order.length}`;
+        });
+        const span = doc.createElement("span");
+        span.textContent = item.label;
+        label.appendChild(cb);
+        label.appendChild(span);
+
+        const group = doc.createElement("div");
+        group.className = "dialog-btn-group";
+        const upBtn = doc.createElement("button");
+        upBtn.type = "button";
+        upBtn.className = "dialog-btn";
+        upBtn.textContent = "위로";
+        upBtn.disabled = idx === 0;
+        upBtn.dataset.pagesTbMove = "up";
+        upBtn.setAttribute("aria-label", `${item.label} 위로 이동`);
+        upBtn.addEventListener("click", () => {
+          if (idx <= 0) return;
+          const arr = draftToolbarState.order;
+          [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+          renderToolbarCustomList();
+        });
+        const downBtn = doc.createElement("button");
+        downBtn.type = "button";
+        downBtn.className = "dialog-btn";
+        downBtn.textContent = "아래로";
+        downBtn.disabled = idx === draftToolbarState.order.length - 1;
+        downBtn.dataset.pagesTbMove = "down";
+        downBtn.setAttribute("aria-label", `${item.label} 아래로 이동`);
+        downBtn.addEventListener("click", () => {
+          if (idx >= draftToolbarState.order.length - 1) return;
+          const arr = draftToolbarState.order;
+          [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+          renderToolbarCustomList();
+        });
+        group.appendChild(upBtn);
+        group.appendChild(downBtn);
+
+        row.appendChild(label);
+        row.appendChild(group);
+        list.appendChild(row);
+      });
+      if (status) status.textContent = `표시 ${draftToolbarState.order.length - draftToolbarState.hidden.length} / ${draftToolbarState.order.length}`;
+    }
+
+    function bindToolbarCustomDialog() {
+      if (toolbarCustomBound) return;
+      const dlg = byId(TOOLBAR_CUSTOM_DIALOG);
+      if (!dlg) return;
+      toolbarCustomBound = true;
+      byId("btn-pages-toolbar-reset")?.addEventListener("click", () => {
+        draftToolbarState = normalizeToolbarConfig(null);
+        renderToolbarCustomList();
+      });
+      byId("btn-pages-toolbar-ok")?.addEventListener("click", () => {
+        if (draftToolbarState) {
+          saveToolbarConfig(draftToolbarState);
+          applyToolbarCustomization(isPagesActive());
+        }
+        dlg.close?.();
+      });
+      for (const closer of dlg.querySelectorAll("[data-dialog-close]")) {
+        closer.addEventListener("click", () => dlg.close?.());
+      }
+    }
+
+    function openToolbarCustomizeDialog() {
+      const dlg = byId(TOOLBAR_CUSTOM_DIALOG);
+      if (!dlg) return false;
+      host.__CONSORSOFFICE_DIALOG_LAZY__?.hydrateDialog?.(TOOLBAR_CUSTOM_DIALOG, doc);
+      bindToolbarCustomDialog();
+      draftToolbarState = loadToolbarConfig();
+      renderToolbarCustomList();
+      if (typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
+      byId("btn-pages-toolbar-ok")?.focus?.();
+      return true;
+    }
+
     let toolbarBound = false;
     function bindPagesToolbar() {
       if (toolbarBound) return;
       toolbarBound = true;
+      for (const menuEl of doc.querySelectorAll("[data-pages-toolbar-customize]")) {
+        menuEl.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          host.__CONSORSOFFICE_CLOSE_MENUS__?.(doc);
+          openToolbarCustomizeDialog();
+        });
+      }
+      const lazy = host.__CONSORSOFFICE_DIALOG_LAZY__;
+      if (lazy?.onHydrate) lazy.onHydrate(TOOLBAR_CUSTOM_DIALOG, bindToolbarCustomDialog, doc);
+      else bindToolbarCustomDialog();
       for (const btn of doc.querySelectorAll("[data-pages-tool]")) {
         btn.addEventListener("click", (ev) => {
           ev.stopPropagation?.();
@@ -989,6 +1198,10 @@
       applyTextFillMode: (mode, imageDataUrl) => extras?.applyTextFillMode(mode, imageDataUrl) ?? false,
       enhanceSlideLayoutPicker,
       setInspectorOpen: (v) => { inspectorOpen = Boolean(v); },
+      openToolbarCustomizeDialog,
+      applyToolbarCustomization,
+      loadToolbarConfig,
+      saveToolbarConfig,
     };
   }
 

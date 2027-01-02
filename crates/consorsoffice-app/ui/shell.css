@@ -7866,3 +7866,169 @@ dialog#sheet-analysis-dialog[open] .dialog-wrap .custom-select[data-select-id="s
 dialog#sheet-cfq-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-cfq-format-select"],
 dialog#slide-wa-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-wa-warp"],
 dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-adv-update-style-match"] { letter-spacing: -0.09em; }
+
+/* PDF 지우개(화이트아웃)·필기(잉크) 오버레이 및 도구 컨트롤 */
+#pdf-toolbar .pdf-ink-width-select,
+#pdf-toolbar .custom-select[data-select-id="pdf-ink-width"] {
+  width: var(--pdf-ink-width-combo);
+}
+#pdf-toolbar .pdf-ink-color-select,
+#pdf-toolbar .custom-select[data-select-id="pdf-ink-color"] {
+  width: var(--control-width-sm);
+}
+#pdf-page-card {
+  position: relative;
+}
+.pdf-ink-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  touch-action: none;
+}
+.pdf-ink-layer[hidden] {
+  display: none;
+}
+#pdf-page-card[data-pdf-tool="ink"] .pdf-ink-layer,
+#pdf-page-card[data-pdf-tool="eraser"] .pdf-ink-layer {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.pdf-whiteout-rect {
+  fill: var(--doc-paper);
+  stroke: var(--ui-border-subtle);
+  stroke-width: var(--control-border-width);
+}
+.pdf-ink-path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* F1 오프라인 내장 도움말 대화상자 */
+#help-dialog {
+  width: min(var(--help-dialog-width), calc(100vw - var(--space-12)));
+}
+#help-dialog #help-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#help-dialog #help-index-list {
+  height: var(--help-list-height);
+  max-height: var(--help-list-height);
+  overflow-y: auto;
+  padding: 0;
+}
+#help-dialog .help-index-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--control-font-size);
+  color: var(--ui-text);
+}
+#help-dialog .help-index-table th,
+#help-dialog .help-index-table td {
+  padding: var(--list-row-padding-y) var(--list-row-padding-x);
+  border-bottom: var(--control-border-width) solid var(--ui-border-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+#help-dialog .help-index-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--ui-bg-light);
+  font-weight: 600;
+  color: var(--ui-text-secondary);
+}
+#help-dialog .help-index-table th:first-child,
+#help-dialog .help-index-table td:first-child {
+  width: var(--help-col-module-width);
+  white-space: nowrap;
+}
+#help-dialog .help-index-table th:last-child,
+#help-dialog .help-index-table td:last-child {
+  width: var(--help-col-shortcut-width);
+  white-space: nowrap;
+  color: var(--ui-text-secondary);
+}
+#help-dialog .help-index-table tbody tr:hover {
+  background: var(--ui-hover);
+}
+dialog#help-dialog[open] .dialog-wrap .custom-select[data-select-id="help-module-select"] {
+  flex: none;
+  width: var(--control-width-md);
+  min-width: 0;
+}
+
+/* 슬라이드 쇼 설정 대화상자 모니터·해상도 콤보 및 리본 */
+dialog#slide-show-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-show-monitor"] {
+  flex: none;
+  width: var(--control-width-md);
+  min-width: 0;
+}
+dialog#slide-show-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-show-resolution"] {
+  flex: none;
+  width: var(--control-width-lg);
+  min-width: 0;
+}
+
+/* Pages 도형 마스크 사용자 지정 다각형·자유 곡선 편집 영역 */
+#doc-mask-shape-dialog .doc-mask-custom-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dialog-row-gap);
+}
+#doc-mask-shape-dialog .doc-mask-custom-panel[hidden] {
+  display: none;
+}
+#doc-mask-shape-dialog #doc-mask-points-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#doc-mask-shape-dialog .doc-mask-canvas {
+  width: var(--modal-mask-canvas-size);
+  height: var(--modal-mask-canvas-size);
+  border: var(--control-border-width) solid var(--ui-border);
+  border-radius: var(--control-radius);
+  background: var(--ui-surface);
+  cursor: crosshair;
+  display: block;
+}
+#doc-mask-shape-dialog .doc-mask-preview-poly {
+  fill: var(--ui-accent-bg);
+  stroke: var(--accent-primary);
+  stroke-width: var(--control-border-width);
+}
+#doc-mask-shape-dialog .doc-mask-vertex {
+  fill: var(--accent-strong);
+  stroke: var(--ui-surface);
+  stroke-width: var(--control-border-width);
+}
+
+/* Pages 도구 막대 사용자화 대화상자 */
+#pages-toolbar-custom-dialog {
+  width: min(var(--pages-toolbar-dialog-width), calc(100vw - var(--space-12)));
+}
+#pages-toolbar-custom-dialog #pages-toolbar-custom-list {
+  height: var(--pages-toolbar-list-height);
+  max-height: var(--pages-toolbar-list-height);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+#pages-toolbar-custom-dialog .pages-tb-custom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dialog-gap);
+}
+#pages-toolbar-custom-dialog .pages-tb-custom-row > .dialog-checkbox {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#pages-toolbar-custom-dialog #btn-pages-toolbar-reset {
+  margin-right: auto;
+}

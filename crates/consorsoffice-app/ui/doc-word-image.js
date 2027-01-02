@@ -26,7 +26,7 @@
   // The picture takes `layout`: its data, its class, transform, clipPath, zIndex, and floating offsets.
   function applyLayout(img, layout) {
     const wasSelected = Boolean(img.classList?.contains?.("eo-doc-obj-selected"));
-    for (const key of ["eoImageWrap", "eoImageCrop", "eoImageRotation", "eoImageFlipH", "eoImageFlipV", "eoImagePosX", "eoImagePosY", "eoImageMask", "eoObjZ", "eoObjLocked", "eoObjHidden", "eoObjGroup"]) {
+    for (const key of ["eoImageWrap", "eoImageCrop", "eoImageRotation", "eoImageFlipH", "eoImageFlipV", "eoImagePosX", "eoImagePosY", "eoImageMask", "eoImageMaskPoints", "eoObjZ", "eoObjLocked", "eoObjHidden", "eoObjGroup"]) {
       delete img.dataset[key];
     }
     Object.assign(img.dataset, M().imageData(layout));
@@ -303,6 +303,7 @@
     change(env, (next) => {
       next.crop = { left: 0, top: 0, right: 0, bottom: 0 };
       delete next.maskShape;
+      delete next.maskPoints;
     }, "마스크 해제");
   });
   commands?.register("image-original-size", (env) => {

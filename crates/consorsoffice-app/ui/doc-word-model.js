@@ -172,7 +172,44 @@
   // ---- pictures: wrap, crop and rotation (the data of `img.doc-inline-image`; the engine keeps the same three)
 
   const IMAGE_WRAPS = ["inline", "square", "topBottom", "behind", "front"];
-  const MASK_SHAPES = ["ellipse", "roundRect", "triangle", "diamond", "star5", "hexagon", "rtTriangle"];
+  const MASK_SHAPES = ["ellipse", "roundRect", "triangle", "diamond", "star5", "hexagon", "rtTriangle", "freeform", "customPolygon"];
+  const CUSTOM_MASK_SHAPES = new Set(["freeform", "customPolygon"]);
+  const DEFAULT_CUSTOM_MASK_POINTS = Object.freeze({
+    freeform: "14,12 42,4 76,10 94,34 88,72 64,94 26,90 6,62",
+    customPolygon: "50,0 100,38 82,100 18,100 0,38",
+  });
+  const MAX_MASK_POINTS = 64;
+  const MIN_MASK_POINTS = 3;
+  const MASK_POINT_RE = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/;
+
+  function sanitizeCustomMaskPoints(raw) {
+    if (typeof raw !== "string") return "";
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 1024 || /[;()'"<>\\]/.test(trimmed)) return "";
+    const tokens = trimmed.split(/\s+/);
+    if (tokens.length < MIN_MASK_POINTS || tokens.length > MAX_MASK_POINTS) return "";
+    const out = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      const m = MASK_POINT_RE.exec(tokens[i]);
+      if (!m) return "";
+      const x = Number(m[1]);
+      const y = Number(m[2]);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) return "";
+      out.push(`${Math.round(x * 10) / 10},${Math.round(y * 10) / 10}`);
+    }
+    return out.join(" ");
+  }
+
+  function maskPointsToClipPath(pointsStr) {
+    const clean = sanitizeCustomMaskPoints(pointsStr);
+    if (!clean) return "";
+    const pairs = clean.split(" ").map((pair) => {
+      const [x, y] = pair.split(",");
+      return `${x}% ${y}%`;
+    });
+    return `polygon(${pairs.join(", ")})`;
+  }
+
   const MASK_CLIP_PATHS = Object.freeze({
     ellipse: "ellipse(50% 50% at 50% 50%)",
     roundRect: "inset(0% round 14%)",
@@ -181,6 +218,8 @@
     star5: "polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%)",
     hexagon: "polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%)",
     rtTriangle: "polygon(0% 0%, 100% 100%, 0% 100%)",
+    freeform: maskPointsToClipPath(DEFAULT_CUSTOM_MASK_POINTS.freeform),
+    customPolygon: maskPointsToClipPath(DEFAULT_CUSTOM_MASK_POINTS.customPolygon),
   });
   const MAX_CROP_SIDE = 99000;
   const MAX_POS_EMU = 20000000;
@@ -217,6 +256,9 @@
     const posXEmu = wrap === "inline" ? undefined : parsePosEmu(data.eoImagePosX);
     const posYEmu = wrap === "inline" ? undefined : parsePosEmu(data.eoImagePosY);
     const maskShape = MASK_SHAPES.includes(data.eoImageMask) ? data.eoImageMask : undefined;
+    const maskPoints = maskShape && CUSTOM_MASK_SHAPES.has(maskShape)
+      ? (sanitizeCustomMaskPoints(data.eoImageMaskPoints) || undefined)
+      : undefined;
     const zIndex = parseZIndex(data.eoObjZ);
     const locked = data.eoObjLocked === "1";
     const hidden = data.eoObjHidden === "1";
@@ -230,6 +272,7 @@
       ...(posXEmu !== undefined ? { posXEmu } : {}),
       ...(posYEmu !== undefined ? { posYEmu } : {}),
       ...(maskShape ? { maskShape } : {}),
+      ...(maskPoints ? { maskPoints } : {}),
       ...(zIndex !== undefined ? { zIndex } : {}),
       ...(locked ? { locked: true } : {}),
       ...(hidden ? { hidden: true } : {}),
@@ -239,7 +282,7 @@
 
   // The payload keys of a picture (`wrap`, `crop`, `rotation`, `posXEmu`, `posYEmu`, arrange): only what differs from default.
   function imageFlags(node) {
-    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, zIndex, locked, hidden, groupId } = imageLayoutOf(node);
+    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, maskPoints, zIndex, locked, hidden, groupId } = imageLayoutOf(node);
     const out = {};
     if (wrap !== "inline") out.wrap = wrap;
     if (crop.left || crop.top || crop.right || crop.bottom) out.crop = crop;
@@ -249,6 +292,7 @@
     if (posXEmu !== undefined) out.posXEmu = posXEmu;
     if (posYEmu !== undefined) out.posYEmu = posYEmu;
     if (maskShape) out.maskShape = maskShape;
+    if (maskPoints) out.maskPoints = maskPoints;
     if (zIndex !== undefined) out.zIndex = zIndex;
     if (locked) out.locked = true;
     if (hidden) out.hidden = true;
@@ -260,10 +304,13 @@
 
   // How a layout looks in the editor: wrap class, crop/mask clipPath, rotation transform, zIndex, visibility, lock, and floating offset.
   function imageVisual(layout) {
-    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, zIndex, locked, hidden } = layout;
+    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, maskPoints, zIndex, locked, hidden } = layout;
     const cut = crop.left || crop.top || crop.right || crop.bottom;
+    const customClip = maskShape && CUSTOM_MASK_SHAPES.has(maskShape) && maskPoints
+      ? maskPointsToClipPath(maskPoints)
+      : "";
     const clipPath = maskShape
-      ? MASK_CLIP_PATHS[maskShape] || ""
+      ? (customClip || MASK_CLIP_PATHS[maskShape] || "")
       : cut
         ? "inset(" + [crop.top, crop.right, crop.bottom, crop.left].map(permille).join(" ") + ")"
         : "";
@@ -288,7 +335,7 @@
   // The data of a layout on a picture element or a spec (`target.dataset` / `spec.data`); the defaults leave no data.
   function imageData(layout) {
     const data = {};
-    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, zIndex, locked, hidden, groupId } = layout;
+    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, maskPoints, zIndex, locked, hidden, groupId } = layout;
     if (wrap !== "inline") data.eoImageWrap = wrap;
     if (crop.left || crop.top || crop.right || crop.bottom) data.eoImageCrop = [crop.left, crop.top, crop.right, crop.bottom].join(",");
     if (rotation) data.eoImageRotation = String(rotation);
@@ -297,6 +344,10 @@
     if (wrap !== "inline" && posXEmu !== undefined) data.eoImagePosX = String(posXEmu);
     if (wrap !== "inline" && posYEmu !== undefined) data.eoImagePosY = String(posYEmu);
     if (maskShape) data.eoImageMask = maskShape;
+    if (maskShape && CUSTOM_MASK_SHAPES.has(maskShape) && maskPoints) {
+      const cleanPts = sanitizeCustomMaskPoints(maskPoints);
+      if (cleanPts) data.eoImageMaskPoints = cleanPts;
+    }
     if (zIndex !== undefined) data.eoObjZ = String(zIndex);
     if (locked) data.eoObjLocked = "1";
     if (hidden) data.eoObjHidden = "1";
@@ -317,6 +368,7 @@
         ...(block.posXEmu !== undefined ? { eoImagePosX: String(block.posXEmu) } : {}),
         ...(block.posYEmu !== undefined ? { eoImagePosY: String(block.posYEmu) } : {}),
         ...(block.maskShape ? { eoImageMask: String(block.maskShape) } : {}),
+        ...(block.maskPoints ? { eoImageMaskPoints: String(block.maskPoints) } : {}),
         ...(block.zIndex !== undefined ? { eoObjZ: String(block.zIndex) } : {}),
         ...(block.locked ? { eoObjLocked: "1" } : {}),
         ...(block.hidden ? { eoObjHidden: "1" } : {}),
@@ -420,7 +472,8 @@
   }
 
   host.__CONSORSOFFICE_DOC_WORD_MODEL__ = {
-    FIELD_CLASS, SECTION_BREAKS, IMAGE_WRAPS, MASK_SHAPES, MASK_CLIP_PATHS, MAX_CROP_SIDE, MAX_POS_EMU, MAX_Z_INDEX, MAX_GROUP_ID,
+    FIELD_CLASS, SECTION_BREAKS, IMAGE_WRAPS, MASK_SHAPES, MASK_CLIP_PATHS, DEFAULT_CUSTOM_MASK_POINTS, MAX_CROP_SIDE, MAX_POS_EMU, MAX_Z_INDEX, MAX_GROUP_ID,
+    sanitizeCustomMaskPoints, maskPointsToClipPath,
     isBookmarkName, isFieldCode, runSpecs, paragraph, table, carry, sameMarks, applyMarks, bookmarkRun, paragraphFlags, tableFlags,
     imageLayoutOf, imageFlags, imageVisual, imageData, image, chartSpec, outlineLevelOf, isOutlineExcludedNode,
   };

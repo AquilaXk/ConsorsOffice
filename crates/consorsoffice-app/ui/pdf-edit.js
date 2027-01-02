@@ -177,6 +177,38 @@
       return redactionRegions.map((r) => ({ ...r }));
     }
 
+    function replaceRedactionRegions(list) {
+      if (!active) return [];
+      const items = Array.isArray(list) ? list : [];
+      const next = [];
+      for (let i = 0; i < items.length && next.length < MAX_REDACTION_REGIONS; i += 1) {
+        const region = items[i];
+        if (!region || typeof region !== "object") continue;
+        const page = Number(region.page);
+        if (!Number.isSafeInteger(page) || page < 1 || (lastPageCount > 0 && page > lastPageCount)) continue;
+        const x = Number(region.x);
+        const y = Number(region.y);
+        const width = Number(region.width ?? region.w);
+        const height = Number(region.height ?? region.h);
+        if (
+          !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(width) || !Number.isFinite(height) ||
+          width <= 0 || height <= 0 ||
+          Math.abs(x) > MAX_REDACT_COORD_PT || Math.abs(y) > MAX_REDACT_COORD_PT ||
+          width > MAX_REDACT_COORD_PT || height > MAX_REDACT_COORD_PT
+        ) continue;
+        next.push({
+          page,
+          x: x === 0 ? 0 : x,
+          y: y === 0 ? 0 : y,
+          width,
+          height,
+          verifyZeroResidual: region.verifyZeroResidual !== false,
+        });
+      }
+      redactionRegions = next;
+      return getRedactionRegions();
+    }
+
     // Updates an AcroForm field value (`/Tx`, `/Btn`, `/Ch`) by field name and syncs any matching
     // studio input (PD-1133 / PD-1158). Fails closed on invalid names/values or inactive session.
     function setFormFieldValue(fieldName, value) {
@@ -465,6 +497,7 @@
       splitMerge,
       addRedactionRegion,
       getRedactionRegions,
+      replaceRedactionRegions,
       setFormFieldValue,
     });
   }

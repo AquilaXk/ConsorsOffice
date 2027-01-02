@@ -324,7 +324,9 @@ test("C28 SLIDE 슬라이드 쇼 탭과 C29 SLIDE 보기 탭이 발표자 도구
     assert.ok(ribbonButton(document, label), `SLIDE 슬라이드 쇼: ${label}`);
   }
   const monitor = document.getElementById("slide-ribbon-monitor");
-  assert.deepEqual([...monitor.querySelectorAll("option")].map((o) => o.textContent), ["자동"]);
+  assert.deepEqual([...monitor.querySelectorAll("option")].map((o) => o.textContent), ["자동", "주 모니터", "보조 모니터"]);
+  const resolution = document.getElementById("slide-ribbon-resolution");
+  assert.deepEqual([...resolution.querySelectorAll("option")].map((o) => o.textContent), ["현재 해상도 사용", "1920×1080", "1280×720", "1024×768"]);
   const skip = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="slide-skip-back"]');
   assert.equal(skip.checked, false);
   await toggleCheck(skip);

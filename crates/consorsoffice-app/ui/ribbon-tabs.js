@@ -186,7 +186,28 @@
   }
 
   function buildSlideSlideshowExtras(body) {
-    const monitor = makeSelect("slide-ribbon-monitor", "모니터", [["auto", "자동"]], () => {});
+    const showSettings = () => host.__CONSORSOFFICE_SLIDE_SHOW_SETTINGS__;
+    const currentDisplay = showSettings()?.get?.() || { monitor: "auto", resolution: "current" };
+    const monitor = makeSelect(
+      "slide-ribbon-monitor",
+      "모니터",
+      [["auto", "자동"], ["primary", "주 모니터"], ["secondary", "보조 모니터"]],
+      (val) => {
+        showSettings()?.set?.({ monitor: val });
+        scheduleSync();
+      },
+    );
+    monitor.value = currentDisplay.monitor || "auto";
+    const resolution = makeSelect(
+      "slide-ribbon-resolution",
+      "해상도",
+      [["current", "현재 해상도 사용"], ["1920x1080", "1920×1080"], ["1280x720", "1280×720"], ["1024x768", "1024×768"]],
+      (val) => {
+        showSettings()?.set?.({ resolution: val });
+        scheduleSync();
+      },
+    );
+    resolution.value = currentDisplay.resolution || "current";
     const skip = makeCheck("이전 슬라이드 이동 시 효과 생략", "slide-skip-back", (on) => {
       host.__CONSORSOFFICE_OFFICE_OPTIONS__?.setSlideSkipTransitionOnBack?.(on);
       scheduleSync();
@@ -195,7 +216,11 @@
     const selectWrap = el("span", "eo-ribbon-check-footer");
     selectWrap.appendChild(el("span", "eo-ribbon-field-label", "모니터"));
     selectWrap.appendChild(monitor);
+    const resWrap = el("span", "eo-ribbon-check-footer");
+    resWrap.appendChild(el("span", "eo-ribbon-field-label", "해상도"));
+    resWrap.appendChild(resolution);
     row.appendChild(selectWrap);
+    row.appendChild(resWrap);
     row.appendChild(skip.wrap);
     const g = makeGroup("모니터", row);
     body.appendChild(g);
@@ -333,6 +358,19 @@
       else if (key === "slide-smart") on = host.__CONSORSOFFICE_SLIDE_CANVAS__?.isSnapEnabled?.() !== false;
       else if (key === "slide-skip-back") on = host.__CONSORSOFFICE_OFFICE_OPTIONS__?.slideSkipTransitionOnBack?.() === true;
       if (input.checked !== on) input.checked = on;
+    }
+    const display = host.__CONSORSOFFICE_SLIDE_SHOW_SETTINGS__?.get?.();
+    if (display) {
+      const ribMon = document.getElementById("slide-ribbon-monitor");
+      if (ribMon && document.activeElement !== ribMon && ribMon.value !== display.monitor) {
+        ribMon.value = display.monitor;
+        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(ribMon);
+      }
+      const ribRes = document.getElementById("slide-ribbon-resolution");
+      if (ribRes && document.activeElement !== ribRes && ribRes.value !== display.resolution) {
+        ribRes.value = display.resolution;
+        host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(ribRes);
+      }
     }
     const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
     const slide = current.module === "SLIDE" ? canvas?.currentSlide?.() : null;

@@ -1905,7 +1905,17 @@
       read_hwp_outline: (args) => extOps.readHwpOutlineTool?.(args) || Promise.resolve({ outlineSummary: "", items: [] }),
       read_hwp_table_rows: (args) => extOps.readHwpTableRowsTool?.(args) || Promise.resolve({ rows: [], lines: [] }),
       read_hwp_fields: (args) => extOps.readHwpFieldsTool?.(args) || Promise.resolve({ fields: [], fieldMap: Object.create(null), count: 0, lines: [] }),
-      verify_doc_numbers: (args, ctx) => extOps.verifyDocNumbersTool?.(ctx?.mod || getActiveModule(), args, docBlocksOf) || Promise.resolve({ ok: true, matched: [], mismatched: [], lines: [] }),
+      verify_doc_numbers: async (args, ctx) => {
+        const mod = ctx?.mod || getActiveModule();
+        const result = await (extOps.verifyDocNumbersTool?.(mod, args, docBlocksOf) || Promise.resolve({ ok: true, matched: [], mismatched: [], lines: [] }));
+        if (mod === "DOC" || mod === "SHEET") {
+          host.__CONSORSOFFICE_COPILOT_OVERVIEW_RULER__?.syncFromCopilot?.({
+            module: mod,
+            mismatches: Array.isArray(result?.mismatched) ? result.mismatched : [],
+          });
+        }
+        return result;
+      },
       read_base_records: (args) => extOps.readBaseRecordsTool(args),
       read_slides: (args) => slideRead.readSlidesTool(args),
       read_sheet_range: (args) => sheetOps.readSheetRangeTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),

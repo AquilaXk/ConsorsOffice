@@ -3,10 +3,10 @@
   "generator": "scripts/build-ui-chunks.mjs",
   "totals": {
     "chunkCount": 5,
-    "bundledFileCount": 323,
-    "totalSourceBytes": 6869802,
-    "totalBundleBytes": 6888323,
-    "lazySourceBytes": 446628
+    "bundledFileCount": 327,
+    "totalSourceBytes": 6931072,
+    "totalBundleBytes": 6949847,
+    "lazySourceBytes": 448218
   },
   "chunks": [
     {
@@ -15,9 +15,9 @@
       "lazy": true,
       "output": "chunks/base-board.bundle.js",
       "fileCount": 15,
-      "sourceBytes": 446628,
-      "bundleBytes": 448604,
-      "sha256": "a1f3699cc49eace532390ade68e958d8bc04f0a447bb6421e906040c0821121d",
+      "sourceBytes": 448218,
+      "bundleBytes": 450194,
+      "sha256": "f1230e001d5db0900c3d11d67366df9477e788132d954548f20e4332b913c1ee",
       "files": [
         "base-model.js",
         "base-query-cache.js",
@@ -41,10 +41,10 @@
       "domain": "doc",
       "lazy": false,
       "output": "chunks/doc-core.bundle.js",
-      "fileCount": 41,
-      "sourceBytes": 1089398,
-      "bundleBytes": 1092919,
-      "sha256": "c6e17f20313f6b1d754e88d3132c14f940019f4e520bf3757d5b765e67148307",
+      "fileCount": 44,
+      "sourceBytes": 1135859,
+      "bundleBytes": 1139555,
+      "sha256": "75f6d4e20231bcdbe55fda59ff6e0bdb02731fd2ace6110170ba5e69816bd760",
       "files": [
         "doc-batch.js",
         "doc-open-type.js",
@@ -86,7 +86,10 @@
         "doc-page-overlays.js",
         "doc-page-print.js",
         "doc-ribbon-custom.js",
-        "pdf-window-split.js"
+        "pdf-window-split.js",
+        "pdf-studio.js",
+        "help-dialog.js",
+        "engine-preview.js"
       ]
     },
     {
@@ -321,10 +324,10 @@
       "domain": "copilot",
       "lazy": false,
       "output": "chunks/copilot.bundle.js",
-      "fileCount": 64,
-      "sourceBytes": 1858797,
-      "bundleBytes": 1858149,
-      "sha256": "638694cb4e95ba7c40768a754044e3d2f202032dfb9b4ab30abf95403ca7eb05",
+      "fileCount": 65,
+      "sourceBytes": 1872016,
+      "bundleBytes": 1871447,
+      "sha256": "4b884fd16df6ff6665e16bb6c08a316accb5e2f38fa03bb87dd15a44e9a41a72",
       "files": [
         "copilot-catalog.js",
         "copilot-text.js",
@@ -389,7 +392,8 @@
         "copilot-revisions.js",
         "copilot-mcp-ui.js",
         "copilot-plus-menu.js",
-        "copilot-ui.js"
+        "copilot-ui.js",
+        "copilot-overview-ruler.js"
       ]
     }
   ]

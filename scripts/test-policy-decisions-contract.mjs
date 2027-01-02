@@ -61,7 +61,7 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.deepEqual(checkPolicyDecisions(REPO), []);
   const stats = policyDecisionStats(REPO);
   assert.equal(stats.duplicates, 0);
-  assert.equal(stats.max, 1223);
+  assert.equal(stats.max, 1226);
   assert.ok(stats.sections >= 997);  assert.deepEqual(stats.vacant, [...KNOWN_VACANT_PD_NUMBERS].sort((a, b) => a - b));  const policy = fs.readFileSync(path.join(REPO, ...POLICY_REL.split("/")), "utf8");  const { sections, legacyIds } = parsePolicyDecisions(policy);
   const byNumber = new Map(sections.map((section) => [section.number, section]));
   assert.match(byNumber.get(1002).title, /^DOC 페이지 설정 대화상자 3탭/);
@@ -157,6 +157,9 @@ test("the repository policy decisions pass the contract and keep the repaired nu
   assert.match(byNumber.get(1221).title, /^Phase B 구 엔진 4종/);
   assert.match(byNumber.get(1222).title, /^Wave C 비시각 백엔드 일괄 완료/);
   assert.match(byNumber.get(1223).title, /^Phase B 최종 클린 릴리스 바이너리 크기 실측/);
+  assert.match(byNumber.get(1224).title, /^`pgx2` 2\.1\.0 워크스페이스 업그레이드/);
+  assert.match(byNumber.get(1225).title, /^3OS 결정적 번들 폰트 렌더링/);
+  assert.match(byNumber.get(1226).title, /^QA 승인 시각 UI 일괄 반영/);
   assert.match(byNumber.get(1105).title, /^DOC 페이지 테두리 잔여 완전 번들/);
   assert.match(byNumber.get(1106).title, /^SHEET 보기 ▸ 창 범위 밖 확정/);
   assert.match(byNumber.get(1107).title, /^SLIDE 도형 서식 열 창과 열 사이 기본 간격/);

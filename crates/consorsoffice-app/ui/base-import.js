@@ -378,6 +378,7 @@
     let decoded = null;
     let selectedFileName = "";
     let dlg = null;
+    let prevFocusEl = null;
 
     const byId = (id) => doc?.getElementById?.(id) || null;
     const el = (tag, cls, text) => {
@@ -391,15 +392,23 @@
       return parent;
     };
 
+    function restoreFocus() {
+      const target = prevFocusEl;
+      prevFocusEl = null;
+      if (target && typeof target.focus === "function" && target.isConnected !== false) target.focus();
+    }
+
     function closeDlg() {
       if (!dlg) return;
       if (typeof dlg.close === "function" && dlg.open) dlg.close();
       else dlg.removeAttribute?.("open");
+      restoreFocus();
     }
 
     function openDlg() {
       if (!dlg) ensureDialog();
       if (!dlg) return;
+      if (!dlg.open) prevFocusEl = doc?.activeElement || null;
       decoded = null;
       selectedFileName = "";
       const fileInp = byId("base-import-file");
@@ -424,6 +433,7 @@
       if (applyBtn) applyBtn.disabled = true;
       if (typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
       else dlg.setAttribute?.("open", "");
+      byId("base-import-file")?.focus?.();
     }
 
     function updatePreview() {
@@ -582,6 +592,8 @@
       preview.id = "base-import-preview";
       const status = el("p", "base-import-status", "");
       status.id = "base-import-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
 
       const body = appendAll(el("div", "dialog-body"),
         mkRow("파일 (CSV·TSV·XLSX)", fileInp), sheetRow, mkRow("가져오기 방식", modeSel), nameRow, hdrLbl, preview, status
@@ -605,6 +617,14 @@
       const chrome = shellChrome();
       chrome?.enableDialogDrag?.(dlg);
       chrome?.enableDialogKeys?.(dlg);
+      dlg.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeDlg();
+        }
+      });
+      dlg.addEventListener("close", restoreFocus);
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, dlg);
       return dlg;
     }

@@ -1260,7 +1260,7 @@
   --modal-env-feed-width: 76px;
   --modal-env-preview-height: 76px;
   --modal-env-feed-tile-size: 52px;
-  --modal-lbl-opt-width: 472px;
+  --modal-lbl-opt-width: 520px;
   --modal-lbl-list-height: 132px;
   --modal-lbl-detail-width: 520px;
   --modal-lbl-diagram-height: 108px;
@@ -1681,6 +1681,10 @@
   --help-col-shortcut-width: 136px;
   --pages-toolbar-dialog-width: 440px;
   --pages-toolbar-list-height: 280px;
+  --engine-preview-dialog-width: 720px;
+  --engine-preview-stage-height: 420px;
+  --engine-preview-page-info-width: 64px;
+  --modal-doc-styles-width: 420px;
   --modal-mask-canvas-size: 148px;
   --pdf-ink-width-combo: 88px;
 

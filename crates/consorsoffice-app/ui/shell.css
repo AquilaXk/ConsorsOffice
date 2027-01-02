@@ -7570,7 +7570,6 @@ dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-
 dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-paper"],
 dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-text-direction"],
 dialog#doc-mailmerge-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-mailmerge-type"],
-dialog#doc-mask-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-mask-shape-select"],
 dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-addr1"],
 dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-addr2"],
 dialog#doc-match-fields-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-match-city"],
@@ -7733,6 +7732,7 @@ dialog#doc-field-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-fl
 dialog#doc-label-details-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-lbl-detail-page"],
 dialog#doc-label-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-lbl-opt-tray"],
 dialog#doc-layout-settings-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-ls-line-numbers"],
+dialog#doc-mask-shape-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-mask-shape-select"],
 dialog#doc-note-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-note-numbering"],
 dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-a11y-screentip-style"],
 dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-opt-quick-filter"],
@@ -8031,4 +8031,55 @@ dialog#slide-show-dialog[open] .dialog-wrap .custom-select[data-select-id="slide
 }
 #pages-toolbar-custom-dialog #btn-pages-toolbar-reset {
   margin-right: auto;
+}
+
+/* 엔진 일치 미리보기 대화상자 (PD-1225) */
+#engine-preview-dialog {
+  width: min(var(--engine-preview-dialog-width), calc(100vw - var(--space-12)));
+}
+#engine-preview-dialog #engine-preview-page-info {
+  min-width: var(--engine-preview-page-info-width);
+  flex: none;
+  width: auto;
+}
+#engine-preview-dialog .engine-preview-stage {
+  height: var(--engine-preview-stage-height);
+  max-height: var(--engine-preview-stage-height);
+  overflow: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  background: var(--doc-workspace);
+  padding: var(--space-4);
+}
+#engine-preview-dialog .engine-preview-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  background: var(--doc-paper);
+  border: var(--control-border-width) solid var(--ui-border);
+}
+#engine-preview-dialog .engine-preview-img[hidden] {
+  display: none;
+}
+#engine-preview-dialog .engine-preview-hash {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: monospace;
+  font-size: var(--font-size-xs);
+  color: var(--ui-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+dialog#engine-preview-dialog[open] .dialog-wrap .custom-select[data-select-id="engine-preview-dpi"] {
+  flex: none;
+  width: var(--control-width-md);
+  min-width: 0;
+}
+#engine-preview-dialog #btn-engine-preview-refresh {
+  margin-right: auto;
+}
+#doc-styles-dialog {
+  width: min(var(--modal-doc-styles-width), calc(100vw - var(--right-dock-offset) - var(--dialog-viewport-inset)));
 }

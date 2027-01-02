@@ -211,7 +211,23 @@
     const confirmFn = deps.confirm || (async () => false);
     const btoaFn = (bin) => host.btoa(bin);
     const baselines = {};
+    const lastOpenedSources = new Map();
     let converterSource = null;
+
+    function recordLastOpenedSource(mod, format, fileName, sourceBase64) {
+      if (!mod || typeof sourceBase64 !== "string" || !sourceBase64) return;
+      const key = String(mod).toUpperCase();
+      lastOpenedSources.set(key, Object.freeze({
+        sourceBase64,
+        format: String(format || "").toLowerCase(),
+        fileName: String(fileName || ""),
+      }));
+    }
+
+    function getLastOpenedSource(mod) {
+      const key = String(mod || "").toUpperCase();
+      return lastOpenedSources.get(key) || null;
+    }
 
     const feedbackEl = () => document.getElementById("status-command-feedback");
     function setFeedback(text) {
@@ -372,6 +388,9 @@
         });
         // The embedded editor now holds this document, which the converter offers as its source.
         if (opened?.ok && opened.module === "HWP") {
+          if (data.length <= MAX_FILE_BYTES) {
+            recordLastOpenedSource("HWP", extensionOf(name) || "hwpx", name, host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(data, btoaFn));
+          }
           selectConverterFormat(name);
           deps.onOpenedClean?.();
         }
@@ -381,10 +400,11 @@
       if (invalid) return fail(invalid + (name ? " (" + name + ")" : ""));
       const convBox = document.getElementById("conv-result-box");
       const convText = convBox ? convBox.textContent : "";
-      let res, usedOpenPassword = "";
+      let res, usedOpenPassword = "", openedSourceBase64 = "";
       try {
         const rawB64 = typeof options?.sourceBase64 === "string" ? options.sourceBase64 : "";
         const sourceBase64 = rawB64 && Math.abs(Math.floor((rawB64.length * 3) / 4) - data.length) <= 4 ? rawB64 : host.__CONSORSOFFICE_SHEET_UTILS__.bytesToBase64(data, btoaFn);
+        openedSourceBase64 = sourceBase64;
         const baseReq = { action: "decode", fileName: name, sourceBase64, ...GRID_LIMITS };
         const pwdApi = host.__CONSORSOFFICE_OFFICE_PASSWORD__;
         const dec = pwdApi?.decodeWithPassword ? await pwdApi.decodeWithPassword(document, invokeIpc, baseReq, options) : { res: await invokeIpc("convert_document_format", JSON.stringify(baseReq)), usedPassword: "" };
@@ -421,6 +441,11 @@
       }
       if (usedOpenPassword && res.encrypted) host.__CONSORSOFFICE_OFFICE_PASSWORD__?.setForModule?.(res.module, usedOpenPassword);
       else host.__CONSORSOFFICE_OFFICE_PASSWORD__?.clearForModule?.(res.module);
+      if (openedSourceBase64) {
+        const openedFmt = String(res.format || extensionOf(name) || "").toLowerCase();
+        const sourceKey = openedFmt === "pages" ? "PAGES" : res.module;
+        recordLastOpenedSource(sourceKey, openedFmt, name, openedSourceBase64);
+      }
       await deps.onOpenedClean?.();
       // A PDF is also handed to the shell, so that the studio edits its objects (PD-170).
       const pdfEditOpts = res.decryptedPdfBase64 ? { ...(options || {}), decryptedPdfBase64: res.decryptedPdfBase64 } : options;
@@ -567,6 +592,7 @@
     return {
       openDocumentFromBytes, openFile, openFilePicker, bindUi, captureBaselines, markModuleSaved,
       getConverterSource, setConverterSource, clearConverterSource, converterSourceProblem,
+      getLastOpenedSource,
     };
   }
 

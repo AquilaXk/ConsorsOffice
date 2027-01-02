@@ -88,6 +88,9 @@ export const UI_CHUNKS = Object.freeze([
       "doc-page-print.js",
       "doc-ribbon-custom.js",
       "pdf-window-split.js",
+      "pdf-studio.js",
+      "help-dialog.js",
+      "engine-preview.js",
     ]),
   }),
   Object.freeze({
@@ -379,6 +382,7 @@ export const UI_CHUNKS = Object.freeze([
       "copilot-mcp-ui.js",
       "copilot-plus-menu.js",
       "copilot-ui.js",
+      "copilot-overview-ruler.js",
     ]),
   }),
 ]);

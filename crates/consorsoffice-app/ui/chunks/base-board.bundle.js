@@ -3559,6 +3559,7 @@
     let decoded = null;
     let selectedFileName = "";
     let dlg = null;
+    let prevFocusEl = null;
 
     const byId = (id) => doc?.getElementById?.(id) || null;
     const el = (tag, cls, text) => {
@@ -3572,15 +3573,23 @@
       return parent;
     };
 
+    function restoreFocus() {
+      const target = prevFocusEl;
+      prevFocusEl = null;
+      if (target && typeof target.focus === "function" && target.isConnected !== false) target.focus();
+    }
+
     function closeDlg() {
       if (!dlg) return;
       if (typeof dlg.close === "function" && dlg.open) dlg.close();
       else dlg.removeAttribute?.("open");
+      restoreFocus();
     }
 
     function openDlg() {
       if (!dlg) ensureDialog();
       if (!dlg) return;
+      if (!dlg.open) prevFocusEl = doc?.activeElement || null;
       decoded = null;
       selectedFileName = "";
       const fileInp = byId("base-import-file");
@@ -3605,6 +3614,7 @@
       if (applyBtn) applyBtn.disabled = true;
       if (typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
       else dlg.setAttribute?.("open", "");
+      byId("base-import-file")?.focus?.();
     }
 
     function updatePreview() {
@@ -3763,6 +3773,8 @@
       preview.id = "base-import-preview";
       const status = el("p", "base-import-status", "");
       status.id = "base-import-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
 
       const body = appendAll(el("div", "dialog-body"),
         mkRow("파일 (CSV·TSV·XLSX)", fileInp), sheetRow, mkRow("가져오기 방식", modeSel), nameRow, hdrLbl, preview, status
@@ -3786,6 +3798,14 @@
       const chrome = shellChrome();
       chrome?.enableDialogDrag?.(dlg);
       chrome?.enableDialogKeys?.(dlg);
+      dlg.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeDlg();
+        }
+      });
+      dlg.addEventListener("close", restoreFocus);
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, dlg);
       return dlg;
     }
@@ -3929,8 +3949,22 @@
       return (rootEl = pane);
     }
 
-    const openDialog = (dlg) => { if (dlg) { if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute("open", ""); } };
-    const closeDialog = (dlg) => { if (dlg) { if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open"); } };
+    let fieldDialogPrevFocus = null;
+    const restoreFieldDialogFocus = () => {
+      const target = fieldDialogPrevFocus;
+      fieldDialogPrevFocus = null;
+      if (target && typeof target.focus === "function" && target.isConnected !== false) target.focus();
+    };
+    const openDialog = (dlg) => {
+      if (!dlg) return;
+      if (!dlg.open) fieldDialogPrevFocus = doc.activeElement || null;
+      if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute("open", "");
+    };
+    const closeDialog = (dlg) => {
+      if (!dlg) return;
+      if (typeof dlg.close === "function") { if (dlg.open) dlg.close(); } else dlg.removeAttribute("open");
+      restoreFieldDialogFocus();
+    };
 
     function buildShellDom() {
       const container = ensureRoot();
@@ -4008,7 +4042,7 @@
       const typeSelect = mkSel("base-dlg-wide-pick", "필드 유형", "base-field-type");
       for (const ft of M.FIELD_TYPES) addOpt(typeSelect, ft, M.FIELD_TYPE_LABELS[ft]);
       const optsInput = mkInput("base-field-options", "text", "dialog-text-input base-dlg-wide-text", "선택 옵션 (쉼표 구분)");
-      const relSelect = mkSel("base-dlg-wide-pick", "연결 테이블", "base-field-relation-table");
+      const relSelect = mkSel("base-dlg-wide-pick", "관계 테이블", "base-field-relation-table");
       const formulaInput = mkInput("base-field-formula", "text", "dialog-text-input base-dlg-wide-text", "수식");
 
       const reqCheck = mkInput("base-field-required", "checkbox", "", "필수 입력");
@@ -4024,7 +4058,7 @@
       numBoundsRow.id = "base-field-row-num-bounds";
 
       const maxLenInput = mkInput("base-field-max-length", "number", "dialog-input", "최대 글자 수");
-      const statusNote = setAttr(el("p", "dialog-pdf-note", ""), "role", "status");
+      const statusNote = setAttr(setAttr(el("p", "dialog-pdf-note", ""), "role", "status"), "aria-live", "polite");
       statusNote.id = "base-field-dialog-status";
 
       const rowOpts = mkRow("선택 옵션", optsInput, "base-field-row-options");
@@ -4060,6 +4094,17 @@
       );
       appendAll(wrap, titleBar, body, footer);
       dlg.appendChild(wrap);
+      const chrome = deps.shellChrome || host.__CONSORSOFFICE_SHELL_CHROME__;
+      chrome?.enableDialogDrag?.(dlg);
+      chrome?.enableDialogKeys?.(dlg);
+      dlg.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+          ev.preventDefault?.();
+          ev.stopPropagation?.();
+          closeDialog(dlg);
+        }
+      });
+      dlg.addEventListener("close", restoreFieldDialogFocus);
       dlg._syncTypeRows = syncTypeRows;
       return dlg;
     }
@@ -7049,7 +7094,7 @@
         return vals.length > 0 ? { name, values: vals } : null;
       }).filter(Boolean);
       if (categories.length === 0 || series.length === 0) {
-        if ($("board-chart-status")) $("board-chart-status").textContent = "항목과 최소 1개 이상의 숫자 계열을 입력하세요.";
+        if ($("board-chart-status")) $("board-chart-status").textContent = "항목과 숫자 계열 1개 이상이 필요합니다.";
         return;
       }
       const rawType = $("board-chart-type")?.value || "column";
@@ -7215,7 +7260,7 @@
         const data = domEl(doc, "div", { id: "board-chart-data", className: "board-chart-data", role: "grid", "aria-label": "차트 데이터" });
         const body = domEl(doc, "div", { className: "dialog-body board-chart-body" }, [top, data, compat]);
         const { dlg, xBtn } = createDialogShell("board-chart-dialog", "board-chart-dialog-title", "데이터 편집", "btn-board-chart-x", body, [["btn-board-chart-cancel", "취소", false], ["btn-board-chart-ok", "확인", true]]);
-        const status = domEl(doc, "p", { id: "board-chart-status", className: "dialog-pdf-note", role: "status" });
+        const status = domEl(doc, "p", { id: "board-chart-status", className: "dialog-pdf-note", role: "status", "aria-live": "polite" });
         const foot = dlg.querySelector(".dialog-footer");
         if (foot) foot.insertBefore(status, foot.firstChild);
         host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, dlg);

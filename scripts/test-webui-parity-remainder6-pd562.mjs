@@ -133,8 +133,11 @@ test("the slide action dialog supports only 없음 and 하이퍼링크 jumps, an
 
 test("the scope-out window, monitor and Pages toolbar commands are not in the menus", () => {
   const html = read("crates/consorsoffice-app/ui/index.html");
+  const menuStart = html.indexOf('id="menu-bar"');
+  const menuEnd = html.indexOf("</nav>", menuStart);
+  const menuBar = menuStart >= 0 && menuEnd > menuStart ? html.slice(menuStart, menuEnd) : html;
   for (const label of ["해상도", "모니터 선택", "도구 막대 사용자화"]) {
-    assert.equal(html.includes(`>${label}<`), false, label);
+    assert.equal(menuBar.includes(`>${label}<`), false, label);
   }
   // 창 전환 is DOC/PAGES/SHEET/SLIDE/HWP/BASE/BOARD/PDF (PD-1119, PD-1135, PD-1137, PD-1139, PD-1140); START/CONV never expose it.
   const switchLines = html.split(/\r?\n/).filter((line) => line.includes(">창 전환<"));

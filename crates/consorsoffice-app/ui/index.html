@@ -328,6 +328,7 @@
               <div class="md-sep"></div>
               <div class="md-item" data-kinds="DOC PAGES SHEET PDF" data-studio-menu-cmd="view-split" role="menuitem" tabindex="-1"><span class="md-label">창 나누기</span></div>
               <div class="md-item" data-kinds="DOC SHEET PDF" data-studio-menu-cmd="view-outline" role="menuitem" tabindex="-1"><span class="md-label">문서 개요…</span></div>
+              <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE HWP" data-engine-preview-open="true" role="menuitem" tabindex="-1"><span class="md-label">엔진 일치 미리보기…</span></div>
               <div class="md-item" data-kinds="PAGES" data-pages-inspector-toggle="true" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="md-icon"></span><span class="md-label">서식 패널</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="view-page-thumbnails" role="menuitem" tabindex="-1"><span class="md-label">페이지 썸네일</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="view-pages-toc" role="menuitem" tabindex="-1"><span class="md-label">목차 보기</span></div>
@@ -5097,7 +5098,7 @@
             <legend>문서 저장</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-autosave-cloud" type="checkbox" checked /><span>기본적으로 DOC에서 클라우드에 저장된 파일 자동 저장</span></label></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-fmt">다음 형식으로 파일 저장(F):</label><select id="doc-opt-save-fmt" class="sb-combo dialog-select"><option value="docx">Word 문서 (*.docx)</option><option value="odt">OpenDocument 텍스트 (*.odt)</option><option value="hwpx">HWPX 문서 (*.hwpx)</option><option value="rtf">서식 있는 텍스트 (*.rtf)</option></select></div>
-            <div class="dialog-row doc-opt-save-autorecover-row"><label class="dialog-checkbox"><input id="doc-opt-save-autorecover-enabled" type="checkbox" checked /><span>자동 복구 정보 저장 간격(A):</span></label><input id="doc-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분(M)</span></div>
+            <div class="dialog-row doc-opt-save-autorecover-row"><label class="dialog-checkbox"><input id="doc-opt-save-autorecover-enabled" type="checkbox" checked /><span>자동 복구 정보 저장 간격(A):</span></label><input id="doc-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" aria-label="자동 복구 정보 저장 간격(분)" /><span class="dialog-unit">분(M)</span></div>
             <div class="dialog-row doc-opt-save-subrow"><label class="dialog-checkbox"><input id="doc-opt-save-keep-recovered" type="checkbox" checked /><span>저장하지 않고 닫은 경우 마지막으로 자동 복구된 버전 유지(U)</span></label></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-save-autorecover-path">자동 복구 파일 위치(R):</label><input id="doc-opt-save-autorecover-path" class="dialog-text-input" type="text" maxlength="260" autocomplete="off" /><button type="button" id="btn-doc-opt-save-autorecover-browse" class="dialog-btn" data-button-width="lg" disabled>찾아보기(B)…</button></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-save-backstage-off" type="checkbox" /><span>바로 가기 키로 파일을 열거나 저장할 때 Backstage 표시 안 함(S)</span></label></div>
@@ -5238,7 +5239,7 @@
           <fieldset class="dialog-group">
             <legend>표시</legend>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-recent-docs">표시할 최근 문서 수:</label><input id="doc-opt-adv-recent-docs" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
-            <div class="dialog-row doc-opt-adv-recent-row"><label class="dialog-checkbox"><input id="doc-opt-adv-quick-recent" type="checkbox" /><span>빠르게 액세스할 최근 문서 수:</span></label><input id="doc-opt-adv-quick-recent-count" class="dialog-input" type="number" min="0" max="50" step="1" disabled /></div>
+            <div class="dialog-row doc-opt-adv-recent-row"><label class="dialog-checkbox"><input id="doc-opt-adv-quick-recent" type="checkbox" /><span>빠르게 액세스할 최근 문서 수:</span></label><input id="doc-opt-adv-quick-recent-count" class="dialog-input" type="number" min="0" max="50" step="1" aria-label="빠르게 액세스할 최근 문서 수" disabled /></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-pinned-folders">표시할 고정되지 않은 최근 폴더 수:</label><input id="doc-opt-adv-pinned-folders" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-ruler-unit">단위 표시:</label><select id="doc-opt-ruler-unit" class="sb-combo dialog-select"><option value="in">인치</option><option value="cm">센티미터</option><option value="mm">밀리미터</option><option value="pt">포인트</option></select></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-adv-style-area-width">초안 및 개요 보기의 스타일 영역 창 너비:</label><input id="doc-opt-adv-style-area-width" class="dialog-input" type="number" min="0" max="10" step="1" /><span class="dialog-unit">&quot;</span></div>
@@ -5846,7 +5847,7 @@
           <fieldset class="dialog-group">
             <legend>표시</legend>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-recent-docs">표시할 최근 통합 문서 수(R):</label><input id="sheet-opt-recent-docs" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
-            <div class="dialog-row office-opt-adv-recent-row"><label class="dialog-checkbox"><input id="sheet-opt-quick-recent" type="checkbox" /><span>빠르게 액세스할 최근 통합 문서 수(Q):</span></label><input id="sheet-opt-quick-recent-count" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
+            <div class="dialog-row office-opt-adv-recent-row"><label class="dialog-checkbox"><input id="sheet-opt-quick-recent" type="checkbox" /><span>빠르게 액세스할 최근 통합 문서 수(Q):</span></label><input id="sheet-opt-quick-recent-count" class="dialog-input" type="number" min="0" max="50" step="1" aria-label="빠르게 액세스할 최근 통합 문서 수" /></div>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-recent-folders">고정되지 않은 최근에 사용한 폴더 표시 수(E):</label><input id="sheet-opt-recent-folders" class="dialog-input" type="number" min="0" max="50" step="1" /></div>
             <div class="dialog-row"><label class="dialog-label" for="sheet-opt-ruler-unit">눈금자 단위(U):</label><select id="sheet-opt-ruler-unit" class="sb-combo dialog-select"><option value="in">인치</option><option value="cm">센티미터</option><option value="mm">밀리미터</option><option value="pt">포인트</option></select></div>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-formula-bar" type="checkbox" checked /><span>수식 입력줄 표시(U)</span></label></div>
@@ -6792,16 +6793,16 @@
           <fieldset class="doc-font-effects-group">
             <legend>효과</legend>
             <div class="doc-font-style-pair" role="group" aria-label="글꼴 스타일">
-              <button type="button" id="btn-doc-font-bold" class="doc-font-glyph-option" aria-pressed="false" title="굵게"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M12 8h14v1h-14z M12 9h15v1h-15z M12 10h16v1h-16z M12 11h3v7h-3z M23 11h6v1h-6z M25 12h4v1h-4z M26 13h3v2h-3z M25 15h4v2h-4z M23 17h5v1h-5z M12 18h15v1h-15z M12 19h16v1h-16z M12 20h17v1h-17z M12 21h3v7h-3z M24 21h6v1h-6z M26 22h4v1h-4z M27 23h3v2h-3z M26 25h4v2h-4z M24 27h6v1h-6z M12 28h17v1h-17z M12 29h16v1h-16z M12 30h14v1h-14z"/></svg></button>
-              <button type="button" id="btn-doc-font-italic" class="doc-font-glyph-option" aria-pressed="false" title="기울임꼴"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M18 8h12v2h-12z M22 10h4v1h-4z M21 11h5v1h-5z M21 12h4v3h-4z M20 15h4v3h-4z M19 18h4v4h-4z M18 22h4v3h-4z M17 25h4v3h-4z M16 28h4v2h-4z M12 30h12v2h-12z"/></svg></button>
+              <button type="button" id="btn-doc-font-bold" class="doc-font-glyph-option" aria-pressed="false" aria-label="굵게" title="굵게"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M12 8h14v1h-14z M12 9h15v1h-15z M12 10h16v1h-16z M12 11h3v7h-3z M23 11h6v1h-6z M25 12h4v1h-4z M26 13h3v2h-3z M25 15h4v2h-4z M23 17h5v1h-5z M12 18h15v1h-15z M12 19h16v1h-16z M12 20h17v1h-17z M12 21h3v7h-3z M24 21h6v1h-6z M26 22h4v1h-4z M27 23h3v2h-3z M26 25h4v2h-4z M24 27h6v1h-6z M12 28h17v1h-17z M12 29h16v1h-16z M12 30h14v1h-14z"/></svg></button>
+              <button type="button" id="btn-doc-font-italic" class="doc-font-glyph-option" aria-pressed="false" aria-label="기울임꼴" title="기울임꼴"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M18 8h12v2h-12z M22 10h4v1h-4z M21 11h5v1h-5z M21 12h4v3h-4z M20 15h4v3h-4z M19 18h4v4h-4z M18 22h4v3h-4z M17 25h4v3h-4z M16 28h4v2h-4z M12 30h12v2h-12z"/></svg></button>
             </div>
             <div class="doc-font-strike-pair" role="group" aria-label="취소선">
-              <button type="button" id="btn-doc-font-strike-toggle" class="doc-font-glyph-option" aria-pressed="false" title="취소선"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M8 8h24v2h-24z M8 10h2v2h-2z M18 10h4v8h-4z M30 10h2v2h-2z M6 18h28v2h-28z M18 20h4v10h-4z M16 30h8v2h-8z"/></svg></button>
-              <button type="button" id="btn-doc-font-dstrike-toggle" class="doc-font-glyph-option" aria-pressed="false" title="이중 취소선"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M8 8h24v2h-24z M8 10h2v2h-2z M18 10h4v6h-4z M30 10h2v2h-2z M6 16h28v2h-28z M18 18h4v2h-4z M6 20h28v2h-28z M18 22h4v8h-4z M16 30h8v2h-8z"/></svg></button>
+              <button type="button" id="btn-doc-font-strike-toggle" class="doc-font-glyph-option" aria-pressed="false" aria-label="취소선" title="취소선"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M8 8h24v2h-24z M8 10h2v2h-2z M18 10h4v8h-4z M30 10h2v2h-2z M6 18h28v2h-28z M18 20h4v10h-4z M16 30h8v2h-8z"/></svg></button>
+              <button type="button" id="btn-doc-font-dstrike-toggle" class="doc-font-glyph-option" aria-pressed="false" aria-label="이중 취소선" title="이중 취소선"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M8 8h24v2h-24z M8 10h2v2h-2z M18 10h4v6h-4z M30 10h2v2h-2z M6 16h28v2h-28z M18 18h4v2h-4z M6 20h28v2h-28z M18 22h4v8h-4z M16 30h8v2h-8z"/></svg></button>
             </div>
             <div class="doc-font-script-pair" role="group" aria-label="위 첨자 및 아래 첨자">
-              <button type="button" id="btn-doc-font-sup-toggle" class="doc-font-glyph-option" aria-pressed="false" title="위 첨자"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M31 8h3v1h-3z M30 9h4v2h-4z M23 10h5v1h-5z M7 11h5v1h-5z M22 11h5v1h-5z M30 11h1v1h-1z M32 11h2v7h-2z M8 12h5v1h-5z M21 12h5v1h-5z M9 13h5v1h-5z M21 13h4v1h-4z M10 14h5v1h-5z M20 14h5v1h-5z M11 15h5v1h-5z M19 15h5v1h-5z M12 16h5v1h-5z M18 16h5v1h-5z M13 17h9v1h-9z M14 18h7v1h-7z M15 19h5v2h-5z M14 21h7v1h-7z M13 22h9v1h-9z M12 23h5v1h-5z M18 23h5v1h-5z M11 24h5v1h-5z M19 24h5v1h-5z M10 25h5v1h-5z M20 25h5v1h-5z M10 26h4v1h-4z M21 26h5v1h-5z M9 27h5v1h-5z M22 27h5v1h-5z M8 28h5v1h-5z M23 28h5v1h-5z M7 29h5v1h-5z M24 29h5v1h-5z"/></svg></button>
-              <button type="button" id="btn-doc-font-sub-toggle" class="doc-font-glyph-option" aria-pressed="false" title="아래 첨자"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M23 10h5v1h-5z M7 11h5v1h-5z M22 11h5v1h-5z M8 12h5v1h-5z M21 12h5v1h-5z M9 13h5v1h-5z M21 13h4v1h-4z M10 14h5v1h-5z M20 14h5v1h-5z M11 15h5v1h-5z M19 15h5v1h-5z M12 16h5v1h-5z M18 16h5v1h-5z M13 17h9v1h-9z M14 18h7v1h-7z M15 19h5v2h-5z M14 21h7v1h-7z M13 22h9v1h-9z M31 22h3v1h-3z M12 23h5v1h-5z M18 23h5v1h-5z M30 23h4v2h-4z M11 24h5v1h-5z M19 24h5v1h-5z M10 25h5v1h-5z M20 25h5v1h-5z M30 25h1v1h-1z M32 25h2v7h-2z M10 26h4v1h-4z M21 26h5v1h-5z M9 27h5v1h-5z M22 27h5v1h-5z M8 28h5v1h-5z M23 28h5v1h-5z M7 29h5v1h-5z M24 29h5v1h-5z"/></svg></button>
+              <button type="button" id="btn-doc-font-sup-toggle" class="doc-font-glyph-option" aria-pressed="false" aria-label="위 첨자" title="위 첨자"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M31 8h3v1h-3z M30 9h4v2h-4z M23 10h5v1h-5z M7 11h5v1h-5z M22 11h5v1h-5z M30 11h1v1h-1z M32 11h2v7h-2z M8 12h5v1h-5z M21 12h5v1h-5z M9 13h5v1h-5z M21 13h4v1h-4z M10 14h5v1h-5z M20 14h5v1h-5z M11 15h5v1h-5z M19 15h5v1h-5z M12 16h5v1h-5z M18 16h5v1h-5z M13 17h9v1h-9z M14 18h7v1h-7z M15 19h5v2h-5z M14 21h7v1h-7z M13 22h9v1h-9z M12 23h5v1h-5z M18 23h5v1h-5z M11 24h5v1h-5z M19 24h5v1h-5z M10 25h5v1h-5z M20 25h5v1h-5z M10 26h4v1h-4z M21 26h5v1h-5z M9 27h5v1h-5z M22 27h5v1h-5z M8 28h5v1h-5z M23 28h5v1h-5z M7 29h5v1h-5z M24 29h5v1h-5z"/></svg></button>
+              <button type="button" id="btn-doc-font-sub-toggle" class="doc-font-glyph-option" aria-pressed="false" aria-label="아래 첨자" title="아래 첨자"><svg class="doc-font-icon" width="20" height="20" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><path d="M23 10h5v1h-5z M7 11h5v1h-5z M22 11h5v1h-5z M8 12h5v1h-5z M21 12h5v1h-5z M9 13h5v1h-5z M21 13h4v1h-4z M10 14h5v1h-5z M20 14h5v1h-5z M11 15h5v1h-5z M19 15h5v1h-5z M12 16h5v1h-5z M18 16h5v1h-5z M13 17h9v1h-9z M14 18h7v1h-7z M15 19h5v2h-5z M14 21h7v1h-7z M13 22h9v1h-9z M31 22h3v1h-3z M12 23h5v1h-5z M18 23h5v1h-5z M30 23h4v2h-4z M11 24h5v1h-5z M19 24h5v1h-5z M10 25h5v1h-5z M20 25h5v1h-5z M30 25h1v1h-1z M32 25h2v7h-2z M10 26h4v1h-4z M21 26h5v1h-5z M9 27h5v1h-5z M22 27h5v1h-5z M8 28h5v1h-5z M23 28h5v1h-5z M7 29h5v1h-5z M24 29h5v1h-5z"/></svg></button>
             </div>
             <div class="dialog-effects doc-font-compat visually-hidden">
               <label class="dialog-checkbox"><input id="doc-font-strike" type="checkbox" data-accesskey="k" /><span>취소선(<span class="dialog-key">K</span>)</span></label>
@@ -7132,7 +7133,7 @@
             <input id="sheet-link-new-name" class="dialog-text-input" type="text" maxlength="200" autocomplete="off" spellcheck="false" data-accesskey="d" data-width-token="md" />
             <span class="dialog-label sheet-link-new-path-label" id="sheet-link-new-path-label">전체 경로:</span>
             <div class="sheet-link-new-path-row">
-              <input id="sheet-link-new-path" class="dialog-text-input" type="text" readonly aria-describedby="sheet-link-new-path-label" />
+              <input id="sheet-link-new-path" class="dialog-text-input" type="text" readonly aria-labelledby="sheet-link-new-path-label" aria-describedby="sheet-link-new-path-label" />
               <button type="button" class="dialog-btn" id="btn-sheet-link-new-change" data-accesskey="c" data-button-width="md">변경(<span class="dialog-key">C</span>)…</button>
             </div>
             <span class="dialog-label sheet-link-new-edit-label" id="sheet-link-new-edit-label">문서 편집:</span>
@@ -8291,8 +8292,8 @@
           <div class="sheet-cfq-main">
             <div class="dialog-row sheet-cfq-cond-row">
               <div class="sheet-cfq-slot" data-cfq-row="a"><div class="sheet-cfq-input-field" data-cfq-field="a"><input id="sheet-cfq-a" type="text" class="dialog-input" autocomplete="off" /><button id="btn-sheet-cfq-a-clear" type="button" class="dialog-input-clear" data-cfq-clear="sheet-cfq-a" data-icon="input-clear" aria-label="입력 지우기" title="입력 지우기" hidden></button><button id="btn-sheet-cfq-a-refedit" type="button" class="dialog-refedit-btn" data-cfq-refedit="sheet-cfq-a" data-icon="sheet-refedit" aria-label="셀 범위 선택" aria-pressed="false" title="셀 범위 선택"></button></div><span id="sheet-cfq-and" class="dialog-label sheet-cfq-inline-label" hidden>그리고</span><div id="sheet-cfq-b-wrap" class="sheet-cfq-input-field" data-cfq-field="b" hidden><input id="sheet-cfq-b" type="text" class="dialog-input" autocomplete="off" aria-label="끝 값" hidden /><button id="btn-sheet-cfq-b-clear" type="button" class="dialog-input-clear" data-cfq-clear="sheet-cfq-b" data-icon="input-clear" aria-label="입력 지우기" title="입력 지우기" hidden></button><button id="btn-sheet-cfq-b-refedit" type="button" class="dialog-refedit-btn" data-cfq-refedit="sheet-cfq-b" data-icon="sheet-refedit" aria-label="셀 범위 선택" aria-pressed="false" title="셀 범위 선택"></button></div></div>
-              <div class="sheet-cfq-slot" data-cfq-row="text" hidden><div class="sheet-cfq-input-field" data-cfq-field="text"><input id="sheet-cfq-text" type="text" class="dialog-input" autocomplete="off" /><button id="btn-sheet-cfq-text-clear" type="button" class="dialog-input-clear" data-cfq-clear="sheet-cfq-text" data-icon="input-clear" aria-label="입력 지우기" title="입력 지우기" hidden></button><button id="btn-sheet-cfq-text-refedit" type="button" class="dialog-refedit-btn" data-cfq-refedit="sheet-cfq-text" data-icon="sheet-refedit" aria-label="셀 범위 선택" aria-pressed="false" title="셀 범위 선택"></button></div></div>
-              <div class="sheet-cfq-slot" data-cfq-row="n" hidden><input id="sheet-cfq-n" type="number" min="1" max="1000" step="1" class="dialog-input" autocomplete="off" /><span id="sheet-cfq-unit" class="dialog-unit"></span></div>
+              <div class="sheet-cfq-slot" data-cfq-row="text" hidden><div class="sheet-cfq-input-field" data-cfq-field="text"><input id="sheet-cfq-text" type="text" class="dialog-input" autocomplete="off" aria-label="포함 텍스트" /><button id="btn-sheet-cfq-text-clear" type="button" class="dialog-input-clear" data-cfq-clear="sheet-cfq-text" data-icon="input-clear" aria-label="입력 지우기" title="입력 지우기" hidden></button><button id="btn-sheet-cfq-text-refedit" type="button" class="dialog-refedit-btn" data-cfq-refedit="sheet-cfq-text" data-icon="sheet-refedit" aria-label="셀 범위 선택" aria-pressed="false" title="셀 범위 선택"></button></div></div>
+              <div class="sheet-cfq-slot" data-cfq-row="n" hidden><input id="sheet-cfq-n" type="number" min="1" max="1000" step="1" class="dialog-input" autocomplete="off" aria-label="항목 수" /><span id="sheet-cfq-unit" class="dialog-unit"></span></div>
               <div class="sheet-cfq-slot" data-cfq-row="period" hidden><select id="sheet-cfq-period-select" class="sb-combo dialog-select" aria-label="발생 날짜"></select></div>
               <div class="sheet-cfq-slot" data-cfq-row="unique" hidden><select id="sheet-cfq-dup-select" class="sb-combo dialog-select" aria-label="중복 또는 고유"></select></div>
               <div class="sheet-cfq-slot" data-cfq-row="none" hidden></div>
@@ -8447,11 +8448,11 @@
             <div class="sheet-pivot-opt-section">서식</div>
             <div class="sheet-pivot-opt-field">
               <label class="dialog-checkbox"><input id="sheet-pivot-opt-show-error-value" type="checkbox" /><span>오류 값 표시:</span></label>
-              <input id="sheet-pivot-opt-error-value" class="dialog-text-input sheet-pivot-opt-value-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="sm" />
+              <input id="sheet-pivot-opt-error-value" class="dialog-text-input sheet-pivot-opt-value-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="sm" aria-label="오류 값 표시 문자열" />
             </div>
             <div class="sheet-pivot-opt-field">
               <label class="dialog-checkbox"><input id="sheet-pivot-opt-show-blank-cells" type="checkbox" /><span>빈 셀 표시:</span></label>
-              <input id="sheet-pivot-opt-blank-cell-value" class="dialog-text-input sheet-pivot-opt-value-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="sm" />
+              <input id="sheet-pivot-opt-blank-cell-value" class="dialog-text-input sheet-pivot-opt-value-input" type="text" maxlength="255" autocomplete="off" spellcheck="false" data-width-token="sm" aria-label="빈 셀 표시 문자열" />
             </div>
             <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-auto-fit-columns" type="checkbox" /><span>업데이트 시 열 자동 맞춤</span></label></div>
             <div class="sheet-pivot-opt-row"><label class="dialog-checkbox"><input id="sheet-pivot-opt-preserve-formatting" type="checkbox" /><span>업데이트 시 셀 서식 유지</span></label></div>
@@ -11572,7 +11573,7 @@
               <option value="DOC">문서</option>
               <option value="SHEET">시트</option>
               <option value="SLIDE">슬라이드</option>
-              <option value="HWP">한글</option>
+              <option value="HWP">HWP</option>
               <option value="PDF">PDF</option>
               <option value="PAGES">Pages</option>
             </select>
@@ -11602,6 +11603,38 @@
           <button id="btn-pages-toolbar-reset" type="button" class="dialog-btn" data-button-width="md">기본값 복원</button>
           <button type="button" class="dialog-btn" data-dialog-close data-button-width="sm">취소</button>
           <button id="btn-pages-toolbar-ok" type="button" class="dialog-btn dialog-btn-primary" data-button-width="sm">확인</button>
+        </div>
+      </div>
+    </template></dialog>
+
+    <dialog id="engine-preview-dialog" class="tool-dialog" aria-labelledby="engine-preview-title"><template>
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="engine-preview-title">엔진 일치 미리보기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row">
+            <button id="btn-engine-preview-prev" type="button" class="dialog-btn" data-button-width="md" disabled>이전 쪽</button>
+            <span id="engine-preview-page-info" class="dialog-label" aria-live="polite">0 / 0</span>
+            <button id="btn-engine-preview-next" type="button" class="dialog-btn" data-button-width="md" disabled>다음 쪽</button>
+            <label class="dialog-label" for="engine-preview-dpi">해상도</label>
+            <select id="engine-preview-dpi" class="sb-combo dialog-select" aria-label="해상도">
+              <option value="96" selected>96 DPI</option>
+              <option value="144">144 DPI</option>
+              <option value="192">192 DPI</option>
+            </select>
+          </div>
+          <div id="engine-preview-stage" class="dialog-list engine-preview-stage" role="region" aria-label="엔진 일치 페이지 미리보기">
+            <img id="engine-preview-img" class="engine-preview-img" alt="엔진 일치 페이지 미리보기" hidden />
+          </div>
+          <div class="dialog-row">
+            <span class="dialog-label">검증 해시</span>
+            <code id="engine-preview-hash" class="engine-preview-hash" title="">-</code>
+            <button id="btn-engine-preview-copy-hash" type="button" class="dialog-btn" data-button-width="sm" disabled>복사</button>
+          </div>
+          <div class="dialog-status-row"><span id="engine-preview-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-engine-preview-refresh" type="button" class="dialog-btn" data-button-width="md">새로 고침</button>
+          <button id="btn-engine-preview-close" type="button" class="dialog-btn dialog-btn-primary" data-dialog-close data-button-width="sm">닫기</button>
         </div>
       </div>
     </template></dialog>
@@ -11898,8 +11931,6 @@
     <script src="./file-open-doc.js"></script>
     <script src="./file-open.js"></script>
     <script src="./pdf-edit.js"></script>
-    <script src="./pdf-studio.js"></script>
-    <script src="./help-dialog.js"></script>
     <script src="./slide-style-bar.js"></script>
     <script src="./slide-thumb-view.js"></script>
     <script src="./slide-studio.js"></script>
@@ -11913,7 +11944,6 @@
     <script src="./native-menu-slide.js"></script>
     <script src="./shell-chrome.js"></script>
     <script src="./chunks/copilot.bundle.js"></script>
-    <script src="./copilot-overview-ruler.js"></script>
     <script src="./base-board-host.js"></script>
     <script src="./export-dialog.js"></script>
     <script src="./toolbar-scroll.js"></script>

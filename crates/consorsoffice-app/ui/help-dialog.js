@@ -11,7 +11,7 @@
     DOC: "문서",
     SHEET: "시트",
     SLIDE: "슬라이드",
-    HWP: "한글",
+    HWP: "HWP",
     PDF: "PDF",
     PAGES: "Pages",
   });

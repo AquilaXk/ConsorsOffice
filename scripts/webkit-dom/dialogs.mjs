@@ -1119,6 +1119,7 @@ export const DOC_DIALOGS = [
   ["문서 선택 창", "doc-select-dialog", [DOC_MENU("doc-obj-select-pane")]],
   ["도형으로 마스크", "doc-mask-shape-dialog", [asPagesWindow, DOC_MENU("image-mask-shape")]],
   ["Pages 도구 막대 사용자화", "pages-toolbar-custom-dialog", [asPagesWindow, click('[data-pages-toolbar-customize="true"]')]],
+  ["엔진 일치 미리보기", "engine-preview-dialog", [click('[data-engine-preview-open="true"]')]],
   ["문서 디자인", "doc-design-dialog", [DOC_MENU("doc-design"), click("#eo-theme-popup .eo-theme-popup-options")]],
   ["편집 제한", "doc-restrict-dialog", [DOC_MENU("doc-restrict-editing")]],
   ["봉투 및 레이블", "doc-envelope-label-dialog", [DOC_MENU("doc-envelopes")]],

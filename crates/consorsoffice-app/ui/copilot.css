@@ -3714,7 +3714,7 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   padding: 0;
   margin: 0;
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: 0;
   cursor: pointer;
 }
 

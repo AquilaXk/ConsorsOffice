@@ -53,7 +53,7 @@
   } = host.__CONSORSOFFICE_CREATE_PII_SCRUBBER__({ document, invokeIpc });
 
   let sheetController = null, workspacePanels = null, slideStudio = null, shellChrome = null;
-  let pdfStudio = null, helpDialog = null, overviewRuler = null;
+  let pdfStudio = null, helpDialog = null, overviewRuler = null, enginePreview = null;
   const snapshotDomSheetCells = () => sheetController.snapshotDomSheetCells();
 
   const sheetStoreHelpers = host.__CONSORSOFFICE_CREATE_SHEET_STORE__({
@@ -1138,6 +1138,18 @@
         shellChrome,
       }) || null;
       helpDialog?.bind?.();
+      enginePreview = host.__CONSORSOFFICE_CREATE_ENGINE_PREVIEW__?.({
+        document,
+        shellChrome,
+        desktopBridge,
+        invokeIpc,
+        getActiveModule: () => activeModule,
+        getFileOpen: () => fileOpen,
+        getHwpSession: () => hwpSession,
+        getWorkspaceTools: () => workspacePanels,
+        isDirty: () => workspaceSession?.isDirty?.() === true,
+      }) || null;
+      enginePreview?.bind?.();
       overviewRuler = host.__CONSORSOFFICE_CREATE_COPILOT_OVERVIEW_RULER__?.({
         document,
         getSheetController: () => sheetController,

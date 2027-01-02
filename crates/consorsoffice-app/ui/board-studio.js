@@ -881,7 +881,7 @@
         return vals.length > 0 ? { name, values: vals } : null;
       }).filter(Boolean);
       if (categories.length === 0 || series.length === 0) {
-        if ($("board-chart-status")) $("board-chart-status").textContent = "항목과 최소 1개 이상의 숫자 계열을 입력하세요.";
+        if ($("board-chart-status")) $("board-chart-status").textContent = "항목과 숫자 계열 1개 이상이 필요합니다.";
         return;
       }
       const rawType = $("board-chart-type")?.value || "column";
@@ -1047,7 +1047,7 @@
         const data = domEl(doc, "div", { id: "board-chart-data", className: "board-chart-data", role: "grid", "aria-label": "차트 데이터" });
         const body = domEl(doc, "div", { className: "dialog-body board-chart-body" }, [top, data, compat]);
         const { dlg, xBtn } = createDialogShell("board-chart-dialog", "board-chart-dialog-title", "데이터 편집", "btn-board-chart-x", body, [["btn-board-chart-cancel", "취소", false], ["btn-board-chart-ok", "확인", true]]);
-        const status = domEl(doc, "p", { id: "board-chart-status", className: "dialog-pdf-note", role: "status" });
+        const status = domEl(doc, "p", { id: "board-chart-status", className: "dialog-pdf-note", role: "status", "aria-live": "polite" });
         const foot = dlg.querySelector(".dialog-footer");
         if (foot) foot.insertBefore(status, foot.firstChild);
         host.__CONSORSOFFICE_CUSTOM_SELECT__?.enhanceCustomSelects?.(doc, dlg);

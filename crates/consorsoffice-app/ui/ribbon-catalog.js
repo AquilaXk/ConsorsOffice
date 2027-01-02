@@ -375,6 +375,7 @@
     { keys: "Ctrl+-", action: "zoom-out" },
     { keys: "Ctrl+0", action: "view-zoom", ribbon: true },
     { keys: "Ctrl+Alt+D", action: "view-theme", ribbon: true },
+    { keys: "F1", action: "help-dialog" },
     { keys: "Ctrl+X", action: "clip-cut", native: true },
     { keys: "Ctrl+C", action: "clip-copy", native: true },
     { keys: "Ctrl+V", action: "clip-paste", native: true },

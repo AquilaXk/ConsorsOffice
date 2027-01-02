@@ -636,3 +636,94 @@ fn encrypted_slide_entry_points_and_repetitive_self_save_ratio_guard_work() {
         .expect("self-saved repetitive pptx must reopen without hitting 100:1 bomb guard");
     assert!(reopened.slides[0].elements.len() >= 24);
 }
+
+#[test]
+fn adversarial_malformed_hostile_rels_and_ppt_persist_directory_fail_closed() {
+    // 1. Hostile external relationship followed by malformed XML must FAIL CLOSED (never return
+    //    unsanitized XML containing `file:`/`smb:`/UNC).
+    let base_pptx = OoxmlCodec::pack_pptx_rich(&sample_deck(), false).expect("pack base pptx");
+    let mut entries =
+        ZipArchiveCodec::unpack(&base_pptx, &ZipSecurityPolicy::default()).expect("unpack base");
+    let hostile_malformed_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rBad1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"file:///etc/passwd\" TargetMode=\"External\"/>",
+        "<Relationship Id=\"rBroken\" Target=\"broken"
+    );
+    if let Some(rel_entry) = entries
+        .iter_mut()
+        .find(|e| e.path == "ppt/slides/_rels/slide1.xml.rels")
+    {
+        rel_entry.data = hostile_malformed_rels.as_bytes().to_vec();
+    } else {
+        entries.push(consorsoffice_formats::ZipArchiveEntry::new(
+            "ppt/slides/_rels/slide1.xml.rels",
+            hostile_malformed_rels.as_bytes().to_vec(),
+        ));
+    }
+    let pairs: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.path, e.data)).collect();
+    let bad_pptx = ZipArchiveCodec::pack(&pairs).expect("pack hostile malformed rels pptx");
+    assert!(matches!(
+        unpack_slide_zip_with_quarantine(&bad_pptx, &consorsoffice_slide_zip_policy(), true),
+        Err(ConsorsOfficeError::SecurityViolation(_))
+    ));
+    assert!(matches!(
+        OoxmlCodec::unpack_pptx_rich(&bad_pptx),
+        Err(ConsorsOfficeError::SecurityViolation(_))
+    ));
+
+    // 2. Truncated PersistDirectoryAtom with oversized count must NOT read past `dir.end`, and
+    //    a UserEditAtom chain repeatedly referencing a large PersistDirectoryAtom must fail
+    //    closed with ResourceBudgetExceeded instead of spinning unboundedly.
+    let mut doc = Vec::new();
+    // Large PersistDirectoryAtom at offset 0 with 2048 entries.
+    let entry_count = 2048u32;
+    let mut dir_body = Vec::with_capacity(4 + (entry_count as usize) * 4);
+    let header_word = 1u32 | (entry_count << 20);
+    dir_body.extend_from_slice(&header_word.to_le_bytes());
+    for i in 0..entry_count {
+        dir_body.extend_from_slice(&(i * 8).to_le_bytes());
+    }
+    doc.extend_from_slice(&0x0000u16.to_le_bytes());
+    doc.extend_from_slice(&0x1772u16.to_le_bytes()); // RT_PersistDirectoryAtom
+    doc.extend_from_slice(&(dir_body.len() as u32).to_le_bytes());
+    doc.extend_from_slice(&dir_body);
+
+    // Chain 150 distinct UserEditAtoms all pointing to dir_off=0 (150 * 2048 = 307,200 > 262,144).
+    let mut prev_edit_off = 0u32;
+    for _ in 0..150 {
+        let this_off = doc.len() as u32;
+        let mut ue_body = [0u8; 28];
+        ue_body[0..4].copy_from_slice(&256u32.to_le_bytes());
+        ue_body[4..8].copy_from_slice(&0x0003_0000u32.to_le_bytes());
+        ue_body[8..12].copy_from_slice(&prev_edit_off.to_le_bytes());
+        ue_body[12..16].copy_from_slice(&0u32.to_le_bytes()); // dir_off = 0
+        ue_body[16..20].copy_from_slice(&1u32.to_le_bytes());
+        ue_body[20..24].copy_from_slice(&4096u32.to_le_bytes());
+        doc.extend_from_slice(&0x0000u16.to_le_bytes());
+        doc.extend_from_slice(&0x0FF5u16.to_le_bytes()); // RT_UserEditAtom
+        doc.extend_from_slice(&(ue_body.len() as u32).to_le_bytes());
+        doc.extend_from_slice(&ue_body);
+        prev_edit_off = this_off;
+    }
+
+    let mut cu_body = [0u8; 24];
+    cu_body[0..4].copy_from_slice(&0x14u32.to_le_bytes());
+    cu_body[4..8].copy_from_slice(&0xE391_C05Fu32.to_le_bytes());
+    cu_body[8..12].copy_from_slice(&prev_edit_off.to_le_bytes());
+    let mut cu = Vec::with_capacity(32);
+    cu.extend_from_slice(&0x0000u16.to_le_bytes());
+    cu.extend_from_slice(&0x0FF6u16.to_le_bytes()); // RT_CurrentUserAtom
+    cu.extend_from_slice(&(cu_body.len() as u32).to_le_bytes());
+    cu.extend_from_slice(&cu_body);
+
+    let bomb_ppt = consorsoffice_formats::Ole2ContainerCodec::pack(&[
+        ("Current User".to_string(), cu),
+        (["Power", "Point Document"].concat(), doc),
+    ])
+    .expect("pack persist bomb ppt");
+    assert!(matches!(
+        unpack_legacy_ppt(&bomb_ppt),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+}

@@ -40,7 +40,7 @@ ConsorsOffice/
 ├── apps/
 │   ├── hwp-studio/                                # 고정된 rhwp 업스트림 위의 한글 편집기 오버레이(임베드 전용)
 │   └── quicklook/                                 # macOS Finder 빠른 보기 확장과 C ABI 크레이트(별도 워크스페이스)
-├── vendor/                                        # 패치한 사본: svg2pdf(RHWP_PATCHES.md), 글꼴 부분집합 크레이트(PATCHES.md), pptx5-query(PATCHES.md)
+├── vendor/                                        # 패치한 사본: svg2pdf(RHWP_PATCHES.md), 글꼴 부분집합 크레이트(PATCHES.md)
 ├── scripts/
 │   ├── check-repo-hygiene.mjs                     # 외부 서비스명·AI 흔적·수치 정합성·XSS·데스크톱 셸 권한 가드
 │   ├── generate-desktop-icons.mjs                 # ConsorsOffice 마스터 PNG 기반 데스크톱·문서 사이트·WebUI 아이콘(PNG/ICO/ICNS/SVG) 결정론적 생성기

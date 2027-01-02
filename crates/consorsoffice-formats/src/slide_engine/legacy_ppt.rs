@@ -719,6 +719,11 @@ fn parse_persist_chain(
             break;
         }
         *records_seen += 1;
+        if *records_seen > MAX_PPT_RECORDS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "PPT 레코드 수가 허용 상한을 초과했습니다.".to_string(),
+            ));
+        }
         let last_edit = rd_u32(doc_stream, ue.start + 8).unwrap_or(0) as usize;
         let dir_off = rd_u32(doc_stream, ue.start + 12).unwrap_or(0) as usize;
         let doc_ref = rd_u32(doc_stream, ue.start + 16).unwrap_or(1);
@@ -751,9 +756,23 @@ fn parse_persist_chain(
             let count = (word >> 20) as usize;
             p += 4;
             for i in 0..count {
+                if p + 4 > dir.end {
+                    break;
+                }
+                *records_seen += 1;
+                if *records_seen > MAX_PPT_RECORDS {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                        "PPT 퍼시스트 디렉터리 엔트리 수가 허용 상한을 초과했습니다.".to_string(),
+                    ));
+                }
                 let Some(obj_off) = rd_u32(doc_stream, p) else {
                     break;
                 };
+                if offsets.len() >= MAX_PPT_RECORDS && !offsets.contains_key(&(first + i as u32)) {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                        "PPT 퍼시스트 디렉터리 크기가 허용 상한을 초과했습니다.".to_string(),
+                    ));
+                }
                 offsets.insert(first + i as u32, obj_off as usize);
                 p += 4;
             }

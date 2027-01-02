@@ -163,14 +163,23 @@ fn rel_attr_value(e: &BytesStart<'_>, wanted: &str) -> Option<String> {
 
 /// Strips hostile external `<Relationship>` entries from an OPC `.rels` XML part, returning the
 /// sanitized XML and every quarantined target.
+///
+/// Fails closed with [`ConsorsOfficeError::SecurityViolation`] when malformed XML co-occurs with
+/// any hostile external relationship so unsanitized XML is never returned fail-open.
 pub(crate) fn quarantine_rels_xml(
     rels_part: &str,
     xml: &str,
-) -> (String, Vec<QuarantinedExternalRel>) {
+) -> Result<(String, Vec<QuarantinedExternalRel>), ConsorsOfficeError> {
     let mut reader = Reader::from_str(xml);
     let mut writer = Writer::new(Vec::with_capacity(xml.len()));
     let mut quarantined = Vec::new();
     let mut skip_depth: usize = 0;
+
+    let fail_closed = || {
+        ConsorsOfficeError::SecurityViolation(format!(
+            "관계 파트('{rels_part}')에 손상된 XML과 허용되지 않는 외부 관계가 함께 포함되어 있습니다."
+        ))
+    };
 
     loop {
         match reader.read_event() {
@@ -184,7 +193,7 @@ pub(crate) fn quarantine_rels_xml(
                     continue;
                 }
                 if writer.write_event(Event::Start(e)).is_err() {
-                    return (xml.to_string(), quarantined);
+                    return Err(fail_closed());
                 }
             }
             Ok(Event::Empty(e)) => {
@@ -195,7 +204,7 @@ pub(crate) fn quarantine_rels_xml(
                     continue;
                 }
                 if writer.write_event(Event::Empty(e)).is_err() {
-                    return (xml.to_string(), quarantined);
+                    return Err(fail_closed());
                 }
             }
             Ok(Event::End(e)) => {
@@ -204,24 +213,43 @@ pub(crate) fn quarantine_rels_xml(
                     continue;
                 }
                 if writer.write_event(Event::End(e)).is_err() {
-                    return (xml.to_string(), quarantined);
+                    return Err(fail_closed());
                 }
             }
             Ok(Event::Eof) => break,
             Ok(ev) => {
                 if skip_depth == 0 && writer.write_event(ev).is_err() {
-                    return (xml.to_string(), quarantined);
+                    return Err(fail_closed());
                 }
             }
-            Err(_) => return (xml.to_string(), quarantined),
+            Err(_) => {
+                if !quarantined.is_empty() || raw_rels_contains_hostile_external(xml) {
+                    return Err(fail_closed());
+                }
+                // Ordinary malformed XML with no hostile external target: leave intact so
+                // downstream strict XML validation reports `malformed_xml` cleanly.
+                return Ok((xml.to_string(), Vec::new()));
+            }
         }
     }
 
     if quarantined.is_empty() {
-        return (xml.to_string(), quarantined);
+        return Ok((xml.to_string(), quarantined));
     }
-    let out = String::from_utf8(writer.into_inner()).unwrap_or_else(|_| xml.to_string());
-    (out, quarantined)
+    let out = String::from_utf8(writer.into_inner()).map_err(|_| fail_closed())?;
+    Ok((out, quarantined))
+}
+
+fn raw_rels_contains_hostile_external(xml: &str) -> bool {
+    let lower = xml.to_ascii_lowercase();
+    if !lower.contains("external") {
+        return false;
+    }
+    lower.contains("file:")
+        || lower.contains("smb:")
+        || lower.contains("\\\\")
+        || lower.contains("target=\"//")
+        || lower.contains("target='//")
 }
 
 fn is_hostile_relationship_tag(
@@ -287,7 +315,7 @@ pub fn unpack_slide_zip_with_quarantine(
             let Ok(xml) = std::str::from_utf8(&entry.data) else {
                 continue;
             };
-            let (sanitized, found) = quarantine_rels_xml(&entry.path, xml);
+            let (sanitized, found) = quarantine_rels_xml(&entry.path, xml)?;
             if !found.is_empty() {
                 let updated = sanitized.into_bytes();
                 entry.crc32 = IeeeCrc32::checksum(&updated);

@@ -248,12 +248,29 @@ struct EncodedPdfImage {
     alpha: Option<Vec<u8>>,
 }
 
-fn decode_image_for_pdf(raw: &[u8], mode: SlideColorMode) -> Option<EncodedPdfImage> {
-    let dyn_img = image::load_from_memory(raw).ok()?;
-    let (w, h) = dyn_img.dimensions();
+/// Validates image header dimensions against [`MAX_IMAGE_PIXELS`] BEFORE allocating/decoding
+/// any pixel buffer (PD-262 pre-decode bomb guard).
+fn decode_bounded_image(raw: &[u8]) -> Option<DynamicImage> {
+    let probe = image::ImageReader::new(std::io::Cursor::new(raw))
+        .with_guessed_format()
+        .ok()?;
+    let (w, h) = probe.into_dimensions().ok()?;
     if w == 0 || h == 0 || u64::from(w).saturating_mul(u64::from(h)) > MAX_IMAGE_PIXELS {
         return None;
     }
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(w);
+    limits.max_image_height = Some(h);
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(raw))
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(limits);
+    reader.decode().ok()
+}
+
+fn decode_image_for_pdf(raw: &[u8], mode: SlideColorMode) -> Option<EncodedPdfImage> {
+    let dyn_img = decode_bounded_image(raw)?;
+    let (w, h) = dyn_img.dimensions();
     let has_alpha = matches!(
         dyn_img,
         DynamicImage::ImageLumaA8(_)
@@ -1334,16 +1351,10 @@ fn rasterize_page_to_png(
                     let Some(raw) = pkg.get_bytes(&img_op.resource_id) else {
                         continue;
                     };
-                    let Ok(decoded) = image::load_from_memory(raw) else {
+                    let Some(decoded) = decode_bounded_image(raw) else {
                         continue;
                     };
                     let (sw, sh) = decoded.dimensions();
-                    if sw == 0
-                        || sh == 0
-                        || u64::from(sw).saturating_mul(u64::from(sh)) > MAX_IMAGE_PIXELS
-                    {
-                        continue;
-                    }
                     let src_rgba = decoded.to_rgba8();
                     let dx0 = (img_op.bbox_pt.x * eff_scale).floor().max(0.0) as u32;
                     let dy0 = (img_op.bbox_pt.y * eff_scale).floor().max(0.0) as u32;

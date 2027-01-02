@@ -18244,7 +18244,7 @@
 - **Why** 구 엔진과 신규 백엔드가 함께 링크되면 바이너리 크기·컴파일 시간·보안 패치 표면이 이중으로 늘어난다. 4종 구 엔진을 완전히 내리고 락파일·격리 가드로 되돌림을 막아야 1인 유지보수 체제와 100 MiB 번들 목표를 지속할 수 있다.
 - **Trade-offs** 워크스페이스 MSRV가 `1.89`에서 `1.93`으로 올라가 구버전 Rust 툴체인 빌드를 중단하며, `hwp_engine` 내부 호환 계층(`rhwp_compat`)을 유지하는 코드 비용이 남는다.
 - **Alternatives rejected** 구 엔진 4종을 optional feature 뒤에 남겨 두기(락파일 비대·이중 유지보수), `hwp2x`만 영구 잔류시키기(HWP 엔진 이중 스택 고착).
-- **Verified by** 3개 락파일 `pptx5|docx4|xlsx6|hwp2x` 0건 검증, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p consorsoffice-formats --lib` 658건·`format_hwp` 189건·`consorsoffice-desktop` 982+46건·`consorsoffice-app -- --self-test` 통과, `node --test scripts/test-engine-isolation-guard.mjs scripts/test-cargo-lock-contract.mjs scripts/test-cargo-lock-dedup-pd762.mjs` 통과.
+- **Verified by** 3개 락파일 `pptx5|docx4|xlsx6|hwp2x` 0건 검증, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p consorsoffice-formats --lib` 658건·`format_hwp` 189건·`consorsoffice-desktop` 984+46건·`consorsoffice-app -- --self-test` 통과, `node --test scripts/test-engine-isolation-guard.mjs scripts/test-cargo-lock-contract.mjs scripts/test-cargo-lock-dedup-pd762.mjs` 통과.
 - **Revisit when** `rhwp` 상위 버전이 호환 어댑터 기능을 직접 흡수해 `rhwp_compat`을 더 축소할 수 있을 때, 또는 CI 고정 툴체인을 `1.96+`로 올릴 때.
 
 ## PD-1222: Wave C 비시각 백엔드 일괄 완료(`FILTERXML`·4턴 맵리듀스·슬라이드 스트리밍·한글 차례/색인·무의존 BM25 워크스페이스 인덱서) (2027-01-02)
@@ -18259,7 +18259,7 @@
 - **Why** 비시각 백엔드 5건을 외부 의존성 증가 없이 순수 Rust와 PD-262 Fail-Closed 경계로 마감해야 Phase B 이후 시각 UI 배선과 정식 릴리스 준비가 안정적인 엔진 API 위에 올라간다.
 - **Trade-offs** 인메모리 BM25 인덱스는 디스크 영속화·분산 샤딩·형태소 분석기를 제공하지 않으며, 한국어는 2-gram으로 조사 변형을 흡수한다. 한글 차례/색인 백엔드는 순수 백엔드 API와 세션 메서드로 먼저 고정하고, 편집기 메뉴·대화상자 UI 배선은 Phase B 이후 시각 QA 범위에서 연결한다.
 - **Alternatives rejected** `tantivy` 추가 도입(번들 예산·락파일 전이 의존성 증가), 형태소 사전 번들링(라이선스·크기 부담), 차례/색인에 상한 없는 재귀 순회 허용(PD-262 위반), 단위 테스트에 벽시계(ms) 단언 넣기(CI 러너 플레이크 유발).
-- **Verified by** `toc_index` 단위·적대적 시험 5건 및 `format_hwp` 통합 시험(`hwp_toc_and_index_backend_roundtrip_and_pd262_bounds_pd396`, 총 189건), `workspace_index` 1,200문서 색인·한영 검색 정확도·증분 갱신·적대적 예산 초과 시험 4건(`consorsoffice-desktop` 982+46건), `consorsoffice-app -- --self-test`(함수 517종) 통과, `cargo fmt --all -- --check`·`cargo clippy --workspace --all-targets -- -D warnings` 경고 0건.
+- **Verified by** `toc_index` 단위·적대적 시험 5건 및 `format_hwp` 통합 시험(`hwp_toc_and_index_backend_roundtrip_and_pd262_bounds_pd396`, 총 189건), `workspace_index` 1,200문서 색인·한영 검색 정확도·증분 갱신·적대적 예산 초과 시험 6건(`consorsoffice-desktop` 984+46건), `consorsoffice-app -- --self-test`(함수 517종) 통과, `cargo fmt --all -- --check`·`cargo clippy --workspace --all-targets -- -D warnings` 경고 0건.
 - **Revisit when** 로컬 워크스페이스 문서 규모가 10,000건을 크게 넘어 디스크 기반 인덱싱이 필요해지거나, 한글 차례/색인 및 코파일럿 워크스페이스 검색의 데스크톱 UI·IPC 배선을 착수할 때.
 
 ## PD-1223: Phase B 최종 클린 릴리스 바이너리 크기 실측(`83.10 MiB`) 및 라이선스 마감 (2027-01-02)
@@ -18275,5 +18275,5 @@
 - **Why** 구 엔진 4종 제거와 Wave C 기능 추가가 끝난 최종 상태에서 100 MiB 번들 예산과 전이 라이선스 무결성을 실측 숫자로 남겨야 정식 릴리스 Go 판정의 객관적 근거가 완성된다.
 - **Trade-offs** 로컬 클린 릴리스 실측은 macOS arm64 기준이며, Linux x64·Windows x64 최종 수치는 `.github/workflows/size-probe.yml` 러너에서 확인한다(동일 `-10 MiB`급 절감으로 3OS 모두 100 MiB 미만 여유 확보 예상).
 - **Alternatives rejected** PD-1220 과도기 수치(`93.11 MiB`)를 그대로 두고 실측을 생략하기(구 엔진 제거 및 Wave C 추가 효과 미검증), 릴리스 바이너리를 테스트 없이 축소 추정하기.
-- **Verified by** Rust `1.93.1` `cargo build --release --locked -p consorsoffice-desktop -p consorsoffice-app`(`ConsorsOffice` `87,133,280` B = `83.10 MiB`, `consorsoffice-app` `56,295,776` B = `53.69 MiB`), `env -u CARGO_HOME node scripts/check-third-party-notices.mjs`(1,018건/고유 757/직접 22종·23엔트리/카피레프트 0/데스크톱 MPL 5), `node scripts/verify-licenses.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, Rust 테스트(`formats --lib` 658·`format_hwp` 189·`desktop` 982+46·`app --self-test` PASSED), 전체 계약 Node 테스트 및 `node scripts/check-repo-hygiene.mjs`.
+- **Verified by** Rust `1.93.1` `cargo build --release --locked -p consorsoffice-desktop -p consorsoffice-app`(`ConsorsOffice` `87,133,280` B = `83.10 MiB`, `consorsoffice-app` `56,295,776` B = `53.69 MiB`), `env -u CARGO_HOME node scripts/check-third-party-notices.mjs`(1,018건/고유 757/직접 22종·23엔트리/카피레프트 0/데스크톱 MPL 5), `node scripts/verify-licenses.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, Rust 테스트(`formats --lib` 658·`format_hwp` 189·`desktop` 984+46·`app --self-test` PASSED), 전체 계약 Node 테스트 및 `node scripts/check-repo-hygiene.mjs`.
 - **Revisit when** Linux x64·Windows x64 `size-probe.yml` 최종 실측을 병합하거나 QA 승인을 받아 정식 릴리스 태그를 발행할 때.

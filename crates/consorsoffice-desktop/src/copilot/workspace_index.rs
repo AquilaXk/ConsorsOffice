@@ -20,6 +20,8 @@ pub const MAX_WORKSPACE_DOCS: usize = 10_000;
 pub const MAX_DOC_ID_BYTES: usize = 512;
 /// PD-262 hard ceiling on UTF-8 byte length of a document title.
 pub const MAX_DOC_TITLE_BYTES: usize = 1_024;
+/// PD-262 hard ceiling on UTF-8 byte length of an optional document path.
+pub const MAX_DOC_PATH_BYTES: usize = 4_096;
 /// PD-262 hard ceiling on UTF-8 byte length of a single document's indexed content (512 KiB).
 pub const MAX_DOC_BYTES: usize = 512 * 1024;
 /// PD-262 hard ceiling on total weighted tokens indexed from a single document.
@@ -156,6 +158,12 @@ impl WorkspaceIndexConfig {
 pub enum WorkspaceIndexError {
     InvalidConfig(String),
     InvalidDocumentId(String),
+    InvalidDocumentPath(String),
+    DocumentPathTooLarge {
+        doc_id: String,
+        actual_bytes: usize,
+        limit_bytes: usize,
+    },
     DocumentTitleTooLarge {
         doc_id: String,
         actual_bytes: usize,
@@ -203,6 +211,15 @@ impl fmt::Display for WorkspaceIndexError {
         match self {
             Self::InvalidConfig(msg) => write!(f, "워크스페이스 인덱스 설정 오류: {msg}"),
             Self::InvalidDocumentId(msg) => write!(f, "잘못된 문서 식별자: {msg}"),
+            Self::InvalidDocumentPath(msg) => write!(f, "잘못된 문서 경로: {msg}"),
+            Self::DocumentPathTooLarge {
+                doc_id,
+                actual_bytes,
+                limit_bytes,
+            } => write!(
+                f,
+                "문서 '{doc_id}' 경로 크기({actual_bytes} 바이트)가 상한({limit_bytes} 바이트)을 초과했습니다."
+            ),
             Self::DocumentTitleTooLarge {
                 doc_id,
                 actual_bytes,
@@ -269,11 +286,13 @@ impl From<WorkspaceIndexError> for ConsorsOfficeError {
         match err {
             WorkspaceIndexError::InvalidConfig(_)
             | WorkspaceIndexError::InvalidDocumentId(_)
+            | WorkspaceIndexError::InvalidDocumentPath(_)
             | WorkspaceIndexError::EmptyQuery
             | WorkspaceIndexError::InvalidLimit { .. } => {
                 ConsorsOfficeError::InvalidArgument(err.to_string())
             }
-            WorkspaceIndexError::DocumentTitleTooLarge { .. }
+            WorkspaceIndexError::DocumentPathTooLarge { .. }
+            | WorkspaceIndexError::DocumentTitleTooLarge { .. }
             | WorkspaceIndexError::DocumentLimitExceeded { .. }
             | WorkspaceIndexError::DocumentTooLarge { .. }
             | WorkspaceIndexError::DocumentTokenLimitExceeded { .. }
@@ -334,6 +353,8 @@ pub struct WorkspaceBm25Index {
     slots: Vec<Option<IndexedDocSlot>>,
     free_slots: Vec<u32>,
     term_to_id: HashMap<String, u32>,
+    id_to_term: Vec<Option<String>>,
+    free_term_ids: Vec<u32>,
     /// Compact posting lists: `postings[term_id]` stores `(slot_id, term_frequency)`.
     postings: Vec<Vec<(u32, u32)>>,
     doc_count: usize,
@@ -351,6 +372,8 @@ impl WorkspaceBm25Index {
             slots: Vec::new(),
             free_slots: Vec::new(),
             term_to_id: HashMap::new(),
+            id_to_term: Vec::new(),
+            free_term_ids: Vec::new(),
             postings: Vec::new(),
             doc_count: 0,
             total_tokens: 0,
@@ -397,6 +420,9 @@ impl WorkspaceBm25Index {
         input: WorkspaceDocumentInput<'_>,
     ) -> Result<(), WorkspaceIndexError> {
         validate_doc_id(input.doc_id)?;
+        if let Some(path) = input.path {
+            validate_doc_path(input.doc_id, path)?;
+        }
         if input.title.len() > MAX_DOC_TITLE_BYTES {
             return Err(WorkspaceIndexError::DocumentTitleTooLarge {
                 doc_id: input.doc_id.to_string(),
@@ -425,7 +451,10 @@ impl WorkspaceBm25Index {
         let mut local_tf: HashMap<String, u32> = HashMap::new();
         let mut weighted_tokens = 0usize;
 
-        let title_tokens = tokenize_korean_and_alnum(input.title, self.config.max_tokens_per_doc);
+        let title_tokens = tokenize_korean_and_alnum(
+            input.title,
+            self.config.max_tokens_per_doc.saturating_add(1),
+        );
         let boost = self.config.title_boost;
         for token in title_tokens {
             weighted_tokens = weighted_tokens.saturating_add(boost as usize);
@@ -598,17 +627,17 @@ impl WorkspaceBm25Index {
         if raw_tokens.is_empty() {
             return Err(WorkspaceIndexError::EmptyQuery);
         }
+        if raw_tokens.len() > self.config.max_query_tokens {
+            return Err(WorkspaceIndexError::QueryTooManyTokens {
+                actual_tokens: raw_tokens.len(),
+                limit_tokens: self.config.max_query_tokens,
+            });
+        }
         let mut unique_query_tokens: Vec<String> = Vec::with_capacity(raw_tokens.len());
         let mut seen = HashSet::with_capacity(raw_tokens.len());
         for token in raw_tokens {
             if seen.insert(token.clone()) {
                 unique_query_tokens.push(token);
-                if unique_query_tokens.len() > self.config.max_query_tokens {
-                    return Err(WorkspaceIndexError::QueryTooManyTokens {
-                        actual_tokens: unique_query_tokens.len(),
-                        limit_tokens: self.config.max_query_tokens,
-                    });
-                }
             }
         }
 
@@ -631,7 +660,7 @@ impl WorkspaceBm25Index {
                 continue;
             }
             let df = plist.len() as f64;
-            // Non-negative Lucene/Okapi BM25 IDF variant so common terms in small sets stay > 0.
+            // Non-negative smoothed Okapi BM25 IDF variant so common terms in small sets stay > 0.
             let idf = (1.0 + (n - df + 0.5) / (df + 0.5)).ln();
             for &(slot_id, tf_u32) in plist {
                 let Some(meta) = self.slots[slot_id as usize].as_ref() else {
@@ -695,8 +724,14 @@ impl WorkspaceBm25Index {
         if let Some(&existing) = self.term_to_id.get(&term) {
             return existing;
         }
+        if let Some(reused) = self.free_term_ids.pop() {
+            self.id_to_term[reused as usize] = Some(term.clone());
+            self.term_to_id.insert(term, reused);
+            return reused;
+        }
         let next = u32::try_from(self.postings.len()).expect("term id bounded by MAX_UNIQUE_TERMS");
         self.postings.push(Vec::new());
+        self.id_to_term.push(Some(term.clone()));
         self.term_to_id.insert(term, next);
         next
     }
@@ -713,11 +748,32 @@ impl WorkspaceBm25Index {
             if let Some(pos) = plist.iter().position(|&(sid, _)| sid == slot_id) {
                 plist.swap_remove(pos);
                 if plist.is_empty() {
+                    *plist = Vec::new();
+                    if let Some(removed_term) = self.id_to_term[term_id as usize].take() {
+                        self.term_to_id.remove(&removed_term);
+                    }
+                    self.free_term_ids.push(term_id);
                     self.active_unique_terms = self.active_unique_terms.saturating_sub(1);
                 }
             }
         }
     }
+}
+
+fn validate_doc_path(doc_id: &str, path: &str) -> Result<(), WorkspaceIndexError> {
+    if path.bytes().any(|b| b == 0) {
+        return Err(WorkspaceIndexError::InvalidDocumentPath(format!(
+            "문서 '{doc_id}' 경로에 NUL 바이트를 포함할 수 없습니다."
+        )));
+    }
+    if path.len() > MAX_DOC_PATH_BYTES {
+        return Err(WorkspaceIndexError::DocumentPathTooLarge {
+            doc_id: doc_id.to_string(),
+            actual_bytes: path.len(),
+            limit_bytes: MAX_DOC_PATH_BYTES,
+        });
+    }
+    Ok(())
 }
 
 fn validate_doc_id(doc_id: &str) -> Result<(), WorkspaceIndexError> {
@@ -1135,5 +1191,134 @@ mod tests {
         }
         .into();
         assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
+    }
+
+    #[test]
+    fn repeated_upsert_and_remove_reclaims_term_slots_within_max_unique_terms() {
+        let mut index = WorkspaceBm25Index::new(WorkspaceIndexConfig {
+            max_docs: 4,
+            max_unique_terms: 8,
+            ..WorkspaceIndexConfig::default()
+        })
+        .expect("create bounded vocab index");
+
+        for round in 0..60usize {
+            let doc_id = format!("doc-{}", round % 2);
+            let title = format!("t{round}");
+            let body = format!("w{round}a w{round}b w{round}c");
+            index
+                .upsert_document(WorkspaceDocumentInput {
+                    doc_id: &doc_id,
+                    title: &title,
+                    path: Some("/workspace/rotating.hwpx"),
+                    content: &body,
+                })
+                .expect("upsert rotating terms");
+            assert!(
+                index.term_to_id.len() <= 8,
+                "term_to_id leaked past max_unique_terms: {}",
+                index.term_to_id.len()
+            );
+            assert!(
+                index.postings.len() <= 8,
+                "postings leaked past max_unique_terms: {}",
+                index.postings.len()
+            );
+            assert!(
+                index.id_to_term.len() <= 8,
+                "id_to_term leaked past max_unique_terms: {}",
+                index.id_to_term.len()
+            );
+            let hits = index
+                .search(&format!("w{round}b"), 5)
+                .expect("search active");
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].doc_id, doc_id);
+        }
+
+        assert!(index.remove_document("doc-0"));
+        assert!(index.remove_document("doc-1"));
+        assert!(index.term_to_id.is_empty());
+        assert_eq!(index.stats().active_unique_terms, 0);
+        assert_eq!(index.stats().total_tokens, 0);
+    }
+
+    #[test]
+    fn title_boost_one_path_bounds_and_duplicate_query_tokens_fail_closed() {
+        let mut index = WorkspaceBm25Index::new(WorkspaceIndexConfig {
+            max_tokens_per_doc: 3,
+            max_query_tokens: 4,
+            title_boost: 1,
+            ..WorkspaceIndexConfig::default()
+        })
+        .expect("create strict title/query index");
+
+        // title_boost == 1 with empty body must reject > max_tokens_per_doc title tokens (not silently truncate)
+        assert!(matches!(
+            index.upsert_document(WorkspaceDocumentInput {
+                doc_id: "d-title",
+                title: "one two three four",
+                path: None,
+                content: "",
+            }),
+            Err(WorkspaceIndexError::DocumentTokenLimitExceeded {
+                actual_tokens: 4,
+                limit_tokens: 3,
+                ..
+            })
+        ));
+        assert!(!index.contains_document("d-title"));
+
+        // NUL byte and oversized path must fail closed
+        assert!(matches!(
+            index.upsert_document(WorkspaceDocumentInput {
+                doc_id: "d-nul-path",
+                title: "ok",
+                path: Some("/workspace/bad\0path.hwpx"),
+                content: "body",
+            }),
+            Err(WorkspaceIndexError::InvalidDocumentPath(_))
+        ));
+        let huge_path = "a".repeat(MAX_DOC_PATH_BYTES + 1);
+        assert!(matches!(
+            index.upsert_document(WorkspaceDocumentInput {
+                doc_id: "d-big-path",
+                title: "ok",
+                path: Some(&huge_path),
+                content: "body",
+            }),
+            Err(WorkspaceIndexError::DocumentPathTooLarge { .. })
+        ));
+
+        let err_nul: ConsorsOfficeError =
+            WorkspaceIndexError::InvalidDocumentPath("bad".to_string()).into();
+        assert!(matches!(err_nul, ConsorsOfficeError::InvalidArgument(_)));
+        let err_big: ConsorsOfficeError = WorkspaceIndexError::DocumentPathTooLarge {
+            doc_id: "d".to_string(),
+            actual_bytes: MAX_DOC_PATH_BYTES + 1,
+            limit_bytes: MAX_DOC_PATH_BYTES,
+        }
+        .into();
+        assert!(matches!(
+            err_big,
+            ConsorsOfficeError::ResourceBudgetExceeded(_)
+        ));
+
+        // Duplicate leading query tokens exceeding max_query_tokens must fail closed instead of dropping tail
+        index
+            .upsert_document(WorkspaceDocumentInput {
+                doc_id: "d-ok",
+                title: "target",
+                path: Some("/workspace/ok.hwpx"),
+                content: "alpha",
+            })
+            .expect("insert d-ok");
+        assert!(matches!(
+            index.search("a a a a a target", 5),
+            Err(WorkspaceIndexError::QueryTooManyTokens {
+                actual_tokens: 5,
+                limit_tokens: 4,
+            })
+        ));
     }
 }

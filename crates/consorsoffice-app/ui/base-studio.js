@@ -3,11 +3,7 @@
   "use strict";
   const UTF8_ENCODER = typeof TextEncoder === "function" ? new TextEncoder() : null;
   const WEEKDAYS_KO = ["일", "월", "화", "수", "목", "금", "토"];
-  const VIEW_TABS = Object.freeze([
-    { id: "grid", label: "데이터시트 보기" },
-    { id: "kanban", label: "보드" },
-    { id: "calendar", label: "일정" },
-  ]);
+  const VIEW_TABS = Object.freeze([{ id: "grid", label: "데이터시트 보기" }, { id: "kanban", label: "보드" }, { id: "calendar", label: "일정" }]);
   const pad2 = (n) => String(n).padStart(2, "0");
   // Printed table (mm): the page margin, the height of every row and of the title, and a little room the paper keeps free.
   const PRINT_MARGIN_MM = 10, PRINT_ROW_MM = 6, PRINT_TITLE_MM = 10, PRINT_GUARD_MM = 2, CTRL_CHAR_RE = /[\u0000-\u001f\u007f-\u009f]/;
@@ -82,21 +78,9 @@
     }
 
     let fieldDialogPrevFocus = null;
-    const restoreFieldDialogFocus = () => {
-      const target = fieldDialogPrevFocus;
-      fieldDialogPrevFocus = null;
-      if (target && typeof target.focus === "function" && target.isConnected !== false) target.focus();
-    };
-    const openDialog = (dlg) => {
-      if (!dlg) return;
-      if (!dlg.open) fieldDialogPrevFocus = doc.activeElement || null;
-      if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute("open", "");
-    };
-    const closeDialog = (dlg) => {
-      if (!dlg) return;
-      if (typeof dlg.close === "function") { if (dlg.open) dlg.close(); } else dlg.removeAttribute("open");
-      restoreFieldDialogFocus();
-    };
+    const restoreFieldDialogFocus = () => { const t = fieldDialogPrevFocus; fieldDialogPrevFocus = null; if (t?.focus && t.isConnected !== false) t.focus(); };
+    const openDialog = (dlg) => { if (!dlg) return; if (!dlg.open) fieldDialogPrevFocus = doc.activeElement || null; if (typeof dlg.showModal === "function") { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute("open", ""); };
+    const closeDialog = (dlg) => { if (!dlg) return; if (typeof dlg.close === "function") { if (dlg.open) dlg.close(); } else dlg.removeAttribute("open"); restoreFieldDialogFocus(); };
 
     function buildShellDom() {
       const container = ensureRoot();
@@ -227,15 +211,8 @@
       appendAll(wrap, titleBar, body, footer);
       dlg.appendChild(wrap);
       const chrome = deps.shellChrome || host.__CONSORSOFFICE_SHELL_CHROME__;
-      chrome?.enableDialogDrag?.(dlg);
-      chrome?.enableDialogKeys?.(dlg);
-      dlg.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape") {
-          ev.preventDefault?.();
-          ev.stopPropagation?.();
-          closeDialog(dlg);
-        }
-      });
+      chrome?.enableDialogDrag?.(dlg); chrome?.enableDialogKeys?.(dlg);
+      dlg.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { ev.preventDefault?.(); ev.stopPropagation?.(); closeDialog(dlg); } });
       dlg.addEventListener("close", restoreFieldDialogFocus);
       dlg._syncTypeRows = syncTypeRows;
       return dlg;

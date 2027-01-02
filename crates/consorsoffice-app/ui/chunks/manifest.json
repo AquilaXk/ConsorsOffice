@@ -4,9 +4,9 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 327,
-    "totalSourceBytes": 6931072,
-    "totalBundleBytes": 6949847,
-    "lazySourceBytes": 448218
+    "totalSourceBytes": 6930880,
+    "totalBundleBytes": 6949655,
+    "lazySourceBytes": 448026
   },
   "chunks": [
     {
@@ -15,9 +15,9 @@
       "lazy": true,
       "output": "chunks/base-board.bundle.js",
       "fileCount": 15,
-      "sourceBytes": 448218,
-      "bundleBytes": 450194,
-      "sha256": "f1230e001d5db0900c3d11d67366df9477e788132d954548f20e4332b913c1ee",
+      "sourceBytes": 448026,
+      "bundleBytes": 450002,
+      "sha256": "8c3cbe596487de26db84570a6e58b770ce548685abf157a3669356c42b3efb2d",
       "files": [
         "base-model.js",
         "base-query-cache.js",

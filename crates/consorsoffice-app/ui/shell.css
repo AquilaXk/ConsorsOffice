@@ -7912,7 +7912,8 @@ dialog#doc-options-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-
   width: min(var(--help-dialog-width), calc(100vw - var(--space-12)));
 }
 #help-dialog #help-search-input {
-  flex: 1 1 auto;
+  flex: none;
+  width: var(--control-width-lg);
   min-width: 0;
 }
 #help-dialog #help-index-list {

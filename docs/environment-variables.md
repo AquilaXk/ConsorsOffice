@@ -156,8 +156,10 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `ARCHS` | CI | 행렬 값 | 아니오 | macOS 릴리스 빌드의 아키텍처 목록. | `.github/workflows/release.yml` |
 | `BASE_SHA` | CI | 이벤트 base | 아니오 | 영향 범위와 커밋 검사의 기준 커밋. | `.github/workflows/ci.yml`, `scripts/ci-select-scope.mjs` |
 | `CARGO_AUDIT_VERSION` | CI | `0.23.0` | 아니오 | 감사 도구 고정 버전과 캐시 키. | `.github/workflows/dependency-audit.yml` |
+| `CARGO_INCREMENTAL` | CI | `0` | 아니오 | 야간 fuzz 빌드에서 증분 컴파일을 꺼 캐시 팽창을 막는다. | `.github/workflows/fuzz-smoke.yml` |
 | `CARGO_NET_RETRY` | CI | `10` | 아니오 | Cargo 네트워크 재시도 횟수. | `.github/workflows/ci.yml` |
 | `CARGO_PROFILE_DEV_DEBUG` | CI | `0` | 아니오 | 개발 프로필 디버그 정보를 꺼 빌드 산출물을 줄인다. | `.github/workflows/ci.yml` |
+| `CARGO_PROFILE_RELEASE_DEBUG` | CI | `1` | 아니오 | 야간 fuzz 릴리스 빌드에서 줄 단위 디버그 정보만 유지해 링크 시간을 줄인다. | `.github/workflows/fuzz-smoke.yml` |
 | `CARGO_PROFILE_TEST_DEBUG` | CI | `0` | 아니오 | 시험 프로필 디버그 정보를 끈다. | `.github/workflows/ci.yml` |
 | `CARGO_PROFILE_RELEASE_LTO` | CI | `off` | 아니오 | 릴리스 LTO 설정. 빠른 CI 빌드에서는 끈다. | `.github/workflows/ci-full.yml`, `.github/workflows/linux-gui-smoke.yml` |
 | `CARGO_PROFILE_RELEASE_CODEGEN_UNITS` | CI | `16` | 아니오 | 릴리스 코드 생성 단위 수. | `.github/workflows/ci-full.yml`, `.github/workflows/linux-gui-smoke.yml` |
@@ -191,6 +193,8 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `MSEDGEDRIVER_PATH` | CI | 설치 결과 | 아니오 | Windows GUI 스모크가 쓸 드라이버 경로. 설치 스크립트가 남긴다. | `scripts/install-msedgedriver.ps1`, `.github/workflows/ci-full.yml` |
 | `NEEDS_JSON` | CI | 선행 잡 JSON | 아니오 | 야간 실패 알림이 어느 잡이 실패했는지 읽는다. | `.github/workflows/ci-full.yml`, `scripts/ci-full-alert.mjs` |
 | `npm_config_fetch_retries` | CI | `10` | 아니오 | npm 네트워크 재시도 횟수. | `.github/workflows/ci.yml` |
+| `ORACLE_SAMPLE` | CI | 빈 값 | 아니오 | 2급 오라클 수동 실행 시 코퍼스 표본 수(`--sample N`) 제한 값. | `.github/workflows/engine-oracle.yml` |
+| `ORACLE_SOFFICE_BIN` | 테스트 | 자동 탐색 | 아니오 | 2급 오라클 실행기가 사용할 헤드리스 변환 바이너리 경로 덮어쓰기. | `scripts/oracle/run-tier2-oracle.mjs` |
 | `PLATFORM` | CI | 행렬 값 | 아니오 | 릴리스 빌드 플랫폼 이름. | `.github/workflows/release.yml` |
 | `PLAYWRIGHT_VERSION` | CI | `1.56.1` | 아니오 | 브라우저 구동 패키지 고정 버전과 캐시 키. | `.github/workflows/ci.yml` |
 | `PR_BASE_SHA` | CI | PR base SHA | 아니오 | PR 영향 범위의 기준 커밋. | `.github/workflows/ci-full.yml` |

@@ -125,6 +125,11 @@ test("majorMinor and licenseTokens parse SemVer and SPDX expressions determinist
     "MIT",
   ]);
   assert.deepEqual(licenseTokens("MIT/Apache-2.0"), ["Apache-2.0", "MIT"]);
+
+  assert.equal(noticeLineMatchesCrate(["| `zip` | 9.9.0 | `MIT` |"], { name: "zip", majorMinor: "9.9", license: "MIT" }), true);
+  assert.equal(noticeLineMatchesCrate(["| `zip-extra` | 9.9.0 | `MIT` |"], { name: "zip", majorMinor: "9.9", license: "MIT" }), false);
+  assert.equal(noticeLineMatchesCrate(["| `zip` | 9.91.0 | `MIT` |"], { name: "zip", majorMinor: "9.9", license: "MIT" }), false);
+  assert.equal(noticeLineMatchesCrate(["| `zip` | 19.9.0 | `MIT` |"], { name: "zip", majorMinor: "9.9", license: "MIT" }), false);
 });
 
 test("parseDenyToml accepts repository deny.toml and rejects copyleft or incomplete allow lists", () => {

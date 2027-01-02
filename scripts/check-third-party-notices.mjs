@@ -70,14 +70,28 @@ const REQUIRED_DENY_ALLOW_LICENSES = [
 ];
 
 const DISALLOWED_GLOBAL_ALLOW_RE = /^(?:[AL]?GPL|MPL|SSPL|EUPL|CDDL|CPAL|OSL|EPL|GFDL)/i;
-
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+const CRATE_BOUNDARY_RE = /[\w-]/;
+const DIGIT_RE = /\d/;
 
 function compareCodeUnits(a, b) {
   if (a < b) return -1;
   return a > b ? 1 : 0;
+}
+
+function hasBoundedToken(line, needle, boundaryRe) {
+  if (!needle) return false;
+  let fromIndex = 0;
+  while (fromIndex <= line.length - needle.length) {
+    const idx = line.indexOf(needle, fromIndex);
+    if (idx < 0) return false;
+    const before = idx > 0 ? line[idx - 1] : "";
+    const after = idx + needle.length < line.length ? line[idx + needle.length] : "";
+    if ((!before || !boundaryRe.test(before)) && (!after || !boundaryRe.test(after))) {
+      return true;
+    }
+    fromIndex = idx + 1;
+  }
+  return false;
 }
 
 /**
@@ -193,14 +207,12 @@ export function collectDirectAndPatchedCrates(metadataList, requiredNames = REQU
  * license appear together on at least one line of `THIRD_PARTY_NOTICES.md`.
  */
 export function noticeLineMatchesCrate(noticesLines, { name, majorMinor: mm, license }) {
-  const nameRe = new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`);
-  const versionRe = new RegExp(`(?<!\\d)${escapeRegExp(mm)}(?!\\d)`);
   const requiredTokens = licenseTokens(license);
   if (requiredTokens.length === 0) return false;
   return noticesLines.some(
     (line) =>
-      nameRe.test(line) &&
-      versionRe.test(line) &&
+      hasBoundedToken(line, name, CRATE_BOUNDARY_RE) &&
+      hasBoundedToken(line, mm, DIGIT_RE) &&
       requiredTokens.every((token) => line.includes(token)),
   );
 }

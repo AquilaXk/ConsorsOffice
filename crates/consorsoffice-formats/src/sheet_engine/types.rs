@@ -1,5 +1,5 @@
 //! Core spreadsheet coordinates, cell values, metadata, thread-local date/calc guards, and
-//! deterministic maps backed by `xlsx6::grid`.
+//! deterministic maps for the ConsorsOffice spreadsheet engine.
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -7,12 +7,14 @@ use std::fmt;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::time::Duration;
 
+use super::formula_ast::{
+    col_to_letters, wildcard_match_case_insensitive, CalcError, CellAddr, CellRect,
+};
 use crate::{
     resolve_code, sheet_name_needs_quotes, CellValueKind as FormatsCellValueKind,
     ConsorsOfficeError, DefaultFont, HAlign, SheetStyling, DEFAULT_COL_PX, MAX_DIGIT_PX,
     STANDARD_DIGIT_PX,
 };
-use xlsx6::grid::{col_to_letters, excel_wildcard_match_case_insensitive, CalcError, CellValue};
 
 pub use crate::CellValueKind;
 
@@ -207,13 +209,16 @@ impl PackedCellCoordinate {
     }
 
     #[inline]
-    pub fn to_xlsx6_addr(self) -> Result<xlsx6::grid::CellAddr, ConsorsOfficeError> {
-        xlsx6::grid::CellAddr::new(self.row() + 1, (self.col() + 1) as u16)
-            .map_err(super::map_grid_error)
+    pub(crate) fn to_cell_addr(self) -> Result<CellAddr, ConsorsOfficeError> {
+        CellAddr::new(self.row() + 1, (self.col() + 1) as u16).map_err(|()| {
+            ConsorsOfficeError::InvalidArgument(
+                "셀 좌표 또는 범위가 허용된 시트 경계를 벗어났습니다.".to_string(),
+            )
+        })
     }
 
     #[inline]
-    pub fn from_xlsx6_addr(addr: xlsx6::grid::CellAddr) -> Result<Self, ConsorsOfficeError> {
+    pub(crate) fn from_cell_addr(addr: CellAddr) -> Result<Self, ConsorsOfficeError> {
         Self::new(
             addr.row.saturating_sub(1),
             u32::from(addr.col.saturating_sub(1)),
@@ -442,12 +447,13 @@ impl CellRange {
         ((max_r - min_r + 1) as usize, (max_c - min_c + 1) as usize)
     }
 
-    pub fn to_xlsx6_rect(self) -> xlsx6::grid::CellRect {
+    #[allow(dead_code, reason = "conversion helper to formula AST CellRect")]
+    pub(crate) fn to_cell_rect(self) -> CellRect {
         let min_r = self.start.row().min(self.end.row()) + 1;
         let max_r = self.start.row().max(self.end.row()) + 1;
         let min_c = (self.start.col().min(self.end.col()) + 1) as u16;
         let max_c = (self.start.col().max(self.end.col()) + 1) as u16;
-        xlsx6::grid::CellRect {
+        CellRect {
             min_row: min_r,
             max_row: max_r,
             min_col: min_c,
@@ -507,14 +513,14 @@ impl FormulaError {
         }
     }
 
-    pub fn from_calc_error(e: CalcError) -> Self {
+    pub(crate) fn from_calc_error(e: CalcError) -> Self {
         match e {
-            CalcError::DivZero => Self::DivByZero,
+            CalcError::Div0 => Self::DivByZero,
             CalcError::Value | CalcError::Null => Self::Value,
             CalcError::Ref => Self::Ref,
             CalcError::Name => Self::Name,
             CalcError::Num => Self::Num,
-            CalcError::NotAvailable => Self::Na,
+            CalcError::Na => Self::Na,
             CalcError::Cycle => Self::Cycle,
             CalcError::Spill => Self::Spill,
             CalcError::Calc => Self::Calc,
@@ -524,14 +530,14 @@ impl FormulaError {
         }
     }
 
-    pub fn to_calc_error(self) -> CalcError {
+    pub(crate) fn to_calc_error(self) -> CalcError {
         match self {
-            Self::DivByZero => CalcError::DivZero,
+            Self::DivByZero => CalcError::Div0,
             Self::Value => CalcError::Value,
             Self::Ref => CalcError::Ref,
             Self::Cycle => CalcError::Cycle,
             Self::Name => CalcError::Name,
-            Self::Na => CalcError::NotAvailable,
+            Self::Na => CalcError::Na,
             Self::Num => CalcError::Num,
             Self::Spill => CalcError::Spill,
             Self::Calc => CalcError::Calc,
@@ -574,32 +580,6 @@ pub fn format_general_number(n: f64) -> String {
 }
 
 impl EvaluatedCellValue {
-    pub fn from_xlsx6(v: CellValue) -> Self {
-        match v {
-            CellValue::Blank => Self::Empty,
-            CellValue::Number(n) => {
-                if n.is_finite() {
-                    Self::Number(if n == 0.0 { 0.0 } else { n })
-                } else {
-                    Self::Error(FormulaError::Num)
-                }
-            }
-            CellValue::Text(s) => Self::Text(s),
-            CellValue::Bool(b) => Self::Boolean(b),
-            CellValue::Error(e) => Self::Error(FormulaError::from_calc_error(e)),
-        }
-    }
-
-    pub fn to_xlsx6(&self) -> CellValue {
-        match self {
-            Self::Empty => CellValue::Blank,
-            Self::Number(n) => CellValue::Number(*n),
-            Self::Text(s) => CellValue::Text(s.clone()),
-            Self::Boolean(b) => CellValue::Bool(*b),
-            Self::Error(e) => CellValue::Error(e.to_calc_error()),
-        }
-    }
-
     #[inline]
     pub fn heap_bytes(&self) -> usize {
         match self {
@@ -1171,20 +1151,20 @@ impl SheetCellMeta {
     }
 }
 
-/// Normalizes ODF OpenFormula (`of:=SUM([.A1:.B2])`) to standard A1 formula syntax via `xlsx6`.
+/// Normalizes ODF OpenFormula (`of:=SUM([.A1:.B2])`) to standard A1 formula syntax.
 pub fn normalize_open_formula_references(formula: &str) -> String {
     let trimmed = formula.trim();
     if trimmed.starts_with("of:=") || trimmed.starts_with("oooc:=") || trimmed.contains("[.") {
-        xlsx6::formats::openformula_to_excel_full(trimmed)
+        super::ods::open_formula_syntax::normalize_ods_formula_impl(trimmed)
     } else {
         trimmed.to_string()
     }
 }
 
-/// Case-insensitive spreadsheet wildcard match (`*`, `?`, `~` escape) backed by `xlsx6::grid`.
+/// Case-insensitive spreadsheet wildcard match (`*`, `?`, `~` escape).
 #[inline]
 pub fn wildcard_match(text: &str, pattern: &str) -> bool {
-    excel_wildcard_match_case_insensitive(pattern, text)
+    wildcard_match_case_insensitive(pattern, text)
 }
 
 /// Allocating baseline for wildcard benchmark comparison (`bench` feature / tests only).

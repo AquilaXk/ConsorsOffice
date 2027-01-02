@@ -412,7 +412,7 @@ export async function runOfflineGoldenEval({ appPath, repoRoot = DEFAULT_REPO } 
     // ------------------------------------------------------------------
     // (a) Multi-App Golden Tasks
     // ------------------------------------------------------------------
-    // 1. SHEET: real xlsx6 SUMIFS recalc equivalence
+    // 1. SHEET: real sheet_engine SUMIFS recalc equivalence
     {
       const task = multiAppFx.tasks.find((t) => t.id === "sheet-sumifs-recalc");
       const targets = Object.keys(task.expectedValues).map((key) => {
@@ -641,7 +641,7 @@ export async function runOfflineGoldenEval({ appPath, repoRoot = DEFAULT_REPO } 
       );
     }
 
-    // 7. SHEET: Perturbed-Input Online-Judge (xlsx6 formula generalization across primary + 3 perturbed datasets)
+    // 7. SHEET: Perturbed-Input Online-Judge (sheet_engine formula generalization across primary + 3 perturbed datasets)
     {
       const task = multiAppFx.tasks.find((t) => t.id === "sheet-perturbed-oj-generalization");
       const datasetOutcomes = [];

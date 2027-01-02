@@ -1,4 +1,4 @@
-//! Conditional formatting runtime, packed visuals wire codec, and data validation backed by `xlsx6`.
+//! Conditional formatting runtime, packed visuals wire codec, and data validation.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -8,7 +8,11 @@ use crate::{
     CfBarDirection, CfKind, CfRule, CfValue, Cmp, DataValidation, DvAlert, DvKind, SheetRules,
     TextOp, TimePeriod, ValueKind, DEFAULT_BAR_AXIS_COLOR,
 };
-use xlsx6::grid::{serial_to_ymd_with_system, DateSystem};
+
+use super::formula_ast::{
+    parse_formula, serial_to_ymd_with_system, stringify_formula_a1, AnchorAddr, CalcError,
+    CellAddr, DateSystem, Expr, SheetQual,
+};
 
 use super::axis::{rewrite_formula_refs, rewrite_sheet_names, shift_boxes, AxisEdit, SheetChange};
 use super::{CellMap, EvaluatedCellValue, MemoTable, PackedCellCoordinate, WorkbookEngine};
@@ -2367,7 +2371,7 @@ fn apply_prepared_rule_to_cell(
 /// Opaque parsed spreadsheet formula handle backed by the active sheet engine.
 #[derive(Debug, Clone)]
 pub struct ParsedFormula {
-    expr: xlsx6::formula::Expr,
+    expr: Expr,
 }
 
 /// Cell or rectangular range reference extracted from a parsed formula.
@@ -2384,7 +2388,7 @@ pub struct FormulaRefBox {
 impl ParsedFormula {
     /// Parses a formula string (with or without leading `=`) and returns an opaque handle.
     pub fn parse(formula: &str) -> Result<Self, String> {
-        xlsx6::formula::parse_formula(formula)
+        parse_formula(formula)
             .map(|expr| Self { expr })
             .map_err(|err| format!("{err:?}"))
     }
@@ -2422,13 +2426,12 @@ pub fn collect_formula_refs(
 }
 
 fn collect_expr_ref_boxes(
-    expr: &xlsx6::formula::Expr,
+    expr: &Expr,
     own_sheet: &str,
     out: &mut Vec<FormulaRefBox>,
     truncated: &mut bool,
     cap: usize,
 ) {
-    use xlsx6::formula::{Expr, SheetQual};
     if out.len() >= cap {
         *truncated = true;
         return;
@@ -2498,26 +2501,18 @@ fn collect_expr_ref_boxes(
 }
 
 pub fn shift_relative_formula_refs(formula: &str, d_row: i64, d_col: i64) -> String {
-    let Ok(parsed) = xlsx6::formula::parse_formula(formula) else {
+    let Ok(parsed) = parse_formula(formula) else {
         return formula.to_string();
     };
     shift_parsed_formula_refs(&parsed, d_row, d_col)
 }
 
-pub(crate) fn shift_parsed_formula_refs(
-    parsed: &xlsx6::formula::Expr,
-    d_row: i64,
-    d_col: i64,
-) -> String {
+pub(crate) fn shift_parsed_formula_refs(parsed: &Expr, d_row: i64, d_col: i64) -> String {
     let shifted = shift_expr_rel(parsed, d_row, d_col);
-    xlsx6::formula::stringify_formula_a1(&shifted)
+    stringify_formula_a1(&shifted)
 }
 
-fn shift_cell_ref_rel(
-    r: xlsx6::grid::AnchorAddr,
-    d_row: i64,
-    d_col: i64,
-) -> Option<xlsx6::grid::AnchorAddr> {
+fn shift_cell_ref_rel(r: AnchorAddr, d_row: i64, d_col: i64) -> Option<AnchorAddr> {
     let row = if r.lock_row {
         r.addr.row
     } else {
@@ -2536,16 +2531,14 @@ fn shift_cell_ref_rel(
         }
         nc as u16
     };
-    Some(xlsx6::grid::AnchorAddr {
-        addr: xlsx6::grid::CellAddr { row, col },
+    Some(AnchorAddr {
+        addr: CellAddr { row, col },
         lock_row: r.lock_row,
         lock_col: r.lock_col,
     })
 }
 
-fn shift_expr_rel(expr: &xlsx6::formula::Expr, d_row: i64, d_col: i64) -> xlsx6::formula::Expr {
-    use xlsx6::formula::Expr;
-    use xlsx6::grid::CalcError;
+fn shift_expr_rel(expr: &Expr, d_row: i64, d_col: i64) -> Expr {
     match expr {
         Expr::Cell(q, r) => match shift_cell_ref_rel(*r, d_row, d_col) {
             Some(nr) => Expr::Cell(q.clone(), nr),
@@ -2563,7 +2556,7 @@ fn shift_expr_rel(expr: &xlsx6::formula::Expr, d_row: i64, d_col: i64) -> xlsx6:
             None => Expr::ErrorLit(CalcError::Ref),
         },
         Expr::Binary(op, l, r) => Expr::Binary(
-            op.clone(),
+            *op,
             Box::new(shift_expr_rel(l, d_row, d_col)),
             Box::new(shift_expr_rel(r, d_row, d_col)),
         ),

@@ -89,20 +89,20 @@ impl LegacyOle2Codec {
         sheets: &[LegacyXlsPayload],
         caches: &[XlsxFormulaCache],
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
-        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(sheets, true, caches, &[], &[])
+        crate::sheet_engine::codec_xls::pack_xls_payloads(sheets, true, caches, &[], &[])
     }
 
     pub fn pack_xls_multi_values(
         sheets: &[LegacyXlsPayload],
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
-        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(sheets, false, &[], &[], &[])
+        crate::sheet_engine::codec_xls::pack_xls_payloads(sheets, false, &[], &[], &[])
     }
 
     pub fn pack_xls_multi_values_linked(
         sheets: &[LegacyXlsPayload],
         links: &[SheetLinks],
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
-        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(sheets, false, &[], links, &[])
+        crate::sheet_engine::codec_xls::pack_xls_payloads(sheets, false, &[], links, &[])
     }
 
     pub fn pack_xls_multi_values_styled(
@@ -110,13 +110,7 @@ impl LegacyOle2Codec {
         links: &[SheetLinks],
         stylings: &[SheetStyling],
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
-        crate::sheet_engine::codec_xls::pack_xls_payloads_via_xlsx6(
-            sheets,
-            false,
-            &[],
-            links,
-            stylings,
-        )
+        crate::sheet_engine::codec_xls::pack_xls_payloads(sheets, false, &[], links, stylings)
     }
 
     pub fn xls_color_losses(stylings: &[SheetStyling]) -> (u32, u32) {
@@ -136,7 +130,7 @@ impl LegacyOle2Codec {
     }
 
     pub fn unpack_xls_multi(bytes: &[u8]) -> Result<Vec<LegacyXlsPayload>, ConsorsOfficeError> {
-        let (sheets, _) = crate::sheet_engine::codec_xls::unpack_xls_via_xlsx6(bytes, false)?;
+        let (sheets, _) = crate::sheet_engine::codec_xls::unpack_xls(bytes, false)?;
         Ok(sheets
             .into_iter()
             .map(|(sheet_name, cells)| LegacyXlsPayload { sheet_name, cells })
@@ -150,7 +144,7 @@ impl LegacyOle2Codec {
     pub fn unpack_xls_with_styling(
         bytes: &[u8],
     ) -> Result<(Vec<crate::OdsUnpacked>, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
-        crate::sheet_engine::codec_xls::unpack_xls_via_xlsx6(bytes, true)
+        crate::sheet_engine::codec_xls::unpack_xls(bytes, true)
     }
     pub fn pack_doc(payload: &LegacyDocPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         crate::doc_engine::pack_doc_flat(payload)

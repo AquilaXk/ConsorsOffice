@@ -1,5 +1,5 @@
 //! Fail-Closed streaming security and PD-175 / PD-262 256 MiB `DecodeBudget` preflights for
-//! `.xlsx`, `.ods`, and `.xls` containers before delegating to `xlsx6`.
+//! `.xlsx`, `.ods`, and `.xls` containers.
 
 use crate::decode_budget::DecodeBudget;
 use crate::xml_stream::{local_name, XmlEvent, XmlReader};

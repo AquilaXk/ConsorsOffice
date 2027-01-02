@@ -1,11 +1,9 @@
-//! PD-1184: app IPC structured save/decode and the `xlsx6` encrypted path restore workbook watch
-//! lists and custom sort lists across each other, for plain and encrypted XLSX, while wrong
+//! PD-1184: app IPC structured save/decode and the sheet engine encrypted path restore workbook
+//! watch lists and custom sort lists across each other, for plain and encrypted XLSX, while wrong
 //! passwords and tampered ciphertext fail closed without leaking metadata.
 
 use consorsoffice_app::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::sheet_engine::codec_xlsx::{
-    pack_encrypted_xlsx_via_xlsx6, unpack_encrypted_xlsx_via_xlsx6,
-};
+use consorsoffice_formats::sheet_engine::codec_xlsx::{pack_encrypted_xlsx, unpack_encrypted_xlsx};
 use consorsoffice_formats::{base64_codec, SheetStyling, StrictJsonValue, WorkbookWatchItem};
 
 const PASSWORD: &str = "Remain#2026";
@@ -130,7 +128,7 @@ fn app_ipc_plain_and_encrypted_round_trips_restore_watch_and_custom_lists() {
             .unwrap();
     assert_decoded_metadata(&decoded_plain, false);
 
-    // Encrypted app structured save -> IPC decode and xlsx6 engine path.
+    // Encrypted app structured save -> IPC decode and sheet engine path.
     let app_bytes = app_save(Some(PASSWORD));
     let decoded = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
@@ -138,7 +136,7 @@ fn app_ipc_plain_and_encrypted_round_trips_restore_watch_and_custom_lists() {
     )
     .unwrap();
     assert_decoded_metadata(&decoded, true);
-    let (sheets, styling) = unpack_encrypted_xlsx_via_xlsx6(&app_bytes, PASSWORD, true).unwrap();
+    let (sheets, styling) = unpack_encrypted_xlsx(&app_bytes, PASSWORD, true).unwrap();
     assert_eq!(sheets.len(), 2);
     assert_eq!(
         styling[0].1.watch_list,
@@ -152,7 +150,7 @@ fn app_ipc_plain_and_encrypted_round_trips_restore_watch_and_custom_lists() {
         vec![LISTS.map(str::to_string).to_vec()]
     );
 
-    // xlsx6 encrypted save -> IPC decode restores both metadata fields.
+    // Sheet engine encrypted save -> IPC decode restores both metadata fields.
     let sheets_data: Vec<SheetCells> = vec![
         (
             "데이터".to_string(),
@@ -160,7 +158,7 @@ fn app_ipc_plain_and_encrypted_round_trips_restore_watch_and_custom_lists() {
         ),
         ("요약".to_string(), vec![(0, 0, "합계".to_string())]),
     ];
-    let xlsx6_styling = SheetStyling {
+    let engine_styling = SheetStyling {
         watch_list: vec![WorkbookWatchItem {
             sheet: "데이터".to_string(),
             cell_ref: "A2".to_string(),
@@ -168,20 +166,19 @@ fn app_ipc_plain_and_encrypted_round_trips_restore_watch_and_custom_lists() {
         custom_lists: vec![LISTS.map(str::to_string).to_vec()],
         ..Default::default()
     };
-    let xlsx6_bytes =
-        pack_encrypted_xlsx_via_xlsx6(&sheets_data, &[], &[xlsx6_styling], PASSWORD).unwrap();
-    let decoded_xlsx6 = ConsorsOfficeIpcRouter::dispatch(
+    let engine_bytes = pack_encrypted_xlsx(&sheets_data, &[], &[engine_styling], PASSWORD).unwrap();
+    let decoded_engine = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
-        &decode_request(&xlsx6_bytes, Some(PASSWORD)),
+        &decode_request(&engine_bytes, Some(PASSWORD)),
     )
     .unwrap();
-    assert_decoded_metadata(&decoded_xlsx6, true);
+    assert_decoded_metadata(&decoded_engine, true);
 }
 
 #[test]
 fn ipc_cross_path_encrypted_fail_closed_on_wrong_password_and_tamper() {
     let app_bytes = app_save(Some(PASSWORD));
-    let xlsx6_bytes = pack_encrypted_xlsx_via_xlsx6(
+    let engine_bytes = pack_encrypted_xlsx(
         &[("데이터".to_string(), vec![(0, 0, "등급".to_string())])],
         &[],
         &[SheetStyling {
@@ -196,7 +193,7 @@ fn ipc_cross_path_encrypted_fail_closed_on_wrong_password_and_tamper() {
     )
     .unwrap();
 
-    for bytes in [&app_bytes, &xlsx6_bytes] {
+    for bytes in [&app_bytes, &engine_bytes] {
         let wrong = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &decode_request(bytes, Some("Wrong#2026")),
@@ -223,7 +220,7 @@ fn ipc_cross_path_encrypted_fail_closed_on_wrong_password_and_tamper() {
                 assert!(!resp.contains("customLists"), "{resp}");
             }
         }
-        assert!(unpack_encrypted_xlsx_via_xlsx6(bytes, "Wrong#2026", true).is_err());
-        assert!(unpack_encrypted_xlsx_via_xlsx6(&tampered, PASSWORD, true).is_err());
+        assert!(unpack_encrypted_xlsx(bytes, "Wrong#2026", true).is_err());
+        assert!(unpack_encrypted_xlsx(&tampered, PASSWORD, true).is_err());
     }
 }

@@ -5,7 +5,7 @@
     {
       "id": "sheet-sumifs-recalc",
       "module": "SHEET",
-      "description": "Forced xlsx6 formula recalc equivalence for SUMIFS, range formula, and column normalization",
+      "description": "Forced sheet_engine formula recalc equivalence for SUMIFS, range formula, and column normalization",
       "sheet": "Budget",
       "cells": [
         { "sheet": "Budget", "cell": "A1", "value": "부서" },

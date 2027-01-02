@@ -1,11 +1,9 @@
-//! PD-1183: the app structured-save encrypted XLSX opens through the xlsx6 engine path and an
-//! xlsx6-written encrypted XLSX opens through the app decode path, restoring workbook custom sort
-//! lists in both directions with wrong passwords and tampered ciphertext failing closed.
+//! PD-1183: the app structured-save encrypted XLSX opens through the sheet engine path and a
+//! sheet-engine-written encrypted XLSX opens through the app decode path, restoring workbook custom
+//! sort lists in both directions with wrong passwords and tampered ciphertext failing closed.
 
 use consorsoffice_app::ConsorsOfficeIpcRouter;
-use consorsoffice_formats::sheet_engine::codec_xlsx::{
-    pack_encrypted_xlsx_via_xlsx6, unpack_encrypted_xlsx_via_xlsx6,
-};
+use consorsoffice_formats::sheet_engine::codec_xlsx::{pack_encrypted_xlsx, unpack_encrypted_xlsx};
 use consorsoffice_formats::{base64_codec, StrictJsonValue};
 
 const PASSWORD: &str = "Cross#2026";
@@ -73,7 +71,7 @@ fn app_encrypted_save() -> Vec<u8> {
 }
 
 #[test]
-fn app_save_and_xlsx6_encrypted_workbooks_open_through_the_opposite_path() {
+fn app_save_and_engine_encrypted_workbooks_open_through_the_opposite_path() {
     let app_bytes = app_encrypted_save();
     assert!(app_bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]));
     assert_eq!(
@@ -82,16 +80,16 @@ fn app_save_and_xlsx6_encrypted_workbooks_open_through_the_opposite_path() {
         "app encrypted save uses the flat OLE2 container"
     );
 
-    // App structured save (ooxml_crypto) -> xlsx6 engine path.
-    let (sheets, styling) = unpack_encrypted_xlsx_via_xlsx6(&app_bytes, PASSWORD, true)
-        .expect("xlsx6 path opens the app encrypted save");
+    // App structured save (ooxml_crypto) -> sheet engine encrypted unpack path.
+    let (sheets, styling) = unpack_encrypted_xlsx(&app_bytes, PASSWORD, true)
+        .expect("sheet engine opens the app encrypted save");
     assert_eq!(sheets.len(), 2);
     assert_eq!(
         styling[0].1.custom_lists,
         vec![LISTS.map(str::to_string).to_vec()]
     );
 
-    // xlsx6 path save -> app decode (decrypt_ooxml + XLSX rich decode).
+    // Sheet engine encrypted save -> app decode (decrypt_ooxml + XLSX rich decode).
     let sheets_data: Vec<SheetCells> = vec![
         (
             "데이터".to_string(),
@@ -100,18 +98,18 @@ fn app_save_and_xlsx6_encrypted_workbooks_open_through_the_opposite_path() {
         ("요약".to_string(), vec![(0, 0, "합계".to_string())]),
     ];
     let styling_data = styling.clone();
-    let xlsx6_bytes = pack_encrypted_xlsx_via_xlsx6(
+    let engine_bytes = pack_encrypted_xlsx(
         &sheets_data,
         &[],
         std::slice::from_ref(&styling_data[0].1),
         PASSWORD,
     )
-    .expect("xlsx6 encrypted save");
+    .expect("sheet engine encrypted save");
     let decoded = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
-        &decode_request(&xlsx6_bytes, PASSWORD),
+        &decode_request(&engine_bytes, PASSWORD),
     )
-    .expect("app decode opens the xlsx6-written container");
+    .expect("app decode opens the engine-written container");
     let obj = parse_obj(&decoded);
     assert_eq!(field(&obj, "encrypted").as_bool(), Some(true));
     assert_eq!(
@@ -125,14 +123,13 @@ fn cross_path_wrong_password_and_tampered_ciphertext_fail_closed() {
     let app_bytes = app_encrypted_save();
     let sheets_data: Vec<SheetCells> =
         vec![("데이터".to_string(), vec![(0, 0, "등급".to_string())])];
-    let xlsx6_styling = consorsoffice_formats::SheetStyling {
+    let engine_styling = consorsoffice_formats::SheetStyling {
         custom_lists: vec![LISTS.map(str::to_string).to_vec()],
         ..Default::default()
     };
-    let xlsx6_bytes =
-        pack_encrypted_xlsx_via_xlsx6(&sheets_data, &[], &[xlsx6_styling], PASSWORD).unwrap();
+    let engine_bytes = pack_encrypted_xlsx(&sheets_data, &[], &[engine_styling], PASSWORD).unwrap();
 
-    for bytes in [&app_bytes, &xlsx6_bytes] {
+    for bytes in [&app_bytes, &engine_bytes] {
         let wrong = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &decode_request(bytes, "Wrong#2026"),
@@ -157,11 +154,11 @@ fn cross_path_wrong_password_and_tampered_ciphertext_fail_closed() {
     }
 
     assert!(matches!(
-        unpack_encrypted_xlsx_via_xlsx6(&app_bytes, "Wrong#2026", true),
+        unpack_encrypted_xlsx(&app_bytes, "Wrong#2026", true),
         Err(consorsoffice_formats::ConsorsOfficeError::WrongPassword)
     ));
     let mut tampered_app = app_bytes.clone();
     let at = tampered_app.len() * 3 / 4;
     tampered_app[at] ^= 0x5A;
-    assert!(unpack_encrypted_xlsx_via_xlsx6(&tampered_app, PASSWORD, true).is_err());
+    assert!(unpack_encrypted_xlsx(&tampered_app, PASSWORD, true).is_err());
 }

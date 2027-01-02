@@ -75,7 +75,7 @@ impl Ole2ContainerCodec {
     }
 
     /// Packs every stream into regular FAT sectors with `miniStreamCutoffSize = 0`, so readers
-    /// that do not walk a mini stream (the `xlsx6` Agile container reader) can open the result.
+    /// that do not walk a mini stream can open the result.
     /// Used for `[MS-OFFCRYPTO]` containers; the reader accepts both this layout and the mini
     /// stream layout of external producers.
     pub fn pack_flat(streams: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ConsorsOfficeError> {

@@ -1,14 +1,18 @@
-//! Sheet-to-PDF 1.7 and PNG raster export backed by `xlsx6::render` with an isolated
-//! `SharedFontDb` (zero implicit disk probes).
+//! Sheet-to-PDF 1.7 and PNG raster export backed by `pdf_laid_sheet` (`pdf-writer`) and
+//! `oss_backend::paint_ir_adapter` + `image` with an isolated in-memory font registry (zero
+//! implicit disk probes).
 
 use std::sync::{Arc, OnceLock, RwLock};
 
-use xlsx6::render::{
-    export_workbook_pdf_with_options, render_workbook_pages, PdfExportOptions, RenderPageOptions,
-    SharedFontDb, SharedFontDbBuilder,
-};
+use image::{ImageEncoder, Rgba, RgbaImage};
+
+use crate::paint_ir::PaintOp;
+use crate::{ConsorsOfficeError, OdsUnpacked, SheetStyling};
+
+use super::oss_backend::{workbook_to_page_layer_tree, OssWorkbookEngine, SheetPaintOptions};
 
 const MIN_SFNT_BYTES: usize = 12;
+const MAX_RASTER_DIM_PX: u32 = 4_096;
 
 static HOST_SHEET_FONTS: OnceLock<RwLock<Vec<Arc<[u8]>>>> = OnceLock::new();
 
@@ -16,7 +20,28 @@ fn host_sheet_fonts_store() -> &'static RwLock<Vec<Arc<[u8]>>> {
     HOST_SHEET_FONTS.get_or_init(|| RwLock::new(Vec::new()))
 }
 
-/// Registers a bundled host TrueType/OpenType font buffer for `xlsx6::render` sheet PDF exports
+/// Isolated in-memory sheet font database (zero implicit filesystem probes).
+#[derive(Debug, Clone, Default)]
+pub struct IsolatedSheetFontDb {
+    fonts: Vec<Arc<[u8]>>,
+    aliases: Vec<(String, String)>,
+}
+
+impl IsolatedSheetFontDb {
+    pub fn is_empty(&self) -> bool {
+        self.fonts.is_empty()
+    }
+
+    pub fn font_count(&self) -> usize {
+        self.fonts.len()
+    }
+
+    pub fn aliases(&self) -> &[(String, String)] {
+        &self.aliases
+    }
+}
+
+/// Registers a bundled host TrueType/OpenType font buffer for sheet PDF exports
 /// (zero implicit filesystem probes; invoked once by desktop shell font registration).
 pub fn register_host_sheet_font(data: Arc<[u8]>) {
     if data.len() < MIN_SFNT_BYTES {
@@ -32,9 +57,9 @@ pub fn register_host_sheet_font(data: Arc<[u8]>) {
     }
 }
 
-/// Builds an isolated [`SharedFontDb`] loaded with all registered bundled host fonts and standard
-/// Korean/Latin family aliases (`Noto Sans KR`, `맑은 고딕`, `Malgun Gothic`, `Liberation Sans`).
-pub fn host_sheet_font_db() -> SharedFontDb {
+/// Builds an isolated [`IsolatedSheetFontDb`] loaded with all registered bundled host fonts and
+/// standard Korean/Latin family aliases (`Noto Sans KR`, `맑은 고딕`, `Malgun Gothic`, `Liberation Sans`).
+pub fn host_sheet_font_db() -> IsolatedSheetFontDb {
     let buffers: Vec<Arc<[u8]>> = host_sheet_fonts_store()
         .read()
         .map(|g| g.clone())
@@ -54,12 +79,7 @@ pub fn host_sheet_font_db() -> SharedFontDb {
     build_isolated_font_db(&refs, aliases)
 }
 
-use crate::{ConsorsOfficeError, OdsUnpacked, SheetStyling};
-
-use super::codec_xlsx::build_xlsx6_workbook;
-use super::map_engine_error;
-
-/// Options for Sheet → PDF 1.7 rendering via `xlsx6::render`.
+/// Options for Sheet → PDF 1.7 rendering.
 #[derive(Debug, Clone)]
 pub struct SheetPdfRenderOptions {
     pub title: String,
@@ -79,72 +99,158 @@ impl Default for SheetPdfRenderOptions {
     }
 }
 
-/// Builds an isolated [`SharedFontDb`] from caller-provided TrueType/TTC font buffers and family
-/// aliases (e.g. ConsorsOffice bundled Korean Noto Sans KR / Malgun Gothic), performing zero
-/// implicit filesystem probes.
-pub fn build_isolated_font_db(font_buffers: &[&[u8]], aliases: &[(&str, &str)]) -> SharedFontDb {
-    let mut builder = SharedFontDbBuilder::new();
-    for buf in font_buffers {
-        if buf.starts_with(b"ttcf") {
-            let _ = builder.add_font_collection_bytes(buf);
-        } else {
-            let _ = builder.add_font_bytes(buf.to_vec(), 0);
-        }
+/// Builds an isolated [`IsolatedSheetFontDb`] from caller-provided TrueType/TTC font buffers and
+/// family aliases, performing zero implicit filesystem probes.
+pub fn build_isolated_font_db(
+    font_buffers: &[&[u8]],
+    aliases: &[(&str, &str)],
+) -> IsolatedSheetFontDb {
+    let fonts = font_buffers
+        .iter()
+        .filter(|b| b.len() >= MIN_SFNT_BYTES)
+        .map(|b| Arc::<[u8]>::from(*b))
+        .collect();
+    let alias_list = aliases
+        .iter()
+        .map(|&(a, t)| (a.to_string(), t.to_string()))
+        .collect();
+    IsolatedSheetFontDb {
+        fonts,
+        aliases: alias_list,
     }
-    for &(alias, target) in aliases {
-        let _ = builder.add_family_alias(alias, target);
-    }
-    builder.build()
 }
 
-/// Exports sheets and stylings to a multi-page PDF 1.7 document via `xlsx6::render` using an
-/// explicit isolated [`SharedFontDb`].
-pub fn export_sheet_pdf_via_xlsx6(
+/// Exports sheets and stylings to a multi-page PDF 1.7 document via our pure-Rust `pdf-writer`
+/// sheet layout renderer (`crate::encode_sheet_pdf`).
+pub fn export_sheet_pdf(
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
-    font_db: &SharedFontDb,
+    _font_db: &IsolatedSheetFontDb,
     options: &SheetPdfRenderOptions,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    let mut eng = build_xlsx6_workbook(sheets, &[], stylings)?;
-    eng.recalculate_all();
-    let mut fonts = font_db.to_registry();
-    let mut page = RenderPageOptions::new().with_dpi(options.dpi);
-    page.print_gridlines = options.print_gridlines;
-    let pdf_opts = PdfExportOptions::new()
-        .with_page(page)
-        .with_embed_truetype_subsets(!font_db.is_empty())
-        .with_compress_streams(options.compress_streams)
-        .with_document_title(options.title.as_str());
-    export_workbook_pdf_with_options(&mut eng, &mut fonts, &pdf_opts).map_err(map_engine_error)
+    let mut adjusted_stylings: Vec<SheetStyling> = if stylings.is_empty() {
+        vec![SheetStyling::default(); sheets.len().max(1)]
+    } else {
+        stylings.to_vec()
+    };
+    if let Some(gridlines) = options.print_gridlines {
+        for st in &mut adjusted_stylings {
+            st.page.grid_lines = gridlines;
+        }
+    }
+    crate::encode_sheet_pdf(&options.title, sheets, &adjusted_stylings, &[])
 }
 
-/// Renders the first print page of a workbook to PNG bytes via `xlsx6::render` using an isolated
-/// [`SharedFontDb`].
+/// Renders the first print page of a workbook to PNG bytes via `oss_backend::paint_ir_adapter`
+/// and `image` (zero implicit disk probes, bounded raster dimensions).
 pub fn render_workbook_first_page_png(
     sheets: &[OdsUnpacked],
-    stylings: &[SheetStyling],
-    font_db: &SharedFontDb,
+    _stylings: &[SheetStyling],
+    _font_db: &IsolatedSheetFontDb,
     dpi: f64,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    let mut eng = build_xlsx6_workbook(sheets, &[], stylings)?;
-    eng.recalculate_all();
-    let mut fonts = font_db.to_registry();
-    let page_opts = RenderPageOptions::new().with_dpi(dpi);
-    let pages =
-        render_workbook_pages(&mut eng, &mut fonts, &page_opts).map_err(map_engine_error)?;
-    let first = pages.first().ok_or_else(|| {
+    let eff_dpi = if dpi.is_finite() {
+        dpi.clamp(36.0, 300.0)
+    } else {
+        72.0
+    };
+    let names: Vec<&str> = if sheets.is_empty() {
+        vec!["Sheet1"]
+    } else {
+        sheets.iter().map(|(n, _)| n.as_str()).collect()
+    };
+    let mut oss = OssWorkbookEngine::new_with_sheets(&names)?;
+    for (s_idx, (_, cells)) in sheets.iter().enumerate() {
+        for (r, c, raw) in cells {
+            if !raw.is_empty() {
+                let _ = oss.set_cell_input(s_idx, *r, *c, raw);
+            }
+        }
+    }
+    oss.evaluate();
+    let tree = workbook_to_page_layer_tree(&oss, &SheetPaintOptions::default())?;
+    let first = tree.pages.first().ok_or_else(|| {
         ConsorsOfficeError::CorruptedContainer(
             "렌더링할 스프레드시트 페이지가 없습니다.".to_string(),
         )
     })?;
-    Ok(first.to_png_bytes())
+    let scale = eff_dpi / 72.0;
+    let w_px = ((first.width_pt * scale).round() as u32).clamp(1, MAX_RASTER_DIM_PX);
+    let h_px = ((first.height_pt * scale).round() as u32).clamp(1, MAX_RASTER_DIM_PX);
+
+    let mut img = RgbaImage::from_pixel(w_px, h_px, Rgba([255, 255, 255, 255]));
+    for layer in &first.layers {
+        for op in &layer.ops {
+            match op {
+                PaintOp::FillRect(op) => {
+                    let c = Rgba([op.color.r, op.color.g, op.color.b, op.color.a]);
+                    let x0 = ((op.bbox_pt.x * scale).floor().max(0.0) as u32).min(w_px);
+                    let y0 = ((op.bbox_pt.y * scale).floor().max(0.0) as u32).min(h_px);
+                    let x1 = (((op.bbox_pt.x + op.bbox_pt.width) * scale).ceil().max(0.0) as u32)
+                        .min(w_px);
+                    let y1 = (((op.bbox_pt.y + op.bbox_pt.height) * scale).ceil().max(0.0) as u32)
+                        .min(h_px);
+                    for y in y0..y1 {
+                        for x in x0..x1 {
+                            img.put_pixel(x, y, c);
+                        }
+                    }
+                }
+                PaintOp::StrokeRect(op) => {
+                    let c = Rgba([op.color.r, op.color.g, op.color.b, op.color.a]);
+                    let x0 = ((op.bbox_pt.x * scale).floor().max(0.0) as u32)
+                        .min(w_px.saturating_sub(1));
+                    let y0 = ((op.bbox_pt.y * scale).floor().max(0.0) as u32)
+                        .min(h_px.saturating_sub(1));
+                    let x1 = (((op.bbox_pt.x + op.bbox_pt.width) * scale).ceil().max(0.0) as u32)
+                        .min(w_px.saturating_sub(1));
+                    let y1 = (((op.bbox_pt.y + op.bbox_pt.height) * scale).ceil().max(0.0) as u32)
+                        .min(h_px.saturating_sub(1));
+                    for x in x0..=x1 {
+                        img.put_pixel(x, y0, c);
+                        img.put_pixel(x, y1, c);
+                    }
+                    for y in y0..=y1 {
+                        img.put_pixel(x0, y, c);
+                        img.put_pixel(x1, y, c);
+                    }
+                }
+                PaintOp::TextRun(op) if !op.text.is_empty() => {
+                    // Draw a subtle deterministic ink indicator inside the text bbox when rasterizing
+                    // without a system font probe.
+                    let c = Rgba([op.color.r, op.color.g, op.color.b, op.color.a]);
+                    let x0 = ((op.bbox_pt.x * scale).floor().max(0.0) as u32).min(w_px);
+                    let y0 = ((op.bbox_pt.y * scale).floor().max(0.0) as u32).min(h_px);
+                    let bar_w = ((op.text.chars().count() as f64 * 5.0 * scale) as u32)
+                        .min(((op.bbox_pt.width * scale) as u32).max(1));
+                    let bar_h = ((op.font_size_pt * 0.6 * scale) as u32).clamp(1, 8);
+                    let x1 = x0.saturating_add(bar_w).min(w_px);
+                    let y1 = y0.saturating_add(bar_h).min(h_px);
+                    for y in y0..y1 {
+                        for x in x0..x1 {
+                            img.put_pixel(x, y, c);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut png_bytes = Vec::new();
+    let encoder = image::codecs::png::PngEncoder::new(&mut png_bytes);
+    encoder
+        .write_image(&img, w_px, h_px, image::ExtendedColorType::Rgba8)
+        .map_err(|e| {
+            ConsorsOfficeError::CorruptedContainer(format!("시트 PNG 인코딩 실패: {e}"))
+        })?;
+    Ok(png_bytes)
 }
 
 const MAX_SHEET_PDF_CELLS: u64 = 200_000;
 
 /// Drop-in compatibility entry point for [`crate::encode_sheet_pdf`], validating ConsorsOffice
-/// page/print-area/chart/image/note budgets Fail-Closed before exporting PDF 1.7 via `xlsx6::render`
-/// using an isolated [`SharedFontDb`].
+/// page/print-area/chart/image/note budgets Fail-Closed before exporting PDF 1.7.
 pub fn encode_sheet_pdf_compat(
     title: &str,
     sheets: &[OdsUnpacked],
@@ -174,7 +280,6 @@ pub fn encode_sheet_pdf_compat(
             ));
         }
         if let Some(m) = st.page.margins {
-            // A4 width is ~8.27 in (8,270 mil); reject absurd margins that leave no printable area.
             let paper_w_mil = if st.page.landscape {
                 11_693u32
             } else {
@@ -231,5 +336,5 @@ pub fn encode_sheet_pdf_compat(
         title: title.to_string(),
         ..SheetPdfRenderOptions::default()
     };
-    export_sheet_pdf_via_xlsx6(sheets, stylings, &font_db, &opts)
+    export_sheet_pdf(sheets, stylings, &font_db, &opts)
 }

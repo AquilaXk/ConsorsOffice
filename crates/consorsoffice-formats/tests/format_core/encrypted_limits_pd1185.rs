@@ -5,7 +5,7 @@
 use consorsoffice_formats::ooxml_crypto::{
     MAX_ENCRYPTED_CONTAINER_BYTES, MAX_ENCRYPTED_PLAINTEXT_BYTES,
 };
-use consorsoffice_formats::sheet_engine::codec_xlsx::unpack_encrypted_xlsx_via_xlsx6;
+use consorsoffice_formats::sheet_engine::codec_xlsx::unpack_encrypted_xlsx;
 use consorsoffice_formats::{
     encrypt_ooxml_agile, verify_encrypted_ooxml_container, ConsorsOfficeError, Ole2ContainerCodec,
     OoxmlCodec, ZipEntryDescriptor, ZipSecurityGuard, ZipSecurityPolicy,
@@ -76,7 +76,7 @@ fn encrypted_plaintext_256_mib_boundary_reports_the_plaintext_limit() {
     let over_container = encrypted_xlsx_with_declared_plaintext(over);
     for err in [
         verify_encrypted_ooxml_container(&over_container).unwrap_err(),
-        unpack_encrypted_xlsx_via_xlsx6(&over_container, PASSWORD, true).unwrap_err(),
+        unpack_encrypted_xlsx(&over_container, PASSWORD, true).unwrap_err(),
     ] {
         let text = err.to_string();
         assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
@@ -90,7 +90,7 @@ fn encrypted_plaintext_256_mib_boundary_reports_the_plaintext_limit() {
     let at = encrypted_xlsx_with_declared_plaintext(MAX_ENCRYPTED_PLAINTEXT_BYTES as u64);
     for err in [
         verify_encrypted_ooxml_container(&at).unwrap_err(),
-        unpack_encrypted_xlsx_via_xlsx6(&at, PASSWORD, true).unwrap_err(),
+        unpack_encrypted_xlsx(&at, PASSWORD, true).unwrap_err(),
     ] {
         let text = err.to_string();
         assert!(

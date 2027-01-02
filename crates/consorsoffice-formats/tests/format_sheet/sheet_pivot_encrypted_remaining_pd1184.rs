@@ -1,11 +1,10 @@
-//! PD-1184: watch lists restore across the app structured-save and `xlsx6` engine paths in
+//! PD-1184: watch lists restore across the app structured-save and sheet engine codec paths in
 //! plain and encrypted XLSX, large Agile containers past the inline DIFAT limit and mini-stream
 //! containers open through both encrypted paths, and wrong passwords, tampered ciphertext, and
 //! malformed watch extensions fail closed.
 
 use consorsoffice_formats::sheet_engine::codec_xlsx::{
-    build_xlsx6_workbook, pack_encrypted_xlsx_via_xlsx6, pack_xlsx_via_xlsx6,
-    unpack_encrypted_xlsx_via_xlsx6, unpack_xlsx_via_xlsx6,
+    pack_encrypted_xlsx, pack_xlsx, unpack_encrypted_xlsx, unpack_xlsx,
 };
 use consorsoffice_formats::{
     decrypt_ooxml, encrypt_ooxml_agile, ConsorsOfficeError, Ole2ContainerCodec, OoxmlCodec,
@@ -103,13 +102,13 @@ fn watch_lists_restore_across_plain_and_encrypted_paths() {
     let sheets = sample_sheets();
     let styling = sample_styling();
 
-    // App structured save (plain and encrypted) restores through the app and xlsx6 paths.
+    // App structured save (plain and encrypted) restores through both paths.
     let app_plain =
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], std::slice::from_ref(&styling)).unwrap();
     let (_, app_plain_back) = OoxmlCodec::unpack_xlsx_with_styling(&app_plain).unwrap();
     assert_metadata(&app_plain_back[0].1);
-    let (_, xlsx6_plain_back) = unpack_xlsx_via_xlsx6(&app_plain, true).unwrap();
-    assert_metadata(&xlsx6_plain_back[0].1);
+    let (_, codec_plain_back) = unpack_xlsx(&app_plain, true).unwrap();
+    assert_metadata(&codec_plain_back[0].1);
 
     let app_encrypted = encrypt_ooxml_agile(&app_plain, PASSWORD).unwrap();
     let (_, rich_styling, _, was_encrypted) =
@@ -121,48 +120,57 @@ fn watch_lists_restore_across_plain_and_encrypted_paths() {
         .unwrap();
     assert!(was_encrypted);
     assert_metadata(&rich_styling[0].1);
-    let (app_sheets, xlsx6_styling) =
-        unpack_encrypted_xlsx_via_xlsx6(&app_encrypted, PASSWORD, true).unwrap();
+    let (app_sheets, codec_styling) =
+        unpack_encrypted_xlsx(&app_encrypted, PASSWORD, true).unwrap();
     assert_eq!(app_sheets, sheets);
-    assert_metadata(&xlsx6_styling[0].1);
+    assert_metadata(&codec_styling[0].1);
 
-    // xlsx6 plain save (our package writer) restores both extensions through both paths.
-    let xlsx6_plain = pack_xlsx_via_xlsx6(&sheets, &[], std::slice::from_ref(&styling)).unwrap();
-    let (_, app_from_xlsx6_plain) = OoxmlCodec::unpack_xlsx_with_styling(&xlsx6_plain).unwrap();
-    assert_metadata(&app_from_xlsx6_plain[0].1);
-    let (_, xlsx6_from_xlsx6_plain) = unpack_xlsx_via_xlsx6(&xlsx6_plain, true).unwrap();
-    assert_metadata(&xlsx6_from_xlsx6_plain[0].1);
+    // Sheet engine plain save restores both extensions through both paths.
+    let codec_plain = pack_xlsx(&sheets, &[], std::slice::from_ref(&styling)).unwrap();
+    let (_, app_from_codec_plain) = OoxmlCodec::unpack_xlsx_with_styling(&codec_plain).unwrap();
+    assert_metadata(&app_from_codec_plain[0].1);
+    let (_, codec_from_codec_plain) = unpack_xlsx(&codec_plain, true).unwrap();
+    assert_metadata(&codec_from_codec_plain[0].1);
 
-    // The xlsx6 engine serializer writes its own `<watchWindow>` extension; the app path reads
-    // it back alongside its own `<eo:watchItem>` layout.
-    let engine_plain = build_xlsx6_workbook(&sheets, &[], std::slice::from_ref(&styling))
-        .unwrap()
-        .to_xlsx_bytes();
-    let (_, app_from_engine) = OoxmlCodec::unpack_xlsx_with_styling(&engine_plain).unwrap();
-    assert_eq!(app_from_engine[0].1.watch_list, styling.watch_list);
-    let (_, xlsx6_from_engine) = unpack_xlsx_via_xlsx6(&engine_plain, true).unwrap();
-    assert_eq!(xlsx6_from_engine[0].1.watch_list, styling.watch_list);
+    // Legacy `<watchWindow>` extension layout reads back alongside `<eo:watchItem>`.
+    let base_plain =
+        OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[SheetStyling::default()]).unwrap();
+    let base_wb_xml = part_text(&base_plain, "xl/workbook.xml");
+    let legacy_watch_xml = base_wb_xml.replace(
+        "</workbook>",
+        "<extLst><ext uri=\"{F0F6A8A0-3D5C-4D37-9B61-1F86F873A2B1}\"><watchWindow>\
+         <watch sheet=\"데이터\" r=\"A2\"/><watch sheet=\"요약\" r=\"B1\"/>\
+         </watchWindow></ext></extLst></workbook>",
+    );
+    let legacy_plain = replace_zip_part(
+        &base_plain,
+        "xl/workbook.xml",
+        legacy_watch_xml.into_bytes(),
+    );
+    let (_, app_from_legacy) = OoxmlCodec::unpack_xlsx_with_styling(&legacy_plain).unwrap();
+    assert_eq!(app_from_legacy[0].1.watch_list, styling.watch_list);
+    let (_, codec_from_legacy) = unpack_xlsx(&legacy_plain, true).unwrap();
+    assert_eq!(codec_from_legacy[0].1.watch_list, styling.watch_list);
 
-    let xlsx6_encrypted =
-        pack_encrypted_xlsx_via_xlsx6(&sheets, &[], std::slice::from_ref(&styling), PASSWORD)
-            .unwrap();
-    let plain_from_xlsx6 = decrypt_ooxml(&xlsx6_encrypted, PASSWORD).unwrap();
-    let (_, app_styling_from_xlsx6) =
-        OoxmlCodec::unpack_xlsx_with_styling(&plain_from_xlsx6).unwrap();
-    assert_metadata(&app_styling_from_xlsx6[0].1);
-    let (_, rich_from_xlsx6, _, encrypted_flag) =
+    let codec_encrypted =
+        pack_encrypted_xlsx(&sheets, &[], std::slice::from_ref(&styling), PASSWORD).unwrap();
+    let plain_from_codec = decrypt_ooxml(&codec_encrypted, PASSWORD).unwrap();
+    let (_, app_styling_from_codec) =
+        OoxmlCodec::unpack_xlsx_with_styling(&plain_from_codec).unwrap();
+    assert_metadata(&app_styling_from_codec[0].1);
+    let (_, rich_from_codec, _, encrypted_flag) =
         UniversalFormatConverter::decode_rich_full_with_password(
-            &xlsx6_encrypted,
-            Some("xlsx6-encrypted.xlsx"),
+            &codec_encrypted,
+            Some("codec-encrypted.xlsx"),
             Some(PASSWORD),
         )
         .unwrap();
     assert!(encrypted_flag);
-    assert_metadata(&rich_from_xlsx6[0].1);
-    let (xlsx6_sheets, xlsx6_back) =
-        unpack_encrypted_xlsx_via_xlsx6(&xlsx6_encrypted, PASSWORD, true).unwrap();
-    assert_eq!(xlsx6_sheets, sheets);
-    assert_metadata(&xlsx6_back[0].1);
+    assert_metadata(&rich_from_codec[0].1);
+    let (codec_sheets, codec_back) =
+        unpack_encrypted_xlsx(&codec_encrypted, PASSWORD, true).unwrap();
+    assert_eq!(codec_sheets, sheets);
+    assert_metadata(&codec_back[0].1);
 }
 
 #[test]
@@ -172,17 +180,16 @@ fn encrypted_watch_paths_fail_closed_on_wrong_password_tamper_and_bad_ext() {
     let app_plain =
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], std::slice::from_ref(&styling)).unwrap();
     let app_encrypted = encrypt_ooxml_agile(&app_plain, PASSWORD).unwrap();
-    let xlsx6_encrypted =
-        pack_encrypted_xlsx_via_xlsx6(&sheets, &[], std::slice::from_ref(&styling), PASSWORD)
-            .unwrap();
+    let codec_encrypted =
+        pack_encrypted_xlsx(&sheets, &[], std::slice::from_ref(&styling), PASSWORD).unwrap();
 
-    for encrypted in [&app_encrypted, &xlsx6_encrypted] {
+    for encrypted in [&app_encrypted, &codec_encrypted] {
         assert!(matches!(
             decrypt_ooxml(encrypted, "틀린암호"),
             Err(ConsorsOfficeError::WrongPassword)
         ));
         assert!(matches!(
-            unpack_encrypted_xlsx_via_xlsx6(encrypted, "틀린암호", true),
+            unpack_encrypted_xlsx(encrypted, "틀린암호", true),
             Err(ConsorsOfficeError::WrongPassword)
         ));
         assert!(UniversalFormatConverter::decode_rich_full_with_password(
@@ -194,7 +201,7 @@ fn encrypted_watch_paths_fail_closed_on_wrong_password_tamper_and_bad_ext() {
 
         let tampered = flips_ciphertext_byte(encrypted);
         assert!(decrypt_ooxml(&tampered, PASSWORD).is_err());
-        assert!(unpack_encrypted_xlsx_via_xlsx6(&tampered, PASSWORD, true).is_err());
+        assert!(unpack_encrypted_xlsx(&tampered, PASSWORD, true).is_err());
         assert!(UniversalFormatConverter::decode_rich_full_with_password(
             &tampered,
             Some("encrypted.xlsx"),
@@ -203,7 +210,7 @@ fn encrypted_watch_paths_fail_closed_on_wrong_password_tamper_and_bad_ext() {
         .is_err());
     }
 
-    // A malformed xlsx6 watchWindow entry (missing sheet) fails closed instead of dropping data.
+    // A malformed watchWindow entry (missing sheet) fails closed instead of dropping data.
     let workbook_xml = part_text(&app_plain, "xl/workbook.xml");
     let poisoned = workbook_xml.replace(
         "</workbook>",
@@ -213,7 +220,7 @@ fn encrypted_watch_paths_fail_closed_on_wrong_password_tamper_and_bad_ext() {
     let poisoned_plain = replace_zip_part(&app_plain, "xl/workbook.xml", poisoned.into_bytes());
     assert!(OoxmlCodec::unpack_xlsx_with_styling(&poisoned_plain).is_err());
     let poisoned_encrypted = encrypt_ooxml_agile(&poisoned_plain, PASSWORD).unwrap();
-    assert!(unpack_encrypted_xlsx_via_xlsx6(&poisoned_encrypted, PASSWORD, true).is_err());
+    assert!(unpack_encrypted_xlsx(&poisoned_encrypted, PASSWORD, true).is_err());
 }
 
 fn pseudo_random_bytes(len: usize, seed: u64) -> Vec<u8> {
@@ -264,36 +271,33 @@ fn large_difat_container_opens_through_both_encrypted_paths() {
     assert_eq!(decrypt_ooxml(&encrypted, PASSWORD).unwrap(), plain);
     let (_, app_styling) = OoxmlCodec::unpack_xlsx_with_styling(&plain).unwrap();
     assert_metadata(&app_styling[0].1);
-    let (sheets, xlsx6_styling) =
-        unpack_encrypted_xlsx_via_xlsx6(&encrypted, PASSWORD, true).unwrap();
+    let (sheets, codec_styling) = unpack_encrypted_xlsx(&encrypted, PASSWORD, true).unwrap();
     assert_eq!(sheets.len(), 2);
-    assert_metadata(&xlsx6_styling[0].1);
+    assert_metadata(&codec_styling[0].1);
 
     assert!(matches!(
-        unpack_encrypted_xlsx_via_xlsx6(&encrypted, "틀린암호", true),
+        unpack_encrypted_xlsx(&encrypted, "틀린암호", true),
         Err(ConsorsOfficeError::WrongPassword)
     ));
-    assert!(
-        unpack_encrypted_xlsx_via_xlsx6(&flips_ciphertext_byte(&encrypted), PASSWORD, true)
-            .is_err()
-    );
+    assert!(unpack_encrypted_xlsx(&flips_ciphertext_byte(&encrypted), PASSWORD, true).is_err());
 }
 
-fn xlsx6_agile_streams(plain: &[u8]) -> xlsx6::ooxml::AgileEncryptedStreams {
-    let entropy = xlsx6::ooxml::AgileEntropy {
-        key_data_salt: [1u8; 16],
-        password_salt: [2u8; 16],
-        verifier_input: [3u8; 16],
-        secret_key: vec![4u8; 32],
-        hmac_key: vec![5u8; 64],
-    };
-    xlsx6::ooxml::encrypt_agile_streams(
-        plain,
-        PASSWORD,
-        xlsx6::ooxml::AgileEncryptionProfile::AES256_SHA512,
-        &entropy,
-    )
-    .unwrap()
+fn agile_streams_from_flat(plain: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    let flat = encrypt_ooxml_agile(plain, PASSWORD).unwrap();
+    let streams = Ole2ContainerCodec::unpack(&flat).unwrap();
+    let enc_info = streams
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case("EncryptionInfo"))
+        .unwrap()
+        .data
+        .clone();
+    let enc_pkg = streams
+        .iter()
+        .find(|s| s.name.eq_ignore_ascii_case("EncryptedPackage"))
+        .unwrap()
+        .data
+        .clone();
+    (enc_info, enc_pkg)
 }
 
 #[test]
@@ -302,13 +306,10 @@ fn mini_stream_container_opens_through_both_encrypted_paths() {
     let styling = sample_styling();
     let plain =
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], std::slice::from_ref(&styling)).unwrap();
-    let streams = xlsx6_agile_streams(&plain);
+    let (enc_info, enc_pkg) = agile_streams_from_flat(&plain);
     let packed = Ole2ContainerCodec::pack(&[
-        ("EncryptionInfo".to_string(), streams.encryption_info_stream),
-        (
-            "EncryptedPackage".to_string(),
-            streams.encrypted_package_stream,
-        ),
+        ("EncryptionInfo".to_string(), enc_info),
+        ("EncryptedPackage".to_string(), enc_pkg),
     ])
     .unwrap();
     assert_eq!(
@@ -322,22 +323,19 @@ fn mini_stream_container_opens_through_both_encrypted_paths() {
     assert_eq!(decrypt_ooxml(&packed, PASSWORD).unwrap(), plain);
     let (_, app_styling) = OoxmlCodec::unpack_xlsx_with_styling(&plain).unwrap();
     assert_metadata(&app_styling[0].1);
-    let (back_sheets, xlsx6_styling) =
-        unpack_encrypted_xlsx_via_xlsx6(&packed, PASSWORD, true).unwrap();
+    let (back_sheets, codec_styling) = unpack_encrypted_xlsx(&packed, PASSWORD, true).unwrap();
     assert_eq!(back_sheets, sheets);
-    assert_metadata(&xlsx6_styling[0].1);
+    assert_metadata(&codec_styling[0].1);
 
     assert!(matches!(
         decrypt_ooxml(&packed, "틀린암호"),
         Err(ConsorsOfficeError::WrongPassword)
     ));
     assert!(matches!(
-        unpack_encrypted_xlsx_via_xlsx6(&packed, "틀린암호", true),
+        unpack_encrypted_xlsx(&packed, "틀린암호", true),
         Err(ConsorsOfficeError::WrongPassword)
     ));
-    assert!(
-        unpack_encrypted_xlsx_via_xlsx6(&flips_ciphertext_byte(&packed), PASSWORD, true).is_err()
-    );
+    assert!(unpack_encrypted_xlsx(&flips_ciphertext_byte(&packed), PASSWORD, true).is_err());
 }
 
 const BIG_ROWS: u32 = 400;
@@ -361,7 +359,7 @@ fn large_cell_sheets() -> Vec<SheetCells> {
 }
 
 #[test]
-fn xlsx6_encrypted_save_beyond_inline_difat_limit_round_trips() {
+fn sheet_engine_encrypted_save_beyond_inline_difat_limit_round_trips() {
     let sheets = large_cell_sheets();
     let styling = SheetStyling {
         watch_list: vec![WorkbookWatchItem {
@@ -372,16 +370,14 @@ fn xlsx6_encrypted_save_beyond_inline_difat_limit_round_trips() {
         ..Default::default()
     };
     let encrypted =
-        pack_encrypted_xlsx_via_xlsx6(&sheets, &[], std::slice::from_ref(&styling), PASSWORD)
-            .unwrap();
+        pack_encrypted_xlsx(&sheets, &[], std::slice::from_ref(&styling), PASSWORD).unwrap();
     assert!(
         fat_sector_count(&encrypted) > 109,
-        "large xlsx6 save must exceed the inline DIFAT limit"
+        "large encrypted save must exceed the inline DIFAT limit"
     );
     assert!(difat_sector_count(&encrypted) > 0);
 
-    let (back_sheets, back_styling) =
-        unpack_encrypted_xlsx_via_xlsx6(&encrypted, PASSWORD, true).unwrap();
+    let (back_sheets, back_styling) = unpack_encrypted_xlsx(&encrypted, PASSWORD, true).unwrap();
     assert_eq!(back_sheets.len(), 1);
     assert_eq!(back_sheets[0].0, "큰데이터");
     assert_eq!(back_sheets[0].1.len(), BIG_ROWS as usize);

@@ -1,13 +1,12 @@
-//! Structural row/column shift and sheet-rename reference rewriters backed by `xlsx6::formula::rewrite`.
+//! Structural row/column shift and sheet-rename reference rewriters.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use xlsx6::formula::{
+use super::formula_ast::{
     delete_sheet_in_expr, displace_expr, parse_formula, rename_sheet_in_expr, stringify_expr_a1,
-    stringify_formula_a1, StructuralAction,
+    stringify_formula_a1, CalcError, Expr, SheetId, SheetQual, StructuralAction,
 };
-use xlsx6::grid::SheetId;
 
 use super::PackedCellCoordinate;
 use crate::{
@@ -252,7 +251,7 @@ impl AxisEdit {
         }
     }
 
-    pub(crate) fn to_xlsx6_action(self, sheet: SheetId) -> StructuralAction {
+    pub(crate) fn to_structural_action(self, sheet: SheetId) -> StructuralAction {
         match (self.axis, self.kind) {
             (Axis::Row, EditKind::Insert) => StructuralAction::InsertRows {
                 sheet,
@@ -346,7 +345,7 @@ pub fn quote_sheet_name(name: &str) -> String {
     }
 }
 
-/// Rewrites formula or range references for `edit` using `xlsx6::formula::displace_expr`.
+/// Rewrites formula or range references for `edit`.
 ///
 /// Returns `Some(rewritten)` only when the text actually changes.
 pub fn rewrite_formula_refs(
@@ -373,7 +372,7 @@ pub fn rewrite_formula_refs(
     } else {
         SheetId(1)
     };
-    let action = edit.to_xlsx6_action(target_id);
+    let action = edit.to_structural_action(target_id);
     let resolve_sheet = |name: &str| -> Option<SheetId> {
         if name.eq_ignore_ascii_case(target_sheet) {
             Some(target_id)
@@ -412,7 +411,7 @@ pub fn rewrite_formula_refs(
     (out != trimmed).then_some(out)
 }
 
-/// Rewrites sheet names in a formula or range string using `xlsx6::formula::rewrite`.
+/// Rewrites sheet names in a formula or range string.
 ///
 /// Returns `Some(rewritten)` only when the text changes.
 fn rewrite_sheet_qual_3d(qual: &str, change: SheetChange<'_>) -> Option<Option<String>> {
@@ -500,13 +499,7 @@ fn rewrite_sheet_qual_3d(qual: &str, change: SheetChange<'_>) -> Option<Option<S
     }
 }
 
-fn rewrite_expr_3d_sheets(
-    expr: &xlsx6::formula::Expr,
-    change: SheetChange<'_>,
-    changed: &mut bool,
-) -> xlsx6::formula::Expr {
-    use xlsx6::formula::{Expr, SheetQual};
-    use xlsx6::grid::CalcError;
+fn rewrite_expr_3d_sheets(expr: &Expr, change: SheetChange<'_>, changed: &mut bool) -> Expr {
     let map_qual = |q: &SheetQual, changed: &mut bool| -> Result<SheetQual, ()> {
         if let SheetQual::Named(s) = q {
             if let Some(res) = rewrite_sheet_qual_3d(s, change) {
@@ -571,7 +564,7 @@ fn rewrite_expr_3d_sheets(
         Expr::UnaryPlus(a) => Expr::UnaryPlus(Box::new(rewrite_expr_3d_sheets(a, change, changed))),
         Expr::Percent(a) => Expr::Percent(Box::new(rewrite_expr_3d_sheets(a, change, changed))),
         Expr::Binary(op, a, b) => Expr::Binary(
-            op.clone(),
+            *op,
             Box::new(rewrite_expr_3d_sheets(a, change, changed)),
             Box::new(rewrite_expr_3d_sheets(b, change, changed)),
         ),

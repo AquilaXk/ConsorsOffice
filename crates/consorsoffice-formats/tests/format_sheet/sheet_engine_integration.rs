@@ -1,24 +1,22 @@
-//! Integration and adversarial Fail-Closed test suite for the `xlsx6` SHEET engine adapter (PD-958).
+//! Integration and adversarial Fail-Closed test suite for the ConsorsOffice SHEET engine (PD-958).
 
-use std::io::Cursor;
+use std::io::{Cursor, Write as _};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use consorsoffice_formats::sheet_engine::codec_csv::{
-    decode_cp949_bytes, encode_cp949_bytes, export_csv_bytes_via_xlsx6, import_csv_bytes_via_xlsx6,
-    parse_csv_via_xlsx6,
+    decode_cp949_bytes, encode_cp949_bytes, export_csv_bytes, import_csv_bytes, parse_csv,
+    CsvEncoding,
 };
-use consorsoffice_formats::sheet_engine::codec_xlsx::{
-    pack_encrypted_xlsx_via_xlsx6, unpack_encrypted_xlsx_via_xlsx6,
-};
+use consorsoffice_formats::sheet_engine::codec_xlsx::{pack_encrypted_xlsx, unpack_encrypted_xlsx};
 use consorsoffice_formats::sheet_engine::render::{
-    build_isolated_font_db, export_sheet_pdf_via_xlsx6, render_workbook_first_page_png,
-    SheetPdfRenderOptions,
+    build_isolated_font_db, export_sheet_pdf, render_workbook_first_page_png, SheetPdfRenderOptions,
 };
 use consorsoffice_formats::sheet_engine::whatif::{analysis, solver, CellAddr};
 use consorsoffice_formats::sheet_engine::{
     Budget, EvaluatedCellValue, FormulaError, RecalcSession, RuleRuntime, SheetEngine,
-    WorkbookEngine, MAX_SHEET_SPIN_COUNT, MAX_SHEET_ZIP_ENTRIES, SUPPORTED_FUNCTION_COUNT,
+    WorkbookEngine, EXPECTED_SUPPORTED_FUNCTION_COUNT, MAX_SHEET_SPIN_COUNT, MAX_SHEET_ZIP_ENTRIES,
+    SUPPORTED_FUNCTION_COUNT,
 };
 use consorsoffice_formats::{
     CellBox, CellLink, CellStyle, CfKind, CfRule, CfStyle, Cmp, ConsorsOfficeError, DocumentFormat,
@@ -27,7 +25,7 @@ use consorsoffice_formats::{
 };
 
 #[test]
-fn xlsx_roundtrip_emits_standard_ecma376_without_xlsx6_metadata_json() {
+fn xlsx_roundtrip_emits_standard_ecma376_without_custom_metadata_json() {
     let sheets = vec![(
         "매출표".to_string(),
         vec![
@@ -72,13 +70,13 @@ fn xlsx_roundtrip_emits_standard_ecma376_without_xlsx6_metadata_json() {
     );
 
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[styling]).unwrap();
-    // Standard ECMA-376 package must NOT contain xl/xlsx6Metadata.json.
+    // Standard ECMA-376 package must NOT contain non-standard JSON metadata sidecars.
     let entries = ZipArchiveCodec::unpack(&bytes, &Default::default()).unwrap();
     assert!(
         !entries
             .iter()
-            .any(|e| e.path.eq_ignore_ascii_case("xl/xlsx6Metadata.json")),
-        "standard .xlsx output must not contain xl/xlsx6Metadata.json"
+            .any(|e| e.path.to_ascii_lowercase().ends_with("metadata.json")),
+        "standard .xlsx output must not contain custom metadata.json sidecars"
     );
 
     let (unpacked, stylings) = OoxmlCodec::unpack_xlsx_with_styling(&bytes).unwrap();
@@ -102,7 +100,7 @@ fn xlsx_roundtrip_emits_standard_ecma376_without_xlsx6_metadata_json() {
 }
 
 #[test]
-fn ods_xls_csv_roundtrips_work_via_xlsx6() {
+fn ods_xls_csv_roundtrips_work_via_sheet_engine() {
     let sheets = vec![(
         "Sheet1".to_string(),
         vec![
@@ -138,13 +136,10 @@ fn ods_xls_csv_roundtrips_work_via_xlsx6() {
         .any(|(r, c, v)| *r == 1 && *c == 0 && v == "김철수"));
 
     // CSV round-trip
-    let csv_eng =
-        import_csv_bytes_via_xlsx6("Sheet1", "이름,점수\n김철수,95\n".as_bytes(), ',').unwrap();
-    let csv_bytes =
-        export_csv_bytes_via_xlsx6(&csv_eng, "Sheet1", ',', xlsx6::formats::CsvEncoding::Utf8)
-            .unwrap();
+    let csv_eng = import_csv_bytes("Sheet1", "이름,점수\n김철수,95\n".as_bytes(), ',').unwrap();
+    let csv_bytes = export_csv_bytes(&csv_eng, "Sheet1", ',', CsvEncoding::Utf8).unwrap();
     let csv_text = String::from_utf8(csv_bytes).unwrap();
-    let csv_rows = parse_csv_via_xlsx6(&csv_text, ',', 100, 100, 10_000).unwrap();
+    let csv_rows = parse_csv(&csv_text, ',', 100, 100, 10_000).unwrap();
     assert!(csv_rows
         .iter()
         .any(|row| row.first().is_some_and(|v| v == "김철수")));
@@ -156,24 +151,27 @@ fn encrypted_xlsx_roundtrip_and_wrong_password_rejected() {
         "Secret".to_string(),
         vec![(0, 0, "기밀".to_string()), (0, 1, "42".to_string())],
     )];
-    let enc = pack_encrypted_xlsx_via_xlsx6(&sheets, &[], &[], "s3cr3t-pw!").unwrap();
+    let enc = pack_encrypted_xlsx(&sheets, &[], &[], "s3cr3t-pw!").unwrap();
     assert!(enc.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]));
 
-    let (dec, _) = unpack_encrypted_xlsx_via_xlsx6(&enc, "s3cr3t-pw!", true).unwrap();
+    let (dec, _) = unpack_encrypted_xlsx(&enc, "s3cr3t-pw!", true).unwrap();
     assert_eq!(dec[0].0, "Secret");
     assert!(dec[0]
         .1
         .iter()
         .any(|(r, c, v)| *r == 0 && *c == 0 && v == "기밀"));
 
-    let wrong = unpack_encrypted_xlsx_via_xlsx6(&enc, "wrong-password", false);
+    let wrong = unpack_encrypted_xlsx(&enc, "wrong-password", false);
     assert!(wrong.is_err(), "wrong password must fail closed");
 }
 
 #[test]
-fn formula_528_korean_dates_3d_refs_dynamic_arrays_toolpak_and_solver() {
-    assert_eq!(SUPPORTED_FUNCTION_COUNT, 528);
-    assert_eq!(SheetEngine::supported_function_names().len(), 528);
+fn formula_catalog_korean_dates_3d_refs_dynamic_arrays_toolpak_and_solver() {
+    assert_eq!(SUPPORTED_FUNCTION_COUNT, EXPECTED_SUPPORTED_FUNCTION_COUNT);
+    assert_eq!(
+        SheetEngine::supported_function_names().len(),
+        SUPPORTED_FUNCTION_COUNT
+    );
     for added in [
         "CALL",
         "CUBEKPIMEMBER",
@@ -324,9 +322,9 @@ fn sheet_to_pdf_and_png_use_isolated_shared_font_db() {
             (1, 1, "100".to_string()),
         ],
     )];
-    // Isolated empty SharedFontDb performs zero implicit filesystem probes.
+    // Isolated empty font DB performs zero implicit filesystem probes.
     let font_db = build_isolated_font_db(&[], &[]);
-    let pdf = export_sheet_pdf_via_xlsx6(
+    let pdf = export_sheet_pdf(
         &sheets,
         &[],
         &font_db,
@@ -344,8 +342,18 @@ fn sheet_to_pdf_and_png_use_isolated_shared_font_db() {
 }
 
 fn pack_raw_zip(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
-    let map: std::collections::BTreeMap<String, Vec<u8>> = entries.iter().cloned().collect();
-    xlsx6::ooxml::write_opc_zip(&map)
+    let mut cursor = Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut cursor);
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        for (name, data) in entries {
+            writer.start_file(name, opts).unwrap();
+            writer.write_all(data).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+    cursor.into_inner()
 }
 
 #[test]
@@ -420,7 +428,7 @@ fn adversarial_agile_spincount_and_ods_dtd_deep_nesting_fail_closed() {
     ])
     .unwrap();
     assert!(
-        unpack_encrypted_xlsx_via_xlsx6(&ole2, "any", false).is_err(),
+        unpack_encrypted_xlsx(&ole2, "any", false).is_err(),
         "Agile spinCount > 1_000_000 must fail closed"
     );
 
@@ -655,23 +663,16 @@ fn defect_07_leading_apostrophe_preserved_losslessly_on_xlsx_roundtrip() {
 #[test]
 fn defect_08_csv_streaming_limits_and_cp949_roundtrip() {
     // Streaming row/col/cell limits fail closed during parse.
-    assert!(parse_csv_via_xlsx6("a,b\nc,d\ne,f\n", ',', 2, 10, 100).is_err());
-    assert!(parse_csv_via_xlsx6("a,b,c\n", ',', 10, 2, 100).is_err());
-    assert!(parse_csv_via_xlsx6("a,b\nc,d\n", ',', 10, 10, 3).is_err());
+    assert!(parse_csv("a,b\nc,d\ne,f\n", ',', 2, 10, 100).is_err());
+    assert!(parse_csv("a,b,c\n", ',', 10, 2, 100).is_err());
+    assert!(parse_csv("a,b\nc,d\n", ',', 10, 10, 3).is_err());
 
     // CP949 Korean round-trip via table-driven EUC-KR/CP949 codec.
     let cp949_bytes = encode_cp949_bytes("한글,똠방각하\n");
     assert_eq!(decode_cp949_bytes(&cp949_bytes).unwrap(), "한글,똠방각하\n");
-    let reimported = import_csv_bytes_via_xlsx6("Sheet1", &cp949_bytes, ',').unwrap();
-    let utf8_back = export_csv_bytes_via_xlsx6(
-        &reimported,
-        "Sheet1",
-        ',',
-        xlsx6::formats::CsvEncoding::Utf8,
-    )
-    .unwrap();
-    let rows =
-        parse_csv_via_xlsx6(std::str::from_utf8(&utf8_back).unwrap(), ',', 10, 10, 100).unwrap();
+    let reimported = import_csv_bytes("Sheet1", &cp949_bytes, ',').unwrap();
+    let utf8_back = export_csv_bytes(&reimported, "Sheet1", ',', CsvEncoding::Utf8).unwrap();
+    let rows = parse_csv(std::str::from_utf8(&utf8_back).unwrap(), ',', 10, 10, 100).unwrap();
     assert_eq!(rows[0][0], "한글");
     assert_eq!(rows[0][1], "똠방각하");
 }

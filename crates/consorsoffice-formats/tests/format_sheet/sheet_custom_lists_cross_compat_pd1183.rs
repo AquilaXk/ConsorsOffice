@@ -1,14 +1,9 @@
-//! PD-1183: encrypted XLSX containers written by the `xlsx6` engine path and by the
+//! PD-1183: encrypted XLSX containers written by the sheet engine encrypted path and by the
 //! `ooxml_crypto` structured-save path open through the opposite path and restore the workbook
 //! custom sort lists, while wrong passwords, tampered ciphertext, and unsupported OLE2 layouts
 //! still fail closed.
 
-use consorsoffice_formats::sheet_engine::codec_xlsx::{
-    pack_encrypted_xlsx_via_xlsx6, unpack_encrypted_xlsx_via_xlsx6,
-};
-use consorsoffice_formats::sheet_engine::{
-    consorsoffice_agile_crypto_limits, consorsoffice_ooxml_limits,
-};
+use consorsoffice_formats::sheet_engine::codec_xlsx::{pack_encrypted_xlsx, unpack_encrypted_xlsx};
 use consorsoffice_formats::{
     decrypt_ooxml, encrypt_ooxml_agile, verify_encrypted_ooxml_container, ConsorsOfficeError,
     OdfCodec, OoxmlCodec, SheetStyling, UniversalFormatConverter, WorkbookWatchItem,
@@ -69,13 +64,12 @@ fn encrypted_xlsx_cross_path_round_trip_restores_custom_lists() {
     let sheets = sample_sheets();
     let styling = sample_styling();
 
-    // Path A: the xlsx6 engine writes the encrypted package.
-    let xlsx6_encrypted =
-        pack_encrypted_xlsx_via_xlsx6(&sheets, &[], std::slice::from_ref(&styling), PASSWORD)
-            .unwrap();
-    assert_flat_ole2_header(&xlsx6_encrypted);
+    // Path A: sheet engine encrypted codec writes the encrypted package.
+    let engine_encrypted =
+        pack_encrypted_xlsx(&sheets, &[], std::slice::from_ref(&styling), PASSWORD).unwrap();
+    assert_flat_ole2_header(&engine_encrypted);
     assert!(
-        consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted(&xlsx6_encrypted)
+        consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted(&engine_encrypted)
     );
 
     // Path B: the app structured-save path encrypts the ordinary XLSX package with ooxml_crypto.
@@ -88,40 +82,28 @@ fn encrypted_xlsx_cross_path_round_trip_restores_custom_lists() {
         consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted(&ooxml_encrypted)
     );
 
-    // xlsx6 path -> ooxml_crypto path: decrypt_ooxml and the rich decode that the app IPC uses.
-    let plain_from_xlsx6 = decrypt_ooxml(&xlsx6_encrypted, PASSWORD)
-        .expect("ooxml_crypto opens the xlsx6-written container");
-    let (_, styling_from_xlsx6) = OoxmlCodec::unpack_xlsx_with_styling(&plain_from_xlsx6).unwrap();
-    assert_eq!(styling_from_xlsx6[0].1.custom_lists, styling.custom_lists);
+    // Engine path -> ooxml_crypto path: decrypt_ooxml and the rich decode that the app IPC uses.
+    let plain_from_engine = decrypt_ooxml(&engine_encrypted, PASSWORD)
+        .expect("ooxml_crypto opens the engine-written container");
+    let (_, styling_from_engine) =
+        OoxmlCodec::unpack_xlsx_with_styling(&plain_from_engine).unwrap();
+    assert_eq!(styling_from_engine[0].1.custom_lists, styling.custom_lists);
     let (_, rich_styling, _, was_encrypted) =
         UniversalFormatConverter::decode_rich_full_with_password(
-            &xlsx6_encrypted,
+            &engine_encrypted,
             Some("encrypted.xlsx"),
             Some(PASSWORD),
         )
-        .expect("app rich decode opens the xlsx6-written container");
+        .expect("app rich decode opens the engine-written container");
     assert!(was_encrypted);
     assert_eq!(rich_styling[0].1.custom_lists, styling.custom_lists);
 
-    // ooxml_crypto path -> xlsx6 path: xlsx6 decrypt, engine reopen, and our encrypted unpack.
-    let plain_from_ooxml = xlsx6::decrypt_agile_ooxml_bytes(
-        &ooxml_encrypted,
-        PASSWORD,
-        consorsoffice_agile_crypto_limits(),
-    )
-    .expect("xlsx6 decrypts the ooxml_crypto-written container");
+    // ooxml_crypto path -> sheet engine encrypted unpack path.
+    let plain_from_ooxml =
+        decrypt_ooxml(&ooxml_encrypted, PASSWORD).expect("decrypts the ooxml_crypto container");
     assert_eq!(plain_from_ooxml, plain_xlsx);
-    let engine = xlsx6::edit::WorkbookEngine::from_encrypted_xlsx_bytes(
-        &ooxml_encrypted,
-        PASSWORD,
-        consorsoffice_agile_crypto_limits(),
-        &consorsoffice_ooxml_limits(),
-    )
-    .expect("xlsx6 engine opens the ooxml_crypto-written container");
-    assert_eq!(engine.sheet_count(), 2);
-    let (back_sheets, back_styling) =
-        unpack_encrypted_xlsx_via_xlsx6(&ooxml_encrypted, PASSWORD, true)
-            .expect("xlsx6 path opens the ooxml_crypto-written container");
+    let (back_sheets, back_styling) = unpack_encrypted_xlsx(&ooxml_encrypted, PASSWORD, true)
+        .expect("sheet engine opens the ooxml_crypto-written container");
     assert_eq!(back_sheets, sheets);
     assert_eq!(back_styling[0].1.custom_lists, styling.custom_lists);
 
@@ -138,36 +120,35 @@ fn encrypted_xlsx_cross_path_round_trip_restores_custom_lists() {
 fn encrypted_xlsx_cross_path_fails_closed_on_bad_password_tamper_and_layout() {
     let sheets = sample_sheets();
     let styling = sample_styling();
-    let xlsx6_encrypted =
-        pack_encrypted_xlsx_via_xlsx6(&sheets, &[], std::slice::from_ref(&styling), PASSWORD)
-            .unwrap();
+    let engine_encrypted =
+        pack_encrypted_xlsx(&sheets, &[], std::slice::from_ref(&styling), PASSWORD).unwrap();
     let plain_xlsx =
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], std::slice::from_ref(&styling)).unwrap();
     let ooxml_encrypted = encrypt_ooxml_agile(&plain_xlsx, PASSWORD).unwrap();
 
-    for encrypted in [&xlsx6_encrypted, &ooxml_encrypted] {
+    for encrypted in [&engine_encrypted, &ooxml_encrypted] {
         // Wrong password is rejected as a wrong password by both readers.
         assert!(matches!(
             decrypt_ooxml(encrypted, "틀린암호"),
             Err(ConsorsOfficeError::WrongPassword)
         ));
         assert!(matches!(
-            unpack_encrypted_xlsx_via_xlsx6(encrypted, "틀린암호", true),
+            unpack_encrypted_xlsx(encrypted, "틀린암호", true),
             Err(ConsorsOfficeError::WrongPassword)
         ));
 
         // A flipped ciphertext byte fails integrity checking in both directions.
         let tampered = flips_ciphertext_byte(encrypted);
         assert!(decrypt_ooxml(&tampered, PASSWORD).is_err());
-        assert!(unpack_encrypted_xlsx_via_xlsx6(&tampered, PASSWORD, true).is_err());
+        assert!(unpack_encrypted_xlsx(&tampered, PASSWORD, true).is_err());
     }
 
     // An unsupported mini-stream cutoff stays rejected instead of being parsed as a flat container.
-    let mut bad_cutoff = xlsx6_encrypted.clone();
+    let mut bad_cutoff = engine_encrypted.clone();
     bad_cutoff[56..60].copy_from_slice(&123u32.to_le_bytes());
     assert!(!consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted(&bad_cutoff));
     assert!(decrypt_ooxml(&bad_cutoff, PASSWORD).is_err());
-    assert!(unpack_encrypted_xlsx_via_xlsx6(&bad_cutoff, PASSWORD, true).is_err());
+    assert!(unpack_encrypted_xlsx(&bad_cutoff, PASSWORD, true).is_err());
 
     // A flat cutoff 0 container that still claims a mini stream fails closed in our reader.
     let mut mini_claim = ooxml_encrypted.clone();
@@ -181,7 +162,7 @@ fn encrypted_xlsx_cross_path_fails_closed_on_bad_password_tamper_and_layout() {
             .collect(),
         ..Default::default()
     };
-    assert!(pack_encrypted_xlsx_via_xlsx6(
+    assert!(pack_encrypted_xlsx(
         &sheets,
         &[],
         std::slice::from_ref(&too_many_lists),
@@ -200,7 +181,7 @@ fn encrypted_xlsx_cross_path_fails_closed_on_bad_password_tamper_and_layout() {
             .collect()],
         ..Default::default()
     };
-    assert!(pack_encrypted_xlsx_via_xlsx6(
+    assert!(pack_encrypted_xlsx(
         &sheets,
         &[],
         std::slice::from_ref(&too_many_items),

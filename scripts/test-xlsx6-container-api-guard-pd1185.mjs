@@ -19,17 +19,8 @@ const DIRECT_CONTAINER_APIS = [
   "write_agile_ole2_container",
 ];
 
-// 시험 코드에서만 쓰는 직접 컨테이너 API 예외: 파일별 토큰별 정확한 등장 횟수.
-const TEST_EXCEPTIONS = new Map([
-  [
-    "crates/consorsoffice-formats/tests/format_sheet/sheet_custom_lists_cross_compat_pd1183.rs",
-    { decrypt_agile_ooxml_bytes: 1, from_encrypted_xlsx_bytes: 1 },
-  ],
-  [
-    "crates/consorsoffice-formats/tests/format_sheet/sheet_custom_lists_encrypted_pd1182.rs",
-    { decrypt_agile_ooxml_bytes: 1, from_encrypted_xlsx_bytes: 1, encrypt_agile_ooxml_bytes: 1 },
-  ],
-]);
+// 시험 코드 예외: Step 5B에서 외부 xlsx6 크레이트 완전 제거 이후 예외 0건.
+const TEST_EXCEPTIONS = new Map();
 
 const read = (rel) => fs.readFileSync(path.join(REPO, ...rel.split("/")), "utf8");
 
@@ -83,13 +74,12 @@ test("production code never calls the external engine's direct container crypto 
   );
 });
 
-test("production encrypted XLSX paths use our OLE2 reader and stream-level xlsx6 crypto", () => {
+test("production encrypted XLSX paths use our OLE2 reader and ooxml_crypto", () => {
   const xlsx = stripRustComments(read("crates/consorsoffice-formats/src/sheet_engine/codec_xlsx.rs"));
   for (const needle of [
-    "crate::ooxml_crypto::unpack_offcrypto_streams(bytes)?",
-    "xlsx6::ooxml::decrypt_agile_streams(",
-    "crate::Ole2ContainerCodec::pack_flat(",
-    "xlsx6::ooxml::encrypt_agile_streams(",
+    "crate::verify_encrypted_ooxml_container(bytes)?",
+    "crate::ooxml_crypto::decrypt_ooxml(bytes, password)?",
+    "crate::ooxml_crypto::encrypt_ooxml_agile(&plain, password)",
   ]) {
     assert.ok(xlsx.includes(needle), `codec_xlsx.rs must keep ${needle}`);
   }
@@ -101,7 +91,7 @@ test("production encrypted XLSX paths use our OLE2 reader and stream-level xlsx6
   );
 });
 
-test("ZIP partial recompression only takes FreshZipPackage for trusted input", () => {
+test("ZIP partial recompression keeps replace_entry_verified safety contract", () => {
   const all = [...rustFiles(path.join(REPO, "crates")), ...rustFiles(path.join(REPO, "apps"))]
     .filter((rel) => !isTestFile(rel));
   const trustedCallSites = [];
@@ -115,19 +105,10 @@ test("ZIP partial recompression only takes FreshZipPackage for trusted input", (
   }
   assert.deepEqual(
     trustedCallSites,
-    ["crates/consorsoffice-formats/src/sheet_engine/codec_xlsx.rs"],
-    "only the freshly built xlsx package may use trusted replace_entry",
+    [],
+    "production code does not invoke untrusted replace_entry after removing legacy engine sidecar injection",
   );
   assert.deepEqual(verifiedCallSites, [], "no production untrusted package path needs verified mode yet");
-
-  const xlsx = stripRustComments(read("crates/consorsoffice-formats/src/sheet_engine/codec_xlsx.rs"));
-  const insert = /fn insert_custom_lists_into_xlsx_zip\(([\s\S]*?)\)\s*->/.exec(xlsx)?.[1] ?? "";
-  assert.match(insert, /FreshZipPackage/, "insert_custom_lists_into_xlsx_zip takes FreshZipPackage");
-  assert.match(
-    xlsx,
-    /let plain = ensure_openable_zip_ratio\(eng\.to_xlsx_bytes\(\)\)\?;[\s\S]*?FreshZipPackage::from_writer\(plain\)/,
-    "the trusted package comes straight from the fresh xlsx6 writer",
-  );
 
   const zip = stripRustComments(read("crates/consorsoffice-formats/src/zip_codec.rs"));
   assert.match(

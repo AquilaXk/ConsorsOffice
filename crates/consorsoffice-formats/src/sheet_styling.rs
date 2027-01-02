@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-// Pure DTO/helper modules live beside this module's model; all XLSX/ODS/XLS/CSV/PDF codecs are backed by `sheet_engine` (`xlsx6`).
+// Pure DTO/helper modules live beside this module's model; all XLSX/ODS/XLS/CSV/PDF codecs are backed by `sheet_engine`.
 #[path = "sheet_anchor_edit.rs"]
 pub(crate) mod sheet_anchor_edit;
 #[path = "sheet_calc_options.rs"]

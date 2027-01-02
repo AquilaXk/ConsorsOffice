@@ -1,4 +1,4 @@
-//! Defined-name validation and multi-dimensional pivot aggregation backed by `xlsx6`.
+//! Defined-name validation and multi-dimensional pivot aggregation.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -7,7 +7,8 @@ use crate::{
     defined_name_problem, fold_name, DefinedName, MAX_NAMES, MAX_NAME_COMMENT_CHARS,
     MAX_REFERS_TO_CHARS,
 };
-use xlsx6::formula::parse_formula;
+
+use super::formula_ast::{parse_formula, Expr};
 
 use super::{
     format_general_number, CellRange, EvaluatedCellValue, FormulaError, PivotAggregation,
@@ -46,8 +47,7 @@ impl NameTable {
     }
 }
 
-fn collect_named_refs(expr: &xlsx6::formula::Expr, out: &mut Vec<String>) {
-    use xlsx6::formula::Expr;
+fn collect_named_refs(expr: &Expr, out: &mut Vec<String>) {
     match expr {
         Expr::NamedRef(n) => {
             let bare = n.rsplit_once('!').map_or(n.as_str(), |(_, r)| r);

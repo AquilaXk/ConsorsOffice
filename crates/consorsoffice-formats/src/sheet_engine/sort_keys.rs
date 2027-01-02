@@ -1,10 +1,11 @@
-//! Multi-column row sorting and post-sort formula row rewriting backed by `xlsx6`.
+//! Multi-column row sorting and post-sort formula row rewriting.
 
 use std::cmp::Ordering;
 
-use xlsx6::formula::{parse_formula, stringify_formula_a1, Expr, SheetQual};
-use xlsx6::grid::canonical_f64_order_bits;
-use xlsx6::grid::{AnchorAddr, CellAddr, EXCEL_MAX_ROWS};
+use super::formula_ast::{
+    canonical_f64_order_bits, parse_formula, stringify_formula_a1, AnchorAddr, CalcError, CellAddr,
+    Expr, SheetQual, EXCEL_MAX_ROWS,
+};
 
 pub const MAX_SORT_KEYS: usize = 64;
 
@@ -138,7 +139,7 @@ pub fn sort_order(columns: &[SortColumn]) -> Vec<u32> {
 }
 
 /// Rewrites relative row references inside `range_first..=range_last` (0-based) for a formula whose
-/// row moved from `from_row` to `to_row` (0-based), using `xlsx6::formula::parse_formula`.
+/// row moved from `from_row` to `to_row` (0-based).
 pub fn sorted_formula(
     formula: &str,
     own_sheet: &str,
@@ -195,7 +196,7 @@ fn shift_expr_for_sort(expr: &Expr, own_sheet: &str, r1: u32, r2: u32, delta: i6
         Expr::Cell(q, a) if qual_is_own(q, own_sheet) => {
             match shift_anchor_row(*a, r1, r2, delta) {
                 Some(na) => Expr::Cell(q.clone(), na),
-                None => Expr::ErrorLit(xlsx6::grid::CalcError::Ref),
+                None => Expr::ErrorLit(CalcError::Ref),
             }
         }
         Expr::Range(q, a1, a2) if qual_is_own(q, own_sheet) => {
@@ -204,13 +205,13 @@ fn shift_expr_for_sort(expr: &Expr, own_sheet: &str, r1: u32, r2: u32, delta: i6
                 shift_anchor_row(*a2, r1, r2, delta),
             ) {
                 (Some(na1), Some(na2)) => Expr::Range(q.clone(), na1, na2),
-                _ => Expr::ErrorLit(xlsx6::grid::CalcError::Ref),
+                _ => Expr::ErrorLit(CalcError::Ref),
             }
         }
         Expr::SpillRef(q, a) if qual_is_own(q, own_sheet) => {
             match shift_anchor_row(*a, r1, r2, delta) {
                 Some(na) => Expr::SpillRef(q.clone(), na),
-                None => Expr::ErrorLit(xlsx6::grid::CalcError::Ref),
+                None => Expr::ErrorLit(CalcError::Ref),
             }
         }
         Expr::UnaryPlus(x) => {
@@ -227,7 +228,7 @@ fn shift_expr_for_sort(expr: &Expr, own_sheet: &str, r1: u32, r2: u32, delta: i6
             Expr::ImplicitIntersect(Box::new(shift_expr_for_sort(x, own_sheet, r1, r2, delta)))
         }
         Expr::Binary(op, l, r) => Expr::Binary(
-            op.clone(),
+            *op,
             Box::new(shift_expr_for_sort(l, own_sheet, r1, r2, delta)),
             Box::new(shift_expr_for_sort(r, own_sheet, r1, r2, delta)),
         ),

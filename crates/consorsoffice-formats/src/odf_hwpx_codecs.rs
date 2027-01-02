@@ -72,7 +72,7 @@ impl OdfCodec {
         stylings: &[SheetStyling],
     ) -> Result<Vec<u8>, ConsorsOfficeError> {
         crate::sheet_styling::check_style_refs(stylings)?;
-        crate::sheet_engine::codec_ods::pack_ods_via_xlsx6(sheets, caches, stylings)
+        crate::sheet_engine::codec_ods::pack_ods(sheets, caches, stylings)
     }
 
     pub fn unpack_ods(bytes: &[u8]) -> Result<OdsUnpacked, ConsorsOfficeError> {
@@ -87,17 +87,17 @@ impl OdfCodec {
     pub fn unpack_ods_styling(
         bytes: &[u8],
     ) -> Result<Vec<(String, SheetStyling)>, ConsorsOfficeError> {
-        Ok(crate::sheet_engine::codec_ods::unpack_ods_via_xlsx6(bytes, true)?.1)
+        Ok(crate::sheet_engine::codec_ods::unpack_ods(bytes, true)?.1)
     }
 
     pub fn unpack_ods_multi(bytes: &[u8]) -> Result<OdsMultiUnpacked, ConsorsOfficeError> {
-        Ok(crate::sheet_engine::codec_ods::unpack_ods_via_xlsx6(bytes, false)?.0)
+        Ok(crate::sheet_engine::codec_ods::unpack_ods(bytes, false)?.0)
     }
 
     pub fn unpack_ods_with_styling(
         bytes: &[u8],
     ) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
-        crate::sheet_engine::codec_ods::unpack_ods_via_xlsx6(bytes, true)
+        crate::sheet_engine::codec_ods::unpack_ods(bytes, true)
     }
 }
 

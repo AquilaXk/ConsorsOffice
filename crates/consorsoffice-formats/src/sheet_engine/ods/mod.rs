@@ -1,5 +1,5 @@
 //! Full-parity OASIS ODF 1.3 spreadsheet (`.ods`) codec module inside `sheet_engine`,
-//! backed by `xlsx6::ooxml::read_opc_zip_with_limits` + `decode_preflight::preflight_ods_budget`
+//! backed by `ZipArchiveCodec` + `decode_preflight::preflight_ods_budget`
 //! + `ZipArchiveCodec::pack_compressed` (`mimetype` first & STORED + 90:1 self-save ratio guard).
 
 pub(crate) mod bounds;
@@ -656,21 +656,21 @@ pub(crate) fn pack_ods(
     super::codec_xlsx::ensure_openable_zip_ratio(final_bytes)
 }
 
-/// Unpacks an `.ods` archive with `xlsx6` OPC ZIP limits + PD-262 preflight + Fail-Closed sidecar
+/// Unpacks an `.ods` archive with OPC ZIP limits + PD-262 preflight + Fail-Closed sidecar
 /// check + full ODF 1.3 `SheetStyling` fidelity.
 pub(crate) fn unpack_ods(
     bytes: &[u8],
     with_styling: bool,
 ) -> Result<super::UnpackedWorkbook, ConsorsOfficeError> {
-    let limits = super::consorsoffice_ooxml_limits();
-    let _ = xlsx6::ooxml::read_opc_zip_with_limits(bytes, &limits.zip)
-        .map_err(super::map_ooxml_error)?;
-    let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
+    let policy = ZipSecurityPolicy::default();
+    ZipArchiveCodec::verify(bytes, &policy)?;
+    let entries = ZipArchiveCodec::unpack(bytes, &policy)?;
+    super::codec_xlsx::reject_case_insensitive_duplicate_zip_entries(&entries)?;
     super::decode_preflight::preflight_ods_budget(&entries)?;
 
     // Reject corrupt/bomb/XXE optional sidecars Fail-Closed (never swallow errors).
     if let Some(sidecar) = entries.iter().find(|e| e.path == "META-INF/co-rules.xlsx") {
-        let _ = super::codec_xlsx::unpack_xlsx_via_xlsx6(&sidecar.data, true)?;
+        let _ = super::codec_xlsx::unpack_xlsx(&sidecar.data, true)?;
     }
 
     let get_utf8 = |path: &str| -> Result<Option<String>, ConsorsOfficeError> {

@@ -576,7 +576,7 @@ pub fn decrypt_ooxml(ole2_bytes: &[u8], password: &str) -> Result<Vec<u8>, Conso
 
 /// Encrypts raw OOXML ZIP bytes (`.docx`/`.xlsx`/`.pptx`/`.ppsx`) into an `[MS-OFFCRYPTO]`
 /// Agile AES-256-CBC + SHA-512 (100,000 spins) flat OLE2 container (`miniStreamCutoffSize = 0`),
-/// readable by both our reader and the `xlsx6` Agile reader.
+/// readable by standard `[MS-OFFCRYPTO]` Agile readers.
 pub fn encrypt_ooxml_agile(
     zip_bytes: &[u8],
     password: &str,

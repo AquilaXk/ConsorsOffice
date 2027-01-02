@@ -1,20 +1,24 @@
-//! RFC 4180 / CP949 CSV and TSV adapter backed by `xlsx6::formats::csv_codec` with streaming
-//! Fail-Closed budget enforcement and O(1) table-driven CP949 decoding via `encoding_rs::EUC_KR`.
-
-use xlsx6::edit::WorkbookEngine as Xlsx6Workbook;
-use xlsx6::formats::{encode_cp949, CsvEncoding, WorkbookFormatsExt};
-use xlsx6::grid::{CellAddr, CellValue, StoredCell, StyleId};
+//! RFC 4180 / CP949 CSV and TSV adapter with streaming Fail-Closed budget enforcement and O(1)
+//! table-driven CP949 encoding/decoding via `encoding_rs::EUC_KR`.
 
 use crate::csv_markdown_codecs::{CsvColumnKind, CsvColumnProfile};
 use crate::decode_budget::DecodeBudget;
 use crate::text_decode::{decode_text_with_encoding, DetectedTextEncoding};
-use crate::{ConsorsOfficeError, CsvCodec, FormatDetector, XmlSanitizer};
+use crate::{CellValueKind, ConsorsOfficeError, CsvCodec, FormatDetector, XmlSanitizer};
 
-use super::map_engine_error;
+use super::{PackedCellCoordinate, WorkbookEngine};
+
+/// Output character encoding for CSV/TSV export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CsvEncoding {
+    Utf8,
+    Utf8Bom,
+    Cp949,
+}
 
 /// Streaming RFC 4180 CSV/TSV parser enforcing byte, row, column, and cell caps *during* parsing
 /// (never allocating an unbounded `Vec<Vec<String>>` upfront).
-pub fn parse_csv_via_xlsx6(
+pub fn parse_csv(
     input: &str,
     delimiter: char,
     max_rows: usize,
@@ -130,26 +134,26 @@ pub fn parse_csv_via_xlsx6(
 }
 
 /// Imports raw CSV/TSV bytes (auto-detecting UTF-8 BOM / UTF-16 BOM / UTF-8 / EUC-KR / CP949)
-/// into an [`Xlsx6Workbook`], enforcing PD-262 byte, NUL, row, column, and cell budgets
+/// into a [`WorkbookEngine`], enforcing PD-262 byte, NUL, row, column, and cell budgets
 /// Fail-Closed before building the workbook.
-pub fn import_csv_bytes_via_xlsx6(
+pub fn import_csv_bytes(
     sheet_name: &str,
     bytes: &[u8],
     delimiter: char,
-) -> Result<Xlsx6Workbook, ConsorsOfficeError> {
+) -> Result<WorkbookEngine, ConsorsOfficeError> {
     let (wb, _, _) = import_csv_bytes_with_profile(sheet_name, bytes, delimiter)?;
     Ok(wb)
 }
 
 /// Imports raw CSV/TSV bytes with deterministic Korean encoding detection and leading-zero-
 /// preserving column profiles: cells in [`CsvColumnKind::TextLeadingZero`] columns (phone
-/// numbers, 5-digit postal codes, business registration numbers, zero-padded IDs) are stored as
-/// [`CellValue::Text`] so leading zeros are never stripped by numeric inference.
+/// numbers, 5-digit postal codes, business registration numbers, zero-padded IDs) are stored
+/// with explicit [`CellValueKind::Text`] so leading zeros are never stripped by numeric inference.
 pub fn import_csv_bytes_with_profile(
     sheet_name: &str,
     bytes: &[u8],
     delimiter: char,
-) -> Result<(Xlsx6Workbook, DetectedTextEncoding, Vec<CsvColumnProfile>), ConsorsOfficeError> {
+) -> Result<(WorkbookEngine, DetectedTextEncoding, Vec<CsvColumnProfile>), ConsorsOfficeError> {
     if bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
         return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "CSV 파일 크기가 허용 상한을 초과했습니다.".to_string(),
@@ -161,7 +165,7 @@ pub fn import_csv_bytes_with_profile(
             "CSV/TSV 스트림에 NUL(0x00) 바이트가 포함되어 있습니다.".to_string(),
         ));
     }
-    let rows = parse_csv_via_xlsx6(
+    let rows = parse_csv(
         &text,
         delimiter,
         CsvCodec::MAX_ROWS,
@@ -169,63 +173,97 @@ pub fn import_csv_bytes_with_profile(
         CsvCodec::MAX_GRID_CELLS,
     )?;
     let profiles = CsvCodec::infer_column_profiles(&rows);
-    let mut wb = Xlsx6Workbook::from_csv_bytes(sheet_name, text.as_bytes(), delimiter, None)
-        .map_err(map_engine_error)?;
+    let mut wb = WorkbookEngine::new();
+    let sh = wb.add_sheet(sheet_name);
 
-    // Re-assert exact string values on leading-zero columns so `01234` never turns into `1234`.
-    let text_cols: Vec<usize> = profiles
-        .iter()
-        .filter(|p| p.kind == CsvColumnKind::TextLeadingZero)
-        .map(|p| p.column_index)
-        .collect();
-    if !text_cols.is_empty() {
-        if let Some(sid) = wb.sheet_id(sheet_name) {
-            if let Some(sh) = wb.sheet_mut_by_id(sid) {
-                for (r_idx, row) in rows.iter().enumerate() {
-                    let Ok(r_1) = u32::try_from(r_idx.saturating_add(1)) else {
-                        break;
-                    };
-                    for &c_idx in &text_cols {
-                        let Some(raw) = row.get(c_idx) else {
-                            continue;
-                        };
-                        if raw.is_empty() {
-                            continue;
-                        }
-                        let Ok(c_1) = u16::try_from(c_idx.saturating_add(1)) else {
-                            continue;
-                        };
-                        if let Ok(addr) = CellAddr::new(r_1, c_1) {
-                            let existing_style =
-                                sh.get(addr).map_or(StyleId::default(), |c| c.style);
-                            sh.set_cell(
-                                addr,
-                                StoredCell {
-                                    raw_formula: None,
-                                    value: CellValue::Text(raw.clone()),
-                                    style: existing_style,
-                                    is_spill_ghost: false,
-                                },
-                            );
-                        }
-                    }
-                }
+    for (r_idx, row) in rows.iter().enumerate() {
+        let Ok(r0) = u32::try_from(r_idx) else {
+            break;
+        };
+        for (c_idx, raw) in row.iter().enumerate() {
+            if raw.is_empty() {
+                continue;
             }
+            let Ok(c0) = u32::try_from(c_idx) else {
+                continue;
+            };
+            let Ok(coord) = PackedCellCoordinate::new(r0, c0) else {
+                continue;
+            };
+            let is_leading_zero = profiles
+                .get(c_idx)
+                .is_some_and(|p| p.kind == CsvColumnKind::TextLeadingZero);
+            let kind = if is_leading_zero {
+                Some(CellValueKind::Text)
+            } else {
+                None
+            };
+            sh.set_cell_typed_coord(coord, raw.clone(), kind);
         }
     }
 
     Ok((wb, encoding, profiles))
 }
 
-/// Exports a worksheet from an [`Xlsx6Workbook`] to CSV/TSV bytes.
-pub fn export_csv_bytes_via_xlsx6(
-    eng: &Xlsx6Workbook,
+/// Exports a worksheet from a [`WorkbookEngine`] to RFC 4180 CSV/TSV bytes.
+pub fn export_csv_bytes(
+    eng: &WorkbookEngine,
     sheet_name: &str,
     delimiter: char,
     encoding: CsvEncoding,
 ) -> Result<Vec<u8>, ConsorsOfficeError> {
-    eng.export_sheet_csv_bytes(sheet_name, delimiter, encoding)
-        .map_err(map_engine_error)
+    let Some(sh) = eng.sheet(sheet_name) else {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
+            "내보낼 시트를 찾을 수 없습니다: {sheet_name}"
+        )));
+    };
+    let vals = eng.recalculate_sheet_values(sheet_name);
+    let mut max_r = 0u32;
+    let mut max_c = 0u32;
+    let mut any = false;
+    for &coord in sh.raw_cells().keys().chain(vals.keys()) {
+        any = true;
+        max_r = max_r.max(coord.row());
+        max_c = max_c.max(coord.col());
+    }
+    let mut out = String::new();
+    if any {
+        for r in 0..=max_r {
+            for c in 0..=max_c {
+                if c > 0 {
+                    out.push(delimiter);
+                }
+                if let Ok(coord) = PackedCellCoordinate::new(r, c) {
+                    let field = vals
+                        .get(&coord)
+                        .map(|v| v.to_display_string())
+                        .unwrap_or_default();
+                    if field.contains(delimiter)
+                        || field.contains('"')
+                        || field.contains('\n')
+                        || field.contains('\r')
+                    {
+                        out.push('"');
+                        out.push_str(&field.replace('"', "\"\""));
+                        out.push('"');
+                    } else {
+                        out.push_str(&field);
+                    }
+                }
+            }
+            out.push_str("\r\n");
+        }
+    }
+    match encoding {
+        CsvEncoding::Utf8 => Ok(out.into_bytes()),
+        CsvEncoding::Utf8Bom => {
+            let mut bytes = Vec::with_capacity(3 + out.len());
+            bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+            bytes.extend_from_slice(out.as_bytes());
+            Ok(bytes)
+        }
+        CsvEncoding::Cp949 => Ok(encode_cp949_bytes(&out)),
+    }
 }
 
 /// Decodes CP949 (Windows-949 / WHATWG EUC-KR) bytes in O(N) time with O(1) table lookup via
@@ -245,15 +283,18 @@ pub fn decode_cp949_bytes(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     Ok(cow.into_owned())
 }
 
-/// Encodes UTF-8 text to CP949 bytes using `xlsx6::formats::encode_cp949`.
+/// Encodes UTF-8 text to CP949 (WHATWG EUC-KR superset covering all 11,172 Hangul syllables) via
+/// `encoding_rs::EUC_KR`.
 pub fn encode_cp949_bytes(text: &str) -> Vec<u8> {
-    encode_cp949(text)
+    let (cow, _, _) = encoding_rs::EUC_KR.encode(text);
+    cow.into_owned()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::csv_markdown_codecs::LeadingZeroColumnReason;
+    use crate::sheet_engine::EvaluatedCellValue;
 
     #[test]
     fn import_csv_bytes_with_profile_preserves_leading_zeros_across_cp949_and_utf8_bom() {
@@ -273,19 +314,17 @@ mod tests {
         );
         assert_eq!(profiles[3].kind, CsvColumnKind::General);
 
-        let sid = wb.sheet_id("Sheet1").unwrap();
-        let sh = wb.sheets_slice().get(sid.0 as usize).unwrap();
         assert_eq!(
-            sh.get(CellAddr::new(2, 2).unwrap()).map(|c| &c.value),
-            Some(&CellValue::Text("010-1234-5678".to_string()))
+            wb.evaluate_cell("Sheet1", "B2"),
+            EvaluatedCellValue::Text("010-1234-5678".to_string())
         );
         assert_eq!(
-            sh.get(CellAddr::new(2, 3).unwrap()).map(|c| &c.value),
-            Some(&CellValue::Text("01234".to_string()))
+            wb.evaluate_cell("Sheet1", "C2"),
+            EvaluatedCellValue::Text("01234".to_string())
         );
         assert_eq!(
-            sh.get(CellAddr::new(2, 4).unwrap()).map(|c| &c.value),
-            Some(&CellValue::Number(50_000.0))
+            wb.evaluate_cell("Sheet1", "D2"),
+            EvaluatedCellValue::Number(50_000.0)
         );
     }
 

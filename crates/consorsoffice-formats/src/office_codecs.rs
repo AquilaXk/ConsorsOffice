@@ -81,7 +81,7 @@ impl OoxmlCodec {
             )));
         }
         crate::sheet_styling::check_style_refs(stylings)?;
-        crate::sheet_engine::codec_xlsx::pack_xlsx_via_xlsx6(sheets, caches, stylings)
+        crate::sheet_engine::codec_xlsx::pack_xlsx(sheets, caches, stylings)
     }
 
     pub fn unpack_xlsx(bytes: &[u8]) -> Result<OoxmlXlsxPayload, ConsorsOfficeError> {
@@ -95,13 +95,13 @@ impl OoxmlCodec {
     }
 
     pub fn unpack_xlsx_multi(bytes: &[u8]) -> Result<Vec<OdsUnpacked>, ConsorsOfficeError> {
-        Ok(crate::sheet_engine::codec_xlsx::unpack_xlsx_via_xlsx6(bytes, false)?.0)
+        Ok(crate::sheet_engine::codec_xlsx::unpack_xlsx(bytes, false)?.0)
     }
 
     pub fn unpack_xlsx_styling(
         bytes: &[u8],
     ) -> Result<Vec<(String, SheetStyling)>, ConsorsOfficeError> {
-        Ok(crate::sheet_engine::codec_xlsx::unpack_xlsx_via_xlsx6(bytes, true)?.1)
+        Ok(crate::sheet_engine::codec_xlsx::unpack_xlsx(bytes, true)?.1)
     }
 
     #[expect(
@@ -111,7 +111,7 @@ impl OoxmlCodec {
     pub fn unpack_xlsx_with_styling(
         bytes: &[u8],
     ) -> Result<(Vec<OdsUnpacked>, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
-        crate::sheet_engine::codec_xlsx::unpack_xlsx_via_xlsx6(bytes, true)
+        crate::sheet_engine::codec_xlsx::unpack_xlsx(bytes, true)
     }
 }
 

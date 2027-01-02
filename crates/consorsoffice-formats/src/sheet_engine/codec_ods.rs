@@ -1,5 +1,5 @@
 //! OpenDocument Spreadsheet (`.ods`) parity adapter backed by `sheet_engine::ods`
-//! with `xlsx6::ooxml::read_opc_zip_with_limits` + PD-262 preflight + Fail-Closed checks.
+//! with `ZipArchiveCodec` + PD-262 preflight + Fail-Closed checks.
 
 use crate::{ConsorsOfficeError, OdsUnpacked, SheetStyling, XlsxFormulaCache};
 
@@ -15,7 +15,7 @@ pub fn from_open_formula(formula: &str) -> String {
 
 /// Packs multi-sheet workbook and styling into an `.ods` archive with `mimetype` first & STORED
 /// and 90:1 self-save ratio guard.
-pub fn pack_ods_via_xlsx6(
+pub fn pack_ods(
     sheets: &[OdsUnpacked],
     caches: &[XlsxFormulaCache],
     stylings: &[SheetStyling],
@@ -23,10 +23,10 @@ pub fn pack_ods_via_xlsx6(
     super::ods::pack_ods(sheets, caches, stylings)
 }
 
-/// Unpacks an `.ods` archive enforcing `xlsx6` OPC ZIP limits, ODF manifest encryption,
-/// mimetype validation, DTD/XXE on every XML entry, Fail-Closed sidecar checks, and PD-262
-/// cumulative 256 MiB DecodeBudget.
-pub fn unpack_ods_via_xlsx6(
+/// Unpacks an `.ods` archive enforcing OPC ZIP limits, ODF manifest encryption, mimetype
+/// validation, DTD/XXE on every XML entry, Fail-Closed sidecar checks, and PD-262 cumulative
+/// 256 MiB DecodeBudget.
+pub fn unpack_ods(
     bytes: &[u8],
     with_styling: bool,
 ) -> Result<super::UnpackedWorkbook, ConsorsOfficeError> {

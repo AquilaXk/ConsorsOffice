@@ -76,8 +76,16 @@ impl AsZipEntry for (&str, Vec<u8>) {
 /// Passing it to [`ZipArchiveCodec::replace_entry`] certifies that copied Deflate entries need no
 /// inflate+CRC pass at replacement time; packages from any other source use
 /// [`ZipArchiveCodec::replace_entry_verified`] instead.
+#[allow(
+    dead_code,
+    reason = "fresh ZIP package wrapper pinned by zip_codec unit tests and PD-1185 guard"
+)]
 pub(crate) struct FreshZipPackage(Vec<u8>);
 
+#[allow(
+    dead_code,
+    reason = "fresh ZIP package helpers pinned by zip_codec unit tests and PD-1185 guard"
+)]
 impl FreshZipPackage {
     pub(crate) fn from_writer(bytes: Vec<u8>) -> Self {
         Self(bytes)
@@ -560,10 +568,14 @@ impl ZipArchiveCodec {
     ///
     /// Integrity of copied entries: stored entries are CRC-checked here without decompressing;
     /// deflate entries are not inflated here because the input is [`FreshZipPackage`] (built in
-    /// this process by the `xlsx6` writer and never taken from a caller), so their compressed
+    /// this process by the internal OOXML writer and never taken from a caller), so their compressed
     /// bytes are copied as-is and their CRC/inflate integrity is still enforced fail-closed
     /// whenever the result is read through [`Self::verify`] or [`Self::unpack`]. Untrusted
     /// packages must use [`Self::replace_entry_verified`].
+    #[allow(
+        dead_code,
+        reason = "trusted partial entry replacement pinned by zip_codec unit tests and PD-1185 guard"
+    )]
     pub(crate) fn replace_entry(
         package: FreshZipPackage,
         target: &str,

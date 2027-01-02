@@ -1,4 +1,4 @@
-//! Full-parity ECMA-376 `.xlsx` package reader/writer integrated with the `xlsx6` SHEET engine.
+//! Full-parity ECMA-376 `.xlsx` package reader/writer owned by `sheet_engine`.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

@@ -3,7 +3,7 @@ title: 라이선스·출처
 description: ConsorsOffice의 라이선스와 가져다 쓴 코드의 출처.
 ---
 
-ConsorsOffice는 순수 Rust 내장 워드·슬라이드 엔진과 문서 엔진 크레이트(`xlsx6`, `hwp2x`, `pgx2`), 그리고 [Tauri](https://tauri.app) v2 데스크톱 셸 위에서 동작합니다.
+ConsorsOffice는 순수 Rust 내장 워드·스프레드시트·슬라이드 엔진과 문서 엔진 크레이트(`hwp2x`, `pgx2`), 그리고 [Tauri](https://tauri.app) v2 데스크톱 셸 위에서 동작합니다.
 
 가져다 쓴 코드의 출처와 라이선스 전문은 [THIRD_PARTY_NOTICES.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/THIRD_PARTY_NOTICES.md)에 있습니다. 모든 운영체제용 설치 파일에도 이 문서가 들어 있습니다.
 

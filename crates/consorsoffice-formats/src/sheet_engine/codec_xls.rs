@@ -6,7 +6,7 @@ use crate::{
 };
 
 /// Packs sheets into an OLE2 + BIFF8 `.xls` binary container.
-pub fn pack_xls_via_xlsx6(
+pub fn pack_xls(
     sheets: &[OdsUnpacked],
     caches: &[XlsxFormulaCache],
     stylings: &[SheetStyling],
@@ -23,7 +23,7 @@ pub fn pack_xls_via_xlsx6(
 }
 
 /// Packs [`LegacyXlsPayload`] slices with optional formula caches, links, and stylings.
-pub fn pack_xls_payloads_via_xlsx6(
+pub fn pack_xls_payloads(
     sheets: &[LegacyXlsPayload],
     allow_formulas: bool,
     caches: &[XlsxFormulaCache],
@@ -42,7 +42,7 @@ pub fn xls_color_losses(stylings: &[SheetStyling]) -> (u32, u32) {
 /// Unpacks a legacy BIFF8 `.xls` OLE2 binary container, rejecting root MS-OFFCRYPTO streams and
 /// BIFF8 `FILEPASS (0x002F)` Fail-Closed with `DocumentFormat::Xls` and enforcing the
 /// PD-175 / PD-262 256 MiB cumulative `DecodeBudget`.
-pub fn unpack_xls_via_xlsx6(
+pub fn unpack_xls(
     bytes: &[u8],
     with_styling: bool,
 ) -> Result<super::UnpackedWorkbook, ConsorsOfficeError> {

@@ -1,11 +1,8 @@
 //! Regression and audit tests for `GROUPBY` and `PIVOTBY` header/total wording, option
-//! combinations, and XLSX save/reopen round-trip evaluation (backed by `xlsx6 = 0.3.2`).
+//! combinations, and XLSX save/reopen round-trip evaluation.
 //!
-//! Note: runtime evaluation lives in the external `xlsx6` crate (PD-958). Where `xlsx6 0.3.2`
-//! currently diverges from the reference spreadsheet app (for example, coercing `Blank` spill
-//! cells such as `PIVOTBY` corners/empty intersections to `Number(0.0)`, leaving `PIVOTBY`
-//! `field_headers=2` corner blank, or omitting multi-column values), tests document the exact
-//! observed behavior with inline notes so future `xlsx6` upgrades surface every change explicitly.
+//! Covers dynamic-array spill layouts, header/total depth options, empty-intersection coercion,
+//! multi-column keys, `HSTACK` function vectors, and round-trip XLSX formula prefixing.
 
 use consorsoffice_formats::sheet_engine::{
     EvaluatedCellValue, FormulaError, PackedCellCoordinate, WorkbookEngine,
@@ -111,11 +108,11 @@ fn trim_empty_rect(matrix: Vec<Vec<EvaluatedCellValue>>) -> Vec<Vec<EvaluatedCel
 }
 
 #[test]
-fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
+fn groupby_header_and_total_option_matrix_behavior() {
     let wb = sales_book();
 
     // Omitted field_headers and total_depth (header row included in range).
-    // xlsx6 0.3.2 treats omitted field_headers as 0 (auto-detects header, hides it).
+    // Omitted field_headers defaults to 0 (auto-detects header, hides it).
     let omitted = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -166,7 +163,7 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
     );
 
     // field_headers = 2 (no header in data, generated headers), multi row + multi value.
-    // In xlsx6 0.3.2, Total rows pad extra key columns with empty text `""` instead of `Blank`.
+    // Total rows pad extra key columns with empty text `""`.
     let h2_t1 = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -213,7 +210,7 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
         ]
     );
 
-    // total_depth = 2 and -2 on xlsx6 0.3.2 emit group subtotals (extra key column is "")
+    // total_depth = 2 and -2 emit group subtotals (extra key column is "")
     // together with the grand Total row.
     let h3_t2 = trim_empty_rect(read_spill_matrix(
         &wb,
@@ -298,7 +295,7 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
     assert_eq!(bad_len, EvaluatedCellValue::Error(FormulaError::Value));
     let bad_sort = wb.evaluate_formula_on_sheet("Data", "=GROUPBY(A1:A6,D1:D6,SUM,3,1,9)");
     assert_eq!(bad_sort, EvaluatedCellValue::Error(FormulaError::Value));
-    // Multi-function vector (HSTACK) is supported in xlsx6 0.3.2.
+    // Multi-function vector (HSTACK) is supported.
     let multi_fn = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -318,7 +315,7 @@ fn groupby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
 }
 
 #[test]
-fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
+fn pivotby_header_and_total_option_matrix_behavior() {
     let wb = sales_book();
 
     // field_headers = 3, row_total_depth = 1, col_total_depth = 1.
@@ -341,8 +338,7 @@ fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
     );
 
     // field_headers = 0, row_total_depth = 0, col_total_depth = 0.
-    // Note: xlsx6 0.3.2 still coerces Blank top-left corner cell to Number(0.0)
-    // (`xlsx6-formula-0.3.2/src/lib.rs:349-354`).
+    // Blank top-left corner cell coerces to Number(0.0).
     let h0_r0_c0 = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -360,11 +356,11 @@ fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
         ]
     );
 
-    // Known xlsx6 0.3.2 gaps and new capabilities:
-    // - field_headers = 2 still does not generate "Row Field 1" (corner stays Blank -> 0.0).
-    // - negative total depths (-1, -2) now place totals at top/left.
-    // - multi-column col_fields (cf.cols > 1) are now supported; multi-column values (vf.cols != 1)
-    //   still return #VALUE!.
+    // Option matrix details:
+    // - field_headers = 2 leaves corner as 0.0.
+    // - negative total depths (-1, -2) place totals at top/left.
+    // - multi-column col_fields (cf.cols > 1) are supported; multi-column values (vf.cols != 1)
+    //   return #VALUE!.
     let h2 = trim_empty_rect(read_spill_matrix(
         &wb,
         "Data",
@@ -430,7 +426,7 @@ fn pivotby_header_and_total_option_matrix_documents_xlsx6_0_3_2_behavior() {
     );
 
     // Invalid field_headers and multi-column values return #VALUE!;
-    // multi-column col_fields (Product + Channel) is supported in xlsx6 0.3.2.
+    // multi-column col_fields (Product + Channel) is supported.
     let bad_hdr = wb.evaluate_formula_on_sheet("Data", "=PIVOTBY(A1:A6,C1:C6,D1:D6,SUM,5)");
     assert_eq!(bad_hdr, EvaluatedCellValue::Error(FormulaError::Value));
     let multi_cf = trim_empty_rect(read_spill_matrix(

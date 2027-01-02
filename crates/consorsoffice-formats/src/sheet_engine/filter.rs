@@ -1,10 +1,10 @@
-//! AutoFilter evaluation, value/date/color listing, and row visibility bitsets backed by `xlsx6`.
+//! AutoFilter evaluation, value/date/color listing, and row visibility bitsets.
 
 use std::collections::{BTreeMap, HashMap};
 
-use xlsx6::grid::{
-    current_now_serial_with_system, excel_wildcard_match_case_insensitive,
-    serial_to_ymd_with_system, DateSystem,
+use super::formula_ast::{
+    current_now_serial_with_system, serial_to_ymd_with_system, wildcard_match_case_insensitive,
+    DateSystem,
 };
 
 use crate::{
@@ -180,7 +180,7 @@ fn matches_custom(cond: &CustomCondition, text: &str, num: Option<f64>) -> bool 
             if let (Some(a), Some(b)) = (num, target_num) {
                 (a - b).abs() <= 1e-12
             } else {
-                excel_wildcard_match_case_insensitive(&cond.text, text)
+                wildcard_match_case_insensitive(&cond.text, text)
             }
         }
         Some(CustomOp::NotEqual) => !matches_custom(

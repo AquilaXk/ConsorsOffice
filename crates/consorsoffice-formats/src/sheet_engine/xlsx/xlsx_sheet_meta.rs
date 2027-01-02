@@ -315,8 +315,11 @@ pub(crate) fn workbook_meta_ext_xml(items: &[WorkbookWatchItem], lists: &[Vec<St
 }
 
 /// Inserts only the custom sort list extension into an existing workbook root XML, reusing an
-/// existing `<extLst>` or adding one when absent. Used by the `xlsx6` encrypted path, whose engine
-/// serializer does not know our workbook extension.
+/// existing `<extLst>` or adding one when absent.
+#[allow(
+    dead_code,
+    reason = "utility for patching custom lists into workbook XML"
+)]
 pub(crate) fn insert_custom_lists_ext(
     workbook_xml: &str,
     lists: &[Vec<String>],
@@ -419,8 +422,8 @@ pub(crate) fn read_workbook_custom_lists_ext(
 }
 
 /// Reads workbook-level watch entries from both extension layouts: our `<eo:watchItem>`
-/// elements and the `xlsx6` engine's `<watchWindow><watch r="…"/>` layout, deduplicated in
-/// document order so files round-trip across the two save paths.
+/// elements and the standard `<watchWindow><watch r="…"/>` layout, deduplicated in
+/// document order so files round-trip cleanly.
 pub(crate) fn read_workbook_watch_ext(
     wb_xml: &str,
     sheet_names: &[String],

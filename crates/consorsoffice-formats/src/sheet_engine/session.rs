@@ -1,4 +1,4 @@
-//! Stateful spreadsheet recalculation sessions (`RecalcSession`) backed by `xlsx6`.
+//! Stateful spreadsheet recalculation sessions (`RecalcSession`).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -213,9 +213,9 @@ fn is_formula_cell(raw: &str, kind: Option<CellValueKind>) -> bool {
 
 fn eval_static_cell_value(raw: &str, kind: Option<CellValueKind>) -> EvaluatedCellValue {
     match super::workbook::raw_to_cell_input(raw, kind) {
-        xlsx6::edit::CellInput::Clear => EvaluatedCellValue::Empty,
-        xlsx6::edit::CellInput::Value(v) => EvaluatedCellValue::from_xlsx6(v),
-        xlsx6::edit::CellInput::Formula(_) => EvaluatedCellValue::Empty,
+        super::workbook::CellInput::Clear => EvaluatedCellValue::Empty,
+        super::workbook::CellInput::Value(v) => v,
+        super::workbook::CellInput::Formula => EvaluatedCellValue::Empty,
     }
 }
 
@@ -655,7 +655,6 @@ impl RecalcSession {
         }
 
         for (s_idx, new_spills) in new_spills_by_sheet.iter().enumerate() {
-            let sid = xlsx6::grid::SheetId(s_idx as u16);
             let prev = &mut self.prev_values[s_idx];
             let sh = &self.wb.sheets[s_idx];
             let old_spills = std::mem::take(&mut self.prev_spill_ghosts[s_idx]);
@@ -667,8 +666,8 @@ impl RecalcSession {
                     if unreached.contains(&(s_idx, coord)) {
                         continue;
                     }
-                    let val = match coord.to_xlsx6_addr() {
-                        Ok(addr) => EvaluatedCellValue::from_xlsx6(eng.get_value(sid, addr)),
+                    let val = match coord.to_cell_addr() {
+                        Ok(addr) => eng.get_value(s_idx, addr.row, addr.col),
                         Err(_) => EvaluatedCellValue::Error(FormulaError::Ref),
                     };
                     if matches!(val, EvaluatedCellValue::Error(FormulaError::Cycle)) {
@@ -730,8 +729,8 @@ impl RecalcSession {
                         continue;
                     }
                     if let Some(raw) = sh.cells.get(&coord) {
-                        let val = match coord.to_xlsx6_addr() {
-                            Ok(addr) => EvaluatedCellValue::from_xlsx6(eng.get_value(sid, addr)),
+                        let val = match coord.to_cell_addr() {
+                            Ok(addr) => eng.get_value(s_idx, addr.row, addr.col),
                             Err(_) => EvaluatedCellValue::Error(FormulaError::Ref),
                         };
                         if matches!(val, EvaluatedCellValue::Error(FormulaError::Cycle)) {

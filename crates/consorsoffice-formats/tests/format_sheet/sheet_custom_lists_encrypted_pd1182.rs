@@ -1,13 +1,11 @@
 //! PD-1182: encrypted XLSX save and open keep the workbook custom sort lists extension
-//! (`eo:customLists`) through the `xlsx6` engine path, and fail closed on wrong passwords,
+//! (`eo:customLists`) through the encrypted sheet codec path, and fail closed on wrong passwords,
 //! missing or malformed parts, and over-budget lists while plain XLSX and ODS stay intact.
 
-use consorsoffice_formats::sheet_engine::codec_xlsx::{
-    pack_encrypted_xlsx_via_xlsx6, unpack_encrypted_xlsx_via_xlsx6,
-};
+use consorsoffice_formats::sheet_engine::codec_xlsx::{pack_encrypted_xlsx, unpack_encrypted_xlsx};
 use consorsoffice_formats::{
-    ConsorsOfficeError, OdfCodec, OoxmlCodec, SheetStyling, WorkbookWatchItem, ZipArchiveCodec,
-    ZipSecurityPolicy, MAX_CUSTOM_LIST_ITEMS,
+    decrypt_ooxml, encrypt_ooxml_agile, ConsorsOfficeError, OdfCodec, OoxmlCodec, SheetStyling,
+    WorkbookWatchItem, ZipArchiveCodec, ZipSecurityPolicy, MAX_CUSTOM_LIST_ITEMS,
 };
 
 type SheetCells = (String, Vec<(u32, u32, String)>);
@@ -71,16 +69,11 @@ fn encrypted_xlsx_round_trip_restores_workbook_custom_lists() {
         ..Default::default()
     };
     let encrypted =
-        pack_encrypted_xlsx_via_xlsx6(&sheets, &[], std::slice::from_ref(&styling), "목록#2026")
-            .unwrap();
+        pack_encrypted_xlsx(&sheets, &[], std::slice::from_ref(&styling), "목록#2026").unwrap();
     assert!(encrypted.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]));
 
-    let plain = xlsx6::decrypt_agile_ooxml_bytes(
-        &encrypted,
-        "목록#2026",
-        consorsoffice_formats::sheet_engine::consorsoffice_agile_crypto_limits(),
-    )
-    .expect("xlsx6 decrypts our encrypted package");
+    let plain = decrypt_ooxml(&encrypted, "목록#2026")
+        .expect("ooxml_crypto decrypts our encrypted package");
     let wb_xml = part_text(&plain, "xl/workbook.xml");
     assert!(wb_xml.contains("<eo:customLists>"), "{wb_xml}");
     assert!(wb_xml.contains("<eo:item>낮음</eo:item>"), "{wb_xml}");
@@ -95,25 +88,20 @@ fn encrypted_xlsx_round_trip_restores_workbook_custom_lists() {
     assert_eq!(wb_xml.matches("<extLst>").count(), 1, "{wb_xml}");
 
     let (back_sheets, back_styling) =
-        unpack_encrypted_xlsx_via_xlsx6(&encrypted, "목록#2026", true).expect("encrypted open");
+        unpack_encrypted_xlsx(&encrypted, "목록#2026", true).expect("encrypted open");
     assert_eq!(back_sheets, sheets);
     let first = &back_styling[0].1;
     assert_eq!(first.custom_lists, styling.custom_lists);
     assert_eq!(first.watch_list, styling.watch_list);
 
-    // The encrypted package also stays readable by the xlsx6 engine itself.
-    let engine = xlsx6::edit::WorkbookEngine::from_encrypted_xlsx_bytes(
-        &encrypted,
-        "목록#2026",
-        consorsoffice_formats::sheet_engine::consorsoffice_agile_crypto_limits(),
-        &consorsoffice_formats::sheet_engine::consorsoffice_ooxml_limits(),
-    )
-    .expect("xlsx6 engine opens our encrypted workbook");
-    assert_eq!(engine.sheet_count(), 1);
+    // The decrypted package also stays readable by OoxmlCodec::unpack_xlsx_with_styling.
+    let (plain_sheets, _) =
+        OoxmlCodec::unpack_xlsx_with_styling(&plain).expect("plain XLSX unpack succeeds");
+    assert_eq!(plain_sheets.len(), 1);
 
     // Wrong password fails closed as a wrong password, not as an empty workbook.
     assert!(matches!(
-        unpack_encrypted_xlsx_via_xlsx6(&encrypted, "틀린암호", true),
+        unpack_encrypted_xlsx(&encrypted, "틀린암호", true),
         Err(ConsorsOfficeError::WrongPassword)
     ));
 
@@ -121,7 +109,7 @@ fn encrypted_xlsx_round_trip_restores_workbook_custom_lists() {
     let mut tampered = encrypted.clone();
     let at = tampered.len() * 3 / 4;
     tampered[at] ^= 0x5A;
-    assert!(unpack_encrypted_xlsx_via_xlsx6(&tampered, "목록#2026", true).is_err());
+    assert!(unpack_encrypted_xlsx(&tampered, "목록#2026", true).is_err());
 
     // Plain XLSX and ODS round trips are unchanged beside the encrypted path.
     let plain_xlsx =
@@ -143,7 +131,7 @@ fn encrypted_xlsx_custom_lists_fail_closed_on_corrupt_parts_and_bad_lists() {
             .collect()],
         ..Default::default()
     };
-    assert!(pack_encrypted_xlsx_via_xlsx6(&sheets, &[], &[too_many_items], "pw").is_err());
+    assert!(pack_encrypted_xlsx(&sheets, &[], &[too_many_items], "pw").is_err());
 
     let base =
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[SheetStyling::default()]).unwrap();
@@ -168,22 +156,9 @@ fn encrypted_xlsx_custom_lists_fail_closed_on_corrupt_parts_and_bad_lists() {
         replace_zip_part(&base, "xl/workbook.xml", None),
     ];
     for plain in cases {
-        let entropy = xlsx6::ooxml::AgileEntropy {
-            key_data_salt: [1u8; 16],
-            password_salt: [2u8; 16],
-            verifier_input: [3u8; 16],
-            secret_key: vec![4u8; 32],
-            hmac_key: vec![5u8; 64],
-        };
-        let encrypted = xlsx6::encrypt_agile_ooxml_bytes(
-            &plain,
-            "part-pw",
-            xlsx6::ooxml::AgileEncryptionProfile::AES256_SHA512,
-            &entropy,
-        )
-        .unwrap();
+        let encrypted = encrypt_ooxml_agile(&plain, "part-pw").unwrap();
         assert!(
-            unpack_encrypted_xlsx_via_xlsx6(&encrypted, "part-pw", true).is_err(),
+            unpack_encrypted_xlsx(&encrypted, "part-pw", true).is_err(),
             "corrupt encrypted part must fail closed"
         );
     }

@@ -1,23 +1,20 @@
-//! ConsorsOffice SHEET engine adapter backed by `xlsx6` (PD-958).
-//!
-//! All spreadsheet calculation (528 functions, dynamic arrays, volatile functions, 3D refs),
-//! OOXML `.xlsx`/`.xlsm`/`.xltx` & encrypted OOXML I/O, OpenDocument `.ods` parity I/O,
-//! BIFF8 `.xls` I/O, RFC 4180 / CP949 CSV/TSV I/O, Analysis ToolPak (19 tools), Simplex LP +
-//! GRG Nonlinear + Evolutionary Solver, Goal Seek, Data Tables, Scenarios, Pivot Tables,
-//! AutoFilter, Locale Collation, Number Formatting, and TrueType/PDF 1.7 rendering are backed
-//! by `xlsx6`, clamped to ConsorsOffice PD-262 security budgets with neutral Korean errors.
+//! ConsorsOffice SHEET engine backed by permissive pure-Rust open-source crates
+//! (`ironcalc_base`, `calamine`, `rust_xlsxwriter`, `quick-xml`, `zip`, `encoding_rs`,
+//! `ooxml_crypto`, `pdf-writer`, `paint_ir`, `font_layer`), clamped to ConsorsOffice PD-262
+//! security budgets with neutral Korean errors.
 
 pub mod axis;
 pub mod codec_csv;
-pub(crate) mod codec_meta;
 pub mod codec_ods;
-pub mod codec_rules;
 pub mod codec_xls;
 pub mod codec_xlsx;
 pub(crate) mod decode_preflight;
 pub mod display;
 pub mod filter;
+pub(crate) mod fn_catalog;
+pub(crate) mod formula_ast;
 pub(crate) mod formula_ext;
+pub(crate) mod groupby_ext;
 pub mod names_pivots;
 pub(crate) mod ods;
 pub mod oss_backend;
@@ -27,19 +24,10 @@ pub mod session;
 pub mod sort_keys;
 pub mod types;
 pub mod whatif;
+pub mod whatif_analysis;
 pub mod workbook;
 pub(crate) mod xls;
 pub(crate) mod xlsx;
-
-use std::sync::OnceLock;
-
-use xlsx6::edit::EngineError;
-use xlsx6::grid::GridError;
-use xlsx6::ooxml::{
-    AgileCryptoLimits, CryptoError, OoxmlError, OoxmlSecurityLimits, ZipSecurityLimits,
-};
-
-use crate::{ConsorsOfficeError, DocumentFormat};
 
 pub use axis::{
     follow_sheet_change_links, follow_sheet_change_names, quote_sheet_name, rewrite_formula_refs,
@@ -58,8 +46,8 @@ pub use names_pivots::{
     MAX_PIVOT_FIELDS, MAX_REGISTERED_PIVOTS, MAX_REGISTERED_PIVOT_BYTES,
 };
 pub use render::{
-    build_isolated_font_db, export_sheet_pdf_via_xlsx6, host_sheet_font_db,
-    register_host_sheet_font, render_workbook_first_page_png, SheetPdfRenderOptions,
+    build_isolated_font_db, export_sheet_pdf, host_sheet_font_db, register_host_sheet_font,
+    render_workbook_first_page_png, IsolatedSheetFontDb, SheetPdfRenderOptions,
 };
 pub use rules::{
     collect_formula_refs, decode_visuals, encode_visuals, follow_sheet_change, shift_rules,
@@ -102,121 +90,13 @@ pub const MAX_SHEET_ENTRY_BYTES: usize = 128 * 1024 * 1024;
 pub const MAX_SHEET_TOTAL_BYTES: usize = 512 * 1024 * 1024;
 /// PD-262 PBKDF2 / Agile spinCount ceiling (`<= 1_000_000`).
 pub const MAX_SHEET_SPIN_COUNT: u32 = 1_000_000;
-/// Number of canonical worksheet functions provided by `xlsx6`.
-pub const SUPPORTED_FUNCTION_COUNT: usize = xlsx6::formula::fn_registry::EXCEL_FN_CATALOG.len();
-/// Compile-time pinned function count checked against `xlsx6::formula::fn_registry::EXCEL_FN_CATALOG.len()`.
-pub const EXPECTED_SUPPORTED_FUNCTION_COUNT: usize = 528;
+/// Number of canonical worksheet functions provided by `ironcalc_base` + ConsorsOffice extensions.
+pub const SUPPORTED_FUNCTION_COUNT: usize = fn_catalog::SHEET_FN_COUNT;
+/// Compile-time pinned function count checked against `fn_catalog::SHEET_FN_COUNT`.
+pub const EXPECTED_SUPPORTED_FUNCTION_COUNT: usize = 516;
 const _: () = assert!(SUPPORTED_FUNCTION_COUNT == EXPECTED_SUPPORTED_FUNCTION_COUNT);
 
-/// Returns `xlsx6` [`OoxmlSecurityLimits`] clamped to ConsorsOffice PD-262 budgets.
-pub fn consorsoffice_ooxml_limits() -> OoxmlSecurityLimits {
-    let zip = ZipSecurityLimits::strict()
-        .with_max_entries(MAX_SHEET_ZIP_ENTRIES)
-        .with_max_compression_ratio(MAX_SHEET_COMPRESSION_RATIO)
-        .with_max_single_entry_bytes(MAX_SHEET_ENTRY_BYTES)
-        .with_max_total_uncompressed_bytes(MAX_SHEET_TOTAL_BYTES);
-    OoxmlSecurityLimits::strict()
-        .with_zip_limits(zip)
-        .with_max_sheets(MAX_WORKBOOK_SHEETS)
-}
-
-/// Returns `xlsx6` [`AgileCryptoLimits`] clamped to ConsorsOffice PD-262 budgets (`spinCount <= 1_000_000`, plaintext package <= 256 MiB).
-pub fn consorsoffice_agile_crypto_limits() -> AgileCryptoLimits {
-    AgileCryptoLimits::strict()
-        .with_max_spin_count(MAX_SHEET_SPIN_COUNT)
-        .with_max_plaintext_bytes(crate::ooxml_crypto::MAX_ENCRYPTED_PLAINTEXT_BYTES)
-}
-
-/// Returns the canonical slice of all built-in worksheet functions supported by `xlsx6`.
+/// Returns the canonical sorted slice of all built-in and extension worksheet functions.
 pub fn supported_function_names() -> &'static [&'static str] {
-    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
-    NAMES
-        .get_or_init(|| {
-            xlsx6::formula::fn_registry::EXCEL_FN_CATALOG
-                .iter()
-                .map(|m| m.canonical)
-                .collect()
-        })
-        .as_slice()
-}
-
-/// Maps an `xlsx6` OOXML/ZIP error into a neutral Korean [`ConsorsOfficeError`].
-pub fn map_ooxml_error(err: OoxmlError) -> ConsorsOfficeError {
-    match err {
-        OoxmlError::EncryptedOle2Container => {
-            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Xlsx)
-        }
-        OoxmlError::UnsafeZipPath(_)
-        | OoxmlError::DuplicateZipEntry(_)
-        | OoxmlError::ForbiddenXmlDtdOrEntity => ConsorsOfficeError::SecurityViolation(
-            "스프레드시트 파일에 허용되지 않는 경로, 중복 항목 또는 외부 엔티티가 포함되어 있습니다."
-                .to_string(),
-        ),
-        OoxmlError::ZipLimitExceeded(_) | OoxmlError::SecurityLimitExceeded(_) => {
-            ConsorsOfficeError::ResourceBudgetExceeded(
-                "스프레드시트 파일이 허용 한도(엔트리 4,096개, 압축비 100:1, 항목당 128 MiB, 합계 512 MiB, 복원 256 MiB)를 초과했습니다.".to_string(),
-            )
-        }
-        OoxmlError::LegacyBiffXlsContainer
-        | OoxmlError::InvalidZipContainer(_)
-        | OoxmlError::UnsupportedCompression(_)
-        | OoxmlError::Deflate(_)
-        | OoxmlError::CrcMismatch
-        | OoxmlError::MalformedXml(_)
-        | OoxmlError::InvalidSharedStringIndex(_) => ConsorsOfficeError::CorruptedContainer(
-            "스프레드시트 파일 구조가 손상되었거나 지원하지 않는 형식입니다.".to_string(),
-        ),
-        _ => ConsorsOfficeError::CorruptedContainer(
-            "스프레드시트 파일을 읽을 수 없습니다.".to_string(),
-        ),
-    }
-}
-
-/// Maps an `xlsx6` Agile crypto error into a neutral Korean [`ConsorsOfficeError`].
-pub fn map_crypto_error(err: CryptoError) -> ConsorsOfficeError {
-    match err {
-        CryptoError::WrongPassword => ConsorsOfficeError::WrongPassword,
-        CryptoError::SecurityLimitExceeded(_) => ConsorsOfficeError::ResourceBudgetExceeded(
-            "암호화된 스프레드시트가 허용 한도(spinCount 1,000,000회, EncryptionInfo 256 KiB, 평문 패키지 256 MiB)를 초과했습니다.".to_string(),
-        ),
-        CryptoError::IntegrityCheckFailed => ConsorsOfficeError::CorruptedContainer(
-            "암호화된 스프레드시트의 무결성 검증에 실패했습니다.".to_string(),
-        ),
-        CryptoError::UnsupportedAlgorithm(_) => {
-            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Xlsx)
-        }
-        _ => ConsorsOfficeError::CorruptedContainer(
-            "암호화된 스프레드시트를 복호화할 수 없습니다.".to_string(),
-        ),
-    }
-}
-
-/// Maps an `xlsx6` [`GridError`] into a neutral Korean [`ConsorsOfficeError`].
-pub fn map_grid_error(_err: GridError) -> ConsorsOfficeError {
-    ConsorsOfficeError::InvalidArgument(
-        "셀 좌표 또는 범위가 허용된 시트 경계를 벗어났습니다.".to_string(),
-    )
-}
-
-/// Maps an `xlsx6` [`EngineError`] into a neutral Korean [`ConsorsOfficeError`].
-pub fn map_engine_error(err: EngineError) -> ConsorsOfficeError {
-    match err {
-        EngineError::Ooxml(e) => map_ooxml_error(e),
-        EngineError::Crypto(e) => map_crypto_error(e),
-        EngineError::Grid(e) => map_grid_error(e),
-        EngineError::SheetNotFound(_) => {
-            ConsorsOfficeError::InvalidArgument("지정한 시트를 찾을 수 없습니다.".to_string())
-        }
-        EngineError::InvalidActionPayload(_)
-        | EngineError::InvalidSheetName(_)
-        | EngineError::InvalidDefinedName(_)
-        | EngineError::InvalidPattern(_)
-        | EngineError::PivotConfigError(_)
-        | EngineError::ParseError(_) => ConsorsOfficeError::InvalidArgument(
-            "스프레드시트 요청 인자가 올바르지 않습니다.".to_string(),
-        ),
-        _ => ConsorsOfficeError::FormulaError(
-            "스프레드시트 엔진 처리 중 오류가 발생했습니다.".to_string(),
-        ),
-    }
+    fn_catalog::supported_function_names()
 }

@@ -463,7 +463,7 @@ pub fn run_self_test() -> Result<String, ConsorsOfficeError> {
     }
 
     let mut summary = format!(
-        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=528, ribbon_commands=140, ipc_commands=16",
+        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=516, ribbon_commands=140, ipc_commands=16",
         DesktopPlatform::current().os_label()
     );
     #[cfg(any(test, feature = "bench"))]

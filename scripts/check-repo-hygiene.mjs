@@ -949,13 +949,13 @@ if (
   const formatCount = variantCount - readOnlyCount;
 
   const sheetEngineSrc = readSourceLf(rustSheetEnginePath);
-  const hasXlsx6Catalog =
-    sheetEngineSrc.includes("EXCEL_FN_CATALOG.len()") &&
+  const hasSheetFnCatalog =
+    sheetEngineSrc.includes("fn_catalog::SHEET_FN_COUNT") &&
     sheetEngineSrc.includes("assert!(SUPPORTED_FUNCTION_COUNT == EXPECTED_SUPPORTED_FUNCTION_COUNT)");
   const expectedFnMatch = sheetEngineSrc.match(
     /pub const EXPECTED_SUPPORTED_FUNCTION_COUNT:\s*usize\s*=\s*(\d+);/
   );
-  const functionCount = hasXlsx6Catalog && expectedFnMatch ? Number(expectedFnMatch[1]) : 0;
+  const functionCount = hasSheetFnCatalog && expectedFnMatch ? Number(expectedFnMatch[1]) : 0;
   const selfTestPath = path.join(ROOT, "crates/consorsoffice-app/src/self_test.rs");
   const selfTestSrc = fs.existsSync(selfTestPath) ? readSourceLf(selfTestPath) : "";
   const selfTestFnMatch = selfTestSrc.match(/functions=(\d+)/);
@@ -977,8 +977,8 @@ if (
   if (formatCount !== 20) {
     errors.push(`Expected 20 read/write DocumentFormat variants in crates/consorsoffice-formats/src/lib.rs, found ${formatCount}`);
   }
-  if (!hasXlsx6Catalog || functionCount <= 0) {
-    errors.push("Expected compile-time verified xlsx6 EXCEL_FN_CATALOG count in crates/consorsoffice-formats/src/sheet_engine/mod.rs");
+  if (!hasSheetFnCatalog || functionCount <= 0) {
+    errors.push("Expected compile-time verified SHEET_FN_COUNT in crates/consorsoffice-formats/src/sheet_engine/mod.rs");
   }
   if (selfTestFnCount !== functionCount) {
     errors.push(`self_test.rs reports functions=${selfTestFnCount}, expected ${functionCount} from sheet_engine/mod.rs`);

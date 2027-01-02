@@ -1,22 +1,23 @@
-//! Number and date display formatting backed by `xlsx6::grid::formatter`.
+//! Number and date display formatting backed by `ironcalc_base::formatter` with Korean
+//! `[DBNum1..4]` numerals, interleaved digit masks (`000000-0000000`), fraction formats,
+//! section colors, and fill markers.
 
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use xlsx6::grid::formatter::lexer::{lex_section, split_raw_sections, RawFmtToken};
-use xlsx6::grid::formatter::number::{render_decorative, DecimalSig};
-use xlsx6::grid::formatter::parser::{DigitSlot, NumericPattern};
-use xlsx6::grid::formatter::{
-    compile_num_fmt, format_with_compiled, inspect_num_fmt, CompiledNumFmt as Xlsx6CompiledNumFmt,
-    CompiledSection, SectionBody,
-};
-use xlsx6::grid::{CellValue, DateSystem, GridLocaleId};
+use ironcalc_base::colors::get_number_format_color;
+use ironcalc_base::formatter::format::format_number;
+use ironcalc_base::formatter::lexer::is_likely_date_number_format;
+use ironcalc_base::formatter::parser::{ParsePart, Parser as IcFmtParser};
+use ironcalc_base::locale::{get_locale, Locale};
+use ironcalc_base::types::DateSystem as IcDateSystem;
 
 use crate::{is_general, CellValueKind};
 
+use super::formula_ast::{serial_to_ymd_with_system, DateSystem};
+
 const GENERAL_DIGITS: usize = 10;
 const MAX_MASK_CODE_BYTES: usize = 1024;
-const MAX_MASK_TOKENS: usize = 256;
 const MAX_MASK_SECTIONS: usize = 4;
 
 /// RGB color (`0xRRGGBB`) emitted by a number format section.
@@ -61,24 +62,77 @@ pub struct FormattedValue {
     pub fill: Option<(usize, char)>,
 }
 
+#[derive(Clone, Copy)]
+enum DigitSlot {
+    Zero,
+    Hash,
+    Question,
+}
+
 #[derive(Clone)]
 enum MaskItem {
     Digit(DigitSlot),
     Literal(String),
 }
 
+#[derive(Clone, Copy)]
+enum SectionCond {
+    Lt(f64),
+    Le(f64),
+    Gt(f64),
+    Ge(f64),
+    Eq(f64),
+    Ne(f64),
+}
+
+impl SectionCond {
+    fn matches(self, val: f64) -> bool {
+        match self {
+            Self::Lt(t) => val < t,
+            Self::Le(t) => val <= t,
+            Self::Gt(t) => val > t,
+            Self::Ge(t) => val >= t,
+            Self::Eq(t) => (val - t).abs() <= 1e-12,
+            Self::Ne(t) => (val - t).abs() > 1e-12,
+        }
+    }
+
+    fn suppresses_auto_minus(self) -> bool {
+        matches!(self, Self::Lt(_) | Self::Le(_))
+    }
+}
+
 #[derive(Clone)]
 struct InterleavedMask {
+    prefix: String,
+    suffix: String,
     int_items: Vec<MaskItem>,
     int_digit_count: usize,
     frac_items: Vec<MaskItem>,
+    has_decimal_dot: bool,
+    frac_digit_count: usize,
+    percent_count: usize,
+    trailing_commas: usize,
+    color: Option<u32>,
 }
 
-/// Pre-compiled number format handle backed by `xlsx6::grid::formatter::CompiledNumFmt`.
+#[derive(Clone)]
+struct RawSectionInfo {
+    raw: String,
+    dbnum: Option<u8>,
+    korean_locale: bool,
+    color: Option<u32>,
+    condition: Option<SectionCond>,
+    is_date: bool,
+    is_text: bool,
+    is_fraction: bool,
+}
+
+/// Pre-compiled number format handle backed by `ironcalc_base::formatter`.
 #[derive(Clone)]
 pub struct CompiledNumFmt {
     raw_code: Rc<str>,
-    compiled: Rc<Xlsx6CompiledNumFmt>,
+    sections: Rc<Vec<RawSectionInfo>>,
     interleaved: Option<Rc<Vec<Option<InterleavedMask>>>>,
     is_general: bool,
     has_date: bool,
@@ -92,14 +146,220 @@ fn current_date_system() -> DateSystem {
     }
 }
 
+fn current_ic_date_system() -> IcDateSystem {
+    if super::in_date_1904() {
+        IcDateSystem::Excel1904
+    } else {
+        IcDateSystem::Excel1900
+    }
+}
+
+fn default_locale() -> &'static Locale {
+    get_locale("en").expect("built-in English locale must exist in ironcalc_base")
+}
+
 /// Converts a spreadsheet serial date number to `(year, month, day)` under the active workbook
 /// date system (`in_date_1904()`).
 pub fn serial_to_ymd_current_system(serial: f64) -> Option<(i32, u32, u32)> {
-    xlsx6::grid::serial_to_ymd_with_system(serial, current_date_system()).ok()
+    serial_to_ymd_with_system(serial, current_date_system()).ok()
+}
+
+fn split_sections(code: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_quotes = false;
+    let mut in_bracket = false;
+    let mut escaped = false;
+    for ch in code.chars() {
+        if escaped {
+            cur.push(ch);
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && !in_quotes {
+            cur.push(ch);
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            cur.push(ch);
+            continue;
+        }
+        if !in_quotes {
+            if ch == '[' {
+                in_bracket = true;
+            } else if ch == ']' {
+                in_bracket = false;
+            } else if ch == ';' && !in_bracket {
+                out.push(std::mem::take(&mut cur));
+                continue;
+            }
+        }
+        cur.push(ch);
+    }
+    out.push(cur);
+    out
+}
+
+fn parse_named_color(tag: &str) -> Option<u32> {
+    match tag.trim().to_ascii_lowercase().as_str() {
+        "black" => Some(0x000000),
+        "white" => Some(0xFFFFFF),
+        "red" => Some(0xFF0000),
+        "green" => Some(0x00FF00),
+        "blue" => Some(0x0000FF),
+        "yellow" => Some(0xFFFF00),
+        "magenta" => Some(0xFF00FF),
+        "cyan" => Some(0x00FFFF),
+        other => {
+            let num_str = other.strip_prefix("color")?.trim();
+            let idx = num_str.parse::<i32>().ok()?;
+            let hex = get_number_format_color(idx)?;
+            u32::from_str_radix(hex.trim_start_matches('#'), 16).ok()
+        }
+    }
+}
+
+fn parse_condition(tag: &str) -> Option<SectionCond> {
+    let t = tag.trim();
+    if let Some(rest) = t.strip_prefix("<=") {
+        rest.trim().parse::<f64>().ok().map(SectionCond::Le)
+    } else if let Some(rest) = t.strip_prefix(">=") {
+        rest.trim().parse::<f64>().ok().map(SectionCond::Ge)
+    } else if let Some(rest) = t.strip_prefix("<>") {
+        rest.trim().parse::<f64>().ok().map(SectionCond::Ne)
+    } else if let Some(rest) = t.strip_prefix('<') {
+        rest.trim().parse::<f64>().ok().map(SectionCond::Lt)
+    } else if let Some(rest) = t.strip_prefix('>') {
+        rest.trim().parse::<f64>().ok().map(SectionCond::Gt)
+    } else if let Some(rest) = t.strip_prefix('=') {
+        rest.trim().parse::<f64>().ok().map(SectionCond::Eq)
+    } else {
+        None
+    }
+}
+
+fn parse_bracket_meta(sec: &str) -> (Option<u8>, bool, Option<u32>, Option<SectionCond>, String) {
+    let mut dbnum = None;
+    let mut korean_locale = false;
+    let mut color = None;
+    let mut cond = None;
+    let mut stripped = String::with_capacity(sec.len());
+    let mut chars = sec.chars();
+    let mut in_quotes = false;
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && !in_quotes {
+            stripped.push(ch);
+            if let Some(n) = chars.next() {
+                stripped.push(n);
+            }
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            stripped.push(ch);
+            continue;
+        }
+        if !in_quotes && ch == '[' {
+            let mut tag = String::new();
+            for b in chars.by_ref() {
+                if b == ']' {
+                    break;
+                }
+                tag.push(b);
+            }
+            let lower = tag.trim().to_ascii_lowercase();
+            if let Some(rest) = lower.strip_prefix("dbnum") {
+                if let Ok(k) = rest.parse::<u8>() {
+                    if (1..=4).contains(&k) {
+                        dbnum = Some(k);
+                        continue;
+                    }
+                }
+            }
+            if lower.contains("-412") || lower.contains("ko-kr") {
+                korean_locale = true;
+            }
+            if let Some(c) = parse_named_color(&tag) {
+                color = Some(c);
+                // Keep color bracket in stripped; original stays in raw.
+            } else if let Some(cnd) = parse_condition(&tag) {
+                cond = Some(cnd);
+            }
+            stripped.push('[');
+            stripped.push_str(&tag);
+            stripped.push(']');
+            continue;
+        }
+        stripped.push(ch);
+    }
+    (dbnum, korean_locale, color, cond, stripped)
+}
+
+fn section_has_at_placeholder(sec: &str) -> bool {
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for ch in sec.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && !in_quotes {
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if !in_quotes && ch == '@' {
+            return true;
+        }
+    }
+    false
+}
+
+fn section_is_fraction(sec: &str) -> bool {
+    let mut in_quotes = false;
+    let mut in_bracket = false;
+    let mut escaped = false;
+    let mut saw_q_before = false;
+    let mut saw_slash = false;
+    for ch in sec.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && !in_quotes {
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if !in_quotes {
+            if ch == '[' {
+                in_bracket = true;
+            } else if ch == ']' {
+                in_bracket = false;
+            } else if !in_bracket {
+                if ch == '?' || ch == '#' {
+                    if saw_slash {
+                        return true;
+                    }
+                    saw_q_before = true;
+                } else if ch == '/' && saw_q_before {
+                    saw_slash = true;
+                }
+            }
+        }
+    }
+    false
 }
 
 fn find_fill_marker(code: &str, text: &str) -> Option<(usize, char)> {
-    // Only inspect the first (positive) section when computing prefix offset.
     let mut in_quotes = false;
     let mut escaped = false;
     let mut skip_next = false;
@@ -158,298 +418,7 @@ fn find_fill_marker(code: &str, text: &str) -> Option<(usize, char)> {
     None
 }
 
-fn section_is_date(compiled: &Xlsx6CompiledNumFmt, num: f64) -> bool {
-    if !num.is_finite() {
-        return false;
-    }
-    let sec = if compiled.sections.len() == 1 {
-        Some(&compiled.sections[0])
-    } else if num > 0.0 {
-        compiled.sections.first()
-    } else if num < 0.0 {
-        compiled
-            .sections
-            .get(1)
-            .or_else(|| compiled.sections.first())
-    } else {
-        compiled
-            .sections
-            .get(2)
-            .or_else(|| compiled.sections.first())
-    };
-    matches!(sec.map(|s| &s.body), Some(SectionBody::DateTime { .. }))
-}
-
-impl CompiledNumFmt {
-    fn format_inner(
-        &self,
-        raw: &str,
-        kind: Option<CellValueKind>,
-    ) -> Option<(FormattedValue, bool)> {
-        if self.is_general || raw.is_empty() {
-            return None;
-        }
-        let effective_kind = kind.unwrap_or_else(|| CellValueKind::infer(raw));
-        let (cell_val, is_numeric) = match effective_kind {
-            CellValueKind::Number => {
-                let n = raw.trim().parse::<f64>().ok().filter(|n| n.is_finite())?;
-                if self.shows_date(n) && n < 0.0 {
-                    return None;
-                }
-                (CellValue::Number(n), true)
-            }
-            CellValueKind::Boolean | CellValueKind::Error => return None,
-            CellValueKind::Text | CellValueKind::Formula => {
-                if kind.is_none() {
-                    if let Ok(n) = raw.trim().parse::<f64>() {
-                        if n.is_finite() {
-                            if self.shows_date(n) && n < 0.0 {
-                                return None;
-                            }
-                            return self.format_with_value(CellValue::Number(n), true);
-                        }
-                    }
-                }
-                // Text only formats when a 4th section or `@` text template exists.
-                let has_text_section = self.compiled.sections.len() == 4
-                    || (self.compiled.sections.len() == 1
-                        && matches!(self.compiled.sections[0].body, SectionBody::TextTemplate(_)));
-                if !has_text_section {
-                    return None;
-                }
-                (CellValue::Text(raw.to_string()), false)
-            }
-        };
-        self.format_with_value(cell_val, is_numeric)
-    }
-
-    fn format_with_value(
-        &self,
-        cell_val: CellValue,
-        is_numeric: bool,
-    ) -> Option<(FormattedValue, bool)> {
-        if let (CellValue::Number(raw_n), Some(masks)) = (&cell_val, &self.interleaved) {
-            if raw_n.is_finite() {
-                let n = if *raw_n == 0.0 { 0.0 } else { *raw_n };
-                if let Some((sec_idx, prepend_minus)) =
-                    select_numeric_section_idx(n, &self.compiled.sections)
-                {
-                    if let (Some(Some(mask)), Some(sec)) =
-                        (masks.get(sec_idx), self.compiled.sections.get(sec_idx))
-                    {
-                        if let SectionBody::Numeric(pat) = &sec.body {
-                            let eff_locale = sec.locale_override.unwrap_or(GridLocaleId::EnUs);
-                            let text = format_interleaved_numeric(
-                                n.abs(),
-                                prepend_minus,
-                                pat,
-                                mask,
-                                eff_locale,
-                            );
-                            let fill = find_fill_marker(&self.raw_code, &text);
-                            let color = sec.color.map(|c| FormatColor(c.argb & 0x00FF_FFFF));
-                            return Some((FormattedValue { text, color, fill }, is_numeric));
-                        }
-                    }
-                }
-            }
-        }
-        let formatted = format_with_compiled(
-            &cell_val,
-            &self.compiled,
-            GridLocaleId::EnUs,
-            current_date_system(),
-            None,
-        );
-        let fill = find_fill_marker(&self.raw_code, &formatted.text);
-        let color = formatted.color.map(|argb| FormatColor(argb & 0x00FF_FFFF));
-        Some((
-            FormattedValue {
-                text: formatted.text,
-                color,
-                fill,
-            },
-            is_numeric,
-        ))
-    }
-
-    pub fn format(&self, raw: &str) -> Option<CellText> {
-        let (shown, numeric) = self.format_inner(raw, None)?;
-        Some(CellText {
-            text: shown.text,
-            color: shown.color.map(|c| c.0),
-            fill: shown.fill,
-            numeric,
-        })
-    }
-
-    pub fn format_typed(&self, raw: &str, kind: CellValueKind) -> Option<CellText> {
-        let (shown, numeric) = self.format_inner(raw, Some(kind))?;
-        Some(CellText {
-            text: shown.text,
-            color: shown.color.map(|c| c.0),
-            fill: shown.fill,
-            numeric,
-        })
-    }
-
-    #[inline]
-    pub fn shows_date(&self, num: f64) -> bool {
-        self.has_date && section_is_date(&self.compiled, num)
-    }
-}
-
-pub fn compile_for_page(code: &str) -> CompiledNumFmt {
-    let trimmed = code.trim();
-    let general = trimmed.is_empty() || is_general(trimmed);
-    let compiled = compile_num_fmt(
-        if general { "General" } else { trimmed },
-        GridLocaleId::EnUs,
-    );
-    let interleaved = if general {
-        None
-    } else {
-        compile_interleaved_masks(trimmed, &compiled)
-    };
-    let has_date = !general
-        && matches!(
-            inspect_num_fmt(trimmed, GridLocaleId::EnUs).category,
-            xlsx6::grid::BuiltinNumFmtCategory::Date
-                | xlsx6::grid::BuiltinNumFmtCategory::Time
-                | xlsx6::grid::BuiltinNumFmtCategory::DateTime
-                | xlsx6::grid::BuiltinNumFmtCategory::ElapsedTime
-        );
-    CompiledNumFmt {
-        raw_code: Rc::from(trimmed),
-        compiled: Rc::new(compiled),
-        interleaved: interleaved.map(Rc::new),
-        is_general: general,
-        has_date,
-    }
-}
-
-fn token_digit_slot(tok: &RawFmtToken) -> Option<DigitSlot> {
-    match tok {
-        RawFmtToken::DigitZero => Some(DigitSlot::Zero),
-        RawFmtToken::DigitHash => Some(DigitSlot::Hash),
-        RawFmtToken::DigitQuestion => Some(DigitSlot::Question),
-        _ => None,
-    }
-}
-
-fn token_interleaved_literal(tok: &RawFmtToken) -> Option<String> {
-    match tok {
-        RawFmtToken::Literal(s) => Some(s.clone()),
-        RawFmtToken::Minus => Some("-".to_owned()),
-        RawFmtToken::Plus => Some("+".to_owned()),
-        RawFmtToken::Slash => Some("/".to_owned()),
-        RawFmtToken::SpacerWidth(_) => Some(" ".to_owned()),
-        RawFmtToken::Percent => Some("%".to_owned()),
-        RawFmtToken::DateLetters(ch, cnt) => Some(std::iter::repeat_n(*ch, *cnt).collect()),
-        _ => None,
-    }
-}
-
-/// Detects numeric sections whose raw ECMA-376 code places literal characters between digit
-/// placeholders (e.g., `000000-0000000`, `000-0000-0000`, `(000) 000-0000`) which
-/// `xlsx6::grid::formatter::NumericPattern` drops between `first_d` and `last_d`.
-fn compile_interleaved_masks(
-    code: &str,
-    compiled: &Xlsx6CompiledNumFmt,
-) -> Option<Vec<Option<InterleavedMask>>> {
-    if code.len() > MAX_MASK_CODE_BYTES || compiled.sections.is_empty() {
-        return None;
-    }
-    let raw_sections = split_raw_sections(code);
-    if raw_sections.len() != compiled.sections.len() || raw_sections.len() > MAX_MASK_SECTIONS {
-        return None;
-    }
-    let mut masks = Vec::with_capacity(raw_sections.len());
-    let mut any = false;
-    for (raw_sec, comp_sec) in raw_sections.iter().zip(compiled.sections.iter()) {
-        let mask = match &comp_sec.body {
-            SectionBody::Numeric(pat) if comp_sec.dbnum.is_none() && !pat.use_grouping => {
-                parse_interleaved_section(raw_sec)
-            }
-            _ => None,
-        };
-        if mask.is_some() {
-            any = true;
-        }
-        masks.push(mask);
-    }
-    any.then_some(masks)
-}
-
-fn parse_interleaved_section(raw_sec: &str) -> Option<InterleavedMask> {
-    let tokens = lex_section(raw_sec);
-    if tokens.len() > MAX_MASK_TOKENS {
-        return None;
-    }
-    let mut filtered = Vec::with_capacity(tokens.len());
-    for tok in tokens {
-        match tok {
-            RawFmtToken::Color(_) | RawFmtToken::Condition(_) | RawFmtToken::DbNum(_) => {}
-            RawFmtToken::LocaleCurrency { currency, .. } => {
-                if let Some(cur) = currency {
-                    filtered.push(RawFmtToken::Literal(cur));
-                }
-            }
-            other => filtered.push(other),
-        }
-    }
-    let first_d = filtered
-        .iter()
-        .position(|t| token_digit_slot(t).is_some() || matches!(t, RawFmtToken::Dot))?;
-    let last_d = filtered
-        .iter()
-        .rposition(|t| token_digit_slot(t).is_some() || matches!(t, RawFmtToken::Dot))?;
-
-    let mut int_items = Vec::new();
-    let mut int_digit_count = 0usize;
-    let mut frac_items = Vec::new();
-    let mut seen_dot = false;
-    let mut has_interleaved = false;
-
-    for tok in &filtered[first_d..=last_d] {
-        match tok {
-            RawFmtToken::Dot => {
-                if !seen_dot {
-                    seen_dot = true;
-                } else {
-                    has_interleaved = true;
-                    frac_items.push(MaskItem::Literal(".".to_owned()));
-                }
-            }
-            RawFmtToken::Comma => {}
-            _ => {
-                if let Some(slot) = token_digit_slot(tok) {
-                    if !seen_dot {
-                        int_items.push(MaskItem::Digit(slot));
-                        int_digit_count += 1;
-                    } else {
-                        frac_items.push(MaskItem::Digit(slot));
-                    }
-                } else if let Some(lit) = token_interleaved_literal(tok) {
-                    has_interleaved = true;
-                    if !seen_dot {
-                        int_items.push(MaskItem::Literal(lit));
-                    } else {
-                        frac_items.push(MaskItem::Literal(lit));
-                    }
-                }
-            }
-        }
-    }
-
-    has_interleaved.then_some(InterleavedMask {
-        int_items,
-        int_digit_count,
-        frac_items,
-    })
-}
-
-fn select_numeric_section_idx(val: f64, sections: &[CompiledSection]) -> Option<(usize, bool)> {
+fn select_section_idx(val: f64, sections: &[RawSectionInfo]) -> Option<(usize, bool)> {
     let n = sections.len();
     if n == 0 {
         return None;
@@ -488,21 +457,581 @@ fn select_numeric_section_idx(val: f64, sections: &[CompiledSection]) -> Option<
     }
 }
 
-fn format_interleaved_numeric(
-    abs_val: f64,
-    prepend_minus: bool,
-    pat: &NumericPattern,
-    mask: &InterleavedMask,
-    locale: GridLocaleId,
-) -> String {
-    let spec = locale.spec();
-    let mut dec = DecimalSig::from_abs_f64(abs_val);
-    let scale_shift = (pat.percent_count as i32) * 2 - (pat.trailing_comma_divisors as i32) * 3;
-    dec.shift_exp10(scale_shift);
+fn format_text_section(sec_raw: &str, text: &str) -> String {
+    let mut out = String::new();
+    let mut in_quotes = false;
+    let mut in_bracket = false;
+    let mut escaped = false;
+    let mut skip_next = false;
+    for ch in sec_raw.chars() {
+        if skip_next {
+            skip_next = false;
+            out.push(' ');
+            continue;
+        }
+        if escaped {
+            escaped = false;
+            out.push(ch);
+            continue;
+        }
+        if ch == '\\' && !in_quotes {
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            continue;
+        }
+        if in_quotes {
+            out.push(ch);
+            continue;
+        }
+        if ch == '[' {
+            in_bracket = true;
+            continue;
+        }
+        if ch == ']' {
+            in_bracket = false;
+            continue;
+        }
+        if in_bracket {
+            continue;
+        }
+        if ch == '_' {
+            skip_next = true;
+            continue;
+        }
+        if ch == '*' {
+            continue;
+        }
+        if ch == '@' {
+            out.push_str(text);
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
 
-    let frac_cap = pat.frac_slots.len();
-    let rounded = dec.round_to_frac_places(frac_cap as i32);
-    let (int_digits, frac_digits) = rounded.split_int_frac(frac_cap);
+fn format_fraction(val: f64, sec_raw: &str) -> String {
+    let neg = val < 0.0;
+    let abs_v = val.abs();
+    let whole = abs_v.trunc() as i64;
+    let frac = abs_v - (whole as f64);
+
+    // Count denominator digits after '/'
+    let mut max_denom = 9i64;
+    if let Some((_, after)) = sec_raw.split_once('/') {
+        let q_count = after
+            .chars()
+            .take_while(|c| matches!(c, '?' | '0' | '#'))
+            .count();
+        if q_count >= 3 {
+            max_denom = 999;
+        } else if q_count == 2 {
+            max_denom = 99;
+        }
+    }
+
+    let mut best_n = 0i64;
+    let mut best_d = 1i64;
+    let mut best_err = frac;
+    for d in 1..=max_denom {
+        let n = (frac * d as f64).round() as i64;
+        let err = (frac - (n as f64 / d as f64)).abs();
+        if err + 1e-12 < best_err {
+            best_err = err;
+            best_n = n;
+            best_d = d;
+        }
+    }
+    let (w, n, d) = if best_n == best_d {
+        (whole + 1, 0, 1)
+    } else {
+        (whole, best_n, best_d)
+    };
+    let sign = if neg && (w > 0 || n > 0) { "-" } else { "" };
+    if n == 0 {
+        format!("{sign}{w}")
+    } else if w == 0 {
+        format!("{sign}{n}/{d}")
+    } else {
+        format!("{sign}{w} {n}/{d}")
+    }
+}
+
+fn parse_ic_color(idx: Option<i32>) -> Option<FormatColor> {
+    let i = idx?;
+    let hex = get_number_format_color(i)?;
+    u32::from_str_radix(hex.trim_start_matches('#'), 16)
+        .ok()
+        .map(FormatColor)
+}
+
+impl CompiledNumFmt {
+    fn format_inner(
+        &self,
+        raw: &str,
+        kind: Option<CellValueKind>,
+    ) -> Option<(FormattedValue, bool)> {
+        if self.is_general || raw.is_empty() {
+            return None;
+        }
+        let effective_kind = kind.unwrap_or_else(|| CellValueKind::infer(raw));
+        match effective_kind {
+            CellValueKind::Number => {
+                let n = raw.trim().parse::<f64>().ok().filter(|n| n.is_finite())?;
+                if self.shows_date(n) && n < 0.0 {
+                    return None;
+                }
+                self.format_numeric(n)
+            }
+            CellValueKind::Boolean | CellValueKind::Error => None,
+            CellValueKind::Text | CellValueKind::Formula => {
+                if kind.is_none() {
+                    if let Ok(n) = raw.trim().parse::<f64>() {
+                        if n.is_finite() {
+                            if self.shows_date(n) && n < 0.0 {
+                                return None;
+                            }
+                            return self.format_numeric(n);
+                        }
+                    }
+                }
+                let text_sec = if self.sections.len() == 4 {
+                    self.sections.get(3)
+                } else if self.sections.len() == 1 && self.sections[0].is_text {
+                    self.sections.first()
+                } else {
+                    None
+                }?;
+                let text = format_text_section(&text_sec.raw, raw);
+                let fill = find_fill_marker(&self.raw_code, &text);
+                let color = text_sec.color.map(FormatColor);
+                Some((FormattedValue { text, color, fill }, false))
+            }
+        }
+    }
+
+    fn format_numeric(&self, raw_n: f64) -> Option<(FormattedValue, bool)> {
+        if !raw_n.is_finite() {
+            return None;
+        }
+        let n = if raw_n == 0.0 { 0.0 } else { raw_n };
+        let (sec_idx, prepend_minus) = select_section_idx(n, &self.sections)?;
+        let sec = self.sections.get(sec_idx)?;
+
+        // 1. Interleaved digit masks (Korean RRN `000000-0000000`, phone `000-0000-0000`, etc.)
+        if let Some(masks) = &self.interleaved {
+            if let Some(Some(mask)) = masks.get(sec_idx) {
+                let text = format_interleaved_numeric(n.abs(), prepend_minus, mask);
+                let fill = find_fill_marker(&self.raw_code, &text);
+                let color = mask.color.or(sec.color).map(FormatColor);
+                return Some((FormattedValue { text, color, fill }, true));
+            }
+        }
+
+        // 2. Fraction format (`# ?/?`, `# ??/??`, etc.)
+        if sec.is_fraction {
+            let eff = if prepend_minus { -n.abs() } else { n.abs() };
+            let text = format_fraction(eff, &sec.raw);
+            let fill = find_fill_marker(&self.raw_code, &text);
+            let color = sec.color.map(FormatColor);
+            return Some((FormattedValue { text, color, fill }, true));
+        }
+
+        // 3. `[DBNum1..4]` Hangul/Hanja/full-width numerals
+        if let Some(dbnum_kind) = sec.dbnum {
+            let cleaned_sec = strip_dbnum_and_locale_brackets(&sec.raw);
+            let base_text = if cleaned_sec.trim().is_empty()
+                || cleaned_sec.trim().eq_ignore_ascii_case("general")
+            {
+                super::types::format_general_number(if prepend_minus { -n.abs() } else { n.abs() })
+            } else {
+                let fmt =
+                    format_number(n, &cleaned_sec, default_locale(), current_ic_date_system());
+                fmt.text
+            };
+            let omit_zero = dbnum_kind == dbnum::HANGUL_KIND || sec.korean_locale;
+            let text = dbnum::number_text(&base_text, dbnum_kind, omit_zero);
+            let fill = find_fill_marker(&self.raw_code, &text);
+            let color = sec.color.map(FormatColor);
+            return Some((FormattedValue { text, color, fill }, true));
+        }
+
+        // 4. Standard ECMA-376 number/date formatting via `ironcalc_base::formatter`
+        let mut formatted = format_number(
+            n,
+            &self.raw_code,
+            default_locale(),
+            current_ic_date_system(),
+        );
+        let fill = find_fill_marker(&sec.raw, &formatted.text);
+        // `ironcalc_base` emits a single `' '` for `*X` (`TextToken::Spacer`), whereas
+        // `CellText::flat()` and PDF fill expansion insert the fill character at `fill.0`.
+        if let Some((at, _)) = fill {
+            if formatted.text.as_bytes().get(at) == Some(&b' ') {
+                formatted.text.remove(at);
+            }
+        }
+        let color = parse_ic_color(formatted.color).or_else(|| sec.color.map(FormatColor));
+        Some((
+            FormattedValue {
+                text: formatted.text,
+                color,
+                fill,
+            },
+            true,
+        ))
+    }
+
+    pub fn format(&self, raw: &str) -> Option<CellText> {
+        let (shown, numeric) = self.format_inner(raw, None)?;
+        Some(CellText {
+            text: shown.text,
+            color: shown.color.map(|c| c.0),
+            fill: shown.fill,
+            numeric,
+        })
+    }
+
+    pub fn format_typed(&self, raw: &str, kind: CellValueKind) -> Option<CellText> {
+        let (shown, numeric) = self.format_inner(raw, Some(kind))?;
+        Some(CellText {
+            text: shown.text,
+            color: shown.color.map(|c| c.0),
+            fill: shown.fill,
+            numeric,
+        })
+    }
+
+    #[inline]
+    pub fn shows_date(&self, num: f64) -> bool {
+        if !self.has_date || !num.is_finite() {
+            return false;
+        }
+        select_section_idx(num, &self.sections)
+            .and_then(|(idx, _)| self.sections.get(idx))
+            .is_some_and(|s| s.is_date)
+    }
+}
+
+fn strip_dbnum_and_locale_brackets(sec: &str) -> String {
+    let mut out = String::with_capacity(sec.len());
+    let mut chars = sec.chars();
+    let mut in_quotes = false;
+    while let Some(ch) = chars.next() {
+        if ch == '\\' && !in_quotes {
+            out.push(ch);
+            if let Some(n) = chars.next() {
+                out.push(n);
+            }
+            continue;
+        }
+        if ch == '"' {
+            in_quotes = !in_quotes;
+            out.push(ch);
+            continue;
+        }
+        if !in_quotes && ch == '[' {
+            let mut tag = String::new();
+            for b in chars.by_ref() {
+                if b == ']' {
+                    break;
+                }
+                tag.push(b);
+            }
+            let lower = tag.trim().to_ascii_lowercase();
+            if lower.starts_with("dbnum") || lower.starts_with("$-") {
+                continue;
+            }
+            out.push('[');
+            out.push_str(&tag);
+            out.push(']');
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+pub fn compile_for_page(code: &str) -> CompiledNumFmt {
+    let trimmed = code.trim();
+    let general = trimmed.is_empty() || is_general(trimmed);
+    if general {
+        return CompiledNumFmt {
+            raw_code: Rc::from("General"),
+            sections: Rc::new(Vec::new()),
+            interleaved: None,
+            is_general: true,
+            has_date: false,
+        };
+    }
+
+    let raw_secs = split_sections(trimmed);
+    let mut ic_parser = IcFmtParser::new(trimmed);
+    ic_parser.parse();
+    let ic_parts = ic_parser.parts;
+
+    let mut sections = Vec::with_capacity(raw_secs.len());
+    let mut any_date = false;
+    for (idx, raw_s) in raw_secs.iter().enumerate() {
+        let (dbnum, korean_locale, color, condition, _) = parse_bracket_meta(raw_s);
+        let is_date = matches!(ic_parts.get(idx), Some(ParsePart::Date(_)))
+            || is_likely_date_number_format(raw_s);
+        if is_date {
+            any_date = true;
+        }
+        let is_text = section_has_at_placeholder(raw_s);
+        let is_fraction = !is_date && !is_text && section_is_fraction(raw_s);
+        sections.push(RawSectionInfo {
+            raw: raw_s.clone(),
+            dbnum,
+            korean_locale,
+            color,
+            condition,
+            is_date,
+            is_text,
+            is_fraction,
+        });
+    }
+
+    let interleaved = compile_interleaved_masks(trimmed, &sections);
+    CompiledNumFmt {
+        raw_code: Rc::from(trimmed),
+        sections: Rc::new(sections),
+        interleaved: interleaved.map(Rc::new),
+        is_general: false,
+        has_date: any_date,
+    }
+}
+
+/// Detects numeric sections whose raw ECMA-376 code places literal characters between digit
+/// placeholders (e.g., `000000-0000000`, `000-0000-0000`, `(000) 000-0000`).
+fn compile_interleaved_masks(
+    code: &str,
+    sections: &[RawSectionInfo],
+) -> Option<Vec<Option<InterleavedMask>>> {
+    if code.len() > MAX_MASK_CODE_BYTES || sections.is_empty() || sections.len() > MAX_MASK_SECTIONS
+    {
+        return None;
+    }
+    let mut masks = Vec::with_capacity(sections.len());
+    let mut any = false;
+    for sec in sections {
+        let mask = if sec.dbnum.is_none() && !sec.is_date && !sec.is_text && !sec.is_fraction {
+            parse_interleaved_section(sec)
+        } else {
+            None
+        };
+        if mask.is_some() {
+            any = true;
+        }
+        masks.push(mask);
+    }
+    any.then_some(masks)
+}
+
+#[derive(Clone)]
+enum RawTok {
+    Digit(DigitSlot),
+    Dot,
+    Comma,
+    Percent,
+    Literal(String),
+}
+
+fn parse_interleaved_section(sec: &RawSectionInfo) -> Option<InterleavedMask> {
+    let mut toks: Vec<RawTok> = Vec::new();
+    let mut chars = sec.raw.chars();
+    let mut in_quotes = false;
+    let mut quote_buf = String::new();
+    let mut has_grouping_comma = false;
+    let mut percent_count = 0usize;
+
+    while let Some(ch) = chars.next() {
+        if in_quotes {
+            if ch == '"' {
+                in_quotes = false;
+                if !quote_buf.is_empty() {
+                    toks.push(RawTok::Literal(std::mem::take(&mut quote_buf)));
+                }
+            } else {
+                quote_buf.push(ch);
+            }
+            continue;
+        }
+        match ch {
+            '"' => {
+                in_quotes = true;
+            }
+            '\\' => {
+                if let Some(esc) = chars.next() {
+                    toks.push(RawTok::Literal(esc.to_string()));
+                }
+            }
+            '_' => {
+                let _ = chars.next();
+                toks.push(RawTok::Literal(" ".to_string()));
+            }
+            '*' => {
+                let _ = chars.next();
+            }
+            '[' => {
+                let mut tag = String::new();
+                for b in chars.by_ref() {
+                    if b == ']' {
+                        break;
+                    }
+                    tag.push(b);
+                }
+                if let Some(cur) = tag.strip_prefix('$') {
+                    let sym = cur.split('-').next().unwrap_or("");
+                    if !sym.is_empty() {
+                        toks.push(RawTok::Literal(sym.to_string()));
+                    }
+                }
+            }
+            '0' => toks.push(RawTok::Digit(DigitSlot::Zero)),
+            '#' => toks.push(RawTok::Digit(DigitSlot::Hash)),
+            '?' => toks.push(RawTok::Digit(DigitSlot::Question)),
+            '.' => toks.push(RawTok::Dot),
+            ',' => toks.push(RawTok::Comma),
+            '%' => {
+                percent_count += 1;
+                toks.push(RawTok::Percent);
+            }
+            'E' | 'e' => {
+                // Scientific notation is handled by ironcalc_base, not interleaved masks.
+                return None;
+            }
+            other => toks.push(RawTok::Literal(other.to_string())),
+        }
+    }
+
+    let first_d = toks
+        .iter()
+        .position(|t| matches!(t, RawTok::Digit(_) | RawTok::Dot))?;
+    let last_d = toks
+        .iter()
+        .rposition(|t| matches!(t, RawTok::Digit(_) | RawTok::Dot))?;
+
+    // Check if comma sits between two digit placeholders (grouping)
+    for tok in &toks[first_d..last_d] {
+        if matches!(tok, RawTok::Comma) {
+            has_grouping_comma = true;
+        }
+    }
+    if has_grouping_comma {
+        return None;
+    }
+
+    let mut prefix = String::new();
+    for tok in &toks[..first_d] {
+        match tok {
+            RawTok::Literal(s) => prefix.push_str(s),
+            RawTok::Percent => prefix.push('%'),
+            _ => {}
+        }
+    }
+
+    let mut suffix = String::new();
+    let mut trailing_commas = 0usize;
+    let mut after_last_digit = true;
+    for tok in &toks[last_d + 1..] {
+        match tok {
+            RawTok::Comma if after_last_digit => trailing_commas += 1,
+            RawTok::Literal(s) => {
+                after_last_digit = false;
+                suffix.push_str(s);
+            }
+            RawTok::Percent => {
+                after_last_digit = false;
+                suffix.push('%');
+            }
+            _ => {
+                after_last_digit = false;
+            }
+        }
+    }
+
+    let mut int_items = Vec::new();
+    let mut int_digit_count = 0usize;
+    let mut frac_items = Vec::new();
+    let mut frac_digit_count = 0usize;
+    let mut seen_dot = false;
+    let mut has_interleaved = false;
+
+    for tok in &toks[first_d..=last_d] {
+        match tok {
+            RawTok::Dot => {
+                if !seen_dot {
+                    seen_dot = true;
+                } else {
+                    has_interleaved = true;
+                    frac_items.push(MaskItem::Literal(".".to_owned()));
+                }
+            }
+            RawTok::Comma => {}
+            RawTok::Digit(slot) => {
+                if !seen_dot {
+                    int_items.push(MaskItem::Digit(*slot));
+                    int_digit_count += 1;
+                } else {
+                    frac_items.push(MaskItem::Digit(*slot));
+                    frac_digit_count += 1;
+                }
+            }
+            RawTok::Percent => {
+                has_interleaved = true;
+                if !seen_dot {
+                    int_items.push(MaskItem::Literal("%".to_owned()));
+                } else {
+                    frac_items.push(MaskItem::Literal("%".to_owned()));
+                }
+            }
+            RawTok::Literal(s) => {
+                has_interleaved = true;
+                if !seen_dot {
+                    int_items.push(MaskItem::Literal(s.clone()));
+                } else {
+                    frac_items.push(MaskItem::Literal(s.clone()));
+                }
+            }
+        }
+    }
+
+    has_interleaved.then_some(InterleavedMask {
+        prefix,
+        suffix,
+        int_items,
+        int_digit_count,
+        frac_items,
+        has_decimal_dot: seen_dot,
+        frac_digit_count,
+        percent_count,
+        trailing_commas,
+        color: sec.color,
+    })
+}
+
+fn format_interleaved_numeric(abs_val: f64, prepend_minus: bool, mask: &InterleavedMask) -> String {
+    let scale_shift = (mask.percent_count as i32) * 2 - (mask.trailing_commas as i32) * 3;
+    let scaled = abs_val * 10f64.powi(scale_shift);
+    let frac_cap = mask.frac_digit_count;
+    let formatted = format!("{scaled:.frac_cap$}");
+    let (int_str, frac_str) = formatted.split_once('.').unwrap_or((&formatted, ""));
+
+    let int_digits: Vec<u8> = int_str
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(|b| b - b'0')
+        .collect();
+    let frac_digits: Vec<u8> = frac_str
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(|b| b - b'0')
+        .collect();
 
     let mut significant: &[u8] = &int_digits;
     while significant.first() == Some(&0) {
@@ -510,11 +1039,10 @@ fn format_interleaved_numeric(
     }
 
     let mut out = String::new();
-    let mut fill_slot = None;
     if prepend_minus {
         out.push('-');
     }
-    render_decorative(&pat.prefix, None, &mut out, &mut fill_slot);
+    out.push_str(&mask.prefix);
 
     let slot_len = mask.int_digit_count;
     let dig_len = significant.len();
@@ -548,7 +1076,7 @@ fn format_interleaved_numeric(
         }
     }
 
-    if pat.has_decimal_dot {
+    if mask.has_decimal_dot {
         let last_nonzero = frac_digits.iter().rposition(|&d| d != 0);
         let mut frac_out = String::new();
         let mut frac_pos = 0usize;
@@ -571,14 +1099,134 @@ fn format_interleaved_numeric(
                 }
             }
         }
-        if !frac_out.is_empty() || pat.frac_slots.is_empty() {
-            out.push(spec.decimal_sep);
+        if !frac_out.is_empty() || mask.frac_digit_count == 0 {
+            out.push('.');
             out.push_str(&frac_out);
         }
     }
 
-    render_decorative(&pat.suffix, None, &mut out, &mut fill_slot);
+    out.push_str(&mask.suffix);
     out
+}
+
+mod dbnum {
+    pub(super) const FULL_WIDTH: u8 = 3;
+    pub(super) const HANGUL_KIND: u8 = 4;
+    const MAX_UNIT_DIGITS: usize = 20;
+    const GROUP_DIGITS: usize = 4;
+
+    struct Glyphs {
+        digits: [&'static str; 10],
+        small_units: [&'static str; GROUP_DIGITS],
+        big_units: [&'static str; 5],
+    }
+
+    const HANJA: Glyphs = Glyphs {
+        digits: ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九"],
+        small_units: ["", "十", "百", "千"],
+        big_units: ["", "萬", "億", "兆", "京"],
+    };
+    const HANJA_FORMAL: Glyphs = Glyphs {
+        digits: ["零", "壹", "貳", "參", "四", "伍", "六", "七", "八", "九"],
+        small_units: ["", "拾", "百", "阡"],
+        big_units: ["", "萬", "億", "兆", "京"],
+    };
+    const HANGUL: Glyphs = Glyphs {
+        digits: ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"],
+        small_units: ["", "십", "백", "천"],
+        big_units: ["", "만", "억", "조", "경"],
+    };
+    const FULL_WIDTH_DIGITS: [&str; 10] =
+        ["０", "１", "２", "３", "４", "５", "６", "７", "８", "９"];
+    const HANJA_POSITIONAL: [&str; 10] =
+        ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+
+    fn glyphs(kind: u8) -> &'static Glyphs {
+        match kind {
+            2 => &HANJA_FORMAL,
+            4 => &HANGUL,
+            _ => &HANJA,
+        }
+    }
+
+    fn positional(kind: u8) -> &'static [&'static str; 10] {
+        match kind {
+            1 => &HANJA_POSITIONAL,
+            FULL_WIDTH => &FULL_WIDTH_DIGITS,
+            _ => &glyphs(kind).digits,
+        }
+    }
+
+    pub(super) fn map_digits(s: &str, kind: u8) -> String {
+        let table = positional(kind);
+        let mut out = String::with_capacity(s.len() * 3);
+        for c in s.chars() {
+            match c.to_digit(10).filter(|_| c.is_ascii_digit()) {
+                Some(d) => out.push_str(table[d as usize]),
+                None => out.push(c),
+            }
+        }
+        out
+    }
+
+    fn integer(digits: &str, kind: u8, omit_middle_zero: bool) -> String {
+        if digits.len() > MAX_UNIT_DIGITS {
+            return map_digits(digits, kind);
+        }
+        let g = glyphs(kind);
+        let bytes = digits.as_bytes();
+        let mut out = String::new();
+        let mut pending_zero = false;
+        for (i, &b) in bytes.iter().enumerate() {
+            let pos = bytes.len() - 1 - i;
+            let d = (b - b'0') as usize;
+            let in_group = pos % GROUP_DIGITS;
+            if d == 0 {
+                if !omit_middle_zero {
+                    pending_zero = !out.is_empty();
+                }
+            } else {
+                if pending_zero {
+                    out.push_str(g.digits[0]);
+                    pending_zero = false;
+                }
+                out.push_str(g.digits[d]);
+                out.push_str(g.small_units[in_group]);
+            }
+            if in_group == 0 && group_is_nonzero(bytes, pos) {
+                out.push_str(g.big_units[pos / GROUP_DIGITS]);
+            }
+        }
+        if out.is_empty() && !digits.is_empty() {
+            out.push_str(g.digits[0]);
+        }
+        out
+    }
+
+    fn group_is_nonzero(bytes: &[u8], pos: usize) -> bool {
+        let end = bytes.len() - pos;
+        let start = end.saturating_sub(GROUP_DIGITS);
+        bytes[start..end].iter().any(|&b| b != b'0')
+    }
+
+    pub(super) fn number_text(text: &str, kind: u8, omit_middle_zero: bool) -> String {
+        let (neg, body) = match text.strip_prefix('-') {
+            Some(r) => (true, r),
+            None => (false, text),
+        };
+        let (int_part, frac_part) = body.split_once('.').unwrap_or((body, ""));
+        let prefix = if neg { "-" } else { "" };
+        if kind == FULL_WIDTH || !int_part.bytes().all(|b| b.is_ascii_digit()) {
+            return format!("{prefix}{}", map_digits(body, kind));
+        }
+        let mut out = String::from(prefix);
+        out.push_str(&integer(int_part, kind, omit_middle_zero));
+        if !frac_part.is_empty() {
+            out.push('.');
+            out.push_str(&map_digits(frac_part, kind));
+        }
+        out
+    }
 }
 
 pub fn format_for_page(code: &str, raw: &str) -> Option<CellText> {

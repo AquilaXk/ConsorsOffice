@@ -354,7 +354,6 @@ dependencies = [
  "sha2",
  "subtle",
  "taffy",
- "xlsx6",
  "zip",
 ]
 
@@ -2058,78 +2057,6 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
-
-[[package]]
-name = "xlsx6"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ffc94421b3efb80b674923e3af246631ca0c22d82586856c03cedb1ef39eb289"
-dependencies = [
- "xlsx6-edit",
- "xlsx6-formats",
- "xlsx6-formula",
- "xlsx6-grid",
- "xlsx6-ooxml",
- "xlsx6-render",
-]
-
-[[package]]
-name = "xlsx6-edit"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02c1eee078e81942b6f214d526d979ae185faf7f09c289190d7d0bfd739cffe8"
-dependencies = [
- "xlsx6-formula",
- "xlsx6-grid",
- "xlsx6-ooxml",
-]
-
-[[package]]
-name = "xlsx6-formats"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ecc32934d31e8b87460ee8fc5c9bae2720a8f086d95d8ae5212355e72cd9c31"
-dependencies = [
- "xlsx6-edit",
- "xlsx6-formula",
- "xlsx6-grid",
- "xlsx6-ooxml",
-]
-
-[[package]]
-name = "xlsx6-formula"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc814f2f9d2087075d728d83c22d6b46e3302c45a1c9e3bf50658ccafc2e96fd"
-dependencies = [
- "xlsx6-grid",
-]
-
-[[package]]
-name = "xlsx6-grid"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3dd2ad53a961928c0086293a8a18b9aa6bea6a31a78e8223bfff5b68dbc16a80"
-
-[[package]]
-name = "xlsx6-ooxml"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50066202e2bb36d313351d004a864c63d078880e2d3bc5fb4d84aed1f696ae1b"
-dependencies = [
- "xlsx6-grid",
-]
-
-[[package]]
-name = "xlsx6-render"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3ccc9e17d7e3df2ab77cf8d93615c4c98adc211526d0f2b3b9cf4eb1597143f"
-dependencies = [
- "xlsx6-edit",
- "xlsx6-grid",
- "xlsx6-ooxml",
-]
 
 [[package]]
 name = "yoke"

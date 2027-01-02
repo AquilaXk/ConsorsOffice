@@ -89,6 +89,7 @@ pub(crate) fn expr_needs_ext_rewrite(expr: &Expr) -> bool {
         Expr::Call(name, args) => {
             let bare = strip_xlfn_prefix(name);
             if bare.eq_ignore_ascii_case("PHONETIC")
+                || bare.eq_ignore_ascii_case("FILTERXML")
                 || bare.eq_ignore_ascii_case("GETPIVOTDATA")
                 || bare.eq_ignore_ascii_case("CELL")
                 || bare.eq_ignore_ascii_case("INFO")
@@ -129,6 +130,7 @@ pub(crate) fn expr_needs_post_pass(expr: &Expr) -> bool {
         Expr::Call(name, args) => {
             let bare = strip_xlfn_prefix(name);
             if bare.eq_ignore_ascii_case("PHONETIC")
+                || bare.eq_ignore_ascii_case("FILTERXML")
                 || bare.eq_ignore_ascii_case("GETPIVOTDATA")
                 || bare.eq_ignore_ascii_case("CELL")
                 || bare.eq_ignore_ascii_case("INFO")
@@ -423,6 +425,26 @@ pub(crate) fn rewrite_ext_expr(
             let bare = strip_xlfn_prefix(name);
             if bare.eq_ignore_ascii_case("PHONETIC") {
                 return eval_phonetic_expr(wb, eval_wb, spill_rects, caller_sid, args);
+            }
+            if bare.eq_ignore_ascii_case("FILTERXML") {
+                return match eval_filterxml_matrix(
+                    wb,
+                    eval_wb,
+                    spill_rects,
+                    caller_sid,
+                    caller_addr,
+                    args,
+                ) {
+                    Ok(mat) if mat.len() == 1 && mat[0].len() == 1 => evaluated_value_to_expr(
+                        mat.into_iter().next().unwrap().into_iter().next().unwrap(),
+                    ),
+                    Ok(mat) => Expr::ArrayLit(
+                        mat.into_iter()
+                            .map(|row| row.into_iter().map(evaluated_value_to_expr).collect())
+                            .collect(),
+                    ),
+                    Err(e) => Expr::ErrorLit(e),
+                };
             }
             if bare.eq_ignore_ascii_case("GETPIVOTDATA") {
                 return eval_getpivotdata_expr(
@@ -1712,4 +1734,41 @@ fn eval_xlookup_array_lit(
     } else {
         EvaluatedCellValue::Error(FormulaError::Na)
     }
+}
+
+fn evaluated_value_to_expr(val: EvaluatedCellValue) -> Expr {
+    match val {
+        EvaluatedCellValue::Empty => Expr::Text(String::new()),
+        EvaluatedCellValue::Number(n) => Expr::Number(n),
+        EvaluatedCellValue::Text(s) => Expr::Text(s),
+        EvaluatedCellValue::Boolean(b) => Expr::Bool(b),
+        EvaluatedCellValue::Error(e) => Expr::ErrorLit(e.to_calc_error()),
+    }
+}
+
+/// Evaluates `FILTERXML(xml, xpath)` arguments and returns a 1-column result matrix (`PD-271`).
+pub(crate) fn eval_filterxml_matrix(
+    wb: &WorkbookEngine,
+    eval_wb: &EvaluatedWorkbook,
+    spill_rects: &SpillRectMap,
+    caller_sid: SheetId,
+    caller_addr: CellAddr,
+    args: &[Expr],
+) -> Result<Vec<Vec<EvaluatedCellValue>>, CalcError> {
+    if args.len() != 2 || matches!(args[0], Expr::Omitted) || matches!(args[1], Expr::Omitted) {
+        return Err(CalcError::Value);
+    }
+    let xml_val = eval_scalar_arg(wb, eval_wb, spill_rects, caller_sid, caller_addr, &args[0]);
+    let xml = match xml_val {
+        EvaluatedCellValue::Error(e) => return Err(e.to_calc_error()),
+        EvaluatedCellValue::Text(s) => s,
+        _ => return Err(CalcError::Value),
+    };
+    let xpath_val = eval_scalar_arg(wb, eval_wb, spill_rects, caller_sid, caller_addr, &args[1]);
+    let xpath = match xpath_val {
+        EvaluatedCellValue::Error(e) => return Err(e.to_calc_error()),
+        EvaluatedCellValue::Text(s) => s,
+        _ => return Err(CalcError::Value),
+    };
+    super::filterxml::evaluate_filterxml(&xml, &xpath)
 }

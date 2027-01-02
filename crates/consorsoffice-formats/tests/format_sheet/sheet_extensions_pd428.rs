@@ -191,3 +191,169 @@ fn pdf_line_sparkline_paints_negative_marker_color() {
         pdf_no_neg.len()
     );
 }
+
+#[test]
+fn filterxml_supports_xpath_subset_scalar_and_vertical_spill() {
+    use consorsoffice_formats::sheet_engine::{
+        EvaluatedCellValue, FormulaError, SheetEngine, WorkbookEngine,
+    };
+
+    assert!(SheetEngine::supported_function_names().contains(&"FILTERXML"));
+
+    let xml = r#"<catalog><book id="10" lang="ko"><title>Rust</title><price>32000</price></book><book id="20" lang="en"><title>Sheet</title><price>18000</price></book></catalog>"#;
+
+    let mut wb = WorkbookEngine::new();
+    wb.add_sheet("Sheet1");
+    wb.set_cell("Sheet1", "A1", xml).expect("set xml");
+    // /a/b and [n] 1-based position
+    wb.set_cell(
+        "Sheet1",
+        "B1",
+        r#"=FILTERXML(A1, "/catalog/book[1]/title")"#,
+    )
+    .expect("set B1");
+    // //tag and [@attr='val']
+    wb.set_cell(
+        "Sheet1",
+        "B2",
+        r#"=FILTERXML(A1, "//book[@lang='en']/price")"#,
+    )
+    .expect("set B2");
+    // text()
+    wb.set_cell(
+        "Sheet1",
+        "B3",
+        r#"=FILTERXML(A1, "//book[2]/title/text()")"#,
+    )
+    .expect("set B3");
+    // /@attr multi-match vertical spill into D1:D2
+    wb.set_cell("Sheet1", "D1", r#"=FILTERXML(A1, "//book/@id")"#)
+        .expect("set D1");
+    // Union `|` vertical spill into E1:E2
+    wb.set_cell(
+        "Sheet1",
+        "E1",
+        r#"=FILTERXML(A1, "/catalog/book[1]/title | /catalog/book[2]/title")"#,
+    )
+    .expect("set E1");
+    // Nested aggregate over FILTERXML result
+    wb.set_cell("Sheet1", "F1", r#"=SUM(FILTERXML(A1, "//price"))"#)
+        .expect("set F1");
+    // Blocked spill produces #SPILL!
+    wb.set_cell("Sheet1", "G2", "BLOCKER").expect("set G2");
+    wb.set_cell("Sheet1", "G1", r#"=FILTERXML(A1, "//book/@id")"#)
+        .expect("set G1");
+    // No match / invalid XML / invalid XPath -> #VALUE!
+    wb.set_cell("Sheet1", "H1", r#"=FILTERXML(A1, "//nonexistent")"#)
+        .expect("set H1");
+    wb.set_cell("Sheet1", "H2", r#"=FILTERXML("<broken>", "//a")"#)
+        .expect("set H2");
+    wb.set_cell("Sheet1", "H3", r#"=FILTERXML(A1, "///bad[[")"#)
+        .expect("set H3");
+
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "B1"),
+        EvaluatedCellValue::Text("Rust".to_string())
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "B2"),
+        EvaluatedCellValue::Number(18000.0)
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "B3"),
+        EvaluatedCellValue::Text("Sheet".to_string())
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "D1"),
+        EvaluatedCellValue::Number(10.0)
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "D2"),
+        EvaluatedCellValue::Number(20.0)
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "E1"),
+        EvaluatedCellValue::Text("Rust".to_string())
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "E2"),
+        EvaluatedCellValue::Text("Sheet".to_string())
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "F1"),
+        EvaluatedCellValue::Number(50000.0)
+    );
+    assert_eq!(
+        wb.evaluate_cell("Sheet1", "G1"),
+        EvaluatedCellValue::Error(FormulaError::Spill)
+    );
+    for bad_cell in ["H1", "H2", "H3"] {
+        assert_eq!(
+            wb.evaluate_cell("Sheet1", bad_cell),
+            EvaluatedCellValue::Error(FormulaError::Value),
+            "{bad_cell}"
+        );
+    }
+}
+
+#[test]
+fn filterxml_enforces_pd262_xxe_depth_oversize_and_xpath_limits_fail_closed() {
+    use consorsoffice_formats::sheet_engine::filterxml::{
+        evaluate_filterxml, MAX_FILTERXML_DEPTH, MAX_FILTERXML_INPUT_BYTES, MAX_FILTERXML_RESULTS,
+        MAX_FILTERXML_XPATH_STEPS,
+    };
+    use consorsoffice_formats::sheet_engine::{EvaluatedCellValue, FormulaError, WorkbookEngine};
+
+    let xxe = r#"<?xml version="1.0"?><!DOCTYPE r [<!ENTITY secret SYSTEM "file:///etc/passwd">]><r>&secret;</r>"#;
+    let entity_bomb =
+        r#"<!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;">]><r>&lol2;</r>"#;
+    let custom_entity = "<r>&undeclared;</r>";
+
+    let mut wb = WorkbookEngine::new();
+    wb.add_sheet("Sheet1");
+    wb.set_cell("Sheet1", "A1", xxe).expect("set xxe");
+    wb.set_cell("Sheet1", "A2", entity_bomb).expect("set bomb");
+    wb.set_cell("Sheet1", "A3", custom_entity)
+        .expect("set custom");
+    wb.set_cell("Sheet1", "B1", r#"=FILTERXML(A1, "//r")"#)
+        .expect("set B1");
+    wb.set_cell("Sheet1", "B2", r#"=FILTERXML(A2, "//r")"#)
+        .expect("set B2");
+    wb.set_cell("Sheet1", "B3", r#"=FILTERXML(A3, "//r")"#)
+        .expect("set B3");
+
+    for cell in ["B1", "B2", "B3"] {
+        assert_eq!(
+            wb.evaluate_cell("Sheet1", cell),
+            EvaluatedCellValue::Error(FormulaError::Value),
+            "XXE/entity input at {cell} must return #VALUE!"
+        );
+    }
+
+    // Nesting depth > 64 fails closed.
+    let mut deep_xml = String::new();
+    for _ in 0..=MAX_FILTERXML_DEPTH {
+        deep_xml.push_str("<n>");
+    }
+    deep_xml.push_str("ok");
+    for _ in 0..=MAX_FILTERXML_DEPTH {
+        deep_xml.push_str("</n>");
+    }
+    assert!(evaluate_filterxml(&deep_xml, "//n").is_err());
+
+    // Input bytes > 256 KiB fails closed.
+    let huge_xml = format!("<r>{}</r>", "x".repeat(MAX_FILTERXML_INPUT_BYTES));
+    assert!(evaluate_filterxml(&huge_xml, "//r").is_err());
+
+    // Result count > 10,000 fails closed.
+    let mut many_xml = String::from("<r>");
+    for _ in 0..=MAX_FILTERXML_RESULTS {
+        many_xml.push_str("<i/>");
+    }
+    many_xml.push_str("</r>");
+    assert!(evaluate_filterxml(&many_xml, "//i").is_err());
+
+    // XPath steps > 64 fails closed.
+    let long_xpath = "/a".repeat(MAX_FILTERXML_XPATH_STEPS + 1);
+    assert!(evaluate_filterxml("<a><b/></a>", &long_xpath).is_err());
+}

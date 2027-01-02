@@ -2518,6 +2518,15 @@ fn try_eval_groupby_or_pivotby(
                     &mut eval_mat,
                     &mut eval_sc,
                 ))
+            } else if bare.eq_ignore_ascii_case("FILTERXML") {
+                Some(super::formula_ext::eval_filterxml_matrix(
+                    wb,
+                    eval_wb,
+                    spill_rects,
+                    caller_sid,
+                    caller_addr,
+                    args,
+                ))
             } else {
                 None
             }

@@ -17,6 +17,7 @@ pub const EXTENSION_FUNCTIONS: &[&str] = &[
     "CUBESETCOUNT",
     "CUBEVALUE",
     "DETECTLANGUAGE",
+    "FILTERXML",
     "GETPIVOTDATA",
     "GROUPBY",
     "IMAGE",

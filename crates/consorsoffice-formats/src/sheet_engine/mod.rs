@@ -11,6 +11,7 @@ pub mod codec_xlsx;
 pub(crate) mod decode_preflight;
 pub mod display;
 pub mod filter;
+pub mod filterxml;
 pub(crate) mod fn_catalog;
 pub(crate) mod formula_ast;
 pub(crate) mod formula_ext;
@@ -93,7 +94,7 @@ pub const MAX_SHEET_SPIN_COUNT: u32 = 1_000_000;
 /// Number of canonical worksheet functions provided by `ironcalc_base` + ConsorsOffice extensions.
 pub const SUPPORTED_FUNCTION_COUNT: usize = fn_catalog::SHEET_FN_COUNT;
 /// Compile-time pinned function count checked against `fn_catalog::SHEET_FN_COUNT`.
-pub const EXPECTED_SUPPORTED_FUNCTION_COUNT: usize = 516;
+pub const EXPECTED_SUPPORTED_FUNCTION_COUNT: usize = 517;
 const _: () = assert!(SUPPORTED_FUNCTION_COUNT == EXPECTED_SUPPORTED_FUNCTION_COUNT);
 
 /// Returns the canonical sorted slice of all built-in and extension worksheet functions.

@@ -356,4 +356,30 @@ fn filterxml_enforces_pd262_xxe_depth_oversize_and_xpath_limits_fail_closed() {
     // XPath steps > 64 fails closed.
     let long_xpath = "/a".repeat(MAX_FILTERXML_XPATH_STEPS + 1);
     assert!(evaluate_filterxml("<a><b/></a>", &long_xpath).is_err());
+
+    // Deeply nested mutually recursive predicates `a[a[a[...1300...]]]` (< 4 KiB) must fail closed
+    // without overflowing the call stack or bypassing MAX_FILTERXML_PREDICATE_DEPTH / XPATH_STEPS.
+    let nested_depth = 1_300;
+    let mut nested_xpath = String::with_capacity(nested_depth * 3 + 1);
+    for _ in 0..nested_depth {
+        nested_xpath.push_str("a[");
+    }
+    nested_xpath.push('a');
+    for _ in 0..nested_depth {
+        nested_xpath.push(']');
+    }
+    assert!(nested_xpath.len() <= 4096);
+    assert!(evaluate_filterxml("<a><b>1</b></a>", &nested_xpath).is_err());
+
+    // Quadratic node-set comparison (`//r[a = b]` with 600x600 distinct strings = 360,000 pairs)
+    // must hit MAX_FILTERXML_OPS = 200,000 and fail closed with #VALUE!.
+    let mut quad_xml = String::from("<r>");
+    for i in 0..600 {
+        quad_xml.push_str(&format!("<a>L{i}</a>"));
+    }
+    for i in 0..600 {
+        quad_xml.push_str(&format!("<b>R{i}</b>"));
+    }
+    quad_xml.push_str("</r>");
+    assert!(evaluate_filterxml(&quad_xml, "//r[a = b]").is_err());
 }

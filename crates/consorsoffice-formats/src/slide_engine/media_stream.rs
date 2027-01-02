@@ -433,6 +433,12 @@ pub fn list_streamable_slide_media(
         },
     )?;
 
+    if opened.archive.len() != opened.total_entries {
+        return Err(ConsorsOfficeError::SecurityViolation(
+            "중복되거나 충돌하는 ZIP 엔트리 경로가 감지되었습니다.".to_string(),
+        ));
+    }
+
     let mut descriptors = Vec::with_capacity(opened.archive.len().min(4096));
     let mut candidates = Vec::new();
     for idx in 0..opened.archive.len() {
@@ -459,8 +465,17 @@ pub fn list_streamable_slide_media(
 
     let mut out = Vec::new();
     for path in candidates {
-        if let Ok(stream) = SlideMediaStream::open_from_bytes(archive_bytes, &path) {
-            out.push(stream.metadata().clone());
+        match SlideMediaStream::open_from_bytes(archive_bytes, &path) {
+            Ok(stream) => out.push(stream.metadata().clone()),
+            Err(
+                err @ (ConsorsOfficeError::DecompressionBombDetected { .. }
+                | ConsorsOfficeError::SecurityViolation(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_)
+                | ConsorsOfficeError::CorruptedContainer(_)
+                | ConsorsOfficeError::InvalidUtf8(_)
+                | ConsorsOfficeError::PayloadTooLarge { .. }),
+            ) => return Err(err),
+            Err(_) => {}
         }
     }
     Ok(out)

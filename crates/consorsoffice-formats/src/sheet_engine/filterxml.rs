@@ -446,7 +446,7 @@ fn parse_xpath(raw: &str) -> Result<XPathExpr, CalcError> {
     let mut total_steps = 0usize;
     let mut branches = Vec::with_capacity(raw_branches.len());
     for part in raw_branches {
-        let lp = parse_location_path(part.trim(), &mut total_steps)?;
+        let lp = parse_location_path(part.trim(), 0, &mut total_steps)?;
         branches.push(lp);
     }
     Ok(XPathExpr { branches })
@@ -504,7 +504,14 @@ fn split_top_level_union(s: &str) -> Result<Vec<&str>, CalcError> {
     Ok(out)
 }
 
-fn parse_location_path(input: &str, total_steps: &mut usize) -> Result<LocationPath, CalcError> {
+fn parse_location_path(
+    input: &str,
+    pred_depth: usize,
+    total_steps: &mut usize,
+) -> Result<LocationPath, CalcError> {
+    if pred_depth > MAX_FILTERXML_PREDICATE_DEPTH {
+        return Err(CalcError::Value);
+    }
     let s = input.trim();
     if s.is_empty() {
         return Err(CalcError::Value);
@@ -594,7 +601,7 @@ fn parse_location_path(input: &str, total_steps: &mut usize) -> Result<LocationP
         if raw_step.is_empty() {
             return Err(CalcError::Value);
         }
-        let parsed = parse_step(raw_step, implicit_axis, total_steps)?;
+        let parsed = parse_step(raw_step, implicit_axis, pred_depth, total_steps)?;
         steps.extend(parsed);
     }
 
@@ -607,8 +614,18 @@ fn parse_location_path(input: &str, total_steps: &mut usize) -> Result<LocationP
 fn parse_step(
     raw: &str,
     implicit_axis: Axis,
+    pred_depth: usize,
     total_steps: &mut usize,
 ) -> Result<Vec<Step>, CalcError> {
+    if pred_depth > MAX_FILTERXML_PREDICATE_DEPTH {
+        return Err(CalcError::Value);
+    }
+    // Charge step budget up front BEFORE recursing into any nested predicates (`PD-262`).
+    *total_steps = total_steps.saturating_add(1);
+    if *total_steps > MAX_FILTERXML_XPATH_STEPS {
+        return Err(CalcError::Value);
+    }
+
     // Split base test and zero or more `[predicate]` chunks.
     let (head, pred_slices) = split_step_predicates(raw)?;
     let head = head.trim();
@@ -618,7 +635,7 @@ fn parse_step(
 
     let mut predicates = Vec::with_capacity(pred_slices.len());
     for ps in pred_slices {
-        predicates.push(parse_predicate(ps.trim(), 0, total_steps)?);
+        predicates.push(parse_predicate(ps.trim(), pred_depth + 1, total_steps)?);
     }
 
     // Handle `//@attr`: expand into `//*(or descendant-or-self::node())` followed by `@attr`.
@@ -640,10 +657,6 @@ fn parse_step(
                 predicates: Vec::new(),
             });
         }
-        *total_steps = total_steps.saturating_add(1);
-        if *total_steps > MAX_FILTERXML_XPATH_STEPS {
-            return Err(CalcError::Value);
-        }
         out.push(Step {
             axis: Axis::Attribute,
             test,
@@ -656,10 +669,6 @@ fn parse_step(
         if implicit_axis == Axis::DescendantOrSelf {
             return Err(CalcError::Value);
         }
-        *total_steps = total_steps.saturating_add(1);
-        if *total_steps > MAX_FILTERXML_XPATH_STEPS {
-            return Err(CalcError::Value);
-        }
         return Ok(vec![Step {
             axis: Axis::SelfNode,
             test: NodeTest::Node,
@@ -668,10 +677,6 @@ fn parse_step(
     }
     if head == ".." {
         if implicit_axis == Axis::DescendantOrSelf {
-            return Err(CalcError::Value);
-        }
-        *total_steps = total_steps.saturating_add(1);
-        if *total_steps > MAX_FILTERXML_XPATH_STEPS {
             return Err(CalcError::Value);
         }
         return Ok(vec![Step {
@@ -696,10 +701,6 @@ fn parse_step(
     };
 
     let test = parse_node_test(test_str, axis == Axis::Attribute)?;
-    *total_steps = total_steps.saturating_add(1);
-    if *total_steps > MAX_FILTERXML_XPATH_STEPS {
-        return Err(CalcError::Value);
-    }
     Ok(vec![Step {
         axis,
         test,
@@ -980,8 +981,8 @@ fn parse_predicate(
         return Ok(Predicate::Not(Box::new(p)));
     }
     if let Some((lhs, op, rhs)) = split_comparison(s) {
-        let l = parse_operand(lhs, total_steps)?;
-        let r = parse_operand(rhs, total_steps)?;
+        let l = parse_operand(lhs, depth, total_steps)?;
+        let r = parse_operand(rhs, depth, total_steps)?;
         return Ok(Predicate::Compare {
             left: l,
             op,
@@ -989,7 +990,7 @@ fn parse_predicate(
         });
     }
 
-    let op = parse_operand(s, total_steps)?;
+    let op = parse_operand(s, depth, total_steps)?;
     match op {
         PredOperand::NumberLit(_) | PredOperand::Last | PredOperand::LastSub(_) => {
             Ok(Predicate::PositionExpr(op))
@@ -1001,7 +1002,11 @@ fn parse_predicate(
     }
 }
 
-fn parse_operand(raw: &str, total_steps: &mut usize) -> Result<PredOperand, CalcError> {
+fn parse_operand(
+    raw: &str,
+    pred_depth: usize,
+    total_steps: &mut usize,
+) -> Result<PredOperand, CalcError> {
     let s = strip_outer_parens(raw);
     if s.is_empty() {
         return Err(CalcError::Value);
@@ -1064,7 +1069,7 @@ fn parse_operand(raw: &str, total_steps: &mut usize) -> Result<PredOperand, Calc
 
     // Relative child path inside predicate (e.g. `author='Kim'` or `price>10` or `a/b='x'`)
     if !s.starts_with('/') {
-        let lp = parse_location_path(s, total_steps)?;
+        let lp = parse_location_path(s, pred_depth, total_steps)?;
         return Ok(PredOperand::ChildPath(lp.steps));
     }
 
@@ -1331,39 +1336,80 @@ fn eval_compare(
     let rv = eval_operand(doc, pctx, right, ops)?;
 
     match (lv, rv) {
-        (EvalValue::Number(a), EvalValue::Number(b)) => Ok(cmp_f64(a, b, op)),
-        (EvalValue::StringSet(ls), EvalValue::Number(b)) => Ok(ls.iter().any(|s| {
-            s.trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|n| n.is_finite())
-                .is_some_and(|a| cmp_f64(a, b, op))
-        })),
-        (EvalValue::Number(a), EvalValue::StringSet(rs)) => Ok(rs.iter().any(|s| {
-            s.trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|n| n.is_finite())
-                .is_some_and(|b| cmp_f64(a, b, op))
-        })),
-        (EvalValue::StringSet(ls), EvalValue::StringSet(rs)) => match op {
-            CmpOp::Eq => Ok(ls.iter().any(|a| rs.iter().any(|b| a == b))),
-            CmpOp::Ne => Ok(ls.iter().any(|a| rs.iter().any(|b| a != b))),
-            CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => Ok(ls.iter().any(|a| {
-                a.trim()
+        (EvalValue::Number(a), EvalValue::Number(b)) => {
+            charge_op(ops)?;
+            Ok(cmp_f64(a, b, op))
+        }
+        (EvalValue::StringSet(ls), EvalValue::Number(b)) => {
+            for s in &ls {
+                charge_op(ops)?;
+                if s.trim()
                     .parse::<f64>()
                     .ok()
                     .filter(|n| n.is_finite())
-                    .is_some_and(|an| {
-                        rs.iter().any(|b| {
-                            b.trim()
+                    .is_some_and(|a| cmp_f64(a, b, op))
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        (EvalValue::Number(a), EvalValue::StringSet(rs)) => {
+            for s in &rs {
+                charge_op(ops)?;
+                if s.trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .is_some_and(|b| cmp_f64(a, b, op))
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        (EvalValue::StringSet(ls), EvalValue::StringSet(rs)) => match op {
+            CmpOp::Eq => {
+                for a in &ls {
+                    for b in &rs {
+                        charge_op(ops)?;
+                        if a == b {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Ok(false)
+            }
+            CmpOp::Ne => {
+                for a in &ls {
+                    for b in &rs {
+                        charge_op(ops)?;
+                        if a != b {
+                            return Ok(true);
+                        }
+                    }
+                }
+                Ok(false)
+            }
+            CmpOp::Lt | CmpOp::Le | CmpOp::Gt | CmpOp::Ge => {
+                for a in &ls {
+                    let an = a.trim().parse::<f64>().ok().filter(|n| n.is_finite());
+                    for b in &rs {
+                        charge_op(ops)?;
+                        if let Some(av) = an {
+                            if b.trim()
                                 .parse::<f64>()
                                 .ok()
                                 .filter(|n| n.is_finite())
-                                .is_some_and(|bn| cmp_f64(an, bn, op))
-                        })
-                    })
-            })),
+                                .is_some_and(|bv| cmp_f64(av, bv, op))
+                            {
+                                return Ok(true);
+                            }
+                        }
+                    }
+                }
+                Ok(false)
+            }
         },
     }
 }

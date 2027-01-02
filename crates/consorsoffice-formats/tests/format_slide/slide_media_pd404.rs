@@ -440,6 +440,73 @@ fn large_media_stream_rejects_zip_bomb_path_traversal_and_forged_header() {
         SlideMediaStream::open_from_bytes(&bomb_zip, "ppt/media/bomb.wav"),
         Err(ConsorsOfficeError::DecompressionBombDetected { .. })
     ));
+    // `list_streamable_slide_media` must also propagate bomb/security/corruption errors fail-closed.
+    assert!(matches!(
+        consorsoffice_formats::list_streamable_slide_media(&bomb_zip),
+        Err(ConsorsOfficeError::DecompressionBombDetected { .. })
+    ));
+
+    // Tampered ZIP entry claiming a tiny uncompressed size (128 B) while the real DEFLATE stream
+    // expands to 128 KiB: `list_streamable_slide_media` must fail closed, never return `Ok(vec![])`.
+    let mut real_wav = vec![0x5Au8; 128 * 1024];
+    real_wav[..4].copy_from_slice(b"RIFF");
+    real_wav[8..12].copy_from_slice(b"WAVE");
+    let mut lying_zip =
+        ZipArchiveCodec::pack_deflate(&[("ppt/media/lying.wav".to_string(), real_wav)]).unwrap();
+    let real_len_le = (128 * 1024u32).to_le_bytes();
+    let fake_len_le = 128u32.to_le_bytes();
+    let mut patched = 0usize;
+    let mut idx = 0usize;
+    while idx + 4 <= lying_zip.len() {
+        if lying_zip[idx..idx + 4] == real_len_le {
+            lying_zip[idx..idx + 4].copy_from_slice(&fake_len_le);
+            patched += 1;
+            idx += 4;
+        } else {
+            idx += 1;
+        }
+    }
+    assert!(
+        patched >= 2,
+        "must patch local and central uncompressed size"
+    );
+    assert!(
+        matches!(
+            consorsoffice_formats::list_streamable_slide_media(&lying_zip),
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_)
+                | ConsorsOfficeError::DecompressionBombDetected { .. }
+                | ConsorsOfficeError::CorruptedContainer(_))
+        ),
+        "lying-header DEFLATE bomb must fail closed in list_streamable_slide_media"
+    );
+
+    // Duplicate ZIP entries must fail closed with SecurityViolation in `list_streamable_slide_media`.
+    let mut dup_buf = ZipArchiveCodec::pack(&[
+        ("ppt/media/dup1.mp4".to_string(), mp4(64, 1)),
+        ("ppt/media/dup2.mp4".to_string(), mp4(64, 2)),
+    ])
+    .unwrap();
+    let needle = b"ppt/media/dup2.mp4";
+    let repl = b"ppt/media/dup1.mp4";
+    let mut dup_patched = 0usize;
+    let mut pos = 0usize;
+    while pos + needle.len() <= dup_buf.len() {
+        if &dup_buf[pos..pos + needle.len()] == needle {
+            dup_buf[pos..pos + needle.len()].copy_from_slice(repl);
+            dup_patched += 1;
+            pos += needle.len();
+        } else {
+            pos += 1;
+        }
+    }
+    assert_eq!(
+        dup_patched, 2,
+        "must patch local and central duplicate entry name"
+    );
+    assert!(matches!(
+        consorsoffice_formats::list_streamable_slide_media(&dup_buf),
+        Err(ConsorsOfficeError::SecurityViolation(_))
+    ));
 
     // Path traversal & forged HTML payload posing as MP4.
     let hostile_zip = ZipArchiveCodec::pack(&[(

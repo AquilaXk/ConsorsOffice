@@ -71,7 +71,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `CONSORSOFFICE_SIGNING_KEYCHAIN` | 내부 | 없음 | 아니오 | 서명 준비 단계가 만든 임시 키체인 경로. 정리 단계에서 지운다. | `scripts/macos-signing.mjs` |
 | `CONSORSOFFICE_SIGNING_TEMP_DIR` | 내부 | 없음 | 아니오 | 인증서와 키를 두는 임시 폴더. 정리 단계에서 지운다. | `scripts/macos-signing.mjs` |
 | `CONSORSOFFICE_SIGNING_PREVIOUS_KEYCHAINS` | 내부 | 없음 | 아니오 | 준비 전 키체인 목록 JSON. 정리 단계에서 복원한다. | `scripts/macos-signing.mjs` |
-| `CARGO` | 빌드 | `cargo` | 아니오 | pre-push 게이트가 cargo 대신 실행할 실행 파일. | `scripts/check-prepush.mjs` |
+| `CARGO` | 빌드 | `cargo` | 아니오 | pre-push 게이트와 개발 부트스트랩(`scripts/dev.mjs`)이 cargo 대신 실행할 실행 파일. | `scripts/check-prepush.mjs`, `scripts/dev.mjs` |
 | `MACOSX_DEPLOYMENT_TARGET` | 빌드 | `12.0` | 아니오 | Quick Look 확장 빌드와 시험의 최소 macOS 버전. | `scripts/quicklook-config.mjs`, `scripts/build-quicklook-macos.mjs` |
 | `CONSORSOFFICE_QUICKLOOK_TARGETS` | 빌드 | 호스트 아키텍처 | 아니오 | Quick Look 빌드 대상 Rust target 목록을 쉼표로 직접 지정한다. | `scripts/quicklook-config.mjs` |
 | `CONSORSOFFICE_VERSION` | 빌드 | `Cargo.toml` 워크스페이스 버전 | 아니오 | Quick Look 빌드가 쓸 앱 버전을 덮어쓴다. 릴리스 워크플로가 넘긴다. | `scripts/quicklook-config.mjs`, `.github/workflows/release.yml` |
@@ -107,7 +107,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `EO_PW_DIR` | 테스트 | 없음 | 조건부 | `playwright-core`를 설치한 디렉터리. WebKit DOM·벤치 실행에서 필요하다. | `scripts/webkit-dom/support.mjs`, `scripts/bench-ui-dom.mjs` |
 | `EO_BROWSER` | 테스트 | `webkit` | 아니오 | 값이 `chromium`이면 WebKit 대신 Chromium으로 같은 단계를 돈다. | `scripts/webkit-dom/run.mjs`, `scripts/bench-ui-dom.mjs` |
 | `EO_CHROMIUM` | 테스트 | 패키지 빌드 | 아니오 | `EO_BROWSER=chromium`일 때 쓸 실행 파일 경로. | `scripts/webkit-dom/run.mjs`, `scripts/bench-ui-dom.mjs` |
-| `EO_ONLY` | 테스트 | 없음 | 아니오 | WebKit DOM 단계 일부만 실행한다. 허용 값은 `zoom`·`hwp`·`hwp-sort`·`cursorp2`·`gallery`·`pd489`·`pd490`·`pd492`·`pd493`·`pd494`·`pd495`·`pd498`·`pd560`·`ribbonhome2`·`phase3`·`phase4`·`phase5`·`phase6`·`prepush`다. | `scripts/webkit-dom/run.mjs` |
+| `EO_ONLY` | 테스트 | 없음 | 아니오 | WebKit DOM 단계 일부만 실행한다. 허용 값은 `zoom`·`hwp`·`hwp-memo`·`hwp-missing`·`hwp-sort`·`cursorp2`·`gallery`·`pd489`·`pd490`·`pd492`·`pd493`·`pd494`·`pd495`·`pd498`·`pd560`·`ribbonhome2`·`phase3`·`phase4`·`phase5`·`phase6`·`prepush`다. | `scripts/webkit-dom/run.mjs` |
 | `EO_SHARD` | 테스트 | 없음 | 아니오 | WebKit DOM 단계를 `i/N` 샤드로 나눈다. 1 이상 N 이하, N은 64 이하다. | `scripts/webkit-dom/run.mjs` |
 | `EO_AUDIT_ONLY` | 테스트 | 없음 | 아니오 | 쉼표로 구분한 대화상자 ID 목록이 있으면 라벨-컨트롤 간격 감사를 그 대화상자만 실행한다. | `scripts/audit-label-gap.mjs` |
 | `EO_UPDATE_CONTROL_GALLERY` | 테스트 | 없음 | 아니오 | 값이 `1`이면 현재 실행 OS의 컨트롤 갤러리 기준 PNG(`darwin`은 `control-gallery-{light,dark}.png`, `linux`는 `control-gallery-{light,dark}-linux.png`)를 다시 만든다(PD-1096). | `scripts/webkit-dom/control-gallery.mjs` |

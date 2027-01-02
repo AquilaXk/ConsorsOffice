@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import { prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { ossNameHits } from "./oss-names.mjs";
 import { execFileSync, spawn } from "node:child_process";
@@ -363,6 +364,10 @@ const REQUIRED_TRACKED_CONTRACTS = [
   ".semgrepignore",
   ".githooks/pre-push",
   ".github/rust-toolchain-version",
+  "rust-toolchain.toml",
+  "package.json",
+  "scripts/dev.mjs",
+  "scripts/test-dev-bootstrap.mjs",
   ".cargo/config.toml",
   "clippy.toml",
   "sonar-project.properties",
@@ -512,7 +517,7 @@ function walkTrackedCandidateFiles(dir, collected = []) {
   return collected;
 }
 
-// One Node process per JavaScript file, capped by CPU count so small runners are not oversubscribed.
+// Bounded concurrency for fallback `node --check` diagnostics (and kept explicit for small runners).
 const SYNTAX_CHECK_CONCURRENCY = Math.max(1, Math.min(8, os.availableParallelism()));
 
 function checkJavaScriptSyntax(file) {
@@ -533,13 +538,107 @@ function checkJavaScriptSyntax(file) {
   });
 }
 
+function isModulePackageDir(dir, cache) {
+  if (cache.has(dir)) return cache.get(dir);
+  const pkgPath = path.join(dir, "package.json");
+  if (fs.existsSync(pkgPath)) {
+    let isModule = false;
+    try {
+      isModule = JSON.parse(fs.readFileSync(pkgPath, "utf8")).type === "module";
+    } catch {
+      isModule = false;
+    }
+    cache.set(dir, isModule);
+    return isModule;
+  }
+  const parent = path.dirname(dir);
+  if (parent === dir || !dir.startsWith(ROOT)) {
+    cache.set(dir, false);
+    return false;
+  }
+  const result = isModulePackageDir(parent, cache);
+  cache.set(dir, result);
+  return result;
+}
+
+const ESM_PRESCREEN_SCRIPT = [
+  'import fs from "node:fs";',
+  'import vm from "node:vm";',
+  "const chunks = [];",
+  "for await (const chunk of process.stdin) chunks.push(chunk);",
+  "const files = JSON.parse(Buffer.concat(chunks).toString('utf8'));",
+  "const suspect = [];",
+  "for (const file of files) {",
+  "  try {",
+  "    new vm.SourceTextModule(fs.readFileSync(file, 'utf8'), { identifier: file });",
+  "  } catch {",
+  "    suspect.push(file);",
+  "  }",
+  "}",
+  "process.stdout.write(JSON.stringify(suspect));",
+].join("\n");
+
+function prescreenModuleSyntax(moduleFiles) {
+  if (moduleFiles.length === 0) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ["--experimental-vm-modules", "--no-warnings", "--input-type=module", "-e", ESM_PRESCREEN_SCRIPT], {
+      cwd: ROOT,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let stdout = "";
+    if (child.stdout) {
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk;
+      });
+    }
+    child.on("error", () => resolve(moduleFiles));
+    child.on("close", (code) => {
+      if (code !== 0) {
+        resolve(moduleFiles);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(stdout);
+        resolve(Array.isArray(parsed) ? parsed : moduleFiles);
+      } catch {
+        resolve(moduleFiles);
+      }
+    });
+    child.stdin.on("error", () => {});
+    child.stdin.end(JSON.stringify(moduleFiles));
+  });
+}
+
 async function findJavaScriptSyntaxFailures(files) {
+  const pkgTypeCache = new Map();
+  const moduleFiles = [];
+  const suspect = [];
+
+  for (const file of files) {
+    if (file.endsWith(".mjs") || isModulePackageDir(path.dirname(file), pkgTypeCache)) {
+      moduleFiles.push(file);
+      continue;
+    }
+    try {
+      const raw = fs.readFileSync(file, "utf8");
+      const source = raw.startsWith("#!") ? raw.replace(/^#![^\r\n]*/, "") : raw;
+      vm.compileFunction(source, ["exports", "require", "module", "__filename", "__dirname"], { filename: file });
+    } catch {
+      suspect.push(file);
+    }
+  }
+
+  const moduleSuspects = await prescreenModuleSyntax(moduleFiles);
+  for (const file of moduleSuspects) suspect.push(file);
+
   const failures = new Map();
+  if (suspect.length === 0) return failures;
   let next = 0;
-  const workerCount = Math.min(SYNTAX_CHECK_CONCURRENCY, files.length);
+  const workerCount = Math.min(SYNTAX_CHECK_CONCURRENCY, suspect.length);
   const workers = Array.from({ length: workerCount }, async () => {
-    while (next < files.length) {
-      const file = files[next++];
+    while (next < suspect.length) {
+      const file = suspect[next++];
       const error = await checkJavaScriptSyntax(file);
       if (error !== null) failures.set(file, error);
     }
@@ -898,29 +997,28 @@ if (fs.existsSync(desktopConfigFull)) {
     if (DESKTOP_SHELL_PERMISSIONS.size < 9) errors.push(`${APP_COMMANDS_FILE} must list the app commands (found ${DESKTOP_SHELL_PERMISSIONS.size})`);
   }
 }
-// The workspace MSRV is 1.88 (the crates of PD-269 need it). `is_multiple_of` and `as_chunks` are stable by
-// then; `floor_char_boundary` (1.91) is not.
-const POST_MSRV_RUST_APIS = [".floor_char_boundary("];
+// The workspace MSRV is 1.93 (PD-1223, synced with Cargo.toml [workspace.package]).
+const POST_MSRV_RUST_APIS = [];
 for (const file of files) {
   const rel = path.relative(ROOT, file).replaceAll("\\", "/");
   if (rel.startsWith("crates/") && rel.endsWith("/Cargo.toml")) {
     const tomlText = fs.readFileSync(file, "utf8");
     if (rel === DESKTOP_SHELL_MANIFEST) {
-      // The desktop shell's floor is set by its Tauri v2 dependencies, not by the engine crates;
-      // it must declare that floor explicitly and may never go below the workspace MSRV (PD-074).
+      // The desktop shell's floor is set by its Tauri v2 + rhwp dependencies; it must declare that
+      // floor explicitly and may never go below the workspace MSRV 1.93 (PD-074, PD-1223).
       const declared = tomlText.match(/^rust-version\s*=\s*"(\d+)\.(\d+)"/m);
-      if (!declared || Number(declared[1]) !== 1 || Number(declared[2]) < 88) {
-        errors.push(`Crate manifest ${rel} must declare an explicit rust-version >= 1.88 (Tauri toolchain floor).`);
+      if (!declared || Number(declared[1]) !== 1 || Number(declared[2]) < 93) {
+        errors.push(`Crate manifest ${rel} must declare an explicit rust-version >= 1.93 (Tauri/rhwp toolchain floor).`);
       }
     } else if (!tomlText.includes("rust-version.workspace = true")) {
-      errors.push(`Crate manifest ${rel} is missing 'rust-version.workspace = true' for MSRV 1.88 enforcement.`);
+      errors.push(`Crate manifest ${rel} is missing 'rust-version.workspace = true' for MSRV 1.93 enforcement.`);
     }
   }
   if (rel.startsWith("crates/") && rel.endsWith(".rs")) {
     const rsText = fs.readFileSync(file, "utf8");
     for (const api of POST_MSRV_RUST_APIS) {
       if (rsText.includes(api)) {
-        errors.push(`Post-Rust-1.88 API '${api}' detected in ${rel} (breaks MSRV 1.88).`);
+        errors.push(`Post-Rust-1.93 API '${api}' detected in ${rel} (breaks MSRV 1.93).`);
       }
     }
   }

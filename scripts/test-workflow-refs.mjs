@@ -609,9 +609,9 @@ test("CI gate tiers keep push lightweight, full nightly/release, and HWP dedicat
   for (const name of ["webkit-dom", "webkit-dom-linux"]) {
     const job = jobOf(ciFull, name);
     assert.match(job, /^\s{4}needs:\s*\[hwp-bundle\]\s*$/m, `full ${name} waits for hwp-bundle`);
-    assert.ok(downloads(job).includes("hwp-studio-bundle"), `full ${name} reuses the prebuilt WASM bundle`);
+    assert.ok(downloads(job).includes("hwp-studio-bundle"), `full ${name} reuses the prebuilt hwp-studio bundle`);
     assert.ok(downloads(job).includes("consorsoffice-app-debug-linux"), `full ${name} reuses the prebuilt engine binary`);
-    assert.doesNotMatch(job, /node scripts\/build-hwp-studio\.mjs/, `full ${name} never rebuilds WASM`);
+    assert.doesNotMatch(job, /node scripts\/build-hwp-studio\.mjs/, `full ${name} never rebuilds hwp-studio`);
   }
 });
 
@@ -735,12 +735,12 @@ test("webkit-dom shares prebuilt hwp-bundle artifacts across balanced shards in 
   const fullHwpBundle = fullJobText("hwp-bundle");
   const webkitDom = fullJobText("webkit-dom");
   assert.ok(fullHwpBundle && webkitDom, "ci-full.yml defines hwp-bundle and webkit-dom");
-  assert.match(fullHwpBundle, /node scripts\/build-hwp-studio\.mjs/, "hwp-bundle builds the HWP WASM bundle once");
-  assert.match(fullHwpBundle, /name:\s*hwp-studio-bundle/, "hwp-bundle uploads the shared WASM bundle artifact");
+  assert.match(fullHwpBundle, /node scripts\/build-hwp-studio\.mjs/, "hwp-bundle builds the hwp-studio editor bundle once");
+  assert.match(fullHwpBundle, /name:\s*hwp-studio-bundle/, "hwp-bundle uploads the shared hwp-studio bundle artifact");
   assert.match(fullHwpBundle, /name:\s*consorsoffice-app-debug-linux/, "hwp-bundle uploads the shared debug engine artifact");
-  assert.doesNotMatch(webkitDom, /build-hwp-studio\.mjs/, "webkit-dom shards never rebuild HWP WASM per shard");
+  assert.doesNotMatch(webkitDom, /build-hwp-studio\.mjs/, "webkit-dom shards never rebuild hwp-studio per shard");
   assert.doesNotMatch(webkitDom, /cargo build/, "webkit-dom shards reuse the prebuilt engine binary");
-  assert.match(webkitDom, /name:\s*hwp-studio-bundle/, "webkit-dom downloads the shared WASM bundle artifact");
+  assert.match(webkitDom, /name:\s*hwp-studio-bundle/, "webkit-dom downloads the shared hwp-studio bundle artifact");
 
   const matrix = webkitDom.match(/^\s{8}shard:\s*\[([\d,\s]+)\]/m);
   assert.ok(matrix, "webkit-dom lists its shard numbers");
@@ -774,7 +774,7 @@ test("webkit-dom shares prebuilt hwp-bundle artifacts across balanced shards in 
   assert.ok(webkitLinux, "ci-full.yml defines webkit-dom-linux");
   assert.match(webkitLinux, /^\s+EO_ONLY:\s*zoom\s*$/m, "webkit-dom-linux keeps EO_ONLY: zoom");
   assert.doesNotMatch(webkitLinux, /\bEO_SHARD\b/, "webkit-dom-linux runs the small zoom subset without sharding");
-  assert.doesNotMatch(webkitLinux, /build-hwp-studio\.mjs/, "webkit-dom-linux reuses the prebuilt WASM bundle");
+  assert.doesNotMatch(webkitLinux, /build-hwp-studio\.mjs/, "webkit-dom-linux reuses the prebuilt hwp-studio bundle");
 
   const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
   const pushJobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);

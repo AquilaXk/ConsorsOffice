@@ -63,6 +63,7 @@ export const GUARD_TESTS = [
   "test-csp-security-contract-pd855.mjs",
   "test-design-guard.mjs",
   "test-desktop-file-associations.mjs",
+  "test-dev-bootstrap.mjs",
   "test-docs-dir-contract.mjs",
   "test-docs-link-contract.mjs",
   "test-docs-meta-contract.mjs",
@@ -404,6 +405,7 @@ export function classifyChangedPaths(changedPaths) {
       p === "Cargo.toml" ||
       p === "Cargo.lock" ||
       p === "clippy.toml" ||
+      p === "rust-toolchain.toml" ||
       p.startsWith("crates/consorsoffice-app/src/") ||
       p === "crates/consorsoffice-app/Cargo.toml" ||
       p.startsWith("crates/consorsoffice-formats/") ||
@@ -412,7 +414,7 @@ export function classifyChangedPaths(changedPaths) {
     ) {
       rustChanged = true;
       webkitChanged = true;
-      if (p !== "clippy.toml") hwpChanged = true;
+      if (p !== "clippy.toml" && p !== "rust-toolchain.toml") hwpChanged = true;
       domains.add("all");
       continue;
     }

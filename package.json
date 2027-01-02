@@ -1,0 +1,24 @@
+{
+  "name": "consorsoffice",
+  "version": "0.4.5",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "ConsorsOffice developer bootstrap and verification scripts",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "setup": "node scripts/dev.mjs setup",
+    "bootstrap": "node scripts/dev.mjs setup",
+    "dev": "node scripts/dev.mjs run",
+    "serve": "node scripts/dev.mjs serve",
+    "check": "node scripts/dev.mjs check",
+    "build:hwp": "node scripts/build-hwp-studio.mjs",
+    "hygiene": "node scripts/check-repo-hygiene.mjs",
+    "prepush": "node scripts/check-prepush.mjs",
+    "test:fast": "node scripts/dev.mjs test-fast",
+    "test:ui": "node scripts/dev.mjs test-ui",
+    "test:node": "node scripts/dev.mjs test-node",
+    "selftest": "node scripts/dev.mjs selftest"
+  }
+}

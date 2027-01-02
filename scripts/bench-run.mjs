@@ -165,7 +165,7 @@ function main() {
   fs.mkdirSync(opts.work, { recursive: true });
   const inputs = HWP_INPUTS.filter((item) => {
     if (fs.existsSync(item.file)) return true;
-    console.error(`skip ${item.file}: missing (run node scripts/checkout-rhwp.mjs)`);
+    console.error(`skip ${item.file}: missing fixture under fixtures/real-corpus/`);
     return false;
   });
   const jobs = [];

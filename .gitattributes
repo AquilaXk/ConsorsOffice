@@ -20,6 +20,8 @@ Cargo.lock text eol=lf
 /.nvmrc text eol=lf
 /.semgrepignore text eol=lf
 /.github/rust-toolchain-version text eol=lf
+/rust-toolchain.toml text eol=lf
+/package.json text eol=lf
 /.githooks/* text eol=lf
 # Later rules win: the vendored and generated artifacts below stay byte-exact.
 # Vendored, generated and corpus artifacts are hashed byte-for-byte (PD-076, PD-081); never normalise line endings.

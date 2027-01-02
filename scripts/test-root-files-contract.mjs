@@ -32,6 +32,8 @@ const REQUIRED_ROOT_FILES = [
   "THIRD_PARTY_NOTICES.md",
   "clippy.toml",
   "deny.toml",
+  "package.json",
+  "rust-toolchain.toml",
   "sonar-project.properties",
 ];
 // The editor configuration belongs to the root-config contract; accept it when that branch lands.

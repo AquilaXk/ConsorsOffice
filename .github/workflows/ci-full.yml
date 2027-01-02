@@ -3,9 +3,9 @@ name: CI Full
 # Full verification suite (PD-536): runs nightly on schedule, manually on workflow_dispatch,
 # and as a mandatory pre-release gate called from release.yml. Push/PR runs use the lightweight
 # tiered gate in .github/workflows/ci.yml.
-# The HWP WASM editor bundle and Linux debug engine binary are built once in `hwp-bundle` and
-# shared as artifacts across all four `webkit-dom` shards and `webkit-dom-linux`, eliminating
-# redundant per-shard WASM bundling and compilation.
+# The hwp-studio editor bundle (native Rust IPC, zero WASM) and Linux debug engine binary are built
+# once in `hwp-bundle` and shared as artifacts across all four `webkit-dom` shards and
+# `webkit-dom-linux`, eliminating redundant per-shard bundling and compilation.
 on:
   schedule:
     # Daily nightly run at 18:00 UTC (03:00 KST).
@@ -182,7 +182,7 @@ jobs:
       - name: Check Rust toolchain version
         run: cargo --version && rustc --version
 
-      - name: Verify dependency licenses (Cargo, npm, vendored, WASM)
+      - name: Verify dependency licenses (Cargo, npm, vendored)
         run: node scripts/verify-licenses.mjs
 
       - name: Check Rust formatting across workspace
@@ -710,9 +710,9 @@ jobs:
         if: steps.paths.outputs.run == 'true' && always()
         run: node scripts/macos-signing.mjs cleanup
 
-  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-536): builds the
-  # hwp-studio WASM editor bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares them with
-  # all four `webkit-dom` shards and `webkit-dom-linux` so shards never recompile or re-bundle WASM.
+  # Dedicated hwp-studio editor bundle and Linux debug engine artifact producer (PD-536, PD-1095):
+  # builds the native-IPC hwp-studio bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares
+  # them with all four `webkit-dom` shards and `webkit-dom-linux` so shards never rebuild per shard.
   hwp-bundle:
     name: hwp-bundle
     runs-on: ubuntu-22.04
@@ -768,7 +768,7 @@ jobs:
       - name: Assert the Linux debug engine requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/debug/consorsoffice-app
 
-      - name: Upload prebuilt hwp-studio WASM editor bundle
+      - name: Upload prebuilt hwp-studio editor bundle
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hwp-studio-bundle
@@ -812,7 +812,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Download prebuilt hwp-studio WASM editor bundle
+      - name: Download prebuilt hwp-studio editor bundle
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
@@ -824,7 +824,7 @@ jobs:
           name: consorsoffice-app-debug-linux
           path: target/debug
 
-      - name: Verify prebuilt WASM bundle and mark engine binary executable
+      - name: Verify prebuilt hwp-studio bundle and mark engine binary executable
         run: |
           chmod +x target/debug/consorsoffice-app
           node scripts/check-hwp-studio-bundle.mjs
@@ -920,7 +920,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Download prebuilt hwp-studio WASM editor bundle
+      - name: Download prebuilt hwp-studio editor bundle
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
@@ -932,7 +932,7 @@ jobs:
           name: consorsoffice-app-debug-linux
           path: target/debug
 
-      - name: Verify prebuilt WASM bundle and mark engine binary executable
+      - name: Verify prebuilt hwp-studio bundle and mark engine binary executable
         run: |
           chmod +x target/debug/consorsoffice-app
           node scripts/check-hwp-studio-bundle.mjs

@@ -18,6 +18,8 @@ const ROOT_CONFIG_FILES = [
   ".semgrepignore",
   ".githooks/pre-push",
   ".github/rust-toolchain-version",
+  "rust-toolchain.toml",
+  "package.json",
   ".cargo/config.toml",
   "clippy.toml",
   "sonar-project.properties",

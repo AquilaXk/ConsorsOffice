@@ -126,7 +126,7 @@ test("the pinned version is one exact x.y.z line", () => {
   assert.equal(rawVersion, `${version}\n`, "the version file is one line with no extra content");
 });
 
-test("the version is written in one file only", () => {
+test("the version is written in .github/rust-toolchain-version and mirrored only by root rust-toolchain.toml", () => {
   const readers = [];
   for (const file of allYaml) {
     const text = readText(repo(file));
@@ -134,12 +134,31 @@ test("the version is written in one file only", () => {
     if (text.includes(".github/rust-toolchain-version")) readers.push(file);
   }
   assert.deepEqual(readers, [".github/actions/setup-rust/action.yml"], "only the setup action reads the version file");
-  for (const rel of ["", "crates", "apps", "fuzz", ".github", ".cargo"]) {
+
+  const rootToolchainPath = path.join(ROOT, "rust-toolchain.toml");
+  assert.ok(fs.existsSync(rootToolchainPath), "root rust-toolchain.toml pins the local rustup toolchain (PD-1228)");
+  assert.ok(!fs.existsSync(path.join(ROOT, "rust-toolchain")), "legacy rust-toolchain file must not sit next to rust-toolchain.toml");
+  const rootToolchain = parseCargoToml(readText(repo("rust-toolchain.toml")), "rust-toolchain.toml");
+  const action = readText(repo(".github/actions/setup-rust/action.yml"));
+  const expectedComponents = (/--profile minimal --component (\S+)/.exec(action)?.[1] ?? "").split(",").filter(Boolean);
+  assert.deepEqual(
+    rootToolchain,
+    {
+      toolchain: {
+        channel: version,
+        components: expectedComponents,
+        profile: "minimal",
+      },
+    },
+    "root rust-toolchain.toml must match .github/rust-toolchain-version and setup-rust components",
+  );
+
+  for (const rel of ["crates", "apps", "fuzz", ".github", ".cargo"]) {
     const files = findRustToolchainFiles(path.join(ROOT, rel));
     assert.deepEqual(
       files.map((file) => path.relative(ROOT, file).replaceAll("\\", "/")),
       [],
-      "no nested rust-toolchain file overrides the local or CI toolchain (PD-147)",
+      "no nested rust-toolchain file overrides the root or CI toolchain (PD-147, PD-1228)",
     );
   }
 });
@@ -186,6 +205,7 @@ test("only the nightly fuzz workflow runs Rust outside the pinned setup", () => 
   const fuzz = readText(repo(".github/workflows/fuzz-smoke.yml"));
   assert.match(fuzz, /rustup toolchain install nightly --profile minimal/);
   assert.match(fuzz, /rustup default nightly/);
+  assert.match(fuzz, /^\s+RUSTUP_TOOLCHAIN:\s*nightly\s*$/m, "fuzz-smoke pins RUSTUP_TOOLCHAIN=nightly over root rust-toolchain.toml");
   assert.doesNotMatch(fuzz, /setup-rust|prepare-desktop-build/);
   for (const file of workflows) {
     if (file === ".github/workflows/fuzz-smoke.yml" || PINNED_RUST_WORKFLOWS.includes(file)) continue;

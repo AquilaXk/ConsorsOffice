@@ -55,7 +55,7 @@ const LIBRARY_MODULES = new Set([
   "workflow-command.mjs",
 ]);
 
-const HELP_ENTRYPOINTS = new Set(["check-prepush.mjs", "check-security-local.mjs", "copilot-eval-harness.mjs"]);
+const HELP_ENTRYPOINTS = new Set(["check-prepush.mjs", "check-security-local.mjs", "copilot-eval-harness.mjs", "dev.mjs"]);
 
 // Only these two scripts keep their usage line in an error message instead of the file header.
 const ERROR_USAGE_ONLY = new Set(["cargo-audit-report.mjs", "post-release-check.mjs"]);
@@ -89,7 +89,20 @@ const CLI_CONTRACT = {
   "check-hwp-studio-bundle.mjs": {},
   "check-linux-glibc.mjs": { options: ["--ceiling"] },
   "check-prepush.mjs": {
-    options: ["-h", "--help", "--skip-hygiene", "--skip-node", "--skip-quicklook", "--skip-rust", "--skip-semgrep", "--skip-webkit"],
+    options: [
+      "-h",
+      "--help",
+      "--skip-hygiene",
+      "--skip-node",
+      "--skip-quicklook",
+      "--skip-rust",
+      "--skip-semgrep",
+      "--skip-webkit",
+      "--changed",
+      "--full-semgrep",
+      "--base",
+      "--concurrency",
+    ],
   },
   "check-repo-hygiene.mjs": {},
   "check-security-local.mjs": {
@@ -99,6 +112,10 @@ const CLI_CONTRACT = {
   "ci-full-alert.mjs": {},
   "ci-select-scope.mjs": { options: ["--json", "--files", "--github-output", "--event", "--base", "--head", "--shard"] },
   "copilot-eval-harness.mjs": { options: ["-h", "--help", "--live"] },
+  "dev.mjs": {
+    options: ["-h", "--help", "--with-webkit", "--skip-engine", "--skip-rust", "--port", "--base", "--concurrency", "--dry-run"],
+    commands: ["setup", "run", "serve", "check", "test-fast", "test-ui", "test-node", "selftest"],
+  },
   "drop-suppressed-sarif.mjs": {},
   "generate-sbom.mjs": { options: ["--output", "--root"] },
   "generate-desktop-icons.mjs": { options: ["--check", "--normalize-source"] },

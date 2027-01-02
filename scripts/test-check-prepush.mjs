@@ -29,8 +29,15 @@ test("check-prepush runs the Quick Look locked metadata check and the WebKit gua
   assert.equal(regression.env.EO_ONLY, "prepush");
 });
 
-test("check-prepush runs the CI clippy workspace gate with -D warnings by default", () => {
-  const clippy = buildSteps().find((step) => step.name === "Rust clippy");
+test("check-prepush runs cargo fmt and the CI clippy workspace gate before Node tests", () => {
+  const steps = buildSteps();
+  const fmt = steps.find((step) => step.name === "Rust fmt");
+  const buildEngine = steps.find((step) => step.name === "Rust build engine");
+  const clippy = steps.find((step) => step.name === "Rust clippy");
+  assert.ok(fmt, "Rust fmt step is present");
+  assert.deepEqual(fmt.args, ["fmt", "--all", "--", "--check"]);
+  assert.ok(buildEngine, "Rust build engine step is present");
+  assert.deepEqual(buildEngine.args, ["build", "-p", "consorsoffice-app"]);
   assert.ok(clippy, "Rust clippy step is present");
   assert.deepEqual(clippy.args, [
     "clippy",
@@ -42,28 +49,55 @@ test("check-prepush runs the CI clippy workspace gate with -D warnings by defaul
     "-D",
     "warnings",
   ]);
+  assert.ok(
+    steps.indexOf(buildEngine) < steps.findIndex((step) => step.name === "Node tests"),
+    "engine binary is built before Node tests that invoke consorsoffice-app",
+  );
 });
 
-test("check-prepush skip flags drop the matching steps and parseArgs rejects unknown options", () => {
-  const names = buildSteps({ skipHygiene: true, skipNode: true, skipQuicklook: true, skipRust: true, skipSemgrep: true, skipWebkit: true }).map((step) => step.name);
+test("check-prepush skip flags, scope flags and parseArgs validation behave as documented", () => {
+  const names = buildSteps({
+    skipHygiene: true,
+    skipNode: true,
+    skipQuicklook: true,
+    skipRust: true,
+    skipSemgrep: true,
+    skipWebkit: true,
+  }).map((step) => step.name);
   assert.deepEqual(names, []);
-  const opts = parseArgs(["--skip-node", "--skip-quicklook", "--skip-webkit"]);
+  const opts = parseArgs(["--skip-node", "--skip-quicklook", "--skip-webkit", "--changed", "--full-semgrep", "--base", "main", "--concurrency", "2"]);
   assert.equal(opts.skipNode, true);
   assert.equal(opts.skipQuicklook, true);
   assert.equal(opts.skipWebkit, true);
+  assert.equal(opts.changed, true);
+  assert.equal(opts.fullSemgrep, true);
+  assert.equal(opts.baseRef, "main");
+  assert.equal(opts.concurrency, 2);
   assert.throws(() => parseArgs(["--skip-unknown"]), /unknown option/);
+  assert.throws(() => parseArgs(["--concurrency", "0"]), /--concurrency requires/);
+  assert.throws(() => parseArgs(["--base"]), /--base requires/);
+
+  const scoped = buildSteps({ changed: true, concurrency: 2 }, { changedPaths: ["README.md"] });
+  const scopedNode = scoped.find((step) => step.name === "Node tests");
+  assert.equal(scopedNode.args[1], "--test-concurrency=2");
+  assert.ok(scopedNode.args.length < listTestFiles().length, "--changed narrows Node tests to impacted suites");
+
+  const fullSemgrep = buildSteps({ fullSemgrep: true }).find((step) => step.name === "Semgrep");
+  assert.deepEqual(fullSemgrep.args, ["scripts/check-security-local.mjs", "--semgrep-only"]);
 });
 
-test("check-prepush default steps exist, cover every Node suite, and use valid WebKit modes", () => {
+test("check-prepush default steps exist, cover every Node suite with bounded concurrency, and use valid WebKit modes", () => {
   const steps = buildSteps();
   assert.deepEqual(
     steps.map((step) => step.name),
     [
       "repo hygiene",
-      "Node tests",
       "Quick Look locked metadata",
+      "Rust fmt",
+      "Rust build engine",
       "Rust check",
       "Rust clippy",
+      "Node tests",
       "Semgrep",
       "WebKit HWP sort",
       "WebKit CI regression",
@@ -73,8 +107,9 @@ test("check-prepush default steps exist, cover every Node suite, and use valid W
   const nodeTests = steps.find((step) => step.name === "Node tests");
   assert.equal(nodeTests.command, process.execPath);
   assert.equal(nodeTests.args[0], "--test");
+  assert.equal(nodeTests.args[1], "--test-concurrency=4");
   assert.deepEqual(
-    nodeTests.args.slice(1),
+    nodeTests.args.slice(2),
     listTestFiles().map((name) => `scripts/${name}`),
   );
 
@@ -142,10 +177,12 @@ test("documentation wires core.hooksPath and describes every check-prepush step"
   assert.ok(guideLine, "docs/DEVELOPMENT.md lists node scripts/check-prepush.mjs");
   for (const token of [
     "위생 가드",
-    "전체 Node 시험",
     "Quick Look --locked",
+    "cargo fmt --all -- --check",
+    "엔진 빌드",
     "cargo check --workspace",
     "cargo clippy",
+    "전체 Node 시험",
     "Semgrep",
     "WebKit HWP 정렬",
     "WebKit CI 회귀",
@@ -159,17 +196,20 @@ test("check-prepush shared gates stay aligned with the CI workflow definitions",
   const ci = readText(".github/workflows/ci.yml");
   const ciFull = readText(".github/workflows/ci-full.yml");
   const steps = buildSteps();
+  const fmtStep = steps.find((step) => step.name === "Rust fmt");
+  const fmtCommand = `cargo ${fmtStep.args.join(" ")}`;
   const clippyStep = steps.find((step) => step.name === "Rust clippy");
   const clippyCommand = `cargo ${clippyStep.args.join(" ")}`;
 
   for (const [name, workflow] of [["ci.yml", ci], ["ci-full.yml", ciFull]]) {
     assert.ok(workflow.includes("node scripts/check-repo-hygiene.mjs"), `${name} runs the repository hygiene guard`);
+    assert.ok(workflow.includes(fmtCommand), `${name} runs the same fmt command as check-prepush`);
     assert.ok(workflow.includes(clippyCommand), `${name} runs the same clippy command as check-prepush`);
   }
   assert.match(ci, /node scripts\/check-commit-messages\.mjs/);
   assert.ok(ci.includes("node --test scripts/test-design-guard.mjs"), "ci.yml runs the design guard");
 
   const semgrepStep = steps.find((step) => step.name === "Semgrep");
-  assert.deepEqual(semgrepStep.args, ["scripts/check-security-local.mjs", "--semgrep-only"]);
+  assert.deepEqual(semgrepStep.args, ["scripts/check-security-local.mjs", "--semgrep-only", "--changed"]);
   assert.match(readText(".github/workflows/security.yml"), /semgrep"\s+scan/);
 });

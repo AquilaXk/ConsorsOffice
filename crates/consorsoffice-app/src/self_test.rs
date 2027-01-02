@@ -449,7 +449,7 @@ fn check_embedded_assets() -> Result<(), ConsorsOfficeError> {
     Ok(())
 }
 
-/// Executes deterministic end-to-end self-tests across all 4 crates and embedded WebUI assets.
+/// Executes deterministic end-to-end self-tests across the engine crates and embedded WebUI assets.
 pub fn run_self_test() -> Result<String, ConsorsOfficeError> {
     check_codec_roundtrips()?;
     check_sheet_and_formats()?;

@@ -11,7 +11,9 @@ ConsorsOffice는 개인 프로젝트입니다.
 
 This is a personal project. Issues are accepted only through the two issue forms, bug report and feature request; blank issues are not accepted. Feature requests are judged against the project's completeness criteria, and out-of-scope ones are closed with a reason. Questions, usage help and idea discussions go to [Discussions](https://github.com/AquilaXk/ConsorsOffice/discussions): Q&A for questions, Announcements for news, Ideas for idea discussions (turn a concrete idea into a feature request issue), Show and tell for use cases and General for everything else. Pull requests are not accepted. Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
-## 커밋 컨벤션
+## 커밋 컨벤션 (내부 개발 기준)
+
+외부 PR은 받지 않지만, 저장소 내부 커밋은 CI(`scripts/check-commit-messages.mjs`)가 아래 Conventional Commits 1.0.0 규칙을 검사합니다.
 
 커밋 제목은 Conventional Commits 1.0.0 형식인 `type(scope): subject`를 따릅니다. `scope`는 선택이며 소문자 모듈·영역으로 적고, 데이터 갱신은 `chore(data)`를 씁니다. `subject`는 영어 명령형으로 소문자로 시작하고 마침표 없이 72자 이내로 씁니다. 호환성 깨짐은 type/scope 뒤에 `!`를 붙입니다.
 

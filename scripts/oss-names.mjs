@@ -160,8 +160,23 @@ const STANDARD_IDENTIFIERS = STANDARD_IDENTIFIERS_B64.map((b64) => Buffer.from(b
 
 // A Rust symbol path (`crate::module::item`) in a profile table is a code identifier, not prose.
 const SYMBOL_PATH_PREFIX = /\b[A-Za-z0-9_]+(?=::)/g;
+const WORD_RUN_RE = /[A-Za-z0-9_.-]+/g;
 
-const digest = (word) => createHash("sha256").update(word.toLowerCase()).digest("hex");
+// Memoize lowercased token classification so hot repository-wide scans do not re-hash common words.
+// Values: null (clean), or { kind: 1 (NAME_HASHES) | 2 (MARKDOWN_NAME_HASHES), prefix: 8-hex }.
+const TOKEN_VERDICT_CACHE = new Map();
+const MAX_CACHE_ENTRIES = 200_000;
+
+function classifyToken(raw) {
+  const lower = raw.toLowerCase();
+  if (TOKEN_VERDICT_CACHE.has(lower)) return TOKEN_VERDICT_CACHE.get(lower);
+  const hash = createHash("sha256").update(lower).digest("hex");
+  let verdict = null;
+  if (NAME_HASHES.has(hash)) verdict = { kind: 1, prefix: hash.slice(0, 8) };
+  else if (MARKDOWN_NAME_HASHES.has(hash)) verdict = { kind: 2, prefix: hash.slice(0, 8) };
+  if (TOKEN_VERDICT_CACHE.size < MAX_CACHE_ENTRIES) TOKEN_VERDICT_CACHE.set(lower, verdict);
+  return verdict;
+}
 
 /** Content with its attribution header (if any) blanked, so line numbers stay the same. */
 export function withoutAttributionHeader(content) {
@@ -172,12 +187,24 @@ export function withoutAttributionHeader(content) {
   return [...lines.slice(0, end).map(() => ""), ...lines.slice(end)].join("\n");
 }
 
-/** Every word a run of word characters can be read as: the whole run and each part cut at `.` or `-`. */
-function* wordCandidates(run) {
+function matchRun(run, markdown) {
+  if (!run.includes(".") && !run.includes("-")) {
+    const verdict = classifyToken(run);
+    if (verdict && (verdict.kind === 1 || markdown)) return verdict.prefix;
+    return null;
+  }
   const parts = run.split(/([.-])/);
   for (let from = 0; from < parts.length; from += 2) {
-    for (let to = from; to < parts.length; to += 2) yield parts.slice(from, to + 1).join("");
+    let acc = parts[from];
+    let verdict = classifyToken(acc);
+    if (verdict && (verdict.kind === 1 || markdown)) return verdict.prefix;
+    for (let to = from + 2; to < parts.length; to += 2) {
+      acc += parts[to - 1] + parts[to];
+      verdict = classifyToken(acc);
+      if (verdict && (verdict.kind === 1 || markdown)) return verdict.prefix;
+    }
   }
+  return null;
 }
 
 /** 1-based line numbers and digest prefixes of rejected names in `content` of the tracked file `rel` (one hit per word run). */
@@ -185,22 +212,28 @@ export function ossNameHits(rel, content) {
   if (EXEMPT_BASENAMES.includes(rel.split("/").pop())) return [];
   if (EXEMPT_PREFIXES.some((prefix) => rel === prefix || rel.startsWith(prefix))) return [];
   const markdown = rel.endsWith(".md");
-  const rejected = markdown ? [NAME_HASHES, MARKDOWN_NAME_HASHES] : [NAME_HASHES];
   let text = withoutAttributionHeader(content);
-  if (markdown) text = text.replace(SYMBOL_PATH_PREFIX, "");
-  for (const identifier of STANDARD_IDENTIFIERS) text = text.split(identifier).join("");
+  if (markdown && text.includes("::")) text = text.replace(SYMBOL_PATH_PREFIX, "");
+  for (const identifier of STANDARD_IDENTIFIERS) {
+    if (text.includes(identifier)) text = text.split(identifier).join("");
+  }
   for (const entry of CI_PACKAGE_EXCEPTIONS) {
     if (entry.file !== rel) continue;
     for (const b64 of entry.tokensB64) {
-      text = text.split(Buffer.from(b64, "base64").toString("utf8")).join("");
+      const token = Buffer.from(b64, "base64").toString("utf8");
+      if (text.includes(token)) text = text.split(token).join("");
     }
   }
   const hits = [];
-  text.split("\n").forEach((line, index) => {
-    for (const [run] of line.matchAll(/[A-Za-z0-9_.-]+/g)) {
-      const hash = [...wordCandidates(run)].map(digest).find((d) => rejected.some((set) => set.has(d)));
-      if (hash) hits.push({ line: index + 1, hash: hash.slice(0, 8) });
+  const lines = text.split("\n");
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    WORD_RUN_RE.lastIndex = 0;
+    let match;
+    while ((match = WORD_RUN_RE.exec(line)) !== null) {
+      const prefix = matchRun(match[0], markdown);
+      if (prefix) hits.push({ line: index + 1, hash: prefix });
     }
-  });
+  }
   return hits;
 }

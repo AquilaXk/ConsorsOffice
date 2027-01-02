@@ -10,7 +10,7 @@
 |---|---|
 | 기기 | Apple M4 Pro, 12코어, 24 GiB |
 | OS | macOS 27.0.1 |
-| Rust | 로컬 rustc 1.98.1(릴리스 CI 고정값은 1.93.1이라 같지 않음), `cargo test --release`(기본 release 프로파일, 디버그 정보 없음) |
+| Rust | 당시 로컬 측정 rustc 1.98.1(현재 저장소 `rust-toolchain.toml`·CI 고정값은 1.93.1), `cargo test --release`(기본 release 프로파일, 디버그 정보 없음) |
 | rhwp | 고정 커밋 `1a76570`(0.8.7). 참조 앱이 쓰는 rhwp도 같은 커밋이라 엔진은 같다 |
 | 입력 | `fixtures/real-corpus/hwp/`·`fixtures/real-corpus/hwpx/`의 HWP·HWPX, 합성 300쪽 보고서(`pdf_export.rs`의 `report_page_svg`), 엔진용 합성 문서·시트·슬라이드 |
 
@@ -193,7 +193,7 @@ node scripts/bench-profile.mjs --suite desktop --case pdf_doc --input <hwp> --re
 
 - 구조화 인코딩 한 번(`encode_structured`): DOCX 11 ms, HWPX 15 ms, XLSX 62 ms, PPTX 13 ms. XLSX 저장 229 ms 중 열기가 47 ms이므로 저장 단계 약 180 ms가 인코딩 한 번(62 ms)의 약 3배다(병목 9).
 - 시트 재계산(`recalculate_all`, 수식 5열 구조): 1,000행 0.6 ms, 10,000행 7.5 ms, 50,000행 61 ms(시트 만들기 포함 총 3 / 34 / 223 ms, 50,000행 RSS 193 MB).
-- `consorsoffice-layout`의 `compute_layout`: 호출 100,000번에 72 ms(호출당 약 0.7 µs). 좌표 계산뿐이라 병목이 아니다.
+- `crates/consorsoffice-app/src/shell_layout.rs`(병합 전 `consorsoffice-layout`)의 `compute_layout`: 호출 100,000번에 72 ms(호출당 약 0.7 µs). 좌표 계산뿐이라 병목이 아니다.
 - 엔진 경로는 사용자가 느낄 만한 값(모두 0.35 초 이하)이 아니다. 실제 사용자 파일과 더 큰 입력은 못 쟀다.
 - Pages 파일 열기는 이 하네스에 입력이 없어 못 잼.
 
@@ -245,7 +245,7 @@ node scripts/bench-profile.mjs --suite desktop --case pdf_doc --input <hwp> --re
 
 참고(상위 10에 못 든 것):
 
-- 시트 `set_cell`의 수식 컴파일(`consorsoffice-sheet/src/parser.rs:867` `compile_formula_expr`)이 50,000행 시험의 포함 23.3%, `SheetEngine` 해제(`drop_glue`, `Expr` 트리)가 23.3%다. 사용자에게는 작은 값(50,000행 223 ms)이다.
+- 시트 `set_cell`의 수식 컴파일(`crates/consorsoffice-formats/src/sheet_engine/formula_ast.rs`, 병합 전 `consorsoffice-sheet` `compile_formula_expr`)이 50,000행 시험의 포함 23.3%, `SheetEngine` 해제(`drop_glue`, `Expr` 트리)가 23.3%다. 사용자에게는 작은 값(50,000행 223 ms)이다.
 - 프로세스당 한 번 드는 글꼴 DB 만들기는 20~30 ms다(`pdf_fonts.rs:40` `build_font_db`, 면을 전부 매핑하는 비용 포함). 콜드 상태(첫 실행)에서 시스템 글꼴 목록을 처음 읽을 때 360 ms까지 본 적이 있다(디스크 캐시 영향, 한 번 관측).
 - 저장·내보내기 단계의 `add_font_fallbacks`(`pdf_font_fallbacks.rs:307`)는 115쪽에 88 ms, 쪽당 약 0.8 ms로 작다.
 

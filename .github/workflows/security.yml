@@ -31,9 +31,8 @@ jobs:
 
       # Fails on a fixable CRITICAL or HIGH finding. `ignore-unfixed` keeps advisories that have no patched release
       # out of the gate (nothing to act on; the weekly Dependency Audit still lists them).
-      # Skipped: `target` and `node_modules` are build output and installed packages. The two upstream editor lock
-      # files hold `zip` 8.6.0 and `rustls` for the PDF import backend, a feature the build leaves off (PD-435), so
-      # they never reach a binary; the root Cargo.lock does. No other lock file of the checkout is skipped.
+      # Skipped: `target` and `node_modules` are build output and installed packages. No tracked lock file
+      # in the checkout is skipped.
       # The cache holds the vulnerability database, keyed by the action itself.
       - name: Scan the repository with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

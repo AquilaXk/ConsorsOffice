@@ -2,7 +2,7 @@ name: CI
 
 # Tiered push/PR fast gate (PD-536): runs fast checks, impacted Node suites, Rust fmt/Clippy when
 # Rust inputs change, and the representative WebKit DOM shard (1/4, plus full HWP WebKit steps when
-# HWP inputs change) sharing a single prebuilt HWP WASM bundle artifact from `hwp-bundle`.
+# HWP inputs change) sharing a single prebuilt hwp-studio editor bundle artifact from `hwp-bundle`.
 # The complete cross-platform suite runs nightly and before every release in ci-full.yml.
 on:
   push:
@@ -187,7 +187,7 @@ jobs:
       - name: Check Rust toolchain version
         run: cargo --version && rustc --version
 
-      - name: Verify dependency licenses (Cargo, npm, vendored, WASM)
+      - name: Verify dependency licenses (Cargo, npm, vendored)
         run: node scripts/verify-licenses.mjs
 
       - name: Check Rust formatting across workspace
@@ -196,9 +196,9 @@ jobs:
       - name: Run Rust Clippy lint gate across engine crates
         run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
 
-  # Dedicated HWP WASM prebuild and Linux debug engine artifact producer (PD-536): builds the
-  # hwp-studio WASM bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares them with
-  # `webkit-dom` and `webkit-dom-hwp` so browser jobs never rebuild or re-bundle WASM per shard.
+  # Dedicated hwp-studio editor bundle and Linux debug engine artifact producer (PD-536, PD-1095):
+  # builds the native-IPC hwp-studio bundle and `consorsoffice-app` once on Ubuntu 22.04 and shares
+  # them with `webkit-dom` and `webkit-dom-hwp` so browser jobs never rebuild per shard.
   hwp-bundle:
     name: hwp-bundle
     needs: [changes]
@@ -250,7 +250,7 @@ jobs:
       - name: Assert the Linux debug engine requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/debug/consorsoffice-app
 
-      - name: Upload prebuilt hwp-studio WASM editor bundle
+      - name: Upload prebuilt hwp-studio editor bundle
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: hwp-studio-bundle
@@ -288,7 +288,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Download prebuilt hwp-studio WASM editor bundle
+      - name: Download prebuilt hwp-studio editor bundle
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
@@ -300,7 +300,7 @@ jobs:
           name: consorsoffice-app-debug-linux
           path: target/debug
 
-      - name: Verify prebuilt WASM bundle and mark engine binary executable
+      - name: Verify prebuilt hwp-studio bundle and mark engine binary executable
         run: |
           chmod +x target/debug/consorsoffice-app
           node scripts/check-hwp-studio-bundle.mjs
@@ -373,7 +373,7 @@ jobs:
           if-no-files-found: ignore
 
   # Dedicated full HWP WebKit suite when HWP inputs change (or fail-open), reusing the prebuilt
-  # WASM bundle artifact from `hwp-bundle` without rebuilding WASM.
+  # hwp-studio bundle artifact from `hwp-bundle` without rebuilding.
   webkit-dom-hwp:
     name: webkit-dom-hwp
     needs: [changes, hwp-bundle]
@@ -393,7 +393,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Download prebuilt hwp-studio WASM editor bundle
+      - name: Download prebuilt hwp-studio editor bundle
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: hwp-studio-bundle
@@ -405,7 +405,7 @@ jobs:
           name: consorsoffice-app-debug-linux
           path: target/debug
 
-      - name: Verify prebuilt WASM bundle and mark engine binary executable
+      - name: Verify prebuilt hwp-studio bundle and mark engine binary executable
         run: |
           chmod +x target/debug/consorsoffice-app
           node scripts/check-hwp-studio-bundle.mjs

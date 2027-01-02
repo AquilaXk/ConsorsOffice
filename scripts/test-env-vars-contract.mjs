@@ -265,3 +265,18 @@ test("the environment contract is linked, tracked and registered as a guard test
   assert.ok(Number.isFinite(weights["test-env-vars-contract.mjs"]) && weights["test-env-vars-contract.mjs"] > 0);
   assert.ok(GUARD_TESTS.includes("test-env-vars-contract.mjs"));
 });
+
+test("documented EO_ONLY values match scripts/webkit-dom/support.mjs", () => {
+  const rows = new Map(parseDoc(readText(DOC_PATH)).map((row) => [row.name, row]));
+  const eoOnlyRow = rows.get("EO_ONLY");
+  assert.ok(eoOnlyRow, "EO_ONLY row exists in docs/environment-variables.md");
+  const documented = sorted([...eoOnlyRow.purpose.matchAll(/`([a-z0-9-]+)`/g)].map((m) => m[1]));
+  const support = readText(path.join(REPO, "scripts/webkit-dom/support.mjs"));
+  const fnMatch = /export function parseOnlyMode\(raw\)\s*\{([\s\S]*?)\n\}/.exec(support);
+  assert.ok(fnMatch, "parseOnlyMode exists in scripts/webkit-dom/support.mjs");
+  const allowedLine = fnMatch[1].split("\n").find((line) => line.includes('raw === "zoom"'));
+  assert.ok(allowedLine, "parseOnlyMode allowlist line exists");
+  const actual = sorted([...allowedLine.matchAll(/raw === "([a-z0-9-]+)"/g)].map((m) => m[1]));
+  assert.ok(actual.length >= 20, `expected >= 20 EO_ONLY modes, found ${actual.length}`);
+  assert.deepEqual(documented, actual, "docs/environment-variables.md EO_ONLY list must match scripts/webkit-dom/support.mjs");
+});

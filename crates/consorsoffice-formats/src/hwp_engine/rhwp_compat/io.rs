@@ -488,7 +488,7 @@ mod tests {
         .expect("pack doctype hwpx");
         let err = parse_bytes(&doctype_hwpx).expect_err("DOCTYPE must fail preflight");
         assert!(
-            err.to_string().contains("DOCTYPE") || err.to_string().contains("security violation"),
+            err.is_security_violation(),
             "expected DOCTYPE security rejection, got {err:?}"
         );
 
@@ -522,10 +522,7 @@ mod tests {
         ]);
         let err = parse_bytes(&traversal_zip).expect_err("ZIP-slip traversal must fail");
         assert!(
-            err.to_string()
-                .to_ascii_lowercase()
-                .contains("security violation")
-                || err.to_string().contains("경로"),
+            err.is_security_violation(),
             "expected traversal security rejection, got {err:?}"
         );
 

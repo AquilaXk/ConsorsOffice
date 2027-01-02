@@ -813,6 +813,7 @@ pub fn forecast_ets_stat_many(
         }
     }
     let model = fit_model_bounded(args, args.seasonality, budget)?;
+    charge_ops(budget, statistic_types.len())?;
     let mut cached_stats = None;
     statistic_types
         .iter()

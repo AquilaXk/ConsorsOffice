@@ -552,7 +552,7 @@ function isModulePackageDir(dir, cache) {
     return isModule;
   }
   const parent = path.dirname(dir);
-  if (parent === dir || !dir.startsWith(ROOT)) {
+  if (parent === dir || (dir !== ROOT && !dir.startsWith(`${ROOT}${path.sep}`))) {
     cache.set(dir, false);
     return false;
   }

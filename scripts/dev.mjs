@@ -237,7 +237,7 @@ export function buildPlan(opts, { root = ROOT, bundlePresent = hasHwpStudioBundl
     const paths = changedPaths ?? detectChangedPaths(root, opts.baseRef);
     const plan = buildPushPlan({ changedPaths: paths, allTestNames: listTestFiles(), weights: loadWeights() });
     steps.push({
-      name: `Node scoped tests (${plan.selectedTests.length} files, ${plan.classification.reason})`,
+      name: `Node scoped tests (${plan.selectedTests.length} files, ${plan.scopeSummary})`,
       command: process.execPath,
       args: ["--test", `--test-concurrency=${opts.concurrency}`, ...plan.selectedTests.map((name) => `scripts/${name}`)],
     });

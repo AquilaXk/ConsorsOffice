@@ -168,7 +168,8 @@ pub fn map_hwp2x_error(err: HwpEngineError, fallback_fmt: DocumentFormat) -> Con
             "한글 문서가 보안 상한을 초과했습니다: {msg}"
         ));
     }
-    if lower.contains("traversal")
+    if err.is_security_violation()
+        || lower.contains("traversal")
         || lower.contains("zip-slip")
         || lower.contains("dtd")
         || lower.contains("doctype")

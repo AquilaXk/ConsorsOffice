@@ -75,4 +75,10 @@ test("dev.mjs test-ui and --dry-run reference existing scripts and exit cleanly"
   assert.equal(res.status, 0, res.stderr);
   assert.match(res.stdout, /\[dry-run\] verify toolchains/);
   assert.match(res.stdout, /\[dry-run\] repo hygiene/);
+
+  const fastSteps = buildPlan(parseArgs(["test-fast"]), { root: REPO, changedPaths: ["README.md"] });
+  assert.match(fastSteps[0].name, /^Node scoped tests \(\d+ files, /);
+  const fastDry = spawnSync(process.execPath, ["scripts/dev.mjs", "test-fast", "--dry-run"], { cwd: REPO, encoding: "utf8" });
+  assert.equal(fastDry.status, 0, fastDry.stderr);
+  assert.match(fastDry.stdout, /\[dry-run\] Node scoped tests/);
 });

@@ -9,6 +9,7 @@ mod app_quit;
 mod audit_log;
 mod confirm_dialog;
 mod conflict_recovery;
+mod copilot;
 mod copilot_http;
 mod copilot_keychain;
 mod copilot_shared;

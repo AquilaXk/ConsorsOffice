@@ -85,6 +85,7 @@ const CLI_CONTRACT = {
   "capture-site-media.mjs": { options: ["--only", "--ids", "--scheme", "--include-copilot", "--no-dotenv", "--out"] },
   "cargo-audit-report.mjs": { options: ["--report", "--allowlist"] },
   "cargo-cache-key.mjs": {},
+  "check-bundle-size.mjs": { options: ["--kind", "--label", "--name", "--nolto"] },
   "check-commit-messages.mjs": {},
   "check-hwp-studio-bundle.mjs": {},
   "check-linux-glibc.mjs": { options: ["--ceiling"] },

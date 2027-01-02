@@ -156,6 +156,7 @@ Cargo·rustc가 빌드 때 주입하는 `CARGO_*`·`OUT_DIR` 값과 화면 빌�
 | `ARCHS` | CI | 행렬 값 | 아니오 | macOS 릴리스 빌드의 아키텍처 목록. | `.github/workflows/release.yml` |
 | `BASE_SHA` | CI | 이벤트 base | 아니오 | 영향 범위와 커밋 검사의 기준 커밋. | `.github/workflows/ci.yml`, `scripts/ci-select-scope.mjs` |
 | `CARGO_AUDIT_VERSION` | CI | `0.23.0` | 아니오 | 감사 도구 고정 버전과 캐시 키. | `.github/workflows/dependency-audit.yml` |
+| `CARGO_DENY_VERSION` | CI | `0.22.3` | 아니오 | 라이선스·취약점·중복 차단 도구 고정 버전과 캐시 키. | `.github/workflows/dependency-audit.yml` |
 | `CARGO_INCREMENTAL` | CI | `0` | 아니오 | 야간 fuzz 빌드에서 증분 컴파일을 꺼 캐시 팽창을 막는다. | `.github/workflows/fuzz-smoke.yml` |
 | `CARGO_NET_RETRY` | CI | `10` | 아니오 | Cargo 네트워크 재시도 횟수. | `.github/workflows/ci.yml` |
 | `CARGO_PROFILE_DEV_DEBUG` | CI | `0` | 아니오 | 개발 프로필 디버그 정보를 꺼 빌드 산출물을 줄인다. | `.github/workflows/ci.yml` |

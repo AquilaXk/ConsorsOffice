@@ -707,12 +707,187 @@
     return changed;
   }
 
+  const ONNARA_MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+  const ONNARA_MULTIPAGE_TABLE_MIN_ROWS = 15;
+  const ONNARA_STANDARD_FONT_KEYS = new Set([
+    "함초롬바탕", "함초롬돋움", "휴먼명조", "휴먼고딕", "휴먼매직체",
+    "맑은고딕", "malgungothic", "바탕", "바탕체", "batang",
+    "돋움", "돋움체", "dotum", "굴림", "굴림체", "gulim",
+    "궁서", "궁서체", "gungsuh", "나눔고딕", "nanumgothic",
+    "나눔명조", "nanummyeongjo", "본고딕", "notosanskr", "notoserifkr",
+    "신명조", "견명조", "중고딕",
+    "arial", "timesnewroman", "calibri", "cambria", "georgia",
+    "sansserif", "serif", "monospace",
+  ]);
+
+  function normalizeOnnaraFontKey(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/^['"]+|['"]+$/g, "")
+      .toLowerCase()
+      .replace(/[\s\-_]+/g, "");
+  }
+
+  function estimateDataUriBytes(src) {
+    const s = String(src || "");
+    if (!s.startsWith("data:")) return 0;
+    const commaIdx = s.indexOf(",");
+    if (commaIdx < 0) return 0;
+    const meta = s.slice(0, commaIdx).toLowerCase();
+    const body = s.slice(commaIdx + 1);
+    return meta.includes(";base64") ? Math.floor((body.length * 3) / 4) : body.length;
+  }
+
+  function tableHasRepeatHeader(tableEl) {
+    const headerRowsAttr = Number(tableEl?.dataset?.eoHeaderRows ?? tableEl?.getAttribute?.("data-eo-header-rows") ?? 0);
+    if (Number.isFinite(headerRowsAttr) && headerRowsAttr > 0) return true;
+    const repeatFlag = String(tableEl?.dataset?.eoRepeatHeader ?? tableEl?.getAttribute?.("data-eo-repeat-header") ?? "").toLowerCase();
+    if (repeatFlag === "true" || repeatFlag === "1") return true;
+    const thead = tableEl?.querySelector?.("thead");
+    if (thead && (thead.querySelectorAll?.("tr")?.length || 0) > 0) return true;
+    return false;
+  }
+
+  /**
+   * Onnara e-approval preflight check engine (non-visual):
+   * 1) 5 MiB attachment budget, 2) non-embedded non-standard font detection,
+   * 3) multi-page table repeat-header check.
+   */
+  function lintOnnaraPreflight(editor, options = {}) {
+    const maxAttachmentBytes = Number.isFinite(Number(options?.maxAttachmentBytes)) && Number(options.maxAttachmentBytes) > 0
+      ? Math.floor(Number(options.maxAttachmentBytes))
+      : ONNARA_MAX_ATTACHMENT_BYTES;
+    const multipageTableMinRows = Number.isFinite(Number(options?.multipageTableMinRows)) && Number(options.multipageTableMinRows) >= 2
+      ? Math.floor(Number(options.multipageTableMinRows))
+      : ONNARA_MULTIPAGE_TABLE_MIN_ROWS;
+    const embeddedKeys = new Set(
+      (Array.isArray(options?.embeddedFonts) ? options.embeddedFonts : [])
+        .map(normalizeOnnaraFontKey)
+        .filter(Boolean),
+    );
+
+    const issues = [];
+    const nonEmbeddedFonts = [];
+    const missingRepeatHeaderTables = [];
+    const seenFonts = new Set();
+    let truncated = false;
+    const pushIssue = (issue) => {
+      if (issues.length >= MAX_LINT_ISSUES) {
+        truncated = true;
+        return false;
+      }
+      issues.push(issue);
+      return true;
+    };
+
+    const explicitBytes = Number.isFinite(Number(options?.documentBytes)) && Number(options.documentBytes) >= 0
+      ? Math.floor(Number(options.documentBytes))
+      : 0;
+    let inlineMediaBytes = 0;
+    if (editor && typeof editor.querySelectorAll === "function") {
+      for (const img of editor.querySelectorAll("img")) {
+        inlineMediaBytes += estimateDataUriBytes(img.getAttribute?.("src") || img.src || "");
+      }
+    }
+    const documentBytes = Math.max(explicitBytes, inlineMediaBytes);
+    const attachmentBudgetExceeded = documentBytes > maxAttachmentBytes;
+    if (attachmentBudgetExceeded) {
+      const actualMb = (documentBytes / (1024 * 1024)).toFixed(2);
+      const limitMb = (maxAttachmentBytes / (1024 * 1024)).toFixed(2);
+      pushIssue({
+        kind: "attachmentSizeExceeded",
+        blockIndex: null,
+        targetId: "attachment-size",
+        message: `문서 크기(${actualMb}MB, ${documentBytes}바이트)가 온나라 전자결재 첨부 한도(${limitMb}MB, ${maxAttachmentBytes}바이트)를 초과했습니다.`,
+      });
+    }
+
+    const inspectFontList = (rawFontSpec, blockIndex) => {
+      const raw = String(rawFontSpec || "").trim();
+      if (!raw) return true;
+      const primary = raw.split(",")[0].trim().replace(/^['"]+|['"]+$/g, "");
+      if (!primary || primary.startsWith("+")) return true;
+      const key = normalizeOnnaraFontKey(primary);
+      if (!key || ONNARA_STANDARD_FONT_KEYS.has(key) || embeddedKeys.has(key)) return true;
+      if (seenFonts.has(key)) return true;
+      seenFonts.add(key);
+      nonEmbeddedFonts.push(primary);
+      return pushIssue({
+        kind: "nonEmbeddedFont",
+        blockIndex,
+        targetId: Number.isInteger(blockIndex) ? `font-block-${blockIndex}` : "font-doc",
+        message: `미포함 비표준 글꼴('${primary}')이 사용되었습니다. 온나라 전자결재 호환을 위해 글꼴을 포함하거나 표준 글꼴(함초롬바탕·맑은 고딕 등)로 변경하세요.`,
+      });
+    };
+
+    if (Array.isArray(options?.fonts)) {
+      for (const f of options.fonts) {
+        if (!inspectFontList(f, null)) break;
+      }
+    }
+
+    if (editor && !truncated) {
+      const flow = host.__CONSORSOFFICE_DOC_WORD_COLUMNS__?.flowBlocks?.(editor) || editor.children || [];
+      let blockIdx = 0;
+      for (const child of flow) {
+        if (isSkippedDocChild(child)) continue;
+        const idx = blockIdx++;
+        const fontCandidates = [
+          child.style?.fontFamily,
+          child.dataset?.eoFont,
+          child.getAttribute?.("face"),
+        ];
+        for (const fc of fontCandidates) {
+          if (!inspectFontList(fc, idx)) break;
+        }
+        if (truncated) break;
+        if (typeof child.querySelectorAll === "function") {
+          for (const sub of child.querySelectorAll("[style], [data-eo-font], font[face]")) {
+            const subFont = sub.style?.fontFamily || sub.dataset?.eoFont || sub.getAttribute?.("face") || "";
+            if (!inspectFontList(subFont, idx)) break;
+          }
+        }
+        if (truncated) break;
+        const tag = String(child.tagName || "").toUpperCase();
+        if (tag === "TABLE") {
+          const rows = Array.from(child.querySelectorAll?.("tr") || []).filter(
+            (row) => row.dataset?.eoPgArtifact === undefined,
+          );
+          if (rows.length >= multipageTableMinRows && !tableHasRepeatHeader(child)) {
+            missingRepeatHeaderTables.push(idx);
+            if (!pushIssue({
+              kind: "missingRepeatHeader",
+              blockIndex: idx,
+              targetId: `table-${idx}`,
+              message: `다중 쪽 표(블록 ${idx}, ${rows.length}행)에 제목 행 반복(header_rows)이 설정되지 않았습니다.`,
+            })) break;
+          }
+        }
+      }
+    }
+
+    return {
+      ok: issues.length === 0,
+      documentBytes,
+      maxAttachmentBytes,
+      attachmentBudgetExceeded,
+      nonEmbeddedFonts,
+      missingRepeatHeaderTables,
+      issueCount: issues.length,
+      truncated,
+      issues,
+    };
+  }
+
   host.__CONSORSOFFICE_LAYOUT_LINT_ENGINE__ = {
     KIND_LABELS,
+    ONNARA_MAX_ATTACHMENT_BYTES,
+    ONNARA_MULTIPAGE_TABLE_MIN_ROWS,
     containsTemplateToken,
     createCollector,
     lintSlides,
     lintDocument,
+    lintOnnaraPreflight,
     inspectDocPrivacy,
     removeDocPrivacy,
   };

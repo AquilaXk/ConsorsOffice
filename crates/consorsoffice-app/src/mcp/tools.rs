@@ -163,7 +163,8 @@ fn run_layout_lint_schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS }
+            "path": { "type": "string", "minLength": 1, "maxLength": MAX_PATH_CHARS },
+            "onnara_preflight": { "type": "boolean" }
         },
         "additionalProperties": false
     })
@@ -1006,16 +1007,41 @@ fn exec_run_layout_lint(
 ) -> Result<String, McpToolError> {
     let path = resolve_target_path(args, policy)?;
     let (bytes, file_name) = read_target_bytes(&path)?;
+    let run_onnara = args
+        .get("onnara_preflight")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     let (decoded, _, deck_opt) =
         UniversalFormatConverter::decode_rich_full(&bytes, file_name.as_deref())
             .map_err(|err| McpToolError::Execution(err.to_string()))?;
     let format_name = format!("{:?}", decoded.format).to_ascii_lowercase();
-    let report = match decoded.content {
-        DecodedContent::Document(doc) => consorsoffice_formats::lint_document(&doc),
-        DecodedContent::Slides(slides) => match deck_opt.as_ref() {
-            Some(deck) => consorsoffice_formats::lint_slide_deck(deck),
-            None => consorsoffice_formats::lint_legacy_slides(&slides),
-        },
+    let (report, onnara_opt) = match decoded.content {
+        DecodedContent::Document(doc) => {
+            let layout_report = consorsoffice_formats::lint_document(&doc);
+            let onnara = if run_onnara {
+                let embedded_fonts =
+                    consorsoffice_formats::extract_embedded_font_names_from_archive(&bytes);
+                let cfg = consorsoffice_formats::OnnaraPreflightConfig {
+                    embedded_fonts,
+                    ..consorsoffice_formats::OnnaraPreflightConfig::default()
+                };
+                Some(consorsoffice_formats::preflight_onnara_document(
+                    &doc,
+                    bytes.len(),
+                    &cfg,
+                ))
+            } else {
+                None
+            };
+            (layout_report, onnara)
+        }
+        DecodedContent::Slides(slides) => {
+            let layout_report = match deck_opt.as_ref() {
+                Some(deck) => consorsoffice_formats::lint_slide_deck(deck),
+                None => consorsoffice_formats::lint_legacy_slides(&slides),
+            };
+            (layout_report, None)
+        }
         _ => {
             return Err(McpToolError::Execution(
                 "run_layout_lint는 문서(DOCX/HWPX/ODT 등) 또는 프레젠테이션(PPTX/ODP)에서만 실행할 수 있습니다."
@@ -1035,6 +1061,33 @@ fn exec_run_layout_lint(
         .cloned()
         .unwrap_or_default();
     lint_obj.insert("format".to_string(), Value::String(format_name));
+    if let Some(onnara) = onnara_opt {
+        let onnara_issues: Vec<Value> = onnara
+            .issues
+            .iter()
+            .map(|issue| {
+                json!({
+                    "kind": issue.kind.as_str(),
+                    "blockIndex": issue.block_index,
+                    "targetId": issue.target_id,
+                    "message": issue.message,
+                })
+            })
+            .collect();
+        lint_obj.insert(
+            "onnaraPreflight".to_string(),
+            json!({
+                "ok": onnara.ok,
+                "documentBytes": onnara.document_bytes,
+                "maxAttachmentBytes": onnara.max_attachment_bytes,
+                "attachmentBudgetExceeded": onnara.attachment_budget_exceeded,
+                "nonEmbeddedFonts": onnara.non_embedded_fonts,
+                "missingRepeatHeaderTables": onnara.missing_repeat_header_tables,
+                "truncated": onnara.truncated,
+                "issues": onnara_issues,
+            }),
+        );
+    }
     clamp_output(Value::Object(lint_obj).to_string())
 }
 

@@ -1377,13 +1377,11 @@ test("Data integrity: collectDocDeltaIndices guards out-of-bounds/mixed append, 
       afterBlocks: [{ index: 4, node: { t: "el", tag: "p", children: [{ t: "text", v: "sparse-after" }] } }],
     },
   });
-  await revStore.revertAiRevision(revNoSnap.id);
+  const revertRes = await revStore.revertAiRevision(revNoSnap.id);
+  assert.equal(revertRes.ok, false, "sparse-index hole without fallback snapshot must fail closed instead of shifting indices");
   const nodesAfter = docTabStore.DOC.editorNodes;
-  assert.equal(nodesAfter.length, 2, "sparse-index append clamps to contiguous array length without gaps");
-  for (let i = 0; i < nodesAfter.length; i += 1) {
-    assert.notEqual(nodesAfter[i], undefined, `docTabStore.DOC.editorNodes[${i}] must not be a sparse undefined hole`);
-  }
-  assert.equal(nodesAfter[1]?.children?.[0]?.v, "sparse-before");
+  assert.equal(nodesAfter.length, 1, "docTabStore.DOC.editorNodes must stay untouched when failing closed");
+  assert.equal(nodesAfter[0]?.children?.[0]?.v, "p0");
   assert.equal(restoredSnapCount, 0);
 });
 

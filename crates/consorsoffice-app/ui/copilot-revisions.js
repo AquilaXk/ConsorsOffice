@@ -1193,9 +1193,7 @@
           expectedIdx += 1;
         }
         if (wouldCreateHole) {
-          const rev = entries[targetIdx];
-          const hasFallbackSnap = targetMode === "before" ? Boolean(rev?.beforeSnapshot) : Boolean(rev?.afterSnapshot);
-          if (hasFallbackSnap) return null;
+          return null;
         }
         for (const item of targetPatch.afterBlocks) {
           const prevNode = item.index < origLen ? nodes[item.index] : undefined;

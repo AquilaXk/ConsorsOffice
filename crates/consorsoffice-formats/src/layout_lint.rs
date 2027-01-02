@@ -1492,3 +1492,503 @@ pub fn lint_document(doc: &RichDocument) -> LayoutLintReport {
 
     report
 }
+
+/// Standard Onnara e-approval attachment size limit (5 MiB).
+pub const ONNARA_MAX_ATTACHMENT_BYTES: usize = 5 * 1024 * 1024;
+/// Minimum row count for a document table to require repeat-header rows across pages.
+pub const ONNARA_MULTIPAGE_TABLE_MIN_ROWS: usize = 15;
+/// Approximate minimum single-row height in points for height-based multi-page table detection.
+const ONNARA_MIN_ROW_HEIGHT_PT: f64 = 18.0;
+
+/// Korean public-sector and OS-installed safe fonts that do not require font embedding in Onnara.
+const ONNARA_STANDARD_FONTS: [&str; 36] = [
+    "함초롬바탕",
+    "함초롬돋움",
+    "휴먼명조",
+    "휴먼고딕",
+    "휴먼매직체",
+    "맑은 고딕",
+    "malgun gothic",
+    "바탕",
+    "바탕체",
+    "batang",
+    "돋움",
+    "돋움체",
+    "dotum",
+    "굴림",
+    "굴림체",
+    "gulim",
+    "궁서",
+    "궁서체",
+    "gungsuh",
+    "나눔고딕",
+    "nanumgothic",
+    "나눔명조",
+    "nanummyeongjo",
+    "본고딕",
+    "noto sans kr",
+    "noto serif kr",
+    "신명조",
+    "견명조",
+    "중고딕",
+    "arial",
+    "times new roman",
+    "calibri",
+    "cambria",
+    "georgia",
+    "sans-serif",
+    "serif",
+];
+
+/// Configurable inputs for [`preflight_onnara_document`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnnaraPreflightConfig {
+    pub max_attachment_bytes: usize,
+    pub multipage_table_min_rows: usize,
+    /// Font names (or font file stems) already embedded inside the document package.
+    pub embedded_fonts: Vec<String>,
+}
+
+impl Default for OnnaraPreflightConfig {
+    fn default() -> Self {
+        Self {
+            max_attachment_bytes: ONNARA_MAX_ATTACHMENT_BYTES,
+            multipage_table_min_rows: ONNARA_MULTIPAGE_TABLE_MIN_ROWS,
+            embedded_fonts: Vec::new(),
+        }
+    }
+}
+
+/// Issue categories checked by Onnara e-approval preflight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OnnaraIssueKind {
+    AttachmentSizeExceeded,
+    NonEmbeddedFont,
+    MissingRepeatHeader,
+}
+
+impl OnnaraIssueKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::AttachmentSizeExceeded => "attachmentSizeExceeded",
+            Self::NonEmbeddedFont => "nonEmbeddedFont",
+            Self::MissingRepeatHeader => "missingRepeatHeader",
+        }
+    }
+}
+
+/// Single diagnostic produced by [`preflight_onnara_document`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnnaraPreflightIssue {
+    pub kind: OnnaraIssueKind,
+    pub block_index: Option<usize>,
+    pub target_id: String,
+    pub message: String,
+}
+
+/// Structured Onnara e-approval preflight report.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OnnaraPreflightReport {
+    pub ok: bool,
+    pub document_bytes: usize,
+    pub max_attachment_bytes: usize,
+    pub attachment_budget_exceeded: bool,
+    pub non_embedded_fonts: Vec<String>,
+    pub missing_repeat_header_tables: Vec<usize>,
+    pub issues: Vec<OnnaraPreflightIssue>,
+    pub truncated: bool,
+}
+
+impl OnnaraPreflightReport {
+    fn push(&mut self, issue: OnnaraPreflightIssue) -> bool {
+        if self.issues.len() >= MAX_LINT_ISSUES {
+            self.truncated = true;
+            return false;
+        }
+        self.issues.push(issue);
+        self.ok = false;
+        true
+    }
+}
+
+#[inline]
+fn normalize_font_key(raw: &str) -> String {
+    let trimmed = raw
+        .trim()
+        .trim_matches(|c| matches!(c, '\'' | '"' | ' ' | '\t'));
+    let lower = trimmed.to_ascii_lowercase();
+    let mut out = String::with_capacity(lower.len());
+    for ch in lower.chars() {
+        if ch != ' ' && ch != '-' && ch != '_' {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn is_standard_onnara_font(raw: &str) -> bool {
+    let key = normalize_font_key(raw);
+    if key.is_empty() || key == "monospace" {
+        return true;
+    }
+    ONNARA_STANDARD_FONTS
+        .iter()
+        .any(|std_font| normalize_font_key(std_font) == key)
+}
+
+fn collect_explicit_fonts_from_runs(
+    runs: &[crate::RichRun],
+    block_idx: Option<usize>,
+    embedded_keys: &HashSet<String>,
+    seen_non_embedded: &mut HashSet<String>,
+    report: &mut OnnaraPreflightReport,
+) -> bool {
+    for run in runs {
+        if is_deleted_run(run) {
+            continue;
+        }
+        for raw_font in [
+            run.font.as_deref(),
+            run.font_east_asia.as_deref(),
+            run.font_face.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let trimmed = raw_font.trim();
+            if !is_explicit_font_name(trimmed) || is_standard_onnara_font(trimmed) {
+                continue;
+            }
+            let key = normalize_font_key(trimmed);
+            if key.is_empty() || embedded_keys.contains(&key) {
+                continue;
+            }
+            if seen_non_embedded.insert(key) {
+                report.non_embedded_fonts.push(trimmed.to_string());
+                let target_id = match block_idx {
+                    Some(idx) => format!("font-block-{idx}"),
+                    None => "font-frame".to_string(),
+                };
+                if !report.push(OnnaraPreflightIssue {
+                    kind: OnnaraIssueKind::NonEmbeddedFont,
+                    block_index: block_idx,
+                    target_id,
+                    message: format!(
+                        "미포함 비표준 글꼴('{trimmed}')이 사용되었습니다. 온나라 전자결재 호환을 위해 글꼴을 포함하거나 표준 글꼴(함초롬바탕·맑은 고딕 등)로 변경하세요."
+                    ),
+                }) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Extracts embedded font file stems from a ZIP-based office package (`.docx`, `.hwpx`, `.odt`)
+/// using bounded Fail-Closed ZIP verification. Returns an empty list for non-ZIP inputs.
+pub fn extract_embedded_font_names_from_archive(bytes: &[u8]) -> Vec<String> {
+    if bytes.len() < 4 || &bytes[..2] != b"PK" {
+        return Vec::new();
+    }
+    let Ok(paths) = crate::ZipArchiveCodec::verify(bytes, &crate::ZipSecurityPolicy::default())
+    else {
+        return Vec::new();
+    };
+    let mut fonts = Vec::new();
+    let mut seen = HashSet::new();
+    for path in paths {
+        let lower = path.to_ascii_lowercase();
+        let is_font_file = lower.ends_with(".ttf")
+            || lower.ends_with(".otf")
+            || lower.ends_with(".woff")
+            || lower.ends_with(".woff2")
+            || lower.ends_with(".odttf")
+            || lower.ends_with(".ttc");
+        if !is_font_file {
+            continue;
+        }
+        let file_name = path.rsplit('/').next().unwrap_or(&path);
+        let stem = file_name
+            .rsplit_once('.')
+            .map_or(file_name, |(s, _)| s)
+            .trim();
+        let key = normalize_font_key(stem);
+        if !key.is_empty() && seen.insert(key) {
+            fonts.push(stem.to_string());
+        }
+    }
+    fonts
+}
+
+/// Runs Onnara e-approval preflight checks with default thresholds (5 MiB attachment budget,
+/// 15-row multi-page table repeat-header check, non-embedded font detection).
+pub fn preflight_onnara_document_default(
+    doc: &RichDocument,
+    document_bytes: usize,
+) -> OnnaraPreflightReport {
+    preflight_onnara_document(doc, document_bytes, &OnnaraPreflightConfig::default())
+}
+
+/// Runs Onnara e-approval preflight checks on a [`RichDocument`]:
+/// 1. 5 MiB attachment size budget (`document_bytes` and embedded media payload sum),
+/// 2. Non-embedded non-standard font detection across body, table cells, and headers/footers,
+/// 3. Multi-page table repeat-header (`header_rows >= 1`) check.
+pub fn preflight_onnara_document(
+    doc: &RichDocument,
+    document_bytes: usize,
+    config: &OnnaraPreflightConfig,
+) -> OnnaraPreflightReport {
+    let mut report = OnnaraPreflightReport {
+        ok: true,
+        document_bytes,
+        max_attachment_bytes: config.max_attachment_bytes,
+        ..OnnaraPreflightReport::default()
+    };
+
+    // 1. Attachment 5 MiB budget check (explicit byte size or embedded image payload sum).
+    let mut embedded_media_bytes = 0usize;
+    for block in &doc.blocks {
+        match block {
+            RichBlock::Image(img) => {
+                embedded_media_bytes = embedded_media_bytes.saturating_add(img.bytes().len());
+            }
+            RichBlock::Table(t) => {
+                for ci in &t.cell_images {
+                    embedded_media_bytes =
+                        embedded_media_bytes.saturating_add(ci.image.bytes().len());
+                }
+            }
+            _ => {}
+        }
+    }
+    let effective_bytes = document_bytes.max(embedded_media_bytes);
+    report.document_bytes = effective_bytes;
+    if effective_bytes > config.max_attachment_bytes {
+        report.attachment_budget_exceeded = true;
+        let actual_mb = effective_bytes as f64 / (1024.0 * 1024.0);
+        let limit_mb = config.max_attachment_bytes as f64 / (1024.0 * 1024.0);
+        if !report.push(OnnaraPreflightIssue {
+            kind: OnnaraIssueKind::AttachmentSizeExceeded,
+            block_index: None,
+            target_id: "attachment-size".to_string(),
+            message: format!(
+                "문서 크기({actual_mb:.2}MB, {effective_bytes}바이트)가 온나라 전자결재 첨부 한도({limit_mb:.2}MB, {}바이트)를 초과했습니다.",
+                config.max_attachment_bytes
+            ),
+        }) {
+            return report;
+        }
+    }
+
+    // 2. Non-embedded font detection across headers/footers and document blocks.
+    let embedded_keys: HashSet<String> = config
+        .embedded_fonts
+        .iter()
+        .map(|f| normalize_font_key(f))
+        .filter(|k| !k.is_empty())
+        .collect();
+    let mut seen_non_embedded: HashSet<String> = HashSet::new();
+
+    for zone in [
+        &doc.page_frame.header,
+        &doc.page_frame.footer,
+        &doc.page_frame.first_header,
+        &doc.page_frame.first_footer,
+        &doc.page_frame.even_header,
+        &doc.page_frame.even_footer,
+    ] {
+        for para in zone {
+            if !collect_explicit_fonts_from_runs(
+                &para.runs,
+                None,
+                &embedded_keys,
+                &mut seen_non_embedded,
+                &mut report,
+            ) {
+                return report;
+            }
+        }
+    }
+
+    // Page content height for multi-page table estimation.
+    let paper = doc.page_frame.paper.unwrap_or(RichPaper::A4);
+    let paper_h_pt = f64::from(paper.height) / TWIPS_PER_PT;
+    let (top_pt, bottom_pt) = match doc.page_frame.margins {
+        Some(m) => (
+            f64::from(m.top) / TWIPS_PER_PT,
+            f64::from(m.bottom) / TWIPS_PER_PT,
+        ),
+        None => (DEFAULT_A4_MARGIN_PT, DEFAULT_A4_MARGIN_PT),
+    };
+    let content_h_pt = (paper_h_pt - top_pt - bottom_pt).max(1.0);
+
+    for (idx, block) in doc.blocks.iter().enumerate() {
+        match block {
+            RichBlock::Paragraph(p) => {
+                if !collect_explicit_fonts_from_runs(
+                    &p.runs,
+                    Some(idx),
+                    &embedded_keys,
+                    &mut seen_non_embedded,
+                    &mut report,
+                ) {
+                    return report;
+                }
+            }
+            RichBlock::Table(t) => {
+                for cp in &t.cell_paragraphs {
+                    for p in &cp.paragraphs {
+                        if !collect_explicit_fonts_from_runs(
+                            &p.runs,
+                            Some(idx),
+                            &embedded_keys,
+                            &mut seen_non_embedded,
+                            &mut report,
+                        ) {
+                            return report;
+                        }
+                    }
+                }
+                // 3. Multi-page table repeat-header check.
+                let row_count = t.rows.len();
+                let est_height_pt = row_count as f64 * ONNARA_MIN_ROW_HEIGHT_PT;
+                let is_multi_page_candidate = row_count >= config.multipage_table_min_rows
+                    || (row_count >= 2 && est_height_pt > content_h_pt);
+                if is_multi_page_candidate && t.header_rows == 0 {
+                    report.missing_repeat_header_tables.push(idx);
+                    if !report.push(OnnaraPreflightIssue {
+                        kind: OnnaraIssueKind::MissingRepeatHeader,
+                        block_index: Some(idx),
+                        target_id: format!("table-{idx}"),
+                        message: format!(
+                            "다중 쪽 표(블록 {idx}, {row_count}행)에 제목 행 반복(header_rows)이 설정되지 않았습니다."
+                        ),
+                    }) {
+                        return report;
+                    }
+                }
+            }
+            RichBlock::Image(_) | RichBlock::ExternalImage(_) | RichBlock::Chart(_) => {}
+        }
+    }
+
+    report
+}
+
+#[cfg(test)]
+mod onnara_preflight_tests {
+    use super::*;
+    use crate::{RichRun, RichTable, ZipArchiveCodec};
+
+    fn make_table(row_count: usize, header_rows: u32) -> RichTable {
+        let rows = (0..row_count)
+            .map(|r| vec![format!("항목 {r}"), format!("값 {r}")])
+            .collect();
+        let mut table = RichTable::new(rows);
+        table.header_rows = header_rows;
+        table
+    }
+
+    #[test]
+    fn onnara_preflight_passes_compliant_document() {
+        let doc = RichDocument {
+            title: "기안문".to_string(),
+            blocks: vec![
+                RichBlock::Paragraph(Box::new(RichParagraph {
+                    runs: vec![RichRun {
+                        text: "공문서 본문".to_string(),
+                        font: Some("함초롬바탕".to_string()),
+                        font_east_asia: Some("맑은 고딕".to_string()),
+                        ..RichRun::default()
+                    }],
+                    ..RichParagraph::default()
+                })),
+                RichBlock::Table(make_table(18, 1)),
+            ],
+            ..RichDocument::default()
+        };
+        let report = preflight_onnara_document_default(&doc, 256 * 1024);
+        assert!(report.ok, "compliant doc should pass: {:?}", report.issues);
+        assert!(!report.attachment_budget_exceeded);
+        assert!(report.non_embedded_fonts.is_empty());
+        assert!(report.missing_repeat_header_tables.is_empty());
+    }
+
+    #[test]
+    fn onnara_preflight_flags_5mb_budget_non_embedded_fonts_and_multipage_table_headers() {
+        let mut doc = RichDocument {
+            title: "첨부초과".to_string(),
+            blocks: vec![
+                RichBlock::Paragraph(Box::new(RichParagraph {
+                    runs: vec![RichRun {
+                        text: "비표준 글꼴 사용".to_string(),
+                        font: Some("CustomAgencySans".to_string()),
+                        ..RichRun::default()
+                    }],
+                    ..RichParagraph::default()
+                })),
+                RichBlock::Table(make_table(16, 0)),
+            ],
+            ..RichDocument::default()
+        };
+        doc.page_frame.header.push(RichParagraph {
+            runs: vec![RichRun {
+                text: "머리글".to_string(),
+                font_east_asia: Some("SandollMyeongjo".to_string()),
+                ..RichRun::default()
+            }],
+            ..RichParagraph::default()
+        });
+
+        let report = preflight_onnara_document_default(&doc, ONNARA_MAX_ATTACHMENT_BYTES + 1);
+        assert!(!report.ok);
+        assert!(report.attachment_budget_exceeded);
+        assert_eq!(
+            report.non_embedded_fonts,
+            vec!["SandollMyeongjo", "CustomAgencySans"]
+        );
+        assert_eq!(report.missing_repeat_header_tables, vec![1]);
+        assert_eq!(report.issues.len(), 4);
+        assert_eq!(
+            report.issues[0].kind,
+            OnnaraIssueKind::AttachmentSizeExceeded
+        );
+        assert_eq!(report.issues[1].kind, OnnaraIssueKind::NonEmbeddedFont);
+        assert_eq!(report.issues[2].kind, OnnaraIssueKind::NonEmbeddedFont);
+        assert_eq!(report.issues[3].kind, OnnaraIssueKind::MissingRepeatHeader);
+
+        // When fonts are embedded via config, non-embedded font warnings disappear.
+        let cfg = OnnaraPreflightConfig {
+            embedded_fonts: vec![
+                "CustomAgencySans".to_string(),
+                "Sandoll Myeongjo".to_string(),
+            ],
+            ..OnnaraPreflightConfig::default()
+        };
+        let with_embedded = preflight_onnara_document(&doc, 1024 * 1024, &cfg);
+        assert!(!with_embedded.attachment_budget_exceeded);
+        assert!(with_embedded.non_embedded_fonts.is_empty());
+        assert_eq!(with_embedded.missing_repeat_header_tables, vec![1]);
+        assert_eq!(with_embedded.issues.len(), 1);
+    }
+
+    #[test]
+    fn extract_embedded_font_names_from_archive_reads_zip_fonts_and_fails_closed() {
+        let zip_bytes = ZipArchiveCodec::pack(&[
+            ("word/document.xml".to_string(), b"<w:document/>".to_vec()),
+            (
+                "word/fonts/CustomAgencySans.ttf".to_string(),
+                b"fake-ttf".to_vec(),
+            ),
+            ("BinData/ExtraFont.otf".to_string(), b"fake-otf".to_vec()),
+        ])
+        .unwrap();
+        let fonts = extract_embedded_font_names_from_archive(&zip_bytes);
+        assert_eq!(fonts, vec!["CustomAgencySans", "ExtraFont"]);
+
+        // Non-ZIP and truncated ZIP fail closed to empty list (no panic).
+        assert!(extract_embedded_font_names_from_archive(b"not a zip").is_empty());
+        assert!(extract_embedded_font_names_from_archive(&zip_bytes[..12]).is_empty());
+    }
+}

@@ -1634,6 +1634,47 @@
       return false;
     }
 
+    function addTableNumberIndexEntry(indexMap, value, entry) {
+      if (!Number.isFinite(value)) return;
+      const abs = Math.abs(value);
+      if (abs <= 2e-6) {
+        let zBucket = indexMap.get("z");
+        if (!zBucket) {
+          zBucket = [];
+          indexMap.set("z", zBucket);
+        }
+        zBucket.push(entry);
+      }
+      if (abs > 1e-6) {
+        const exp = Math.floor(Math.log2(abs));
+        const step = Math.pow(2, exp - 16);
+        const q = Math.floor(value / step);
+        const key = `${exp}:${q}`;
+        let bucket = indexMap.get(key);
+        if (!bucket) {
+          bucket = [];
+          indexMap.set(key, bucket);
+        }
+        bucket.push(entry);
+      }
+    }
+
+    function tableNumberIndexLookupKeys(value) {
+      if (!Number.isFinite(value)) return [];
+      const abs = Math.abs(value);
+      if (abs <= 1e-6) return ["z"];
+      const exp = Math.floor(Math.log2(abs));
+      const step = Math.pow(2, exp - 16);
+      const q = Math.floor(value / step);
+      const keys = [`${exp}:${q}`, `${exp}:${q - 1}`, `${exp}:${q + 1}`];
+      if (abs <= 2e-6) keys.push("z");
+      if (q === 65536) keys.push(`${exp - 1}:131071`);
+      else if (q === 131071) keys.push(`${exp + 1}:65536`);
+      else if (q === -65537) keys.push(`${exp - 1}:-131072`);
+      else if (q === -131072) keys.push(`${exp + 1}:-65537`);
+      return keys;
+    }
+
     async function verifyDocNumbersTool(mod, args = {}, docBlocksOf = null) {
       const MAX_VERIFY_PARAGRAPHS = 200;
       const rawStart = args?.startIndex;
@@ -1706,12 +1747,16 @@
       const tableSums = [];
       const matched = [];
       const mismatched = [];
+      const bodyParaByIndex = new Map();
+      for (const p of bodyParas) {
+        bodyParaByIndex.set(p.paragraphIndex, p);
+      }
 
       for (const tbl of tables) {
         const rows = tbl.rows;
         const colCount = rows.reduce((m, r) => Math.max(m, r.length), 0);
         const headerRow = rows[0] || [];
-        const prevPara = bodyParas.find((p) => p.paragraphIndex === tbl.paragraphIndex - 1);
+        const prevPara = bodyParaByIndex.get(tbl.paragraphIndex - 1);
         const tableUnit = detectUnitScaleFromText(headerRow.join(" ") + " " + (prevPara?.text || ""));
 
         const totalRowIndices = new Set();
@@ -1815,40 +1860,99 @@
         }
       }
 
-      // Cross-check surrounding body paragraphs against computed table sums
+      // Build O(T) table-sum indices: paragraph proximity map + quantized numeric Map indices (scaled & raw)
+      // so body-vs-table cross-checking runs in O(P*N + T) instead of nested O(P*N*T) scans.
+      const sumsByParaIdx = new Map();
+      const scaledNumberIndex = new Map();
+      const rawNumberIndex = new Map();
+      for (let ord = 0; ord < tableSums.length; ord += 1) {
+        const ts = tableSums[ord];
+        const cleanLbl = ts.label.replace(/\([^)]*\)/g, "").trim();
+        const entry = { ord, ts, cleanLbl };
+        let paraList = sumsByParaIdx.get(ts.paragraphIndex);
+        if (!paraList) {
+          paraList = [];
+          sumsByParaIdx.set(ts.paragraphIndex, paraList);
+        }
+        paraList.push(entry);
+        addTableNumberIndexEntry(scaledNumberIndex, ts.sum * ts.scale, entry);
+        addTableNumberIndexEntry(rawNumberIndex, ts.sum, entry);
+      }
+
+      let candidateChecks = 0;
+      let indexLookups = 0;
+
+      // Cross-check surrounding body paragraphs against computed table sums using Map indices
       for (const para of bodyParas) {
         const cited = extractBodyNumbers(para.text);
         if (cited.length === 0) continue;
+
+        let firstNear = null;
+        let firstLabelMatch = null;
+        let labelMatchedOrds = null;
+        const pMin = para.paragraphIndex - 12;
+        const pMax = para.paragraphIndex + 12;
+        for (let pIdx = pMin; pIdx <= pMax; pIdx += 1) {
+          const list = sumsByParaIdx.get(pIdx);
+          if (!list) continue;
+          for (let i = 0; i < list.length; i += 1) {
+            const entry = list[i];
+            if (!firstNear || entry.ord < firstNear.ord) firstNear = entry;
+            if (entry.cleanLbl.length >= 2 && para.text.includes(entry.cleanLbl)) {
+              if (!labelMatchedOrds) labelMatchedOrds = new Set();
+              labelMatchedOrds.add(entry.ord);
+              if (!firstLabelMatch || entry.ord < firstLabelMatch.ord) firstLabelMatch = entry;
+            }
+          }
+        }
+        if (!firstNear) continue;
+
         const hasTotalHint = BODY_TOTAL_HINT_RE.test(para.text);
+        const hasLabelMatch = labelMatchedOrds !== null;
+        if (!hasLabelMatch && !hasTotalHint) continue;
+        const fallbackRef = hasLabelMatch ? firstLabelMatch.ts : firstNear.ts;
+
         for (const num of cited) {
-          const nearTables = tableSums.filter((ts) => Math.abs(ts.paragraphIndex - para.paragraphIndex) <= 12);
-          if (nearTables.length === 0) continue;
-          const matchingLabelTargets = nearTables.filter((ts) => {
-            const cleanLbl = ts.label.replace(/\([^)]*\)/g, "").trim();
-            return cleanLbl.length >= 2 && para.text.includes(cleanLbl);
-          });
-          const candidates = matchingLabelTargets.length > 0 ? matchingLabelTargets : (hasTotalHint ? nearTables : []);
-          if (candidates.length === 0) continue;
-          const hit = candidates.find((ts) => numbersMatchWithScale(ts.sum, ts.scale, num.rawValue, num.scale));
-          if (hit) {
+          let bestHit = null;
+          const inspectBuckets = (indexMap, keys) => {
+            for (let k = 0; k < keys.length; k += 1) {
+              indexLookups += 1;
+              const bucket = indexMap.get(keys[k]);
+              if (!bucket) continue;
+              for (let b = 0; b < bucket.length; b += 1) {
+                const entry = bucket[b];
+                if (bestHit && entry.ord >= bestHit.ord) break;
+                if (Math.abs(entry.ts.paragraphIndex - para.paragraphIndex) > 12) continue;
+                if (hasLabelMatch && !labelMatchedOrds.has(entry.ord)) continue;
+                candidateChecks += 1;
+                if (numbersMatchWithScale(entry.ts.sum, entry.ts.scale, num.rawValue, num.scale)) {
+                  bestHit = entry;
+                  break;
+                }
+              }
+            }
+          };
+          inspectBuckets(scaledNumberIndex, tableNumberIndexLookupKeys(num.rawValue * num.scale));
+          inspectBuckets(rawNumberIndex, tableNumberIndexLookupKeys(num.rawValue));
+
+          if (bestHit) {
             matched.push({
               kind: "body_vs_table_sum",
-              tableIndex: hit.tableIndex,
-              label: hit.label,
-              expected: hit.sum,
+              tableIndex: bestHit.ts.tableIndex,
+              label: bestHit.ts.label,
+              expected: bestHit.ts.sum,
               actual: num.rawValue,
               paragraphIndex: para.paragraphIndex,
               snippet: num.context,
             });
           } else if (hasTotalHint) {
-            const refSum = candidates[0];
             mismatched.push({
               kind: "body_vs_table_sum",
-              tableIndex: refSum.tableIndex,
-              label: refSum.label,
-              expected: refSum.sum,
+              tableIndex: fallbackRef.tableIndex,
+              label: fallbackRef.label,
+              expected: fallbackRef.sum,
               actual: num.rawValue,
-              delta: num.rawValue - refSum.sum,
+              delta: num.rawValue - fallbackRef.sum,
               paragraphIndex: para.paragraphIndex,
               snippet: num.context,
             });
@@ -1872,6 +1976,7 @@
         tableSums,
         matched,
         mismatched,
+        scanStats: { candidateChecks, indexLookups },
         lines,
       };
     }

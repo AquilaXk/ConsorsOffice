@@ -138,3 +138,143 @@ fn hostile_markdown_table_exceeding_max_grid_cells_fails_closed() {
         Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
+
+#[test]
+fn decode_bytes_detects_utf8_bom_utf8_euckr_cp949_and_profiles_leading_zeros() {
+    // 1. UTF-8 BOM with Korean public-sector identifiers (phone, postal, biz-reg, zero-padded ID, general numbers)
+    let sample = concat!(
+        "기관명,전화번호,우편번호,사업자등록번호,관리코드,예산액,비율\r\n",
+        "행정안전부,010-1234-5678,03171,012-34-56789,00042,1250000,0.5\r\n",
+        "기획재정부,02-123-4567,01234,001-82-00001,00108,0,0\r\n",
+    );
+    let mut utf8_bom = CsvCodec::UTF8_BOM.to_vec();
+    utf8_bom.extend_from_slice(sample.as_bytes());
+    let decoded_bom = CsvCodec::decode_bytes(&utf8_bom, ',').unwrap();
+    assert_eq!(decoded_bom.encoding, DetectedTextEncoding::Utf8Bom);
+    assert_eq!(decoded_bom.rows.len(), 3);
+    assert_eq!(decoded_bom.rows[1][1], "010-1234-5678");
+    assert_eq!(decoded_bom.rows[1][2], "03171");
+    assert_eq!(decoded_bom.rows[1][3], "012-34-56789");
+    assert_eq!(decoded_bom.rows[1][4], "00042");
+
+    assert_eq!(decoded_bom.column_profiles.len(), 7);
+    assert_eq!(decoded_bom.column_profiles[0].kind, CsvColumnKind::General);
+    assert_eq!(
+        decoded_bom.column_profiles[1].kind,
+        CsvColumnKind::TextLeadingZero
+    );
+    assert_eq!(
+        decoded_bom.column_profiles[1].reason,
+        Some(LeadingZeroColumnReason::PhoneKr)
+    );
+    assert_eq!(
+        decoded_bom.column_profiles[2].kind,
+        CsvColumnKind::TextLeadingZero
+    );
+    assert_eq!(
+        decoded_bom.column_profiles[2].reason,
+        Some(LeadingZeroColumnReason::PostalCodeKr)
+    );
+    assert_eq!(
+        decoded_bom.column_profiles[3].kind,
+        CsvColumnKind::TextLeadingZero
+    );
+    assert_eq!(
+        decoded_bom.column_profiles[3].reason,
+        Some(LeadingZeroColumnReason::BusinessRegKr)
+    );
+    assert_eq!(
+        decoded_bom.column_profiles[4].kind,
+        CsvColumnKind::TextLeadingZero
+    );
+    assert_eq!(
+        decoded_bom.column_profiles[4].reason,
+        Some(LeadingZeroColumnReason::LeadingZeroDigits)
+    );
+    // Regular integers, bare "0", and decimals "0.5" stay General.
+    assert_eq!(decoded_bom.column_profiles[5].kind, CsvColumnKind::General);
+    assert_eq!(decoded_bom.column_profiles[6].kind, CsvColumnKind::General);
+
+    // 2. Plain UTF-8 without BOM
+    let decoded_utf8 = CsvCodec::decode_bytes(sample.as_bytes(), ',').unwrap();
+    assert_eq!(decoded_utf8.encoding, DetectedTextEncoding::Utf8);
+    assert_eq!(decoded_utf8.rows, decoded_bom.rows);
+
+    // 3. Standard KS X 1001 EUC-KR bytes ("이름,우편번호\n가나,01234\n")
+    let euckr_bytes: &[u8] = &[
+        0xC0, 0xCC, 0xB8, 0xA7, b',', 0xBF, 0xEC, 0xC6, 0xED, 0xB9, 0xF8, 0xC8, 0xA3, b'\n', 0xB0,
+        0xA1, 0xB3, 0xAA, b',', b'0', b'1', b'2', b'3', b'4', b'\n',
+    ];
+    let decoded_euckr = CsvCodec::decode_bytes(euckr_bytes, ',').unwrap();
+    assert_eq!(decoded_euckr.encoding, DetectedTextEncoding::EucKr);
+    assert_eq!(decoded_euckr.rows[0], vec!["이름", "우편번호"]);
+    assert_eq!(decoded_euckr.rows[1], vec!["가나", "01234"]);
+    assert_eq!(
+        decoded_euckr.column_profiles[1].kind,
+        CsvColumnKind::TextLeadingZero
+    );
+
+    // 4. Extended CP949/UHC bytes (0x81 0x41 = '갂', outside KS X 1001 0xA1..=0xFE)
+    let cp949_bytes: &[u8] = &[
+        0x81, 0x41, b',', b'0', b'1', b'0', b'-', b'1', b'2', b'3', b'4', b'-', b'5', b'6', b'7',
+        b'8', b'\n',
+    ];
+    let decoded_cp949 = CsvCodec::decode_bytes(cp949_bytes, ',').unwrap();
+    assert_eq!(decoded_cp949.encoding, DetectedTextEncoding::Cp949);
+    assert_eq!(decoded_cp949.rows[0], vec!["갂", "010-1234-5678"]);
+    assert_eq!(
+        decoded_cp949.column_profiles[1].kind,
+        CsvColumnKind::TextLeadingZero
+    );
+    assert_eq!(
+        decoded_cp949.column_profiles[1].reason,
+        Some(LeadingZeroColumnReason::PhoneKr)
+    );
+}
+
+#[test]
+fn decode_bytes_rejects_malicious_truncated_and_nul_sequences_fail_closed() {
+    // Truncated CP949 lead byte at EOF
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[b'a', b',', 0xB0], ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    // Unassigned CP949 pair (0xC9 0xA1)
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[0xB0, 0xA1, b',', 0xC9, 0xA1], ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    // UTF-8 BOM followed by CP949 bytes must NOT silently reinterpret as CP949
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[0xEF, 0xBB, 0xBF, 0xB0, 0xA1], ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    // Embedded NUL byte in valid UTF-8 CSV
+    assert!(matches!(
+        CsvCodec::decode_bytes(b"col1,col2\nval1,val\x002\n", ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    // Odd-length UTF-16LE BOM and lone surrogate UTF-16BE BOM
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[0xFF, 0xFE, 0x41], ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[0xFE, 0xFF, 0xD8, 0x3D, 0x00, 0x41], ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    // Invalid standalone lead bytes 0x80 / 0xFF
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[0x80, 0x41], ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[0xFF, 0xA1], ','),
+        Err(ConsorsOfficeError::InvalidUtf8(_))
+    ));
+    // Malformed unclosed quote in CP949 CSV
+    assert!(matches!(
+        CsvCodec::decode_bytes(&[b'"', 0xB0, 0xA1, b',', b'1'], ','),
+        Err(ConsorsOfficeError::CorruptedContainer(_))
+    ));
+}

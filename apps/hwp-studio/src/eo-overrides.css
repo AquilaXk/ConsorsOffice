@@ -13,6 +13,18 @@
 
 :root {
   --eo-paper-danger: #b42b2b;
+  /* Copilot non-destructive highlight overlay & floating pill tokens (PD-1129). */
+  --eo-copilot-hl-read-border: var(--accent-light);
+  --eo-copilot-hl-read-bg: var(--ui-focus-soft);
+  --eo-copilot-hl-read-pill: var(--accent-strong);
+  --eo-copilot-hl-edit-border: #d97706;
+  --eo-copilot-hl-edit-bg: rgba(217, 119, 6, 0.12);
+  --eo-copilot-hl-edit-pill: #d97706;
+  --eo-copilot-hl-verify-border: #12805c;
+  --eo-copilot-hl-verify-bg: rgba(18, 128, 92, 0.12);
+  --eo-copilot-hl-verify-pill: #12805c;
+  --eo-copilot-hl-pill-fg: var(--ui-text-on-accent);
+  --eo-copilot-hl-pill-shadow: var(--shadow-light);
   --control-height-sm: 24px;
   --control-height-md: 28px;
   --control-height-lg: 32px;

@@ -1,9 +1,45 @@
 use std::borrow::Cow;
 
 use crate::decode_budget::DecodeBudget;
-use crate::{ConsorsOfficeError, XmlSanitizer};
+use crate::text_decode::{decode_text_with_encoding, DetectedTextEncoding};
+use crate::{ConsorsOfficeError, FormatDetector, XmlSanitizer};
 
 pub struct CsvCodec;
+
+/// Inferred cell storage kind for a CSV column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CsvColumnKind {
+    General,
+    /// Preserve exact string representation so leading zeros (e.g. `01234`, `010-1234-5678`,
+    /// `001-23-45678`) are never stripped by numeric coercion.
+    TextLeadingZero,
+}
+
+/// Reason a CSV column is profiled as [`CsvColumnKind::TextLeadingZero`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LeadingZeroColumnReason {
+    PhoneKr,
+    PostalCodeKr,
+    BusinessRegKr,
+    LeadingZeroDigits,
+}
+
+/// Per-column import profile inferred from CSV headers and sample data rows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CsvColumnProfile {
+    pub column_index: usize,
+    pub header: Option<String>,
+    pub kind: CsvColumnKind,
+    pub reason: Option<LeadingZeroColumnReason>,
+}
+
+/// Result of decoding raw CSV/TSV bytes with encoding detection and column profiling.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedCsv {
+    pub encoding: DetectedTextEncoding,
+    pub rows: Vec<Vec<String>>,
+    pub column_profiles: Vec<CsvColumnProfile>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum CsvParseState {
@@ -358,6 +394,183 @@ impl CsvCodec {
     pub const MAX_COLS: usize = 16_384;
     /// Cells (rows x columns) of the text grid a sheet is written from.
     pub const MAX_GRID_CELLS: usize = 2_000_000;
+    /// Upper bound on rows inspected per column when inferring leading-zero text profiles.
+    pub const MAX_PROFILE_SCAN_ROWS: usize = 4_096;
+
+    /// Decodes raw CSV/TSV bytes with deterministic UTF-8 BOM / UTF-16 BOM / UTF-8 / EUC-KR /
+    /// CP949 detection, Fail-Closed byte/NUL/grid bounds, and leading-zero column profiling.
+    pub fn decode_bytes(bytes: &[u8], delimiter: char) -> Result<DecodedCsv, ConsorsOfficeError> {
+        if bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "CSV 입력 크기가 허용 상한({}바이트)을 초과했습니다.",
+                FormatDetector::MAX_PAYLOAD_BYTES
+            )));
+        }
+        let (text, encoding) = decode_text_with_encoding(bytes, "CSV/TSV")?;
+        if XmlSanitizer::find_byte_swar(text.as_bytes(), 0, 0x00).is_some() {
+            return Err(ConsorsOfficeError::InvalidUtf8(
+                "CSV/TSV 스트림에 NUL(0x00) 바이트가 포함되어 있습니다.".to_string(),
+            ));
+        }
+        let rows = Self::parse(&text, delimiter)?;
+        let column_profiles = Self::infer_column_profiles(&rows);
+        Ok(DecodedCsv {
+            encoding,
+            rows,
+            column_profiles,
+        })
+    }
+
+    /// Classifies a single cell value as a Korean public-sector leading-zero code when numeric
+    /// coercion would drop significant leading zeros or mis-parse structured identifiers.
+    pub fn is_leading_zero_code_value(value: &str) -> Option<LeadingZeroColumnReason> {
+        let trimmed = value.trim();
+        if trimmed.len() < 2 || !trimmed.starts_with('0') {
+            return None;
+        }
+        let bytes = trimmed.as_bytes();
+        // Hyphenated Korean identifiers:
+        // - Business registration: 0XX-XX-XXXXX (3-2-5)
+        // - Phone numbers: 010-XXXX-XXXX, 02-XXX(X)-XXXX, 0XX-XXX(X)-XXXX, 0505-XXXX-XXXX
+        // - Legacy postal code: 0XX-XXX (3-3)
+        if bytes.contains(&b'-') {
+            if !bytes.iter().all(|&b| b.is_ascii_digit() || b == b'-') {
+                return None;
+            }
+            let parts: Vec<&str> = trimmed.split('-').collect();
+            if parts.iter().any(|p| p.is_empty()) {
+                return None;
+            }
+            if parts.len() == 3 {
+                let lens = (parts[0].len(), parts[1].len(), parts[2].len());
+                if lens == (3, 2, 5) {
+                    return Some(LeadingZeroColumnReason::BusinessRegKr);
+                }
+                if matches!(
+                    lens,
+                    (2, 3, 4) | (2, 4, 4) | (3, 3, 4) | (3, 4, 4) | (4, 3, 4) | (4, 4, 4)
+                ) {
+                    return Some(LeadingZeroColumnReason::PhoneKr);
+                }
+            }
+            if parts.len() == 2 && parts[0].len() == 3 && parts[1].len() == 3 {
+                return Some(LeadingZeroColumnReason::PostalCodeKr);
+            }
+            return None;
+        }
+        // Pure ASCII digits starting with '0' (length >= 2, never bare "0" or decimals "0.5").
+        if !bytes.iter().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        if bytes.len() == 5 && bytes[1] != b'0' {
+            return Some(LeadingZeroColumnReason::PostalCodeKr);
+        }
+        if (bytes.len() == 11 && trimmed.starts_with("01"))
+            || ((bytes.len() == 9 || bytes.len() == 10)
+                && (trimmed.starts_with("02")
+                    || trimmed.starts_with("03")
+                    || trimmed.starts_with("04")
+                    || trimmed.starts_with("05")
+                    || trimmed.starts_with("06")
+                    || trimmed.starts_with("07")))
+        {
+            return Some(LeadingZeroColumnReason::PhoneKr);
+        }
+        Some(LeadingZeroColumnReason::LeadingZeroDigits)
+    }
+
+    fn leading_zero_reason_from_header(header: &str) -> Option<LeadingZeroColumnReason> {
+        let trimmed = header.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if trimmed.contains("전화")
+            || trimmed.contains("연락처")
+            || trimmed.contains("휴대폰")
+            || trimmed.contains("핸드폰")
+            || trimmed.contains("팩스")
+            || lower.contains("phone")
+            || lower.contains("mobile")
+            || lower.contains("tel")
+            || lower.contains("fax")
+        {
+            return Some(LeadingZeroColumnReason::PhoneKr);
+        }
+        if trimmed.contains("우편번호")
+            || trimmed.contains("우편")
+            || lower.contains("postal")
+            || lower.contains("zipcode")
+            || lower == "zip"
+        {
+            return Some(LeadingZeroColumnReason::PostalCodeKr);
+        }
+        if trimmed.contains("사업자등록번호")
+            || trimmed.contains("사업자번호")
+            || trimmed.contains("법인등록번호")
+            || trimmed.contains("기관코드")
+            || trimmed.contains("부서코드")
+            || trimmed.contains("행정표준코드")
+            || trimmed.contains("계좌번호")
+            || lower.contains("biz_reg")
+            || lower.contains("bizreg")
+            || lower.contains("business_reg")
+        {
+            return Some(LeadingZeroColumnReason::BusinessRegKr);
+        }
+        None
+    }
+
+    /// Infers per-column storage profiles (bounded to [`Self::MAX_PROFILE_SCAN_ROWS`]) so
+    /// leading-zero identifiers (Korean phone numbers, 5-digit postal codes, business registration
+    /// numbers, and zero-padded codes) remain text.
+    pub fn infer_column_profiles(rows: &[Vec<String>]) -> Vec<CsvColumnProfile> {
+        let max_cols = rows
+            .iter()
+            .take(Self::MAX_PROFILE_SCAN_ROWS)
+            .map(Vec::len)
+            .max()
+            .unwrap_or(0);
+        if max_cols == 0 {
+            return Vec::new();
+        }
+        let has_header = rows.len() >= 2;
+        let data_start = usize::from(has_header);
+        let scan_end = rows.len().min(Self::MAX_PROFILE_SCAN_ROWS);
+        let mut profiles = Vec::with_capacity(max_cols);
+
+        for col_idx in 0..max_cols {
+            let header = has_header
+                .then(|| rows[0].get(col_idx).cloned())
+                .flatten()
+                .filter(|s| !s.trim().is_empty());
+            let mut reason = header
+                .as_deref()
+                .and_then(Self::leading_zero_reason_from_header);
+            if reason.is_none() {
+                for row in &rows[data_start..scan_end] {
+                    if let Some(cell) = row.get(col_idx) {
+                        if let Some(detected) = Self::is_leading_zero_code_value(cell) {
+                            reason = Some(detected);
+                            break;
+                        }
+                    }
+                }
+            }
+            let kind = if reason.is_some() {
+                CsvColumnKind::TextLeadingZero
+            } else {
+                CsvColumnKind::General
+            };
+            profiles.push(CsvColumnProfile {
+                column_index: col_idx,
+                header,
+                kind,
+                reason,
+            });
+        }
+        profiles
+    }
 
     #[inline]
     fn find_csv_unquoted_special_swar(bytes: &[u8], start: usize, delim_b: u8) -> usize {

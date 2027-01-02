@@ -300,6 +300,50 @@ test("docBlockDelta records, derives locations, reverts, and restores in O(chang
   assert.equal(captureCalls, 0);
 });
 
+test("docBlockDelta docTabStore fallback fails closed when wouldCreateHole is true and no fallback snapshot exists", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-revisions.js"), env);
+
+  const editorNodes = [
+    { t: "el", tag: "p", children: [{ t: "text", v: "문단 1" }] },
+    { t: "el", tag: "p", children: [{ t: "text", v: "문단 2" }] },
+  ];
+  const docTabStore = { DOC: { editorNodes } };
+  let epoch = 1;
+
+  const store = env.__CONSORSOFFICE_COPILOT_REVISIONS__.createRevisionStore({
+    docTabStore,
+    getHistoryMutationEpoch: () => epoch,
+    getActiveModule: () => "DOC",
+  });
+
+  // Record a delta targeting index 5 when live editorNodes only has length 2 (indices 0..1),
+  // with NO beforeSnapshot / afterSnapshot fallback.
+  const rev = store.recordAiEdit({
+    module: "DOC",
+    turnId: "doc-delta-hole",
+    docBlockDelta: {
+      module: "DOC",
+      beforeBlocks: [{ index: 5, node: { t: "el", tag: "p", children: [{ t: "text", v: "인덱스 5 원문" }] } }],
+      afterBlocks: [{ index: 5, node: { t: "el", tag: "p", children: [{ t: "text", v: "인덱스 5 수정" }] } }],
+    },
+    epochAfter: (epoch += 1),
+  });
+  assert.equal(rev.storageKind, "doc-delta");
+
+  const revertRes = await store.revertAiRevision(rev.id);
+  assert.equal(revertRes.ok, false, "revertAiRevision must fail closed when applying delta would create an index hole");
+  assert.equal(editorNodes.length, 2, "editorNodes must NOT be mutated or receive index-5 block shifted into index 2");
+  assert.deepEqual(
+    editorNodes.map((n) => n.children[0].v),
+    ["문단 1", "문단 2"],
+  );
+
+  const restoreRes = await store.restoreRevision(rev.id);
+  assert.equal(restoreRes.ok, false, "restoreRevision must fail closed when applying delta would create an index hole");
+  assert.equal(editorNodes.length, 2, "restoreRevision must NOT shift index 5 into index 2");
+});
+
 test("deriveChangedLocations fast-paths cell and block comparison without JSON.stringify allocations", () => {
   const env = {};
   loadUiModule(UI("copilot-revisions.js"), env);

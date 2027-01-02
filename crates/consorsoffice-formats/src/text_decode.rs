@@ -9,11 +9,54 @@ use std::borrow::Cow;
 
 use crate::cp949::decode_cp949_strict;
 use crate::utf16_swar::{decode_utf16be_swar, decode_utf16le_swar};
-use crate::ConsorsOfficeError;
+use crate::{ConsorsOfficeError, FormatDetector};
 
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 const UTF16LE_BOM: [u8; 2] = [0xFF, 0xFE];
 const UTF16BE_BOM: [u8; 2] = [0xFE, 0xFF];
+
+/// Deterministically detected text encoding for plain-text and CSV/TSV inputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DetectedTextEncoding {
+    Utf8Bom,
+    Utf8,
+    Utf16LeBom,
+    Utf16BeBom,
+    EucKr,
+    Cp949,
+}
+
+impl DetectedTextEncoding {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Utf8Bom => "utf-8-bom",
+            Self::Utf8 => "utf-8",
+            Self::Utf16LeBom => "utf-16le-bom",
+            Self::Utf16BeBom => "utf-16be-bom",
+            Self::EucKr => "euc-kr",
+            Self::Cp949 => "cp949",
+        }
+    }
+}
+
+/// Distinguishes KS X 1001 EUC-KR (`0xA1..=0xFE` pairs only) from extended CP949/UHC bytes
+/// after strict `encoding_rs::EUC_KR` decoding has already validated every pair.
+fn classify_euc_kr_or_cp949(bytes: &[u8]) -> DetectedTextEncoding {
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b1 = bytes[i];
+        if b1 < 0x80 {
+            i += 1;
+            continue;
+        }
+        let b2 = bytes.get(i + 1).copied().unwrap_or(0);
+        if !(0xA1..=0xFE).contains(&b1) || !(0xA1..=0xFE).contains(&b2) {
+            return DetectedTextEncoding::Cp949;
+        }
+        i += 2;
+    }
+    DetectedTextEncoding::EucKr
+}
 
 fn invalid(label: &str, detail: &str) -> ConsorsOfficeError {
     ConsorsOfficeError::InvalidUtf8(format!("{label} {detail}"))
@@ -35,32 +78,52 @@ fn decode_utf16le(bytes: &[u8], label: &str) -> Result<String, ConsorsOfficeErro
         .map_err(|_| invalid(label, "UTF-16LE에 짝이 없는 서러게이트가 있습니다."))
 }
 
+/// Decodes text-format input bytes to a string without a leading BOM and reports the detected
+/// encoding deterministically (`UTF-8 BOM -> UTF-16 BOM -> UTF-8 -> EUC-KR / CP949`).
+/// Enforces [`FormatDetector::MAX_PAYLOAD_BYTES`] Fail-Closed before decoding.
+pub fn decode_text_with_encoding<'a>(
+    bytes: &'a [u8],
+    label: &str,
+) -> Result<(Cow<'a, str>, DetectedTextEncoding), ConsorsOfficeError> {
+    if bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "{label} 입력 크기가 허용 상한({}바이트)을 초과했습니다.",
+            FormatDetector::MAX_PAYLOAD_BYTES
+        )));
+    }
+    if let Some(rest) = bytes.strip_prefix(&UTF8_BOM) {
+        return std::str::from_utf8(rest)
+            .map(|s| (Cow::Borrowed(s), DetectedTextEncoding::Utf8Bom))
+            .map_err(|_| invalid(label, "UTF-8(BOM) 디코딩 오류"));
+    }
+    if let Some(rest) = bytes.strip_prefix(&UTF16LE_BOM) {
+        return decode_utf16le(rest, label)
+            .map(|s| (Cow::Owned(s), DetectedTextEncoding::Utf16LeBom));
+    }
+    if let Some(rest) = bytes.strip_prefix(&UTF16BE_BOM) {
+        return decode_utf16be(rest, label)
+            .map(|s| (Cow::Owned(s), DetectedTextEncoding::Utf16BeBom));
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Ok((Cow::Borrowed(text), DetectedTextEncoding::Utf8));
+    }
+    decode_cp949_strict(bytes)
+        .map(|s| (Cow::Owned(s), classify_euc_kr_or_cp949(bytes)))
+        .ok_or_else(|| {
+            invalid(
+                label,
+                "UTF-8·UTF-16·EUC-KR·CP949 어느 인코딩으로도 읽을 수 없습니다.",
+            )
+        })
+}
+
 /// Decodes text-format input bytes to a string without a leading BOM. UTF-8 input is borrowed.
 /// `label` names the format in error messages (for example `"CSV/TSV"`).
 pub(crate) fn decode_text<'a>(
     bytes: &'a [u8],
     label: &str,
 ) -> Result<Cow<'a, str>, ConsorsOfficeError> {
-    if let Some(rest) = bytes.strip_prefix(&UTF8_BOM) {
-        return std::str::from_utf8(rest)
-            .map(Cow::Borrowed)
-            .map_err(|_| invalid(label, "UTF-8(BOM) 디코딩 오류"));
-    }
-    if let Some(rest) = bytes.strip_prefix(&UTF16LE_BOM) {
-        return decode_utf16le(rest, label).map(Cow::Owned);
-    }
-    if let Some(rest) = bytes.strip_prefix(&UTF16BE_BOM) {
-        return decode_utf16be(rest, label).map(Cow::Owned);
-    }
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        return Ok(Cow::Borrowed(text));
-    }
-    decode_cp949_strict(bytes).map(Cow::Owned).ok_or_else(|| {
-        invalid(
-            label,
-            "UTF-8·UTF-16·CP949 어느 인코딩으로도 읽을 수 없습니다.",
-        )
-    })
+    decode_text_with_encoding(bytes, label).map(|(text, _)| text)
 }
 
 #[cfg(test)]

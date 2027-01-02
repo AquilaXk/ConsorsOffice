@@ -4746,19 +4746,19 @@ export function parseHighlightTargetParams(raw: Record<string, unknown>): Highli
 
 const HIGHLIGHT_KIND_TOKENS: Record<HighlightKind, { border: string; bg: string; pillBg: string }> = {
   read: {
-    border: 'var(--eo-copilot-hl-read-border, var(--accent-color, #1473e6))',
-    bg: 'var(--eo-copilot-hl-read-bg, var(--accent-subtle, rgba(20, 115, 230, 0.10)))',
-    pillBg: 'var(--eo-copilot-hl-read-pill, var(--accent-color, #1473e6))',
+    border: 'var(--eo-copilot-hl-read-border)',
+    bg: 'var(--eo-copilot-hl-read-bg)',
+    pillBg: 'var(--eo-copilot-hl-read-pill)',
   },
   edit: {
-    border: 'var(--eo-copilot-hl-edit-border, var(--status-warning-color, #d97706))',
-    bg: 'var(--eo-copilot-hl-edit-bg, rgba(217, 119, 6, 0.12))',
-    pillBg: 'var(--eo-copilot-hl-edit-pill, var(--status-warning-color, #d97706))',
+    border: 'var(--eo-copilot-hl-edit-border)',
+    bg: 'var(--eo-copilot-hl-edit-bg)',
+    pillBg: 'var(--eo-copilot-hl-edit-pill)',
   },
   verify: {
-    border: 'var(--eo-copilot-hl-verify-border, var(--status-positive-color, #12805c))',
-    bg: 'var(--eo-copilot-hl-verify-bg, rgba(18, 128, 92, 0.12))',
-    pillBg: 'var(--eo-copilot-hl-verify-pill, var(--status-positive-color, #12805c))',
+    border: 'var(--eo-copilot-hl-verify-border)',
+    bg: 'var(--eo-copilot-hl-verify-bg)',
+    pillBg: 'var(--eo-copilot-hl-verify-pill)',
   },
 };
 
@@ -4856,10 +4856,10 @@ export function createHighlightController(host: HighlightHost): HighlightControl
       pill.style.fontSize = '11px';
       pill.style.lineHeight = '16px';
       pill.style.fontWeight = '600';
-      pill.style.color = '#ffffff';
+      pill.style.color = 'var(--eo-copilot-hl-pill-fg)';
       pill.style.backgroundColor = palette.pillBg;
       pill.style.whiteSpace = 'nowrap';
-      pill.style.boxShadow = '0 1px 3px rgba(0, 0, 0, 0.16)';
+      pill.style.boxShadow = 'var(--eo-copilot-hl-pill-shadow)';
       host.container.appendChild(pill);
       activePill = pill;
     }

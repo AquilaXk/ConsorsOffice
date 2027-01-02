@@ -136,10 +136,13 @@ pub use hwp_engine::{
     HWP5_PUA_BMP_SYMBOLS, HWPTAG_EQEDIT, HWPX_TEMPLATE_META_MARKER, MAX_EQEDIT_DEPTH,
 };
 pub use layout_lint::{
-    lint_document, lint_legacy_slides, lint_slide_deck, lint_slide_deck_with_config, LayoutIssue,
-    LayoutIssueKind, LayoutLintReport, SlideLintConfig, DEFAULT_SLIDE_MAX_BULLETS,
+    extract_embedded_font_names_from_archive, lint_document, lint_legacy_slides, lint_slide_deck,
+    lint_slide_deck_with_config, preflight_onnara_document, preflight_onnara_document_default,
+    LayoutIssue, LayoutIssueKind, LayoutLintReport, OnnaraIssueKind, OnnaraPreflightConfig,
+    OnnaraPreflightIssue, OnnaraPreflightReport, SlideLintConfig, DEFAULT_SLIDE_MAX_BULLETS,
     DEFAULT_SLIDE_MAX_FONT_FAMILIES, DEFAULT_SLIDE_MAX_OCCUPANCY_PCT, DEFAULT_SLIDE_MAX_WORDS,
-    DEFAULT_SLIDE_MIN_FONT_PT, MAX_LINT_ISSUES,
+    DEFAULT_SLIDE_MIN_FONT_PT, MAX_LINT_ISSUES, ONNARA_MAX_ATTACHMENT_BYTES,
+    ONNARA_MULTIPAGE_TABLE_MIN_ROWS,
 };
 pub use legacy_ole2_codec::{
     ppt_legacy_slides_loss, ppt_save_loss, LegacyDocPayload, LegacyOle2Codec, LegacyPptPayload,
@@ -251,6 +254,7 @@ pub use slide_engine::{
 pub use strict_json::StrictJsonValue;
 pub use strict_json_borrow::*;
 pub use svg_guard::checked_svg_text;
+pub use text_decode::{decode_text_with_encoding, DetectedTextEncoding};
 pub use text_pdf_codecs::*;
 pub use utf16_swar::{
     decode_utf16le_swar, encode_utf16le_swar, encode_utf16le_swar_into,

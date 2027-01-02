@@ -4881,13 +4881,15 @@
     "sheet.define_named_range", "sheet.set_validation",
   ]);
 
+  const FALLBACK_FORMULA_REF_RE = /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$!])(\$?[A-Za-z]{1,3})(\$?)([1-9]\d{0,6})(?![A-Za-z0-9_(!])/g;
+
   function shiftFormulaRelativeRows(formula, rowDelta) {
     if (rowDelta === 0 || typeof formula !== "string" || !formula.startsWith("=")) return formula;
     const tokenRe = host.__CONSORSOFFICE_SHEET_REF_TOKENS__?.TOKEN_RE;
     const refs = host.__CONSORSOFFICE_SHEET_REFS__;
     if (!tokenRe || !refs) {
-      return formula.replace(/(\$?[A-Za-z]{1,3})(\$?)(\d+)/g, (m, colPart, rowDollar, rowDigits) => {
-        if (rowDollar === "$") return m;
+      return formula.replace(FALLBACK_FORMULA_REF_RE, (m, colPart, rowDollar, rowDigits) => {
+        if (!colPart || rowDollar === "$") return m;
         const nextRow = Math.max(1, Math.min(1048576, Number(rowDigits) + rowDelta));
         return `${colPart}${nextRow}`;
       });
@@ -4940,7 +4942,51 @@
     ["원", 1],
   ]);
 
-  function applyJsNormalizer(rawVal, normalizer) {
+  const CURRENCY_PREFIXES = Object.freeze(["₩", "$", "€", "£", "¥", "KRW", "USD", "EUR"]);
+  const CURRENCY_SUFFIXES = Object.freeze(["₩", "$", "€", "£", "¥", "KRW", "USD", "EUR"]);
+
+  function stripLeadingCurrency(text) {
+    let cur = text;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const prefix of CURRENCY_PREFIXES) {
+        if (cur.startsWith(prefix)) {
+          cur = cur.slice(prefix.length).trim();
+          changed = true;
+          break;
+        }
+      }
+    }
+    return cur;
+  }
+
+  function stripTrailingCurrency(text) {
+    let cur = text;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const suffix of CURRENCY_SUFFIXES) {
+        if (cur.endsWith(suffix)) {
+          cur = cur.slice(0, -suffix.length).trim();
+          changed = true;
+          break;
+        }
+      }
+    }
+    return cur;
+  }
+
+  function stripKoreanUnitSuffix(text) {
+    for (const [suffix, factor] of KO_UNIT_MULTIPLIERS) {
+      if (text.endsWith(suffix)) {
+        return { rest: text.slice(0, -suffix.length).trim(), factor, matched: true };
+      }
+    }
+    return { rest: text, factor: 1, matched: false };
+  }
+
+  function applyJsNormalizer(rawVal, normalizer, targetUnit = null) {
     const s = String(rawVal ?? "");
     if (s === "") return { value: "", warned: false };
     if (normalizer === "trim_whitespace") return { value: s.trim(), warned: false };
@@ -4949,31 +4995,66 @@
     if (normalizer === "lowercase") return { value: s.toLowerCase(), warned: false };
     if (normalizer === "number_clean") {
       let body = s.trim();
+      if (body === "") return { value: "", warned: false };
       let isAccountingNeg = false;
-      const parenMatch = /^\((.+)\)$/.exec(body);
-      if (parenMatch) {
-        isAccountingNeg = true;
-        body = parenMatch[1].trim();
-      } else if (/^[₩$€£¥]\s*\((.+)\)$/.test(body)) {
-        isAccountingNeg = true;
-        body = body.replace(/^[₩$€£¥]\s*\((.+)\)$/, "$1").trim();
-      }
-      body = body.replace(/[₩$€£¥,\s]/g, "");
+      let isPct = false;
       let multiplier = 1;
-      for (const [suffix, factor] of KO_UNIT_MULTIPLIERS) {
-        if (body.endsWith(suffix)) {
-          multiplier = factor;
-          body = body.slice(0, -suffix.length);
-          break;
-        }
+      let unitMatched = false;
+
+      if (body.startsWith("\u25B3") || body.startsWith("\u25B2")) {
+        isAccountingNeg = true;
+        body = body.slice(1).trim();
       }
+      if (body.endsWith("%")) {
+        isPct = true;
+        body = body.slice(0, -1).trim();
+      }
+      body = stripLeadingCurrency(body);
+      body = stripTrailingCurrency(body);
+      const outerUnit = stripKoreanUnitSuffix(body);
+      if (outerUnit.matched) {
+        body = outerUnit.rest;
+        multiplier = outerUnit.factor;
+        unitMatched = true;
+      }
+      if (body.startsWith("(") && body.endsWith(")") && body.length >= 3) {
+        isAccountingNeg = true;
+        body = body.slice(1, -1).trim();
+        if (!isPct && body.endsWith("%")) {
+          isPct = true;
+          body = body.slice(0, -1).trim();
+        }
+        body = stripLeadingCurrency(body);
+        body = stripTrailingCurrency(body);
+        if (!unitMatched) {
+          const innerUnit = stripKoreanUnitSuffix(body);
+          if (innerUnit.matched) {
+            body = innerUnit.rest;
+            multiplier = innerUnit.factor;
+            unitMatched = true;
+          }
+        }
+        body = stripTrailingCurrency(body);
+      }
+      body = body.replace(/[,\s]/g, "");
       if (body === "" || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(body)) {
         return { value: s, warned: true, reason: "숫자 변환 불가" };
       }
       const baseNum = Number(body);
       if (!Number.isFinite(baseNum)) return { value: s, warned: true, reason: "숫자 변환 불가" };
-      const signed = isAccountingNeg ? -Math.abs(baseNum) : baseNum;
-      const scaled = signed * multiplier;
+      let scaled = baseNum * multiplier;
+      if (!isPct && targetUnit) {
+        const divisor = targetUnit === "thousand"
+          ? 1e3
+          : targetUnit === "million"
+            ? 1e6
+            : targetUnit === "hundred_million"
+              ? 1e8
+              : 1;
+        scaled /= divisor;
+      }
+      if (isAccountingNeg) scaled = -Math.abs(scaled);
+      if (isPct) scaled /= 100;
       if (!Number.isFinite(scaled)) return { value: s, warned: true, reason: "숫자 변환 불가" };
       const cleanNum = Number(scaled.toPrecision(12));
       return { value: String(Object.is(cleanNum, -0) ? 0 : cleanNum), warned: false };
@@ -5384,7 +5465,7 @@
             }
             const before = String(prev.value ?? "");
             if (before === "") continue;
-            const res = applyJsNormalizer(before, String(op.normalizer || ""));
+            const res = applyJsNormalizer(before, String(op.normalizer || ""), op.targetUnit || null);
             if (res.warned) {
               coercionWarnings.push({ sheet: targetSheet, cell: srcRef, original: before, reason: res.reason || "정규화 주의" });
               if (colDelta === 0) continue;
@@ -5509,9 +5590,14 @@
         const area = (box.r2 - box.r1 + 1) * (box.c2 - box.c1 + 1);
         if (area <= 0 || area > maxCells) throw new Error("병합 해제 범위 셀 수가 허용 상한을 초과했습니다.");
         const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
-        const merges = typeof layout?.mergesIn === "function"
+        let merges = typeof layout?.mergesIn === "function"
           ? layout.mergesIn(targetSheet, box.r1, box.c1, box.r2, box.c2)
           : [];
+        if (merges.length === 0 && Array.isArray(op.merges)) {
+          merges = op.merges
+            .map((m) => normalizeBoundsBox1(m))
+            .filter((m) => m && m.r1 <= box.r2 && m.r2 >= box.r1 && m.c1 <= box.c2 && m.c2 >= box.c1);
+        }
         const map = sheetDataStore[targetSheet] || (sheetDataStore[targetSheet] = Object.create(null));
         let filledCount = 0;
         let totalTouched = 0;
@@ -6418,6 +6504,8 @@
     freezeSelection,
     parseRangeBox1,
     normalizeBoundsBox1,
+    shiftFormulaRelativeRows,
+    applyJsNormalizer,
     remapFormulaForStructureEdit,
     executeExtendedSheetOp,
     executeVectorSheetOp,
@@ -8281,6 +8369,47 @@
       return false;
     }
 
+    function addTableNumberIndexEntry(indexMap, value, entry) {
+      if (!Number.isFinite(value)) return;
+      const abs = Math.abs(value);
+      if (abs <= 2e-6) {
+        let zBucket = indexMap.get("z");
+        if (!zBucket) {
+          zBucket = [];
+          indexMap.set("z", zBucket);
+        }
+        zBucket.push(entry);
+      }
+      if (abs > 1e-6) {
+        const exp = Math.floor(Math.log2(abs));
+        const step = Math.pow(2, exp - 16);
+        const q = Math.floor(value / step);
+        const key = `${exp}:${q}`;
+        let bucket = indexMap.get(key);
+        if (!bucket) {
+          bucket = [];
+          indexMap.set(key, bucket);
+        }
+        bucket.push(entry);
+      }
+    }
+
+    function tableNumberIndexLookupKeys(value) {
+      if (!Number.isFinite(value)) return [];
+      const abs = Math.abs(value);
+      if (abs <= 1e-6) return ["z"];
+      const exp = Math.floor(Math.log2(abs));
+      const step = Math.pow(2, exp - 16);
+      const q = Math.floor(value / step);
+      const keys = [`${exp}:${q}`, `${exp}:${q - 1}`, `${exp}:${q + 1}`];
+      if (abs <= 2e-6) keys.push("z");
+      if (q === 65536) keys.push(`${exp - 1}:131071`);
+      else if (q === 131071) keys.push(`${exp + 1}:65536`);
+      else if (q === -65537) keys.push(`${exp - 1}:-131072`);
+      else if (q === -131072) keys.push(`${exp + 1}:-65537`);
+      return keys;
+    }
+
     async function verifyDocNumbersTool(mod, args = {}, docBlocksOf = null) {
       const MAX_VERIFY_PARAGRAPHS = 200;
       const rawStart = args?.startIndex;
@@ -8353,12 +8482,16 @@
       const tableSums = [];
       const matched = [];
       const mismatched = [];
+      const bodyParaByIndex = new Map();
+      for (const p of bodyParas) {
+        bodyParaByIndex.set(p.paragraphIndex, p);
+      }
 
       for (const tbl of tables) {
         const rows = tbl.rows;
         const colCount = rows.reduce((m, r) => Math.max(m, r.length), 0);
         const headerRow = rows[0] || [];
-        const prevPara = bodyParas.find((p) => p.paragraphIndex === tbl.paragraphIndex - 1);
+        const prevPara = bodyParaByIndex.get(tbl.paragraphIndex - 1);
         const tableUnit = detectUnitScaleFromText(headerRow.join(" ") + " " + (prevPara?.text || ""));
 
         const totalRowIndices = new Set();
@@ -8462,40 +8595,99 @@
         }
       }
 
-      // Cross-check surrounding body paragraphs against computed table sums
+      // Build O(T) table-sum indices: paragraph proximity map + quantized numeric Map indices (scaled & raw)
+      // so body-vs-table cross-checking runs in O(P*N + T) instead of nested O(P*N*T) scans.
+      const sumsByParaIdx = new Map();
+      const scaledNumberIndex = new Map();
+      const rawNumberIndex = new Map();
+      for (let ord = 0; ord < tableSums.length; ord += 1) {
+        const ts = tableSums[ord];
+        const cleanLbl = ts.label.replace(/\([^)]*\)/g, "").trim();
+        const entry = { ord, ts, cleanLbl };
+        let paraList = sumsByParaIdx.get(ts.paragraphIndex);
+        if (!paraList) {
+          paraList = [];
+          sumsByParaIdx.set(ts.paragraphIndex, paraList);
+        }
+        paraList.push(entry);
+        addTableNumberIndexEntry(scaledNumberIndex, ts.sum * ts.scale, entry);
+        addTableNumberIndexEntry(rawNumberIndex, ts.sum, entry);
+      }
+
+      let candidateChecks = 0;
+      let indexLookups = 0;
+
+      // Cross-check surrounding body paragraphs against computed table sums using Map indices
       for (const para of bodyParas) {
         const cited = extractBodyNumbers(para.text);
         if (cited.length === 0) continue;
+
+        let firstNear = null;
+        let firstLabelMatch = null;
+        let labelMatchedOrds = null;
+        const pMin = para.paragraphIndex - 12;
+        const pMax = para.paragraphIndex + 12;
+        for (let pIdx = pMin; pIdx <= pMax; pIdx += 1) {
+          const list = sumsByParaIdx.get(pIdx);
+          if (!list) continue;
+          for (let i = 0; i < list.length; i += 1) {
+            const entry = list[i];
+            if (!firstNear || entry.ord < firstNear.ord) firstNear = entry;
+            if (entry.cleanLbl.length >= 2 && para.text.includes(entry.cleanLbl)) {
+              if (!labelMatchedOrds) labelMatchedOrds = new Set();
+              labelMatchedOrds.add(entry.ord);
+              if (!firstLabelMatch || entry.ord < firstLabelMatch.ord) firstLabelMatch = entry;
+            }
+          }
+        }
+        if (!firstNear) continue;
+
         const hasTotalHint = BODY_TOTAL_HINT_RE.test(para.text);
+        const hasLabelMatch = labelMatchedOrds !== null;
+        if (!hasLabelMatch && !hasTotalHint) continue;
+        const fallbackRef = hasLabelMatch ? firstLabelMatch.ts : firstNear.ts;
+
         for (const num of cited) {
-          const nearTables = tableSums.filter((ts) => Math.abs(ts.paragraphIndex - para.paragraphIndex) <= 12);
-          if (nearTables.length === 0) continue;
-          const matchingLabelTargets = nearTables.filter((ts) => {
-            const cleanLbl = ts.label.replace(/\([^)]*\)/g, "").trim();
-            return cleanLbl.length >= 2 && para.text.includes(cleanLbl);
-          });
-          const candidates = matchingLabelTargets.length > 0 ? matchingLabelTargets : (hasTotalHint ? nearTables : []);
-          if (candidates.length === 0) continue;
-          const hit = candidates.find((ts) => numbersMatchWithScale(ts.sum, ts.scale, num.rawValue, num.scale));
-          if (hit) {
+          let bestHit = null;
+          const inspectBuckets = (indexMap, keys) => {
+            for (let k = 0; k < keys.length; k += 1) {
+              indexLookups += 1;
+              const bucket = indexMap.get(keys[k]);
+              if (!bucket) continue;
+              for (let b = 0; b < bucket.length; b += 1) {
+                const entry = bucket[b];
+                if (bestHit && entry.ord >= bestHit.ord) break;
+                if (Math.abs(entry.ts.paragraphIndex - para.paragraphIndex) > 12) continue;
+                if (hasLabelMatch && !labelMatchedOrds.has(entry.ord)) continue;
+                candidateChecks += 1;
+                if (numbersMatchWithScale(entry.ts.sum, entry.ts.scale, num.rawValue, num.scale)) {
+                  bestHit = entry;
+                  break;
+                }
+              }
+            }
+          };
+          inspectBuckets(scaledNumberIndex, tableNumberIndexLookupKeys(num.rawValue * num.scale));
+          inspectBuckets(rawNumberIndex, tableNumberIndexLookupKeys(num.rawValue));
+
+          if (bestHit) {
             matched.push({
               kind: "body_vs_table_sum",
-              tableIndex: hit.tableIndex,
-              label: hit.label,
-              expected: hit.sum,
+              tableIndex: bestHit.ts.tableIndex,
+              label: bestHit.ts.label,
+              expected: bestHit.ts.sum,
               actual: num.rawValue,
               paragraphIndex: para.paragraphIndex,
               snippet: num.context,
             });
           } else if (hasTotalHint) {
-            const refSum = candidates[0];
             mismatched.push({
               kind: "body_vs_table_sum",
-              tableIndex: refSum.tableIndex,
-              label: refSum.label,
-              expected: refSum.sum,
+              tableIndex: fallbackRef.tableIndex,
+              label: fallbackRef.label,
+              expected: fallbackRef.sum,
               actual: num.rawValue,
-              delta: num.rawValue - refSum.sum,
+              delta: num.rawValue - fallbackRef.sum,
               paragraphIndex: para.paragraphIndex,
               snippet: num.context,
             });
@@ -8519,6 +8711,7 @@
         tableSums,
         matched,
         mismatched,
+        scanStats: { candidateChecks, indexLookups },
         lines,
       };
     }
@@ -37787,9 +37980,7 @@
           expectedIdx += 1;
         }
         if (wouldCreateHole) {
-          const rev = entries[targetIdx];
-          const hasFallbackSnap = targetMode === "before" ? Boolean(rev?.beforeSnapshot) : Boolean(rev?.afterSnapshot);
-          if (hasFallbackSnap) return null;
+          return null;
         }
         for (const item of targetPatch.afterBlocks) {
           const prevNode = item.index < origLen ? nodes[item.index] : undefined;

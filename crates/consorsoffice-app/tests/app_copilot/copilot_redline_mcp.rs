@@ -585,6 +585,51 @@ fn mcp_read_tools_outline_range_and_layout_lint() {
         "{ppt_lint}"
     );
 
+    // 4. run_layout_lint with onnara_preflight: true flags non-embedded font & 16-row table without header_rows
+    let onnara_docx = dir.join("onnara-check.docx");
+    let mut table_rows = Vec::new();
+    for r in 0..16 {
+        table_rows.push(vec![format!("항목 {r}"), format!("금액 {r}")]);
+    }
+    let onnara_doc = RichDocument {
+        title: "온나라검증".to_string(),
+        blocks: vec![
+            RichBlock::Paragraph(Box::new(RichParagraph {
+                runs: vec![RichRun {
+                    text: "커스텀 글꼴 테스트".to_string(),
+                    font: Some("CustomAgencyDisplay".to_string()),
+                    ..RichRun::default()
+                }],
+                ..RichParagraph::default()
+            })),
+            RichBlock::Table(RichTable::new(table_rows)),
+        ],
+        ..RichDocument::default()
+    };
+    fs::write(
+        &onnara_docx,
+        UniversalFormatConverter::encode_rich(&onnara_doc, DocumentFormat::Docx, None).unwrap(),
+    )
+    .unwrap();
+    let onnara_res = call_tool(
+        &mut server,
+        8,
+        "run_layout_lint",
+        json!({ "path": onnara_docx.to_str().unwrap(), "onnara_preflight": true }),
+    );
+    assert_eq!(onnara_res["result"]["isError"], false, "{onnara_res}");
+    let onnara_json: Value =
+        serde_json::from_str(onnara_res["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    let pf = &onnara_json["onnaraPreflight"];
+    assert_eq!(pf["ok"], false, "{onnara_json}");
+    assert_eq!(pf["attachmentBudgetExceeded"], false, "{onnara_json}");
+    assert_eq!(
+        pf["nonEmbeddedFonts"],
+        json!(["CustomAgencyDisplay"]),
+        "{onnara_json}"
+    );
+    assert_eq!(pf["missingRepeatHeaderTables"], json!([1]), "{onnara_json}");
+
     let _ = fs::remove_dir_all(&dir);
 }
 

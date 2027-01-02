@@ -18,6 +18,7 @@ pub mod embedded_thumbnail;
 pub mod encrypted_container;
 mod error;
 mod fast_map;
+pub mod font_layer;
 mod hex_codec;
 pub mod ingest_gate;
 pub use error::ConsorsOfficeError;
@@ -41,6 +42,7 @@ pub use text_pdf_codecs::pdf_crypto::{
 mod ooxml_shared_parts;
 mod output_compatibility;
 pub mod pages_engine;
+pub mod paint_ir;
 mod pdf_chart;
 mod pdf_fixed;
 mod pdf_highlight;

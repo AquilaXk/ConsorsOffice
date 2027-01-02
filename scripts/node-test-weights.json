@@ -92,6 +92,7 @@
   "test-encryption-password-contract.mjs": 1,
   "test-env-vars-contract.mjs": 1,
   "test-error-handling-contract.mjs": 1,
+  "test-fidelity-compare.mjs": 1,
   "test-file-size-limits.mjs": 1,
   "test-font-metrics-pd544.mjs": 1,
   "test-font-style-render-pd623.mjs": 1,

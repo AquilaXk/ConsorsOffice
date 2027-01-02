@@ -8,6 +8,7 @@
 
 pub mod legacy_ppt;
 pub mod odp;
+pub mod oss_backend;
 pub mod pdf;
 pub mod pptx;
 pub mod thmx;

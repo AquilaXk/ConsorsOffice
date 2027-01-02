@@ -783,3 +783,129 @@ fn defect_09_and_11_deadline_cycle_code_stop_if_true_and_calcpr() {
         "workbook.xml must not emit duplicate fullCalcOnLoad attributes: {wb_xml}"
     );
 }
+
+#[test]
+fn adversarial_pd262_formula_depth_csv_export_broadcast_groupby_anova_fail_closed() {
+    // 1. Formula parser depth caps: unary chains, postfix chains, and binary operator chains
+    //    must fail closed without stack overflow.
+    let deep_unary = format!("={}1", "-".repeat(256));
+    assert!(
+        consorsoffice_formats::sheet_engine::validate_formula_syntax(&deep_unary).is_err(),
+        "deep unary chain must fail closed"
+    );
+    let deep_postfix = format!("=1{}", "%".repeat(256));
+    assert!(
+        consorsoffice_formats::sheet_engine::validate_formula_syntax(&deep_postfix).is_err(),
+        "deep postfix chain must fail closed"
+    );
+    let deep_binary = format!("=1{}", "+1".repeat(256));
+    assert!(
+        consorsoffice_formats::sheet_engine::validate_formula_syntax(&deep_binary).is_err(),
+        "deep binary chain must fail closed"
+    );
+
+    // 2. CSV export of a sparse sheet with a far bottom-right cell (`XFD1048576`) must fail
+    //    closed with ResourceBudgetExceeded instead of dense OOM expansion.
+    let mut far_wb = WorkbookEngine::new();
+    far_wb.add_sheet("Sparse");
+    far_wb.set_cell("Sparse", "XFD1048576", "x").unwrap();
+    let csv_err = export_csv_bytes(&far_wb, "Sparse", ',', CsvEncoding::Utf8).unwrap_err();
+    assert!(
+        matches!(csv_err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+        "sparse far-corner CSV export must fail closed with ResourceBudgetExceeded, got {csv_err:?}"
+    );
+
+    // 3. Matrix binary broadcast OOM, jagged array literals, and non-finite arithmetic fail closed.
+    let mut mwb = WorkbookEngine::new();
+    mwb.add_sheet("M");
+    mwb.set_cell("M", "A1", "East").unwrap();
+    mwb.set_cell("M", "B1", "10").unwrap();
+    // Broadcast 50_000 x 1 with 1 x 50_000 = 2.5e9 cells > 200_000 cap -> #NUM!
+    let oom_bcast =
+        mwb.evaluate_formula_on_sheet("M", "=GROUPBY(A1:A1,B1:B1,SUM,0,0,,A1:A50000=A1:XFD1)");
+    assert!(
+        matches!(
+            oom_bcast,
+            EvaluatedCellValue::Error(FormulaError::Num | FormulaError::Value)
+        ),
+        "over-budget matrix broadcast must fail closed, got {oom_bcast:?}"
+    );
+    // Non-finite binary arithmetic inside matrix binary op -> #NUM!
+    let overflow_num = mwb.evaluate_formula_on_sheet("M", "=XLOOKUP(1,{1},{1e308}*{1e308})");
+    assert_eq!(
+        overflow_num,
+        EvaluatedCellValue::Error(FormulaError::Num),
+        "overflowing matrix binary op must return #NUM!"
+    );
+    let nan_pow = mwb.evaluate_formula_on_sheet("M", "=XLOOKUP(1,{1},{-1}^{0.5})");
+    assert_eq!(
+        nan_pow,
+        EvaluatedCellValue::Error(FormulaError::Num),
+        "NaN power in matrix binary op must return #NUM!"
+    );
+
+    // 4. GROUPBY & PIVOTBY reject jagged ArrayLit inputs Fail-Closed without panicking.
+    let jagged_gb = mwb.evaluate_formula_on_sheet("M", "=GROUPBY({1,2;3},{10;20},SUM,0,0)");
+    assert_eq!(
+        jagged_gb,
+        EvaluatedCellValue::Error(FormulaError::Value),
+        "jagged GROUPBY array literal must return #VALUE!"
+    );
+    let jagged_pb =
+        mwb.evaluate_formula_on_sheet("M", "=PIVOTBY({1;2},{1,2;3},{10;20},SUM,0,0,,0)");
+    assert_eq!(
+        jagged_pb,
+        EvaluatedCellValue::Error(FormulaError::Value),
+        "jagged PIVOTBY array literal must return #VALUE!"
+    );
+
+    // 5. Two-factor ANOVA with unequal numeric column lengths returns Invalid instead of panicking.
+    let mut anova_wb = WorkbookEngine::new();
+    anova_wb.add_sheet("A");
+    anova_wb.set_cell("A", "A1", "10").unwrap();
+    anova_wb.set_cell("A", "A2", "20").unwrap();
+    anova_wb.set_cell("A", "A3", "30").unwrap();
+    anova_wb.set_cell("A", "B1", "15").unwrap();
+    anova_wb.set_cell("A", "B2", "25").unwrap();
+    anova_wb.set_cell("A", "B3", "not-a-number").unwrap();
+    let req = analysis::AnalysisRequest {
+        tool: analysis::AnalysisTool::AnovaTwoWithoutReplication,
+        input_range: analysis::SheetRect {
+            sheet: "A".to_string(),
+            r1: 0,
+            c1: 0,
+            r2: 2,
+            c2: 1,
+        },
+        input_range_2: None,
+        by_rows: false,
+        labels: false,
+        alpha: 0.05,
+        confidence_pct: 95.0,
+        interval: 3,
+        damping: 0.3,
+        hypothesized_mean_diff: 0.0,
+        chart_output: false,
+        rows_per_sample: 1,
+        inverse: false,
+        variance1: 1.0,
+        variance2: 1.0,
+        sample_method: "periodic".to_string(),
+        sample_count: 1,
+        rand_vars: 1,
+        rand_count: 10,
+        rand_dist: "uniform".to_string(),
+        rand_param1: 0.0,
+        rand_param2: 1.0,
+        rand_param3: 1.0,
+        rand_seed: Some(1),
+    };
+    let anova_err = analysis::run_analysis(&anova_wb, &req, None).unwrap_err();
+    assert!(
+        matches!(
+            anova_err,
+            consorsoffice_formats::sheet_engine::whatif::WhatIfError::Invalid(_)
+        ),
+        "unequal-length two-factor ANOVA must return Invalid, got {anova_err:?}"
+    );
+}

@@ -582,6 +582,11 @@ fn run_anova_two(
         ));
     }
     let n_rows = cols[0].1.len();
+    if cols.iter().any(|(_, v)| v.len() != n_rows) {
+        return Err(WhatIfError::Invalid(
+            "이원 분산 분석의 모든 열은 동일한 개수의 숫자 관측값을 가져야 합니다.".into(),
+        ));
+    }
     let n_cols = cols.len();
     let total_n = n_rows * n_cols;
     let grand = cols

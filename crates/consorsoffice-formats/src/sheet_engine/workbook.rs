@@ -1423,7 +1423,7 @@ impl WorkbookEngine {
                         values[s_idx].insert((r1 as u32, c1 as u16), val);
                     }
                     if let IcCell::ArrayFormula { r: (w, h), .. } = cell.as_ref() {
-                        if *w > 1 || *h > 1 {
+                        if *w > 0 && *h > 0 && (*w > 1 || *h > 1) {
                             array_anchors.push((r1 as u32, c1 as u16, *h as usize, *w as usize));
                         }
                     }
@@ -2542,6 +2542,10 @@ fn apply_matrix_spill(
 ) {
     let rows = mat.len();
     let cols = mat.first().map_or(0, Vec::len);
+    if rows == 0 || cols == 0 {
+        eval_wb.set_override(s_idx, addr.row, addr.col, EvaluatedCellValue::Empty);
+        return;
+    }
     if rows <= 1 && cols <= 1 {
         let v = mat
             .into_iter()

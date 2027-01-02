@@ -726,6 +726,17 @@ pub(crate) fn eval_scalar_arg(
     }
 }
 
+const MAX_MATRIX_CELLS: usize = 200_000;
+
+fn matrix_rect_dims(m: &[Vec<EvaluatedCellValue>]) -> Option<(usize, usize)> {
+    let rows = m.len();
+    let cols = m.first().map_or(0, Vec::len);
+    if rows == 0 || cols == 0 || m.iter().any(|r| r.len() != cols) {
+        return None;
+    }
+    Some((rows, cols))
+}
+
 /// Evaluates an expression to a 2D matrix of [`EvaluatedCellValue`] (for `GROUPBY`/`PIVOTBY` inputs
 /// including range references and element-wise binary comparisons like `C2:C6="Online"`).
 pub(crate) fn eval_matrix_arg(
@@ -743,17 +754,23 @@ pub(crate) fn eval_matrix_arg(
         Expr::Binary(op, l, r) => {
             let lm = eval_matrix_arg(wb, eval_wb, spill_rects, caller_sid, caller_addr, l)?;
             let rm = eval_matrix_arg(wb, eval_wb, spill_rects, caller_sid, caller_addr, r)?;
-            let rows = lm.len().max(rm.len());
-            let cols = lm
-                .first()
-                .map_or(0, Vec::len)
-                .max(rm.first().map_or(0, Vec::len));
+            let Some((lr, lc)) = matrix_rect_dims(&lm) else {
+                return Err(CalcError::Value);
+            };
+            let Some((rr, rc)) = matrix_rect_dims(&rm) else {
+                return Err(CalcError::Value);
+            };
+            let rows = lr.max(rr);
+            let cols = lc.max(rc);
+            if rows.saturating_mul(cols) > MAX_MATRIX_CELLS {
+                return Err(CalcError::Num);
+            }
             let mut out = Vec::with_capacity(rows);
             for ri in 0..rows {
                 let mut row = Vec::with_capacity(cols);
                 for ci in 0..cols {
-                    let lv = &lm[ri.min(lm.len() - 1)][ci.min(lm[0].len() - 1)];
-                    let rv = &rm[ri.min(rm.len() - 1)][ci.min(rm[0].len() - 1)];
+                    let lv = &lm[ri.min(lr - 1)][ci.min(lc - 1)];
+                    let rv = &rm[ri.min(rr - 1)][ci.min(rc - 1)];
                     row.push(eval_binary_scalar(*op, lv, rv));
                 }
                 out.push(row);
@@ -761,9 +778,17 @@ pub(crate) fn eval_matrix_arg(
             Ok(out)
         }
         Expr::ArrayLit(rows) => {
-            let mut out = Vec::with_capacity(rows.len());
+            let n_rows = rows.len();
+            let n_cols = rows.first().map_or(0, Vec::len);
+            if n_rows == 0 || n_cols == 0 || rows.iter().any(|r| r.len() != n_cols) {
+                return Err(CalcError::Value);
+            }
+            if n_rows.saturating_mul(n_cols) > MAX_MATRIX_CELLS {
+                return Err(CalcError::Num);
+            }
+            let mut out = Vec::with_capacity(n_rows);
             for r in rows {
-                let mut row = Vec::with_capacity(r.len());
+                let mut row = Vec::with_capacity(n_cols);
                 for e in r {
                     row.push(eval_scalar_arg(
                         wb,
@@ -782,7 +807,7 @@ pub(crate) fn eval_matrix_arg(
             if let Ok((sid, rect, _)) = resolve_ref_rect(wb, spill_rects, caller_sid, arg, 0) {
                 let n_rows = (rect.max_row - rect.min_row + 1) as usize;
                 let n_cols = (rect.max_col - rect.min_col + 1) as usize;
-                if n_rows.saturating_mul(n_cols) > 200_000 {
+                if n_rows.saturating_mul(n_cols) > MAX_MATRIX_CELLS {
                     return Err(CalcError::Num);
                 }
                 let mut out = Vec::with_capacity(n_rows);
@@ -864,18 +889,25 @@ fn eval_binary_scalar(
             else {
                 return EvaluatedCellValue::Error(FormulaError::Value);
             };
+            let finite_num = |v: f64| {
+                if v.is_finite() {
+                    EvaluatedCellValue::Number(if v == 0.0 { 0.0 } else { v })
+                } else {
+                    EvaluatedCellValue::Error(FormulaError::Num)
+                }
+            };
             match op {
-                BinOp::Add => EvaluatedCellValue::Number(a + b),
-                BinOp::Sub => EvaluatedCellValue::Number(a - b),
-                BinOp::Mul => EvaluatedCellValue::Number(a * b),
+                BinOp::Add => finite_num(a + b),
+                BinOp::Sub => finite_num(a - b),
+                BinOp::Mul => finite_num(a * b),
                 BinOp::Div => {
                     if b == 0.0 {
                         EvaluatedCellValue::Error(FormulaError::DivByZero)
                     } else {
-                        EvaluatedCellValue::Number(a / b)
+                        finite_num(a / b)
                     }
                 }
-                BinOp::Pow => EvaluatedCellValue::Number(a.powf(b)),
+                BinOp::Pow => finite_num(a.powf(b)),
                 _ => EvaluatedCellValue::Error(FormulaError::Value),
             }
         }

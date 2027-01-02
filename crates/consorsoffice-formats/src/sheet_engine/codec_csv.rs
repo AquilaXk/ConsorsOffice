@@ -228,6 +228,19 @@ pub fn export_csv_bytes(
     }
     let mut out = String::new();
     if any {
+        let rows = (max_r as usize).saturating_add(1);
+        let cols = (max_c as usize).saturating_add(1);
+        if rows > CsvCodec::MAX_ROWS
+            || cols > CsvCodec::MAX_COLS
+            || rows.saturating_mul(cols) > CsvCodec::MAX_GRID_CELLS
+        {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "CSV 내보내기 격자 크기({rows}행×{cols}열)가 보안 상한(행 {}, 열 {}, 셀 {})을 초과했습니다.",
+                CsvCodec::MAX_ROWS,
+                CsvCodec::MAX_COLS,
+                CsvCodec::MAX_GRID_CELLS
+            )));
+        }
         for r in 0..=max_r {
             for c in 0..=max_c {
                 if c > 0 {
@@ -250,8 +263,18 @@ pub fn export_csv_bytes(
                         out.push_str(&field);
                     }
                 }
+                if out.len() > FormatDetector::MAX_PAYLOAD_BYTES {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                        "CSV 내보내기 출력 크기가 허용 상한을 초과했습니다.".to_string(),
+                    ));
+                }
             }
             out.push_str("\r\n");
+            if out.len() > FormatDetector::MAX_PAYLOAD_BYTES {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                    "CSV 내보내기 출력 크기가 허용 상한을 초과했습니다.".to_string(),
+                ));
+            }
         }
     }
     match encoding {

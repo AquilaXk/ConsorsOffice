@@ -205,6 +205,17 @@ fn filter_truthy(v: &EvaluatedCellValue) -> bool {
     }
 }
 
+fn validate_rect_matrix(m: &[Vec<EvaluatedCellValue>]) -> Result<usize, CalcError> {
+    if m.is_empty() {
+        return Err(CalcError::Value);
+    }
+    let cols = m[0].len();
+    if cols == 0 || m.iter().any(|row| row.len() != cols) {
+        return Err(CalcError::Value);
+    }
+    Ok(cols)
+}
+
 /// Evaluates `GROUPBY(row_fields, values, function, [field_headers], [total_depth], [sort_order], [filter_array])`.
 pub(crate) fn evaluate_groupby<FMat, FScalar>(
     args: &[Expr],
@@ -221,15 +232,12 @@ where
     }
     let rf = eval_matrix(&args[0], caller_sid)?;
     let vf = eval_matrix(&args[1], caller_sid)?;
-    if rf.is_empty() || vf.is_empty() || rf.len() != vf.len() {
+    let rf_cols = validate_rect_matrix(&rf)?;
+    let vf_cols = validate_rect_matrix(&vf)?;
+    if rf.len() != vf.len() {
         return Err(CalcError::Value);
     }
     let funcs = parse_agg_funcs(&args[2])?;
-    let rf_cols = rf[0].len();
-    let vf_cols = vf[0].len();
-    if rf_cols == 0 || vf_cols == 0 {
-        return Err(CalcError::Value);
-    }
 
     let hdr_opt = args.get(3).filter(|a| !matches!(a, Expr::Omitted));
     let field_headers = match hdr_opt {
@@ -254,8 +262,11 @@ where
         }
     };
 
-    let out_val_cols = vf_cols * funcs.len();
-    let total_out_cols = rf_cols + out_val_cols;
+    let out_val_cols = vf_cols.checked_mul(funcs.len()).ok_or(CalcError::Num)?;
+    let total_out_cols = rf_cols.checked_add(out_val_cols).ok_or(CalcError::Num)?;
+    if total_out_cols == 0 || total_out_cols > MAX_GROUPBY_OUTPUT_CELLS {
+        return Err(CalcError::Num);
+    }
 
     let sort_opt = args.get(5).filter(|a| !matches!(a, Expr::Omitted));
     let sort_col: Option<i32> = match sort_opt {
@@ -274,6 +285,7 @@ where
             None => None,
             Some(e) => {
                 let m = eval_matrix(e, caller_sid)?;
+                let _ = validate_rect_matrix(&m)?;
                 if m.len() != rf.len() {
                     return Err(CalcError::Value);
                 }
@@ -356,6 +368,23 @@ where
         }
         res
     };
+
+    // Enforce output cell budget BEFORE materializing data/subtotal/output rows.
+    let max_subtotals = if total_depth.abs() == 2 && rf_cols >= 2 {
+        groups.len()
+    } else {
+        0
+    };
+    let est_out_rows = usize::from(show_headers)
+        .saturating_add(groups.len())
+        .saturating_add(max_subtotals)
+        .saturating_add(usize::from(total_depth != 0));
+    if est_out_rows
+        .checked_mul(total_out_cols)
+        .is_none_or(|cells| cells > MAX_GROUPBY_OUTPUT_CELLS)
+    {
+        return Err(CalcError::Num);
+    }
 
     // Materialize data rows
     let mut data_rows: Vec<(Vec<KeyCell>, Vec<EvaluatedCellValue>)> = groups
@@ -477,24 +506,17 @@ where
     let rf = eval_matrix(&args[0], caller_sid)?;
     let cf = eval_matrix(&args[1], caller_sid)?;
     let vf = eval_matrix(&args[2], caller_sid)?;
-    if rf.is_empty()
-        || cf.is_empty()
-        || vf.is_empty()
-        || rf.len() != cf.len()
-        || rf.len() != vf.len()
-    {
+    let rf_cols = validate_rect_matrix(&rf)?;
+    let cf_cols = validate_rect_matrix(&cf)?;
+    let vf_cols = validate_rect_matrix(&vf)?;
+    if rf.len() != cf.len() || rf.len() != vf.len() {
         return Err(CalcError::Value);
     }
     let funcs = parse_agg_funcs(&args[3])?;
-    if funcs.len() != 1 || vf[0].len() != 1 {
+    if funcs.len() != 1 || vf_cols != 1 {
         return Err(CalcError::Value);
     }
     let func = funcs[0];
-    let rf_cols = rf[0].len();
-    let cf_cols = cf[0].len();
-    if rf_cols == 0 || cf_cols == 0 {
-        return Err(CalcError::Value);
-    }
 
     let hdr_opt = args.get(4).filter(|a| !matches!(a, Expr::Omitted));
     let field_headers = match hdr_opt {
@@ -534,6 +556,7 @@ where
             None => None,
             Some(e) => {
                 let m = eval_matrix(e, caller_sid)?;
+                let _ = validate_rect_matrix(&m)?;
                 if m.len() != rf.len() {
                     return Err(CalcError::Value);
                 }
@@ -592,9 +615,18 @@ where
 
     let has_col_total = col_total_depth != 0;
     let col_total_left = col_total_depth < 0;
-    let total_out_cols = rf_cols + col_keys.len() + usize::from(has_col_total);
-    let total_out_rows = cf_cols + row_keys.len() + usize::from(row_total_depth != 0);
-    if total_out_rows.saturating_mul(total_out_cols) > MAX_GROUPBY_OUTPUT_CELLS {
+    let total_out_cols = rf_cols
+        .checked_add(col_keys.len())
+        .and_then(|v| v.checked_add(usize::from(has_col_total)))
+        .ok_or(CalcError::Num)?;
+    let total_out_rows = cf_cols
+        .checked_add(row_keys.len())
+        .and_then(|v| v.checked_add(usize::from(row_total_depth != 0)))
+        .ok_or(CalcError::Num)?;
+    if total_out_rows
+        .checked_mul(total_out_cols)
+        .is_none_or(|cells| cells > MAX_GROUPBY_OUTPUT_CELLS)
+    {
         return Err(CalcError::Num);
     }
 

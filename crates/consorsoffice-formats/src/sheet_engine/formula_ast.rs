@@ -942,6 +942,7 @@ impl Parser {
 
     fn parse_cmp(&mut self) -> Result<Expr, CalcError> {
         let mut lhs = self.parse_concat()?;
+        let mut chain = 0usize;
         while let Some(op) = match self.peek() {
             Some(Tok::Eq) => Some(BinOp::Eq),
             Some(Tok::Ne) => Some(BinOp::Ne),
@@ -951,70 +952,94 @@ impl Parser {
             Some(Tok::Ge) => Some(BinOp::Ge),
             _ => None,
         } {
+            self.enter()?;
+            chain += 1;
             let _ = self.bump();
             let rhs = self.parse_concat()?;
             lhs = Expr::Binary(op, Box::new(lhs), Box::new(rhs));
         }
+        self.depth = self.depth.saturating_sub(chain);
         Ok(lhs)
     }
 
     fn parse_concat(&mut self) -> Result<Expr, CalcError> {
         let mut lhs = self.parse_add()?;
+        let mut chain = 0usize;
         while matches!(self.peek(), Some(Tok::Amp)) {
+            self.enter()?;
+            chain += 1;
             let _ = self.bump();
             let rhs = self.parse_add()?;
             lhs = Expr::Binary(BinOp::Concat, Box::new(lhs), Box::new(rhs));
         }
+        self.depth = self.depth.saturating_sub(chain);
         Ok(lhs)
     }
 
     fn parse_add(&mut self) -> Result<Expr, CalcError> {
         let mut lhs = self.parse_mul()?;
+        let mut chain = 0usize;
         while let Some(op) = match self.peek() {
             Some(Tok::Plus) => Some(BinOp::Add),
             Some(Tok::Minus) => Some(BinOp::Sub),
             _ => None,
         } {
+            self.enter()?;
+            chain += 1;
             let _ = self.bump();
             let rhs = self.parse_mul()?;
             lhs = Expr::Binary(op, Box::new(lhs), Box::new(rhs));
         }
+        self.depth = self.depth.saturating_sub(chain);
         Ok(lhs)
     }
 
     fn parse_mul(&mut self) -> Result<Expr, CalcError> {
         let mut lhs = self.parse_pow()?;
+        let mut chain = 0usize;
         while let Some(op) = match self.peek() {
             Some(Tok::Star) => Some(BinOp::Mul),
             Some(Tok::Slash) => Some(BinOp::Div),
             _ => None,
         } {
+            self.enter()?;
+            chain += 1;
             let _ = self.bump();
             let rhs = self.parse_pow()?;
             lhs = Expr::Binary(op, Box::new(lhs), Box::new(rhs));
         }
+        self.depth = self.depth.saturating_sub(chain);
         Ok(lhs)
     }
 
     fn parse_pow(&mut self) -> Result<Expr, CalcError> {
         let mut lhs = self.parse_postfix()?;
+        let mut chain = 0usize;
         while matches!(self.peek(), Some(Tok::Caret)) {
+            self.enter()?;
+            chain += 1;
             let _ = self.bump();
             let rhs = self.parse_postfix()?;
             lhs = Expr::Binary(BinOp::Pow, Box::new(lhs), Box::new(rhs));
         }
+        self.depth = self.depth.saturating_sub(chain);
         Ok(lhs)
     }
 
     fn parse_postfix(&mut self) -> Result<Expr, CalcError> {
         let mut expr = self.parse_unary()?;
+        let mut chain = 0usize;
         loop {
             match self.peek() {
                 Some(Tok::Percent) => {
+                    self.enter()?;
+                    chain += 1;
                     let _ = self.bump();
                     expr = Expr::Percent(Box::new(expr));
                 }
                 Some(Tok::LParen) => {
+                    self.enter()?;
+                    chain += 1;
                     // Immediate invocation e.g. `LAMBDA(x,x+1)(5)`
                     let args = self.parse_arg_list()?;
                     expr = Expr::Invoke(Box::new(expr), args);
@@ -1022,22 +1047,32 @@ impl Parser {
                 _ => break,
             }
         }
+        self.depth = self.depth.saturating_sub(chain);
         Ok(expr)
     }
 
     fn parse_unary(&mut self) -> Result<Expr, CalcError> {
         match self.peek() {
             Some(Tok::Plus) => {
+                self.enter()?;
                 let _ = self.bump();
-                Ok(Expr::UnaryPlus(Box::new(self.parse_unary()?)))
+                let res = self.parse_unary();
+                self.leave();
+                Ok(Expr::UnaryPlus(Box::new(res?)))
             }
             Some(Tok::Minus) => {
+                self.enter()?;
                 let _ = self.bump();
-                Ok(Expr::UnaryNeg(Box::new(self.parse_unary()?)))
+                let res = self.parse_unary();
+                self.leave();
+                Ok(Expr::UnaryNeg(Box::new(res?)))
             }
             Some(Tok::At) => {
+                self.enter()?;
                 let _ = self.bump();
-                Ok(Expr::ImplicitIntersect(Box::new(self.parse_unary()?)))
+                let res = self.parse_unary();
+                self.leave();
+                Ok(Expr::ImplicitIntersect(Box::new(res?)))
             }
             _ => self.parse_ref_intersect(),
         }
@@ -1045,6 +1080,7 @@ impl Parser {
 
     fn parse_ref_intersect(&mut self) -> Result<Expr, CalcError> {
         let mut lhs = self.parse_ref_range()?;
+        let mut chain = 0usize;
         // Space intersection operator ONLY between two reference expressions
         loop {
             if matches!(self.peek_raw(), Some(Tok::Space)) && is_ref_expr(&lhs) {
@@ -1057,6 +1093,8 @@ impl Parser {
                 if next_starts_ref {
                     if let Ok(rhs) = self.parse_ref_range() {
                         if is_ref_expr(&rhs) {
+                            self.enter()?;
+                            chain += 1;
                             lhs = Expr::RefIntersect(Box::new(lhs), Box::new(rhs));
                             continue;
                         }
@@ -1066,6 +1104,7 @@ impl Parser {
             }
             break;
         }
+        self.depth = self.depth.saturating_sub(chain);
         Ok(lhs)
     }
 

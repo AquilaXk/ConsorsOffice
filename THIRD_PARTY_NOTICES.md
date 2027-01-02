@@ -100,7 +100,7 @@ The desktop shell (`crates/consorsoffice-desktop`, not the engine crates) depend
 
 ## Desktop shell first-page preview crates (start-window cards, PD-142, PD-957, PD-963, PD-1218)
 
-The desktop shell (`crates/consorsoffice-desktop`) lays out the first page of a Hangul document that has no embedded preview picture via `rhwp` `0.9.3` (MIT, `default-features = false`, migrated back from `hwp2x` in PD-1218) and draws SVG previews via `usvg`, `resvg`, and `tiny-skia` (already in the shell, PD-132). The legacy `third_party/rhwp` git submodule stays removed (PD-963).
+The desktop shell (`crates/consorsoffice-desktop`) lays out the first page of a Hangul document that has no embedded preview picture via `rhwp` `0.9.3` (MIT, `default-features = false`, migrated back from `hwp2x` in PD-1218) and draws SVG previews via `usvg`, `resvg`, and `tiny-skia` (already in the shell, PD-132). The legacy vendored git submodule stays removed (PD-963).
 
 ## Desktop shell PDF editing crates (PD-170)
 

@@ -435,8 +435,16 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
   );
   const rootWorkspaceVersion = tomlStringValue(tomlSection(read("Cargo.toml"), "workspace.package"), "version");
   assert.equal(singleLockPackage("consorsoffice-formats").version, rootWorkspaceVersion);
-  assert.equal(byName.has("rhwp"), false, "Quick Look Cargo.lock must not depend on rhwp after PD-956");
-  assert.equal(singleLockPackage("hwp2x").version, "0.5.8");
+  assert.equal(
+    singleLockPackage("rhwp").version,
+    "0.9.3",
+    "Quick Look Cargo.lock pins rhwp 0.9.3 for HWP rendering (PD-1218)",
+  );
+  assert.equal(
+    singleLockPackage("hwp2x").version,
+    "0.5.8",
+    "Quick Look Cargo.lock keeps hwp2x 0.5.8 only via consorsoffice-formats until Step 4B (PD-1218)",
+  );
   assert.equal(
     singleLockPackage("svg2pdf").version,
     tomlStringValue(tomlSection(read("vendor/svg2pdf/Cargo.toml"), "workspace.package"), "version"),

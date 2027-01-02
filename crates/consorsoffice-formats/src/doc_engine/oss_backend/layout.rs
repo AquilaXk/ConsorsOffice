@@ -435,15 +435,24 @@ impl DocLayoutEngine {
                 })
                 .collect();
 
-            let adjusted_ranges = snap_line_ranges_to_word_boundaries(&para_text, &raw_lines);
+            let adjusted_ranges =
+                if raw_lines.is_empty() || raw_lines.iter().all(|ln| ln.line_adv <= 0.0) {
+                    wrap_unshaped_line_range(&para_text, 0..para_text.len(), &spans, text_max_width)
+                } else {
+                    snap_line_ranges_to_word_boundaries(&para_text, &raw_lines)
+                };
+
+            let fallback_line_h = f64::from(default_font_size) * 1.15;
+            let fallback_baseline_rel = f64::from(default_font_size) * 0.85;
+            let empty_run_metrics: &[RawParleyRunMetric] = &[];
 
             for (line_idx, range) in adjusted_ranges.into_iter().enumerate() {
-                let raw_ln = &raw_lines[line_idx.min(raw_lines.len().saturating_sub(1))];
-                let min_x = raw_ln.min_x;
-                let line_h = raw_ln.line_h;
-                let baseline_rel = raw_ln.baseline_rel;
-                let line_adv = raw_ln.line_adv;
-                let run_metrics = &raw_ln.run_metrics;
+                let raw_ln = raw_lines.get(line_idx.min(raw_lines.len().saturating_sub(1)));
+                let min_x = raw_ln.map_or(0.0, |ln| ln.min_x);
+                let line_h = raw_ln.map_or(fallback_line_h, |ln| ln.line_h);
+                let baseline_rel = raw_ln.map_or(fallback_baseline_rel, |ln| ln.baseline_rel);
+                let line_adv = raw_ln.map_or(0.0, |ln| ln.line_adv);
+                let run_metrics = raw_ln.map_or(empty_run_metrics, |ln| ln.run_metrics.as_slice());
                 let line_y = cursor_y;
                 let mut fragments = Vec::new();
 
@@ -1027,18 +1036,110 @@ fn snap_line_ranges_to_word_boundaries(
     out
 }
 
+fn char_estimated_width_pt(ch: char, style: &ResolvedRunStyle) -> f64 {
+    let unit = if ch.is_ascii_whitespace() {
+        0.28
+    } else if ch.is_ascii() {
+        0.55
+    } else {
+        1.0
+    };
+    unit * style.font_size_pt * f64::from(style.width_scale)
+}
+
 fn estimate_text_width_pt(text: &str, style: &ResolvedRunStyle) -> f64 {
-    let mut units = 0.0_f64;
-    for ch in text.chars() {
-        if ch.is_ascii_whitespace() {
-            units += 0.28;
-        } else if ch.is_ascii() {
-            units += 0.55;
-        } else {
-            units += 1.0;
-        }
+    let width: f64 = text
+        .chars()
+        .map(|ch| char_estimated_width_pt(ch, style))
+        .sum();
+    width.max(1.0)
+}
+
+/// Wraps a `parley` line range that produced zero shaped advance (headless `FontContext` without
+/// OS font discovery) using span-aware estimated character widths while keeping every
+/// whitespace-delimited token intact across line boundaries.
+fn wrap_unshaped_line_range(
+    text: &str,
+    range: std::ops::Range<usize>,
+    spans: &[StyledTextSpan],
+    max_width_pt: f64,
+) -> Vec<std::ops::Range<usize>> {
+    let start = range.start.min(text.len());
+    let end = range.end.clamp(start, text.len());
+    if start >= end {
+        return std::iter::once(start..end).collect();
     }
-    (units * style.font_size_pt * f64::from(style.width_scale)).max(1.0)
+    let Some(fallback_style) = spans.first().map(|sp| &sp.style) else {
+        return std::iter::once(start..end).collect();
+    };
+
+    let mut out = Vec::new();
+    let mut span_cursor = 0usize;
+    let style_at = |byte_idx: usize, cursor: &mut usize| -> &ResolvedRunStyle {
+        while *cursor + 1 < spans.len() && spans[*cursor].text_end <= byte_idx {
+            *cursor += 1;
+        }
+        spans
+            .get(*cursor)
+            .filter(|sp| byte_idx >= sp.text_start && byte_idx < sp.text_end)
+            .map_or(fallback_style, |sp| &sp.style)
+    };
+
+    let mut seg_start = start;
+    while seg_start < end {
+        let seg_end = text[seg_start..end]
+            .find('\n')
+            .map_or(end, |rel| seg_start + rel + 1);
+
+        let mut cur_start = seg_start;
+        let mut cur_width = 0.0_f64;
+        let mut has_token = false;
+        let mut idx = seg_start;
+
+        while let Some(ch) = text[idx..seg_end].chars().next() {
+            if ch == '\n' || ch == '\r' {
+                idx += ch.len_utf8();
+                continue;
+            }
+            if ch.is_whitespace() {
+                while let Some(c) = text[idx..seg_end].chars().next() {
+                    if !c.is_whitespace() || c == '\n' || c == '\r' {
+                        break;
+                    }
+                    let st = style_at(idx, &mut span_cursor);
+                    cur_width += char_estimated_width_pt(c, st);
+                    idx += c.len_utf8();
+                }
+            } else {
+                let tok_start = idx;
+                let mut tok_width = 0.0_f64;
+                while let Some(c) = text[idx..seg_end].chars().next() {
+                    if c.is_whitespace() {
+                        break;
+                    }
+                    let st = style_at(idx, &mut span_cursor);
+                    tok_width += char_estimated_width_pt(c, st);
+                    idx += c.len_utf8();
+                }
+                if has_token && cur_width + tok_width > max_width_pt {
+                    out.push(cur_start..tok_start);
+                    cur_start = tok_start;
+                    cur_width = tok_width;
+                } else {
+                    cur_width += tok_width;
+                    has_token = true;
+                }
+            }
+        }
+
+        out.push(cur_start..seg_end);
+        seg_start = seg_end;
+    }
+
+    if out.is_empty() {
+        out.push(start..end);
+    }
+    out
 }
 
 #[cfg(test)]

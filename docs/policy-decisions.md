@@ -18232,3 +18232,48 @@
 - **Alternatives rejected** `cargo-deny` 바이너리 설치에만 의존해 `THIRD_PARTY_NOTICES.md` 버전 일치를 수동 검토로 남기기(고지 드리프트 방치), `size-probe.yml`에 상한 없이 수치 출력만 유지하기(예산 초과 조기 차단 불가), QA 승인 없이 정식 릴리스 태그 발행하기(안전 경계 위반).
 - **Verified by** `node scripts/check-third-party-notices.mjs`(1,122건/고유 804패키지, 미허용 카피레프트 0건, 직접 크레이트 22종/23엔트리 통과), `node scripts/verify-licenses.mjs`, Rust `1.93.1` 클린 릴리스 3종 빌드(`ConsorsOffice` `97,631,952` B, `consorsoffice-app` `60,700,272` B, `libconsorsoffice_quicklook_ffi.a` `708,577,040` B), `cargo run --locked -p consorsoffice-app -- --self-test` 통과(참고: `--release --self-test`는 `eq=true`이나 구 `xlsx6` 마이크로벤치 `sheet_dag_bitset_eval` 0.60x < 1.1x로 별도 추적), `cargo fmt --all -- --check`, `cargo clippy`(workspace + desktop `-D warnings`), 전체 계약 Node 시험 및 `node scripts/check-repo-hygiene.mjs`.
 - **Revisit when** 4B/5B/6B/7B 구 엔진 완전 제거 후 3OS `size-probe.yml` 수치를 갱신하거나, QA 승인을 받아 정식 릴리스 태그 및 3OS 서명을 실행할 때.
+
+## PD-1221: Phase B 구 엔진 4종(`pptx5`·`docx4`·`xlsx6`·`hwp2x`) 완전 제거, 3개 락파일 0건, MSRV `1.93`·`rhwp 0.9.3` 통합 (2027-01-02)
+
+- **Status** 구현 완료 (기준 커밋: `475b79f3f`·`5145ca4c0` `pptx5` 제거, `687261915`·`d495d882a` `docx4` 제거, `82eac82cc`·`e36e85dc9`·`32ef71b5d` `xlsx6` 제거, `e9b0d6992`·`1f27b4d3e`·`11d8f11ca` `hwp2x` 제거 및 `rhwp 0.9.3` 통합; 락파일: `Cargo.lock`, `apps/quicklook/rust/Cargo.lock`, `fuzz/Cargo.lock`; 매니페스트: `Cargo.toml`, `crates/consorsoffice-formats/Cargo.toml`; 가드: `scripts/test-engine-isolation-guard.mjs`, `scripts/test-cargo-lock-contract.mjs`, `scripts/test-cargo-lock-dedup-pd762.mjs`).
+- **Context** PD-1219~PD-1220 단계까지 신규 오픈소스 백엔드와 구 자체 엔진 4종(`pptx5`, `docx4`, `xlsx6`, `hwp2x`)이 워크스페이스에 공존하고 있었다. Phase B에서 4종 구 엔진을 순차 철거해 단일 오픈소스 크레이트 스택으로 전환하고, 3개 락파일(`Cargo.lock`, `apps/quicklook/rust/Cargo.lock`, `fuzz/Cargo.lock`) 어디에도 구 엔진 크레이트가 남지 않도록 영구 봉쇄해야 했다.
+- **Decision (`PD-1221`)**
+  1. **구 엔진 4종 완전 제거 및 3개 락파일 0건 고정**: Step 6B(`pptx5`), Step 7B(`docx4`), Step 5B(`xlsx6`), Step 4B(`hwp2x`) 순으로 구 엔진 의존성을 모두 삭제해 루트·Quick Look·fuzz 3개 락파일의 구 엔진 4종 패키지 수를 전부 `0`건으로 확정한다. Pages(`.pages`)의 자체 `pgx2` 예외(PD-1214)만 유지한다.
+  2. **`rhwp 0.9.3` 단일 통합 및 `rhwp_compat` 어댑터**: `crates/consorsoffice-formats/src/hwp_engine/rhwp_compat/` 어댑터를 통해 HWP 5.0/HWPX 파싱·직렬화·배포용 복호화·편집 세션(163개 HWP IPC 계약)·SVG/PNG/PDF 렌더를 모두 `rhwp 0.9.3`(MIT, `default-features = false`)으로 통합한다. 암호화 HWPX/HWP5 ZIP 100:1 압축비·XML 깊이/XXE·PRF/체크섬 화이트리스트·도형/글상자 재귀 깊이·SVG base64 이스케이프까지 PD-262 Fail-Closed로 보강한다.
+  3. **워크스페이스 MSRV `1.93` 상향 및 영구 격리 가드**: `rhwp 0.9.3`과 데스크톱 셸 기준에 맞춰 루트 `Cargo.toml`의 `rust-version`을 `1.93`으로 올리고 `docs/DEVELOPMENT.md`와 동기화한다. `scripts/test-engine-isolation-guard.mjs`가 `pptx5*`·`docx4*`·`xlsx6*`·`hwp2x*`의 워크스페이스 재유입을 상시 차단한다.
+- **Why** 구 엔진과 신규 백엔드가 함께 링크되면 바이너리 크기·컴파일 시간·보안 패치 표면이 이중으로 늘어난다. 4종 구 엔진을 완전히 내리고 락파일·격리 가드로 되돌림을 막아야 1인 유지보수 체제와 100 MiB 번들 목표를 지속할 수 있다.
+- **Trade-offs** 워크스페이스 MSRV가 `1.89`에서 `1.93`으로 올라가 구버전 Rust 툴체인 빌드를 중단하며, `hwp_engine` 내부 호환 계층(`rhwp_compat`)을 유지하는 코드 비용이 남는다.
+- **Alternatives rejected** 구 엔진 4종을 optional feature 뒤에 남겨 두기(락파일 비대·이중 유지보수), `hwp2x`만 영구 잔류시키기(HWP 엔진 이중 스택 고착).
+- **Verified by** 3개 락파일 `pptx5|docx4|xlsx6|hwp2x` 0건 검증, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p consorsoffice-formats --lib` 658건·`format_hwp` 189건·`consorsoffice-desktop` 982+46건·`consorsoffice-app -- --self-test` 통과, `node --test scripts/test-engine-isolation-guard.mjs scripts/test-cargo-lock-contract.mjs scripts/test-cargo-lock-dedup-pd762.mjs` 통과.
+- **Revisit when** `rhwp` 상위 버전이 호환 어댑터 기능을 직접 흡수해 `rhwp_compat`을 더 축소할 수 있을 때, 또는 CI 고정 툴체인을 `1.96+`로 올릴 때.
+
+## PD-1222: Wave C 비시각 백엔드 일괄 완료(`FILTERXML`·4턴 맵리듀스·슬라이드 스트리밍·한글 차례/색인·무의존 BM25 워크스페이스 인덱서) (2027-01-02)
+
+- **Status** 구현 완료 (Wave C1 커밋: `7be1fdfd4`·`0a52b0e27`·`4f0dffb13`·`c94a60992`·`50f052d68`; Wave C2: `crates/consorsoffice-formats/src/hwp_engine/{toc_index.rs,mod.rs,session.rs}`, `crates/consorsoffice-formats/tests/format_hwp/hwp_hwp2x_integration.rs`, `crates/consorsoffice-desktop/src/copilot/{workspace_index.rs,mod.rs}`).
+- **Context** Phase B 구 엔진 교체와 별개로 남아 있던 비시각 백엔드 5건(시트 `FILTERXML`, 코파일럿 4턴 맵리듀스, 슬라이드 미디어 스트리밍·안전 액션, 한글 `rhwp` 차례/색인 `PD-396`, 코파일럿 1,000+ 대형 멀티문서 인덱서 `PD-1133 R2-P1-8`)을 새 오픈소스 크레이트 추가나 시각 UI 변경 없이 완료해야 했다.
+- **Decision (`PD-1222`)**
+  1. **Wave C1 비시각 백엔드 3건**: `sheet_engine::filterxml`(PD-271, XPath 1.0 부분집합·XXE/DTD 차단·256 KiB/깊이 64/노드 50,000/결과 10,000 상한·함수 카탈로그 517종), `consorsoffice-desktop::copilot::map_reduce`(PD-1133 R2-P1-8, 샤드별 격리 히스토리·최대 4턴·`CancelHandle`·결정적 병합), `slide_engine` 미디어 청크 스트리밍·안전 OLE/소리 액션(`PD-404`, `PD-455`)을 완료한다.
+  2. **한글 `rhwp` 차례/색인 백엔드 (`PD-396`)**: `crates/consorsoffice-formats/src/hwp_engine/toc_index.rs`에 순수 Rust `generate_hwp_toc`·`generate_hwp_index`(및 바이트 진입점·`HwpEditorSession::generate_toc`/`generate_index`)를 추가한다. 개요(`HeadingKind::Outline`)·제목 스타일 단락과 색인 표식(`INDEXMARK`/`INDEX_MARK`/`INDEX`/`IDXM`/`%idx`/`XE`/`찾아보기`)을 레이아웃 쪽 번호에 매핑하고 한글 가나다·영문 사전순·숫자 그룹으로 정렬한다. 최대 항목 수(TOC 2,048·색인 4,096)·최대 깊이(7)·중첩 깊이(16)·스캔 문단(100,000)·항목/누적 텍스트 바이트(512 KiB) PD-262 Fail-Closed 상한을 강제한다.
+  3. **코파일럿 1,000+ 무의존 BM25 워크스페이스 인덱서 (`PD-1133 R2-P1-8`)**: `crates/consorsoffice-desktop/src/copilot/workspace_index.rs`에 외부 크레이트 없이 동작하는 `WorkspaceBm25Index`를 구현하고 `copilot/mod.rs`에 노출한다. 한글/CJK 2-gram(단일 음절 1-gram) + 영숫자 소문자 토큰화, 제목 가중치 기반 Okapi BM25 점수화, O(문서 토큰) 증분 추가·갱신·삭제, 그리고 문서 수(10,000)·문서당 바이트(512 KiB)·문서당 토큰(65,536)·총 토큰(4,000,000)·고유 용어(500,000)·쿼리 길이(1 KiB/64토큰) 원자적 Fail-Closed 상한을 강제한다.
+  4. **무의존 BM25 채택 트레이드오프 (`tantivy` 기각)**: `tantivy` 같은 외부 전문 검색 엔진 크레이트를 도입하면 수십 개 전이 의존성과 대형 디스크 세그먼트 런타임이 추가돼 100 MiB 번들 예산(PD-1215, PD-1220)과 락파일 위생을 압박한다. 1,000~10,000개 수준의 로컬 오피스 워크스페이스 검색은 인메모리 무의존 BM25 역색인만으로 충분한 정확도와 저지연 응답을 얻으면서 바이너리·락파일 증가를 0으로 유지할 수 있다.
+- **Why** 비시각 백엔드 5건을 외부 의존성 증가 없이 순수 Rust와 PD-262 Fail-Closed 경계로 마감해야 Phase B 이후 시각 UI 배선과 정식 릴리스 준비가 안정적인 엔진 API 위에 올라간다.
+- **Trade-offs** 인메모리 BM25 인덱스는 디스크 영속화·분산 샤딩·형태소 분석기를 제공하지 않으며, 한국어는 2-gram으로 조사 변형을 흡수한다. 한글 차례/색인 백엔드는 순수 백엔드 API와 세션 메서드로 먼저 고정하고, 편집기 메뉴·대화상자 UI 배선은 Phase B 이후 시각 QA 범위에서 연결한다.
+- **Alternatives rejected** `tantivy` 추가 도입(번들 예산·락파일 전이 의존성 증가), 형태소 사전 번들링(라이선스·크기 부담), 차례/색인에 상한 없는 재귀 순회 허용(PD-262 위반), 단위 테스트에 벽시계(ms) 단언 넣기(CI 러너 플레이크 유발).
+- **Verified by** `toc_index` 단위·적대적 시험 5건 및 `format_hwp` 통합 시험(`hwp_toc_and_index_backend_roundtrip_and_pd262_bounds_pd396`, 총 189건), `workspace_index` 1,200문서 색인·한영 검색 정확도·증분 갱신·적대적 예산 초과 시험 4건(`consorsoffice-desktop` 982+46건), `consorsoffice-app -- --self-test`(함수 517종) 통과, `cargo fmt --all -- --check`·`cargo clippy --workspace --all-targets -- -D warnings` 경고 0건.
+- **Revisit when** 로컬 워크스페이스 문서 규모가 10,000건을 크게 넘어 디스크 기반 인덱싱이 필요해지거나, 한글 차례/색인 및 코파일럿 워크스페이스 검색의 데스크톱 UI·IPC 배선을 착수할 때.
+
+## PD-1223: Phase B 최종 클린 릴리스 바이너리 크기 실측(`83.10 MiB`) 및 라이선스 마감 (2027-01-02)
+
+- **Status** 구현 완료·Phase B 마감 검증 완료 (정식 릴리스 태그·3OS 서명은 QA 승인 대기; 실측 툴체인: 고정 Rust `1.93.1`, `lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`; 가드: `scripts/check-third-party-notices.mjs`, `scripts/verify-licenses.mjs`, `scripts/test-policy-decisions-contract.mjs`, `scripts/test-engine-isolation-guard.mjs`, `scripts/test-cargo-lock-contract.mjs`, `scripts/test-rust-test-harness-pd715.mjs`).
+- **Context** PD-1220 시점의 macOS arm64 클린 릴리스 데스크톱 바이너리는 구 엔진 4종 공존 상태에서 `97,631,952` 바이트(`93.11 MiB`, 100 MiB 대비 여유 `6.89 MiB`)였다. Phase B에서 구 엔진 4종을 완전히 제거하고 Wave C 비시각 백엔드 5건까지 모두 반영한 뒤 최종 클린 릴리스 바이너리 크기와 전이 라이선스 위생을 실측으로 확정해야 했다.
+- **Decision (`PD-1223`)**
+  1. **Phase B 최종 클린 릴리스 바이너리 실측 (100 MiB 예산 대폭 하회)**: 고정 Rust `1.93.1` 클린 릴리스(`cargo build --release --locked -p consorsoffice-desktop -p consorsoffice-app`) macOS arm64 실측 결과를 최종 Phase B 기준선으로 고정한다.
+     - `ConsorsOffice`(`consorsoffice-desktop` 바이너리): **`87,133,280` 바이트 (`83.10 MiB`)** — PD-1220 `97,631,952` 바이트(`93.11 MiB`) 대비 **`-10,498,672` 바이트 (`-10.01 MiB`, `-10.75%`) 절감**, 100 MiB(`104,857,600` 바이트) 예산 대비 **`17,724,320` 바이트 (`16.90 MiB`) 여유** 확보.
+     - `consorsoffice-app`: **`56,295,776` 바이트 (`53.69 MiB`)** — PD-1220 `60,700,272` 바이트(`57.89 MiB`) 대비 **`-4,404,496` 바이트 (`-4.20 MiB`, `-7.26%`) 절감**.
+  2. **전이 라이선스 및 고지 최종 마감**: `env -u CARGO_HOME node scripts/check-third-party-notices.mjs` 실측 결과 루트·Quick Look 2개 워크스페이스 전이 의존성이 PD-1220 `1,122`건(고유 `804`패키지)에서 **`1,018`건(고유 `757`패키지)**으로 `104`건(`47`고유 패키지) 감소했으며, 미허용 카피레프트 `0`건, 데스크톱 Tauri MPL-2.0 비수정 예외 `5`건(엔진·Quick Look `0`건), 핵심 직접 크레이트 `22`종(`23`엔트리) 고지 일치 `100%`를 확인한다. `scripts/verify-licenses.mjs`도 Cargo `1,018`패키지·npm 3개 락파일 `533`패키지·vendored `2`건·WASM `0`건으로 통과한다.
+  3. **빌드 산출물 위생 및 릴리스 승인 경계**: 실측 종료 후 임시 `target-193` 디렉터리는 `cargo clean`으로 완전 회수한다. 정식 릴리스 태그 발행, 3OS 코드 서명·공증, 배포는 계속 QA 명시 승인 경계 뒤에 둔다.
+- **Why** 구 엔진 4종 제거와 Wave C 기능 추가가 끝난 최종 상태에서 100 MiB 번들 예산과 전이 라이선스 무결성을 실측 숫자로 남겨야 정식 릴리스 Go 판정의 객관적 근거가 완성된다.
+- **Trade-offs** 로컬 클린 릴리스 실측은 macOS arm64 기준이며, Linux x64·Windows x64 최종 수치는 `.github/workflows/size-probe.yml` 러너에서 확인한다(동일 `-10 MiB`급 절감으로 3OS 모두 100 MiB 미만 여유 확보 예상).
+- **Alternatives rejected** PD-1220 과도기 수치(`93.11 MiB`)를 그대로 두고 실측을 생략하기(구 엔진 제거 및 Wave C 추가 효과 미검증), 릴리스 바이너리를 테스트 없이 축소 추정하기.
+- **Verified by** Rust `1.93.1` `cargo build --release --locked -p consorsoffice-desktop -p consorsoffice-app`(`ConsorsOffice` `87,133,280` B = `83.10 MiB`, `consorsoffice-app` `56,295,776` B = `53.69 MiB`), `env -u CARGO_HOME node scripts/check-third-party-notices.mjs`(1,018건/고유 757/직접 22종·23엔트리/카피레프트 0/데스크톱 MPL 5), `node scripts/verify-licenses.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, Rust 테스트(`formats --lib` 658·`format_hwp` 189·`desktop` 982+46·`app --self-test` PASSED), 전체 계약 Node 테스트 및 `node scripts/check-repo-hygiene.mjs`.
+- **Revisit when** Linux x64·Windows x64 `size-probe.yml` 최종 실측을 병합하거나 QA 승인을 받아 정식 릴리스 태그를 발행할 때.

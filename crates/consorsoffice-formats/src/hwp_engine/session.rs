@@ -5260,6 +5260,23 @@ impl HwpEditorSession {
             truncated,
         })
     }
+
+    /// Generates a bounded Table of Contents (차례) for the active session document (`PD-396`).
+    pub fn generate_toc(
+        &self,
+        options: &super::toc_index::HwpTocOptions,
+    ) -> Result<super::toc_index::HwpTocResult, ConsorsOfficeError> {
+        super::toc_index::generate_hwp_toc(self.inner.document(), options)
+    }
+
+    /// Generates a bounded Korean/dictionary-collated Index (찾아보기/색인) for the active session
+    /// document (`PD-396`).
+    pub fn generate_index(
+        &self,
+        options: &super::toc_index::HwpIndexOptions,
+    ) -> Result<super::toc_index::HwpIndexResult, ConsorsOfficeError> {
+        super::toc_index::generate_hwp_index(self.inner.document(), options)
+    }
 }
 
 pub(crate) fn document_has_chart(doc: &Document) -> bool {

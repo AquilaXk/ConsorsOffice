@@ -583,3 +583,95 @@ fn hwp2x_distribution_with_print_and_copy_protect_writes_file_header_flags_pd111
     assert!(!report.is_password_protected);
     assert!(report.page_count > 0);
 }
+
+#[test]
+fn hwp_toc_and_index_backend_roundtrip_and_pd262_bounds_pd396() {
+    use consorsoffice_formats::hwp_engine::model::{
+        FieldControl, FieldKind, HeadingKind, InlineControl, ParaShape, Paragraph, Run,
+    };
+    use consorsoffice_formats::hwp_engine::{
+        generate_hwp_index, generate_hwp_toc, HwpEditorSession, HwpIndexOptions, HwpTocOptions,
+    };
+
+    let mut doc = Document::new_blank();
+    doc.doc_info.para_shapes.push(ParaShape {
+        id: 1,
+        heading_kind: HeadingKind::Outline,
+        heading_level: 0,
+        ..ParaShape::default()
+    });
+    doc.doc_info.para_shapes.push(ParaShape {
+        id: 2,
+        heading_kind: HeadingKind::Outline,
+        heading_level: 1,
+        ..ParaShape::default()
+    });
+
+    let mut h1 = Paragraph::from_text("제1장 연구 개요");
+    h1.para_shape_id = 1;
+    let body1 = Paragraph {
+        runs: vec![
+            Run::text(0, "색인 표식 테스트 "),
+            Run::control(
+                0,
+                InlineControl::Field(FieldControl {
+                    kind: FieldKind::Unknown("INDEXMARK".to_string()),
+                    name: "표준".to_string(),
+                    command: String::new(),
+                    instruction: "KS X 6101".to_string(),
+                    text: String::new(),
+                }),
+            ),
+            Run::control(
+                0,
+                InlineControl::Field(FieldControl {
+                    kind: FieldKind::Unknown("INDEXMARK".to_string()),
+                    name: "가나다".to_string(),
+                    command: String::new(),
+                    instruction: String::new(),
+                    text: String::new(),
+                }),
+            ),
+        ],
+        ..Paragraph::default()
+    };
+    let mut h2 = Paragraph::from_text("세부 추진 계획");
+    h2.para_shape_id = 2;
+    h2.page_break = true;
+    doc.sections[0].paragraphs = vec![h1, body1, h2];
+
+    let toc = generate_hwp_toc(&doc, &HwpTocOptions::default()).expect("generate TOC");
+    assert_eq!(toc.entries.len(), 2);
+    assert_eq!(toc.entries[0].number, "1.");
+    assert_eq!(toc.entries[0].title, "제1장 연구 개요");
+    assert_eq!(toc.entries[1].number, "1.1.");
+    assert!(toc.entries[1].page_number >= 2);
+
+    let index = generate_hwp_index(&doc, &HwpIndexOptions::default()).expect("generate index");
+    assert_eq!(index.entries.len(), 2);
+    assert_eq!(index.entries[0].term, "가나다");
+    assert_eq!(index.entries[0].group, "ㄱ");
+    assert_eq!(index.entries[1].term, "표준");
+    assert_eq!(index.entries[1].sub_term.as_deref(), Some("KS X 6101"));
+    assert_eq!(index.entries[1].group, "ㅍ");
+
+    // Verify HwpEditorSession integration on serialized HWPX bytes.
+    let hwpx = serialize_document_to_hwpx(&doc).expect("serialize hwpx");
+    let session = HwpEditorSession::open_bytes(&hwpx, None, None).expect("open HwpEditorSession");
+    let session_toc = session
+        .generate_toc(&HwpTocOptions::default())
+        .expect("session TOC");
+    assert!(!session_toc.entries.is_empty());
+
+    // Fail-Closed budget overflow on tight entry cap.
+    assert!(matches!(
+        generate_hwp_toc(
+            &doc,
+            &HwpTocOptions {
+                max_entries: 1,
+                ..HwpTocOptions::default()
+            }
+        ),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+}

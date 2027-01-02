@@ -41,6 +41,7 @@ pub mod rhwp_compat;
 pub mod session;
 #[doc(hidden)]
 pub mod session_test_fixtures;
+pub mod toc_index;
 
 pub use control_layout::HwpControlLayoutItem;
 pub use copilot_ops::{MAX_CELL_PARAGRAPHS, MAX_DOC_SHAPES};
@@ -88,6 +89,14 @@ pub use session::{
     MAX_HWP_SESSION_SNAPSHOTS, MAX_HWP_SESSION_SNAPSHOT_BYTES, MAX_TABLE_CELL_SPACING_HU,
     MAX_TABLE_PATCH_BYTES, MAX_TABLE_PATCH_CELLS, MAX_TABLE_PATCH_ROWS, MAX_TABLE_READ_BYTES,
     MAX_TABLE_READ_CELLS, MAX_TABLE_READ_ROWS, MULTI_PAGE_TABLE_ROW_THRESHOLD,
+};
+pub use toc_index::{
+    compare_korean_dict, generate_hwp_index, generate_hwp_index_from_bytes, generate_hwp_toc,
+    generate_hwp_toc_from_bytes, index_group_heading, HwpIndexEntry, HwpIndexGroup,
+    HwpIndexOptions, HwpIndexResult, HwpTocEntry, HwpTocOptions, HwpTocResult, MAX_INDEX_ENTRIES,
+    MAX_INDEX_PAGE_REFS_PER_TERM, MAX_INDEX_TERM_BYTES, MAX_INDEX_TOTAL_TEXT_BYTES, MAX_TOC_DEPTH,
+    MAX_TOC_ENTRIES, MAX_TOC_ENTRY_TEXT_BYTES, MAX_TOC_INDEX_NESTING_DEPTH,
+    MAX_TOC_INDEX_SCAN_PARAGRAPHS, MAX_TOC_TOTAL_TEXT_BYTES,
 };
 
 use crate::{ConsorsOfficeError, DocumentFormat, FormatDetector};

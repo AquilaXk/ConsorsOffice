@@ -769,7 +769,7 @@ test("lock parser rejects truncated, corrupt, duplicate, and unresolved packages
 
   const cases = [
     ["empty", "", /must not be empty/],
-    ["truncated", valid.slice(0, Math.floor(valid.length / 2)), /must end with a newline|expected .* field|only \[\[package\]\] tables/],
+    ["truncated", valid.slice(0, Math.floor(valid.length / 2)), /must end with a newline|expected .* field|only \[\[package\]\] tables|malformed dependency entry/],
     ["wrong version", valid.replace("version = 4", "version = 3"), /must start with the Cargo lockfile v4 header/],
     ["unknown field", valid.replace(/^(checksum = "[0-9a-f]{64}")$/m, '$1\nextra = "x"'), /unexpected trailing fields/],
     ["missing checksum", valid.replace(/^checksum = "[0-9a-f]{64}"\n/m, ""), /needs a sha256 checksum/],

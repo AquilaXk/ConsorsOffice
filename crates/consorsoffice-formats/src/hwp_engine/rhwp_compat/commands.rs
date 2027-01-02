@@ -422,11 +422,15 @@ pub enum EditCommand {
     InsertFootnote {
         section: usize,
         paragraph: usize,
+        #[serde(default)]
+        char_offset: Option<usize>,
         text: String,
     },
     InsertEndnote {
         section: usize,
         paragraph: usize,
+        #[serde(default)]
+        char_offset: Option<usize>,
         text: String,
     },
     UpdateNote {
@@ -808,6 +812,58 @@ fn replace_fields_in_paras(paras: &mut [Paragraph], name: &str, text: &str) {
     }
 }
 
+fn insert_control_at_char_offset(
+    p: &mut Paragraph,
+    char_offset: Option<usize>,
+    ctrl: InlineControl,
+) {
+    let default_cs = p.runs.first().map(|r| r.char_shape_id).unwrap_or(0);
+    let Some(target) = char_offset else {
+        p.runs.push(Run::control(default_cs, ctrl));
+        return;
+    };
+    let mut cursor = 0usize;
+    for idx in 0..p.runs.len() {
+        if target <= cursor {
+            let cs = p.runs[idx].char_shape_id;
+            p.runs.insert(idx, Run::control(cs, ctrl));
+            return;
+        }
+        let run_chars = if !p.runs[idx].text.is_empty() {
+            p.runs[idx].text.chars().count()
+        } else if let Some(InlineControl::Field(fld)) = &p.runs[idx].control {
+            fld.text.chars().count()
+        } else if matches!(
+            p.runs[idx].control,
+            Some(InlineControl::Tab | InlineControl::LineBreak)
+        ) {
+            1
+        } else {
+            0
+        };
+        if run_chars > 0 && target < cursor + run_chars && !p.runs[idx].text.is_empty() {
+            let split_at = target - cursor;
+            let cs = p.runs[idx].char_shape_id;
+            let text = &p.runs[idx].text;
+            let byte_idx = text
+                .char_indices()
+                .nth(split_at)
+                .map(|(b, _)| b)
+                .unwrap_or(text.len());
+            let right = text[byte_idx..].to_string();
+            let left = text[..byte_idx].to_string();
+            p.runs[idx].text = left;
+            p.runs.insert(idx + 1, Run::control(cs, ctrl));
+            if !right.is_empty() {
+                p.runs.insert(idx + 2, Run::text(cs, right));
+            }
+            return;
+        }
+        cursor = cursor.saturating_add(run_chars);
+    }
+    p.runs.push(Run::control(default_cs, ctrl));
+}
+
 /// Applies a single [`EditCommand`] directly to `doc`.
 pub fn execute_edit_command(doc: &mut Document, cmd: EditCommand) -> Result<()> {
     match cmd {
@@ -1163,7 +1219,11 @@ pub fn execute_edit_command(doc: &mut Document, cmd: EditCommand) -> Result<()> 
                 ps.heading_level = 0;
             } else {
                 ps.heading_kind = kind;
-                ps.heading_id = heading_id.max(1);
+                ps.heading_id = if kind == HeadingKind::None {
+                    0
+                } else {
+                    heading_id.max(1)
+                };
                 ps.heading_level = level;
             }
             let new_id = intern_para_shape(&mut doc.doc_info, ps);
@@ -1220,6 +1280,9 @@ pub fn execute_edit_command(doc: &mut Document, cmd: EditCommand) -> Result<()> 
                 } else {
                     tail
                 },
+                page_number: doc.sections[section].page_number.clone(),
+                page_start_number: doc.sections[section].page_start_number,
+                outline_numbering_id: doc.sections[section].outline_numbering_id,
             };
             new_sec.index = section + 1;
             doc.sections.insert(section + 1, new_sec);
@@ -1360,7 +1423,13 @@ pub fn execute_edit_command(doc: &mut Document, cmd: EditCommand) -> Result<()> 
             paragraph,
             style_id,
         } => {
-            let st = doc.doc_info.styles.get(usize::from(style_id)).cloned();
+            let st = doc
+                .doc_info
+                .styles
+                .iter()
+                .find(|s| s.id == style_id)
+                .or_else(|| doc.doc_info.styles.get(usize::from(style_id)))
+                .cloned();
             let p = para_mut(doc, section, paragraph)?;
             p.style_id = style_id;
             if let Some(s) = st {
@@ -1960,32 +2029,36 @@ pub fn execute_edit_command(doc: &mut Document, cmd: EditCommand) -> Result<()> 
         EditCommand::InsertFootnote {
             section,
             paragraph,
+            char_offset,
             text,
         } => {
             let p = para_mut(doc, section, paragraph)?;
-            p.runs.push(Run::control(
-                0,
+            insert_control_at_char_offset(
+                p,
+                char_offset,
                 InlineControl::Footnote(Box::new(FootnoteObject {
                     number: 1,
                     is_endnote: false,
                     paragraphs: vec![Paragraph::from_text(text)],
                 })),
-            ));
+            );
         }
         EditCommand::InsertEndnote {
             section,
             paragraph,
+            char_offset,
             text,
         } => {
             let p = para_mut(doc, section, paragraph)?;
-            p.runs.push(Run::control(
-                0,
+            insert_control_at_char_offset(
+                p,
+                char_offset,
                 InlineControl::Footnote(Box::new(FootnoteObject {
                     number: 1,
                     is_endnote: true,
                     paragraphs: vec![Paragraph::from_text(text)],
                 })),
-            ));
+            );
         }
         EditCommand::UpdateNote {
             section,

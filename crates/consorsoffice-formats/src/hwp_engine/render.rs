@@ -3,11 +3,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::hwp_engine::rhwp_compat::model::{HeadingKind, Run};
 use crate::hwp_engine::rhwp_compat::{
     render_paint_document_to_pdf_with_fonts, render_paint_document_to_pngs,
     render_paint_document_to_svg, render_paint_document_to_svg_with_options,
-    render_paint_page_to_png_with_options, Document, FontCategory, FontEnvironment, PaintDocument,
+    render_paint_page_to_png_with_options, FontCategory, FontEnvironment, PaintDocument,
     PdfRenderOptions, RenderProfile, SharedFontDb, SvgRenderOptions,
 };
 
@@ -375,67 +374,6 @@ fn prepare_hwpx_for_layout(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConsorsOffic
     Ok(Some(ZipArchiveCodec::pack_compressed(&rebuilt)?))
 }
 
-/// Prepares parsed [`Document`] paragraph list markers for `hwp2x` Paint IR v2 layout
-/// (prepends bullet/number list prefixes that `hwp2x`'s Paint IR v2 path otherwise omits).
-fn normalize_doc_for_layout(doc: &mut Document) {
-    let para_shapes = doc.doc_info.para_shapes.clone();
-    let bullets = doc.doc_info.bullets.clone();
-    let numberings = doc.doc_info.numberings.clone();
-    let mut counters: HashMap<u16, [u32; 8]> = HashMap::new();
-
-    for section in &mut doc.sections {
-        for para in &mut section.paragraphs {
-            let Some(ps) = para_shapes
-                .iter()
-                .find(|s| s.id == para.para_shape_id)
-                .or_else(|| para_shapes.get(usize::from(para.para_shape_id)))
-            else {
-                continue;
-            };
-            let prefix = match ps.heading_kind {
-                HeadingKind::Bullet => {
-                    let glyph = bullets
-                        .iter()
-                        .find(|b| b.id == ps.heading_id)
-                        .or_else(|| bullets.first())
-                        .map(|b| b.glyph)
-                        .unwrap_or('•');
-                    Some(format!("{glyph} "))
-                }
-                HeadingKind::Number => {
-                    let lvl = usize::from(ps.heading_level).min(7);
-                    let entry = counters.entry(ps.heading_id).or_insert([0; 8]);
-                    entry[lvl] = entry[lvl].saturating_add(1);
-                    for deeper in entry.iter_mut().skip(lvl + 1) {
-                        *deeper = 0;
-                    }
-                    let fmt = numberings
-                        .iter()
-                        .find(|n| n.id == ps.heading_id)
-                        .or_else(|| numberings.first())
-                        .and_then(|n| n.formats.get(lvl))
-                        .map(String::as_str)
-                        .unwrap_or("^1.");
-                    let mut rendered = fmt.to_string();
-                    for (k, &cnt) in entry.iter().enumerate().take(lvl + 1) {
-                        let placeholder = format!("^{}", k + 1);
-                        rendered = rendered.replace(&placeholder, &cnt.max(1).to_string());
-                    }
-                    if !rendered.ends_with(' ') {
-                        rendered.push(' ');
-                    }
-                    Some(rendered)
-                }
-                HeadingKind::None | HeadingKind::Outline => None,
-            };
-            if let Some(prefix) = prefix {
-                let cs_id = para.runs.first().map(|r| r.char_shape_id).unwrap_or(0);
-                para.runs.insert(0, Run::text(cs_id, prefix));
-            }
-        }
-    }
-}
-
 fn ensure_white_page_background(svg: &mut String) {
     if svg.contains("fill=\"#ffffff\"") || svg.contains("fill=\"#FFFFFF\"") {
         return;
@@ -486,8 +424,7 @@ pub fn layout_hwp_bytes(
         .unwrap_or_default();
     let rewritten = prepare_hwpx_for_layout(bytes)?;
     let effective = rewritten.as_deref().unwrap_or(bytes);
-    let mut doc = parse_hwp_bytes_with_limits(effective, None, &render_parse_limits())?;
-    normalize_doc_for_layout(&mut doc);
+    let doc = parse_hwp_bytes_with_limits(effective, None, &render_parse_limits())?;
     let note_props = super::note_props::read_note_meta(effective, None)?;
     let session =
         super::session::HwpEditorSession::from_document_for_layout(doc, note_props, props);

@@ -3851,3 +3851,574 @@ fn cell_and_header_footer_property_mutation_ops_roundtrip_through_dispatch() {
     );
     assert_eq!(closed["closed"], true, "{closed}");
 }
+
+fn extract_svg_text_concat(svg: &str) -> String {
+    let mut out = String::new();
+    let mut rest = svg;
+    while let Some(pos) = rest.find("<text") {
+        rest = &rest[pos..];
+        let Some(gt) = rest.find('>') else { break };
+        rest = &rest[gt + 1..];
+        let Some(end) = rest.find("</text>") else {
+            break;
+        };
+        out.push_str(&rest[..end]);
+        rest = &rest[end + 7..];
+    }
+    out
+}
+
+#[test]
+fn rhwp_compat_regression_get_table_cell_returns_paragraphs_after_split() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-reg-1",
+        json!({ "op": "createBlank", "initialLayerTreesMax": 0 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    let ins_tbl = call(
+        &reg,
+        "win-reg-1",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertTable": { "section": 0, "paragraph_index": 0, "rows": 2, "cols": 2 } }
+        }),
+        now,
+    );
+    assert_eq!(ins_tbl["ok"], true, "{ins_tbl}");
+
+    let split = call(
+        &reg,
+        "win-reg-1",
+        json!({
+            "op": "splitParagraphInCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 1, "col": 1, "cellPara": 0, "charOffset": 0
+        }),
+        now,
+    );
+    assert_eq!(split["ok"], true, "{split}");
+
+    let ins1 = call(
+        &reg,
+        "win-reg-1",
+        json!({
+            "op": "insertTextInCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 1, "col": 1, "cellPara": 0, "charOffset": 0,
+            "text": "강조"
+        }),
+        now,
+    );
+    assert_eq!(ins1["ok"], true, "{ins1}");
+    let ins2 = call(
+        &reg,
+        "win-reg-1",
+        json!({
+            "op": "insertTextInCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 1, "col": 1, "cellPara": 1, "charOffset": 0,
+            "text": "둘째 줄"
+        }),
+        now,
+    );
+    assert_eq!(ins2["ok"], true, "{ins2}");
+
+    let cell = call(
+        &reg,
+        "win-reg-1",
+        json!({
+            "op": "getTableCell",
+            "sessionId": sid,
+            "section": 0, "para": 0, "tableIndex": 0, "row": 1, "col": 1
+        }),
+        now,
+    );
+    assert_eq!(cell["ok"], true, "{cell}");
+    assert_eq!(cell["cell"]["paragraphCount"], 2, "{cell}");
+    assert_eq!(
+        cell["cell"]["paragraphs"],
+        json!(["강조", "둘째 줄"]),
+        "{cell}"
+    );
+}
+
+#[test]
+fn rhwp_compat_regression_page_number_roundtrip_and_svg_pd403() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-reg-2",
+        json!({ "op": "createSample", "initialLayerTreesMax": 0 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    // Matches apps/hwp-studio/src/core/wasm-bridge.ts setPageNumberPosition payload
+    let set_pn = call(
+        &reg,
+        "win-reg-2",
+        json!({
+            "op": "setPageNumberPosition",
+            "sessionId": sid,
+            "section": 0,
+            "specJson": json!({ "position": 7, "format": 2, "start_number": 3, "dash": true }).to_string(),
+            "includeCacheSync": true,
+        }),
+        now,
+    );
+    assert_eq!(set_pn["ok"], true, "{set_pn}");
+    let cached_pn = &set_pn["editorCache"]["pageNumberPositions"]["0"];
+    assert_eq!(cached_pn["position_code"], 7, "{cached_pn}");
+    assert_eq!(cached_pn["format_code"], 2, "{cached_pn}");
+    assert_eq!(cached_pn["dash"], true, "{cached_pn}");
+    assert_eq!(cached_pn["start_number"], 3, "{cached_pn}");
+
+    let read_pn = call(
+        &reg,
+        "win-reg-2",
+        json!({ "op": "getPageNumberPosition", "sessionId": sid, "section": 0 }),
+        now,
+    );
+    assert_eq!(read_pn["ok"], true, "{read_pn}");
+    assert_eq!(read_pn["pageNumberPosition"]["exists"], true, "{read_pn}");
+    assert_eq!(
+        read_pn["pageNumberPosition"]["position_code"], 7,
+        "{read_pn}"
+    );
+    assert_eq!(read_pn["pageNumberPosition"]["format_code"], 2, "{read_pn}");
+    assert_eq!(read_pn["pageNumberPosition"]["dash"], true, "{read_pn}");
+    assert_eq!(
+        read_pn["pageNumberPosition"]["start_number"], 3,
+        "{read_pn}"
+    );
+
+    let pages = call(
+        &reg,
+        "win-reg-2",
+        json!({ "op": "getPrintPages", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(pages["ok"], true, "{pages}");
+    let svg = pages["pages"][0]["svg"].as_str().unwrap_or("");
+    assert!(
+        svg.contains(">-<") && svg.contains(">III<"),
+        "expected dashed roman III page number in SVG: {svg}"
+    );
+    let compact = extract_svg_text_concat(svg);
+    assert!(
+        compact.contains("-III-"),
+        "expected -III- in SVG text sequence, got: {compact}"
+    );
+
+    // Export HWP5 and reopen to confirm PageNumberPos + start_number survive binary roundtrip.
+    let exported = call(
+        &reg,
+        "win-reg-2",
+        json!({ "op": "exportHwp", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(exported["ok"], true, "{exported}");
+    let reopened = call(
+        &reg,
+        "win-reg-2",
+        json!({
+            "op": "openBytes",
+            "bytesBase64": exported["bytesBase64"].as_str().unwrap(),
+            "initialLayerTreesMax": 0
+        }),
+        now,
+    );
+    assert_eq!(reopened["ok"], true, "{reopened}");
+    let sid2 = reopened["sessionId"].as_str().unwrap().to_string();
+    let read_reopened = call(
+        &reg,
+        "win-reg-2",
+        json!({ "op": "getPageNumberPosition", "sessionId": sid2, "section": 0 }),
+        now,
+    );
+    assert_eq!(read_reopened["pageNumberPosition"]["position_code"], 7, "{read_reopened}");
+    assert_eq!(read_reopened["pageNumberPosition"]["format_code"], 2, "{read_reopened}");
+    assert_eq!(read_reopened["pageNumberPosition"]["dash"], true, "{read_reopened}");
+    assert_eq!(read_reopened["pageNumberPosition"]["start_number"], 3, "{read_reopened}");
+    let _ = call(
+        &reg,
+        "win-reg-2",
+        json!({ "op": "close", "sessionId": sid2 }),
+        now,
+    );
+}
+
+#[test]
+fn rhwp_compat_regression_outline_shape_and_toggle_pd447_pd452() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-reg-3",
+        json!({ "op": "createBlank", "initialLayerTreesMax": 0 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    let styles = call(
+        &reg,
+        "win-reg-3",
+        json!({ "op": "getStyleList", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(styles["ok"], true, "{styles}");
+    let style_arr = styles["styles"].as_array().unwrap();
+    let outline1_id = style_arr
+        .iter()
+        .find(|s| s["name"].as_str() == Some("개요 1"))
+        .and_then(|s| s["id"].as_u64())
+        .expect("blank document must expose 개요 1 style");
+    let plain_id = style_arr
+        .iter()
+        .find(|s| s["name"].as_str() == Some("바탕글"))
+        .and_then(|s| s["id"].as_u64())
+        .expect("blank document must expose 바탕글 style");
+
+    let ins = call(
+        &reg,
+        "win-reg-3",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "첫째" } }
+        }),
+        now,
+    );
+    assert_eq!(ins["ok"], true, "{ins}");
+
+    let apply_o1 = call(
+        &reg,
+        "win-reg-3",
+        json!({ "op": "applyStyle", "sessionId": sid, "section": 0, "para": 0, "styleId": outline1_id }),
+        now,
+    );
+    assert_eq!(apply_o1["ok"], true, "{apply_o1}");
+    let shown = || -> String {
+        let p = call(
+            &reg,
+            "win-reg-3",
+            json!({ "op": "getPrintPages", "sessionId": sid }),
+            now,
+        );
+        extract_svg_text_concat(p["pages"][0]["svg"].as_str().unwrap_or(""))
+    };
+    assert!(
+        shown().contains("1.첫째"),
+        "expected 1.첫째 after 개요 1, got {}",
+        shown()
+    );
+
+    // Switch outline shape to circled via setOutlineNumberingStyle(numberingId: 0) + setSectionDef,
+    // wrapped in saveSnapshot/restoreSnapshot just like OutlineShapeDialog.
+    let snap_before_shape = call(
+        &reg,
+        "win-reg-3",
+        json!({ "op": "saveSnapshot", "sessionId": sid }),
+        now,
+    )["snapshotId"]
+        .as_u64()
+        .unwrap();
+    let set_circled = call(
+        &reg,
+        "win-reg-3",
+        json!({
+            "op": "setOutlineNumberingStyle",
+            "sessionId": sid,
+            "numberingId": 0,
+            "start": 1,
+            "formatsJson": json!([
+                { "format": "^1", "num_format": "circled_digit" },
+                { "format": "^2", "num_format": "circled_digit" }
+            ]).to_string(),
+        }),
+        now,
+    );
+    assert_eq!(set_circled["ok"], true, "{set_circled}");
+    let set_sec_def = call(
+        &reg,
+        "win-reg-3",
+        json!({
+            "op": "setSectionDef",
+            "sessionId": sid,
+            "section": 0,
+            "specJson": json!({ "outlineNumberingId": 1 }).to_string(),
+        }),
+        now,
+    );
+    assert_eq!(set_sec_def["ok"], true, "{set_sec_def}");
+    assert!(
+        shown().contains("①첫째"),
+        "expected ①첫째 after circled outline shape, got {}",
+        shown()
+    );
+
+    // One snapshot undo restores 1.첫째
+    let undo1 = call(
+        &reg,
+        "win-reg-3",
+        json!({ "op": "restoreSnapshot", "sessionId": sid, "snapshotId": snap_before_shape }),
+        now,
+    );
+    assert_eq!(undo1["result"], true, "{undo1}");
+    assert!(
+        shown().contains("1.첫째"),
+        "expected 1.첫째 after snapshot undo of outline shape, got {}",
+        shown()
+    );
+
+    // Toggle off back to 바탕글 and undo back to 개요 1
+    let apply_plain = call(
+        &reg,
+        "win-reg-3",
+        json!({ "op": "applyStyle", "sessionId": sid, "section": 0, "para": 0, "styleId": plain_id }),
+        now,
+    );
+    assert_eq!(apply_plain["ok"], true, "{apply_plain}");
+    assert_eq!(shown(), "첫째");
+
+    let undo2 = call(
+        &reg,
+        "win-reg-3",
+        json!({ "op": "undo", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(undo2["ok"], true, "{undo2}");
+    assert!(shown().contains("1.첫째"), "got {}", shown());
+}
+
+#[test]
+fn rhwp_compat_regression_bullet_toggle_and_undo_pd461() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-reg-4",
+        json!({ "op": "createBlank", "initialLayerTreesMax": 0 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    let ins = call(
+        &reg,
+        "win-reg-4",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "첫째" } }
+        }),
+        now,
+    );
+    assert_eq!(ins["ok"], true, "{ins}");
+
+    let shown = || -> String {
+        let p = call(
+            &reg,
+            "win-reg-4",
+            json!({ "op": "getPrintPages", "sessionId": sid }),
+            now,
+        );
+        extract_svg_text_concat(p["pages"][0]["svg"].as_str().unwrap_or(""))
+    };
+    assert_eq!(shown(), "첫째");
+
+    // Matches wasm-bridge.ts applyParaFormat({ headType: 'Bullet', numberingId: 1, paraLevel: 0 })
+    // which dispatches EditCommand::ToggleList wrapped in saveSnapshot/restoreSnapshot.
+    let snap_before_bullet = call(
+        &reg,
+        "win-reg-4",
+        json!({ "op": "saveSnapshot", "sessionId": sid }),
+        now,
+    )["snapshotId"]
+        .as_u64()
+        .unwrap();
+
+    let apply_bullet = call(
+        &reg,
+        "win-reg-4",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "ToggleList": { "section": 0, "paragraph": 0, "kind": "Bullet", "heading_id": 1, "level": 0 } }
+        }),
+        now,
+    );
+    assert_eq!(apply_bullet["ok"], true, "{apply_bullet}");
+    assert!(
+        shown().contains('●'),
+        "expected default bullet ● to be drawn, got {}",
+        shown()
+    );
+
+    let snap_with_bullet = call(
+        &reg,
+        "win-reg-4",
+        json!({ "op": "saveSnapshot", "sessionId": sid }),
+        now,
+    )["snapshotId"]
+        .as_u64()
+        .unwrap();
+
+    let clear_bullet = call(
+        &reg,
+        "win-reg-4",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "ToggleList": { "section": 0, "paragraph": 0, "kind": "None", "heading_id": 0, "level": 0 } }
+        }),
+        now,
+    );
+    assert_eq!(clear_bullet["ok"], true, "{clear_bullet}");
+    assert_eq!(shown(), "첫째");
+
+    let undo_clear = call(
+        &reg,
+        "win-reg-4",
+        json!({ "op": "restoreSnapshot", "sessionId": sid, "snapshotId": snap_with_bullet }),
+        now,
+    );
+    assert_eq!(undo_clear["result"], true, "{undo_clear}");
+    assert!(shown().contains('●'), "got {}", shown());
+
+    let undo_apply = call(
+        &reg,
+        "win-reg-4",
+        json!({ "op": "restoreSnapshot", "sessionId": sid, "snapshotId": snap_before_bullet }),
+        now,
+    );
+    assert_eq!(undo_apply["result"], true, "{undo_apply}");
+    assert_eq!(shown(), "첫째");
+}
+
+#[test]
+fn rhwp_compat_regression_convert_chars_over_footnote_preserves_offset_in_saved_hwp_pd452() {
+    let reg = Registry::new(LIMITS);
+    let now = Instant::now();
+    let created = call(
+        &reg,
+        "win-reg-5",
+        json!({ "op": "createBlank", "initialLayerTreesMax": 0 }),
+        now,
+    );
+    assert_eq!(created["ok"], true, "{created}");
+    let sid = created["sessionId"].as_str().unwrap().to_string();
+
+    let ins = call(
+        &reg,
+        "win-reg-5",
+        json!({
+            "op": "executeCommand",
+            "sessionId": sid,
+            "command": { "InsertText": { "section": 0, "paragraph": 0, "char_offset": 0, "text": "abcdefgh" } }
+        }),
+        now,
+    );
+    assert_eq!(ins["ok"], true, "{ins}");
+
+    let fn_ins = call(
+        &reg,
+        "win-reg-5",
+        json!({
+            "op": "insertFootnote",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "charOffset": 4,
+            "text": "각주 내용"
+        }),
+        now,
+    );
+    assert_eq!(fn_ins["ok"], true, "{fn_ins}");
+
+    let verify_saved_hwp = |expected_text: &str, expected_offset: u64| {
+        let exported = call(
+            &reg,
+            "win-reg-5",
+            json!({ "op": "exportHwp", "sessionId": sid }),
+            now,
+        );
+        assert_eq!(exported["ok"], true, "{exported}");
+        let b64 = exported["bytesBase64"].as_str().unwrap().to_string();
+        let reopened = call(
+            &reg,
+            "win-reg-5",
+            json!({ "op": "openBytes", "bytesBase64": b64, "initialLayerTreesMax": 0 }),
+            now,
+        );
+        assert_eq!(reopened["ok"], true, "{reopened}");
+        let sid2 = reopened["sessionId"].as_str().unwrap().to_string();
+        let text_res = call(
+            &reg,
+            "win-reg-5",
+            json!({ "op": "getTextRange", "sessionId": sid2, "section": 0, "para": 0, "startChar": 0, "lenChars": 30 }),
+            now,
+        );
+        assert_eq!(text_res["text"].as_str(), Some(expected_text), "{text_res}");
+        let ctrl_res = call(
+            &reg,
+            "win-reg-5",
+            json!({ "op": "getParagraphControls", "sessionId": sid2, "section": 0, "para": 0 }),
+            now,
+        );
+        let offsets: Vec<u64> = ctrl_res["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["kind"].as_str() == Some("footnote"))
+            .filter_map(|c| c["char_offset"].as_u64())
+            .collect();
+        assert_eq!(
+            offsets,
+            vec![expected_offset],
+            "footnote offset mismatch in saved HWP: {ctrl_res}"
+        );
+        let _ = call(
+            &reg,
+            "win-reg-5",
+            json!({ "op": "close", "sessionId": sid2 }),
+            now,
+        );
+    };
+
+    verify_saved_hwp("abcdefgh", 4);
+
+    let converted = call(
+        &reg,
+        "win-reg-5",
+        json!({
+            "op": "convertParagraphChars",
+            "sessionId": sid,
+            "section": 0,
+            "para": 0,
+            "newText": "ABCDEFGH"
+        }),
+        now,
+    );
+    assert_eq!(converted["ok"], true, "{converted}");
+    verify_saved_hwp("ABCDEFGH", 4);
+
+    let undone = call(
+        &reg,
+        "win-reg-5",
+        json!({ "op": "undo", "sessionId": sid }),
+        now,
+    );
+    assert_eq!(undone["ok"], true, "{undone}");
+    verify_saved_hwp("abcdefgh", 4);
+}

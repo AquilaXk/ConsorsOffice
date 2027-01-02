@@ -13,7 +13,8 @@ use super::model::{
     BreakLatinWord, BreakNonLatinWord, BulletDef, CharShape, ChartKind, ChartObject, ChartSeries,
     ColumnDef, DocInfo, Document, DocumentFormat, DocumentSummary, DocumentVersion, EquationObject,
     FieldControl, FieldKind, FontFace, FootnoteObject, HeaderFooter, HeadingKind, InlineControl,
-    LineSpacingKind, NumberingDef, OutlineType, PageDef, ParaShape, ParaVerticalAlign, Paragraph,
+    LineSpacingKind, NumberingDef, OutlineType, PageDef, PageNumberConfig, ParaShape,
+    ParaVerticalAlign, Paragraph,
     PictureObject, Run, Section, ShadowType, ShapeKind, ShapeObject, StyleDef, SymMark, TabAlign,
     TabDef, TabStop, Table, TableCell, TablePageBreak, TableRow, TextBoxObject, TextWrapMode,
     UnderlineKind, VerticalAlign, VerticalTextMode,
@@ -1019,197 +1020,264 @@ fn convert_paragraph_from_rhwp(
         .collect();
     anchored_fields.sort_by_key(|&(s, e, ci)| (s, e, ci));
 
+    let mut is_anchored_field = vec![false; para.controls.len()];
+    for &(_, _, ci) in &anchored_fields {
+        if ci < is_anchored_field.len() {
+            is_anchored_field[ci] = true;
+        }
+    }
+
+    enum ParaEvent {
+        Field {
+            start: usize,
+            end: usize,
+            ctrl_idx: usize,
+        },
+        Control {
+            pos: usize,
+            ctrl_idx: usize,
+        },
+    }
+
+    let ctrl_positions = para.control_text_positions();
+    let mut events: Vec<ParaEvent> =
+        Vec::with_capacity(anchored_fields.len() + para.controls.len());
+    for (start, end, ctrl_idx) in anchored_fields {
+        events.push(ParaEvent::Field {
+            start,
+            end,
+            ctrl_idx,
+        });
+    }
+    for (ctrl_idx, &anchored) in is_anchored_field.iter().enumerate() {
+        if anchored {
+            continue;
+        }
+        let pos = ctrl_positions
+            .get(ctrl_idx)
+            .copied()
+            .unwrap_or(chars.len())
+            .min(chars.len());
+        events.push(ParaEvent::Control { pos, ctrl_idx });
+    }
+    events.sort_by_key(|ev| match *ev {
+        ParaEvent::Field {
+            start, ctrl_idx, ..
+        } => (start, ctrl_idx),
+        ParaEvent::Control { pos, ctrl_idx } => (pos, ctrl_idx),
+    });
+
     let mut emitted_controls = vec![false; para.controls.len()];
     let mut cursor = 0usize;
-    for (start, end, ctrl_idx) in anchored_fields {
-        if emitted_controls[ctrl_idx] {
-            continue;
-        }
-        if start < cursor {
-            continue;
-        }
-        if start > cursor {
-            push_text_slice(&mut runs, cursor, start);
-        }
-        if let Some(rm::control::Control::Field(fld)) = para.controls.get(ctrl_idx) {
-            let span: String = chars[start..end].iter().collect();
-            let cs = char_shape_at(start);
-            runs.push(Run::control(
-                cs,
-                InlineControl::Field(convert_field_from_rhwp(fld, Some(&span))),
-            ));
-            emitted_controls[ctrl_idx] = true;
-            cursor = end;
+    for ev in events {
+        match ev {
+            ParaEvent::Field {
+                start,
+                end,
+                ctrl_idx,
+            } => {
+                if emitted_controls[ctrl_idx] || start < cursor {
+                    continue;
+                }
+                if start > cursor {
+                    push_text_slice(&mut runs, cursor, start);
+                }
+                if let Some(rm::control::Control::Field(fld)) = para.controls.get(ctrl_idx) {
+                    let span: String = chars[start..end].iter().collect();
+                    let cs = char_shape_at(start);
+                    runs.push(Run::control(
+                        cs,
+                        InlineControl::Field(convert_field_from_rhwp(fld, Some(&span))),
+                    ));
+                    emitted_controls[ctrl_idx] = true;
+                    cursor = end;
+                }
+            }
+            ParaEvent::Control { pos, ctrl_idx } => {
+                if emitted_controls[ctrl_idx] {
+                    continue;
+                }
+                emitted_controls[ctrl_idx] = true;
+                let ctrl = &para.controls[ctrl_idx];
+                match ctrl {
+                    rm::control::Control::Header(h) => {
+                        if let Some(headers) = section_headers.as_deref_mut() {
+                            let paras = h
+                                .paragraphs
+                                .iter()
+                                .map(|p| {
+                                    convert_paragraph_from_rhwp(
+                                        p,
+                                        next_id,
+                                        None,
+                                        None,
+                                        bin_map,
+                                        depth + 1,
+                                    )
+                                })
+                                .collect();
+                            headers.push(HeaderFooter {
+                                is_footer: false,
+                                target: apply_from_rhwp(h.apply_to),
+                                paragraphs: paras,
+                            });
+                        }
+                        continue;
+                    }
+                    rm::control::Control::Footer(f) => {
+                        if let Some(footers) = section_footers.as_deref_mut() {
+                            let paras = f
+                                .paragraphs
+                                .iter()
+                                .map(|p| {
+                                    convert_paragraph_from_rhwp(
+                                        p,
+                                        next_id,
+                                        None,
+                                        None,
+                                        bin_map,
+                                        depth + 1,
+                                    )
+                                })
+                                .collect();
+                            footers.push(HeaderFooter {
+                                is_footer: true,
+                                target: apply_from_rhwp(f.apply_to),
+                                paragraphs: paras,
+                            });
+                        }
+                        continue;
+                    }
+                    _ => {}
+                }
+
+                let inline_ctrl = match ctrl {
+                    rm::control::Control::Table(tbl) => Some(InlineControl::Table(Box::new(
+                        convert_table_from_rhwp(tbl, next_id, bin_map, depth + 1),
+                    ))),
+                    rm::control::Control::Picture(pic) => {
+                        Some(InlineControl::Picture(PictureObject {
+                            bin_item_id: pic.image_attr.bin_data_id,
+                            width: HwpUnit(pic.common.width as i32),
+                            height: HwpUnit(pic.common.height as i32),
+                            treat_as_char: pic.common.treat_as_char,
+                            wrap_mode: wrap_from_rhwp(pic.common.text_wrap),
+                            alt_text: pic.common.description.clone(),
+                        }))
+                    }
+                    rm::control::Control::Shape(shape) => {
+                        convert_shape_from_rhwp(shape, next_id, bin_map, depth + 1)
+                    }
+                    rm::control::Control::Equation(eq) => {
+                        Some(InlineControl::Equation(EquationObject {
+                            script: eq.script.clone(),
+                            base_size: HwpUnit(eq.font_size as i32),
+                            color: ColorRef::from_hwp_bgr(eq.color),
+                            width: HwpUnit(eq.common.width as i32),
+                            height: HwpUnit(eq.common.height as i32),
+                            treat_as_char: eq.common.treat_as_char,
+                        }))
+                    }
+                    rm::control::Control::Footnote(fn_obj) => {
+                        let paras = fn_obj
+                            .paragraphs
+                            .iter()
+                            .map(|p| {
+                                convert_paragraph_from_rhwp(
+                                    p,
+                                    next_id,
+                                    None,
+                                    None,
+                                    bin_map,
+                                    depth + 1,
+                                )
+                            })
+                            .collect();
+                        Some(InlineControl::Footnote(Box::new(FootnoteObject {
+                            number: fn_obj.number,
+                            is_endnote: false,
+                            paragraphs: paras,
+                        })))
+                    }
+                    rm::control::Control::Endnote(en_obj) => {
+                        let paras = en_obj
+                            .paragraphs
+                            .iter()
+                            .map(|p| {
+                                convert_paragraph_from_rhwp(
+                                    p,
+                                    next_id,
+                                    None,
+                                    None,
+                                    bin_map,
+                                    depth + 1,
+                                )
+                            })
+                            .collect();
+                        Some(InlineControl::Footnote(Box::new(FootnoteObject {
+                            number: en_obj.number,
+                            is_endnote: true,
+                            paragraphs: paras,
+                        })))
+                    }
+                    rm::control::Control::Field(fld) => {
+                        Some(InlineControl::Field(convert_field_from_rhwp(fld, None)))
+                    }
+                    rm::control::Control::Hyperlink(hlk) => {
+                        Some(InlineControl::Field(FieldControl {
+                            kind: FieldKind::Hyperlink,
+                            name: hlk.url.clone(),
+                            command: hlk.url.clone(),
+                            instruction: String::new(),
+                            text: hlk.text.clone(),
+                        }))
+                    }
+                    rm::control::Control::Bookmark(bm) => {
+                        Some(InlineControl::Field(FieldControl {
+                            kind: FieldKind::Bookmark,
+                            name: bm.name.clone(),
+                            command: bm.name.clone(),
+                            instruction: String::new(),
+                            text: String::new(),
+                        }))
+                    }
+                    rm::control::Control::AutoNumber(an) => {
+                        let label = match an.number_type {
+                            rm::control::AutoNumberType::Page => "{PAGE}",
+                            rm::control::AutoNumberType::TotalPage => "{NUMPAGES}",
+                            _ => "",
+                        };
+                        if !label.is_empty() {
+                            Some(InlineControl::Field(FieldControl {
+                                kind: FieldKind::PageNum,
+                                name: label.to_string(),
+                                command: label.to_string(),
+                                instruction: String::new(),
+                                text: label.to_string(),
+                            }))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                };
+                if let Some(ic) = inline_ctrl {
+                    if pos > cursor {
+                        push_text_slice(&mut runs, cursor, pos);
+                        cursor = pos;
+                    }
+                    let cs = if chars.is_empty() {
+                        default_cs
+                    } else {
+                        char_shape_at(pos.min(chars.len() - 1))
+                    };
+                    runs.push(Run::control(cs, ic));
+                }
+            }
         }
     }
     if cursor < chars.len() {
         push_text_slice(&mut runs, cursor, chars.len());
-    }
-
-    for (ctrl_idx, ctrl) in para.controls.iter().enumerate() {
-        if emitted_controls[ctrl_idx] {
-            continue;
-        }
-        match ctrl {
-            rm::control::Control::Table(tbl) => {
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Table(Box::new(convert_table_from_rhwp(
-                        tbl,
-                        next_id,
-                        bin_map,
-                        depth + 1,
-                    ))),
-                ));
-            }
-            rm::control::Control::Picture(pic) => {
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Picture(PictureObject {
-                        bin_item_id: pic.image_attr.bin_data_id,
-                        width: HwpUnit(pic.common.width as i32),
-                        height: HwpUnit(pic.common.height as i32),
-                        treat_as_char: pic.common.treat_as_char,
-                        wrap_mode: wrap_from_rhwp(pic.common.text_wrap),
-                        alt_text: pic.common.description.clone(),
-                    }),
-                ));
-            }
-            rm::control::Control::Shape(shape) => {
-                if let Some(ic) = convert_shape_from_rhwp(shape, next_id, bin_map, depth + 1) {
-                    runs.push(Run::control(default_cs, ic));
-                }
-            }
-            rm::control::Control::Equation(eq) => {
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Equation(EquationObject {
-                        script: eq.script.clone(),
-                        base_size: HwpUnit(eq.font_size as i32),
-                        color: ColorRef::from_hwp_bgr(eq.color),
-                        width: HwpUnit(eq.common.width as i32),
-                        height: HwpUnit(eq.common.height as i32),
-                        treat_as_char: eq.common.treat_as_char,
-                    }),
-                ));
-            }
-            rm::control::Control::Footnote(fn_obj) => {
-                let paras = fn_obj
-                    .paragraphs
-                    .iter()
-                    .map(|p| {
-                        convert_paragraph_from_rhwp(p, next_id, None, None, bin_map, depth + 1)
-                    })
-                    .collect();
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Footnote(Box::new(FootnoteObject {
-                        number: fn_obj.number,
-                        is_endnote: false,
-                        paragraphs: paras,
-                    })),
-                ));
-            }
-            rm::control::Control::Endnote(en_obj) => {
-                let paras = en_obj
-                    .paragraphs
-                    .iter()
-                    .map(|p| {
-                        convert_paragraph_from_rhwp(p, next_id, None, None, bin_map, depth + 1)
-                    })
-                    .collect();
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Footnote(Box::new(FootnoteObject {
-                        number: en_obj.number,
-                        is_endnote: true,
-                        paragraphs: paras,
-                    })),
-                ));
-            }
-            rm::control::Control::Header(h) => {
-                if let Some(headers) = section_headers.as_deref_mut() {
-                    let paras = h
-                        .paragraphs
-                        .iter()
-                        .map(|p| {
-                            convert_paragraph_from_rhwp(p, next_id, None, None, bin_map, depth + 1)
-                        })
-                        .collect();
-                    headers.push(HeaderFooter {
-                        is_footer: false,
-                        target: apply_from_rhwp(h.apply_to),
-                        paragraphs: paras,
-                    });
-                }
-            }
-            rm::control::Control::Footer(f) => {
-                if let Some(footers) = section_footers.as_deref_mut() {
-                    let paras = f
-                        .paragraphs
-                        .iter()
-                        .map(|p| {
-                            convert_paragraph_from_rhwp(p, next_id, None, None, bin_map, depth + 1)
-                        })
-                        .collect();
-                    footers.push(HeaderFooter {
-                        is_footer: true,
-                        target: apply_from_rhwp(f.apply_to),
-                        paragraphs: paras,
-                    });
-                }
-            }
-            rm::control::Control::Field(fld) => {
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Field(convert_field_from_rhwp(fld, None)),
-                ));
-            }
-            rm::control::Control::Hyperlink(hlk) => {
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Field(FieldControl {
-                        kind: FieldKind::Hyperlink,
-                        name: hlk.url.clone(),
-                        command: hlk.url.clone(),
-                        instruction: String::new(),
-                        text: hlk.text.clone(),
-                    }),
-                ));
-            }
-            rm::control::Control::Bookmark(bm) => {
-                runs.push(Run::control(
-                    default_cs,
-                    InlineControl::Field(FieldControl {
-                        kind: FieldKind::Bookmark,
-                        name: bm.name.clone(),
-                        command: bm.name.clone(),
-                        instruction: String::new(),
-                        text: String::new(),
-                    }),
-                ));
-            }
-            rm::control::Control::AutoNumber(an) => {
-                let label = match an.number_type {
-                    rm::control::AutoNumberType::Page => "{PAGE}",
-                    rm::control::AutoNumberType::TotalPage => "{NUMPAGES}",
-                    _ => "",
-                };
-                if !label.is_empty() {
-                    runs.push(Run::control(
-                        default_cs,
-                        InlineControl::Field(FieldControl {
-                            kind: FieldKind::PageNum,
-                            name: label.to_string(),
-                            command: label.to_string(),
-                            instruction: String::new(),
-                            text: label.to_string(),
-                        }),
-                    ));
-                }
-            }
-            _ => {}
-        }
     }
 
     let page_break = matches!(para.column_type, rm::paragraph::ColumnBreakType::Page);
@@ -1454,6 +1522,7 @@ pub fn from_rhwp_document(src: &rm::document::Document) -> Result<Document> {
             id: (idx + 1) as u16,
             start: num.start_number,
             formats: num.level_formats.to_vec(),
+            number_formats: num.heads.iter().map(|h| h.number_format).collect(),
         });
     }
 
@@ -1544,25 +1613,47 @@ pub fn from_rhwp_document(src: &rm::document::Document) -> Result<Document> {
         let mut column_def = ColumnDef::default();
         let mut column_def_breaks: std::collections::BTreeMap<usize, (ColumnDef, u8)> =
             std::collections::BTreeMap::new();
+        let page_start_number = u32::from(sec.section_def.page_num).max(1);
+        let outline_numbering_id = sec.section_def.outline_numbering_id.max(1);
+        let mut page_number: Option<PageNumberConfig> = None;
         for (p_idx, p) in sec.paragraphs.iter().enumerate() {
             for ctrl in &p.controls {
-                if let rm::control::Control::ColumnDef(cd) = ctrl {
-                    let parsed_cd = ColumnDef {
-                        count: cd.column_count.max(1),
-                        gap: HwpUnit(i32::from(cd.spacing)),
-                        same_width: cd.same_width,
-                        separator_line: cd.separator_type != 0,
-                    };
-                    let col_type = match cd.column_type {
-                        rm::page::ColumnType::Normal => 0,
-                        rm::page::ColumnType::Distribute => 1,
-                        rm::page::ColumnType::Parallel => 2,
-                    };
-                    if p_idx == 0 {
-                        column_def = parsed_cd.clone();
+                match ctrl {
+                    rm::control::Control::ColumnDef(cd) => {
+                        let parsed_cd = ColumnDef {
+                            count: cd.column_count.max(1),
+                            gap: HwpUnit(i32::from(cd.spacing)),
+                            same_width: cd.same_width,
+                            separator_line: cd.separator_type != 0,
+                        };
+                        let col_type = match cd.column_type {
+                            rm::page::ColumnType::Normal => 0,
+                            rm::page::ColumnType::Distribute => 1,
+                            rm::page::ColumnType::Parallel => 2,
+                        };
+                        if p_idx == 0 {
+                            column_def = parsed_cd.clone();
+                        }
+                        column_def_breaks.entry(p_idx).or_insert((parsed_cd, col_type));
                     }
-                    column_def_breaks.insert(p_idx, (parsed_cd, col_type));
-                    break;
+                    rm::control::Control::PageNumberPos(pnp) => {
+                        let has_dash = pnp.dash_char == '-'
+                            || pnp.prefix_char == '-'
+                            || pnp.suffix_char == '-';
+                        let side_char = if pnp.prefix_char != '\0' && pnp.prefix_char != '-' {
+                            Some(pnp.prefix_char.to_string())
+                        } else {
+                            None
+                        };
+                        page_number = Some(PageNumberConfig {
+                            position: pnp.position.min(10),
+                            format: pnp.format.min(16),
+                            start_number: page_start_number,
+                            dash: has_dash || side_char.is_some(),
+                            side_char,
+                        });
+                    }
+                    _ => {}
                 }
             }
         }
@@ -1601,6 +1692,9 @@ pub fn from_rhwp_document(src: &rm::document::Document) -> Result<Document> {
             } else {
                 paragraphs
             },
+            page_number,
+            page_start_number,
+            outline_numbering_id,
         });
     }
     if sections.is_empty() {
@@ -2460,6 +2554,11 @@ pub fn to_rhwp_document_for_format(src: &Document, is_hwpx: bool) -> rm::documen
             for (idx, fmt) in n.formats.iter().take(rn.level_formats.len()).enumerate() {
                 rn.level_formats[idx] = fmt.clone();
             }
+            for (idx, &nf) in n.number_formats.iter().take(rn.heads.len()).enumerate() {
+                rn.heads[idx].number_format = nf;
+                rn.heads[idx].attr =
+                    (rn.heads[idx].attr & !(0x0F << 5)) | ((u32::from(nf) & 0x0F) << 5);
+            }
             rn
         })
         .collect();
@@ -2545,6 +2644,8 @@ pub fn to_rhwp_document_for_format(src: &Document, is_hwpx: bool) -> rm::documen
             VerticalTextMode::VerticalRotateLatin => 1,
             VerticalTextMode::VerticalUprightLatin => 2,
         };
+        rsec.section_def.page_num = sec.page_start_number.min(u32::from(u16::MAX)) as u16;
+        rsec.section_def.outline_numbering_id = sec.outline_numbering_id;
         let paras = if sec.paragraphs.is_empty() {
             vec![Paragraph::default()]
         } else {
@@ -2556,6 +2657,34 @@ pub fn to_rhwp_document_for_format(src: &Document, is_hwpx: bool) -> rm::documen
             } else {
                 convert_paragraph_to_rhwp(p, None, None, &mut ctx, 0)
             };
+            if p_idx == 0 {
+                if let Some(pn) = &sec.page_number {
+                    if pn.position != 0 {
+                        let side_ch = pn
+                            .side_char
+                            .as_deref()
+                            .and_then(|s| s.chars().next())
+                            .unwrap_or(if pn.dash { '-' } else { '\0' });
+                        let pnp = rm::control::PageNumberPos {
+                            format: pn.format,
+                            position: pn.position,
+                            user_symbol: '\0',
+                            prefix_char: side_ch,
+                            suffix_char: side_ch,
+                            dash_char: if pn.dash { '-' } else { '\0' },
+                        };
+                        rp.controls
+                            .insert(0, rm::control::Control::PageNumberPos(pnp));
+                        for off in &mut rp.char_offsets {
+                            *off = off.saturating_add(8);
+                        }
+                        for fr in &mut rp.field_ranges {
+                            fr.control_idx = fr.control_idx.saturating_add(1);
+                        }
+                        rp.char_count = rp.char_count.saturating_add(8);
+                    }
+                }
+            }
             if let Some((col_def, col_type)) = sec.column_def_breaks.get(&p_idx) {
                 let mut cd = rm::page::ColumnDef::default();
                 cd.column_count = col_def.count.max(1);

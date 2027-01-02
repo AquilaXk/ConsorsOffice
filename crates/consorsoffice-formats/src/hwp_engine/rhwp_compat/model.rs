@@ -728,6 +728,8 @@ pub struct NumberingDef {
     pub id: u16,
     pub start: u16,
     pub formats: Vec<String>,
+    #[serde(default)]
+    pub number_formats: Vec<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -738,9 +740,288 @@ pub struct BulletDef {
 
 impl Default for BulletDef {
     fn default() -> Self {
+        Self { id: 0, glyph: '●' }
+    }
+}
+
+/// Section-level page numbering configuration (`pgnp` control, HWP Table 134 & 150).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageNumberConfig {
+    /// Position code `0..=10` (0=none, 1..6=every page, 7..10=odd/even outside/inside).
+    pub position: u8,
+    /// Number format code `0..=16` (HWP Table 134).
+    pub format: u8,
+    /// Starting page number for the section (`>= 1`).
+    pub start_number: u32,
+    /// Whether to flank the page number with dashes (`- N -`).
+    pub dash: bool,
+    /// Optional custom flanking character(s) when `dash` is enabled.
+    #[serde(default)]
+    pub side_char: Option<String>,
+}
+
+impl Default for PageNumberConfig {
+    fn default() -> Self {
         Self {
-            id: 0, glyph: '•'
+            position: 0,
+            format: 0,
+            start_number: 1,
+            dash: false,
+            side_char: None,
         }
+    }
+}
+
+pub fn parse_page_number_position_code(s: &str) -> Option<u8> {
+    let trimmed = s.trim();
+    if let Ok(code) = trimmed.parse::<u8>() {
+        return (code <= 10).then_some(code);
+    }
+    match trimmed {
+        "none" | "None" | "NONE" => Some(0),
+        "top_left" | "topLeft" | "TOP_LEFT" => Some(1),
+        "top_center" | "topCenter" | "TOP_CENTER" => Some(2),
+        "top_right" | "topRight" | "TOP_RIGHT" => Some(3),
+        "bottom_left" | "bottomLeft" | "BOTTOM_LEFT" => Some(4),
+        "bottom_center" | "bottomCenter" | "BOTTOM_CENTER" => Some(5),
+        "bottom_right" | "bottomRight" | "BOTTOM_RIGHT" => Some(6),
+        "outside_top" | "outsideTop" | "OUTSIDE_TOP" => Some(7),
+        "outside_bottom" | "outsideBottom" | "OUTSIDE_BOTTOM" => Some(8),
+        "inside_top" | "insideTop" | "INSIDE_TOP" => Some(9),
+        "inside_bottom" | "insideBottom" | "INSIDE_BOTTOM" => Some(10),
+        _ => None,
+    }
+}
+
+pub const fn page_number_position_name(code: u8) -> &'static str {
+    match code {
+        1 => "topLeft",
+        2 => "topCenter",
+        3 => "topRight",
+        4 => "bottomLeft",
+        5 => "bottomCenter",
+        6 => "bottomRight",
+        7 => "outsideTop",
+        8 => "outsideBottom",
+        9 => "insideTop",
+        10 => "insideBottom",
+        _ => "none",
+    }
+}
+
+pub fn parse_number_format_code(s: &str) -> Option<u8> {
+    let trimmed = s.trim();
+    if let Ok(code) = trimmed.parse::<u8>() {
+        return (code <= 18).then_some(code);
+    }
+    match trimmed {
+        "digit" | "DIGIT" | "Digit" => Some(0),
+        "circled_digit" | "circledDigit" | "CIRCLED_DIGIT" | "CircledDigit" => Some(1),
+        "upper_roman" | "upperRoman" | "ROMAN_CAPITAL" | "RomanCapital" => Some(2),
+        "lower_roman" | "lowerRoman" | "ROMAN_SMALL" | "RomanSmall" => Some(3),
+        "upper_alpha" | "upperAlpha" | "LATIN_CAPITAL" | "LatinCapital" => Some(4),
+        "lower_alpha" | "lowerAlpha" | "LATIN_SMALL" | "LatinSmall" => Some(5),
+        "circled_upper_alpha"
+        | "circledUpperAlpha"
+        | "CIRCLED_LATIN_CAPITAL"
+        | "CircledLatinCapital" => Some(6),
+        "circled_lower_alpha"
+        | "circledLowerAlpha"
+        | "CIRCLED_LATIN_SMALL"
+        | "CircledLatinSmall" => Some(7),
+        "hangul_syllable" | "hangulSyllable" | "HANGUL_SYLLABLE" | "HangulSyllable" => Some(8),
+        "circled_hangul_syllable"
+        | "circledHangulSyllable"
+        | "CIRCLED_HANGUL_SYLLABLE"
+        | "CircledHangulSyllable" => Some(9),
+        "hangul_jamo" | "hangulJamo" | "HANGUL_JAMO" | "HangulJamo" => Some(10),
+        "circled_hangul_jamo"
+        | "circledHangulJamo"
+        | "CIRCLED_HANGUL_JAMO"
+        | "CircledHangulJamo" => Some(11),
+        "hangul_digit" | "hangulDigit" | "HANGUL_PHONETIC" | "HangulDigit" => Some(12),
+        "hanja" | "hanja_digit" | "hanjaDigit" | "IDEOGRAPH" | "HanjaDigit" => Some(13),
+        "circled_hanja_digit"
+        | "circledHanjaDigit"
+        | "CIRCLED_IDEOGRAPH"
+        | "CircledHanjaDigit" => Some(14),
+        "hanja_gap_eul" | "hanjaGapEul" | "DECAGON_CIRCLE" | "HanjaGapEul" => Some(15),
+        "hanja_gap_eul_hanja"
+        | "hanjaGapEulHanja"
+        | "DECAGON_CIRCLE_HANJA"
+        | "HanjaGapEulHanja" => Some(16),
+        "four_symbol" | "fourSymbol" | "FourSymbol" => Some(17),
+        "user_char" | "userChar" | "UserChar" => Some(18),
+        _ => None,
+    }
+}
+
+pub const fn number_format_name(code: u8) -> &'static str {
+    match code {
+        0 => "digit",
+        1 => "circledDigit",
+        2 => "upperRoman",
+        3 => "lowerRoman",
+        4 => "upperAlpha",
+        5 => "lowerAlpha",
+        6 => "circledUpperAlpha",
+        7 => "circledLowerAlpha",
+        8 => "hangulSyllable",
+        9 => "circledHangulSyllable",
+        10 => "hangulJamo",
+        11 => "circledHangulJamo",
+        12 => "hangulDigit",
+        13 => "hanjaDigit",
+        14 => "circledHanjaDigit",
+        15 => "hanjaGapEul",
+        16 => "hanjaGapEulHanja",
+        _ => "digit",
+    }
+}
+
+fn format_roman(mut n: u32, uppercase: bool) -> String {
+    if n == 0 || n >= 4000 {
+        return n.to_string();
+    }
+    const TABLE: &[(u32, &str)] = &[
+        (1000, "M"),
+        (900, "CM"),
+        (500, "D"),
+        (400, "CD"),
+        (100, "C"),
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ];
+    let mut out = String::new();
+    for &(val, sym) in TABLE {
+        while n >= val {
+            out.push_str(sym);
+            n -= val;
+        }
+    }
+    if uppercase {
+        out
+    } else {
+        out.to_ascii_lowercase()
+    }
+}
+
+fn format_alpha(mut n: u32, base: char) -> String {
+    if n == 0 {
+        return "0".to_string();
+    }
+    let mut chars = Vec::new();
+    while n > 0 {
+        let rem = ((n - 1) % 26) as u8;
+        chars.push((base as u8 + rem) as char);
+        n = (n - 1) / 26;
+    }
+    chars.into_iter().rev().collect()
+}
+
+/// Formats a positive integer `n` according to HWP 5.0 Table 134 / Table 43 number format code (`0..=16`).
+pub fn format_number_by_code(n: u32, format_code: u8) -> String {
+    let v = n.max(1);
+    let idx = (v - 1) as usize;
+    match format_code {
+        0 => v.to_string(),
+        1 => match v {
+            1..=20 => char::from_u32(0x2460 + v - 1)
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| v.to_string()),
+            21..=35 => char::from_u32(0x3251 + v - 21)
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| v.to_string()),
+            36..=50 => char::from_u32(0x32B1 + v - 36)
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| v.to_string()),
+            _ => v.to_string(),
+        },
+        2 => format_roman(v, true),
+        3 => format_roman(v, false),
+        4 => format_alpha(v, 'A'),
+        5 => format_alpha(v, 'a'),
+        6 => {
+            if (1..=26).contains(&v) {
+                char::from_u32(0x24B6 + v - 1)
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| format_alpha(v, 'A'))
+            } else {
+                format_alpha(v, 'A')
+            }
+        }
+        7 => {
+            if (1..=26).contains(&v) {
+                char::from_u32(0x24D0 + v - 1)
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| format_alpha(v, 'a'))
+            } else {
+                format_alpha(v, 'a')
+            }
+        }
+        8 => {
+            const HANGUL: &[char] = &[
+                '가', '나', '다', '라', '마', '바', '사', '아', '자', '차', '카', '타', '파', '하',
+            ];
+            HANGUL[idx % HANGUL.len()].to_string()
+        }
+        9 => {
+            const CIRCLED_HANGUL: &[char] = &[
+                '㉮', '㉯', '㉰', '㉱', '㉲', '㉳', '㉴', '㉵', '㉶', '㉷', '㉸', '㉹', '㉺', '㉻',
+            ];
+            CIRCLED_HANGUL[idx % CIRCLED_HANGUL.len()].to_string()
+        }
+        10 => {
+            const JAMO: &[char] = &[
+                'ㄱ', 'ㄴ', 'ㄷ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅅ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+            ];
+            JAMO[idx % JAMO.len()].to_string()
+        }
+        11 => {
+            const CIRCLED_JAMO: &[char] = &[
+                '㉠', '㉡', '㉢', '㉣', '㉤', '㉥', '㉦', '㉧', '㉨', '㉩', '㉪', '㉫', '㉬', '㉭',
+            ];
+            CIRCLED_JAMO[idx % CIRCLED_JAMO.len()].to_string()
+        }
+        12 => {
+            const KO_DIGITS: &[&str] = &["일", "이", "삼", "사", "오", "육", "칠", "팔", "구", "십"];
+            if v <= 10 {
+                KO_DIGITS[idx].to_string()
+            } else {
+                v.to_string()
+            }
+        }
+        13 => {
+            const HANJA: &[&str] = &["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+            if v <= 10 {
+                HANJA[idx].to_string()
+            } else {
+                v.to_string()
+            }
+        }
+        14 => {
+            const CIRCLED_HANJA: &[char] = &['㊀', '㊁', '㊂', '㊃', '㊄', '㊅', '㊆', '㊇', '㊈', '㊉'];
+            if v <= 10 {
+                CIRCLED_HANJA[idx].to_string()
+            } else {
+                v.to_string()
+            }
+        }
+        15 => {
+            const GAP_EUL: &[&str] = &["갑", "을", "병", "정", "무", "기", "경", "신", "임", "계"];
+            GAP_EUL[idx % GAP_EUL.len()].to_string()
+        }
+        16 => {
+            const GAP_EUL_HANJA: &[&str] = &["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
+            GAP_EUL_HANJA[idx % GAP_EUL_HANJA.len()].to_string()
+        }
+        _ => v.to_string(),
     }
 }
 
@@ -798,6 +1079,48 @@ impl DocInfo {
     }
 
     pub fn default_minimal() -> Self {
+        let mut para_shapes = vec![
+            ParaShape::default(),
+            ParaShape {
+                id: 1,
+                margin_left: HwpUnit::from_pt(15.0),
+                ..ParaShape::default()
+            },
+        ];
+        let mut styles = vec![
+            StyleDef {
+                id: 0,
+                name: "바탕글".to_string(),
+                english_name: "Normal".to_string(),
+                para_shape_id: 0,
+                char_shape_id: 0,
+            },
+            StyleDef {
+                id: 1,
+                name: "본문".to_string(),
+                english_name: "Body".to_string(),
+                para_shape_id: 1,
+                char_shape_id: 0,
+            },
+        ];
+        for level in 0u8..7 {
+            let ps_id = 2 + u16::from(level);
+            para_shapes.push(ParaShape {
+                id: ps_id,
+                margin_left: HwpUnit::from_pt(f64::from(level + 1) * 10.0),
+                heading_kind: HeadingKind::Outline,
+                heading_id: 1,
+                heading_level: level,
+                ..ParaShape::default()
+            });
+            styles.push(StyleDef {
+                id: ps_id,
+                name: format!("개요 {}", level + 1),
+                english_name: format!("Outline {}", level + 1),
+                para_shape_id: ps_id,
+                char_shape_id: 0,
+            });
+        }
         Self {
             fonts: vec![
                 FontFace::new(0, "함초롬바탕"),
@@ -805,16 +1128,10 @@ impl DocInfo {
                 FontFace::new(2, "Noto Sans KR"),
             ],
             char_shapes: vec![CharShape::default()],
-            para_shapes: vec![ParaShape::default()],
+            para_shapes,
             tab_defs: vec![TabDef::default()],
             border_fills: vec![BorderFill::default(), BorderFill::default_table(1)],
-            styles: vec![StyleDef {
-                id: 0,
-                name: "바탕글".to_string(),
-                english_name: "Normal".to_string(),
-                para_shape_id: 0,
-                char_shape_id: 0,
-            }],
+            styles,
             numberings: vec![NumberingDef {
                 id: 1,
                 start: 1,
@@ -822,11 +1139,16 @@ impl DocInfo {
                     "^1.".to_string(),
                     "^2.".to_string(),
                     "^3)".to_string(),
-                    "(^4)".to_string(),
+                    "^4)".to_string(),
+                    "(^5)".to_string(),
+                    "(^6)".to_string(),
+                    "^7".to_string(),
                 ],
+                number_formats: vec![0, 8, 0, 8, 0, 8, 1],
             }],
             bullets: vec![BulletDef {
-                id: 1, glyph: '•'
+                id: 1,
+                glyph: '●',
             }],
             bin_data: Vec::new(),
         }
@@ -962,6 +1284,14 @@ pub enum VerticalTextMode {
     VerticalUprightLatin,
 }
 
+const fn default_one_u32() -> u32 {
+    1
+}
+
+const fn default_one_u16() -> u16 {
+    1
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Section {
     pub index: usize,
@@ -974,6 +1304,12 @@ pub struct Section {
     pub footers: Vec<HeaderFooter>,
     pub master_pages: Vec<MasterPage>,
     pub paragraphs: Vec<Paragraph>,
+    #[serde(default)]
+    pub page_number: Option<PageNumberConfig>,
+    #[serde(default = "default_one_u32")]
+    pub page_start_number: u32,
+    #[serde(default = "default_one_u16")]
+    pub outline_numbering_id: u16,
 }
 
 impl Section {
@@ -988,6 +1324,9 @@ impl Section {
             footers: Vec::new(),
             master_pages: Vec::new(),
             paragraphs: vec![Paragraph::default()],
+            page_number: None,
+            page_start_number: 1,
+            outline_numbering_id: 1,
         }
     }
 }

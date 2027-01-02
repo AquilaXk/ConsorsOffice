@@ -4215,11 +4215,19 @@ fn try_dispatch_mutation(
                     },
                 ))
             } else {
-                let position = match req_str(obj, &["position"]) {
-                    Ok(v) => v.to_string(),
-                    Err(err) => return Some(error_json(&err)),
+                let position = match obj.get("position") {
+                    Some(Value::String(s)) => s.clone(),
+                    Some(Value::Number(n)) => n.to_string(),
+                    _ => match req_str(obj, &["position"]) {
+                        Ok(v) => v.to_string(),
+                        Err(err) => return Some(error_json(&err)),
+                    },
                 };
-                let format = get_str(obj, &["format"]).unwrap_or("digit").to_string();
+                let format = match obj.get("format") {
+                    Some(Value::String(s)) => s.clone(),
+                    Some(Value::Number(n)) => n.to_string(),
+                    _ => "digit".to_string(),
+                };
                 let start_number = get_usize(obj, &["startNumber", "start_number"])
                     .and_then(|v| u32::try_from(v).ok())
                     .unwrap_or(1);

@@ -594,21 +594,23 @@ fn hwp_toc_and_index_backend_roundtrip_and_pd262_bounds_pd396() {
     };
 
     let mut doc = Document::new_blank();
+    let ps1 = doc.doc_info.para_shapes.len() as u16;
     doc.doc_info.para_shapes.push(ParaShape {
-        id: 1,
+        id: ps1,
         heading_kind: HeadingKind::Outline,
         heading_level: 0,
         ..ParaShape::default()
     });
+    let ps2 = doc.doc_info.para_shapes.len() as u16;
     doc.doc_info.para_shapes.push(ParaShape {
-        id: 2,
+        id: ps2,
         heading_kind: HeadingKind::Outline,
         heading_level: 1,
         ..ParaShape::default()
     });
 
     let mut h1 = Paragraph::from_text("제1장 연구 개요");
-    h1.para_shape_id = 1;
+    h1.para_shape_id = ps1;
     let body1 = Paragraph {
         runs: vec![
             Run::text(0, "색인 표식 테스트 "),
@@ -636,7 +638,7 @@ fn hwp_toc_and_index_backend_roundtrip_and_pd262_bounds_pd396() {
         ..Paragraph::default()
     };
     let mut h2 = Paragraph::from_text("세부 추진 계획");
-    h2.para_shape_id = 2;
+    h2.para_shape_id = ps2;
     h2.page_break = true;
     doc.sections[0].paragraphs = vec![h1, body1, h2];
 

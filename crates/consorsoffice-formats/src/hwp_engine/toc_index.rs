@@ -1046,17 +1046,21 @@ mod tests {
     #[test]
     fn toc_collects_outline_and_style_headings_with_numbers_and_pages() {
         let mut doc = Document::new_blank();
-        doc.doc_info.para_shapes.push(make_outline_para_shape(1, 0));
-        doc.doc_info.para_shapes.push(make_outline_para_shape(2, 1));
+        let ps1 = doc.doc_info.para_shapes.len() as u16;
+        doc.doc_info.para_shapes.push(make_outline_para_shape(ps1, 0));
+        let ps2 = doc.doc_info.para_shapes.len() as u16;
+        doc.doc_info.para_shapes.push(make_outline_para_shape(ps2, 1));
+        let st_h3 = doc.doc_info.styles.len() as u16;
         doc.doc_info.styles.push(StyleDef {
-            id: 1,
+            id: st_h3,
             name: "제목 3".to_string(),
             english_name: "Heading 3".to_string(),
             para_shape_id: 0,
             char_shape_id: 0,
         });
+        let st_toc1 = doc.doc_info.styles.len() as u16;
         doc.doc_info.styles.push(StyleDef {
-            id: 2,
+            id: st_toc1,
             name: "차례 1".to_string(),
             english_name: "TOC 1".to_string(),
             para_shape_id: 0,
@@ -1064,15 +1068,15 @@ mod tests {
         });
 
         let mut h1 = Paragraph::from_text("서론");
-        h1.para_shape_id = 1;
+        h1.para_shape_id = ps1;
         let mut h2 = Paragraph::from_text("배경 및 목적");
-        h2.para_shape_id = 2;
+        h2.para_shape_id = ps2;
         let mut h3 = Paragraph::from_text("세부 목표");
-        h3.style_id = 1;
+        h3.style_id = st_h3;
         let mut toc_self = Paragraph::from_text("차례 항목은 제외되어야 함");
-        toc_self.style_id = 2;
+        toc_self.style_id = st_toc1;
         let mut h1_next = Paragraph::from_text("결론");
-        h1_next.para_shape_id = 1;
+        h1_next.para_shape_id = ps1;
         h1_next.page_break = true;
 
         doc.sections[0].paragraphs = vec![
@@ -1234,12 +1238,13 @@ mod tests {
 
         // Corrupt outline heading_level >= 7 rejected
         let mut bad_depth_doc = Document::new_blank();
+        let bad_ps = bad_depth_doc.doc_info.para_shapes.len() as u16;
         bad_depth_doc
             .doc_info
             .para_shapes
-            .push(make_outline_para_shape(1, MAX_TOC_DEPTH));
+            .push(make_outline_para_shape(bad_ps, MAX_TOC_DEPTH));
         let mut p = Paragraph::from_text("잘못된 깊이 제목");
-        p.para_shape_id = 1;
+        p.para_shape_id = bad_ps;
         bad_depth_doc.sections[0].paragraphs = vec![p];
         assert!(matches!(
             generate_hwp_toc(&bad_depth_doc, &HwpTocOptions::default()),
@@ -1248,14 +1253,15 @@ mod tests {
 
         // Entry count overflow rejected
         let mut many_headings = Document::new_blank();
+        let many_ps = many_headings.doc_info.para_shapes.len() as u16;
         many_headings
             .doc_info
             .para_shapes
-            .push(make_outline_para_shape(1, 0));
+            .push(make_outline_para_shape(many_ps, 0));
         many_headings.sections[0].paragraphs = (0..5)
             .map(|i| {
                 let mut para = Paragraph::from_text(format!("제목 {i}"));
-                para.para_shape_id = 1;
+                para.para_shape_id = many_ps;
                 para
             })
             .collect();
@@ -1272,12 +1278,13 @@ mod tests {
 
         // Oversized title bytes rejected
         let mut huge_title_doc = Document::new_blank();
+        let huge_ps = huge_title_doc.doc_info.para_shapes.len() as u16;
         huge_title_doc
             .doc_info
             .para_shapes
-            .push(make_outline_para_shape(1, 0));
+            .push(make_outline_para_shape(huge_ps, 0));
         let mut huge_para = Paragraph::from_text("가".repeat(400));
-        huge_para.para_shape_id = 1;
+        huge_para.para_shape_id = huge_ps;
         huge_title_doc.sections[0].paragraphs = vec![huge_para];
         assert!(matches!(
             generate_hwp_toc(&huge_title_doc, &HwpTocOptions::default()),
@@ -1316,9 +1323,12 @@ mod tests {
     #[test]
     fn session_integration_generates_toc_and_index() {
         let mut doc = Document::new_blank();
-        doc.doc_info.para_shapes.push(make_outline_para_shape(1, 0));
+        let outline_ps = doc.doc_info.para_shapes.len() as u16;
+        doc.doc_info
+            .para_shapes
+            .push(make_outline_para_shape(outline_ps, 0));
         let mut h1 = Paragraph::from_text("제1장 개요");
-        h1.para_shape_id = 1;
+        h1.para_shape_id = outline_ps;
         let body = Paragraph {
             runs: vec![
                 Run::text(0, "핵심 개념 "),
@@ -1329,7 +1339,7 @@ mod tests {
         doc.sections[0].paragraphs = vec![h1, body];
         let mut sec2 = Section::new(1);
         let mut h2 = Paragraph::from_text("제2장 색인");
-        h2.para_shape_id = 1;
+        h2.para_shape_id = outline_ps;
         sec2.paragraphs = vec![h2];
         doc.sections.push(sec2);
 

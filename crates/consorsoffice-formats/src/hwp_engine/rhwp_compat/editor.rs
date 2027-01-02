@@ -12,8 +12,10 @@ use super::error::{HwpEngineError, Result};
 use super::io::{serialize_document, SerializeFormat, SerializeOptions};
 use super::layout::{layout_document, layout_document_to_paint_document, DocumentLayout};
 use super::model::{
-    Alignment, ApplyPageTarget, Document, FieldControl, FieldKind, HeaderFooter, InlineControl,
-    LineSpacingKind, NumberingDef, Paragraph, Run, Table,
+    number_format_name, page_number_position_name, parse_number_format_code,
+    parse_page_number_position_code, Alignment, ApplyPageTarget, Document, FieldControl, FieldKind,
+    HeaderFooter, InlineControl, LineSpacingKind, NumberingDef, PageNumberConfig, Paragraph, Run,
+    Table,
 };
 use super::paint::{
     FontEnvironment, PaintDocument, PdfRenderOptions, PdfTextMode, RenderProfile,
@@ -33,13 +35,6 @@ struct UndoFrame {
     before: Document,
 }
 
-#[derive(Debug, Clone, Default)]
-struct PageNumberConfig {
-    position: String,
-    format: String,
-    start_number: u32,
-}
-
 /// Core document state with undo/redo, transactions, and revision tracking.
 pub struct DocumentCore {
     doc: Document,
@@ -49,7 +44,6 @@ pub struct DocumentCore {
     tx_snapshot: Option<(String, Document)>,
     dirty_pages: Vec<usize>,
     is_distribution: bool,
-    page_number_configs: Vec<PageNumberConfig>,
 }
 
 impl DocumentCore {
@@ -63,7 +57,6 @@ impl DocumentCore {
             tx_snapshot: None,
             dirty_pages: vec![0],
             is_distribution,
-            page_number_configs: Vec::new(),
         }
     }
 
@@ -775,21 +768,32 @@ impl EditorSession {
     }
 
     pub fn get_page_number_position_json(&self, section_index: usize) -> Result<String> {
-        let cfg = self
-            .core
-            .page_number_configs
-            .get(section_index)
-            .cloned()
+        let sec = self.core.document().sections.get(section_index);
+        let fallback_start = sec.map(|s| s.page_start_number.max(1)).unwrap_or(1);
+        let cfg = sec
+            .and_then(|s| s.page_number.clone())
             .unwrap_or(PageNumberConfig {
-                position: "none".to_string(),
-                format: "digit".to_string(),
-                start_number: 1,
+                position: 0,
+                format: 0,
+                start_number: fallback_start,
+                dash: false,
+                side_char: None,
             });
+        let pos_name = page_number_position_name(cfg.position);
+        let fmt_name = number_format_name(cfg.format);
+        let start_num = cfg.start_number.max(1);
         serde_json::to_string(&json!({
+            "ok": true,
             "sectionIndex": section_index,
-            "position": cfg.position,
-            "format": cfg.format,
-            "startNumber": cfg.start_number,
+            "exists": cfg.position != 0,
+            "position": pos_name,
+            "position_code": cfg.position,
+            "format": fmt_name,
+            "format_code": cfg.format,
+            "startNumber": start_num,
+            "start_number": start_num,
+            "dash": cfg.dash,
+            "sideChar": cfg.side_char,
         }))
         .map_err(|err| HwpEngineError::EditError(format!("JSON error: {err}")))
     }
@@ -994,12 +998,12 @@ impl EditorSession {
         let cell = tbl
             .cell(row, col)
             .ok_or_else(|| HwpEngineError::EditError(format!("cell ({row},{col}) not found")))?;
-        let text: String = cell
+        let paragraphs: Vec<String> = cell
             .paragraphs
             .iter()
             .map(Paragraph::plain_text)
-            .collect::<Vec<_>>()
-            .join("\n");
+            .collect();
+        let text = paragraphs.join("\n");
         serde_json::to_string(&json!({
             "row": cell.row,
             "col": cell.col,
@@ -1009,6 +1013,7 @@ impl EditorSession {
             "heightHu": cell.height.0,
             "isHeader": cell.is_header,
             "text": text,
+            "paragraphs": paragraphs,
             "paragraphCount": cell.paragraphs.len(),
         }))
         .map_err(|err| HwpEngineError::EditError(format!("JSON error: {err}")))
@@ -1479,6 +1484,51 @@ impl EditorSession {
         Ok(json!({ "ok": true, "defPara": def_para }).to_string())
     }
 
+    fn apply_page_number_config(
+        &mut self,
+        section_index: usize,
+        position: u8,
+        format: u8,
+        start_number: u32,
+        dash: bool,
+        side_char: Option<String>,
+    ) -> Result<String> {
+        if section_index >= self.section_count() {
+            return Err(HwpEngineError::EditError(format!(
+                "section {section_index} out of range"
+            )));
+        }
+        let norm_start = start_number.max(1);
+        let before = self.core.document().clone();
+        let doc = self.core.document_mut();
+        let sec = &mut doc.sections[section_index];
+        sec.page_start_number = norm_start;
+        sec.page_number = Some(PageNumberConfig {
+            position,
+            format,
+            start_number: norm_start,
+            dash,
+            side_char: side_char.clone(),
+        });
+        self.core.push_undo("setPageNumberPosition", before);
+        let pos_name = page_number_position_name(position);
+        let fmt_name = number_format_name(format);
+        Ok(json!({
+            "ok": true,
+            "sectionIndex": section_index,
+            "exists": position != 0,
+            "position": pos_name,
+            "position_code": position,
+            "format": fmt_name,
+            "format_code": format,
+            "startNumber": norm_start,
+            "start_number": norm_start,
+            "dash": dash,
+            "sideChar": side_char,
+        })
+        .to_string())
+    }
+
     pub fn set_page_number_position(
         &mut self,
         section_index: usize,
@@ -1486,64 +1536,13 @@ impl EditorSession {
         format: &str,
         start_number: u32,
     ) -> Result<String> {
-        if section_index >= self.section_count() {
-            return Err(HwpEngineError::EditError(format!(
-                "section {section_index} out of range"
-            )));
-        }
-        let norm_pos = match position.trim() {
-            "none" | "None" => "none",
-            "top_left" | "topLeft" => "topLeft",
-            "top_center" | "topCenter" => "topCenter",
-            "top_right" | "topRight" => "topRight",
-            "bottom_left" | "bottomLeft" => "bottomLeft",
-            "bottom_center" | "bottomCenter" => "bottomCenter",
-            "bottom_right" | "bottomRight" => "bottomRight",
-            "outside_top" | "outsideTop" => "outsideTop",
-            "outside_bottom" | "outsideBottom" => "outsideBottom",
-            "inside_top" | "insideTop" => "insideTop",
-            "inside_bottom" | "insideBottom" => "insideBottom",
-            other => {
-                return Err(HwpEngineError::EditError(format!(
-                    "invalid page number position: {other}"
-                )));
-            }
-        };
-        let norm_fmt = match format.trim() {
-            "digit" | "DIGIT" => "digit",
-            "lower_roman" | "lowerRoman" => "lowerRoman",
-            "upper_roman" | "upperRoman" => "upperRoman",
-            "hangul_syllable" | "hangulSyllable" => "hangulSyllable",
-            "upper_alpha" | "upperAlpha" => "upperAlpha",
-            "lower_alpha" | "lowerAlpha" => "lowerAlpha",
-            "circled_digit" | "circledDigit" => "circledDigit",
-            "hangul_jamo" | "hangulJamo" => "hangulJamo",
-            "hanja" | "hanjaDigit" => "hanjaDigit",
-            other => {
-                return Err(HwpEngineError::EditError(format!(
-                    "invalid page number format: {other}"
-                )));
-            }
-        };
-        if self.core.page_number_configs.len() <= section_index {
-            self.core
-                .page_number_configs
-                .resize(section_index + 1, PageNumberConfig::default());
-        }
-        self.core.page_number_configs[section_index] = PageNumberConfig {
-            position: norm_pos.to_string(),
-            format: norm_fmt.to_string(),
-            start_number,
-        };
-        self.core.invalidate_caches();
-        Ok(json!({
-            "ok": true,
-            "sectionIndex": section_index,
-            "position": norm_pos,
-            "format": norm_fmt,
-            "startNumber": start_number,
-        })
-        .to_string())
+        let pos_code = parse_page_number_position_code(position).ok_or_else(|| {
+            HwpEngineError::EditError(format!("invalid page number position: {position}"))
+        })?;
+        let fmt_code = parse_number_format_code(format).ok_or_else(|| {
+            HwpEngineError::EditError(format!("invalid page number format: {format}"))
+        })?;
+        self.apply_page_number_config(section_index, pos_code, fmt_code, start_number, false, None)
     }
 
     pub fn set_page_number_position_json(
@@ -1553,13 +1552,67 @@ impl EditorSession {
     ) -> Result<String> {
         let val: Value = serde_json::from_str(spec_json)
             .map_err(|err| HwpEngineError::EditError(format!("JSON error: {err}")))?;
-        let pos = val
-            .get("position")
+        let pos_code = match val.get("position").or_else(|| val.get("position_code")) {
+            Some(Value::Number(n)) => n
+                .as_u64()
+                .and_then(|v| u8::try_from(v).ok())
+                .filter(|&v| v <= 10)
+                .ok_or_else(|| {
+                    HwpEngineError::EditError(format!("invalid page number position: {n}"))
+                })?,
+            Some(Value::String(s)) => parse_page_number_position_code(s).ok_or_else(|| {
+                HwpEngineError::EditError(format!("invalid page number position: {s}"))
+            })?,
+            None => 5,
+            Some(other) => {
+                return Err(HwpEngineError::EditError(format!(
+                    "invalid page number position: {other}"
+                )));
+            }
+        };
+        let fmt_code = match val.get("format").or_else(|| val.get("format_code")) {
+            Some(Value::Number(n)) => n
+                .as_u64()
+                .and_then(|v| u8::try_from(v).ok())
+                .filter(|&v| v <= 16)
+                .ok_or_else(|| {
+                    HwpEngineError::EditError(format!("invalid page number format: {n}"))
+                })?,
+            Some(Value::String(s)) => parse_number_format_code(s)
+                .filter(|&v| v <= 16)
+                .ok_or_else(|| {
+                    HwpEngineError::EditError(format!("invalid page number format: {s}"))
+                })?,
+            None => 0,
+            Some(other) => {
+                return Err(HwpEngineError::EditError(format!(
+                    "invalid page number format: {other}"
+                )));
+            }
+        };
+        let default_start = self
+            .core
+            .document()
+            .sections
+            .get(section_index)
+            .map(|s| s.page_start_number.max(1))
+            .unwrap_or(1);
+        let start = val
+            .get("startNumber")
+            .or_else(|| val.get("start_number"))
+            .and_then(Value::as_u64)
+            .map(|v| (v as u32).max(1))
+            .unwrap_or(default_start);
+        let side_char = val
+            .get("sideChar")
+            .or_else(|| val.get("side_char"))
             .and_then(Value::as_str)
-            .unwrap_or("bottomCenter");
-        let fmt = val.get("format").and_then(Value::as_str).unwrap_or("digit");
-        let start = val.get("startNumber").and_then(Value::as_u64).unwrap_or(1) as u32;
-        self.set_page_number_position(section_index, pos, fmt, start)
+            .map(str::to_string);
+        let dash = val
+            .get("dash")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| side_char.as_deref().is_some_and(|s| !s.is_empty()));
+        self.apply_page_number_config(section_index, pos_code, fmt_code, start, dash, side_char)
     }
 
     pub fn set_section_def_json(
@@ -1569,11 +1622,12 @@ impl EditorSession {
     ) -> Result<String> {
         let val: Value = serde_json::from_str(spec_json)
             .map_err(|err| HwpEngineError::EditError(format!("JSON error: {err}")))?;
+        if section_index >= self.section_count() {
+            return Err(HwpEngineError::EditError("section out of range".to_string()));
+        }
+        let before = self.core.document().clone();
         let doc = self.core.document_mut();
-        let sec = doc
-            .sections
-            .get_mut(section_index)
-            .ok_or_else(|| HwpEngineError::EditError("section out of range".to_string()))?;
+        let sec = &mut doc.sections[section_index];
         if let Some(w) = val.get("widthMm").and_then(Value::as_f64) {
             sec.page_def.width = HwpUnit::from_mm(w);
         }
@@ -1583,6 +1637,29 @@ impl EditorSession {
         if let Some(l) = val.get("landscape").and_then(Value::as_bool) {
             sec.page_def.landscape = l;
         }
+        if let Some(page_num) = val
+            .get("pageNum")
+            .or_else(|| val.get("page_num"))
+            .or_else(|| val.get("startNumber"))
+            .or_else(|| val.get("start_number"))
+            .and_then(Value::as_u64)
+        {
+            let norm = (page_num as u32).max(1);
+            sec.page_start_number = norm;
+            if let Some(pn) = &mut sec.page_number {
+                pn.start_number = norm;
+            }
+        }
+        if let Some(outline_id) = val
+            .get("outlineNumberingId")
+            .or_else(|| val.get("outline_numbering_id"))
+            .and_then(Value::as_u64)
+        {
+            if let Ok(id) = u16::try_from(outline_id) {
+                sec.outline_numbering_id = id.max(1);
+            }
+        }
+        self.core.push_undo("setSectionDef", before);
         Ok(json!({ "ok": true }).to_string())
     }
 
@@ -1595,34 +1672,54 @@ impl EditorSession {
         let raw_items: Vec<Value> = serde_json::from_str(formats_json)
             .map_err(|err| HwpEngineError::EditError(format!("JSON error: {err}")))?;
         let mut formats = Vec::with_capacity(raw_items.len());
+        let mut number_formats = Vec::with_capacity(raw_items.len());
         for item in raw_items {
             if let Some(s) = item.as_str() {
                 formats.push(s.to_string());
+                number_formats.push(0);
             } else if let Some(s) = item.get("format").and_then(Value::as_str) {
                 formats.push(s.to_string());
+                let nf_val = item
+                    .get("num_format")
+                    .or_else(|| item.get("numFormat"))
+                    .or_else(|| item.get("numberFormat"));
+                let nf = match nf_val {
+                    Some(Value::Number(n)) => n
+                        .as_u64()
+                        .and_then(|v| u8::try_from(v).ok())
+                        .filter(|&v| v <= 18)
+                        .unwrap_or(0),
+                    Some(Value::String(nf_str)) => parse_number_format_code(nf_str).unwrap_or(0),
+                    _ => 0,
+                };
+                number_formats.push(nf);
             } else {
                 return Err(HwpEngineError::EditError(
                     "invalid outline numbering format entry".to_string(),
                 ));
             }
         }
+        let target_id = if numbering_id == 0 { 1 } else { numbering_id };
+        let before = self.core.document().clone();
         let doc = self.core.document_mut();
         if let Some(existing) = doc
             .doc_info
             .numberings
             .iter_mut()
-            .find(|n| n.id == numbering_id)
+            .find(|n| n.id == target_id)
         {
-            existing.start = start;
+            existing.start = start.max(1);
             existing.formats = formats;
+            existing.number_formats = number_formats;
         } else {
             doc.doc_info.numberings.push(NumberingDef {
-                id: numbering_id,
-                start,
+                id: target_id,
+                start: start.max(1),
                 formats,
+                number_formats,
             });
         }
-        self.core.invalidate_caches();
+        self.core.push_undo("setOutlineNumberingStyle", before);
         Ok(json!({ "ok": true }).to_string())
     }
 
@@ -1815,6 +1912,33 @@ impl EditorSession {
         Ok(json!({ "ok": true }).to_string())
     }
 
+    fn replace_paragraph_chars_in_place(p: &mut Paragraph, new_text: &str) -> Result<()> {
+        let expected_len = p.plain_text().chars().count();
+        let actual_len = new_text.chars().count();
+        if actual_len != expected_len {
+            return Err(HwpEngineError::EditError(format!(
+                "convert_paragraph_chars length mismatch: expected {expected_len}, got {actual_len}"
+            )));
+        }
+        let mut chars = new_text.chars();
+        for run in &mut p.runs {
+            if !run.text.is_empty() {
+                let n = run.text.chars().count();
+                run.text = chars.by_ref().take(n).collect();
+            } else if let Some(InlineControl::Field(fld)) = &mut run.control {
+                let n = fld.text.chars().count();
+                fld.text = chars.by_ref().take(n).collect();
+            } else if matches!(
+                run.control,
+                Some(InlineControl::Tab | InlineControl::LineBreak)
+            ) {
+                let _ = chars.next();
+            }
+        }
+        p.line_segs.clear();
+        Ok(())
+    }
+
     pub fn convert_paragraph_chars(
         &mut self,
         section_idx: usize,
@@ -1835,20 +1959,8 @@ impl EditorSession {
             .get_mut(section_idx)
             .and_then(|s| s.paragraphs.get_mut(para_idx))
             .ok_or_else(|| HwpEngineError::EditError("paragraph out of range".to_string()))?;
-        let cs = p.runs.first().map(|r| r.char_shape_id).unwrap_or(0);
-        let controls: Vec<Run> = p
-            .runs
-            .iter()
-            .filter(|r| r.control.is_some())
-            .cloned()
-            .collect();
-        p.runs.clear();
-        if !new_text.is_empty() {
-            p.runs.push(Run::text(cs, new_text));
-        }
-        p.runs.extend(controls);
+        Self::replace_paragraph_chars_in_place(p, new_text)?;
         self.core.push_undo("convertParagraphChars", before);
-        self.core.bump_revision();
         Ok(json!({ "ok": true }).to_string())
     }
 
@@ -1991,12 +2103,13 @@ impl EditorSession {
         &mut self,
         section_index: usize,
         para_index: usize,
-        _char_offset: usize,
+        char_offset: usize,
         text: &str,
     ) -> Result<String> {
         self.core.execute(EditCommand::InsertFootnote {
             section: section_index,
             paragraph: para_index,
+            char_offset: Some(char_offset),
             text: text.to_string(),
         })?;
         Ok(json!({ "ok": true }).to_string())
@@ -2006,12 +2119,13 @@ impl EditorSession {
         &mut self,
         section_index: usize,
         para_index: usize,
-        _char_offset: usize,
+        char_offset: usize,
         text: &str,
     ) -> Result<String> {
         self.core.execute(EditCommand::InsertEndnote {
             section: section_index,
             paragraph: para_index,
+            char_offset: Some(char_offset),
             text: text.to_string(),
         })?;
         Ok(json!({ "ok": true }).to_string())
@@ -2180,19 +2294,10 @@ impl EditorSession {
         cell_para: usize,
         new_text: &str,
     ) -> Result<String> {
+        let before = self.core.document().clone();
         let cp = self.cell_para_mut(section_index, para_index, table_index, row, col, cell_para)?;
-        let cs = cp.runs.first().map(|r| r.char_shape_id).unwrap_or(0);
-        let controls: Vec<Run> = cp
-            .runs
-            .iter()
-            .filter(|r| r.control.is_some())
-            .cloned()
-            .collect();
-        cp.runs.clear();
-        if !new_text.is_empty() {
-            cp.runs.push(Run::text(cs, new_text));
-        }
-        cp.runs.extend(controls);
+        Self::replace_paragraph_chars_in_place(cp, new_text)?;
+        self.core.push_undo("convertCellParagraphChars", before);
         Ok(json!({ "ok": true }).to_string())
     }
 

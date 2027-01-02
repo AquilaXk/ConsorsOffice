@@ -7,9 +7,10 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 
 use super::model::{
-    Alignment, ApplyPageTarget, BorderLineStyle, CharShape, ChartKind, ChartObject, DocInfo,
-    Document, EquationObject, InlineControl, LineSpacingKind, ParaShape, Paragraph, PictureObject,
-    ShapeKind, ShapeObject, Table, TextBoxObject, TextWrapMode, UnderlineKind,
+    format_number_by_code, Alignment, ApplyPageTarget, BorderLineStyle, CharShape, ChartKind,
+    ChartObject, DocInfo, Document, EquationObject, HeadingKind, InlineControl, LineSpacingKind,
+    ParaShape, Paragraph, PictureObject, ShapeKind, ShapeObject, Table, TextBoxObject,
+    TextWrapMode, UnderlineKind,
 };
 use super::paint::{PaintDocument, RenderProfile};
 use super::units::{ColorRef, HwpUnit};
@@ -1338,12 +1339,190 @@ fn emit_headers_footers(
     }
 }
 
+fn emit_page_number(
+    doc: &Document,
+    sec_idx: usize,
+    page_idx_in_section: usize,
+    page_num_1based: usize,
+    page: &mut LaidOutPage,
+) {
+    let Some(sec) = doc.sections.get(sec_idx) else {
+        return;
+    };
+    let Some(cfg) = &sec.page_number else {
+        return;
+    };
+    if cfg.position == 0 || cfg.position > 10 {
+        return;
+    }
+    let display_num = cfg
+        .start_number
+        .max(1)
+        .saturating_add(page_idx_in_section as u32);
+    let formatted = format_number_by_code(display_num, cfg.format);
+    let fs = 10.0_f64;
+    let font = doc
+        .doc_info
+        .fonts
+        .first()
+        .map(|f| f.name.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Noto Serif KR");
+    let x0 = sec.page_def.margins.left.to_px();
+    let content_w = sec.page_def.content_width().to_px().max(40.0);
+    let page_h = sec.page_def.effective_height().to_px().max(100.0);
+    let is_top = matches!(cfg.position, 1 | 2 | 3 | 7 | 9);
+    let y = if is_top {
+        (sec.page_def.margins.top.to_px().max(14.0) * 0.65).max(12.0) + fs
+    } else {
+        (page_h - sec.page_def.margins.bottom.to_px().max(14.0) * 0.5).min(page_h - 10.0)
+    };
+    let is_odd = page_num_1based % 2 == 1;
+    let h_align = match cfg.position {
+        1 | 4 => 0,                  // Left
+        2 | 5 => 1,                  // Center
+        3 | 6 => 2,                  // Right
+        7 | 8 => usize::from(is_odd) * 2, // Outside: odd=Right(2), even=Left(0)
+        9 | 10 => usize::from(!is_odd) * 2, // Inside: odd=Left(0), even=Right(2)
+        _ => 1,
+    };
+    let side = if cfg.dash {
+        cfg.side_char
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("-")
+    } else {
+        ""
+    };
+    let num_w = measure_text_px(&formatted, fs);
+    let gap = fs * 0.35;
+    let side_w = if !side.is_empty() {
+        measure_text_px(side, fs)
+    } else {
+        0.0
+    };
+    let total_w = if !side.is_empty() {
+        side_w + gap + num_w + gap + side_w
+    } else {
+        num_w
+    };
+    let start_x = match h_align {
+        0 => x0,
+        2 => x0 + (content_w - total_w).max(0.0),
+        _ => x0 + ((content_w - total_w) * 0.5).max(0.0),
+    };
+    let push_run = |ops: &mut Vec<Value>, x: f64, text: &str, w: f64| {
+        ops.push(json!({
+            "op": "textRun",
+            "x": x,
+            "y": y,
+            "text": text,
+            "font_family": font,
+            "font_size_px": fs,
+            "bold": false,
+            "italic": false,
+            "underline": false,
+            "strikeout": false,
+            "color": color_rgba(0, 0, 0, 255),
+            "width_px": w,
+        }));
+    };
+    if !side.is_empty() {
+        push_run(&mut page.body_ops, start_x, side, side_w);
+        push_run(&mut page.body_ops, start_x + side_w + gap, &formatted, num_w);
+        push_run(
+            &mut page.body_ops,
+            start_x + side_w + gap + num_w + gap,
+            side,
+            side_w,
+        );
+    } else {
+        push_run(&mut page.body_ops, start_x, &formatted, num_w);
+    }
+}
+
+fn resolve_heading_prefix(
+    doc: &Document,
+    sec: &super::model::Section,
+    ps: &ParaShape,
+    outline_counters: &mut [u32; 10],
+    number_counters: &mut HashMap<u16, [u32; 10]>,
+) -> Option<String> {
+    match ps.heading_kind {
+        HeadingKind::None => None,
+        HeadingKind::Bullet => {
+            let glyph = doc
+                .doc_info
+                .bullets
+                .iter()
+                .find(|b| b.id == ps.heading_id)
+                .or_else(|| doc.doc_info.bullets.first())
+                .map(|b| b.glyph)
+                .unwrap_or('●');
+            Some(glyph.to_string())
+        }
+        HeadingKind::Outline | HeadingKind::Number => {
+            let lvl = usize::from(ps.heading_level).min(9);
+            let num_id = if matches!(ps.heading_kind, HeadingKind::Outline) {
+                if sec.outline_numbering_id > 0 {
+                    sec.outline_numbering_id
+                } else {
+                    ps.heading_id.max(1)
+                }
+            } else {
+                ps.heading_id.max(1)
+            };
+            let num_def = doc
+                .doc_info
+                .numberings
+                .iter()
+                .find(|n| n.id == num_id)
+                .or_else(|| doc.doc_info.numberings.first());
+            let start_num = num_def.map(|n| u32::from(n.start.max(1))).unwrap_or(1);
+            let entry = if matches!(ps.heading_kind, HeadingKind::Outline) {
+                outline_counters
+            } else {
+                number_counters.entry(num_id).or_insert([0; 10])
+            };
+            if entry[lvl] == 0 && lvl == 0 {
+                entry[lvl] = start_num;
+            } else {
+                entry[lvl] = entry[lvl].saturating_add(1);
+            }
+            for deeper in entry.iter_mut().skip(lvl + 1) {
+                *deeper = 0;
+            }
+            let default_fmt = format!("^{}.", lvl + 1);
+            let fmt = num_def
+                .and_then(|n| n.formats.get(lvl))
+                .map(String::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&default_fmt);
+            let mut rendered = fmt.to_string();
+            // Replace ^10 before ^1 so ^10 is not partially substituted by ^1.
+            for k in (0..=lvl).rev() {
+                let placeholder = format!("^{}", k + 1);
+                if rendered.contains(&placeholder) {
+                    let nf = num_def
+                        .and_then(|n| n.number_formats.get(k).copied())
+                        .unwrap_or(0);
+                    let val = format_number_by_code(entry[k].max(1), nf);
+                    rendered = rendered.replace(&placeholder, &val);
+                }
+            }
+            Some(rendered)
+        }
+    }
+}
+
 /// Lays out `doc` into pages, v1 layer trees, caret positions, and table cell bounding boxes.
 pub fn layout_document(doc: &Document) -> DocumentLayout {
     let mut result = DocumentLayout::default();
     let mut endnotes: Vec<(u16, String)> = Vec::new();
     let mut fn_counter = 0u16;
     let mut en_counter = 0u16;
+    let mut outline_counters = [0u32; 10];
+    let mut number_counters: HashMap<u16, [u32; 10]> = HashMap::new();
 
     for (sec_idx, sec) in doc.sections.iter().enumerate() {
         let page_w = sec.page_def.effective_width().to_px().max(100.0);
@@ -1434,6 +1613,33 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
             let mut has_any_block = false;
             let mut table_ordinal = 0usize;
             let mut deferred_controls: Vec<&InlineControl> = Vec::new();
+
+            if let Some(prefix) = resolve_heading_prefix(
+                doc,
+                sec,
+                &ps,
+                &mut outline_counters,
+                &mut number_counters,
+            ) {
+                let prefix_font = resolve_font_name(&doc.doc_info, &default_cs);
+                let prefix_w = measure_text_px(&prefix, default_fs);
+                cur_page.body_ops.push(json!({
+                    "op": "textRun",
+                    "x": line_x,
+                    "y": cursor_y + default_fs,
+                    "text": prefix,
+                    "font_family": prefix_font,
+                    "font_size_px": default_fs,
+                    "bold": default_cs.bold,
+                    "italic": default_cs.italic,
+                    "underline": default_cs.underline != UnderlineKind::None,
+                    "strikeout": default_cs.strikeout,
+                    "color": color_val(default_cs.text_color),
+                    "width_px": prefix_w,
+                }));
+                line_x += prefix_w + default_fs * 0.35;
+                line_dirty = true;
+            }
 
             result.carets.insert(
                 (sec_idx, para_idx, 0),
@@ -1999,8 +2205,12 @@ pub fn layout_document(doc: &Document) -> DocumentLayout {
     }
 
     let total_pages = result.pages.len();
+    let mut section_page_offsets: HashMap<usize, usize> = HashMap::new();
     for (idx, page) in result.pages.iter_mut().enumerate() {
+        let sec_offset = *section_page_offsets.entry(page.section_index).or_insert(0);
+        *section_page_offsets.entry(page.section_index).or_insert(0) = sec_offset + 1;
         emit_headers_footers(doc, page.section_index, idx + 1, total_pages, page);
+        emit_page_number(doc, page.section_index, sec_offset, idx + 1, page);
     }
 
     result

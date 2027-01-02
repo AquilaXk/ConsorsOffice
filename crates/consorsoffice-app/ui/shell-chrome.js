@@ -690,7 +690,7 @@
     let pendingAppVersion = null;
     const applyAppVersion = (v) => {
       const el = document.getElementById("about-version");
-      if (el) { el.textContent = "Version " + v; el.hidden = false; }
+      if (el) { el.textContent = "버전 " + v; el.hidden = false; }
     };
 
     function bindAbout() {
@@ -711,7 +711,7 @@
       else bindClose();
     }
 
-    // "Version x.y.z" under the product name (the reference app's wording).
+    // "버전 x.y.z" under the product name.
     function setAppVersion(version) {
       const text = String(version || "").trim();
       if (!/^[0-9A-Za-z.+-]{1,32}$/.test(text)) return;

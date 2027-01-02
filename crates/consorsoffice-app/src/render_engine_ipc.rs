@@ -115,7 +115,10 @@ pub(crate) fn handle_render_engine_page(
     let svg_page = if include_svg { rendered_svg } else { None };
     let ledger = tree.extract_layout_ledger();
     let ledger_json = serde_json::to_string(&ledger).map_err(|e| {
-        ConsorsOfficeError::CorruptedContainer(format!("LayoutLedger 직렬화 실패: {e}"))
+        eprintln!("render engine layout ledger serialize error: {e}");
+        ConsorsOfficeError::CorruptedContainer(
+            "페이지 배치 정보를 처리하지 못했습니다.".to_string(),
+        )
     })?;
 
     let (width_pt, height_pt) = if let Some(ref s) = svg_page {

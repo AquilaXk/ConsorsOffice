@@ -228,6 +228,8 @@ test("SLIDE 디자인·화면 전환·애니메이션 탭에 리본 갤러리와
   assert.equal(document.getElementById("slide-transition-select").value, "fade");
   assert.equal(canvas.currentSlide().transition, "fade");
   const duration = document.getElementById("slide-ribbon-transition-duration");
+  assert.ok(duration.closest(".eo-stepper"), "전환 지속 시간은 스테퍼로 래핑");
+  assert.equal(duration.closest(".eo-stepper").querySelector(".dialog-unit")?.textContent, "초", "전환 지속 시간 단위는 초");
   duration.value = "1.5";
   duration.dispatchEvent({ type: "change", bubbles: true });
   assert.equal(canvas.currentSlide().transitionMs, 1500, "전환 지속 시간");
@@ -242,6 +244,10 @@ test("SLIDE 디자인·화면 전환·애니메이션 탭에 리본 갤러리와
   assert.equal((canvas.currentSlide().anims || []).length, 1, "애니메이션 추가");
   const animDuration = document.getElementById("slide-ribbon-anim-duration");
   const animDelay = document.getElementById("slide-ribbon-anim-delay");
+  for (const field of [animDuration, animDelay]) {
+    assert.ok(field.closest(".eo-stepper"), `${field.id} 스테퍼 래핑`);
+    assert.equal(field.closest(".eo-stepper").querySelector(".dialog-unit")?.textContent, "초", `${field.id} 단위 초`);
+  }
   animDuration.value = "1.25";
   animDuration.dispatchEvent({ type: "change", bubbles: true });
   animDelay.value = "0.5";

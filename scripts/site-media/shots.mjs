@@ -71,7 +71,7 @@ async function convert(page) {
   await glide(page, "#conv-dst-fmt");
   await page.selectOption("#conv-dst-fmt", "docx");
   await press(page, "#btn-run-convert");
-  await page.waitForFunction(() => /\[OK\]/.test(document.getElementById("conv-result-box")?.textContent || ""));
+  await page.waitForFunction(() => /변환 완료:/.test(document.getElementById("conv-result-box")?.textContent || ""));
   await sleep(300);
 }
 

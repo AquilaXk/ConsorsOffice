@@ -60,7 +60,7 @@ export function insertFileName(services: CommandServices, editableInFormMode: bo
           ? engine.insertFileNameFieldInCell(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, pos.cellIndex!, pos.cellParaIndex!, pos.charOffset, pos.isTextBox === true, editableInFormMode, text)
           : engine.insertFileNameField(pos.sectionIndex, pos.paragraphIndex, pos.charOffset, editableInFormMode, text);
         const result = parseOkResponse(raw, 'insertFileNameField');
-        if (result.ok !== true) throw new Error('insertFileNameField not ok');
+        if (result.ok !== true) throw new Error('파일 이름을 넣지 못했습니다.');
         const nextOffset = typeof result.charOffset === 'number' ? result.charOffset : pos.charOffset;
         return { ...pos, charOffset: nextOffset };
       },

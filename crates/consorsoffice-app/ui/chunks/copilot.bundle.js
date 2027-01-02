@@ -2349,7 +2349,7 @@
     }
 
     if (typeof scrubOrIpc !== "function") {
-      throw new Error("개인정보 마스킹 백엔드(scrub_pii IPC)를 사용할 수 없습니다.");
+      throw new Error("개인정보 마스킹 기능을 사용할 수 없습니다.");
     }
 
     let changedCount = 0;
@@ -31294,7 +31294,7 @@
           syncDialogEffortState(draft.kind, nextModel);
           if (statusEl) statusEl.textContent = `사용 가능한 모델 ${list.length}개를 불러왔습니다.`;
         } else if (statusEl) {
-          statusEl.textContent = "조회된 모델이 없습니다. 모델 ID를 직접 입력해 주세요.";
+          statusEl.textContent = "조회된 모델이 없습니다.";
         }
         return list;
       } catch (err) {
@@ -31380,7 +31380,7 @@
         } catch (err) {
           if (!chosenModel) {
             if (statusEl) {
-              statusEl.textContent = `${String(err?.message || "모델 목록 조회 실패")} (모델 ID를 직접 입력하거나 API 키를 확인해 주세요.)`;
+              statusEl.textContent = String(err?.message || "모델 목록 조회 실패");
             }
             return;
           }
@@ -31391,7 +31391,7 @@
         chosenModel = discovered[0].id;
       }
       if (!chosenModel) {
-        if (statusEl) statusEl.textContent = "사용 가능한 모델을 조회할 수 없습니다. 모델 ID를 직접 입력해 주세요.";
+        if (statusEl) statusEl.textContent = "사용 가능한 모델을 조회하지 못했습니다.";
         return;
       }
 

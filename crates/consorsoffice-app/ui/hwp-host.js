@@ -586,7 +586,7 @@
           reply({ response: parsed });
         })
         .catch((err) => {
-          const message = err instanceof Error ? err.message : String(err || "HWP 세션 IPC 오류");
+          const message = err instanceof Error ? err.message : String(err || "HWP 세션 오류");
           reply({ error: message });
         })
         .finally(() => {
@@ -804,8 +804,8 @@
       } catch (err) {
         if (stale()) return;
         closeConnection("연결 실패");
-        const reason = err instanceof Error ? err.message : String(err);
-        setStatus("error", MSG_FAILED + " (" + reason + ")");
+        if (typeof env.console?.error === "function") env.console.error("[hwp-host] connection failed:", err);
+        setStatus("error", MSG_FAILED);
         notify(MSG_FAILED);
       }
     }

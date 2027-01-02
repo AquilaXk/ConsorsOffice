@@ -27,6 +27,7 @@ import type { CommandServices } from '@/command/types';
 import { ModalDialog } from './dialog';
 import { CharShapeDialog } from './char-shape-dialog';
 import { ParaShapeDialog } from './para-shape-dialog';
+import { showToast } from '@/ui/toast';
 
 import { t } from '../i18n/index.ts';
 // [Task #2866] 스타일 이름/영문 이름은 HWP5 DocInfo STYLE 레코드에서 u16 길이
@@ -272,11 +273,11 @@ export class StyleEditDialog extends ModalDialog {
     const nextStyleId = this.nextStyleSelect ? (parseInt(this.nextStyleSelect.value) || 0) : this.styleInfo.nextStyleId;
 
     if (!name) {
-      alert(t('dialog.styleEdit.onConfirm.message'));
+      showToast({ message: t('dialog.styleEdit.onConfirm.message') });
       return false;
     }
     if (name.length > MAX_STYLE_NAME_LEN || englishName.length > MAX_STYLE_NAME_LEN) {
-      alert(t('dialog.styleEdit.onConfirm.message.xe7d6e3', { p1: MAX_STYLE_NAME_LEN }));
+      showToast({ message: t('dialog.styleEdit.onConfirm.message.xe7d6e3', { p1: MAX_STYLE_NAME_LEN }) });
       return false;
     }
 

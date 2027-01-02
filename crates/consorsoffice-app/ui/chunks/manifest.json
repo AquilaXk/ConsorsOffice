@@ -4,9 +4,9 @@
   "totals": {
     "chunkCount": 5,
     "bundledFileCount": 327,
-    "totalSourceBytes": 6939180,
-    "totalBundleBytes": 6957965,
-    "lazySourceBytes": 449411
+    "totalSourceBytes": 6939006,
+    "totalBundleBytes": 6957791,
+    "lazySourceBytes": 449409
   },
   "chunks": [
     {
@@ -15,9 +15,9 @@
       "lazy": true,
       "output": "chunks/base-board.bundle.js",
       "fileCount": 15,
-      "sourceBytes": 449411,
-      "bundleBytes": 451387,
-      "sha256": "5dff9457d1bc9cb90dce51362713a27c74982039c788907e0a150da39d34112b",
+      "sourceBytes": 449409,
+      "bundleBytes": 451385,
+      "sha256": "ee2e42f560b0c8251e05bc3c21b5ac7fb1967e7fa533fac9a11abf1dedccb03c",
       "files": [
         "base-model.js",
         "base-query-cache.js",
@@ -98,9 +98,9 @@
       "lazy": false,
       "output": "chunks/slide.bundle.js",
       "fileCount": 59,
-      "sourceBytes": 865070,
-      "bundleBytes": 868520,
-      "sha256": "0a1f5f5e265f8481c602b5b68bf99034ee67cccd7ae323470f6d613837a68148",
+      "sourceBytes": 865071,
+      "bundleBytes": 868521,
+      "sha256": "8962e0711b371e35bb1042e050baf4f0048ae812c1b4ee3db8e9c30aff443712",
       "files": [
         "slide-svg.js",
         "slide-snap.js",
@@ -325,9 +325,9 @@
       "lazy": false,
       "output": "chunks/copilot.bundle.js",
       "fileCount": 65,
-      "sourceBytes": 1872016,
-      "bundleBytes": 1871447,
-      "sha256": "4b884fd16df6ff6665e16bb6c08a316accb5e2f38fa03bb87dd15a44e9a41a72",
+      "sourceBytes": 1871843,
+      "bundleBytes": 1871274,
+      "sha256": "3645d529aa6adb669afa8c1dc210e134dd68cc6a797e3630c62a898b934da297",
       "files": [
         "copilot-catalog.js",
         "copilot-text.js",

@@ -481,10 +481,13 @@ impl ZipArchiveCodec {
         for index in 0..archive.len() {
             let file = archive.by_index_raw(index).map_err(zip_read_error)?;
             let method = method_id(file.compression()).ok_or_else(|| {
-                ConsorsOfficeError::CorruptedContainer(format!(
-                    "지원하지 않는 ZIP 압축 방식({:?})입니다 (Store=0, Deflate=8 전용).",
+                eprintln!(
+                    "zip codec unsupported compression: {:?}",
                     file.compression()
-                ))
+                );
+                ConsorsOfficeError::CorruptedContainer(
+                    "지원하지 않는 ZIP 압축 방식입니다 (Store, Deflate 전용).".to_string(),
+                )
             })?;
             if file.central_header_start() as usize != next_record {
                 return Err(ConsorsOfficeError::SecurityViolation(

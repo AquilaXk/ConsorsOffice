@@ -180,7 +180,7 @@
     if (typeof host.__CONSORSOFFICE_LOCAL_SCRUB_PII__ === "function") {
       return host.__CONSORSOFFICE_LOCAL_SCRUB_PII__(rawInput, metadataObj);
     }
-    throw new Error("개인정보 마스킹은 Rust 백엔드(scrub_pii IPC)를 통해 수행해야 합니다.");
+    throw new Error("개인정보 마스킹 기능을 사용할 수 없습니다.");
   }
 
   function serializeDomNode(node) {

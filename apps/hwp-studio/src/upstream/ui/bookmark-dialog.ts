@@ -7,6 +7,7 @@ import { createDialogIcon } from './dialog-icons';
 import type { CommandServices } from '@/command/types';
 import type { BookmarkInfo } from '@/core/types';
 import { enableDialogDrag } from './dialog-drag';
+import { showToast } from '@/ui/toast';
 
 import { t } from '../i18n/index.ts';
 type SortMode = 'name' | 'position';
@@ -370,7 +371,7 @@ export class BookmarkDialog {
     const newName = prompt('새 책갈피 이름:', bm.name);
     if (!newName || newName.trim() === '' || newName === bm.name) return;
     if (newName.trim().length > MAX_BOOKMARK_NAME_LEN) {
-      alert(t('dialog.bookmark.doRename.message', { p1: MAX_BOOKMARK_NAME_LEN }));
+      showToast({ message: t('dialog.bookmark.doRename.message', { p1: MAX_BOOKMARK_NAME_LEN }) });
       return;
     }
 

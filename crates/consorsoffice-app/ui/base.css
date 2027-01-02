@@ -58,7 +58,7 @@
 .base-inline-add-btn:hover { color: var(--accent-strong); }
 .base-cell-input, .base-cell-select { width: 100%; min-width: 0; height: calc(var(--control-height-sm) - 2 * var(--control-border-width)); max-height: calc(var(--base-row-height, 24px) - 2px); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--ui-text); font-family: var(--font-family-ui); font-size: var(--font-size-base); font-weight: 400; box-sizing: border-box; }
 .base-cell-select.custom-select { padding: 0; border: 0; }
-.base-cell-input:focus, .base-cell-select:focus { outline: none; background: var(--ui-surface); border-color: var(--focus-ring); }
+.base-cell-input:focus, .base-cell-select:focus { outline: none; background: var(--ui-surface); border-color: var(--focus-ring); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 .base-cell-num { text-align: right; font-variant-numeric: tabular-nums; }
 .base-grid-cell[data-invalid="true"], .base-cell-input[data-invalid="true"], .base-cell-select[data-invalid="true"] { background: var(--ui-danger-soft); border-color: var(--ui-danger); }
 .base-multi-cell, .base-relation-cell { display: flex; flex-wrap: nowrap; gap: var(--space-2); align-items: center; overflow: hidden; }
@@ -107,6 +107,7 @@
 /* 칸 선택 (PD-294): 범위는 옅은 바탕과 바깥 테두리, 활성 칸은 안쪽 2px 테두리. data-sel 토큰: s 범위 안, t b l r 범위의 변, a 활성 칸 */
 .base-grid-table { -webkit-user-select: none; user-select: none; }
 .base-grid-table:focus { outline: none; }
+.base-grid-table:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus-border); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .base-grid-table .base-cell-input:not([readonly]) { -webkit-user-select: text; user-select: text; }
 .base-grid-table .base-cell-input[readonly] { pointer-events: none; cursor: default; }
 .base-grid-table .base-grid-row td[data-sel] { position: relative; background: var(--ui-selected); }

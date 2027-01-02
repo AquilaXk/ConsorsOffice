@@ -3826,8 +3826,12 @@ impl ConsorsOfficeIpcRouter {
             "lossReport": engine.loss_report(),
             "viewport": window,
         });
-        serde_json::to_string(&payload)
-            .map_err(|e| ConsorsOfficeError::InvalidArgument(format!("OSS 결과 직렬화 실패: {e}")))
+        serde_json::to_string(&payload).map_err(|e| {
+            eprintln!("sheet session serialize error: {e}");
+            ConsorsOfficeError::InvalidArgument(
+                "스프레드시트 결과를 처리하지 못했습니다.".to_string(),
+            )
+        })
     }
 
     /// Runs Fail-Closed PD-262 preflight, multi-format ingestion, formula evaluation,
@@ -3872,7 +3876,10 @@ impl ConsorsOfficeIpcRouter {
             "viewport": window,
         });
         serde_json::to_string(&payload).map_err(|e| {
-            ConsorsOfficeError::InvalidArgument(format!("OSS 감사 결과 직렬화 실패: {e}"))
+            eprintln!("sheet audit serialize error: {e}");
+            ConsorsOfficeError::InvalidArgument(
+                "스프레드시트 검사 결과를 처리하지 못했습니다.".to_string(),
+            )
         })
     }
 }

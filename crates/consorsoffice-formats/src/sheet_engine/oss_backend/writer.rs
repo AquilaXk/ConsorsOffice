@@ -229,5 +229,6 @@ fn build_cell_format(num_fmt: Option<&str>) -> Format {
 }
 
 fn map_xlsx_err(err: XlsxError) -> ConsorsOfficeError {
-    ConsorsOfficeError::CorruptedContainer(format!("XLSX 저장 오류(rust_xlsxwriter): {err}"))
+    eprintln!("xlsx write error: {err}");
+    ConsorsOfficeError::CorruptedContainer("XLSX 파일을 저장하지 못했습니다.".to_string())
 }

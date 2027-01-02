@@ -7269,7 +7269,7 @@
       throw new Error("테마 파일 크기가 허용 범위를 벗어났습니다.");
     }
     const call = invoke || host.__CONSORSOFFICE_INVOKE_BACKEND__;
-    if (typeof call !== "function") throw new Error("백엔드 변환기를 사용할 수 없습니다.");
+    if (typeof call !== "function") throw new Error("테마 변환 기능을 사용할 수 없습니다.");
     const res = await call("convert_document_format", JSON.stringify({ action: "parse_thmx", sourceBase64: bytesToBase64(u8) }));
     const t = res?.theme;
     if (res?.status !== "ok" || !t || !Array.isArray(t.colors) || t.colors.length !== 12) {

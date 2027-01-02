@@ -183,14 +183,14 @@ test("PII SSOT removes pii-local-scan.js from prod ui/, routes DocScrubPii throu
   const prodEnv = { document: {} };
   loadUiModule(path.join(UI_DIR, "core-registry.js"), prodEnv);
   loadUiModule(path.join(UI_DIR, "sheet-utils.js"), prodEnv);
-  assert.throws(() => prodEnv.__CONSORSOFFICE_SHEET_UTILS__.localScrubPii("010-1234-5678"), /scrub_pii IPC/);
+  assert.throws(() => prodEnv.__CONSORSOFFICE_SHEET_UTILS__.localScrubPii("010-1234-5678"), /개인정보 마스킹 기능을 사용할 수 없습니다/);
 
   // pii-dom-scrubber.js has no duplicate localScrubPii fallback and fails closed on scrubViaIpc without IPC.
   const domScrubberSrc = readRel("crates/consorsoffice-app/ui/pii-dom-scrubber.js");
   assert.doesNotMatch(domScrubberSrc, /\blocalScrubPii\b/, "pii-dom-scrubber.js no longer calls duplicate JS PII scanner");
   loadUiModule(path.join(UI_DIR, "pii-dom-scrubber.js"), prodEnv);
   const scrubber = prodEnv.__CONSORSOFFICE_CREATE_PII_SCRUBBER__({ document: {} });
-  await assert.rejects(() => scrubber.scrubViaIpc("010-1234-5678"), /scrub_pii IPC/);
+  await assert.rejects(() => scrubber.scrubViaIpc("010-1234-5678"), /개인정보 마스킹 기능을 사용할 수 없습니다/);
 
   // copilot-doc-html.js routes DocScrubPii through invokeIpc("scrub_pii") (Rust SSOT).
   loadUiModule(path.join(UI_DIR, "copilot-doc-html.js"), prodEnv);
@@ -237,7 +237,7 @@ test("PII SSOT removes pii-local-scan.js from prod ui/, routes DocScrubPii throu
   assert.deepEqual(locations, [{ module: "DOC", label: "문단 1", paragraphIndex: 0 }]);
 
   // Fail-closed when neither IPC nor fallback function is available.
-  assert.throws(() => docHtml.scrubDocPiiInEditor(fakeEditor, null, []), /scrub_pii IPC/);
+  assert.throws(() => docHtml.scrubDocPiiInEditor(fakeEditor, null, []), /개인정보 마스킹 기능을 사용할 수 없습니다/);
 });
 
 test("core-registry.js consolidates domain modules under host.__CONSORSOFFICE__ with legacy bridge and prototype guard", async () => {

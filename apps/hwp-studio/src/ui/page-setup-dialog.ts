@@ -10,6 +10,7 @@ import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
 import { applyThroughRouter } from '@/ui/dialog-apply';
 import { pageBodyViolation } from '@/core/page-body-limits';
+import { showToast } from '@/ui/toast';
 
 import { t as i18nText } from '@/i18n/index.ts';
 const HWPUNIT_PER_MM = 7200 / 25.4; // ≈283.46
@@ -670,7 +671,7 @@ export class PageSetupDialog extends ModalDialog {
 
     const violation = pageBodyViolation(newDef);
     if (violation) {
-      alert(violation);
+      showToast({ message: violation });
       return false;
     }
 

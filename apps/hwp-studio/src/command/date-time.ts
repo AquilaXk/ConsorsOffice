@@ -95,7 +95,7 @@ export function insertDateCode(services: CommandServices, choice: DateFormatChoi
           ? engine.insertDateFieldInCell(pos.sectionIndex, pos.parentParaIndex!, pos.controlIndex!, pos.cellIndex!, pos.cellParaIndex!, pos.charOffset, pos.isTextBox === true, choice.format, text)
           : engine.insertDateField(pos.sectionIndex, pos.paragraphIndex, pos.charOffset, choice.format, text);
         const result = parseOkResponse(raw, 'insertDateField');
-        if (result.ok !== true) throw new Error('insertDateField not ok');
+        if (result.ok !== true) throw new Error('날짜/시간 코드를 넣지 못했습니다.');
         const nextOffset = typeof result.charOffset === 'number' ? result.charOffset : pos.charOffset;
         return { ...pos, charOffset: nextOffset };
       },

@@ -44,7 +44,7 @@ export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: 
     const file = input.files?.[0];
     if (!file) return;
     if (!isSupportedDocumentFileName(file.name)) {
-      alert('HWP/HWPX/HML 파일만 지원합니다.');
+      showToast({ message: 'HWP/HWPX/HML 파일만 지원합니다.' });
       fileInput.value = '';
       return;
     }
@@ -84,7 +84,7 @@ export function setupFileInput({ wasm, chromeMode, loadFile, getInputHandler }: 
     // 이미지 드롭은 수명주기가 아니라 편집 기능이라 그대로 둔다.
     if (chromeMode === 'embed' && isDoc) return;
     if (!isImage && !isDoc) {
-      alert('HWP/HWPX/HML 파일 또는 이미지 파일만 지원합니다.');
+      showToast({ message: 'HWP/HWPX/HML 파일 또는 이미지 파일만 지원합니다.' });
       return;
     }
 

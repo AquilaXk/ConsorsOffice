@@ -3260,7 +3260,7 @@
             <div class="editor-surface converter-surface">
               <h2>통합 문서 포맷 변환기</h2>
               <div class="formula-bar conv-source-row">
-                <label for="conv-source-file" class="sb-size-unit">원본 파일</label>
+                <span id="conv-source-label" class="sb-size-unit">원본 파일</span>
                 <input
                   id="conv-source-file"
                   type="file"
@@ -3268,10 +3268,11 @@
                   tabindex="-1"
                   accept=".docx,.dotx,.doc,.odt,.rtf,.md,.markdown,.txt,.hwp,.hwpx,.hwt,.hwtx,.xlsx,.xls,.ods,.csv,.tsv,.pptx,.ppt,.ppsx,.odp,.pdf,.pages,.template"
                   aria-label="변환할 원본 파일 선택"
+                  hidden
                 />
-                <button id="btn-conv-pick-source" type="button" class="dialog-btn" data-button-width="md">파일 선택…</button>
+                <button id="btn-conv-pick-source" type="button" class="dialog-btn" data-button-width="md" aria-labelledby="conv-source-label btn-conv-pick-source">파일 선택…</button>
                 <span id="conv-source-name">선택된 파일 없음</span>
-                <button id="btn-conv-clear-source" type="button" class="dialog-btn" hidden>선택 해제</button>
+                <button id="btn-conv-clear-source" type="button" class="dialog-btn" data-button-width="md" hidden>선택 해제</button>
               </div>
               <div class="formula-bar conv-format-row">
                 <label for="conv-src-fmt" class="sb-size-unit">원본</label>

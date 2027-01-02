@@ -596,7 +596,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
           () => true,
           (err) => {
             if (/등록되지 않은 데스크톱 셸 명령/.test(String(err?.message || err))) return saveBrowserFallback();
-            setFeedback("자동 저장 실패: 복구 스냅샷을 저장하지 못했습니다");
+            setFeedback("자동 저장 실패: 자동 복구 파일을 저장하지 못했습니다");
             return false;
           }
         );

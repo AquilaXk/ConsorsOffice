@@ -53,9 +53,11 @@ function assertCombo(document, id) {
   assert.equal(select.parentElement.dataset.selectId, id, `${id} is wrapped by its custom-select root`);
 }
 
-test("the converter uses sb-select fields and dialog buttons and keeps every id", async () => {
+test("the converter uses a Korean file button, hidden file input, and dialog buttons and keeps every id", async () => {
   const { document } = await createWorkspaceHarness({ search: "?module=CONV&win=w-conv-chrome" });
-  assert.ok(document.getElementById("conv-source-file").classList.contains("sb-select"));
+  assert.equal(document.getElementById("conv-source-file").hidden, true, "native file input stays hidden");
+  const pick = document.getElementById("btn-conv-pick-source");
+  assert.ok(pick && pick.classList.contains("dialog-btn") && pick.textContent.trim() === "파일 선택…");
   for (const id of ["conv-src-fmt", "conv-dst-fmt"]) assertCombo(document, id);
   const run = document.getElementById("btn-run-convert");
   assert.ok(run.classList.contains("dialog-btn") && run.classList.contains("dialog-btn-primary"));

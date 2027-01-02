@@ -322,10 +322,14 @@
   margin-inline-end: var(--copilot-u-2);
 }
 
-.eo-copilot-popup-item:hover:not(:disabled),
+.eo-copilot-popup-item:hover:not(:disabled) {
+  background: var(--copilot-accent);
+}
+
 .eo-copilot-popup-item:focus-visible {
   background: var(--copilot-accent);
   outline: none;
+  box-shadow: var(--copilot-focus-shadow);
 }
 
 /* 켜기/끄기·선택 항목: 고른 것은 오른쪽에 체크 */

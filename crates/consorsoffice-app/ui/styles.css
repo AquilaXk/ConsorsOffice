@@ -203,7 +203,8 @@ select:focus-visible,
 .slide-thumb.drop-below { box-shadow: inset 0 -2px 0 var(--accent-strong); }
 .slide-thumb:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus-border); outline-offset: -2px; }
 .slide-context-menu button { display: flex; align-items: center; width: 100%; padding: var(--menu-item-padding); cursor: pointer; font-size: var(--font-size-base); color: var(--color-text); background: transparent; text-align: left; white-space: nowrap; line-height: var(--menu-item-line-height); border-radius: 0; }
-.slide-context-menu button:hover:not([disabled]), .slide-context-menu button:focus-visible { background: var(--ui-selected); color: var(--color-primary-dark); outline: none; }
+.slide-context-menu button:hover:not([disabled]) { background: var(--ui-selected); color: var(--color-primary-dark); }
+.slide-context-menu button:focus-visible:not([disabled]) { background: var(--ui-selected); color: var(--color-primary-dark); outline: var(--focus-ring-width) solid var(--color-focus-border); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .slide-context-menu button[disabled] { color: var(--ui-text-muted); cursor: default; }
 /* Slide transitions of the show (`W3C CSS Transforms` / `ECMA-376-1` §19.5, `PD-398` / `PD-415`). Directional
    slides translate by 150% from the side, fade animates opacity, and zoom scales from 0.2; `data-dir` encodes the
@@ -655,6 +656,7 @@ select:focus-visible,
 #pane-sheet .formula-result { flex: 0 1 auto; min-width: 0; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #pane-sheet .sheet-surface { flex: 1 1 auto; min-height: 0; max-width: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; border-width: 0; }
 .sheet-viewport { flex: 1 1 auto; min-height: 220px; overflow: auto; overflow-anchor: none; position: relative; background: var(--ui-surface); border-width: 1px; border-style: solid; border-color: var(--ui-border-light); outline: none; }
+.sheet-viewport:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus-border); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .sheet-table.sheet-grid { width: auto; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
 .sheet-grid th, .sheet-grid td { box-sizing: border-box; height: var(--sheet-row-height); padding: 0 2px; border-width: 0 1px 1px 0; line-height: calc(var(--sheet-row-height) - var(--control-border-width)); vertical-align: middle; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sheet-grid thead th { position: sticky; top: 0; z-index: 3; height: var(--sheet-head-height); line-height: calc(var(--sheet-head-height) - var(--control-border-width)); user-select: none; }
@@ -665,6 +667,7 @@ select:focus-visible,
 .sheet-grid[data-gridlines="off"] td { border-color: transparent; }
 .sheet-grid td { line-height: calc(var(--sheet-row-height) - var(--control-border-width)); vertical-align: bottom; caret-color: transparent; cursor: cell; user-select: none; }
 .sheet-grid td:focus { outline: none; }
+.sheet-grid td:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus-border); outline-offset: calc(-1 * var(--focus-ring-width)); }
 .sheet-grid td.pivot-toggle { position: relative; padding-left: 20px; }
 .sheet-grid td.pivot-toggle::after { content: "−"; position: absolute; left: 3px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; box-sizing: border-box; border: 1px solid var(--ui-border); background: var(--ui-surface); color: var(--ui-text); font-size: 10px; line-height: 10px; text-align: center; cursor: pointer; pointer-events: none; }
 .sheet-grid td.pivot-toggle.pivot-toggle-collapsed::after { content: "+"; }

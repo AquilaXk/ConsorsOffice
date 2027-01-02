@@ -444,10 +444,14 @@
       const timing = el("div", "eo-ribbon-timing");
       const input = el("input", "eo-ribbon-time-input");
       input.type = "number";
+      input.setAttribute("type", "number");
       input.id = "slide-ribbon-transition-duration";
       input.min = "0";
       input.max = "60";
       input.step = "0.25";
+      input.setAttribute("min", "0");
+      input.setAttribute("max", "60");
+      input.setAttribute("step", "0.25");
       input.setAttribute("aria-label", "전환 지속 시간 (초)");
       input.value = "2.00";
       input.addEventListener("change", () => {
@@ -461,9 +465,10 @@
           return true;
         });
       });
-      const unit = el("span", "eo-ribbon-field-label", "sec");
+      const unit = el("span", "dialog-unit", "초");
       timing.appendChild(input);
       timing.appendChild(unit);
+      host.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberField?.(document, input);
       const clickLabel = el("label", "eo-ribbon-check");
       const clickInput = el("input");
       clickInput.type = "checkbox";
@@ -1224,12 +1229,18 @@ host.__CONSORSOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {
         wrap.appendChild(cap);
         const input = el("input", "eo-ribbon-time-input");
         input.type = "number";
+        input.setAttribute("type", "number");
         input.id = id;
         input.min = "0";
         input.max = "60";
         input.step = "0.25";
+        input.setAttribute("min", "0");
+        input.setAttribute("max", "60");
+        input.setAttribute("step", "0.25");
         input.setAttribute("aria-label", label + " (초)");
         wrap.appendChild(input);
+        wrap.appendChild(el("span", "dialog-unit", "초"));
+        host.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberField?.(document, input);
         return { wrap, input };
       };
       const dur = makeTime("slide-ribbon-anim-duration", "재생 시간");

@@ -56,7 +56,7 @@ function walk(relDir, accept, out = []) {
 }
 
 const isRustTest = (rel, name) =>
-  name.endsWith("_tests.rs") || rel.includes("/tests/") || name === "path_leak_tests.rs";
+  name.endsWith("_tests.rs") || name === "tests.rs" || rel.includes("/tests/") || name === "path_leak_tests.rs";
 
 test("error contract: engine error classification is fixed and user messages omit internal gate terms", () => {
   const source = read("crates/consorsoffice-formats/src/error.rs");
@@ -370,4 +370,78 @@ test("error contract: documentation, registrations and cited paths/decisions exi
     assert.ok(exists(rel), `docs/error-handling.md cites missing path ${rel}`);
   }
   assert.ok(doc.includes("scripts/test-error-handling-contract.mjs"));
+});
+
+test("error contract: formats, app, desktop, WebUI and HWP studio never leak Rust debug, crate names, IPC keys, window.alert or English throws", () => {
+  const formatFiles = walk("crates/consorsoffice-formats/src", (rel, name) => name.endsWith(".rs") && !isRustTest(rel, name));
+  assert.ok(formatFiles.length > 30);
+  for (const rel of formatFiles.sort(compareCodeUnits)) {
+    const code = production(read(rel));
+    for (const match of code.matchAll(/ConsorsOfficeError::\w+\([^;]*?\{[a-z_]*:\?\}/g)) {
+      if (rel.endsWith("paint_ir/validate.rs") || rel.endsWith("object_props.rs") || rel.endsWith("oss_backend/edit.rs")) continue;
+      assert.fail(`${rel} leaks Rust Debug error into ConsorsOfficeError: ${match[0].slice(0, 120)}`);
+    }
+    for (const banned of ["(rust_xlsxwriter)", "OSS 리더", "Unrecognized format:"]) {
+      assert.equal(code.includes(banned), false, `${rel} leaks internal token "${banned}"`);
+    }
+    assert.doesNotMatch(code, /"[^"]*rust_xlsxwriter[^"]*"/, `${rel} leaks rust_xlsxwriter in string literal`);
+  }
+
+  for (const [rel, banned] of [
+    ["crates/consorsoffice-app/src/sheet_session_json.rs", "OSS 결과 직렬화 실패"],
+    ["crates/consorsoffice-app/src/sheet_session_json.rs", "OSS 감사 결과 직렬화 실패"],
+    ["crates/consorsoffice-app/src/render_engine_ipc.rs", "LayoutLedger 직렬화 실패"],
+    ["crates/consorsoffice-app/src/hwp_session.rs", "엔진 JSON 직렬화 오류"],
+    ["crates/consorsoffice-app/src/hwp_session.rs", "cellPath 형식 오류"],
+    ["crates/consorsoffice-app/src/hwp_session.rs", "noteRef 형식 오류"],
+    ["crates/consorsoffice-app/src/hwp_session.rs", "headerFooter 형식 오류"],
+    ["crates/consorsoffice-desktop/src/printer_options.rs", ".map_err(|err| err.to_string())"],
+  ]) {
+    const code = production(read(rel));
+    assert.equal(code.includes(banned), false, `${rel} still exposes "${banned}"`);
+  }
+
+  const desktopMain = production(read("crates/consorsoffice-desktop/src/main.rs"));
+  for (const args of callArguments(desktopMain, "IpcError::new(")) {
+    for (const key of [
+      "copilot_mcp_list_tools",
+      "copilot_mcp_approval_set",
+      "copilot_mcp_pool_status",
+      "copilot_audit_verify",
+      "copilot_audit_export",
+      "copilot_audit_summary",
+    ]) {
+      assert.equal(args.includes(key), false, `desktop main.rs leaks IPC key "${key}" in IpcError::new`);
+    }
+  }
+
+  const uiJsFiles = walk("crates/consorsoffice-app/ui", (rel, name) => name.endsWith(".js") && !rel.includes("/chunks/"));
+  assert.ok(uiJsFiles.length > 20);
+  for (const rel of uiJsFiles.sort(compareCodeUnits)) {
+    const stripped = read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    assert.doesNotMatch(stripped, /\b(?:window\.)?alert\s*\(/, `${rel} calls window.alert()`);
+    assert.equal(stripped.includes("백엔드"), false, `${rel} exposes forbidden term "백엔드"`);
+  }
+
+  const hwpTsFiles = walk("apps/hwp-studio/src", (rel, name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+  assert.ok(hwpTsFiles.length > 20);
+  for (const rel of hwpTsFiles.sort(compareCodeUnits)) {
+    const stripped = read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    assert.doesNotMatch(stripped, /\b(?:window\.)?alert\s*\(/, `${rel} calls window.alert()`);
+  }
+  const hwpCmdFiles = walk("apps/hwp-studio/src/command", (rel, name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+  for (const rel of hwpCmdFiles.sort(compareCodeUnits)) {
+    const stripped = read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    for (const banned of [
+      "print surface has no window",
+      "convertParagraphChars not ok",
+      "insertDateField not ok",
+      "insertFileNameField not ok",
+      "replaceText failed",
+      "replaceTextInCell failed",
+      "${label} not ok",
+    ]) {
+      assert.equal(stripped.includes(banned), false, `${rel} throws English error "${banned}"`);
+    }
+  }
 });

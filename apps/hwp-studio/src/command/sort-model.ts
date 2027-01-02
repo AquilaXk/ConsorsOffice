@@ -195,7 +195,10 @@ export function requireEngineOk(raw: string, label: string): void {
   } catch {
     ok = false;
   }
-  if (!ok) throw new Error(`${label} not ok`);
+  if (!ok) {
+    console.error(`[sort-model] operation failed:`, label);
+    throw new Error('정렬을 적용하지 못했습니다.');
+  }
 }
 
 /** The first paragraph of a section always carries its SectionDef and ColumnDef controls at offset 0. */

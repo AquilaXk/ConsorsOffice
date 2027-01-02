@@ -27,6 +27,7 @@ import type { EventBus } from '@/core/event-bus';
 import type { CommandServices } from '@/command/types';
 import type { CharProperties, ParaProperties } from '@/core/types';
 import { ModalDialog } from './dialog';
+import { showToast } from '@/ui/toast';
 
 import { t } from '../i18n/index.ts';
 interface StyleEntry {
@@ -262,7 +263,7 @@ export class StyleDialog extends ModalDialog {
 
   private handleDelete(): void {
     if (this.selectedId === 0) {
-      alert(t('dialog.style.handleDelete.message'));
+      showToast({ message: t('dialog.style.handleDelete.message') });
       return;
     }
     const style = this.styles.find(s => s.id === this.selectedId);

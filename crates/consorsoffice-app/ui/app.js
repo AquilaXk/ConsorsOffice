@@ -812,7 +812,9 @@
             if (box) {
               const srcTxt = `${res.sourceFormat.toUpperCase()} (${res.sourceBytes}B)`;
               const dstTxt = `${res.targetFormat.toUpperCase()} (${res.outputBytes}B)`;
-              box.textContent = `[${res.status}] ${srcTxt} → ${dstTxt} · ${workspacePanels.describeConversionSpec(res)}${workspacePanels.describeDeliveryFailure(delivery, " · ")}`;
+              const limited = res.compatibility === "limited" ? " · 호환성 제한: " + (res.compatibilityWarning || "") : "";
+              const notes = Array.isArray(res.warnings) && res.warnings.length > 0 ? " · 참고: " + res.warnings.join(" ") : "";
+              box.textContent = `변환 완료: ${srcTxt} → ${dstTxt}${limited}${notes}${workspacePanels.describeDeliveryFailure(delivery, " · ")}`;
             }
           });
         void runConvert().catch(reportConvertFailure);

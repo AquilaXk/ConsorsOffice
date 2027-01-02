@@ -1043,6 +1043,17 @@
   outline: none;
 }
 
+.home-tpl-search:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.home-tpl-search-wrap:focus-within {
+  border-color: var(--color-focus-border);
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
 .home-tpl-gallery-bar {
   display: flex;
   align-items: center;
@@ -1567,6 +1578,11 @@
   flex-direction: column;
   min-width: 100%;
   outline: none;
+}
+
+.hwp-window-rows:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .hwp-window-row {

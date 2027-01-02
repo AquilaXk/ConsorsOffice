@@ -260,7 +260,7 @@ fn try_dispatch_desktop_smart_action(
                 Ok(v) => v,
                 Err(_) => {
                     return Some(Err(IpcError::new(
-                        "copilot_mcp_list_tools 요청 형식이 올바르지 않습니다.",
+                        "MCP 도구 목록 요청 형식이 올바르지 않습니다.",
                     )));
                 }
             };
@@ -282,7 +282,7 @@ fn try_dispatch_desktop_smart_action(
                 Ok(v) => v,
                 Err(_) => {
                     return Some(Err(IpcError::new(
-                        "copilot_mcp_approval_set 요청 형식이 올바르지 않습니다.",
+                        "MCP 승인 설정 요청 형식이 올바르지 않습니다.",
                     )));
                 }
             };
@@ -311,7 +311,7 @@ fn try_dispatch_desktop_smart_action(
                 Ok(v) => v,
                 Err(_) => {
                     return Some(Err(IpcError::new(
-                        "copilot_mcp_pool_status 요청 형식이 올바르지 않습니다.",
+                        "MCP 상태 요청 형식이 올바르지 않습니다.",
                     )));
                 }
             };
@@ -326,7 +326,7 @@ fn try_dispatch_desktop_smart_action(
                 Ok(v) => v,
                 Err(_) => {
                     return Some(Err(IpcError::new(
-                        "copilot_audit_verify 요청 형식이 올바르지 않습니다.",
+                        "감사 로그 검증 요청 형식이 올바르지 않습니다.",
                     )));
                 }
             };
@@ -344,7 +344,7 @@ fn try_dispatch_desktop_smart_action(
                 Ok(v) => v,
                 Err(_) => {
                     return Some(Err(IpcError::new(
-                        "copilot_audit_export 요청 형식이 올바르지 않습니다.",
+                        "감사 로그 내보내기 요청 형식이 올바르지 않습니다.",
                     )));
                 }
             };
@@ -364,7 +364,7 @@ fn try_dispatch_desktop_smart_action(
                 Ok(v) => v,
                 Err(_) => {
                     return Some(Err(IpcError::new(
-                        "copilot_audit_summary 요청 형식이 올바르지 않습니다.",
+                        "감사 로그 요약 요청 형식이 올바르지 않습니다.",
                     )));
                 }
             };
@@ -457,12 +457,15 @@ async fn ipc_dispatch(
                 if policy.audit_log.enabled {
                     match audit_log::runtime_status_for_enabled() {
                         Ok(()) => (guard, true),
-                        Err(err) => (
-                            consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(
-                                format!("감사 로그 초기화 실패: {err}"),
-                            ),
-                            true,
-                        ),
+                        Err(err) => {
+                            eprintln!("audit log init failed: {err}");
+                            (
+                                consorsoffice_app::copilot::types::CopilotEnterpriseGuard::from_load_error(
+                                    "감사 로그를 초기화하지 못했습니다.".to_string(),
+                                ),
+                                true,
+                            )
+                        }
                     }
                 } else {
                     (guard, false)
@@ -477,9 +480,10 @@ async fn ipc_dispatch(
             let extras = audit_log::telemetry_extras_from_event(event);
             audit_log::record_runtime_event_with_telemetry(event, &extras, audit_required).map_err(
                 |err| {
-                    consorsoffice_formats::ConsorsOfficeError::SecurityViolation(format!(
-                        "감사 로그 기록에 실패하여 요청이 차단되었습니다: {err}"
-                    ))
+                    eprintln!("audit log record failed: {err}");
+                    consorsoffice_formats::ConsorsOfficeError::SecurityViolation(
+                        "감사 로그를 기록하지 못해 요청이 차단되었습니다.".to_string(),
+                    )
                 },
             )
         };

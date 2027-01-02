@@ -576,7 +576,7 @@ test("converter converts the chosen source file's bytes, and keeps editor conver
   assert.ok(fileConvert.sourceBase64.length > 10);
   assert.equal(fileConvert.title, "원본");
   assert.equal(downloads.at(-1).download, "원본.md");
-  assert.match(document.getElementById("conv-result-box").textContent, /^\[OK\] DOCX/);
+  assert.match(document.getElementById("conv-result-box").textContent, /^변환 완료: DOCX/);
 
   userClick(document.getElementById("btn-conv-clear-source"));
   userClick(document.getElementById("btn-run-convert"));

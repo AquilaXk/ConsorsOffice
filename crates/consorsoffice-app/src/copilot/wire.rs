@@ -293,7 +293,8 @@ pub fn send_local_http_streaming_with_lan(
         if req.cancel.is_cancelled() {
             return WireTransportError::Cancelled;
         }
-        let message = format!("로컬 모델 서버에 연결할 수 없습니다: {err}");
+        eprintln!("copilot wire connect error: {err}");
+        let message = "로컬 모델 서버에 연결할 수 없습니다.".to_string();
         match err.kind() {
             std::io::ErrorKind::ConnectionRefused => {
                 WireTransportError::ConnectionRefused { message }
@@ -464,8 +465,9 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
                 if cfg.retry_on_timeout && last_data.elapsed() < cfg.idle_limit {
                     continue;
                 }
+                eprintln!("copilot wire read timeout: {err}");
                 return Err(WireTransportError::Timeout {
-                    message: format!("모델 응답 본문을 읽지 못했습니다: {err}"),
+                    message: "모델 응답 본문을 읽지 못했습니다.".to_string(),
                     is_total_deadline: false,
                 });
             }
@@ -577,7 +579,8 @@ fn io_failure(req: &CopilotLlmRequest, err: &std::io::Error, prefix: &str) -> Wi
     if req.cancel.is_cancelled() {
         return WireTransportError::Cancelled;
     }
-    let message = format!("{prefix}: {err}");
+    eprintln!("copilot wire io error ({prefix}): {err}");
+    let message = format!("{prefix}.");
     match err.kind() {
         std::io::ErrorKind::ConnectionRefused => WireTransportError::ConnectionRefused { message },
         std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {

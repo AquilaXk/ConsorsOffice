@@ -82,7 +82,7 @@ export function applyFlexibleConversion(
         const oldLen = [...slice.text].length;
         if (block.kind === 'body') {
           const res = wasm.replaceText(block.section, slice.paragraph, slice.start, oldLen, text);
-          if (!res.ok) throw new Error('replaceText failed');
+          if (!res.ok) throw new Error('본문 글자를 바꾸지 못했습니다.');
         } else {
           const res = wasm.replaceTextInCellDeferredPagination(
             block.section,
@@ -94,7 +94,7 @@ export function applyFlexibleConversion(
             oldLen,
             text,
           );
-          if (!res.ok) throw new Error('replaceTextInCell failed');
+          if (!res.ok) throw new Error('표 셀 글자를 바꾸지 못했습니다.');
         }
       }
       return before;

@@ -196,10 +196,13 @@ fn check_zip_compression_gate(
         if entry.compression() != zip::CompressionMethod::STORE
             && entry.compression() != zip::CompressionMethod::DEFLATE
         {
-            return Err(ConsorsOfficeError::CorruptedContainer(format!(
-                "지원하지 않는 ZIP 압축 방식({:?})입니다 (Store=0, Deflate=8 전용).",
+            eprintln!(
+                "ingest gate unsupported zip compression: {:?}",
                 entry.compression()
-            )));
+            );
+            return Err(ConsorsOfficeError::CorruptedContainer(
+                "지원하지 않는 ZIP 압축 방식입니다 (Store, Deflate 전용).".to_string(),
+            ));
         }
         let name = std::str::from_utf8(entry.name_raw())
             .map_err(|_| {

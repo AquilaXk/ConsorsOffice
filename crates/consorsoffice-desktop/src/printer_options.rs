@@ -108,7 +108,10 @@ mod macos {
         let runner = app.clone();
         runner
             .run_on_main_thread(move || show(&app))
-            .map_err(|err| err.to_string())
+            .map_err(|err| {
+                eprintln!("printer_options: run_on_main_thread failed: {err}");
+                "프린터 옵션을 열지 못했습니다.".to_string()
+            })
     }
 
     fn show(app: &AppHandle) {
@@ -168,9 +171,17 @@ mod windows {
 
     pub fn open(window: &WebviewWindow) -> Result<(), String> {
         let app = window.app_handle().clone();
-        let hwnd = window.hwnd().map_err(|err| err.to_string())?.0 as usize;
-        app.run_on_main_thread(move || show(hwnd))
-            .map_err(|err| err.to_string())
+        let hwnd = window
+            .hwnd()
+            .map_err(|err| {
+                eprintln!("printer_options: hwnd failed: {err}");
+                "프린터 옵션을 열지 못했습니다.".to_string()
+            })?
+            .0 as usize;
+        app.run_on_main_thread(move || show(hwnd)).map_err(|err| {
+            eprintln!("printer_options: run_on_main_thread failed: {err}");
+            "프린터 옵션을 열지 못했습니다.".to_string()
+        })
     }
 
     fn show(hwnd: usize) {

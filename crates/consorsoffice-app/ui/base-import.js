@@ -229,7 +229,7 @@
   async function decodeImportFile(fileName, bytes, invokeIpc) {
     const pre = decodeRawBytesPrecheck(fileName, bytes);
     if (!pre.ok) return pre;
-    if (typeof invokeIpc !== "function") return fail("백엔드 디코더를 사용할 수 없습니다.");
+    if (typeof invokeIpc !== "function") return fail("파일 읽기 기능을 사용할 수 없습니다.");
     let reply;
     try {
       reply = await invokeIpc("convert_document_format", JSON.stringify({

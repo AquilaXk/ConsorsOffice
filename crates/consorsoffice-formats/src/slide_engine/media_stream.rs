@@ -151,9 +151,10 @@ impl<R: Read + Seek> SlideMediaStream<R> {
                     CompressionMethod::Stored => StreamCompression::Stored,
                     CompressionMethod::Deflated => StreamCompression::Deflated,
                     other => {
-                        return Err(ConsorsOfficeError::CorruptedContainer(format!(
-                            "지원하지 않는 슬라이드 미디어 압축 방식({other:?})입니다."
-                        )));
+                        eprintln!("slide media unsupported compression: {other:?}");
+                        return Err(ConsorsOfficeError::CorruptedContainer(
+                            "지원하지 않는 슬라이드 미디어 압축 방식입니다.".to_string(),
+                        ));
                     }
                 };
                 let data_start = file.data_start().ok_or_else(|| {
@@ -397,9 +398,10 @@ impl<R: Read + Seek> SlideMediaStream<R> {
                     }
                 }
                 other => {
-                    return Err(ConsorsOfficeError::CorruptedContainer(format!(
-                        "유효하지 않은 DEFLATE 미디어 스트림입니다({other:?})."
-                    )));
+                    eprintln!("slide media deflate error: {other:?}");
+                    return Err(ConsorsOfficeError::CorruptedContainer(
+                        "유효하지 않은 슬라이드 미디어 압축 스트림입니다.".to_string(),
+                    ));
                 }
             }
         }

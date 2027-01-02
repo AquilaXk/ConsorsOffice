@@ -389,7 +389,8 @@ pub(crate) fn dispatch_with_registry(
 ) -> Result<String, ConsorsOfficeError> {
     let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
     let root: Value = serde_json::from_str(trimmed).map_err(|err| {
-        ConsorsOfficeError::InvalidArgument(format!("HWP 세션 JSON 파싱 실패: {err}"))
+        eprintln!("hwp_session json parse error: {err}");
+        ConsorsOfficeError::InvalidArgument("HWP 요청 형식이 올바르지 않습니다.".to_string())
     })?;
     let mut obj = match root {
         Value::Object(map) => map,
@@ -504,11 +505,14 @@ fn parse_cell_path_arg(
             return Ok(Vec::new());
         }
         return serde_json::from_str::<Vec<HwpCellPathStep>>(text).map_err(|err| {
-            ConsorsOfficeError::InvalidArgument(format!("cellPath 형식 오류: {err}"))
+            eprintln!("hwp_session cellPath parse error: {err}");
+            ConsorsOfficeError::InvalidArgument("표 셀 위치 형식이 올바르지 않습니다.".to_string())
         });
     }
-    serde_json::from_value::<Vec<HwpCellPathStep>>(raw.clone())
-        .map_err(|err| ConsorsOfficeError::InvalidArgument(format!("cellPath 형식 오류: {err}")))
+    serde_json::from_value::<Vec<HwpCellPathStep>>(raw.clone()).map_err(|err| {
+        eprintln!("hwp_session cellPath value error: {err}");
+        ConsorsOfficeError::InvalidArgument("표 셀 위치 형식이 올바르지 않습니다.".to_string())
+    })
 }
 
 fn parse_header_footer_target(
@@ -593,10 +597,11 @@ impl TableTarget {
 
 fn parse_note_ref(obj: &Map<String, Value>) -> Result<HwpNoteRef, ConsorsOfficeError> {
     let raw = obj.get("noteRef").cloned().ok_or_else(|| {
-        ConsorsOfficeError::InvalidArgument("JSON 'noteRef' 객체가 필요합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("각주·미주 참조 정보가 필요합니다.".to_string())
     })?;
     serde_json::from_value::<HwpNoteRef>(raw).map_err(|err| {
-        ConsorsOfficeError::InvalidArgument(format!("noteRef 형식이 올바르지 않습니다: {err}"))
+        eprintln!("hwp_session noteRef parse error: {err}");
+        ConsorsOfficeError::InvalidArgument("각주·미주 참조 형식이 올바르지 않습니다.".to_string())
     })
 }
 
@@ -869,7 +874,8 @@ struct EquationAddress {
 fn parse_cell_path_steps(value: &Value) -> Result<Vec<HwpCellPathStep>, ConsorsOfficeError> {
     let parsed: Value = match value {
         Value::String(raw) => serde_json::from_str(raw).map_err(|err| {
-            ConsorsOfficeError::InvalidArgument(format!("cellPath JSON 오류: {err}"))
+            eprintln!("hwp_session cellPath json error: {err}");
+            ConsorsOfficeError::InvalidArgument("표 셀 위치 형식이 올바르지 않습니다.".to_string())
         })?,
         other => other.clone(),
     };
@@ -972,7 +978,10 @@ fn parse_optional_note_ref(
         Some(value) => serde_json::from_value::<HwpNoteRef>(value.clone())
             .map(Some)
             .map_err(|err| {
-                ConsorsOfficeError::InvalidArgument(format!("noteRef 형식 오류: {err}"))
+                eprintln!("hwp_session optional noteRef error: {err}");
+                ConsorsOfficeError::InvalidArgument(
+                    "각주·미주 참조 형식이 올바르지 않습니다.".to_string(),
+                )
             }),
     }
 }
@@ -985,14 +994,22 @@ fn parse_equation_address(obj: &Map<String, Value>) -> Result<EquationAddress, C
     let note_ref = match obj.get("noteRef").or_else(|| obj.get("note_ref")) {
         Some(Value::Null) | None => None,
         Some(value) => Some(serde_json::from_value::<HwpNoteRef>(value.clone()).map_err(
-            |err| ConsorsOfficeError::InvalidArgument(format!("noteRef 형식 오류: {err}")),
+            |err| {
+                eprintln!("hwp_session equation noteRef error: {err}");
+                ConsorsOfficeError::InvalidArgument(
+                    "각주·미주 참조 형식이 올바르지 않습니다.".to_string(),
+                )
+            },
         )?),
     };
     let header_footer = match obj.get("headerFooter").or_else(|| obj.get("header_footer")) {
         Some(Value::Null) | None => None,
         Some(value) => Some(
             serde_json::from_value::<HwpHeaderFooterRef>(value.clone()).map_err(|err| {
-                ConsorsOfficeError::InvalidArgument(format!("headerFooter 형식 오류: {err}"))
+                eprintln!("hwp_session equation headerFooter error: {err}");
+                ConsorsOfficeError::InvalidArgument(
+                    "머리말·꼬리말 참조 형식이 올바르지 않습니다.".to_string(),
+                )
             })?,
         ),
     };
@@ -1245,7 +1262,8 @@ fn handle_register_host_font(
 
 fn parse_raw_json_value(raw: &str) -> Result<Value, ConsorsOfficeError> {
     serde_json::from_str(raw).map_err(|err| {
-        ConsorsOfficeError::CorruptedContainer(format!("엔진 JSON 직렬화 오류: {err}"))
+        eprintln!("hwp_session raw json serialize error: {err}");
+        ConsorsOfficeError::CorruptedContainer("문서 응답을 처리하지 못했습니다.".to_string())
     })
 }
 
@@ -1343,7 +1361,8 @@ fn run_mutation(
         let delta =
             session.build_edit_turn_delta(result, opts.dirty_max, opts.caret, opts.cache_sync);
         serde_json::to_value(&delta).map_err(|err| {
-            ConsorsOfficeError::CorruptedContainer(format!("델타 직렬화 오류: {err}"))
+            eprintln!("hwp_session delta serialize error: {err}");
+            ConsorsOfficeError::CorruptedContainer("편집 결과를 처리하지 못했습니다.".to_string())
         })
     })
 }
@@ -1649,7 +1668,10 @@ fn try_dispatch_query(
                 move |session| {
                     let snapshot = session.build_snapshot(initial_trees)?;
                     let mut val = serde_json::to_value(&snapshot).map_err(|err| {
-                        ConsorsOfficeError::CorruptedContainer(format!("스냅샷 직렬화 오류: {err}"))
+                        eprintln!("hwp_session snapshot serialize error: {err}");
+                        ConsorsOfficeError::CorruptedContainer(
+                            "문서 상태를 처리하지 못했습니다.".to_string(),
+                        )
                     })?;
                     if let Some(map) = val.as_object_mut() {
                         map.insert("ok".to_string(), Value::Bool(true));

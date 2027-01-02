@@ -721,9 +721,10 @@ impl DocLayoutEngine {
                     ..Default::default()
                 })
                 .map_err(|e| {
-                    ConsorsOfficeError::CorruptedContainer(format!(
-                        "표 셀 레이아웃 노드 생성 실패: {e:?}"
-                    ))
+                    eprintln!("doc layout: table cell node failed: {e:?}");
+                    ConsorsOfficeError::CorruptedContainer(
+                        "표 셀 배치를 계산하지 못했습니다.".to_string(),
+                    )
                 })?;
             child_nodes.push(node);
         }
@@ -746,9 +747,10 @@ impl DocLayoutEngine {
                 &child_nodes,
             )
             .map_err(|e| {
-                ConsorsOfficeError::CorruptedContainer(format!(
-                    "표 그리드 컨테이너 생성 실패: {e:?}"
-                ))
+                eprintln!("doc layout: table grid container failed: {e:?}");
+                ConsorsOfficeError::CorruptedContainer(
+                    "표 그리드를 구성하지 못했습니다.".to_string(),
+                )
             })?;
 
         taffy_tree
@@ -760,20 +762,27 @@ impl DocLayoutEngine {
                 },
             )
             .map_err(|e| {
-                ConsorsOfficeError::CorruptedContainer(format!("표 레이아웃 계산 실패: {e:?}"))
+                eprintln!("doc layout: table compute_layout failed: {e:?}");
+                ConsorsOfficeError::CorruptedContainer(
+                    "표 레이아웃을 계산하지 못했습니다.".to_string(),
+                )
             })?;
 
         let root_layout = taffy_tree.layout(root_node).map_err(|e| {
-            ConsorsOfficeError::CorruptedContainer(format!("표 레이아웃 결과 조회 실패: {e:?}"))
+            eprintln!("doc layout: table root layout failed: {e:?}");
+            ConsorsOfficeError::CorruptedContainer(
+                "표 레이아웃 결과를 읽지 못했습니다.".to_string(),
+            )
         })?;
         let mut total_h = f64::from(root_layout.size.height);
 
         let mut laid_cells = Vec::with_capacity(pending.len());
         for (cell, node) in pending.into_iter().zip(child_nodes) {
             let layout = taffy_tree.layout(node).map_err(|e| {
-                ConsorsOfficeError::CorruptedContainer(format!(
-                    "표 셀 레이아웃 결과 조회 실패: {e:?}"
-                ))
+                eprintln!("doc layout: table cell layout failed: {e:?}");
+                ConsorsOfficeError::CorruptedContainer(
+                    "표 셀 레이아웃 결과를 읽지 못했습니다.".to_string(),
+                )
             })?;
             let rect = RectPt::new(
                 f64::from(layout.location.x).max(0.0),
@@ -840,7 +849,10 @@ pub fn compute_block_flow_offsets(
                 ..Default::default()
             })
             .map_err(|e| {
-                ConsorsOfficeError::CorruptedContainer(format!("블록 흐름 노드 생성 실패: {e:?}"))
+                eprintln!("doc layout: block flow leaf failed: {e:?}");
+                ConsorsOfficeError::CorruptedContainer(
+                    "문서 블록 배치를 준비하지 못했습니다.".to_string(),
+                )
             })?;
         leaves.push(node);
     }
@@ -859,7 +871,10 @@ pub fn compute_block_flow_offsets(
             &leaves,
         )
         .map_err(|e| {
-            ConsorsOfficeError::CorruptedContainer(format!("블록 흐름 컨테이너 생성 실패: {e:?}"))
+            eprintln!("doc layout: block flow root failed: {e:?}");
+            ConsorsOfficeError::CorruptedContainer(
+                "문서 블록 영역을 구성하지 못했습니다.".to_string(),
+            )
         })?;
 
     tree.compute_layout(
@@ -869,21 +884,26 @@ pub fn compute_block_flow_offsets(
             height: AvailableSpace::MaxContent,
         },
     )
-    .map_err(|e| ConsorsOfficeError::CorruptedContainer(format!("블록 흐름 계산 실패: {e:?}")))?;
+    .map_err(|e| {
+        eprintln!("doc layout: block flow compute_layout failed: {e:?}");
+        ConsorsOfficeError::CorruptedContainer("문서 블록 배치를 계산하지 못했습니다.".to_string())
+    })?;
 
     let mut offsets = Vec::with_capacity(leaves.len());
     for leaf in leaves {
         let layout = tree.layout(leaf).map_err(|e| {
-            ConsorsOfficeError::CorruptedContainer(format!("블록 위치 조회 실패: {e:?}"))
+            eprintln!("doc layout: block offset read failed: {e:?}");
+            ConsorsOfficeError::CorruptedContainer("문서 블록 위치를 읽지 못했습니다.".to_string())
         })?;
         offsets.push(f64::from(layout.location.y).max(0.0));
     }
     let root_h = f64::from(
         tree.layout(root)
             .map_err(|e| {
-                ConsorsOfficeError::CorruptedContainer(format!(
-                    "블록 컨테이너 높이 조회 실패: {e:?}"
-                ))
+                eprintln!("doc layout: block container height read failed: {e:?}");
+                ConsorsOfficeError::CorruptedContainer(
+                    "문서 블록 높이를 읽지 못했습니다.".to_string(),
+                )
             })?
             .size
             .height,

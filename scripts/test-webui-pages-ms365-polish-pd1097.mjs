@@ -64,7 +64,7 @@ test("PD-1097: Pages chrome matches DOC 10-tab ribbon, QAT, status bar, backstag
   assert.match(byId("status-word-count").textContent, /\d+개 단어/);
   assert.match(byId("status-char-count").textContent, /[1-9]\d*자/);
 
-  // Backstage uses 인쇄 wording while keeping Pages-unique PAGES만 보기 and 템플릿 선택 화면
+  // Backstage uses 인쇄 wording while keeping Pages-unique Pages 문서만 보기 and 템플릿 선택 화면
   h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]'));
   await flushAsyncTurns(4);
   assert.equal(doc.querySelector('[data-backstage-action="print"]')?.textContent, "인쇄");

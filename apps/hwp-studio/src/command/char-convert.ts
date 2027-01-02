@@ -119,7 +119,7 @@ export function applyConversion(services: CommandServices, block: ConvertBlock, 
     operation: (wasm) => {
       const doc = requireWasmDoc(wasm, ['convertParagraphChars'], 'convertParagraphChars');
       const result = parseOkResponse(doc.convertParagraphChars(requests), 'convertParagraphChars');
-      if (result.ok !== true) throw new Error('convertParagraphChars not ok');
+      if (result.ok !== true) throw new Error('글자 바꾸기를 적용하지 못했습니다.');
       return before;
     },
   });

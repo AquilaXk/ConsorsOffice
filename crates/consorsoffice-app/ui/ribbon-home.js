@@ -457,15 +457,20 @@
         const row = el("label", "eo-ribbon-popup-row", rowLabel);
         const input = el("input", "eo-ribbon-popup-input");
         input.type = "number";
+        input.setAttribute("type", "number");
         input.min = "0";
         input.max = "400";
         input.step = "1";
+        input.setAttribute("min", "0");
+        input.setAttribute("max", "400");
+        input.setAttribute("step", "1");
         input.value = byId(id)?.value || "0";
         input.addEventListener("change", () => {
           const origInput = byId(id);
           if (origInput) { origInput.value = input.value; fire(origInput, "change"); }
         });
         row.appendChild(input);
+        host.__CONSORSOFFICE_NUMBER_STEPPER__?.enhanceNumberField?.(document, input);
         form.appendChild(row);
         menu.appendChild(form);
         const dialog = menuItemRow("단락…");

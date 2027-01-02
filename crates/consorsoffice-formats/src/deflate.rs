@@ -91,9 +91,10 @@ pub(crate) fn inflate_raw_with_consumed(
                 ));
             }
             other => {
-                return Err(ConsorsOfficeError::CorruptedContainer(format!(
-                    "유효하지 않은 DEFLATE 스트림입니다({other:?})."
-                )));
+                eprintln!("deflate decode error: {other:?}");
+                return Err(ConsorsOfficeError::CorruptedContainer(
+                    "유효하지 않은 DEFLATE 압축 스트림입니다.".to_string(),
+                ));
             }
         }
     }

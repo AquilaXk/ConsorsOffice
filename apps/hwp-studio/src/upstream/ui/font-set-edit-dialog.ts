@@ -9,6 +9,7 @@ import { LANG_LABELS } from '@/core/user-settings';
 import type { FontSet } from '@/core/user-settings';
 import { REGISTERED_FONTS } from '@/core/font-loader';
 import { getLocalFonts } from '@/core/local-fonts';
+import { showToast } from '@/ui/toast';
 
 import { t } from '../i18n/index.ts';
 /** 웹폰트 목록 (중복 제거 + 정렬) */
@@ -119,7 +120,7 @@ export class FontSetEditDialog extends ModalDialog {
   protected onConfirm(): void {
     const name = this.nameInput.value.trim();
     if (!name) {
-      alert(t('dialog.fontSetEdit.onConfirm.message'));
+      showToast({ message: t('dialog.fontSetEdit.onConfirm.message') });
       return;
     }
 

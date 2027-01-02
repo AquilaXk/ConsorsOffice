@@ -1233,7 +1233,7 @@ input.sb-ls-select {
 .sb-spacing-group { display: inline-flex; align-items: center; gap: var(--space-2); }
 .sb-spacing-label { font-size: var(--font-size-xs); color: var(--ui-text-secondary); white-space: nowrap; }
 .sb-spacing-input { box-sizing: border-box; width: var(--control-width-sm); height: var(--control-height-sm); font-size: var(--control-font-size); text-align: left; font-variant-numeric: tabular-nums; }
-.sb-spacing-input:focus { outline: none; border-color: var(--focus-ring); }
+.sb-spacing-input:focus { outline: none; border-color: var(--focus-ring); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 .slide-presenter-notes-input { width: 100%; min-height: 58px; resize: vertical; font: inherit; line-height: 1.45; }
 .slide-context-menu.context-menu[data-mode="canvas"] > #slide-ctx-thumb-group { display: none; }
 #slide-ctx-thumb-group { display: flex; flex-direction: column; gap: 0; }

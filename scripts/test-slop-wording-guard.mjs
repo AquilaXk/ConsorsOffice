@@ -95,6 +95,10 @@ const REMOVED = [
   { format: "HWP", screen: "수식 편집기 LaTeX 힌트", text: "💡 백슬래시" },
   { format: "HWP", screen: "그림 삽입", text: "그림을 넣을 위치를 문서 본문 또는 표 셀 안에서 클릭하거나 드래그하세요." },
   { format: "HWP", screen: "문단 모양 ▸ 탭·여백 표시", text: "더블클릭하여 복원" },
+  { format: "PDF", screen: "PDF 나누기 옵션", text: "원본 PDF에서 나누기 할 페이지 번호나 범위를 입력하세요" },
+  { format: "PDF", screen: "PDF 나누기 옵션", text: "원본 PDF에서 삭제할 페이지 번호나 범위를 입력하세요" },
+  { format: "COPILOT", screen: "모델 설정", text: "모델 ID를 직접 입력해 주세요." },
+  { format: "HWP", screen: "문서 이력 관리", text: "이력은 문단 stable_id가 보존된 IR 스냅샷(JSON)으로 저장됩니다." },
 ];
 
 // Removed upstream i18n keys that used to carry the explanation sentences above.
@@ -115,6 +119,7 @@ const REMOVED_KEYS = [
   "dialog.tableCellProps.noteDiv.text",
   "dialog.tableCellProps.sizeNote.text",
   "dialog.memo.targetHelp",
+  "dialog.history.hint.text",
 ];
 
 // Every class token that contains desc/hint/note/guide/tip/prompt in the WebUI or HWP studio.
@@ -247,4 +252,45 @@ test("the removed screens keep their function labels, errors and disabled states
   const ko = read(path.join(HWP_DIR, "src/upstream/i18n/locales/ko.ts"));
   assert.ok(ko.includes('"dialog.memo.invalidTarget": "새 메모를 달려면 본문이나 표 셀의 한 문단 안에 커서를 놓거나 글자를 선택해 주세요."'), "memo error message stays");
   assert.ok(ko.includes('"dialog.chartData.showError.label": "쓸 수 없는 값이 있습니다 — 표시된 칸을 고쳐 주세요."'), "chart validation message stays");
+});
+
+test("UX P0 guards: no exposed native file input, English UI remnants, internal ko.ts jargon, or stripped focus rings", () => {
+  const html = read(path.join(UI_DIR, "index.html"));
+  const fileInputs = [...html.matchAll(/<input\b[^>]*type="file"[^>]*>/g)];
+  assert.ok(fileInputs.length >= 25, "expected file inputs in index.html");
+  for (const [tag] of fileInputs) {
+    assert.match(tag, /\bhidden\b/, `exposed native file input: ${tag}`);
+  }
+  assert.doesNotMatch(html, /placeholder="예\)/, "index.html must not contain example placeholder");
+  assert.equal(html.includes("변경 내용 추적:해제"), false, "colon spacing fixed on track-changes badge");
+
+  const backstage = codeOf("file-backstage.js", read(path.join(UI_DIR, "file-backstage.js")));
+  for (const oldLabel of ["WORD만 보기", "PAGES만 보기", "SHEET만 보기", "SLIDE만 보기"]) {
+    assert.equal(backstage.includes(oldLabel), false, `file-backstage.js still has ${oldLabel}`);
+  }
+  const extras = codeOf("ribbon-home-extras.js", read(path.join(UI_DIR, "ribbon-home-extras.js")));
+  assert.equal(extras.includes('"sec"'), false, 'ribbon-home-extras.js still uses English "sec" unit');
+  const chrome = codeOf("shell-chrome.js", read(path.join(UI_DIR, "shell-chrome.js")));
+  assert.equal(chrome.includes('"Version "'), false, 'shell-chrome.js still uses English "Version "');
+
+  const ko = read(path.join(HWP_DIR, "src/upstream/i18n/locales/ko.ts"));
+  for (const banned of ["rhwp", "stable_id", "identity(Map)", "id(Map)", "정렬(alignment)", "WASM 번들", "Chrome/Edge", "외부 CDN"]) {
+    assert.equal(ko.includes(banned), false, `ko.ts still exposes internal term: ${banned}`);
+  }
+
+  const focusChecks = [
+    ["home.css", /\.home-tpl-search-wrap:focus-within\s*\{[^}]*outline:/],
+    ["home.css", /\.hwp-window-rows:focus-visible\s*\{[^}]*outline:/],
+    ["styles.css", /\.sheet-viewport:focus-visible\s*\{[^}]*outline:/],
+    ["styles.css", /\.sheet-grid td:focus-visible\s*\{[^}]*outline:/],
+    ["styles.css", /\.slide-context-menu button:focus-visible:not\(\[disabled\]\)\s*\{[^}]*outline:/],
+    ["menu-bar.css", /\.md-item:focus-visible\s*\{[^}]*outline:/],
+    ["menu-bar.css", /\.md-sub:not\(\.disabled\):not\(\[aria-disabled="true"\]\):focus-visible\s*\{[^}]*outline:/],
+    ["shell.css", /\.find-dialog \.dialog-input:focus\s*\{[^}]*box-shadow:/],
+    ["copilot.css", /\.eo-copilot-popup-item:focus-visible\s*\{[^}]*box-shadow:/],
+    ["base.css", /\.base-grid-table:focus-visible\s*\{[^}]*outline:/],
+  ];
+  for (const [cssFile, pattern] of focusChecks) {
+    assert.match(read(path.join(UI_DIR, cssFile)), pattern, `${cssFile} missing focus ring rule ${pattern}`);
+  }
 });

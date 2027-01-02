@@ -3505,7 +3505,7 @@ export class InputHandler {
       this.resetDerivedStateAfterHistoryJump();
       this.afterEdit();
     }
-    alert(error.message);
+    showToast({ message: error.message });
   }
 
   /**

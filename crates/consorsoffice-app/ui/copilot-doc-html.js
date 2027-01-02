@@ -1112,7 +1112,7 @@
     }
 
     if (typeof scrubOrIpc !== "function") {
-      throw new Error("개인정보 마스킹 백엔드(scrub_pii IPC)를 사용할 수 없습니다.");
+      throw new Error("개인정보 마스킹 기능을 사용할 수 없습니다.");
     }
 
     let changedCount = 0;

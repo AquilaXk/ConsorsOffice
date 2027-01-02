@@ -117,13 +117,18 @@
 
 /* A checked toggle looks like rhwp-studio's `.md-item.active` (no check glyph); `aria-checked` carries it. */
 .md-item:hover,
-.md-item:focus-visible,
 .md-item.active,
 .md-item[role="menuitemradio"][aria-checked="true"],
 .md-item[role="menuitemcheckbox"][aria-checked="true"] {
   background: var(--ui-selected);
   color: var(--color-primary-dark);
-  outline: none;
+}
+
+.md-item:focus-visible {
+  background: var(--ui-selected);
+  color: var(--color-primary-dark);
+  outline: var(--focus-ring-width) solid var(--color-focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .md-item.disabled,
@@ -208,11 +213,16 @@
   display: none;
 }
 
-.md-sub:not(.disabled):not([aria-disabled="true"]):hover,
+.md-sub:not(.disabled):not([aria-disabled="true"]):hover {
+  background: var(--ui-selected);
+  color: var(--color-primary-dark);
+}
+
 .md-sub:not(.disabled):not([aria-disabled="true"]):focus-visible {
   background: var(--ui-selected);
   color: var(--color-primary-dark);
-  outline: none;
+  outline: var(--focus-ring-width) solid var(--color-focus-border);
+  outline-offset: calc(-1 * var(--focus-ring-width));
 }
 
 .md-arrow {

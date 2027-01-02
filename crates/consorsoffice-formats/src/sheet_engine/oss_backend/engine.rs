@@ -834,7 +834,8 @@ fn load_oss_xlsx(
     limits: &OssPreflightLimits,
 ) -> Result<LoadedWorkbook, ConsorsOfficeError> {
     let mut wb: Xlsx<Cursor<&[u8]>> = Xlsx::new(Cursor::new(bytes)).map_err(|e| {
-        ConsorsOfficeError::CorruptedContainer(format!("XLSX 열기 실패(OSS 리더): {e}"))
+        eprintln!("sheet xlsx open error: {e}");
+        ConsorsOfficeError::CorruptedContainer("XLSX 파일을 열지 못했습니다.".to_string())
     })?;
     let names = wb.sheet_names();
     check_sheet_count(&names, limits)?;
@@ -843,7 +844,10 @@ fn load_oss_xlsx(
     let mut sheets = Vec::with_capacity(names.len());
     for name in names {
         let range = wb.worksheet_range(&name).map_err(|e| {
-            ConsorsOfficeError::CorruptedContainer(format!("XLSX 시트('{name}') 읽기 실패: {e}"))
+            eprintln!("sheet xlsx worksheet read error: {e}");
+            ConsorsOfficeError::CorruptedContainer(format!(
+                "XLSX 시트('{name}')를 읽지 못했습니다."
+            ))
         })?;
         let values = extract_values(&range, limits, &mut total_cells)?;
         let formulas = match wb.worksheet_formula(&name) {
@@ -887,7 +891,8 @@ fn load_oss_ods(
     limits: &OssPreflightLimits,
 ) -> Result<LoadedWorkbook, ConsorsOfficeError> {
     let mut wb: Ods<Cursor<&[u8]>> = Ods::new(Cursor::new(bytes)).map_err(|e| {
-        ConsorsOfficeError::CorruptedContainer(format!("ODS 열기 실패(OSS 리더): {e}"))
+        eprintln!("sheet ods open error: {e}");
+        ConsorsOfficeError::CorruptedContainer("ODS 파일을 열지 못했습니다.".to_string())
     })?;
     let names = wb.sheet_names();
     check_sheet_count(&names, limits)?;
@@ -896,7 +901,8 @@ fn load_oss_ods(
     let mut sheets = Vec::with_capacity(names.len());
     for name in names {
         let range = wb.worksheet_range(&name).map_err(|e| {
-            ConsorsOfficeError::CorruptedContainer(format!("ODS 시트('{name}') 읽기 실패: {e}"))
+            eprintln!("sheet ods worksheet read error: {e}");
+            ConsorsOfficeError::CorruptedContainer(format!("ODS 시트('{name}')를 읽지 못했습니다."))
         })?;
         let values = extract_values(&range, limits, &mut total_cells)?;
         let formulas = match wb.worksheet_formula(&name) {
@@ -918,7 +924,8 @@ fn load_oss_xls(
     limits: &OssPreflightLimits,
 ) -> Result<LoadedWorkbook, ConsorsOfficeError> {
     let mut wb: Xls<Cursor<&[u8]>> = Xls::new(Cursor::new(bytes)).map_err(|e| {
-        ConsorsOfficeError::CorruptedContainer(format!("XLS 열기 실패(OSS 리더): {e}"))
+        eprintln!("sheet xls open error: {e}");
+        ConsorsOfficeError::CorruptedContainer("XLS 파일을 열지 못했습니다.".to_string())
     })?;
     let names = wb.sheet_names();
     check_sheet_count(&names, limits)?;
@@ -927,7 +934,8 @@ fn load_oss_xls(
     let mut sheets = Vec::with_capacity(names.len());
     for name in names {
         let range = wb.worksheet_range(&name).map_err(|e| {
-            ConsorsOfficeError::CorruptedContainer(format!("XLS 시트('{name}') 읽기 실패: {e}"))
+            eprintln!("sheet xls worksheet read error: {e}");
+            ConsorsOfficeError::CorruptedContainer(format!("XLS 시트('{name}')를 읽지 못했습니다."))
         })?;
         let values = extract_values(&range, limits, &mut total_cells)?;
         let formulas = match wb.worksheet_formula(&name) {

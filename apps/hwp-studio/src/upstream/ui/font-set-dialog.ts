@@ -9,6 +9,7 @@ import { ModalDialog } from './dialog';
 import { userSettings, BUILTIN_FONT_SETS, LANG_LABELS } from '@/core/user-settings';
 import type { FontSet } from '@/core/user-settings';
 import { FontSetEditDialog } from './font-set-edit-dialog';
+import { showToast } from '@/ui/toast';
 
 import { t } from '../i18n/index.ts';
 export class FontSetDialog extends ModalDialog {
@@ -166,7 +167,7 @@ export class FontSetDialog extends ModalDialog {
       if (userSettings.addFontSet(newFs)) {
         this.refreshList();
       } else {
-        alert(t('dialog.fontSet.onAdd.message'));
+        showToast({ message: t('dialog.fontSet.onAdd.message') });
       }
     });
     dlg.show();
@@ -186,7 +187,7 @@ export class FontSetDialog extends ModalDialog {
         return s.name === updated.name;
       });
       if (dup) {
-        alert(t('dialog.fontSet.onEdit.message'));
+        showToast({ message: t('dialog.fontSet.onEdit.message') });
         return;
       }
       userSettings.updateFontSet(this.selectedIndex, updated);

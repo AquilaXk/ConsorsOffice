@@ -83,7 +83,7 @@ test("the About dialog renders the compiled workspace version from the app boots
 
   assert.match(read("crates/consorsoffice-app/ui/app.js"), /shellChrome\.setAppVersion\(boot\.appVersion\);/);
   const chrome = read("crates/consorsoffice-app/ui/shell-chrome.js");
-  assert.match(chrome, /el\.textContent = "Version " \+ v;/);
+  assert.match(chrome, /el\.textContent = "버전 " \+ v;/);
   assert.match(chrome, /function setAppVersion\(version\)/);
 
   const bootstrap = read("crates/consorsoffice-app/src/lib.rs");

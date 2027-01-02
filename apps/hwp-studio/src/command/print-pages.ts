@@ -212,7 +212,7 @@ export function appendPrintStyle(doc: Document, pages: PrintPage[]): void {
   link.href = 'print.css';
   doc.head.appendChild(link);
   const view = doc.defaultView;
-  if (!view) throw new Error('print surface has no window');
+  if (!view) throw new Error('인쇄 창을 초기화하지 못했습니다.');
   const sheet = new view.CSSStyleSheet();
   sheet.replaceSync(buildPrintPageRules(pages));
   doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, sheet];
@@ -225,7 +225,8 @@ export function appendSvgPage(doc: Document, container: HTMLElement, printPage: 
   const parsed = new DOMParser().parseFromString(printPage.svg, 'image/svg+xml');
   const parseError = parsed.querySelector('parsererror');
   if (parseError) {
-    throw new Error(`인쇄용 SVG 파싱 실패: ${parseError.textContent || 'parsererror'}`);
+    console.error('[print-pages] SVG parse error:', parseError.textContent);
+    throw new Error('인쇄 페이지를 준비하지 못했습니다.');
   }
 
   namespaceSvgIds(parsed.documentElement, printPage.pageName);

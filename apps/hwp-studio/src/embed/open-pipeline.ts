@@ -243,7 +243,7 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
       documentState.markClean('document-initialized');
     } catch (error) {
       console.error('[initDoc] 오류:', error);
-      if (window.innerWidth < 768) alert(`초기화 오류: ${error}`);
+      showToast({ message: '문서 편집기를 초기화하지 못했습니다.' });
     }
   }
 

@@ -3410,7 +3410,7 @@
   async function decodeImportFile(fileName, bytes, invokeIpc) {
     const pre = decodeRawBytesPrecheck(fileName, bytes);
     if (!pre.ok) return pre;
-    if (typeof invokeIpc !== "function") return fail("백엔드 디코더를 사용할 수 없습니다.");
+    if (typeof invokeIpc !== "function") return fail("파일 읽기 기능을 사용할 수 없습니다.");
     let reply;
     try {
       reply = await invokeIpc("convert_document_format", JSON.stringify({
@@ -7197,7 +7197,7 @@
     async function exportPdf(title) {
       if (state.nodes.length === 0) { notify("PDF로 내보낼 보드 요소가 없습니다."); return null; }
       const invokeIpc = deps.invokeIpc || host.__CONSORSOFFICE_INVOKE_BACKEND__;
-      if (typeof invokeIpc !== "function") { notify("PDF 내보내기 실패: PDF 변환 백엔드를 사용할 수 없습니다."); return null; }
+      if (typeof invokeIpc !== "function") { notify("PDF 내보내기 실패: PDF 변환 기능을 사용할 수 없습니다."); return null; }
       try {
         const payload = toSlideDeckPdfPayload(title);
         const res = await invokeIpc("convert_document_format", JSON.stringify(payload));

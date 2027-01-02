@@ -30,7 +30,7 @@ export const docPhase5Steps = [
     await lightMode(page);
     const bar = await rectOf(page, "#status-bar");
     assert.ok(Math.abs(bar.h - 23) <= 1, `status bar 23px (${bar.h})`);
-    for (const text of ["1/1 페이지", "0개 단어", "0자", "한국어", "변경 내용 추적:해제"]) {
+    for (const text of ["1/1 페이지", "0개 단어", "0자", "한국어", "변경 내용 추적: 해제"]) {
       assert.ok((await page.evaluate(() => document.getElementById("status-bar").innerText)).includes(text), `DOC status ${text}`);
     }
     assert.equal(await page.evaluate(() => [...document.getElementById("status-doc-views").querySelectorAll("button")].length), 4);

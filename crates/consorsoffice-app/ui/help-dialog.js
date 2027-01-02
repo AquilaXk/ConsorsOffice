@@ -248,8 +248,9 @@
         }
       }
       if (typeof entry.selector === "string" && entry.selector) {
-        const target = document?.querySelector?.(entry.selector) || null;
-        if (isElementActionable(target) && typeof target.click === "function") {
+        const candidates = Array.from(document?.querySelectorAll?.(entry.selector) || []);
+        const target = candidates.find(isElementActionable) || null;
+        if (target && typeof target.click === "function") {
           target.click();
           return true;
         }

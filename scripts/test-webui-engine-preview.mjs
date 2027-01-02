@@ -43,6 +43,13 @@ test("1. 공식 인쇄 미리 보기(#print-preview-pane)의 render_engine_page 
   });
   await flushAsyncTurns(10);
 
+  // 빈 문서 초기 부팅 시 #status-command-feedback가 유령 표 집계 문구로 오염되지 않음
+  assert.equal(
+    h.document.getElementById("status-command-feedback")?.textContent || "",
+    "",
+    "빈 문서 초기 부팅 시 유령 표 집계 문구가 출력되지 않는다",
+  );
+
   // 개발자 전용 '엔진 일치 미리보기' UI·API·도움말 항목 완전 제거 검증
   assert.equal(h.document.getElementById("engine-preview-dialog"), null, "#engine-preview-dialog 제거됨");
   assert.equal(h.document.querySelector("[data-engine-preview-open]"), null, "보기 > 엔진 일치 미리보기 메뉴 제거됨");
@@ -90,6 +97,55 @@ test("1. 공식 인쇄 미리 보기(#print-preview-pane)의 render_engine_page 
   assert.doesNotMatch(pane.textContent, /검증 해시|144 DPI|엔진 브리지/, "디버그 해시/DPI UI가 노출되지 않는다");
 
   previewApi.close();
+
+  // 도움말 대화상자에서 비-DOC 모듈(SHEET·PAGES)의 '인쇄 미리 보기' 행 활성화 검증 (숨겨진 DOC 항목 건너뜀)
+  switchModule(h.document, "SHEET");
+  await flushAsyncTurns(6);
+  const sheetCell = h.document.querySelector('#pane-sheet td[data-cell="A1"]');
+  if (sheetCell) sheetCell.textContent = "항목";
+  h.host.__CONSORSOFFICE_HELP_DIALOG__.open({ module: "SHEET", query: "인쇄 미리 보기" });
+  const sheetPpRow = h.document.querySelector('#help-index-body tr[data-help-module="SHEET"][data-help-command="인쇄 미리 보기"]');
+  assert.ok(sheetPpRow, "SHEET 도움말에 인쇄 미리 보기 행 존재");
+  h.userClick(sheetPpRow);
+  await flushAsyncTurns(8);
+  assert.equal(pane.hidden, false, "SHEET 도움말에서 인쇄 미리 보기 클릭 시 #print-preview-pane 열림");
+  previewApi.close();
+
+  switchModule(h.document, "DOC");
+  await flushAsyncTurns(6);
+  h.document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
+  h.host.__CONSORSOFFICE_MENU_KINDS__.applyMenuKind(h.document, "DOC");
+  await flushAsyncTurns(4);
+  h.host.__CONSORSOFFICE_HELP_DIALOG__.open({ module: "PAGES", query: "인쇄 미리 보기" });
+  const pagesPpRow = h.document.querySelector('#help-index-body tr[data-help-module="PAGES"][data-help-command="인쇄 미리 보기"]');
+  assert.ok(pagesPpRow, "PAGES 도움말에 인쇄 미리 보기 행 존재");
+  h.userClick(pagesPpRow);
+  await flushAsyncTurns(8);
+  assert.equal(pane.hidden, false, "PAGES 도움말에서 인쇄 미리 보기 클릭 시 #print-preview-pane 열림");
+  previewApi.close();
+  delete h.document.getElementById("doc-editor").dataset.eoDocFlavor;
+
+  // PDF 찾기(Ctrl+F)에서 제거된 하드코딩 AcroForm 필드('신청인 성명'/'소속 부서명')가 유령 일치하지 않음
+  switchModule(h.document, "PDF");
+  await flushAsyncTurns(4);
+  h.document.getElementById("pane-pdf").dataset.empty = "false";
+  h.document.getElementById("pdf-page-card").hidden = false;
+  h.document.querySelector("#pdf-page-card h3").textContent = "계약서.pdf";
+  h.document.getElementById("pdf-acroform-grid").hidden = false;
+  const extracted = h.document.getElementById("pdf-form-extracted");
+  extracted.hidden = false;
+  const dynInp = h.document.createElement("input");
+  dynInp.dataset.pdfFormField = "계약번호";
+  dynInp.value = "C-2027-01";
+  extracted.appendChild(dynInp);
+  const pdfFindSource = h.host.__CONSORSOFFICE_CREATE_MODULE_FIND_SOURCE__?.("PDF", { document: h.document });
+  assert.ok(pdfFindSource, "__CONSORSOFFICE_CREATE_MODULE_FIND_SOURCE__ PDF 소스 존재");
+  let pdfBlocks = [];
+  pdfFindSource.sync({ setBlocks(blocks) { pdfBlocks = blocks; } });
+  const pdfBlockText = pdfBlocks.map((b) => b.text).join("\n");
+  assert.equal(pdfBlockText.includes("신청인 성명"), false, "제거된 신청인 성명 유령 검색 블록 0건");
+  assert.equal(pdfBlockText.includes("소속 부서명"), false, "제거된 소속 부서명 유령 검색 블록 0건");
+  assert.equal(pdfBlockText.includes("C-2027-01"), true, "동적 AcroForm 필드는 정상 인덱싱됨");
 });
 
 test("2. PD-262 Fail-Closed: 비정상 pngBase64 및 오프라인 브리지 시 DOM 미리보기로 안전 폴백", async () => {

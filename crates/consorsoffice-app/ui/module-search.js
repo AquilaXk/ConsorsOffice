@@ -234,10 +234,12 @@
       }
       const formGrid = document.getElementById("pdf-acroform-grid");
       const formShown = Boolean(formGrid && !formGrid.hidden);
-      const appVal = String(document.getElementById("pdf-form-applicant")?.value || "");
-      if (appVal || formShown) blocks.push({ id: "pdf:input:pdf-form-applicant", text: appVal ? "신청인 성명 " + appVal : "신청인 성명" });
-      const deptVal = String(document.getElementById("pdf-form-dept")?.value || "");
-      if (deptVal || formShown) blocks.push({ id: "pdf:input:pdf-form-dept", text: deptVal ? "소속 부서명 " + deptVal : "소속 부서명" });
+      const appEl = document.getElementById("pdf-form-applicant");
+      const appVal = String(appEl?.value || "");
+      if (appEl && (appVal || formShown)) blocks.push({ id: "pdf:input:pdf-form-applicant", text: appVal ? "신청인 성명 " + appVal : "신청인 성명" });
+      const deptEl = document.getElementById("pdf-form-dept");
+      const deptVal = String(deptEl?.value || "");
+      if (deptEl && (deptVal || formShown)) blocks.push({ id: "pdf:input:pdf-form-dept", text: deptVal ? "소속 부서명 " + deptVal : "소속 부서명" });
       document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]").forEach((input, idx) => {
         const value = String(input.value || "").trim();
         const name = String(input.dataset.pdfFormField || "");

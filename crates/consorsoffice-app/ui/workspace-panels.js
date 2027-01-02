@@ -204,6 +204,9 @@
       const numCells = document.querySelectorAll(
         "#doc-table-body tr:not(#doc-table-sum-row) [data-doc-num]"
       );
+      const sumCell = document.getElementById("doc-table-sum-cell");
+      const tableSummaryEl = document.getElementById("doc-table-summary");
+      if (!numCells.length && !sumCell && !tableSummaryEl) return;
       let total = 0;
       let count = 0;
       numCells.forEach((cell) => {
@@ -219,7 +222,6 @@
         }
       });
       const avg = count > 0 ? Math.round((total / count) * 100) / 100 : 0;
-      const sumCell = document.getElementById("doc-table-sum-cell");
       if (sumCell) {
         sumCell.textContent = String(total);
         sumCell.dataset.docNum = String(total);
@@ -227,7 +229,7 @@
         sumCell.dataset.docCount = String(count);
       }
       const statusEl =
-        document.getElementById("doc-table-summary") ||
+        tableSummaryEl ||
         document.getElementById("status-message") ||
         document.getElementById("status-command-feedback");
       if (statusEl) {

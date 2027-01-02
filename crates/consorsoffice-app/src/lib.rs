@@ -138,7 +138,10 @@ mod webui_assets;
 
 #[cfg(any(test, feature = "bench"))]
 pub use benchmark::*;
-pub use convert_hwp::{DocPdfRenderer, RichHwpWriter, RichThumbnailRenderer, ShellWriters};
+pub use convert_hwp::{
+    DocPdfRenderer, EngineRasterizedPage, EngineSvgRasterizer, RichHwpWriter,
+    RichThumbnailRenderer, ShellWriters,
+};
 pub use convert_structured::RichPdfRenderer;
 pub use copilot::{
     ChunkSink, ChunkSinkAction, CopilotAuditEvent, CopilotAuditSink, CopilotEnterpriseGuard,

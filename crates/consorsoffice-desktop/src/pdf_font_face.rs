@@ -183,9 +183,21 @@ pub(crate) fn source() -> Option<Source> {
     Some(Source::Binary(data))
 }
 
+/// The registered bold face as a font database source (shared, not copied), if there is one.
+pub(crate) fn bold_source() -> Option<Source> {
+    let data: Arc<dyn AsRef<[u8]> + Send + Sync> = BUNDLED_BOLD.get()?.clone();
+    Some(Source::Binary(data))
+}
+
 /// The registered serif face as a font database source (shared, not copied), if there is one.
 pub(crate) fn serif_source() -> Option<Source> {
     let data: Arc<dyn AsRef<[u8]> + Send + Sync> = BUNDLED_SERIF.get()?.clone();
+    Some(Source::Binary(data))
+}
+
+/// The registered bold serif face as a font database source (shared, not copied), if there is one.
+pub(crate) fn serif_bold_source() -> Option<Source> {
+    let data: Arc<dyn AsRef<[u8]> + Send + Sync> = BUNDLED_SERIF_BOLD.get()?.clone();
     Some(Source::Binary(data))
 }
 

@@ -288,6 +288,59 @@ impl Canvas {
         }
     }
 
+    /// Like [`Self::grid`], skipping interior horizontal (`skip_h`: `(row_edge_idx, col_idx)`) and
+    /// vertical (`skip_v`: `(row_idx, col_edge_idx)`) cell edges inside merged ranges or text spills.
+    fn grid_with_skips(
+        &mut self,
+        xs: &[f64],
+        ys: &[f64],
+        all: bool,
+        headings: bool,
+        skip_h: &std::collections::HashSet<(usize, usize)>,
+        skip_v: &std::collections::HashSet<(usize, usize)>,
+    ) {
+        if !all || (skip_h.is_empty() && skip_v.is_empty()) {
+            self.grid(xs, ys, all, headings);
+            return;
+        }
+        if xs.len() < 2 || ys.len() < 2 {
+            return;
+        }
+        self.ops.push(format!("{GRID_WIDTH_PT} w"));
+        let num_cols = xs.len() - 1;
+        let num_rows = ys.len() - 1;
+        for (ri, &y) in ys.iter().enumerate() {
+            let mut seg_start: Option<usize> = None;
+            for ci in 0..num_cols {
+                if skip_h.contains(&(ri, ci)) {
+                    if let Some(s) = seg_start.take() {
+                        self.line(xs[s], y, xs[ci], y);
+                    }
+                } else if seg_start.is_none() {
+                    seg_start = Some(ci);
+                }
+            }
+            if let Some(s) = seg_start {
+                self.line(xs[s], y, xs[num_cols], y);
+            }
+        }
+        for (ci, &x) in xs.iter().enumerate() {
+            let mut seg_start: Option<usize> = None;
+            for ri in 0..num_rows {
+                if skip_v.contains(&(ri, ci)) {
+                    if let Some(s) = seg_start.take() {
+                        self.line(x, ys[s], x, ys[ri]);
+                    }
+                } else if seg_start.is_none() {
+                    seg_start = Some(ri);
+                }
+            }
+            if let Some(s) = seg_start {
+                self.line(x, ys[s], x, ys[num_rows]);
+            }
+        }
+    }
+
     /// The content stream of the operators collected so far, with adjacent styled runs merged.
     pub(crate) fn finish_content(self) -> String {
         pdf_sheet_rules::merge_styled(self.ops).join("\n")
@@ -509,5 +562,64 @@ mod tests {
             filled_text(sample, None, 14.0, 100.0),
             Cow::Borrowed(_)
         ));
+    }
+
+    #[test]
+    fn merged_title_and_mixed_korean_ascii_spill_render_without_clipping() {
+        use crate::pdf_stream_parser::encode_utf16be_hex_impl;
+        use std::collections::BTreeMap;
+
+        let mut styling = SheetStyling {
+            columns: BTreeMap::from([(0, 144), (1, 112), (2, 120), (3, 120), (4, 120), (5, 96)]),
+            merges: vec![CellBox {
+                row0: 0,
+                col0: 0,
+                row1: 0,
+                col1: 5,
+            }],
+            ..SheetStyling::default()
+        };
+        styling.cells.insert(
+            (0, 0),
+            crate::CellStyle {
+                bold: true,
+                size_pt: Some(12.0),
+                fill: Some(0x1F4E79),
+                font_color: Some(0xFFFFFF),
+                h_align: HAlign::Center,
+                ..crate::CellStyle::default()
+            },
+        );
+        let title = "2027년 한국 지사 매출 실적표";
+        let mixed_label = "인덱스(INDEX/MATCH)";
+        let blocked_label = "차단셀(INDEX/MATCH)";
+        let sheets: Vec<crate::OdsUnpacked> = vec![(
+            "매출".to_string(),
+            vec![
+                (0, 0, title.to_string()),
+                (1, 0, mixed_label.to_string()),
+                (2, 0, blocked_label.to_string()),
+                (2, 1, "점유".to_string()),
+            ],
+        )];
+
+        let pdf = encode_sheet_pdf("매출", &sheets, &[styling], &[]).expect("sheet pdf");
+        let text = String::from_utf8_lossy(&pdf);
+
+        let full_title_hex = encode_utf16be_hex_impl(title);
+        assert!(
+            text.contains(&full_title_hex),
+            "merged A1:F1 title must not be clipped to column A"
+        );
+        let full_mixed_hex = encode_utf16be_hex_impl(mixed_label);
+        assert!(
+            text.contains(&full_mixed_hex),
+            "unwrapped mixed Hangul+ASCII cell must spill into empty B2 without clipping"
+        );
+        let blocked_full_hex = encode_utf16be_hex_impl(blocked_label);
+        assert!(
+            !text.contains(&blocked_full_hex),
+            "cell with occupied right neighbor must still clip at column A boundary"
+        );
     }
 }

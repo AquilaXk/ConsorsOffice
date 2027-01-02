@@ -342,7 +342,7 @@ impl ConsorsOfficeIpcRouter {
                 .map(ConvertRequestOutcome::Response);
         }
         if action == Some("render_engine_page") {
-            return crate::render_engine_ipc::handle_render_engine_page(&entries)
+            return crate::render_engine_ipc::handle_render_engine_page(&entries, writers)
                 .map(ConvertRequestOutcome::Response);
         }
         if let Some(b64) = Self::optional_json_str(&entries, "sourceBase64")? {

@@ -1,6 +1,128 @@
 //! Sheet PDF page layout and rendering, split from `pdf_laid.rs`.
 
+use std::collections::HashSet;
+
 use super::*;
+
+#[derive(Clone, Copy)]
+enum MergeCellRole {
+    Master {
+        merged_w: f64,
+        merged_unscaled_w: f64,
+    },
+    HorizontalFollower,
+}
+
+struct PageMergeLayout {
+    roles: HashMap<(u32, u32), MergeCellRole>,
+    covered: HashSet<(u32, u32)>,
+    skip_h: HashSet<(usize, usize)>,
+    skip_v: HashSet<(usize, usize)>,
+}
+
+impl PageMergeLayout {
+    fn build(
+        area: Area,
+        styling: Option<&SheetStyling>,
+        cols: &[usize],
+        rows: &[usize],
+        layout: &SheetAreaLayout,
+    ) -> Self {
+        let col_sizes = &layout.col_sizes;
+        let row_sizes = &layout.row_sizes;
+        let scale = layout.scale;
+        let head_col_offset = usize::from(layout.head_w > 0.0);
+        let head_row_offset = usize::from(layout.head_h > 0.0);
+        let mut out = Self {
+            roles: HashMap::new(),
+            covered: HashSet::new(),
+            skip_h: HashSet::new(),
+            skip_v: HashSet::new(),
+        };
+        let Some(st) = styling.filter(|s| !s.merges.is_empty()) else {
+            return out;
+        };
+        let visible_cols: Vec<(usize, u32, f64)> = cols
+            .iter()
+            .copied()
+            .filter(|&k| col_sizes[k] > 0.0)
+            .enumerate()
+            .map(|(vis_idx, k)| (vis_idx, area.c1 + k as u32, col_sizes[k]))
+            .collect();
+        let visible_rows: Vec<(usize, u32)> = rows
+            .iter()
+            .copied()
+            .filter(|&i| row_sizes[i] > 0.0)
+            .enumerate()
+            .map(|(vis_idx, i)| (vis_idx, area.r1 + i as u32))
+            .collect();
+        if visible_cols.is_empty() || visible_rows.is_empty() {
+            return out;
+        }
+        let col_pos: HashMap<u32, (usize, f64)> = visible_cols
+            .iter()
+            .map(|&(vis_idx, c, w)| (c, (vis_idx, w)))
+            .collect();
+        let row_pos: HashMap<u32, usize> = visible_rows
+            .iter()
+            .map(|&(vis_idx, r)| (r, vis_idx))
+            .collect();
+
+        for m in &st.merges {
+            let m_rows: Vec<(usize, u32)> = visible_rows
+                .iter()
+                .copied()
+                .filter(|&(_, r)| r >= m.row0 && r <= m.row1)
+                .collect();
+            let m_cols: Vec<(usize, u32, f64)> = visible_cols
+                .iter()
+                .copied()
+                .filter(|&(_, c, _)| c >= m.col0 && c <= m.col1)
+                .collect();
+            if m_rows.is_empty() || m_cols.is_empty() {
+                continue;
+            }
+            for &(_, r) in &m_rows {
+                for &(_, c, _) in &m_cols {
+                    out.covered.insert((r, c));
+                }
+            }
+            if row_pos.contains_key(&m.row0) && col_pos.contains_key(&m.col0) {
+                let merged_unscaled_w: f64 = m_cols.iter().map(|&(_, _, w)| w).sum();
+                out.roles.insert(
+                    (m.row0, m.col0),
+                    MergeCellRole::Master {
+                        merged_w: merged_unscaled_w * scale,
+                        merged_unscaled_w,
+                    },
+                );
+                for &(_, c, _) in &m_cols {
+                    if c > m.col0 {
+                        out.roles
+                            .insert((m.row0, c), MergeCellRole::HorizontalFollower);
+                    }
+                }
+            }
+            for &(r_vis, _) in &m_rows {
+                for win in m_cols.windows(2) {
+                    if win[0].0 + 1 == win[1].0 {
+                        out.skip_v
+                            .insert((r_vis + head_row_offset, win[1].0 + head_col_offset));
+                    }
+                }
+            }
+            for win in m_rows.windows(2) {
+                if win[0].0 + 1 == win[1].0 {
+                    for &(c_vis, _, _) in &m_cols {
+                        out.skip_h
+                            .insert((win[1].0 + head_row_offset, c_vis + head_col_offset));
+                    }
+                }
+            }
+        }
+        out
+    }
+}
 
 fn in_runs(runs: &[(u32, u32)], i: u32) -> bool {
     runs.iter().any(|&(a, b)| a <= i && i <= b)
@@ -416,8 +538,18 @@ fn render_sheet_area_page(
     // What the conditional formats paint goes under the text (their boxes) or over the grid lines (their edges).
     let mut rule_layer = RuleLayer::new(scale);
     let layer_at = canvas.mark();
-    let mut page_cols: Vec<u32> = Vec::with_capacity(cols.len());
+    let head_col_offset = usize::from(head_w > 0.0);
+    let head_row_offset = usize::from(head_h > 0.0);
+    let mut merge_layout = PageMergeLayout::build(area, styling, cols, rows, layout);
+    let visible_cols: Vec<(usize, u32)> = cols
+        .iter()
+        .copied()
+        .filter(|&k| col_sizes[k] > 0.0)
+        .map(|k| (k, area.c1 + k as u32))
+        .collect();
+    let mut page_cols: Vec<u32> = Vec::with_capacity(visible_cols.len());
     let mut page_rows: Vec<u32> = Vec::with_capacity(rows.len());
+    let mut vis_row_idx = 0usize;
     for &i in rows {
         let h = row_sizes[i] * scale;
         if h <= 0.0 {
@@ -436,12 +568,8 @@ fn render_sheet_area_page(
             );
             x += head_w * scale;
         }
-        for &k in cols {
+        for (vis_col_idx, &(k, c)) in visible_cols.iter().enumerate() {
             let w = col_sizes[k] * scale;
-            if w <= 0.0 {
-                continue;
-            }
-            let c = area.c1 + k as u32;
             if !xs_done {
                 page_cols.push(c);
             }
@@ -449,36 +577,58 @@ fn render_sheet_area_page(
             let look = styling.and_then(|s| s.cells.get(&at));
             let how_opt = shown.and_then(|m| m.get(&at)).copied();
             let text = cells.get(&at).copied();
-            draw_sheet_cell(
-                &mut canvas,
-                &mut rule_layer,
-                x,
-                y,
-                w,
-                h,
-                k,
-                i,
-                at,
-                look,
-                how_opt,
-                text,
-                col_sizes,
-                row_sizes,
-                pad,
-                scale,
-                font,
-                styling,
-            );
+            let role = merge_layout.roles.get(&at).copied();
+            if !matches!(role, Some(MergeCellRole::HorizontalFollower)) {
+                let spilled_cols = draw_sheet_cell(
+                    &mut canvas,
+                    &mut rule_layer,
+                    x,
+                    y,
+                    w,
+                    h,
+                    k,
+                    i,
+                    at,
+                    look,
+                    how_opt,
+                    text,
+                    role,
+                    &visible_cols[vis_col_idx + 1..],
+                    cells,
+                    shown,
+                    &merge_layout.covered,
+                    col_sizes,
+                    row_sizes,
+                    pad,
+                    scale,
+                    font,
+                    styling,
+                );
+                for offset in 1..=spilled_cols {
+                    merge_layout.skip_v.insert((
+                        vis_row_idx + head_row_offset,
+                        vis_col_idx + offset + head_col_offset,
+                    ));
+                }
+            }
             x += w;
             if !xs_done {
                 xs.push(x);
             }
         }
         xs_done = true;
+        vis_row_idx += 1;
         y -= h;
         ys.push(y);
     }
-    canvas.grid(&xs, &ys, page.grid_lines, page.headings);
+    canvas.grid_with_skips(
+        &xs,
+        &ys,
+        page.grid_lines,
+        page.headings,
+        &merge_layout.skip_h,
+        &merge_layout.skip_v,
+    );
     let RuleOps {
         under,
         over,
@@ -530,21 +680,33 @@ fn draw_sheet_cell(
     look: Option<&crate::CellStyle>,
     how_opt: Option<pdf_sheet_rules::CellShown>,
     text: Option<&str>,
+    role: Option<MergeCellRole>,
+    right_cols: &[(usize, u32)],
+    cells: &HashMap<(u32, u32), &str>,
+    shown: Option<&SheetShown>,
+    merged_cells: &HashSet<(u32, u32)>,
     col_sizes: &[f64],
     row_sizes: &[f64],
     pad: f64,
     scale: f64,
     font: f64,
     styling: Option<&SheetStyling>,
-) {
+) -> usize {
+    let (draw_w, unscaled_w) = match role {
+        Some(MergeCellRole::Master {
+            merged_w,
+            merged_unscaled_w,
+        }) => (merged_w, merged_unscaled_w),
+        _ => (w, col_sizes[k]),
+    };
     let rule = how_opt.and_then(|cell| cell.rule);
     let fill = rule
         .and_then(|rule| rule.bg)
         .or_else(|| look.and_then(|style| style.fill));
-    let cell_box = (x, y - h, w, h);
+    let cell_box = (x, y - h, draw_w, h);
     match (rule, fill) {
         (Some(_), Some(rgb)) => rule_layer.fill(cell_box, rgb),
-        (None, Some(rgb)) => canvas.fill_rect(x, y - h, w, h, rgb),
+        (None, Some(rgb)) => canvas.fill_rect(x, y - h, draw_w, h, rgb),
         _ => {}
     }
     let (icon_key, hidden) = pdf_sheet_rules::effective_rule_icon(rule);
@@ -564,6 +726,7 @@ fn draw_sheet_cell(
     } else {
         0.0
     };
+    let mut spilled_cols = 0usize;
     if let Some(text) = text.filter(|_| !hidden) {
         let how = how_opt.unwrap_or_default();
         let cell_font = pdf_sheet_rules::cell_font_pt(look, font, scale);
@@ -584,12 +747,7 @@ fn draw_sheet_cell(
                 icon_key
                     .and_then(|_| {
                         pdf_sheet_icons::icon_slot(
-                            (
-                                0.0,
-                                0.0,
-                                col_sizes[k],
-                                row_sizes[i].max(22.0 * PDF_PT_PER_PX),
-                            ),
+                            (0.0, 0.0, unscaled_w, row_sizes[i].max(22.0 * PDF_PT_PER_PX)),
                             1.0,
                             false,
                         )
@@ -598,7 +756,7 @@ fn draw_sheet_cell(
             } else {
                 0.0
             };
-            let wrap_room = (col_sizes[k] - 2.0 * CELL_PAD_PT - icon_inset_unscaled).max(0.0);
+            let wrap_room = (unscaled_w - 2.0 * CELL_PAD_PT - icon_inset_unscaled).max(0.0);
             let wrap_font = pdf_sheet_rules::cell_font_pt(look, SHEET_FONT_PT, 1.0);
             wrap::draw_wrapped_cell(
                 canvas,
@@ -611,14 +769,49 @@ fn draw_sheet_cell(
                 (color, flags),
             );
         } else {
-            let room = (w - 2.0 * pad - icon_inset).max(0.0);
+            let mut text_w = draw_w;
+            let left_aligned =
+                h_align == HAlign::Left || (h_align == HAlign::General && !right_aligned);
+            if role.is_none()
+                && left_aligned
+                && icon_inset == 0.0
+                && how.fill.is_none()
+                && !merged_cells.contains(&at)
+            {
+                let needed_w = width_pt(text, cell_font);
+                if needed_w > (text_w - 2.0 * pad).max(0.0) {
+                    for &(next_k, next_c) in right_cols {
+                        let next_at = (at.0, next_c);
+                        let occupied = cells.get(&next_at).is_some_and(|t| !t.is_empty())
+                            || merged_cells.contains(&next_at)
+                            || styling
+                                .and_then(|s| s.cells.get(&next_at))
+                                .is_some_and(|st| st.fill.is_some())
+                            || shown.and_then(|m| m.get(&next_at)).is_some_and(|cs| {
+                                cs.rule.is_some_and(|rl| {
+                                    rl.bg.is_some() || rl.bar.is_some() || rl.icon.is_some()
+                                })
+                            });
+                        if occupied {
+                            break;
+                        }
+                        text_w += col_sizes[next_k] * scale;
+                        spilled_cols += 1;
+                        if (text_w - 2.0 * pad).max(0.0) >= needed_w {
+                            break;
+                        }
+                    }
+                }
+            }
+            let text_box = (x, y - h, text_w, h);
+            let room = (text_w - 2.0 * pad - icon_inset).max(0.0);
             let filled = filled_text(text, how.fill, cell_font, room);
             let (drawn, tw) = fit_text_with_width(&filled, cell_font, room);
-            let tx = wrap::cell_tx(x, w, pad, icon_inset, tw, h_align, right_aligned);
+            let tx = wrap::cell_tx(x, text_w, pad, icon_inset, tw, h_align, right_aligned);
             let ty = y - h + (h - cell_font) / 2.0 + scale;
             pdf_sheet_rules::draw_cell_text(
                 canvas,
-                cell_box,
+                text_box,
                 (tx, ty),
                 cell_font,
                 drawn,
@@ -627,4 +820,5 @@ fn draw_sheet_cell(
             );
         }
     }
+    spilled_cols
 }

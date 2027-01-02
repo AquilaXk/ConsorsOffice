@@ -102,7 +102,7 @@ impl Budget {
 /// 0.8.7, `src/renderer/pdf.rs` lines 1188-1205; MIT), with depth, count, and cumulative byte
 /// limits enforced by [`NestedSvgBudget`]. Other data pictures go to usvg's default resolver;
 /// path and `file:` hrefs are ignored, in the page and in nested SVGs alike.
-fn image_href_resolver(
+pub(crate) fn image_href_resolver(
     budget: Arc<RasterBudget>,
     svg_budget: Arc<NestedSvgBudget>,
 ) -> usvg::ImageHrefResolver<'static> {

@@ -31,6 +31,20 @@ pub type DocPdfRenderer<'a> =
 /// Draws the first page of a document written as HWPX into a bounded PNG thumbnail (PD-239).
 pub type RichThumbnailRenderer<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 
+/// Rasterized page output returned by a host-supplied bundled-font SVG rasterizer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EngineRasterizedPage {
+    pub png_bytes: Vec<u8>,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub pixel_sha256: String,
+    pub png_sha256: String,
+}
+
+/// Rasterizes a deterministic bundled-font page SVG into a bounded PNG and SHA-256 digests.
+pub type EngineSvgRasterizer<'a> =
+    dyn Fn(&str, f64, f64, f64) -> Result<EngineRasterizedPage, String> + 'a;
+
 /// What a host with the Hangul layout core adds to the engine's writers.
 #[derive(Clone, Copy, Default)]
 pub struct ShellWriters<'a> {
@@ -44,6 +58,8 @@ pub struct ShellWriters<'a> {
     pub hwp: Option<&'a RichHwpWriter<'a>>,
     /// Draws the first page of an HWPX document as a PNG preview picture (PD-239).
     pub thumbnail: Option<&'a RichThumbnailRenderer<'a>>,
+    /// Rasterizes a deterministic bundled-font page SVG for `render_engine_page`.
+    pub engine_svg_rasterizer: Option<&'a EngineSvgRasterizer<'a>>,
     /// Executes validated remote HTTPS or local HTTP model requests from the desktop shell.
     pub llm: Option<&'a CopilotLlmClient<'a>>,
     /// Executes the same requests as a stream: the response body goes to the callback as it arrives.

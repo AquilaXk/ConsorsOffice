@@ -13,6 +13,7 @@ mod copilot;
 mod copilot_http;
 mod copilot_keychain;
 mod copilot_shared;
+mod deterministic_raster;
 mod dialog_safe;
 mod doc_hwp;
 mod doc_pdf;
@@ -487,6 +488,7 @@ async fn ipc_dispatch(
             pages_pdf: Some(&draw_pages_pdf),
             hwp: Some(&save_hwp),
             thumbnail: Some(&draw_thumb),
+            engine_svg_rasterizer: Some(&deterministic_raster::rasterize_deterministic_svg),
             llm: Some(&copilot_http::complete),
             llm_stream: Some(&copilot_http::complete_stream),
             copilot_events: stream_channel.is_some().then_some(&emit as _),

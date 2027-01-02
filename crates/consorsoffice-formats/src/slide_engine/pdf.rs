@@ -235,9 +235,59 @@ fn map_color_rgb(
     }
 }
 
+fn in_slide_latin_font(c: char) -> bool {
+    matches!(c, ' '..='~' | '\u{A0}'..='\u{FF}')
+}
+
 fn unicode_text_ops_f0(x: f64, y: f64, size: f64, text: &str) -> String {
-    let hex = encode_utf16be_hex_impl(text);
-    format!("BT /F0 {size:.2} Tf {x:.2} {y:.2} Td <{hex}> Tj ET")
+    if !text.chars().any(|c| matches!(c, '\u{A0}'..='\u{FF}')) {
+        let hex = encode_utf16be_hex_impl(text);
+        return format!("BT /F0 {size:.2} Tf {x:.2} {y:.2} Td <{hex}> Tj ET");
+    }
+    let mut out = String::from("BT");
+    let (mut width_before, mut written) = (0.0_f64, 0.0_f64);
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let latin = in_slide_latin_font(first);
+        let end = rest
+            .char_indices()
+            .find(|&(_, c)| in_slide_latin_font(c) != latin)
+            .map_or(rest.len(), |(i, _)| i);
+        let (run, tail) = rest.split_at(end);
+        let target = (width_before * 100.0).round() / 100.0;
+        let (dx, dy) = if rest.len() == text.len() {
+            (x, y)
+        } else {
+            (target - written, 0.0)
+        };
+        written = target;
+        if latin {
+            let literal = run.chars().fold(String::new(), |mut acc, c| {
+                match c {
+                    '\\' | '(' | ')' => {
+                        acc.push('\\');
+                        acc.push(c);
+                    }
+                    ' '..='~' => acc.push(c),
+                    _ => {
+                        let _ = write!(acc, "\\{:03o}", c as u32);
+                    }
+                }
+                acc
+            });
+            let _ = write!(out, " /F1 {size:.2} Tf {dx:.2} {dy:.2} Td ({literal}) Tj");
+        } else {
+            let _ = write!(
+                out,
+                " /F0 {size:.2} Tf {dx:.2} {dy:.2} Td <{}> Tj",
+                encode_utf16be_hex_impl(run)
+            );
+        }
+        width_before += f64::from(crate::pdf_writer::mixed_units(run)) * size / 1000.0;
+        rest = tail;
+    }
+    out.push_str(" ET");
+    out
 }
 
 struct EncodedPdfImage {
@@ -1457,4 +1507,31 @@ pub fn render_slide_first_png(
         ));
     };
     rasterize_page_to_png(first_page, &pkg, dpi)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unicode_text_ops_f0;
+
+    #[test]
+    fn unicode_text_ops_f0_splits_latin1_middle_dot_to_f1_winansi() {
+        let ops = unicode_text_ops_f0(10.0, 20.0, 12.0, "픽셀 회귀 0% · 텍스트 100%");
+        assert!(ops.contains("/F0 12.00 Tf"), "{ops}");
+        assert!(ops.contains("/F1 12.00 Tf"), "{ops}");
+        assert!(
+            ops.contains("\\267"),
+            "middle dot U+00B7 must use WinAnsi octal \\267: {ops}"
+        );
+        assert!(
+            !ops.contains("00B7"),
+            "middle dot must not be sent through HYGoThic /F0: {ops}"
+        );
+
+        let plain = unicode_text_ops_f0(10.0, 20.0, 12.0, "한글 슬라이드");
+        assert!(
+            plain.starts_with("BT /F0 12.00 Tf 10.00 20.00 Td <"),
+            "{plain}"
+        );
+        assert!(!plain.contains("/F1"), "{plain}");
+    }
 }

@@ -11,6 +11,10 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
 
+use consorsoffice_formats::font_layer::FontResolutionMode;
+use consorsoffice_formats::paint_ir::{
+    document_bytes_to_page_layer_tree, render_single_page_svg, DeterministicRenderOptions,
+};
 use consorsoffice_formats::sheet_engine::{
     EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine, WorkbookEvalTarget,
 };
@@ -512,11 +516,10 @@ fn render_svg_at_dpi(
         .map_err(|e| ScreenshotError::rt(format!("쪽 SVG를 읽지 못했습니다: {e}")))?;
     crate::svg_budget::check_svg_structure(&svg)
         .map_err(|e| ScreenshotError::rt(format!("쪽 SVG를 읽지 못했습니다: {e}")))?;
-    let tree = usvg::Tree::from_str(
-        &svg,
-        &pdf_export::bitmap_parse_options(fonts, RasterBudget::for_page()),
-    )
-    .map_err(|e| ScreenshotError::rt(format!("쪽 SVG를 파싱하지 못했습니다: {e}")))?;
+    let mut parse_opts = pdf_export::bitmap_parse_options(fonts, RasterBudget::for_page());
+    parse_opts.font_family = "Noto Sans KR".to_string();
+    let tree = usvg::Tree::from_str(&svg, &parse_opts)
+        .map_err(|e| ScreenshotError::rt(format!("쪽 SVG를 파싱하지 못했습니다: {e}")))?;
     let (svg_w, svg_h) = (tree.size().width(), tree.size().height());
     let raw_scale = dpi as f32 / 96.0;
     let (w_px, h_px) = clamp_pixel_dimensions(svg_w * raw_scale, svg_h * raw_scale)?;
@@ -777,11 +780,43 @@ fn evaluate_workbook_for_pdf(
         .collect()
 }
 
-fn render_presentation(
+fn render_presentation_svg_pages(
     bytes: &[u8],
+    format: DocumentFormat,
     hint: Option<&str>,
     ctx: RenderCtx<'_>,
 ) -> Result<(usize, Vec<RenderedPageEntry>), ScreenshotError> {
+    let tree = document_bytes_to_page_layer_tree(bytes, format, hint.map(str::to_string))
+        .map_err(|e| ScreenshotError::rt(e.to_string()))?;
+    let page_count = tree.pages.len();
+    let selected = resolve_requested_pages(ctx.pages, page_count)?;
+    let opts = DeterministicRenderOptions {
+        dpi: f64::from(ctx.dpi),
+        font_mode: FontResolutionMode::StandardThreeTier,
+        ..DeterministicRenderOptions::default()
+    };
+    let mut entries = Vec::with_capacity(selected.len());
+    for page_no in selected {
+        ctx.deadline.check().map_err(ScreenshotError::Runtime)?;
+        let svg_page = render_single_page_svg(&tree, page_no - 1, &opts)
+            .map_err(|e| ScreenshotError::rt(e.to_string()))?;
+        let (png, w_px, h_px) = render_svg_at_dpi(&svg_page.svg, ctx.fonts, ctx.dpi)?;
+        entries.push(write_rendered_page(ctx.out_dir, page_no, w_px, h_px, &png)?);
+    }
+    Ok((page_count, entries))
+}
+
+fn render_presentation(
+    bytes: &[u8],
+    format: DocumentFormat,
+    hint: Option<&str>,
+    ctx: RenderCtx<'_>,
+) -> Result<(usize, Vec<RenderedPageEntry>), ScreenshotError> {
+    match render_presentation_svg_pages(bytes, format, hint, ctx) {
+        Ok(ok) => return Ok(ok),
+        Err(ScreenshotError::Usage(msg)) => return Err(ScreenshotError::Usage(msg)),
+        Err(ScreenshotError::Runtime(_)) => {}
+    }
     let (decoded, _, slide_deck) = UniversalFormatConverter::decode_rich_full(bytes, hint)
         .map_err(|e| ScreenshotError::rt(e.to_string()))?;
     let deck = match (slide_deck, decoded.content) {
@@ -876,7 +911,7 @@ fn run_cli(raw_args: &[OsString]) -> Result<String, ScreenshotError> {
         }
         DocumentFormat::Pdf => render_pdf_pages(bytes, ctx)?,
         DocumentFormat::Pptx | DocumentFormat::Ppsx | DocumentFormat::Odp | DocumentFormat::Ppt => {
-            render_presentation(&bytes, hint, ctx)?
+            render_presentation(&bytes, format, hint, ctx)?
         }
         DocumentFormat::Xlsx
         | DocumentFormat::Xls
@@ -902,4 +937,47 @@ fn run_cli(raw_args: &[OsString]) -> Result<String, ScreenshotError> {
     };
     serde_json::to_string(&summary)
         .map_err(|e| ScreenshotError::rt(format!("결과 JSON 직렬화 실패: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn render_presentation_uses_svg_path_for_pptx_cjk_corpus() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/engine-oracle/corpus/pptx/pptx-01-kr-multislide-theme.pptx");
+        let bytes = fs::read(&fixture).expect("pptx-01 fixture");
+        let out_dir = tempfile::tempdir().expect("tempdir");
+        let fonts = shared_font_db(&[]);
+        let deadline = Deadline::after(SCREENSHOT_DEADLINE);
+        let ctx = RenderCtx {
+            pages: Some(&[1]),
+            dpi: 96,
+            fonts: &fonts,
+            cjk_font: None,
+            out_dir: out_dir.path(),
+            deadline: &deadline,
+        };
+        let (page_count, files) =
+            render_presentation(&bytes, DocumentFormat::Pptx, Some("pptx-01.pptx"), ctx)
+                .expect("render pptx via svg");
+        assert_eq!(page_count, 4);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].width_px, 1280);
+        assert_eq!(files[0].height_px, 720);
+        let png = fs::read(out_dir.path().join(&files[0].file_name)).expect("png output");
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        let decoded = image::load_from_memory(&png)
+            .expect("decode png")
+            .to_rgba8();
+        let non_white = decoded
+            .pixels()
+            .filter(|p| p[0] < 245 || p[1] < 245 || p[2] < 245)
+            .count();
+        assert!(
+            non_white > 5_000,
+            "rendered slide must contain banner and glyphs"
+        );
+    }
 }

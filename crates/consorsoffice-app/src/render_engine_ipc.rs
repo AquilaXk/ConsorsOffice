@@ -16,6 +16,7 @@ use consorsoffice_formats::paint_ir::{
 };
 use consorsoffice_formats::{ConsorsOfficeError, DocumentFormat, FormatDetector, StrictJsonValue};
 
+use crate::convert_hwp::{EngineRasterizedPage, ShellWriters};
 use crate::ConsorsOfficeIpcRouter;
 
 /// PD-262 maximum decoded source document payload size (64 MiB).
@@ -27,6 +28,7 @@ pub(crate) const MAX_RENDER_PAGE_INDEX: usize = 4_999;
 /// Handles `convert_document_format` with `{"action": "render_engine_page", ...}`.
 pub(crate) fn handle_render_engine_page(
     entries: &[(String, StrictJsonValue)],
+    writers: ShellWriters<'_>,
 ) -> Result<String, ConsorsOfficeError> {
     let b64 = ConsorsOfficeIpcRouter::optional_json_str(entries, "sourceBase64")?
         .map(str::trim)
@@ -84,16 +86,33 @@ pub(crate) fn handle_render_engine_page(
         ..DeterministicRenderOptions::default()
     };
 
-    let svg_page = if include_svg {
+    let use_host_rasterizer = include_png && writers.engine_svg_rasterizer.is_some();
+    let rendered_svg = if include_svg || use_host_rasterizer {
         Some(render_single_page_svg(&tree, page_index, &opts)?)
     } else {
         None
     };
-    let png_page = if include_png {
-        Some(render_single_page_png(&tree, page_index, &opts)?)
+    let png_page: Option<EngineRasterizedPage> = if include_png {
+        if let Some(rasterizer) = writers.engine_svg_rasterizer {
+            let s = rendered_svg.as_ref().expect("svg built for rasterizer");
+            Some(
+                rasterizer(&s.svg, s.width_pt, s.height_pt, dpi)
+                    .map_err(ConsorsOfficeError::CorruptedContainer)?,
+            )
+        } else {
+            let fallback = render_single_page_png(&tree, page_index, &opts)?;
+            Some(EngineRasterizedPage {
+                png_bytes: fallback.png_bytes,
+                width_px: fallback.width_px,
+                height_px: fallback.height_px,
+                pixel_sha256: fallback.pixel_sha256,
+                png_sha256: fallback.png_sha256,
+            })
+        }
     } else {
         None
     };
+    let svg_page = if include_svg { rendered_svg } else { None };
     let ledger = tree.extract_layout_ledger();
     let ledger_json = serde_json::to_string(&ledger).map_err(|e| {
         ConsorsOfficeError::CorruptedContainer(format!("LayoutLedger 직렬화 실패: {e}"))
@@ -408,5 +427,85 @@ mod tests {
             r#"{"action":"render_engine_page","format":"docx","sourceBase64":"!!!not-base64!!!"}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn render_engine_page_ipc_delegates_png_rasterization_to_host_callback_and_reuses_svg() {
+        use crate::{EngineRasterizedPage, ShellWriters};
+        use std::cell::Cell;
+
+        let rich = sample_rich_doc();
+        let b64 = ConsorsOfficeIpcRouter::encode_base64(&pack_docx_rich(&rich).expect("docx"));
+        let calls = Cell::new(0usize);
+        let seen_svg = std::cell::RefCell::new(String::new());
+        let stub_png = b"\x89PNG\r\n\x1a\nstub-raster".to_vec();
+        let rasterizer = |svg: &str, w_pt: f64, h_pt: f64, dpi: f64| {
+            calls.set(calls.get() + 1);
+            assert!(svg.starts_with("<svg"));
+            assert!(w_pt > 0.0 && h_pt > 0.0 && (dpi - 144.0).abs() < 1e-6);
+            *seen_svg.borrow_mut() = svg.to_string();
+            Ok(EngineRasterizedPage {
+                png_bytes: stub_png.clone(),
+                width_px: 1190,
+                height_px: 1684,
+                pixel_sha256: "a".repeat(64),
+                png_sha256: "b".repeat(64),
+            })
+        };
+        let writers = ShellWriters {
+            engine_svg_rasterizer: Some(&rasterizer),
+            ..ShellWriters::default()
+        };
+
+        let req_both = format!(
+            r#"{{"action":"render_engine_page","format":"docx","sourceBase64":"{b64}","dpi":144,"includeSvg":true,"includePng":true}}"#
+        );
+        let resp = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "convert_document_format",
+            &req_both,
+            "",
+            writers,
+        )
+        .expect("host rasterizer response");
+        assert_eq!(calls.get(), 1);
+        let parsed: Value = serde_json::from_str(&resp).expect("json");
+        assert_eq!(parsed["svg"].as_str(), Some(seen_svg.borrow().as_str()));
+        assert_eq!(parsed["widthPx"], 1190);
+        assert_eq!(parsed["heightPx"], 1684);
+        assert_eq!(parsed["pixelSha256"], "a".repeat(64));
+        assert_eq!(parsed["pngSha256"], "b".repeat(64));
+
+        // When includeSvg is false, SVG is still built for rasterizer but omitted from JSON.
+        let req_png_only = format!(
+            r#"{{"action":"render_engine_page","format":"docx","sourceBase64":"{b64}","dpi":144,"includeSvg":false,"includePng":true}}"#
+        );
+        let resp2 = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+            "convert_document_format",
+            &req_png_only,
+            "",
+            writers,
+        )
+        .expect("png-only host response");
+        assert_eq!(calls.get(), 2);
+        let parsed2: Value = serde_json::from_str(&resp2).expect("json2");
+        assert!(parsed2["svg"].is_null());
+        assert!(parsed2["svgSha256"].is_null());
+        assert_eq!(parsed2["widthPx"], 1190);
+
+        // Host rasterizer failure propagates Fail-Closed.
+        let fail_raster = |_: &str, _: f64, _: f64, _: f64| Err("host raster refused".to_string());
+        let fail_writers = ShellWriters {
+            engine_svg_rasterizer: Some(&fail_raster),
+            ..ShellWriters::default()
+        };
+        assert!(
+            ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+                "convert_document_format",
+                &req_both,
+                "",
+                fail_writers,
+            )
+            .is_err()
+        );
     }
 }

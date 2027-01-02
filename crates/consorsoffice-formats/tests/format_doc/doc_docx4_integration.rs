@@ -946,3 +946,82 @@ fn pdf_export_respects_print_background_false_and_rotation_preserves_streams() {
     let parsed = PdfSerializer::parse(&pdf_bg_rot).expect("rotated PDF must remain valid PDF");
     assert!(!parsed.pages.is_empty(), "rotated PDF must have pages");
 }
+
+#[test]
+fn auxiliary_xml_parts_enforce_pd262_depth_and_table_nesting_budgets() {
+    let base_docx =
+        UniversalFormatConverter::encode_rich(&sample_korean_doc(), DocumentFormat::Docx, None)
+            .expect("encode docx");
+    let entries = ZipArchiveCodec::unpack(&base_docx, &Default::default()).expect("unpack");
+
+    // (a) 25-deep nested <w:tbl> inside an auxiliary header part (word/header1.xml) must fail
+    // closed with ResourceBudgetExceeded instead of being silently swallowed.
+    let mut nested_tbl = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
+    );
+    for _ in 0..25 {
+        nested_tbl.push_str("<w:tbl><w:tr><w:tc>");
+    }
+    nested_tbl.push_str("<w:p><w:r><w:t>deep</w:t></w:r></w:p>");
+    for _ in 0..25 {
+        nested_tbl.push_str("</w:tc></w:tr></w:tbl>");
+    }
+    nested_tbl.push_str("</w:hdr>");
+
+    let mut hdr_entries: Vec<(String, Vec<u8>)> = entries
+        .iter()
+        .map(|e| {
+            if e.path == "word/_rels/document.xml.rels" {
+                let xml = String::from_utf8(e.data.clone()).expect("utf8");
+                let rel = r#"<Relationship Id="rIdHdrBomb" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>"#;
+                let injected = xml.replace("</Relationships>", &format!("{rel}</Relationships>"));
+                (e.path.clone(), injected.into_bytes())
+            } else {
+                (e.path.clone(), e.data.clone())
+            }
+        })
+        .collect();
+    hdr_entries.push(("word/header1.xml".to_string(), nested_tbl.into_bytes()));
+    let hdr_bomb_docx = ZipArchiveCodec::pack_compressed(&hdr_entries).expect("pack");
+    let err_hdr = open_docx_checked(&hdr_bomb_docx)
+        .expect_err("25-deep nested <w:tbl> in word/header1.xml must fail closed");
+    assert!(
+        matches!(err_hdr, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+        "expected ResourceBudgetExceeded for header nested tables, got: {err_hdr:?}"
+    );
+
+    // (b) >256-deep nested XML inside word/styles.xml must fail closed with ResourceBudgetExceeded.
+    let mut deep_styles = String::from(
+        r#"<?xml version="1.0" encoding="UTF-8"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
+    );
+    for _ in 0..270 {
+        deep_styles.push_str("<w:x>");
+    }
+    for _ in 0..270 {
+        deep_styles.push_str("</w:x>");
+    }
+    deep_styles.push_str("</w:styles>");
+
+    let mut style_replaced = false;
+    let mut style_entries: Vec<(String, Vec<u8>)> = entries
+        .iter()
+        .map(|e| {
+            if e.path == "word/styles.xml" {
+                style_replaced = true;
+                (e.path.clone(), deep_styles.clone().into_bytes())
+            } else {
+                (e.path.clone(), e.data.clone())
+            }
+        })
+        .collect();
+    if !style_replaced {
+        style_entries.push(("word/styles.xml".to_string(), deep_styles.into_bytes()));
+    }
+    let style_bomb_docx = ZipArchiveCodec::pack_compressed(&style_entries).expect("pack");
+    let err_styles = open_docx_checked(&style_bomb_docx)
+        .expect_err("deep XML nesting in word/styles.xml must fail closed");
+    assert!(
+        matches!(err_styles, ConsorsOfficeError::ResourceBudgetExceeded(_)),
+        "expected ResourceBudgetExceeded for styles deep XML, got: {err_styles:?}"
+    );
+}

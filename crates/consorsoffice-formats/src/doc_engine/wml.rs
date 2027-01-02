@@ -697,13 +697,15 @@ impl Docx {
 
         let theme_fonts = package
             .part_bytes("word/theme/theme1.xml")
-            .and_then(|b| parse_xml_bytes(b).ok())
+            .map(parse_xml_bytes)
+            .transpose()?
             .map(|d| parse_theme_fonts(&d.root))
             .unwrap_or_default();
 
         let mut styles =
             resolve_rel_part(&package, &rels_key, &base_dir, "/styles", "word/styles.xml")
-                .and_then(|b| parse_xml_bytes(b).ok())
+                .map(parse_xml_bytes)
+                .transpose()?
                 .map(|d| parse_styles(&d.root))
                 .unwrap_or_default();
         styles.theme_fonts = theme_fonts;
@@ -715,7 +717,8 @@ impl Docx {
             "/numbering",
             "word/numbering.xml",
         )
-        .and_then(|b| parse_xml_bytes(b).ok())
+        .map(parse_xml_bytes)
+        .transpose()?
         .map(|d| parse_numbering(&d.root));
 
         let settings = resolve_rel_part(
@@ -725,7 +728,8 @@ impl Docx {
             "/settings",
             "word/settings.xml",
         )
-        .and_then(|b| parse_xml_bytes(b).ok())
+        .map(parse_xml_bytes)
+        .transpose()?
         .map(|d| parse_settings(d.root))
         .unwrap_or_default();
 
@@ -736,7 +740,8 @@ impl Docx {
             "/footnotes",
             "word/footnotes.xml",
         )
-        .and_then(|b| parse_xml_bytes(b).ok())
+        .map(parse_xml_bytes)
+        .transpose()?
         .map(|d| parse_notes(&d.root, "footnote"));
 
         let endnotes = resolve_rel_part(
@@ -746,7 +751,8 @@ impl Docx {
             "/endnotes",
             "word/endnotes.xml",
         )
-        .and_then(|b| parse_xml_bytes(b).ok())
+        .map(parse_xml_bytes)
+        .transpose()?
         .map(|d| parse_notes(&d.root, "endnote"));
 
         let comments = resolve_rel_part(
@@ -756,7 +762,8 @@ impl Docx {
             "/comments",
             "word/comments.xml",
         )
-        .and_then(|b| parse_xml_bytes(b).ok())
+        .map(parse_xml_bytes)
+        .transpose()?
         .map(|d| parse_comments(&d.root));
 
         let mut headers = BTreeMap::new();
@@ -778,9 +785,7 @@ impl Docx {
                 let Some(part_bytes) = package.part_bytes(&resolved) else {
                     continue;
                 };
-                let Ok(xml_doc) = parse_xml_bytes(part_bytes) else {
-                    continue;
-                };
+                let xml_doc = parse_xml_bytes(part_bytes)?;
                 let blocks = parse_blocks(xml_doc.root.child_elements());
                 let story = HeaderFooterStory { blocks };
                 if is_header {

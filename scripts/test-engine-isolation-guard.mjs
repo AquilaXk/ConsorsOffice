@@ -195,19 +195,23 @@ test("Cargo.toml manifests and cargo metadata enforce workspace engine dependenc
     }
   }
 
-  for (const manifestArgs of [
-    [],
-    ["--manifest-path", "apps/quicklook/rust/Cargo.toml"],
-    ["--manifest-path", "fuzz/Cargo.toml"],
-  ]) {
-    const res = spawnSync("cargo", ["metadata", "--format-version", "1", "--locked", ...manifestArgs], {
-      cwd: REPO,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    assert.equal(res.status, 0, `cargo metadata ${manifestArgs.join(" ")} failed: ${res.stderr}`);
+  for (const manifest of ["Cargo.toml", "apps/quicklook/rust/Cargo.toml", "fuzz/Cargo.toml"]) {
+    const res = spawnSync(
+      "cargo",
+      ["metadata", "--manifest-path", manifest, "--format-version", "1", "--locked"],
+      {
+        cwd: REPO,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      },
+    );
+    assert.equal(res.status, 0, `cargo metadata (${manifest}) failed: ${res.stderr}`);
     const metadata = JSON.parse(res.stdout);
-    assert.deepEqual(findCargoMetadataViolations(metadata), []);
+    assert.deepEqual(
+      findCargoMetadataViolations(metadata),
+      [],
+      `engine isolation metadata violations in ${manifest}`,
+    );
   }
 });
 

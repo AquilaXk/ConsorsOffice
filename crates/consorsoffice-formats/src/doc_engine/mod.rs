@@ -101,8 +101,16 @@ fn validate_package_xml_parts(pkg: &OpcPackage) -> Result<(), ConsorsOfficeError
         let lower = name.to_ascii_lowercase();
         if lower.ends_with(".xml") || lower.ends_with(".rels") {
             if let Some(bytes) = pkg.part_bytes(name) {
-                let text = decode_xml_part_strict(bytes, name)?;
-                crate::XmlSanitizer::validate_safe_xml(&text)?;
+                match validate_xml_bytes_strict(bytes) {
+                    Ok(()) => {}
+                    Err(ConsorsOfficeError::CorruptedContainer(_)) => {
+                        // Malformed syntax in optional parts (e.g. bibliography XML) is handled
+                        // by each part's parser (fail-closed for core WML/ODT/rels parts, warning
+                        // for optional bibliography parts); all PD-262 security, encoding, and
+                        // budget errors fail closed here.
+                    }
+                    Err(e) => return Err(e),
+                }
             }
         }
     }

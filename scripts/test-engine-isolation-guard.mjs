@@ -1,12 +1,14 @@
-// Step 2/4A Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
+// Step 2/4A/6B Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
 // Enforces:
 //   1. `pgx2*` is imported ONLY inside `crates/consorsoffice-formats/src/pages_engine/` (and format_pages tests).
-//   2. `docx4*`, `pptx5*`, `xlsx6*`, `hwp2x*` have ZERO direct imports or Cargo.toml dependencies
-//      outside `crates/consorsoffice-formats/src/{doc_engine,slide_engine,sheet_engine,hwp_engine}`
+//   2. `docx4*`, `xlsx6*`, `hwp2x*` have ZERO direct imports or Cargo.toml dependencies
+//      outside `crates/consorsoffice-formats/src/{doc_engine,sheet_engine,hwp_engine}`
 //      (and matching format_* tests).
-//   3. `HWP2X_TEMP_ALLOWLIST` is locked empty (0 files) after Step 4A (`rhwp 0.9.3` migration in
+//   3. `pptx5*` is COMPLETELY REMOVED (Step 6B): ZERO imports anywhere in Rust sources, ZERO
+//      Cargo.toml dependencies or `[patch.crates-io]` entries, and ZERO packages in `cargo metadata`.
+//   4. `HWP2X_TEMP_ALLOWLIST` is locked empty (0 files) after Step 4A (`rhwp 0.9.3` migration in
 //      `consorsoffice-desktop` and `apps/quicklook/rust`).
-//   4. `cargo metadata` confirms workspace dependency boundaries cleanly.
+//   5. `cargo metadata` confirms workspace dependency boundaries cleanly.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -40,10 +42,7 @@ const STRICT_ENGINE_RULES = [
     engine: "pptx5",
     pattern: /\bpptx5(?:_[a-z0-9_]+)?::|\buse\s+pptx5(?:_[a-z0-9_]+)?\b|\bextern\s+crate\s+pptx5(?:_[a-z0-9_]+)?\b/g,
     depPrefix: "pptx5",
-    allowedPrefixes: [
-      "crates/consorsoffice-formats/src/slide_engine/",
-      "crates/consorsoffice-formats/tests/format_slide/",
-    ],
+    allowedPrefixes: [],
   },
   {
     engine: "xlsx6",
@@ -103,7 +102,10 @@ export function findEngineImportViolations(entries) {
       if (!rule.pattern.test(code)) continue;
       const allowed = rule.allowedPrefixes.some((prefix) => rel.startsWith(prefix));
       if (!allowed) {
-        violations.push(`${rel}: forbidden direct '${rule.engine}' import outside ${rule.allowedPrefixes.join(" or ")}`);
+        const suffix = rule.allowedPrefixes.length > 0
+          ? `outside ${rule.allowedPrefixes.join(" or ")}`
+          : "(completely removed; zero occurrences permitted)";
+        violations.push(`${rel}: forbidden direct '${rule.engine}' import ${suffix}`);
       }
     }
     HWP2X_PATTERN.lastIndex = 0;
@@ -119,13 +121,26 @@ export function findEngineImportViolations(entries) {
   return violations.sort(compareCodeUnits);
 }
 
-/** Pure validator checking parsed `cargo metadata --no-deps` packages for engine crate boundaries. */
+/** Pure validator checking parsed `cargo metadata` packages for engine crate boundaries. */
 export function findCargoMetadataViolations(metadata) {
   const violations = [];
-  const strictPrefixes = ["pgx2", "docx4", "pptx5", "xlsx6", "hwp2x"];
+  const strictPrefixes = ["pgx2", "docx4", "xlsx6", "hwp2x"];
+  const bannedPrefixes = ["pptx5"];
+  const workspaceMembers = new Set(metadata.workspace_members ?? []);
+  const checkWorkspaceOnly = workspaceMembers.size > 0;
   for (const pkg of metadata.packages ?? []) {
+    if (bannedPrefixes.some((p) => pkg.name === p || pkg.name.startsWith(`${p}-`))) {
+      violations.push(`${pkg.name}: removed legacy engine crate must not exist in Cargo metadata`);
+    }
+    const isWorkspaceMember = !checkWorkspaceOnly || workspaceMembers.has(pkg.id);
     for (const dep of pkg.dependencies ?? []) {
       const name = dep.name;
+      const matchedBanned = bannedPrefixes.find((p) => name === p || name.startsWith(`${p}-`));
+      if (matchedBanned) {
+        violations.push(`${pkg.name}: forbidden dependency '${name}' (${dep.kind ?? "normal"}) on removed engine '${matchedBanned}'`);
+        continue;
+      }
+      if (!isWorkspaceMember) continue;
       const matchedStrict = strictPrefixes.find((p) => name === p || name.startsWith(`${p}-`));
       if (matchedStrict && pkg.name !== "consorsoffice-formats") {
         violations.push(`${pkg.name}: forbidden dependency '${name}' (${dep.kind ?? "normal"}) outside consorsoffice-formats`);
@@ -144,9 +159,25 @@ test("strict engine imports (pgx2, docx4, pptx5, xlsx6, hwp2x) and empty hwp2x a
 });
 
 test("Cargo.toml manifests and cargo metadata enforce workspace engine dependency boundaries", () => {
+  const rootToml = fs.readFileSync(path.join(REPO, "Cargo.toml"), "utf8");
+  const formatsToml = fs.readFileSync(path.join(REPO, "crates/consorsoffice-formats/Cargo.toml"), "utf8");
   const appToml = fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/Cargo.toml"), "utf8");
   const desktopToml = fs.readFileSync(path.join(REPO, "crates/consorsoffice-desktop/Cargo.toml"), "utf8");
   const quicklookToml = fs.readFileSync(path.join(REPO, "apps/quicklook/rust/Cargo.toml"), "utf8");
+
+  for (const [name, toml] of [
+    ["root", rootToml],
+    ["consorsoffice-formats", formatsToml],
+    ["consorsoffice-app", appToml],
+    ["consorsoffice-desktop", desktopToml],
+    ["apps/quicklook/rust", quicklookToml],
+  ]) {
+    assert.doesNotMatch(
+      toml,
+      /^\s*pptx5(?:-[a-z0-9_-]+)?\s*=/m,
+      `${name} Cargo.toml must not declare any pptx5* dependency or patch (Step 6B)`,
+    );
+  }
 
   for (const [name, toml] of [
     ["consorsoffice-app", appToml],
@@ -160,23 +191,22 @@ test("Cargo.toml manifests and cargo metadata enforce workspace engine dependenc
         `${name} Cargo.toml must not depend on ${forbidden}*`,
       );
     }
-    // Check non-patch sections for pptx5 (apps/quicklook/rust keeps [patch.crates-io] pptx5-query until Step 6).
-    const beforePatch = toml.split("[patch.crates-io]")[0];
-    assert.doesNotMatch(
-      beforePatch,
-      /^\s*pptx5(?:-[a-z0-9_-]+)?\s*=/m,
-      `${name} Cargo.toml must not declare a direct pptx5* dependency`,
-    );
   }
 
-  const res = spawnSync("cargo", ["metadata", "--no-deps", "--format-version", "1"], {
-    cwd: REPO,
-    encoding: "utf8",
-    maxBuffer: 32 * 1024 * 1024,
-  });
-  assert.equal(res.status, 0, `cargo metadata failed: ${res.stderr}`);
-  const metadata = JSON.parse(res.stdout);
-  assert.deepEqual(findCargoMetadataViolations(metadata), []);
+  for (const manifestArgs of [
+    [],
+    ["--manifest-path", "apps/quicklook/rust/Cargo.toml"],
+    ["--manifest-path", "fuzz/Cargo.toml"],
+  ]) {
+    const res = spawnSync("cargo", ["metadata", "--format-version", "1", "--locked", ...manifestArgs], {
+      cwd: REPO,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    assert.equal(res.status, 0, `cargo metadata ${manifestArgs.join(" ")} failed: ${res.stderr}`);
+    const metadata = JSON.parse(res.stdout);
+    assert.deepEqual(findCargoMetadataViolations(metadata), []);
+  }
 });
 
 test("engine isolation guard rejects injected xlsx6, pgx2, docx4, pptx5, and new hwp2x leaks", () => {
@@ -184,13 +214,13 @@ test("engine isolation guard rejects injected xlsx6, pgx2, docx4, pptx5, and new
     ["crates/consorsoffice-app/src/sheet_session_json.rs", "fn f() { let _ = xlsx6::formula::parse_formula(\"=1\"); }"],
     ["crates/consorsoffice-formats/src/doc_engine/leak.rs", "use pgx2::Document;"],
     ["crates/consorsoffice-desktop/src/new_hwp_caller.rs", "use hwp2x::RenderProfile;"],
-    ["apps/quicklook/rust/src/render.rs", "use pptx5::engine::Slide;"],
+    ["crates/consorsoffice-formats/src/slide_engine/leak.rs", "use pptx5::engine::Slide;"],
   ]);
   assert.equal(injected.length, 4);
-  assert.match(injected[0], /apps\/quicklook\/rust\/src\/render\.rs.*pptx5/);
-  assert.match(injected[1], /consorsoffice-app\/src\/sheet_session_json\.rs.*xlsx6/);
-  assert.match(injected[2], /consorsoffice-desktop\/src\/new_hwp_caller\.rs.*hwp2x/);
-  assert.match(injected[3], /consorsoffice-formats\/src\/doc_engine\/leak\.rs.*pgx2/);
+  assert.match(injected[0], /consorsoffice-app\/src\/sheet_session_json\.rs.*xlsx6/);
+  assert.match(injected[1], /consorsoffice-desktop\/src\/new_hwp_caller\.rs.*hwp2x/);
+  assert.match(injected[2], /consorsoffice-formats\/src\/doc_engine\/leak\.rs.*pgx2/);
+  assert.match(injected[3], /consorsoffice-formats\/src\/slide_engine\/leak\.rs.*pptx5/);
 
   const metaViolations = findCargoMetadataViolations({
     packages: [

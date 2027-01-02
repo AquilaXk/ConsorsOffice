@@ -40,7 +40,6 @@ pgx2-raster = { workspace = true }
 pgx2-snappy = { workspace = true }
 pgx2-table = { workspace = true }
 pgx2-wire = { workspace = true }
-pptx5 = { workspace = true }
 xlsx6 = { workspace = true }
 calamine = { workspace = true }
 ironcalc_base = { workspace = true }

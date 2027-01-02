@@ -5,7 +5,7 @@ import { MIME_EXCEPTIONS, NOTICE_EXCEPTIONS, PROHIBITED_PATTERNS, UTI_EXCEPTIONS
 import { readText } from "./test-support/read-text.mjs";
 
 // About dialog license table and strict prohibited-terms contract:
-// #about-dialog lists active core engines (docx4, xlsx6, pptx5, hwp2x, pgx2) backed by
+// #about-dialog lists active core engines (docx4, xlsx6, hwp2x, pgx2) backed by
 // THIRD_PARTY_NOTICES.md, carries no obsolete spec notice, and external company names receive
 // zero notice exceptions anywhere in the repository.
 
@@ -44,7 +44,7 @@ const licenseTokens = (text) => new Set(text.split(/[\s()/]+/).filter((t) => t &
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const sortedTokens = (text) => [...licenseTokens(text)].sort((a, b) => a.localeCompare(b));
 
-test("every license row of the About dialog lists the five active engines and is backed by THIRD_PARTY_NOTICES.md", () => {
+test("every license row of the About dialog lists the active engines and is backed by THIRD_PARTY_NOTICES.md", () => {
   const notices = read(NOTICES);
   const wasmTable = new Map([...notices.matchAll(/^\| ([\w-]+) \| [\d.]+ \| (.+?) \|$/gm)].map((m) => [m[1], m[2]]));
   const lines = notices.split("\n");
@@ -54,9 +54,10 @@ test("every license row of the About dialog lists the five active engines and is
   const rows = [...about.matchAll(/<tr><td>([^<]+)<\/td><td>([^<]+)<\/td><\/tr>/g)];
   assert.ok(rows.length >= 10, "the license table is present");
   const listedNames = new Set(rows.flatMap(([, names]) => names.split(" / ")));
-  for (const engine of ["docx4", "xlsx6", "pptx5", "hwp2x", "pgx2"]) {
+  for (const engine of ["docx4", "xlsx6", "hwp2x", "pgx2"]) {
     assert.ok(listedNames.has(engine), `#about-dialog lists active engine ${engine}`);
   }
+  assert.equal(listedNames.has("pptx5"), false, "#about-dialog does not list removed legacy pptx5 crate");
   assert.equal(listedNames.has("rhwp"), false, "#about-dialog does not list removed legacy crate");
   for (const [, names, license] of rows) {
     for (const name of names.split(" / ")) {

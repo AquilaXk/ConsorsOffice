@@ -430,15 +430,38 @@ fn emit_shape(
                 }
             }
             if let Some(stroke) = shape.stroke {
-                ops.push(PaintOp::StrokeRect(StrokeRectOp {
-                    anchor: SourceAnchor::new(
-                        clean_id_str(&format!("{}:stroke", shape.source_node_id)),
-                        shape.byte_range,
-                    ),
-                    bbox_pt: rect,
-                    color: stroke.color,
-                    stroke_width_pt: stroke.width_pt.max(0.25),
-                }));
+                if rect.width == 0.0 || rect.height == 0.0 {
+                    ops.push(PaintOp::Path(PathOp {
+                        anchor: SourceAnchor::new(
+                            clean_id_str(&format!("{}:stroke", shape.source_node_id)),
+                            shape.byte_range,
+                        ),
+                        bbox_pt: rect,
+                        commands: vec![
+                            PathCommand::MoveTo {
+                                to: PointPt::new(rect.x, rect.y),
+                            },
+                            PathCommand::LineTo {
+                                to: PointPt::new(rect.right(), rect.bottom()),
+                            },
+                        ],
+                        fill: None,
+                        stroke: Some(StrokeStyle {
+                            color: stroke.color,
+                            width_pt: stroke.width_pt.max(0.25),
+                        }),
+                    }));
+                } else {
+                    ops.push(PaintOp::StrokeRect(StrokeRectOp {
+                        anchor: SourceAnchor::new(
+                            clean_id_str(&format!("{}:stroke", shape.source_node_id)),
+                            shape.byte_range,
+                        ),
+                        bbox_pt: rect,
+                        color: stroke.color,
+                        stroke_width_pt: stroke.width_pt.max(0.25),
+                    }));
+                }
             }
         }
     }

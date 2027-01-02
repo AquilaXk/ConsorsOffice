@@ -1,8 +1,8 @@
-//! Stage 2 `pptx5` SLIDE engine integration & PD-262 adversarial test suite.
+//! SLIDE engine integration & PD-262 adversarial test suite.
 //!
 //! Verifies end-to-end `.pptx`/`.ppsx`/`.potx`/`.odp`/`.ppt`/`.thmx` round-trips,
 //! password-protected `.pptx` (`ooxml_crypto`), vector PDF export across layout/color modes,
-//! isolated host fonts (`isolated_fonts = true`), first-slide PNG rasterization, and
+//! isolated host fonts, first-slide PNG rasterization, and
 //! Fail-Closed PD-262 security caps (ZIP entries, compression ratio, path traversal,
 //! ASCII case-insensitive duplicates, and external relationship quarantine).
 
@@ -10,18 +10,18 @@ use std::sync::Arc;
 
 use consorsoffice_formats::ooxml_crypto::encrypt_ooxml_agile;
 use consorsoffice_formats::slide_engine::{
-    apply_thmx_to_pptx, consorsoffice_pptx5_limits, consorsoffice_pptx5_open_options,
-    consorsoffice_pptx5_zip_policy, encode_slide_pdf_with_options, export_pptx_to_pdf_with_layout,
-    open_pptx5_session, pack_legacy_ppt, ppt_legacy_slides_loss, ppt_save_loss, read_thmx_theme,
-    register_host_slide_font, render_slide_first_png, unpack_legacy_ppt, write_thmx_theme,
-    ParsedTheme, SlideColorMode, SlidePdfLayout, SlidePdfOptions, MAX_SLIDE_COMPRESSION_RATIO,
+    apply_thmx_to_pptx, consorsoffice_slide_zip_policy, encode_slide_pdf_with_options,
+    export_pptx_to_pdf_with_layout, open_pptx_oss, pack_legacy_ppt, ppt_legacy_slides_loss,
+    ppt_save_loss, read_thmx_theme, register_host_slide_font, render_slide_first_png,
+    unpack_legacy_ppt, unpack_slide_zip_with_quarantine, write_thmx_theme, ParsedTheme,
+    SlideColorMode, SlidePdfLayout, SlidePdfOptions, MAX_SLIDE_COMPRESSION_RATIO,
     MAX_SLIDE_ENTRY_BYTES, MAX_SLIDE_TOTAL_BYTES, MAX_SLIDE_ZIP_ENTRIES,
 };
 use consorsoffice_formats::{
-    deflate_raw, is_password_protected, ConsorsOfficeError, DocumentFormat, LegacyPptPayload,
-    LegacyPptSlide, OdfCodec, OoxmlCodec, PdfSerializer, RichSlide, RichSlideDeck, SlideAspect,
-    SlideBox, SlideElement, SlideMasterLayout, SlideOrientation, SlideTextAlign,
-    UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
+    deflate_raw, is_password_protected, ConsorsOfficeError, DocumentFormat, IeeeCrc32,
+    LegacyPptPayload, LegacyPptSlide, OdfCodec, OoxmlCodec, PdfSerializer, RichSlide,
+    RichSlideDeck, SlideAspect, SlideBox, SlideElement, SlideMasterLayout, SlideOrientation,
+    SlideTextAlign, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
 fn sample_deck() -> RichSlideDeck {
@@ -160,16 +160,16 @@ fn build_raw_zip(entries: &[(&str, u16, &[u8], u32, u32)]) -> Vec<u8> {
 }
 
 #[test]
-fn pptx_ppsx_potx_and_odp_roundtrip_via_pptx5() {
+fn pptx_ppsx_potx_and_odp_roundtrip_via_slide_engine() {
     let deck = sample_deck();
 
-    // .pptx round-trip + pptx5 session verification
+    // .pptx round-trip + OSS parser verification
     let pptx = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack pptx");
     let decoded_pptx = OoxmlCodec::unpack_pptx_rich(&pptx).expect("unpack pptx");
     assert_eq!(decoded_pptx.slides.len(), 2);
     assert!(!decoded_pptx.is_slideshow);
-    let sess = open_pptx5_session(&pptx).expect("open pptx5 session");
-    assert_eq!(sess.slide_count(), 2);
+    let pres = open_pptx_oss(&pptx).expect("open oss presentation");
+    assert_eq!(pres.slide_count(), 2);
 
     // .ppsx slideshow flag round-trip
     let ppsx = OoxmlCodec::pack_pptx_rich(&deck, true).expect("pack ppsx");
@@ -197,23 +197,24 @@ fn pptx_ppsx_potx_and_odp_roundtrip_via_pptx5() {
     let decoded_potx = OoxmlCodec::unpack_pptx_rich(&potx).expect("unpack potx");
     assert_eq!(decoded_potx.slides.len(), 2);
     assert_eq!(
-        open_pptx5_session(&potx)
-            .expect("open potx session")
+        open_pptx_oss(&potx)
+            .expect("open potx oss presentation")
             .slide_count(),
         2
     );
 
-    // .odp round-trip + pptx5 ODP session import
+    // .odp round-trip
     let odp = OdfCodec::pack_odp_rich(&deck).expect("pack odp");
     let decoded_odp = OdfCodec::unpack_odp_rich(&odp).expect("unpack odp");
     assert_eq!(decoded_odp.slides.len(), 2);
-    let odp_sess = consorsoffice_formats::slide_engine::odp::open_odp_session(&odp)
-        .expect("open pptx5 odp session");
-    assert_eq!(odp_sess.slide_count(), 2);
+    let (odp_title, odp_legacy) =
+        consorsoffice_formats::slide_engine::unpack_odp(&odp).expect("unpack odp legacy");
+    assert_eq!(odp_title, deck.title);
+    assert_eq!(odp_legacy.len(), 2);
 }
 
 #[test]
-fn legacy_ppt_roundtrip_and_loss_accounting_via_pptx5() {
+fn legacy_ppt_roundtrip_and_loss_accounting_via_slide_engine() {
     let payload = LegacyPptPayload {
         title: "레거시 발표자료".to_string(),
         slides: vec![
@@ -255,7 +256,7 @@ fn legacy_ppt_roundtrip_and_loss_accounting_via_pptx5() {
 }
 
 #[test]
-fn thmx_write_read_and_apply_to_pptx_via_pptx5() {
+fn thmx_write_read_and_apply_to_pptx_via_slide_engine() {
     let theme = ParsedTheme {
         name: "오션 블루".to_string(),
         colors: [
@@ -273,8 +274,8 @@ fn thmx_write_read_and_apply_to_pptx_via_pptx5() {
 
     let pptx = OoxmlCodec::pack_pptx_rich(&sample_deck(), false).expect("pack pptx");
     let themed_pptx = apply_thmx_to_pptx(&pptx, &thmx).expect("apply thmx to pptx");
-    let sess = open_pptx5_session(&themed_pptx).expect("open themed pptx");
-    assert_eq!(sess.slide_count(), 2);
+    let pres = open_pptx_oss(&themed_pptx).expect("open themed pptx");
+    assert_eq!(pres.slide_count(), 2);
 }
 
 #[test]
@@ -294,7 +295,7 @@ fn encrypted_pptx_password_protection_and_wrong_password_refusal() {
         ))
     ));
     assert!(matches!(
-        open_pptx5_session(&encrypted),
+        open_pptx_oss(&encrypted),
         Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pptx
         ))
@@ -323,23 +324,23 @@ fn encrypted_pptx_password_protection_and_wrong_password_refusal() {
 
 #[test]
 fn slide_pdf_export_modes_handouts_color_modes_and_isolated_fonts() {
-    // Verify PD-262 caps and isolated host font flag on default OpenOptions.
-    let lim = consorsoffice_pptx5_limits();
-    assert_eq!(lim.max_entries, MAX_SLIDE_ZIP_ENTRIES);
-    assert_eq!(lim.max_single_entry_bytes, MAX_SLIDE_ENTRY_BYTES);
-    assert_eq!(lim.max_total_uncompressed_bytes, MAX_SLIDE_TOTAL_BYTES);
-    let opts = consorsoffice_pptx5_open_options();
-    assert!(
-        opts.isolated_fonts,
-        "pptx5 must never probe host system fonts"
-    );
-    assert_eq!(opts.zip_policy.max_entries, 4_096);
+    // Verify PD-262 ZIP caps enforced by slide_engine.
+    let policy = consorsoffice_slide_zip_policy();
+    assert_eq!(policy.max_entries, MAX_SLIDE_ZIP_ENTRIES);
     assert_eq!(
-        opts.zip_policy.max_compression_ratio,
-        MAX_SLIDE_COMPRESSION_RATIO
+        policy.max_single_entry_uncompressed_bytes,
+        MAX_SLIDE_ENTRY_BYTES as u64
+    );
+    assert_eq!(
+        policy.max_total_uncompressed_bytes,
+        MAX_SLIDE_TOTAL_BYTES as u64
+    );
+    assert_eq!(
+        policy.max_compression_ratio,
+        MAX_SLIDE_COMPRESSION_RATIO as f64
     );
 
-    // Register a dummy buffer handle to verify SharedFontDb wiring never panics.
+    // Register a dummy buffer handle to verify isolated font registry wiring never panics.
     register_host_slide_font("TestIsolatedFace", false, false, Arc::from(&b""[..]));
 
     let deck = sample_deck();
@@ -442,7 +443,7 @@ fn adversarial_pd262_zip_caps_traversal_duplicates_and_external_rel_quarantine()
         .map(|i| format!("ppt/extra/item_{i}.xml"))
         .collect();
     let tiny = b"<a/>".as_slice();
-    let tiny_crc = pptx5::opc::crc32_checksum(tiny);
+    let tiny_crc = IeeeCrc32::checksum(tiny);
     let many_entries: Vec<(&str, u16, &[u8], u32, u32)> = names
         .iter()
         .map(|n| (n.as_str(), 0u16, tiny, tiny.len() as u32, tiny_crc))
@@ -462,7 +463,7 @@ fn adversarial_pd262_zip_caps_traversal_duplicates_and_external_rel_quarantine()
         bomb_plain.len() / bomb_comp.len().max(1) > MAX_SLIDE_COMPRESSION_RATIO,
         "fixture must exceed 100:1 ratio"
     );
-    let bomb_crc = pptx5::opc::crc32_checksum(&bomb_plain);
+    let bomb_crc = IeeeCrc32::checksum(&bomb_plain);
     let bomb_zip = build_raw_zip(&[(
         "ppt/slides/slide1.xml",
         8,
@@ -513,25 +514,25 @@ fn adversarial_pd262_zip_caps_traversal_duplicates_and_external_rel_quarantine()
         entries.push(consorsoffice_formats::ZipArchiveEntry {
             path: "ppt/slides/_rels/slide1.xml.rels".to_string(),
             data: hostile_rels.as_bytes().to_vec(),
-            crc32: pptx5::opc::crc32_checksum(hostile_rels.as_bytes()),
+            crc32: IeeeCrc32::checksum(hostile_rels.as_bytes()),
         });
     }
     let pairs: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.path, e.data)).collect();
     let hostile_pptx = ZipArchiveCodec::pack(&pairs).expect("pack hostile rels pptx");
 
-    let pkg = pptx5::opc::OpcPackage::from_bytes_with_policy(
-        &hostile_pptx,
-        consorsoffice_pptx5_zip_policy(),
-    )
-    .expect("quarantine policy opens safely while neutralizing hostile external targets");
+    let (sanitized_entries, quarantined) =
+        unpack_slide_zip_with_quarantine(&hostile_pptx, &consorsoffice_slide_zip_policy(), true)
+            .expect("quarantine policy opens safely while neutralizing hostile external targets");
     assert_eq!(
-        pkg.quarantined_external_relationships().len(),
+        quarantined.len(),
         3,
         "all three file:/smb:/UNC external targets must be quarantined"
     );
-    let sanitized_rels = pkg
-        .get_part_str("ppt/slides/_rels/slide1.xml.rels")
-        .expect("sanitized rels");
+    let sanitized_entry = sanitized_entries
+        .iter()
+        .find(|e| e.path == "ppt/slides/_rels/slide1.xml.rels")
+        .expect("sanitized rels entry");
+    let sanitized_rels = std::str::from_utf8(&sanitized_entry.data).expect("utf8 rels");
     assert!(!sanitized_rels.contains("file:///etc/passwd"));
     assert!(!sanitized_rels.contains("smb://corp.local/secret"));
     assert!(!sanitized_rels.contains("\\\\fileserver\\share"));
@@ -574,7 +575,7 @@ fn encrypted_slide_entry_points_and_repetitive_self_save_ratio_guard_work() {
     ));
 
     // 2. Encrypted ODP (META-INF/manifest.xml with <manifest:encryption-data>) must fail closed as
-    // EncryptedDocumentUnsupported(Odp) on open_odp_session and render_slide_first_png.
+    // EncryptedDocumentUnsupported(Odp) on unpack_odp_rich and render_slide_first_png.
     let odp_mime = b"application/vnd.oasis.opendocument.presentation";
     let enc_manifest = br#"<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
@@ -592,7 +593,7 @@ fn encrypted_slide_entry_points_and_repetitive_self_save_ratio_guard_work() {
     ])
     .expect("pack encrypted odp");
     assert!(matches!(
-        consorsoffice_formats::slide_engine::odp::open_odp_session(&enc_odp),
+        OdfCodec::unpack_odp_rich(&enc_odp),
         Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             consorsoffice_formats::DocumentFormat::Odp
         ))

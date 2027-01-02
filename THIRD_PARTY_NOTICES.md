@@ -1389,35 +1389,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## pptx5 (MIT OR Apache-2.0, PD-955)
-
-Source: https://github.com/AquilaXk/pptx5 (crates.io version `0.9.6`, `Cargo.lock` checksum `1a146e59a819cf78ba1a0bf3747664c2adc48471a098b998aa32d912ada048e5`).
-Used by `crates/consorsoffice-formats/src/slide_engine/` as the pure-Rust SLIDE core engine (OPC ZIP container, XML parser, geometry, model, layout, query, raster, vector PDF 1.7 export, legacy `.ppt` CFB, `.odp`, and `.thmx` theme package). `vendor/pptx5-query` is a local patched copy of the `pptx5-query` 0.9.6 crate (same MIT OR Apache-2.0 license; see `vendor/pptx5-query/PATCHES.md` for the tiny-chart clamp fix).
-
-```text
-Dual-Licensed under MIT OR Apache-2.0
-
-Copyright (c) 2026 pptx5 Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
 ## docx4 (MIT OR Apache-2.0, PD-956)
 
 Source: https://github.com/AquilaXk/docx4 (crates.io version `0.9.3`, `Cargo.lock` checksum `febaef528464201795a0af81cfd60660cb885b16beabd414352b0049bc426a3d`).

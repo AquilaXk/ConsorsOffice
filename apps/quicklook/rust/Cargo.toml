@@ -34,8 +34,6 @@ imagesize = "0.13"
 # Same svg2pdf source as the desktop shell (PD-101).
 [patch.crates-io]
 svg2pdf = { path = "../../../vendor/svg2pdf" }
-# PD-1099: pptx5-query 0.9.6가 아주 작은 차트 크기에서 f64::clamp 하한 > 상한으로 패닉하는 문제를 고친 사본.
-pptx5-query = { path = "../../../vendor/pptx5-query" }
 # PD-762: same vendored subsetter copy as the root workspace; turns off the variable-fonts default
 # feature that neither svg2pdf copy uses.
 subsetter = { path = "../../../vendor/subsetter" }

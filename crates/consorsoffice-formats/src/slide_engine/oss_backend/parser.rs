@@ -808,6 +808,29 @@ fn parse_picture(pic: &XmlNode, child_idx: usize, ctx: &ParseCtx<'_>) -> Option<
     let bbox_pt =
         effective_xfrm.map_or_else(|| RectPt::new(36.0, 36.0, 120.0, 90.0), XfrmEmu::to_rect_pt);
 
+    let src_rect = pic
+        .child("blipFill")
+        .and_then(|bf| bf.child("srcRect"))
+        .and_then(|sr| {
+            let l = sr
+                .attr("l")
+                .and_then(|v| v.parse::<i32>().ok())
+                .unwrap_or(0);
+            let t = sr
+                .attr("t")
+                .and_then(|v| v.parse::<i32>().ok())
+                .unwrap_or(0);
+            let r = sr
+                .attr("r")
+                .and_then(|v| v.parse::<i32>().ok())
+                .unwrap_or(0);
+            let b = sr
+                .attr("b")
+                .and_then(|v| v.parse::<i32>().ok())
+                .unwrap_or(0);
+            (l != 0 || t != 0 || r != 0 || b != 0).then_some([l, t, r, b])
+        });
+
     Some(PictureModel {
         source_node_id,
         byte_range: Some(pic.byte_range),
@@ -817,6 +840,7 @@ fn parse_picture(pic: &XmlNode, child_idx: usize, ctx: &ParseCtx<'_>) -> Option<
         natural_width_px,
         natural_height_px,
         opacity: 1.0,
+        src_rect,
     })
 }
 

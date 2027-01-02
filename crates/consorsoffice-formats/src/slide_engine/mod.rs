@@ -1,10 +1,10 @@
-//! ConsorsOffice SLIDE engine adapter backed by `pptx5` (v0.9.2).
+//! ConsorsOffice SLIDE engine facade built on pure-Rust workspace crates and `oss_backend`.
 //!
 //! All PresentationML (`.pptx`/`.ppsx`/`.potx`), OASIS ODF Presentation (`.odp`), legacy MS-PPT
 //! (`.ppt` OLE2/CFB), DrawingML theme package (`.thmx`), slide PDF 1.7 export (Slides / Notes /
-//! Handouts 1–9 + Color / Grayscale / PureBlackAndWhite + TrueType subsetting), and slide PNG
-//! rasterization run through this adapter, enforcing ConsorsOffice PD-262 security budgets,
-//! isolated host fonts (`OpenOptions::with_isolated_fonts(true)`), and neutral Korean errors.
+//! Handouts 1–9 + Color / Grayscale / BlackAndWhite), and slide PNG rasterization run through this
+//! facade, enforcing ConsorsOffice PD-262 security budgets, isolated in-memory host fonts, and
+//! neutral Korean errors.
 
 pub mod legacy_ppt;
 pub mod odp;
@@ -16,16 +16,19 @@ pub mod view_props;
 
 use std::sync::{Arc, OnceLock, RwLock};
 
-use pptx5::engine::{ArchiveLimits, EngineError, OpenOptions, PresentationSession, SharedFontDb};
-use pptx5::opc::{ExternalRelationshipPolicy, OpcError, ZipSecurityPolicy};
-use pptx5::xml::XmlError;
+use quick_xml::events::{BytesStart, Event};
+use quick_xml::{Reader, Writer};
 
-use crate::{ConsorsOfficeError, DocumentFormat};
+use crate::{
+    ConsorsOfficeError, DocumentFormat, IeeeCrc32, ZipArchiveCodec, ZipArchiveEntry,
+    ZipSecurityPolicy,
+};
 
 pub use legacy_ppt::{
     pack_legacy_ppt, ppt_legacy_slides_loss, ppt_save_loss, unpack_legacy_ppt, PptSaveLoss,
 };
 pub use odp::{pack_odp_rich, unpack_odp, unpack_odp_rich};
+pub use oss_backend::{open_pptx_oss, OssPresentation};
 pub use pdf::{
     encode_slide_pdf, encode_slide_pdf_with_options, export_pptx_to_pdf,
     export_pptx_to_pdf_with_layout, render_slide_first_png, SlideColorMode, SlidePdfLayout,
@@ -50,6 +53,11 @@ pub const MAX_SLIDE_ENTRY_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_SLIDE_TOTAL_BYTES: usize = 256 * 1024 * 1024;
 /// PD-262 maximum allowed ZIP compression ratio (100:1).
 pub const MAX_SLIDE_COMPRESSION_RATIO: usize = 100;
+
+/// Primary category axis DrawingML ID shared by chart writers.
+pub(crate) const AX_ID_CAT: &str = "64052224";
+/// Primary value axis DrawingML ID shared by chart writers.
+pub(crate) const AX_ID_VAL: &str = "64055552";
 
 /// Returns `true` when `path` is a pre-compressed binary media part that should be written with
 /// ZIP Stored (`method = 0`) instead of re-deflating.
@@ -87,6 +95,10 @@ pub(crate) fn should_store_opc_entry(path: &str) -> bool {
 /// Returns `true` when an OPC part should be stored uncompressed (`method = 0`) either because it
 /// is already compressed media/archive or because deflating a large repetitive XML part (>64 KiB)
 /// would exceed the 90:1 self-save ratio ceiling and risk tripping the 100:1 bomb guard on reopen.
+#[allow(
+    dead_code,
+    reason = "shared ratio-guard helper retained alongside ZipArchiveCodec::pack_compressed"
+)]
 pub(crate) fn should_store_with_ratio_guard(path: &str, data: &[u8]) -> bool {
     const MIN_RATIO_CHECK_BYTES: usize = 65_536;
     const MAX_PACKED_RATIO: usize = 90;
@@ -102,36 +114,197 @@ pub(crate) fn should_store_with_ratio_guard(path: &str, data: &[u8]) -> bool {
     false
 }
 
-/// Primary category axis DrawingML ID shared by chart writers.
-pub(crate) const AX_ID_CAT: &str = "64052224";
-/// Primary value axis DrawingML ID shared by chart writers.
-pub(crate) const AX_ID_VAL: &str = "64055552";
-
-/// Returns the `pptx5` [`ArchiveLimits`] clamped to ConsorsOffice PD-262 caps.
-pub const fn consorsoffice_pptx5_limits() -> ArchiveLimits {
-    ArchiveLimits {
+/// Returns the [`ZipSecurityPolicy`] clamped to ConsorsOffice PD-262 presentation archive caps.
+pub fn consorsoffice_slide_zip_policy() -> ZipSecurityPolicy {
+    ZipSecurityPolicy {
         max_entries: MAX_SLIDE_ZIP_ENTRIES,
-        max_single_entry_bytes: MAX_SLIDE_ENTRY_BYTES,
-        max_total_uncompressed_bytes: MAX_SLIDE_TOTAL_BYTES,
+        max_single_entry_uncompressed_bytes: MAX_SLIDE_ENTRY_BYTES as u64,
+        max_total_uncompressed_bytes: MAX_SLIDE_TOTAL_BYTES as u64,
+        max_compression_ratio: MAX_SLIDE_COMPRESSION_RATIO as f64,
+        binary_budget: None,
     }
 }
 
-/// Returns the `pptx5` [`ZipSecurityPolicy`] clamped to ConsorsOffice PD-262 caps with
-/// external relationship quarantine (`file:`, `smb:`, UNC) and ASCII case-insensitive duplicate
-/// part rejection.
-pub fn consorsoffice_pptx5_zip_policy() -> ZipSecurityPolicy {
-    ZipSecurityPolicy {
-        max_entries: MAX_SLIDE_ZIP_ENTRIES,
-        max_single_entry_bytes: MAX_SLIDE_ENTRY_BYTES,
-        max_total_uncompressed_bytes: MAX_SLIDE_TOTAL_BYTES,
-        max_compression_ratio: MAX_SLIDE_COMPRESSION_RATIO,
-        reject_encrypted: true,
-        reject_zip64: true,
-        reject_path_traversal: true,
-        reject_duplicates: true,
-        reject_overlapping_entries: true,
-        external_relationships: ExternalRelationshipPolicy::Quarantine,
+/// Record of an external OPC relationship neutralized by the PD-262 quarantine guard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuarantinedExternalRel {
+    pub rels_part: String,
+    pub id: String,
+    pub original_target: String,
+}
+
+/// Returns `true` when an external relationship `Target` uses a forbidden local/network scheme
+/// (`file:`, `smb:`, UNC `\\server\share`, protocol-relative `//`, or non-web `..` traversal).
+pub(crate) fn is_hostile_external_rel_target(target: &str) -> bool {
+    let trimmed = target.trim();
+    if trimmed.chars().any(char::is_control) {
+        return true;
     }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")
+    {
+        return false;
+    }
+    lower.starts_with("file:")
+        || lower.starts_with("smb:")
+        || lower.starts_with("\\\\")
+        || lower.starts_with("//")
+        || trimmed.contains("..")
+}
+
+fn rel_attr_value(e: &BytesStart<'_>, wanted: &str) -> Option<String> {
+    for attr in e.attributes().flatten() {
+        if attr.key.as_ref() == wanted {
+            return Some(crate::xml_stream::unescape_cow(attr.value.as_ref()).into_owned());
+        }
+    }
+    None
+}
+
+/// Strips hostile external `<Relationship>` entries from an OPC `.rels` XML part, returning the
+/// sanitized XML and every quarantined target.
+pub(crate) fn quarantine_rels_xml(
+    rels_part: &str,
+    xml: &str,
+) -> (String, Vec<QuarantinedExternalRel>) {
+    let mut reader = Reader::from_str(xml);
+    let mut writer = Writer::new(Vec::with_capacity(xml.len()));
+    let mut quarantined = Vec::new();
+    let mut skip_depth: usize = 0;
+
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                if skip_depth > 0 {
+                    skip_depth += 1;
+                    continue;
+                }
+                if is_hostile_relationship_tag(&e, rels_part, &mut quarantined) {
+                    skip_depth = 1;
+                    continue;
+                }
+                if writer.write_event(Event::Start(e)).is_err() {
+                    return (xml.to_string(), quarantined);
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                if skip_depth > 0 {
+                    continue;
+                }
+                if is_hostile_relationship_tag(&e, rels_part, &mut quarantined) {
+                    continue;
+                }
+                if writer.write_event(Event::Empty(e)).is_err() {
+                    return (xml.to_string(), quarantined);
+                }
+            }
+            Ok(Event::End(e)) => {
+                if skip_depth > 0 {
+                    skip_depth -= 1;
+                    continue;
+                }
+                if writer.write_event(Event::End(e)).is_err() {
+                    return (xml.to_string(), quarantined);
+                }
+            }
+            Ok(Event::Eof) => break,
+            Ok(ev) => {
+                if skip_depth == 0 && writer.write_event(ev).is_err() {
+                    return (xml.to_string(), quarantined);
+                }
+            }
+            Err(_) => return (xml.to_string(), quarantined),
+        }
+    }
+
+    if quarantined.is_empty() {
+        return (xml.to_string(), quarantined);
+    }
+    let out = String::from_utf8(writer.into_inner()).unwrap_or_else(|_| xml.to_string());
+    (out, quarantined)
+}
+
+fn is_hostile_relationship_tag(
+    e: &BytesStart<'_>,
+    rels_part: &str,
+    quarantined: &mut Vec<QuarantinedExternalRel>,
+) -> bool {
+    let raw_name = e.name();
+    let local = crate::xml_stream::local_name(raw_name.as_ref());
+    if local != "Relationship" {
+        return false;
+    }
+    let is_external = rel_attr_value(e, "TargetMode")
+        .is_some_and(|mode| mode.trim().eq_ignore_ascii_case("External"));
+    if !is_external {
+        return false;
+    }
+    let target = rel_attr_value(e, "Target").unwrap_or_default();
+    if !is_hostile_external_rel_target(&target) {
+        return false;
+    }
+    let id = rel_attr_value(e, "Id").unwrap_or_default();
+    quarantined.push(QuarantinedExternalRel {
+        rels_part: rels_part.to_string(),
+        id,
+        original_target: target,
+    });
+    true
+}
+
+/// Normalizes [`ZipArchiveCodec`] errors to ConsorsOffice SLIDE neutral Korean error variants.
+pub(crate) fn map_slide_zip_error(err: ConsorsOfficeError) -> ConsorsOfficeError {
+    match err {
+        ConsorsOfficeError::DecompressionBombDetected { .. } => {
+            ConsorsOfficeError::SecurityViolation(
+                "프레젠테이션 압축 파일이 허용된 압축비 상한(100:1)을 초과했습니다.".to_string(),
+            )
+        }
+        ConsorsOfficeError::SecurityViolation(msg) if msg.contains("엔트리 개수") => {
+            ConsorsOfficeError::ResourceBudgetExceeded(msg)
+        }
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Docx) => {
+            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pptx)
+        }
+        other => other,
+    }
+}
+
+/// Unpacks a presentation ZIP archive under `policy` and optionally quarantines hostile external
+/// relationships (`file:`, `smb:`, UNC `\\server\share`) inside `.rels` parts.
+pub fn unpack_slide_zip_with_quarantine(
+    bytes: &[u8],
+    policy: &ZipSecurityPolicy,
+    quarantine_external_rels: bool,
+) -> Result<(Vec<ZipArchiveEntry>, Vec<QuarantinedExternalRel>), ConsorsOfficeError> {
+    let mut entries = ZipArchiveCodec::unpack(bytes, policy).map_err(map_slide_zip_error)?;
+    let mut quarantined = Vec::new();
+    if quarantine_external_rels {
+        for entry in &mut entries {
+            if !entry.path.to_ascii_lowercase().ends_with(".rels") {
+                continue;
+            }
+            let Ok(xml) = std::str::from_utf8(&entry.data) else {
+                continue;
+            };
+            let (sanitized, found) = quarantine_rels_xml(&entry.path, xml);
+            if !found.is_empty() {
+                let updated = sanitized.into_bytes();
+                entry.crc32 = IeeeCrc32::checksum(&updated);
+                entry.data = updated;
+                quarantined.extend(found);
+            }
+        }
+    }
+    Ok((entries, quarantined))
+}
+
+/// Packs `(path, bytes)` entries into a deterministic OPC/ODF ZIP archive with PD-079 media
+/// storage and 90:1 self-save ratio protection.
+pub(crate) fn pack_slide_zip_entries(
+    entries: &[(String, Vec<u8>)],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    ZipArchiveCodec::pack_compressed(entries)
 }
 
 struct RegisteredFontFace {
@@ -141,8 +314,8 @@ struct RegisteredFontFace {
     bytes: Arc<[u8]>,
 }
 
-/// Host font database holding bundled/injected TrueType faces in memory so `pptx5` sessions run
-/// strictly isolated (`isolated_fonts = true`, zero implicit system disk probes).
+/// Host font database holding bundled/injected TrueType faces in memory so slide sessions stay
+/// strictly isolated (zero implicit system disk probes).
 #[derive(Default)]
 struct InMemoryHostFontDb {
     faces: RwLock<Vec<RegisteredFontFace>>,
@@ -170,10 +343,12 @@ impl InMemoryHostFontDb {
             }
         }
     }
-}
 
-impl SharedFontDb for InMemoryHostFontDb {
-    fn query_font(&self, family: &str, bold: bool, italic: bool) -> Option<(Arc<[u8]>, usize)> {
+    #[allow(
+        dead_code,
+        reason = "available for future embedded TrueType subsetting in slide PDF/PNG export"
+    )]
+    fn query_font(&self, family: &str, bold: bool, italic: bool) -> Option<Arc<[u8]>> {
         let guard = self.faces.read().ok()?;
         if guard.is_empty() {
             return None;
@@ -183,16 +358,16 @@ impl SharedFontDb for InMemoryHostFontDb {
             .iter()
             .find(|e| e.family == target && e.bold == bold && e.italic == italic)
         {
-            return Some((Arc::clone(&entry.bytes), 0));
+            return Some(Arc::clone(&entry.bytes));
         }
         if let Some(entry) = guard.iter().find(|e| e.family == target) {
-            return Some((Arc::clone(&entry.bytes), 0));
+            return Some(Arc::clone(&entry.bytes));
         }
         guard
             .iter()
             .find(|e| e.bold == bold && e.italic == italic)
             .or_else(|| guard.first())
-            .map(|e| (Arc::clone(&e.bytes), 0))
+            .map(|e| Arc::clone(&e.bytes))
     }
 }
 
@@ -202,148 +377,8 @@ fn host_font_db() -> Arc<InMemoryHostFontDb> {
     Arc::clone(HOST_FONT_DB.get_or_init(|| Arc::new(InMemoryHostFontDb::default())))
 }
 
-/// Registers a bundled/host TrueType or OpenType font face into the isolated `pptx5` font DB.
+/// Registers a bundled/host TrueType or OpenType font face into the isolated in-memory slide font
+/// registry.
 pub fn register_host_slide_font(family: &str, bold: bool, italic: bool, sfnt_bytes: Arc<[u8]>) {
     host_font_db().register(family, bold, italic, sfnt_bytes);
-}
-
-/// Returns [`OpenOptions`] enforcing PD-262 ZIP budgets, `isolated_fonts = true`, and the
-/// ConsorsOffice in-memory [`SharedFontDb`].
-pub fn consorsoffice_pptx5_open_options() -> OpenOptions {
-    let db: Arc<dyn SharedFontDb> = host_font_db();
-    OpenOptions::default()
-        .with_zip_policy(consorsoffice_pptx5_zip_policy())
-        .with_isolated_fonts(true)
-        .with_shared_font_db(db)
-}
-
-/// Builds [`OpenOptions`] with an additional caller-provided TrueType face while keeping
-/// `isolated_fonts = true` and PD-262 ZIP caps.
-pub(crate) fn open_options_with_extra_font(ttf: Option<&[u8]>) -> OpenOptions {
-    let Some(bytes) = ttf else {
-        return consorsoffice_pptx5_open_options();
-    };
-    let local = Arc::new(InMemoryHostFontDb::default());
-    if let Ok(guard) = host_font_db().faces.read() {
-        for entry in guard.iter() {
-            local.register(
-                &entry.family,
-                entry.bold,
-                entry.italic,
-                Arc::clone(&entry.bytes),
-            );
-        }
-    }
-    let shared: Arc<[u8]> = Arc::from(bytes.to_vec().into_boxed_slice());
-    local.register("맑은 고딕", false, false, Arc::clone(&shared));
-    local.register("Noto Sans KR", false, false, shared);
-    let db: Arc<dyn SharedFontDb> = local;
-    OpenOptions::default()
-        .with_zip_policy(consorsoffice_pptx5_zip_policy())
-        .with_isolated_fonts(true)
-        .with_shared_font_db(db)
-}
-
-/// Opens a decrypted `.pptx`/`.ppsx`/`.potx` buffer in a `pptx5` [`PresentationSession`] with
-/// PD-262 caps and isolated host fonts.
-pub fn open_pptx5_session(bytes: &[u8]) -> Result<PresentationSession, ConsorsOfficeError> {
-    if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
-        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
-            DocumentFormat::Pptx,
-        ));
-    }
-    PresentationSession::open_with_options(bytes, &consorsoffice_pptx5_open_options())
-        .map_err(map_engine_error)
-}
-
-/// Maps a `pptx5` [`OpcError`] to a neutral Korean [`ConsorsOfficeError`].
-pub(crate) fn map_opc_error(err: OpcError) -> ConsorsOfficeError {
-    match err {
-        OpcError::LimitExceeded(msg) => {
-            if msg.contains("ratio") || msg.contains("compression") {
-                ConsorsOfficeError::SecurityViolation(
-                    "프레젠테이션 압축 파일이 허용된 압축비 상한(100:1)을 초과했습니다."
-                        .to_string(),
-                )
-            } else {
-                ConsorsOfficeError::ResourceBudgetExceeded(
-                    "프레젠테이션 컨테이너가 허용 한도(엔트리 4,096개, 항목당 64 MiB, 합계 256 MiB)를 초과했습니다."
-                        .to_string(),
-                )
-            }
-        }
-        OpcError::MalformedZip(msg) => {
-            if msg.contains("traversal")
-                || msg.contains("path")
-                || msg.contains("duplicate")
-                || msg.contains("overlapping")
-                || msg.contains("absolute")
-            {
-                ConsorsOfficeError::SecurityViolation(
-                    "프레젠테이션 압축 파일에 허용되지 않는 경로 또는 중복 항목이 포함되어 있습니다."
-                        .to_string(),
-                )
-            } else if msg.contains("encrypted") {
-                ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pptx)
-            } else {
-                ConsorsOfficeError::CorruptedContainer(
-                    "프레젠테이션 컨테이너가 손상되었습니다.".to_string(),
-                )
-            }
-        }
-        OpcError::UnsafeExternalRelationship(_) => ConsorsOfficeError::SecurityViolation(
-            "프레젠테이션에 허용되지 않는 외부 관계 경로가 포함되어 있습니다.".to_string(),
-        ),
-        OpcError::UnsupportedCompression(_) => ConsorsOfficeError::CorruptedContainer(
-            "지원하지 않는 프레젠테이션 압축 방식입니다.".to_string(),
-        ),
-        OpcError::PartNotFound(_) | OpcError::CodecFailure(_) | _ => {
-            ConsorsOfficeError::CorruptedContainer(
-                "프레젠테이션 필수 구성 요소를 읽지 못했습니다.".to_string(),
-            )
-        }
-    }
-}
-
-/// Maps a `pptx5` [`XmlError`] to a neutral Korean [`ConsorsOfficeError`].
-pub(crate) fn map_xml_error(err: XmlError) -> ConsorsOfficeError {
-    match err {
-        XmlError::ForbiddenConstruct(_) | XmlError::ForbiddenControlChar(_) => {
-            ConsorsOfficeError::SecurityViolation(
-                "프레젠테이션 XML에 허용되지 않는 DTD·개체 선언 또는 제어 문자가 포함되어 있습니다."
-                    .to_string(),
-            )
-        }
-        XmlError::LimitExceeded(_) => ConsorsOfficeError::ResourceBudgetExceeded(
-            "프레젠테이션 XML 구조가 허용된 깊이 또는 크기 상한을 초과했습니다.".to_string(),
-        ),
-        _ => ConsorsOfficeError::CorruptedContainer(
-            "프레젠테이션 XML 구문이 손상되었습니다.".to_string(),
-        ),
-    }
-}
-
-/// Maps any `pptx5` [`EngineError`] to a neutral Korean [`ConsorsOfficeError`].
-pub(crate) fn map_engine_error(err: EngineError) -> ConsorsOfficeError {
-    match err {
-        EngineError::Opc(e) => map_opc_error(e),
-        EngineError::Xml(e) => map_xml_error(e),
-        EngineError::InvalidSlideIndex(_) | EngineError::ShapeNotFound(_) => {
-            ConsorsOfficeError::InvalidArgument(
-                "유효하지 않은 슬라이드 또는 도형 참조입니다.".to_string(),
-            )
-        }
-        EngineError::MissingStructure(msg) => {
-            if msg.contains("encrypted") || msg.contains("Encrypted") {
-                ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Ppt)
-            } else {
-                ConsorsOfficeError::CorruptedContainer(
-                    "프레젠테이션 필수 구조가 누락되었거나 손상되었습니다.".to_string(),
-                )
-            }
-        }
-        _ => ConsorsOfficeError::CorruptedContainer(
-            "프레젠테이션을 처리하지 못했습니다.".to_string(),
-        ),
-    }
 }

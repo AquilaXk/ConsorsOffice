@@ -403,8 +403,7 @@ test("Quick Look inventory, Rust modules, local paths and lockfile stay consiste
         pkg.name === "rhwp" ||
         pkg.name.startsWith("rhwp-") ||
         pkg.name === "svg2pdf" ||
-        pkg.name === "subsetter" ||
-        pkg.name === "pptx5-query";
+        pkg.name === "subsetter";
       if (!allowedLocal) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected local package without source`);
     } else {
       if (pkg.source !== REGISTRY_ALIAS) lockProblems.push(`${pkg.name} ${pkg.version}: unexpected source ${pkg.source}`);

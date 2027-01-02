@@ -492,7 +492,15 @@ pub fn resolve_opc_target(owner_part: &str, target: &str) -> Result<String, Cons
 fn validate_external_target(target: &str) -> Result<(), ConsorsOfficeError> {
     let trimmed = target.trim();
     let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("file:")
+    if !trimmed.chars().any(char::is_control)
+        && (lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("mailto:"))
+    {
+        return Ok(());
+    }
+    if trimmed.chars().any(char::is_control)
+        || lower.starts_with("file:")
         || lower.starts_with("smb:")
         || lower.starts_with("\\\\")
         || lower.starts_with("//")

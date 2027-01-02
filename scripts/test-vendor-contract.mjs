@@ -32,20 +32,12 @@ const PACKAGES = {
     note: "RHWP_PATCHES.md",
     rust: true,
   },
-  "vendor/pptx5-query": {
-    manifest: "Cargo.toml",
-    name: "pptx5-query",
-    version: "0.9.6",
-    license: "MIT OR Apache-2.0",
-    metadata: ["Cargo.toml", "LICENSE-APACHE", "LICENSE-MIT", "PATCHES.md"],
-    note: "PATCHES.md",
-    rust: true,
-  },
 };
 const PACKAGE_DIRS = Object.keys(PACKAGES).sort(compareCodeUnits);
 const UI_RELATIVE_VENDOR = ["vendor/mathlive", "vendor/solid-js"];
-const REFERENCE_SKIP_EXACT = new Set(["docs/policy-decisions.md"]);
+const REFERENCE_SKIP_EXACT = new Set(["CHANGELOG.md", "docs/policy-decisions.md"]);
 const REFERENCE_SKIP_PREFIXES = [
+  "docs/releases/",
   "vendor/",
   "third_party/",
   "fixtures/",
@@ -349,10 +341,7 @@ test("vendor manifests, provenance record, patch notes, and notices agree", () =
   const svg2pdfPatchNotes = fs.readFileSync(path.join(REPO, "vendor/svg2pdf/RHWP_PATCHES.md"), "utf8");
   assert.ok(svg2pdfPatchNotes.includes("compression_level"), "vendor/svg2pdf/RHWP_PATCHES.md must record the local patch");
   assert.ok(svg2pdfPatchNotes.includes("svg2pdf"), "vendor/svg2pdf/RHWP_PATCHES.md must name the source package");
-  const pptx5QueryPatchNotes = fs.readFileSync(path.join(REPO, "vendor/pptx5-query/PATCHES.md"), "utf8");
-  for (const token of ["0.9.6", "chart_compile/mod.rs", "clamp", "pptx5-query"]) {
-    assert.ok(pptx5QueryPatchNotes.includes(token), `vendor/pptx5-query/PATCHES.md must record ${token}`);
-  }
+  assert.equal(fs.existsSync(path.join(REPO, "vendor/pptx5-query")), false, "vendor/pptx5-query must remain absent after Step 6B");
 
   for (const [rel, spec] of Object.entries(PACKAGES)) {
     assert.ok(notices.includes(rel), `THIRD_PARTY_NOTICES.md must mention ${rel}`);

@@ -111,7 +111,8 @@ test("CSS defaults, script order and rendering line factors use the shared metri
   const lint = readText(UI("layout-lint-engine.js"));
   assert.doesNotMatch(lint, /fontPt \* 1\.25/, "layout lint uses the DrawingML line factor");
   const pdfSlide = readText(path.join(REPO, "crates/consorsoffice-formats/src/slide_engine/pdf.rs"));
-  assert.match(pdfSlide, /use pptx5::engine::/);
-  assert.match(pdfSlide, /export_vector_pdf_with_options/);
+  assert.match(pdfSlide, /use super::oss_backend::/);
+  assert.match(pdfSlide, /export_pptx_to_pdf_with_layout/);
+  assert.doesNotMatch(pdfSlide, /\bpptx5\b/);
   assert.doesNotMatch(pdfSlide, /st\.pt \* 1\.28/);
 });

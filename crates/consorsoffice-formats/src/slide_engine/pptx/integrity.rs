@@ -3,22 +3,24 @@
 //!
 //! Reuse (3-step dependency judgment):
 //! (1) Delegates ZIP/OPC container parsing, PD-262 bounds, case-insensitive duplicate part checks,
-//!     and external relationship quarantine to `pptx5::opc::OpcPackage::from_bytes_with_policy`
-//!     (MIT/Apache-2.0) and strict XML tokenization to `quick-xml` (MIT);
-//! (2) Reuses `consorsoffice_formats` `XmlSanitizer::validate_safe_xml`, `consorsoffice_pptx5_zip_policy`,
-//!     `open_pptx5_session`, and `xlsx_parts::resolve_zip_target`;
+//!     and external relationship quarantine to `ZipArchiveCodec` + `slide_engine` quarantine guard
+//!     and strict XML tokenization to `quick-xml` (MIT);
+//! (2) Reuses `consorsoffice_formats` `XmlSanitizer::validate_safe_xml`,
+//!     `consorsoffice_slide_zip_policy`, `oss_backend::open_pptx_oss`, and
+//!     `xlsx_parts::resolve_zip_target`;
 //! (3) Adds clean-room 5-part ECMA-376 Part 2 (OPC) & Part 1 (`[Content_Types].xml`, `.rels`,
 //!     media, and presentation/document/workbook graph) checks with Fail-Closed caps.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
-use pptx5::opc::OpcPackage;
 use quick_xml::events::Event;
 use quick_xml::reader::Reader;
 use serde::Serialize;
 
-use super::super::{consorsoffice_pptx5_zip_policy, map_opc_error, open_pptx5_session};
+use super::super::{
+    consorsoffice_slide_zip_policy, open_pptx_oss, unpack_slide_zip_with_quarantine,
+};
 use crate::sheet_styling::xlsx_parts::{part_rels_path, resolve_zip_target};
 use crate::xml_stream::{local_name as xml_local_name, unescape_cow};
 use crate::{ConsorsOfficeError, DocumentFormat, XmlSanitizer};
@@ -1031,13 +1033,13 @@ fn check_pptx_graph(
         }
     }
 
-    // Delegate final structural verification to pptx5 session loader when no prior issues were found.
+    // Delegate final structural verification to slide_engine OSS parser when no prior issues were found.
     if report.issues.is_empty() {
-        if let Err(err) = open_pptx5_session(bytes) {
+        if let Err(err) = open_pptx_oss(bytes) {
             report.push(
                 OoxmlIntegrityCheck::MediaAndGraph,
                 pres_path,
-                "pptx5_session_open_failed",
+                "slide_session_open_failed",
                 format!("프레젠테이션 엔진 검증에 실패했습니다: {err}"),
             );
         }
@@ -1239,12 +1241,12 @@ fn check_xlsx_graph(
 }
 
 /// Validates an OOXML package (PPTX/PPSX/POTX, DOCX/DOTX, XLSX) across all 5 integrity gates:
-/// 1. ZIP container structure & PD-262 security bounds (via `pptx5::opc::OpcPackage`).
+/// 1. ZIP container structure & PD-262 security bounds (via `ZipArchiveCodec`).
 /// 2. Strict XML well-formedness, entity ref, & XXE/DOCTYPE guard on every `.xml`/`.rels` part.
 /// 3. `[Content_Types].xml` completeness for every archive entry.
 /// 4. `.rels` referential integrity, unique `Id`s, required `Type`, and external quarantine.
 /// 5. Media non-emptiness and presentation/document/workbook structural graph integrity (including
-///    unique `p:sldId/@id`, unique slide targets, per-slide `p:cNvPr/@id`, and `pptx5` session check).
+///    unique `p:sldId/@id`, unique slide targets, per-slide `p:cNvPr/@id`, and OSS parser check).
 pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, ConsorsOfficeError> {
     if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
         return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
@@ -1252,20 +1254,18 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
         ));
     }
 
-    // Check 1: ZIP structure & PD-262 security bounds via pptx5::opc::OpcPackage
-    let pkg = OpcPackage::from_bytes_with_policy(bytes, consorsoffice_pptx5_zip_policy())
-        .map_err(map_opc_error)?;
+    // Check 1: ZIP structure & PD-262 security bounds + external relationship quarantine
+    let (entries, quarantined) =
+        unpack_slide_zip_with_quarantine(bytes, &consorsoffice_slide_zip_policy(), true)?;
 
     let mut report = OoxmlIntegrityReport::new();
-    let part_names = pkg.part_names();
-    report.part_count = part_names.len();
-    let quarantined = pkg.quarantined_external_relationships();
+    report.part_count = entries.len();
     report.quarantined_external_rels = quarantined.len();
 
-    let mut parts: Vec<(&str, Cow<'_, [u8]>)> = Vec::with_capacity(part_names.len());
-    let mut parts_lower: HashMap<String, &str> = HashMap::with_capacity(part_names.len());
-    for name in part_names {
-        let name_str = name.as_str();
+    let mut parts: Vec<(&str, &[u8])> = Vec::with_capacity(entries.len());
+    let mut parts_lower: HashMap<String, &str> = HashMap::with_capacity(entries.len());
+    for entry in &entries {
+        let name_str = entry.path.as_str();
         if name_str.starts_with('/')
             || name_str.contains('\\')
             || name_str.contains('\0')
@@ -1283,12 +1283,7 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
                 "OOXML 패키지에 대소문자만 다른 중복 파트가 포함되어 있습니다: {name_str}"
             )));
         }
-        let data = pkg.get_part(name_str).ok_or_else(|| {
-            ConsorsOfficeError::CorruptedContainer(format!(
-                "OOXML 패키지 파트 '{name_str}'를 읽을 수 없습니다."
-            ))
-        })?;
-        parts.push((name_str, data));
+        parts.push((name_str, entry.data.as_slice()));
     }
 
     let part_sizes: HashMap<&str, usize> = parts.iter().map(|(p, d)| (*p, d.len())).collect();
@@ -1300,7 +1295,7 @@ pub fn validate_ooxml_package(bytes: &[u8]) -> Result<OoxmlIntegrityReport, Cons
             continue;
         }
         report.xml_part_count += 1;
-        let Ok(xml) = std::str::from_utf8(data.as_ref()) else {
+        let Ok(xml) = std::str::from_utf8(data) else {
             report.push(
                 OoxmlIntegrityCheck::XmlWellFormedness,
                 *path,

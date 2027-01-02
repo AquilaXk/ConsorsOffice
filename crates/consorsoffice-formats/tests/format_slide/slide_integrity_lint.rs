@@ -3,7 +3,7 @@
 //! 2. 5-part OOXML package integrity validator (`validate_ooxml_package`) for PPTX and DOCX
 //! 3. PPTX `master_layout_id` and `placeholder_idx` XML emission & round-trip preservation
 
-use consorsoffice_formats::slide_engine::open_pptx5_session;
+use consorsoffice_formats::slide_engine::open_pptx_oss;
 use consorsoffice_formats::{
     deflate_raw, deflate_zlib, lint_slide_deck, lint_slide_deck_with_config,
     validate_ooxml_package, ColorScheme, ConsorsOfficeError, DeckSettings, DocumentFormat,
@@ -596,7 +596,7 @@ fn validate_ooxml_package_catches_check1_zip_structure_and_pd262_bounds() {
 
     // 2. Case-insensitive duplicate part names
     let tiny = b"<a/>".as_slice();
-    let crc = pptx5::opc::crc32_checksum(tiny);
+    let crc = IeeeCrc32::checksum(tiny);
     let dup_zip = build_raw_zip(&[
         ("ppt/Slide1.xml", 0, tiny, tiny.len() as u32, crc),
         ("ppt/slide1.xml", 0, tiny, tiny.len() as u32, crc),
@@ -616,7 +616,7 @@ fn validate_ooxml_package_catches_check1_zip_structure_and_pd262_bounds() {
     // 4. Compression ratio bomb (>100:1)
     let bomb_plain = vec![0u8; 512 * 1024];
     let bomb_comp = deflate_raw(&bomb_plain);
-    let bomb_crc = pptx5::opc::crc32_checksum(&bomb_plain);
+    let bomb_crc = IeeeCrc32::checksum(&bomb_plain);
     let bomb_zip = build_raw_zip(&[(
         "ppt/slides/slide1.xml",
         8,
@@ -946,11 +946,11 @@ fn pptx_master_layout_id_and_placeholder_idx_roundtrip() {
         "missing right body placeholder tag: {slide1_xml}"
     );
 
-    // 5-part integrity & pptx5 session must both pass
+    // 5-part integrity & OSS slide parser must both pass
     let integrity = validate_ooxml_package(&pptx).expect("integrity check");
     assert!(integrity.valid, "{:?}", integrity.issues);
-    let sess = open_pptx5_session(&pptx).expect("open pptx5 session");
-    assert_eq!(sess.slide_count(), 2);
+    let pres = open_pptx_oss(&pptx).expect("open oss presentation");
+    assert_eq!(pres.slide_count(), 2);
 
     // Read-back preserves canonical master_layout_id and placeholder_idx
     let reopened = OoxmlCodec::unpack_pptx_rich(&pptx).expect("unpack pptx");

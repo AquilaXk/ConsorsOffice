@@ -777,7 +777,6 @@ dependencies = [
  "pgx2-snappy",
  "pgx2-table",
  "pgx2-wire",
- "pptx5",
  "proptest",
  "quick-xml",
  "rust_xlsxwriter",
@@ -4495,101 +4494,6 @@ name = "powerfmt"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
-
-[[package]]
-name = "pptx5"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1a146e59a819cf78ba1a0bf3747664c2adc48471a098b998aa32d912ada048e5"
-dependencies = [
- "pptx5-engine",
- "pptx5-geom",
- "pptx5-layout",
- "pptx5-model",
- "pptx5-opc",
- "pptx5-query",
- "pptx5-raster",
- "pptx5-xml",
-]
-
-[[package]]
-name = "pptx5-engine"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "683a7b2da3f53b114f73dab2322baf3b7b3b1d6ea23f7e025d1bf586c4f6eddf"
-dependencies = [
- "pptx5-geom",
- "pptx5-layout",
- "pptx5-model",
- "pptx5-opc",
- "pptx5-query",
- "pptx5-raster",
- "pptx5-xml",
-]
-
-[[package]]
-name = "pptx5-geom"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e2ff4b5b50f990eb1d7bf6359d267bf0c890ff6fc93190520f29f1b6bc5f292"
-dependencies = [
- "pptx5-xml",
-]
-
-[[package]]
-name = "pptx5-layout"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0d9994ee6fd2a649741d8c6d5a9bae1c5a9f0a8a5c33a0bf99c6129a84ad08b"
-dependencies = [
- "pptx5-geom",
- "pptx5-model",
- "pptx5-xml",
-]
-
-[[package]]
-name = "pptx5-model"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2ad4be63c1419ce45ec5354ba1d89cbb1f56bbbc542a3d071421408ea8ea707"
-dependencies = [
- "pptx5-geom",
- "pptx5-xml",
-]
-
-[[package]]
-name = "pptx5-opc"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96599a42180c461c55a5d4d14ae6965d1905685622b22c57ae55a3a933ae58e1"
-
-[[package]]
-name = "pptx5-query"
-version = "0.9.6"
-dependencies = [
- "pptx5-geom",
- "pptx5-layout",
- "pptx5-model",
-]
-
-[[package]]
-name = "pptx5-raster"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8a1b16be8cc1cc1693a4e20e5a71468a4d29012ae120615ca7e3b7f009a532af"
-dependencies = [
- "pptx5-geom",
- "pptx5-layout",
- "pptx5-model",
- "pptx5-opc",
- "pptx5-xml",
-]
-
-[[package]]
-name = "pptx5-xml"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b791e1b3be35d2ca34d6430e2a01a00297d30e9d7a4c0bafb75ca7a33067b2a9"
 
 [[package]]
 name = "precomputed-hash"

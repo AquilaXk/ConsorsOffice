@@ -296,6 +296,8 @@ pub struct PictureModel {
     pub natural_width_px: u32,
     pub natural_height_px: u32,
     pub opacity: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub src_rect: Option<[i32; 4]>,
 }
 
 /// Any renderable element on a slide.

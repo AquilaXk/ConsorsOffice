@@ -40,6 +40,27 @@ jobs:
       - name: Install Linux build and WebDriver dependencies
         uses: ./.github/actions/install-linux-deps
 
+      - name: Install CJK fonts for readable failure captures
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          max_attempts=3
+          for attempt in $(seq 1 "$max_attempts"); do
+            if [ "$attempt" -eq 1 ]; then
+              if sudo timeout -k 10 240 apt-get install -y --no-install-recommends --fix-missing fonts-noto-cjk; then
+                exit 0
+              fi
+            elif sudo timeout -k 10 120 apt-get update -qq && sudo timeout -k 10 240 apt-get install -y --no-install-recommends --fix-missing fonts-noto-cjk; then
+              exit 0
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "fonts-noto-cjk install failed after ${max_attempts} attempts" >&2
+              exit 1
+            fi
+            echo "fonts-noto-cjk attempt ${attempt}/${max_attempts} failed; refreshing index and retrying..." >&2
+            sleep $((attempt * 5))
+          done
+
       - name: Setup Node.js for the editor bundle and WebdriverIO
         uses: ./.github/actions/setup-node-ci
         with:

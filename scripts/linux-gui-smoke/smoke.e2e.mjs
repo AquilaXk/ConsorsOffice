@@ -21,10 +21,46 @@ async function saveState() {
   return (await browser.$("#eo-titlebar-save-state").getAttribute("data-save-state").catch(() => "")) || "";
 }
 
+/**
+ * Reads visible text via DOM `textContent` after verifying layout visibility.
+ * WebKitGTK WebDriver's `getElementText()` returns `""` for flex spans styled with
+ * `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (such as
+ * `#eo-titlebar-filename` and `#status-command-feedback`), even when painted on screen.
+ * Fails closed to `""` when the element is missing, hidden, or has a zero-area box.
+ */
+async function visibleText(selector) {
+  const text = await browser
+    .execute((sel) => {
+      const el = document.querySelector(sel);
+      if (!el || !el.isConnected) return "";
+      const style = window.getComputedStyle(el);
+      if (
+        !style ||
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        style.visibility === "collapse"
+      ) {
+        return "";
+      }
+      for (let node = el; node; node = node.parentElement) {
+        if (node.hidden) return "";
+        const nodeStyle = node === el ? style : window.getComputedStyle(node);
+        if (!nodeStyle || nodeStyle.display === "none" || Number.parseFloat(nodeStyle.opacity) <= 0) {
+          return "";
+        }
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return "";
+      return el.textContent ?? "";
+    }, selector)
+    .catch(() => "");
+  return typeof text === "string" ? text : "";
+}
+
 describe("Linux GUI smoke: fixture open, edit, save, reopen", () => {
   it("opens the copied fixture through the desktop shell", async () => {
     await waitForEditorText("Hello Open XML");
-    const title = await browser.$("#eo-titlebar-filename").getText();
+    const title = await visibleText("#eo-titlebar-filename");
     assert.equal(title.trim(), SMOKE_FILE_NAME);
     assert.equal(sha256(fs.readFileSync(fixturePath())), sourceHash, "opening must not rewrite the fixture");
   });
@@ -44,7 +80,7 @@ describe("Linux GUI smoke: fixture open, edit, save, reopen", () => {
   it("saves back to the opened fixture in place", async () => {
     await browser.$("#eo-quick-save").click();
     await browser.waitUntil(async () => {
-      const feedback = (await browser.$("#status-command-feedback").getText().catch(() => "")) || "";
+      const feedback = await visibleText("#status-command-feedback");
       return feedback.includes("문서 저장 완료") && (await saveState()) === "saved";
     }, {
       timeout: 60000,
@@ -58,7 +94,7 @@ describe("Linux GUI smoke: fixture open, edit, save, reopen", () => {
   it("reopens the saved fixture and sees the edit", async () => {
     await browser.reloadSession();
     await waitForEditorText(EDIT_MARKER);
-    const title = await browser.$("#eo-titlebar-filename").getText();
+    const title = await visibleText("#eo-titlebar-filename");
     assert.equal(title.trim(), SMOKE_FILE_NAME);
     assert.ok((await editorText()).includes(EDIT_MARKER), "the reopened document keeps the saved edit");
   });

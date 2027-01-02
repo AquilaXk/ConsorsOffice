@@ -9,10 +9,10 @@
 use crate::pdf_edit_budget::{Deadline, MAX_FORM_FIELDS, MAX_TOTAL_ANNOTS, MAX_WIDGET_OVERLAYS};
 use crate::pdf_edit_forms::{
     allocate_field_name, build_button_ap_streams, build_widget_ap, first_button_on_state,
-    match_field_role, match_generic_field, new_widget_rect, read_inherited_field,
-    resolve_button_value, resolve_choice_value, validate_text_max_len, widget_cache_key,
-    write_merged_widget, FormRole, InheritedField, PageGeom, SavedValue, WidgetAp, WidgetCacheKey,
-    DEFAULT_DA, EO_LABELED_TAG,
+    is_button_off_alias, match_field_role, match_generic_field, new_widget_rect,
+    read_inherited_field, resolve_button_value, resolve_choice_value, validate_text_max_len,
+    widget_cache_key, write_merged_widget, FormRole, InheritedField, PageGeom, SavedValue,
+    WidgetAp, WidgetCacheKey, DEFAULT_DA, EO_LABELED_TAG, FF_RADIO,
 };
 use crate::pdf_edit_incremental_locks::{
     collect_field_name_parts, collect_lock_rule_from_lock, extract_sig_restrictions,
@@ -184,6 +184,7 @@ pub(crate) fn apply_incremental_forms(
         viewer_draws_untouched: false,
         locked_field_modified: false,
         field_count: sigs.sig_field_count,
+        radio_targets: HashMap::new(),
     };
 
     update_existing_widgets(
@@ -234,6 +235,7 @@ struct FormUpdateState {
     viewer_draws_untouched: bool,
     locked_field_modified: bool,
     field_count: usize,
+    radio_targets: HashMap<String, (String, bool)>,
 }
 
 #[expect(
@@ -292,6 +294,13 @@ fn update_existing_widgets(
                 make_overlay,
                 state,
             )?;
+        }
+    }
+    for (name, (requested, matched)) in &state.radio_targets {
+        if !is_button_off_alias(requested) && !matched {
+            return Err(format!(
+                "PDF 라디오 버튼 필드 '{name}'에 허용되지 않은 상태('{requested}')입니다."
+            ));
         }
     }
     Ok(())
@@ -362,7 +371,19 @@ fn update_existing_widget(
             }
         }
         let resolved = resolve_button_value(&field, request.value.as_str())?;
-        let is_radio = (field.flags & (1 << 15)) != 0;
+        let is_radio = (field.flags & FF_RADIO) != 0;
+        if is_radio {
+            let entry = state
+                .radio_targets
+                .entry(field.full_name.clone())
+                .or_insert_with(|| (request.value.clone(), false));
+            if resolved.as_slice() != b"Off" {
+                entry.1 = true;
+            }
+        }
+        let update_owner_v = !is_radio
+            || resolved.as_slice() != b"Off"
+            || is_button_off_alias(request.value.as_str());
         let on_name = if resolved.as_slice() != b"Off" {
             resolved.clone()
         } else {
@@ -394,9 +415,12 @@ fn update_existing_widget(
             if let Some((owner_id, owner_dict)) =
                 find_value_owner(pdf, annot, annot_id, &sigs.sig_field_ids)?
             {
-                let owner_val = load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
-                owner_val.set(b"V", encoded_v);
                 remove_child_v = owner_id != annot_id;
+                if update_owner_v || owner_id == annot_id {
+                    let owner_val =
+                        load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+                    owner_val.set(b"V", encoded_v);
+                }
             }
             let annot_val = load_obj_val(pdf, annot_id, annot, modified_objs, budget)?;
             if remove_child_v {
@@ -411,9 +435,11 @@ fn update_existing_widget(
                 if let Some((owner_id, owner_dict)) =
                     find_parent_owner(pdf, annot, &sigs.sig_field_ids)?
                 {
-                    let owner_val =
-                        load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
-                    owner_val.set(b"V", encoded_v);
+                    if update_owner_v {
+                        let owner_val =
+                            load_obj_val(pdf, owner_id, &owner_dict, modified_objs, budget)?;
+                        owner_val.set(b"V", encoded_v);
+                    }
                     inline_val.remove(b"V");
                 }
             } else {

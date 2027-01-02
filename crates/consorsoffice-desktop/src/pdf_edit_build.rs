@@ -189,7 +189,7 @@ pub fn build(
     };
     let parsed = parse_used(sources, pages, deadline)?;
     let placements = place_all(&parsed, pages, deadline)?;
-    let mut carry = Carry::plan(&parsed, pages, deadline)?;
+    let mut carry = Carry::plan_with_redactions(&parsed, pages, &redactions_by_page, deadline)?;
 
     let mut next = Ref::new(1);
     let (catalog_ref, tree_ref, info_ref) = (next.bump(), next.bump(), next.bump());
@@ -282,6 +282,7 @@ pub fn build(
             (plan.source, plan.index),
             &copied.objects,
             &mut total_annots,
+            page_redacts,
         )?;
         page_annots[n].extend(carried);
         if let (Some(markup), Some(cache)) = (&overlay.markup, interp_caches.get(&plan.source)) {
@@ -321,6 +322,7 @@ pub fn build(
         &mut page_annots,
         &overlay.form,
         &overlay.fields,
+        &redactions_by_page,
         make_overlay,
         &mut total_annots,
         deadline,

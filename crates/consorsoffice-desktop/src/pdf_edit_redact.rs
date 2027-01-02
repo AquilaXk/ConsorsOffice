@@ -1435,4 +1435,169 @@ mod tests {
             "page past document page count must fail closed"
         );
     }
+
+    #[test]
+    fn redaction_strips_acroform_widgets_and_carried_annotations_inside_region() {
+        use pdf_writer::types::{AnnotationFlags, AnnotationType, FieldType};
+
+        let mut pdf = Pdf::new();
+        let cat = Ref::new(1);
+        let pages = Ref::new(2);
+        let font = Ref::new(3);
+        let page = Ref::new(4);
+        let cs = Ref::new(5);
+        let w_secret = Ref::new(6);
+        let w_secret_ap = Ref::new(7);
+        let w_keep = Ref::new(8);
+        let ft_secret = Ref::new(9);
+        let ft_secret_ap = Ref::new(10);
+        let ft_keep = Ref::new(11);
+
+        {
+            let mut c = pdf.catalog(cat);
+            c.pages(pages);
+            c.form()
+                .fields([w_secret, w_keep])
+                .default_appearance(Str(b"/F1 10 Tf 0 g"));
+        }
+        pdf.pages(pages).kids([page]).count(1);
+        pdf.type1_font(font).base_font(WName(b"Helvetica"));
+
+        let mut page_cs = Content::new();
+        page_cs
+            .begin_text()
+            .set_font(WName(b"F1"), 12.0)
+            .next_line(50.0, 200.0)
+            .show(Str(b"KEEP_OUTSIDE_TEXT"))
+            .end_text();
+        pdf.stream(cs, &page_cs.finish());
+
+        // Confidential /Tx AcroForm widget inside redaction rect [40, 600, 260, 640]
+        {
+            let mut ap_cs = Content::new();
+            ap_cs
+                .begin_text()
+                .set_font(WName(b"F1"), 10.0)
+                .next_line(2.0, 4.0)
+                .show(Str(b"SECRET_FORM_AP"))
+                .end_text();
+            let ap_bytes = ap_cs.finish();
+            let mut fx = pdf.form_xobject(w_secret_ap, &ap_bytes);
+            fx.bbox(Rect::new(0.0, 0.0, 200.0, 24.0));
+            fx.resources().fonts().pair(WName(b"F1"), font);
+            fx.finish();
+
+            let mut f = pdf.form_field(w_secret);
+            f.field_type(FieldType::Text)
+                .partial_name(TextStr("ssn_field"))
+                .text_value(TextStr("SECRET_FORM_SSN"))
+                .vartext_default_appearance(Str(b"/F1 10 Tf 0 g"));
+            let mut a = f.into_annotation();
+            a.subtype(AnnotationType::Widget)
+                .rect(Rect::new(50.0, 610.0, 250.0, 634.0))
+                .flags(AnnotationFlags::PRINT)
+                .page(page);
+            a.appearance().normal().stream(w_secret_ap);
+        }
+
+        // Kept /Tx AcroForm widget outside redaction rect
+        {
+            let mut f = pdf.form_field(w_keep);
+            f.field_type(FieldType::Text)
+                .partial_name(TextStr("public_field"))
+                .text_value(TextStr("KEEP_FORM_VALUE"))
+                .vartext_default_appearance(Str(b"/F1 10 Tf 0 g"));
+            f.into_annotation()
+                .subtype(AnnotationType::Widget)
+                .rect(Rect::new(50.0, 300.0, 250.0, 324.0))
+                .flags(AnnotationFlags::PRINT)
+                .page(page);
+        }
+
+        // Confidential carried FreeText annotation inside redaction rect with /AP stream
+        {
+            let mut ap_cs = Content::new();
+            ap_cs
+                .begin_text()
+                .set_font(WName(b"F1"), 10.0)
+                .next_line(2.0, 4.0)
+                .show(Str(b"SECRET_FREETEXT_AP"))
+                .end_text();
+            let ap_bytes = ap_cs.finish();
+            let mut fx = pdf.form_xobject(ft_secret_ap, &ap_bytes);
+            fx.bbox(Rect::new(0.0, 0.0, 180.0, 24.0));
+            fx.resources().fonts().pair(WName(b"F1"), font);
+            fx.finish();
+
+            let mut a = pdf.annotation(ft_secret);
+            a.pair(WName(b"Subtype"), WName(b"FreeText"));
+            a.rect(Rect::new(60.0, 605.0, 240.0, 629.0))
+                .contents(TextStr("SECRET_FREETEXT_BODY"))
+                .flags(AnnotationFlags::PRINT)
+                .page(page);
+            a.appearance().normal().stream(ft_secret_ap);
+        }
+
+        // Kept carried FreeText annotation outside redaction rect
+        {
+            let mut a = pdf.annotation(ft_keep);
+            a.pair(WName(b"Subtype"), WName(b"FreeText"));
+            a.rect(Rect::new(60.0, 350.0, 240.0, 374.0))
+                .contents(TextStr("KEEP_FREETEXT_BODY"))
+                .flags(AnnotationFlags::PRINT)
+                .page(page);
+        }
+
+        let mut p = pdf.page(page);
+        p.parent(pages)
+            .media_box(Rect::new(0.0, 0.0, 595.0, 842.0))
+            .contents(cs)
+            .annotations([w_secret, w_keep, ft_secret, ft_keep]);
+        p.resources().fonts().pair(WName(b"F1"), font);
+        p.finish();
+        let src = pdf.finish();
+
+        let mut session = EditSession::open(src, &engine()).expect("open");
+        session
+            .set_redactions(&[WireRedaction {
+                page: 1,
+                x: 40.0,
+                y: 600.0,
+                width: 220.0,
+                height: 40.0,
+                verify_zero_residual: true,
+            }])
+            .expect("set redactions");
+        let built = session.render(None, &engine()).expect("redacted");
+
+        for secret in [
+            b"SECRET_FORM_SSN".as_slice(),
+            b"SECRET_FORM_AP".as_slice(),
+            b"SECRET_FREETEXT_BODY".as_slice(),
+            b"SECRET_FREETEXT_AP".as_slice(),
+        ] {
+            assert!(
+                !built.bytes.windows(secret.len()).any(|w| w == secret),
+                "redacted widget/carried annotation bytes leaked: {}",
+                String::from_utf8_lossy(secret)
+            );
+        }
+
+        let extracted = extract_page_text(&built.bytes, 0);
+        assert!(extracted.contains("KEEP_OUTSIDE_TEXT"), "{extracted}");
+        assert!(
+            built
+                .bytes
+                .windows(b"KEEP_FORM_VALUE".len())
+                .any(|w| w == b"KEEP_FORM_VALUE"),
+            "non-overlapping form widget must be preserved"
+        );
+        assert!(
+            built
+                .bytes
+                .windows(b"KEEP_FREETEXT_BODY".len())
+                .any(|w| w == b"KEEP_FREETEXT_BODY"),
+            "non-overlapping carried annotation must be preserved"
+        );
+    }
 }

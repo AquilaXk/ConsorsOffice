@@ -90,13 +90,25 @@ pub struct Carry {
 
 impl Carry {
     /// Looks at the pages in `pages` and at the catalog of every source they come from.
+    #[cfg(test)]
     pub fn plan(
         parsed: &BTreeMap<usize, ReadPdf>,
         pages: &[PagePlan],
         deadline: &Deadline,
     ) -> Result<Self, String> {
+        Self::plan_with_redactions(parsed, pages, &HashMap::new(), deadline)
+    }
+
+    /// Looks at the pages in `pages` and catalogs while excluding indirect roots of carried
+    /// annotations that are completely stripped by redaction rectangles on every kept placement.
+    pub fn plan_with_redactions(
+        parsed: &BTreeMap<usize, ReadPdf>,
+        pages: &[PagePlan],
+        redactions_by_page: &HashMap<usize, Vec<[f32; 4]>>,
+        deadline: &Deadline,
+    ) -> Result<Self, String> {
         let mut carry = Self::default();
-        carry.scan_pages(parsed, pages, deadline)?;
+        carry.scan_pages(parsed, pages, redactions_by_page, deadline)?;
         carry.scan_catalogs(parsed, pages)?;
         for roots in carry.roots.values_mut() {
             let mut seen = HashSet::new();
@@ -110,6 +122,7 @@ impl Carry {
         &mut self,
         parsed: &BTreeMap<usize, ReadPdf>,
         pages: &[PagePlan],
+        redactions_by_page: &HashMap<usize, Vec<[f32; 4]>>,
         deadline: &Deadline,
     ) -> Result<(), String> {
         let mut lost = Lost::new();
@@ -118,24 +131,39 @@ impl Carry {
                 deadline.check()?;
             }
             let key = (plan.source, plan.index);
-            if self.annots.contains_key(&key) {
-                continue;
+            if !self.annots.contains_key(&key) {
+                let pdf = parsed
+                    .get(&plan.source)
+                    .ok_or("쪽의 원본 PDF가 없습니다.")?;
+                let page = pdf.pages().get(plan.index).ok_or("없는 쪽을 가리킵니다.")?;
+                let found = scan_page(
+                    pdf,
+                    page,
+                    &mut self.budget,
+                    &mut self.file_attachments,
+                    &mut lost,
+                )?;
+                self.annots.insert(key, found);
             }
-            let pdf = parsed
-                .get(&plan.source)
-                .ok_or("쪽의 원본 PDF가 없습니다.")?;
-            let page = pdf.pages().get(plan.index).ok_or("없는 쪽을 가리킵니다.")?;
-            let found = scan_page(
-                pdf,
-                page,
-                &mut self.budget,
-                &mut self.file_attachments,
-                &mut lost,
-            )?;
-            for value in &found {
-                self.add_roots(plan.source, value);
+            let page_redacts = redactions_by_page.get(&n).map_or(&[][..], Vec::as_slice);
+            let surviving_refs: Vec<ObjRef> = self
+                .annots
+                .get(&key)
+                .into_iter()
+                .flatten()
+                .filter(|value| !carried_annot_intersects(value, page_redacts))
+                .flat_map(|value| {
+                    let mut found = Vec::new();
+                    value.refs(&mut found);
+                    found
+                })
+                .collect();
+            if !surviving_refs.is_empty() {
+                self.roots
+                    .entry(plan.source)
+                    .or_default()
+                    .extend(surviving_refs);
             }
-            self.annots.insert(key, found);
         }
         if !lost.is_empty() {
             self.warnings.push(lost_sentence(&lost));
@@ -207,7 +235,8 @@ impl Carry {
         self.catalog_signed
     }
 
-    /// Writes the carried annotations of page `index` of `source` and returns their references.
+    /// Writes the carried annotations of page `index` of `source` and returns their references,
+    /// stripping any annotation whose rectangle intersects `redact_rects`.
     pub fn write_page_annots(
         &mut self,
         out: &mut Pdf,
@@ -215,12 +244,16 @@ impl Carry {
         (source, index): (usize, usize),
         copies: &Copies,
         total_annots: &mut usize,
+        redact_rects: &[[f32; 4]],
     ) -> Result<Vec<Ref>, String> {
         let Some(found) = self.annots.get(&(source, index)) else {
             return Ok(Vec::new());
         };
         let mut written = Vec::with_capacity(found.len());
         for annot in found {
+            if carried_annot_intersects(annot, redact_rects) {
+                continue;
+            }
             self.written_nodes = self.written_nodes.saturating_add(annot.node_count());
             if self.written_nodes > MAX_CARRIED_NODES {
                 return Err(Refused::Total.sentence("주석"));
@@ -353,6 +386,47 @@ pub fn catalog_declares_signature(pdf: &ReadPdf) -> bool {
     }
     crate::pdf_edit_incremental_forms::inspect_tags_and_sigs(pdf)
         .is_ok_and(|info| info.sigs.sig_field_count > 0)
+}
+
+/// Returns true when a carried annotation dictionary intersects any redaction rectangle on the
+/// page (Fail-Closed: if `redact_rects` is non-empty and the annotation lacks a valid `/Rect`,
+/// returns `true` so it is omitted from the redacted page).
+fn carried_annot_intersects(annot: &Value, redact_rects: &[[f32; 4]]) -> bool {
+    if redact_rects.is_empty() {
+        return false;
+    }
+    let Value::Dict(entries) = annot else {
+        return true;
+    };
+    let Some((_, Value::Array(items))) = entries.iter().find(|(k, _)| k.as_slice() == b"Rect")
+    else {
+        return true;
+    };
+    if items.len() != 4 {
+        return true;
+    }
+    let mut coords = [0.0f32; 4];
+    for (slot, item) in coords.iter_mut().zip(items) {
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "PDF annotation integer coordinates fit f32"
+        )]
+        let v = match *item {
+            Value::Real(f) if f.is_finite() => f,
+            Value::Int(i) => i as f32,
+            _ => return true,
+        };
+        *slot = v;
+    }
+    let rect = [
+        coords[0].min(coords[2]),
+        coords[1].min(coords[3]),
+        coords[0].max(coords[2]),
+        coords[1].max(coords[3]),
+    ];
+    redact_rects
+        .iter()
+        .any(|&r| crate::pdf_edit_redact::rects_intersect(rect, r))
 }
 
 /// The sentence for a signature the full rewrite cannot carry when no page widget was counted.

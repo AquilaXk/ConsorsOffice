@@ -26,7 +26,7 @@ const MAX_NAME_CHARS: usize = 256;
 pub(crate) const DEFAULT_DA: &[u8] = b"/Helv 10 Tf 0 g";
 pub(crate) const EO_LABELED_TAG: &str = "eo_labeled";
 /// PDF Field Flags bits (ISO 32000-1 Table 226 & 228).
-const FF_RADIO: u32 = 1 << 15;
+pub(crate) const FF_RADIO: u32 = 1 << 15;
 const FF_PUSHBUTTON: u32 = 1 << 16;
 const FF_EDIT: u32 = 1 << 18;
 
@@ -126,6 +126,7 @@ pub fn process_forms(
     page_annots: &mut [Vec<Ref>],
     form: &WireForm,
     fields: &[WireFormField],
+    redactions_by_page: &HashMap<usize, Vec<[f32; 4]>>,
     make_overlay: &mut OverlayMaker<'_>,
     total_annots: &mut usize,
     deadline: &Deadline,
@@ -157,6 +158,10 @@ pub fn process_forms(
         )]
         let (dx, dy) = (-(crop.x0 as f32), -(crop.y0 as f32));
 
+        let page_redacts = redactions_by_page
+            .get(&out_idx)
+            .map_or(&[][..], Vec::as_slice);
+
         for annot in annots.iter::<Dict<'_>>() {
             if annot.get::<Name<'_>>(b"Subtype").as_ref().map(Name::as_str) != Some("Widget") {
                 continue;
@@ -164,6 +169,12 @@ pub fn process_forms(
             let Some(rect) = read_shifted_rect(&annot, dx, dy) else {
                 continue;
             };
+            if page_redacts
+                .iter()
+                .any(|&r| crate::pdf_edit_redact::rects_intersect(rect, r))
+            {
+                continue;
+            }
             let Some(mut field) = read_inherited_field(&annot)? else {
                 skipped_fields += 1;
                 continue;
@@ -1367,6 +1378,35 @@ mod tests {
                     .any(|(n, ft, v, _)| n == "custom_tag" && ft == "Ch" && v == "직접입력"),
                 "tagged={tagged}: {widgets:?}"
             );
+
+            // Selecting the first radio widget ("OptA") must keep shared parent /V == "/OptA"
+            // instead of letting the second unselected sibling ("OptB") overwrite /V with /Off.
+            let mut s_first_radio =
+                EditSession::open(multi_type_acroform_pdf(tagged), &eng).expect("open");
+            s_first_radio
+                .set_form_fields(&[WireFormField {
+                    name: "plan_tier".into(),
+                    value: "OptA".into(),
+                }])
+                .expect("set OptA");
+            let built_first = s_first_radio.render(None, &eng).expect("render OptA");
+            let radio_widgets: Vec<_> = read_page_widgets(&built_first.bytes)
+                .into_iter()
+                .filter(|(n, ft, _, _)| n.starts_with("plan_tier") && ft == "Btn")
+                .collect();
+            assert_eq!(radio_widgets.len(), 2, "tagged={tagged}: {radio_widgets:?}");
+            assert!(
+                radio_widgets
+                    .iter()
+                    .any(|(_, _, v, a)| v == "/OptA" && a == "/OptA"),
+                "tagged={tagged}: OptA widget must have /V=/OptA and /AS=/OptA: {radio_widgets:?}"
+            );
+            assert!(
+                radio_widgets.iter().any(|(_, _, v, a)| {
+                    a == "/Off" && (!tagged || v == "/OptA")
+                }),
+                "tagged={tagged}: unselected sibling must keep /AS=/Off without clobbering parent /V=/OptA: {radio_widgets:?}"
+            );
         }
     }
 
@@ -1411,6 +1451,18 @@ mod tests {
             assert!(
                 s4.render(None, &eng).is_err(),
                 "invalid checkbox state must fail"
+            );
+
+            // /Btn radio group with unknown state name refused on both rewrite & incremental paths
+            let mut s5 = EditSession::open(multi_type_acroform_pdf(tagged), &eng).unwrap();
+            s5.set_form_fields(&[WireFormField {
+                name: "plan_tier".into(),
+                value: "BOGUS".into(),
+            }])
+            .unwrap();
+            assert!(
+                s5.render(None, &eng).is_err(),
+                "tagged={tagged}: invalid radio state must fail closed"
             );
         }
     }

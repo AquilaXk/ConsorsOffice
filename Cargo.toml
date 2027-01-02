@@ -45,19 +45,19 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 # version each, so the lock file holds one copy of every PDF crate the workspace names.
 pdf-writer = "0.12"
 rhwp = { version = "0.9.3", default-features = false }
-pgx2 = { version = "2.0.0", default-features = false, features = ["crypto", "legacy09", "layout", "pdf", "raster", "chart", "equation", "calc"] }
-pgx2-container = "2.0.0"
-pgx2-contracts = "2.0.0"
-pgx2-crypto = "2.0.0"
-pgx2-edit = "2.0.0"
-pgx2-image = "2.0.0"
-pgx2-layout = "2.0.0"
-pgx2-legacy09 = "2.0.0"
-pgx2-model = "2.0.0"
-pgx2-raster = "2.0.0"
-pgx2-snappy = "2.0.0"
-pgx2-table = "2.0.0"
-pgx2-wire = "2.0.0"
+pgx2 = { version = "2.1.0", default-features = false, features = ["crypto", "legacy09", "layout", "pdf", "raster", "chart", "equation", "calc"] }
+pgx2-container = "2.1.0"
+pgx2-contracts = "2.1.0"
+pgx2-crypto = "2.1.0"
+pgx2-edit = "2.1.0"
+pgx2-image = "2.1.0"
+pgx2-layout = "2.1.0"
+pgx2-legacy09 = "2.1.0"
+pgx2-model = "2.1.0"
+pgx2-raster = "2.1.0"
+pgx2-snappy = "2.1.0"
+pgx2-table = "2.1.0"
+pgx2-wire = "2.1.0"
 calamine = { version = "0.41", default-features = false }
 ironcalc_base = { version = "0.10", default-features = false }
 rust_xlsxwriter = { version = "0.109", default-features = false }

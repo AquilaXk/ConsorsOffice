@@ -23,6 +23,7 @@ use crate::{CellMerge, ConsorsOfficeError, TableCellLink};
 use super::read_media::{
     image_equation_text, is_image_equation, standalone_equation_text, PageImages,
 };
+use super::read_style::decode_tsp_color_rgb;
 use super::wire_ext::{
     decode_ref_bytes, msg_f32_any, msg_opt_string, msg_ref, msg_sub, msg_subs, msg_text, AttrTable,
     ObjectIndex,
@@ -434,8 +435,9 @@ fn decode_apple_v5_cell(buf: &[u8], pos: usize) -> Option<DecodedCellRaw> {
             3 => string_key = Some(read_u32_le(field, 0)?),
             4 => rich_text_key = Some(read_u32_le(field, 0)?),
             5 => cell_style_key = Some(read_u32_le(field, 0)?),
-            // Format keys in IWA BNC v5 live in bits 13..=17 (currency=14, number=13, date=15, duration=16, control=17)
-            13..=16 => {
+            // Format keys in IWA BNC v5 live in bits 13..=18
+            // (number=13, currency=14, date=15, duration=16, text/control=17, bool=18)
+            13..=16 | 18 => {
                 if format_key.is_none() {
                     format_key = Some(read_u32_le(field, 0)?);
                 }
@@ -544,16 +546,8 @@ fn decode_stroke_edge(stroke_bytes: &[u8]) -> TableBorderEdge {
             let rgb = msg_sub(&msg, 1)
                 .ok()
                 .flatten()
-                .and_then(|c| {
-                    let r = c.get_f32(3)?;
-                    let g = c.get_f32(4)?;
-                    let b = c.get_f32(5)?;
-                    if !(r.is_finite() && g.is_finite() && b.is_finite()) {
-                        return None;
-                    }
-                    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
-                    Some((to_u8(r) << 16) | (to_u8(g) << 8) | to_u8(b))
-                })
+                .and_then(|c| decode_tsp_color_rgb(&c))
+                .map(|[r, g, b]| (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b))
                 .unwrap_or(0);
             let kind = if ptype == Some(0) {
                 let dash = pat.get_f32(4).or_else(|| {
@@ -607,6 +601,14 @@ fn decode_cell_style_fill(objects: &ObjectIndex<'_>, style_id: u64) -> Option<Ce
     let props = msg_sub(msg, 11).ok().flatten()?;
     let fill = msg_sub(&props, 1).ok().flatten()?;
     let color = msg_sub(&fill, 1).ok().flatten()?;
+    if let Some([r, g, b]) = decode_tsp_color_rgb(&color) {
+        let a = color.get_f32(6).unwrap_or(1.0);
+        if !a.is_finite() || a <= 0.0 {
+            return None;
+        }
+        let rgb = (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b);
+        return Some(CellFill::solid(rgb));
+    }
     let r = color.get_f32(3).or_else(|| color.get_f32(1))?;
     let g = color.get_f32(4).or_else(|| color.get_f32(2))?;
     let b = color.get_f32(5).or_else(|| color.get_f32(3))?;

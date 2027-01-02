@@ -2461,8 +2461,9 @@ fn build_pages_package(
     root_msg.set_f32(35, bottom_pt);
     root_msg.set_f32(36, header_pt);
     root_msg.set_f32(37, footer_pt);
-    root_msg.set_bool(38, true);
-    root_msg.set_bool(39, true);
+    root_msg.set_f32(38, 1.0);
+    root_msg.set_bool(39, false);
+    root_msg.set_varint(42, u64::from(w_pt > h_pt));
     root_msg.set_str(44, PAPER_NAME);
     w.doc_objects.insert(
         0,

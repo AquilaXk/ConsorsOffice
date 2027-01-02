@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 use pgx2_model::{
+    decode_section_background_color, decode_section_first_page_hides_header_footer,
     MSG_ANNOTATION_AUTHOR, MSG_CHANGE, MSG_COLUMN_STYLE, MSG_COMMENT, MSG_COMMENT_STORAGE,
     MSG_DRAWABLE_ATTACHMENT, MSG_EQUATION_ARCHIVE, MSG_FLOATING_DRAWABLES, MSG_FOOTNOTE_ATTACHMENT,
     MSG_HEADER_FOOTER_FRAGMENT, MSG_HYPERLINK_FIELD, MSG_IMAGE, MSG_LIST_STYLE, MSG_SECTION,
@@ -179,6 +180,7 @@ struct SectionInfo {
     first_tpl: Option<u64>,
     even_tpl: Option<u64>,
     odd_tpl: Option<u64>,
+    background_color: Option<u32>,
 }
 
 struct Reader<'a> {
@@ -1638,22 +1640,25 @@ impl<'a> Reader<'a> {
         }
         let mut out = Vec::with_capacity(pairs.len());
         for (_, id) in pairs {
-            let Some(m) = self
-                .objects
-                .get_typed(id, MSG_SECTION)
-                .and_then(|o| o.primary_message())
-            else {
+            let Some(sec_obj) = self.objects.get_typed(id, MSG_SECTION) else {
+                continue;
+            };
+            let Some(m) = sec_obj.primary_message() else {
                 continue;
             };
             let flag = |f: u32| m.get_varint(f).unwrap_or(0) != 0;
+            let background_color = decode_section_background_color(sec_obj)
+                .filter(|c| c.a > 0)
+                .map(|c| (u32::from(c.r) << 16) | (u32::from(c.g) << 8) | u32::from(c.b));
             out.push(SectionInfo {
                 inherits_header_footer: flag(17),
                 first_page_different: flag(18),
                 even_odd_different: flag(19),
-                hides_first_page: flag(28),
+                hides_first_page: decode_section_first_page_hides_header_footer(sec_obj),
                 first_tpl: msg_ref(m, 23).filter(|id| *id != 0),
                 even_tpl: msg_ref(m, 24).filter(|id| *id != 0),
                 odd_tpl: msg_ref(m, 25).filter(|id| *id != 0),
+                background_color,
             });
         }
         out
@@ -1846,6 +1851,9 @@ impl<'a> Reader<'a> {
             ..RichPageFrame::default()
         };
         let sections = self.read_sections(body);
+        if let Some(bg) = sections.first().and_then(|s| s.background_color) {
+            frame.page_color = Some(bg);
+        }
         let unreferenced = self.unreferenced_templates(&sections);
         if let Some(sec0) = sections
             .first()

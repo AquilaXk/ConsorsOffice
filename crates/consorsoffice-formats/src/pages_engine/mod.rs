@@ -686,7 +686,6 @@ pub(crate) fn decode_all_iwa_objects_bounded(
     budget: &SecurityBudget,
 ) -> Result<Vec<ArchiveObject>, ConsorsOfficeError> {
     let max_entry = budget.max_entry_bytes();
-    let max_nodes = budget.max_object_graph_nodes();
     let mut remaining_bytes = budget.max_total_bytes();
     let mut objects = Vec::new();
     let components = std::mem::take(&mut pkg.iwa_components);
@@ -724,11 +723,10 @@ pub(crate) fn decode_all_iwa_objects_bounded(
                 ));
             }
         };
-        if objects.len().saturating_add(decoded_objs.len()) > max_nodes {
-            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                "Pages 개체 수 한도 초과".to_string(),
-            ));
-        }
+        let next_nodes = objects.len().saturating_add(decoded_objs.len());
+        budget
+            .check_object_graph_nodes(next_nodes)
+            .map_err(|ref err| map_budget_error(err))?;
         objects.extend(decoded_objs);
     }
     Ok(objects)

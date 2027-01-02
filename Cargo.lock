@@ -3713,9 +3713,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pgx2"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c579c183e542095e8097c481aab025dfdfa6a517806aadf56c22afb25d832fa4"
+checksum = "9da7c54180ca0620102174d3da89a2c3cb848d6626203262e5183e5aeab651f5"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -3740,18 +3740,18 @@ dependencies = [
 
 [[package]]
 name = "pgx2-calc"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "30f663d18e0ff1fb4f5f652ef4bc62224d7befcea60be5c67f5b0319507f6926"
+checksum = "4ccf8a9ba3fa3214c103c014b2dabde799e6095c50a845b080f2c49e15280be9"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-chart"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a12b171e358dee5ad71634a14e8e6c7749b6018fed4391c3e2c05a5d16f34ab4"
+checksum = "03fee79c350b772d059d55ee4f6db5fd9f8fd6df9b2f0c90227cd2f6bb11f370"
 dependencies = [
  "pgx2-calc",
  "pgx2-contracts",
@@ -3760,9 +3760,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-container"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "46c7adfc012419eccd16fa0b613a220a1ef4923108406762836c08ff4d436512"
+checksum = "fdfa435654d3cf78525c1f3fe3ae0b64ace29bd2b2f279cfe123c12dea8b3928"
 dependencies = [
  "pgx2-contracts",
  "pgx2-snappy",
@@ -3771,24 +3771,24 @@ dependencies = [
 
 [[package]]
 name = "pgx2-contracts"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "44abe0d50c6738e1f773ef642e82199386ec3e9e97e98469c5363eb08b8e22a0"
+checksum = "7eab994b7c7c63a064bf75decfb74de0ca13cc0c812433109c507da645c46164"
 
 [[package]]
 name = "pgx2-crypto"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf0aad3286798118ea76ecd14885c8fac4f1b61068140ce40eae298a864ddbef"
+checksum = "19f40d3fe2b930e57611e763b45664cecf06b599787cdf3fa00720fc8ea26eba"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-drawable"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b21a5a6197fa05f3344f00f3ac0557af243dac0cf5d0b6e086fde6e669bc6f6"
+checksum = "3e1c3b97c29dec0f05a09d126b4f9079c84abd01b8488ea7d4c11d282edde683"
 dependencies = [
  "pgx2-contracts",
  "pgx2-image",
@@ -3797,9 +3797,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-edit"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bd4c0c6bd5c4fb2a4230ba531b319d198ff99da232f4009b2ce5b213a37314fd"
+checksum = "69ac92c35b87dd455e1ea5b782e70746ea62538b92bb579672b9806f5c03f3ad"
 dependencies = [
  "pgx2-model",
  "pgx2-wire",
@@ -3807,36 +3807,36 @@ dependencies = [
 
 [[package]]
 name = "pgx2-equation"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f8e98c1dcce9c1569ab0b573bf737ec17dd1612baf89630669a0056dcd050df6"
+checksum = "3b9133d32269ad22b41e9dde1754b8aa012e0fc05b76bc10d646a2f9da393e9a"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-font"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f21b243df7dcfb9f173ec7dc630f8b47f9d678af79bb9a2cd75e09666b8b7c8c"
+checksum = "b9073e5dadb0fc30f6a45f864e023abd72644ad00d89afb99ef2ce62685db60a"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-image"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d9a02b5c9157135ad6ee47e6f59c7c45f620f43c8b45719bdd69f03c1edbbc9"
+checksum = "66343a7edc4af6ea1bf1b6103aae37144157e6a5771844f2e5da1da7be0a5cdc"
 dependencies = [
  "pgx2-contracts",
 ]
 
 [[package]]
 name = "pgx2-layout"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c12b319d35f54f644adf516007a683f5ce4e44758eb98b17a0c180beec6d362f"
+checksum = "fffc97893e9c0963025c40bde5623eeb577b772f62593a1b45588311968abf4d"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -3854,9 +3854,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-legacy09"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6129f72f0a62a8e17ccef6dca11e2ded934e122ac2f09914bc52dfc79137a365"
+checksum = "1a7b2d169af9bbb676166de1c6395e656edf6f0eae3c31404a09ff2fe7f2a3b8"
 dependencies = [
  "pgx2-chart",
  "pgx2-container",
@@ -3868,9 +3868,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-model"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e1be148b02e7cd510b8e97329e84520234cd80fb78644df6f1f14015f711aa2"
+checksum = "26418045ed606d0e3aad3b71dbe05f5777db5242d4f7693ebe3461d419b98ff1"
 dependencies = [
  "pgx2-calc",
  "pgx2-chart",
@@ -3885,9 +3885,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-pdf"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a2e47bd24ae1e9dddf14f40e9928b4af5e34bad449f09d874f135cd75ef1872"
+checksum = "c558fbad6e5972e99ccaff8918cadb679862bcb75c106f0e75c4ff0a4f834d95"
 dependencies = [
  "pgx2-chart",
  "pgx2-contracts",
@@ -3903,9 +3903,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-raster"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02426047053af6c94127fbefcd3cfeea8e43727455867873bd96dafd18cb2281"
+checksum = "c14c46a441ad8ee0cd0f8f533e9cb4e7c36077457d14ab8c5b3eed8f614288f7"
 dependencies = [
  "pgx2-chart",
  "pgx2-contracts",
@@ -3921,9 +3921,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-shaping"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4213361eded8e81ffd84994deda57c3b53009bbf8b107507f4068cf02c7643ce"
+checksum = "f87ec5ffa24f713e1e9bcdb4242d118ae79af3ae5a1e2bf2aebcb1d9973038b0"
 dependencies = [
  "pgx2-contracts",
  "pgx2-font",
@@ -3931,15 +3931,15 @@ dependencies = [
 
 [[package]]
 name = "pgx2-snappy"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65503c8d56c996017f1c7d7a03376d48c8ed94c98afac6fe1895a5b3ec043553"
+checksum = "407ae86348ad648e9fb33c5587a6e2ab124418c6297186a9aa00705d6bae5b40"
 
 [[package]]
 name = "pgx2-table"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2dd295427d1c584229b2df4fc6bc53164cbdde5b7a2a0db7515e1798de4deee9"
+checksum = "852e8cf4a434e3cd03d266fa8636bd50b799a56cc03f8b9ac2b21edcbfc4eb0c"
 dependencies = [
  "pgx2-calc",
  "pgx2-contracts",
@@ -3948,9 +3948,9 @@ dependencies = [
 
 [[package]]
 name = "pgx2-wire"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ab7d8605cb7a1bedbf5e8874261049005388ad31fb14becced7cc00603a4e23b"
+checksum = "513a03bc81d35d9aaa7d987bb0d59d1665d29089b5c64fece6342a36fa89e012"
 dependencies = [
  "pgx2-snappy",
 ]

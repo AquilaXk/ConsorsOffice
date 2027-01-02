@@ -129,16 +129,60 @@ pub(crate) struct Fmt {
     pub tracking_permille: Option<i64>,
 }
 
-pub(crate) fn color_hex(color: &RawMessage) -> Option<String> {
-    let mut hex = [0u8; 6];
-    for (i, field) in [3u32, 4, 5].into_iter().enumerate() {
-        let v = color.get_f32(field)?;
-        if !v.is_finite() {
+/// Decodes a `TSP.Color` protobuf message to sRGB bytes, handling Display P3 (`f12 == 2`)
+/// via `pgx2_contracts::display_p3_to_srgb`, CMYK (`model == 2`), and Grayscale (`model == 3`).
+pub(crate) fn decode_tsp_color_rgb(color: &RawMessage) -> Option<[u8; 3]> {
+    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * COLOR_CHANNEL_MAX).round() as u8;
+    let model = color.get_varint(1).unwrap_or(1);
+    if model == 3 {
+        let w = color.get_f32(11)?;
+        if !w.is_finite() {
             return None;
         }
-        let byte = (v.clamp(0.0, 1.0) * COLOR_CHANNEL_MAX).round() as usize;
-        hex[i * 2] = HEX_UPPER[byte >> 4];
-        hex[i * 2 + 1] = HEX_UPPER[byte & 0x0F];
+        let g = to_u8(w);
+        return Some([g, g, g]);
+    }
+    if model == 2 {
+        let c = color.get_f32(7)?;
+        let m = color.get_f32(8)?;
+        let y = color.get_f32(9)?;
+        let k = color.get_f32(10)?;
+        if !(c.is_finite() && m.is_finite() && y.is_finite() && k.is_finite()) {
+            return None;
+        }
+        let (c, m, y, k) = (
+            c.clamp(0.0, 1.0),
+            m.clamp(0.0, 1.0),
+            y.clamp(0.0, 1.0),
+            k.clamp(0.0, 1.0),
+        );
+        return Some([
+            to_u8((1.0 - c) * (1.0 - k)),
+            to_u8((1.0 - m) * (1.0 - k)),
+            to_u8((1.0 - y) * (1.0 - k)),
+        ]);
+    }
+    let r = color.get_f32(3)?;
+    let g = color.get_f32(4)?;
+    let b = color.get_f32(5)?;
+    if !(r.is_finite() && g.is_finite() && b.is_finite()) {
+        return None;
+    }
+    let (sr, sg, sb) = if color.get_varint(12) == Some(2) {
+        pgx2_contracts::display_p3_to_srgb(r, g, b)
+    } else {
+        (r, g, b)
+    };
+    Some([to_u8(sr), to_u8(sg), to_u8(sb)])
+}
+
+pub(crate) fn color_hex(color: &RawMessage) -> Option<String> {
+    let rgb = decode_tsp_color_rgb(color)?;
+    let mut hex = [0u8; 6];
+    for (i, byte) in rgb.into_iter().enumerate() {
+        let b = usize::from(byte);
+        hex[i * 2] = HEX_UPPER[b >> 4];
+        hex[i * 2 + 1] = HEX_UPPER[b & 0x0F];
     }
     Some(String::from_utf8(hex.to_vec()).unwrap_or_default())
 }

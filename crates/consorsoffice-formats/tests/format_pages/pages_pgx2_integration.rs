@@ -530,3 +530,265 @@ fn cumulative_iwa_decompression_above_pd262_budget_fails_closed() {
         "expected ResourceBudgetExceeded for cumulative IWA > 256 MiB, got {err:?}"
     );
 }
+
+#[test]
+fn pgx2_2_1_lzfse_collab_components_skip_and_preserve_while_rendering_iwa_fails_closed() {
+    let base = pack_pages(&sample_doc("협업 LZFSE 본문")).expect("pack base");
+    let mut entries: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&base, &ZipSecurityPolicy::default())
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect();
+    let lzfse_ops = b"bvx2\x10\x00\x00\x00collab-ops-payload".to_vec();
+    let lzfse_act = b"bvxn\x08\x00\x00\x00activity-stream".to_vec();
+    entries.push(("Index/OperationStorage.iwa".to_string(), lzfse_ops.clone()));
+    entries.push(("Index/ActivityStream.iwa".to_string(), lzfse_act.clone()));
+    let collab_zip = ZipArchiveCodec::pack(&entries).expect("pack collab zip");
+
+    let decoded = UniversalFormatConverter::decode_rich(&collab_zip, Some("collab.pages"))
+        .expect("LZFSE collaboration components must be skipped cleanly");
+    let DecodedContent::Document(doc) = decoded.content else {
+        panic!("expected document");
+    };
+    let text: String = doc
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("협업 LZFSE 본문"), "{text}");
+
+    let preserved = pack_pages_preserving(&sample_doc("보존 본문"), Some(&collab_zip), false)
+        .expect("preserving save must keep LZFSE collab components");
+    let out_entries: BTreeMap<String, Vec<u8>> =
+        ZipArchiveCodec::unpack(&preserved, &ZipSecurityPolicy::default())
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect();
+    assert_eq!(
+        out_entries.get("Index/OperationStorage.iwa"),
+        Some(&lzfse_ops)
+    );
+    assert_eq!(
+        out_entries.get("Index/ActivityStream.iwa"),
+        Some(&lzfse_act)
+    );
+
+    // Corrupt/LZFSE-prefixed rendering IWA (`Index/Document.iwa`) MUST fail closed.
+    let bad_doc_entries: Vec<(String, Vec<u8>)> = entries
+        .into_iter()
+        .map(|(k, v)| {
+            if k == "Index/Document.iwa" {
+                (k, b"bvx2corrupt-rendering-doc".to_vec())
+            } else {
+                (k, v)
+            }
+        })
+        .collect();
+    let bad_zip = ZipArchiveCodec::pack(&bad_doc_entries).expect("pack corrupt doc zip");
+    let err = UniversalFormatConverter::decode_rich(&bad_zip, Some("corrupt-lzfse.pages"));
+    assert!(
+        err.is_err(),
+        "LZFSE-prefixed rendering Index/Document.iwa must fail closed, got {err:?}"
+    );
+}
+
+#[test]
+fn pgx2_2_1_tp_document_canonical_fields_and_orientation_roundtrip() {
+    let budget = consorsoffice_formats::pages_engine::consorsoffice_pgx2_budget();
+
+    let portrait_bytes = pack_pages(&sample_doc("세로 문서")).expect("pack portrait");
+    let mut portrait_doc =
+        pgx2_model::PagesDocument::open_zip_bytes_with_budget(&portrait_bytes, &budget)
+            .expect("open portrait");
+    let portrait_props = portrait_doc
+        .tp_document_properties(&budget)
+        .expect("portrait tp_document_properties");
+    assert!((portrait_props.page_scale - 1.0).abs() < 1e-4);
+    assert!(!portrait_props.lays_out_body_vertically);
+    assert_eq!(
+        portrait_props.orientation,
+        pgx2_model::PageOrientation::Portrait
+    );
+
+    let mut landscape = sample_doc("가로 문서");
+    landscape.page_frame.paper = Some(consorsoffice_formats::RichPaper {
+        width: 16_838,
+        height: 11_906,
+    });
+    let landscape_bytes = pack_pages(&landscape).expect("pack landscape");
+    let mut landscape_doc =
+        pgx2_model::PagesDocument::open_zip_bytes_with_budget(&landscape_bytes, &budget)
+            .expect("open landscape");
+    let landscape_props = landscape_doc
+        .tp_document_properties(&budget)
+        .expect("landscape tp_document_properties");
+    assert!((landscape_props.page_scale - 1.0).abs() < 1e-4);
+    assert!(!landscape_props.lays_out_body_vertically);
+    assert_eq!(
+        landscape_props.orientation,
+        pgx2_model::PageOrientation::Landscape
+    );
+}
+
+#[test]
+fn pgx2_2_1_section_background_and_display_p3_cmyk_gray_colors_decode_safely() {
+    let mut doc = sample_doc("색상 및 구역 배경 테스트");
+    if let RichBlock::Paragraph(p) = &mut doc.blocks[0] {
+        p.runs = vec![
+            RichRun {
+                text: "P3".to_string(),
+                color: Some("D93326".to_string()),
+                ..RichRun::default()
+            },
+            RichRun {
+                text: "CMYK".to_string(),
+                color: Some("00FF00".to_string()),
+                ..RichRun::default()
+            },
+            RichRun {
+                text: "GRAY".to_string(),
+                color: Some("0000FF".to_string()),
+                ..RichRun::default()
+            },
+            RichRun {
+                text: "NAN".to_string(),
+                color: Some("112233".to_string()),
+                ..RichRun::default()
+            },
+        ];
+    }
+    let packed = pack_pages(&doc).expect("pack");
+    let budget = consorsoffice_formats::pages_engine::consorsoffice_pgx2_budget();
+    let mut pkg =
+        pgx2_container::PagesPackage::from_zip_bytes_with_budget(&packed, &budget).expect("open");
+
+    // Patch section background color (`f30`) via `pgx2_model::set_section_object_background_color`.
+    {
+        let doc_slot = pkg
+            .iwa_components
+            .get_mut("Index/Document.iwa")
+            .expect("Document.iwa");
+        let objs = doc_slot.decode_mut().expect("decode doc");
+        let sec = objs
+            .iter_mut()
+            .find(|o| o.primary_type() == Some(pgx2_model::MSG_SECTION))
+            .expect("section object");
+        pgx2_model::set_section_object_background_color(
+            sec,
+            Some(pgx2_model::RgbaColor {
+                r: 0xFF,
+                g: 0xF3,
+                b: 0xCD,
+                a: 0xFF,
+            }),
+        );
+    }
+
+    // Patch the 4 character styles in `Index/DocumentStylesheet.iwa` to test Display P3 (`f12=2`),
+    // CMYK (`model=2`), Grayscale (`model=3`), and NaN fail-closed handling.
+    {
+        let style_slot = pkg
+            .iwa_components
+            .get_mut("Index/DocumentStylesheet.iwa")
+            .expect("DocumentStylesheet.iwa");
+        let objs = style_slot.decode_mut().expect("decode stylesheet");
+        let mut color_styles: Vec<&mut pgx2_wire::ArchiveObject> = objs
+            .iter_mut()
+            .filter(|o| {
+                o.primary_type() == Some(pgx2_model::MSG_CHAR_STYLE)
+                    && o.primary_message()
+                        .and_then(|m| m.get_bytes(11))
+                        .and_then(|b| pgx2_wire::RawMessage::decode(b).ok())
+                        .and_then(|p| p.get_bytes(7).map(|_| ()))
+                        .is_some()
+            })
+            .collect();
+        assert_eq!(color_styles.len(), 4, "expected 4 colored char styles");
+
+        // 0: Display P3 (0.85, 0.20, 0.15, f12=2) -> red expands vs raw sRGB
+        let mut p3 = pgx2_wire::RawMessage::default();
+        p3.set_varint(1, 1);
+        p3.set_f32(3, 0.85);
+        p3.set_f32(4, 0.20);
+        p3.set_f32(5, 0.15);
+        p3.set_f32(6, 1.0);
+        p3.set_varint(12, 2);
+
+        // 1: CMYK cyan (C=1, M=0, Y=0, K=0) -> sRGB #00FFFF
+        let mut cmyk = pgx2_wire::RawMessage::default();
+        cmyk.set_varint(1, 2);
+        cmyk.set_f32(7, 1.0);
+        cmyk.set_f32(8, 0.0);
+        cmyk.set_f32(9, 0.0);
+        cmyk.set_f32(10, 0.0);
+        cmyk.set_f32(6, 1.0);
+
+        // 2: Grayscale 0.5 -> sRGB #808080
+        let mut gray = pgx2_wire::RawMessage::default();
+        gray.set_varint(1, 3);
+        gray.set_f32(11, 0.5);
+        gray.set_f32(6, 1.0);
+
+        // 3: NaN RGB -> fail closed to None
+        let mut bad = pgx2_wire::RawMessage::default();
+        bad.set_varint(1, 1);
+        bad.set_f32(3, f32::NAN);
+        bad.set_f32(4, 0.5);
+        bad.set_f32(5, 0.5);
+
+        for (style_obj, new_color) in color_styles.iter_mut().zip([p3, cmyk, gray, bad]) {
+            let msg = style_obj.primary_message_mut().unwrap();
+            let mut props = pgx2_wire::RawMessage::decode(msg.get_bytes(11).unwrap()).unwrap();
+            props.set_bytes(7, new_color.encode());
+            msg.set_bytes(11, props.encode());
+        }
+    }
+
+    let patched_zip = pkg.to_zip_bytes().expect("repack");
+    let decoded =
+        UniversalFormatConverter::decode_rich(&patched_zip, Some("p3-bg.pages")).expect("decode");
+    let DecodedContent::Document(out_doc) = decoded.content else {
+        panic!("expected document");
+    };
+    assert_eq!(out_doc.page_frame.page_color, Some(0xFFF3CD));
+
+    let RichBlock::Paragraph(p) = &out_doc.blocks[0] else {
+        panic!("expected paragraph");
+    };
+    let color_of = |txt: &str| {
+        p.runs
+            .iter()
+            .find(|r| r.text == txt)
+            .and_then(|r| r.color.clone())
+    };
+    let p3_hex = color_of("P3").expect("Display P3 color");
+    let p3_r = u8::from_str_radix(&p3_hex[0..2], 16).unwrap();
+    let p3_g = u8::from_str_radix(&p3_hex[2..4], 16).unwrap();
+    assert!(
+        p3_r > 217 && p3_g < 51,
+        "Display P3 red should expand R (>217) and pull down G (<51), got #{p3_hex}"
+    );
+    assert_eq!(color_of("CMYK").as_deref(), Some("00FFFF"));
+    assert_eq!(color_of("GRAY").as_deref(), Some("808080"));
+    // NaN character color fails closed to None and inherits the default paragraph color ("000000").
+    assert_eq!(color_of("NAN").as_deref(), Some("000000"));
+}
+
+#[test]
+fn pgx2_2_1_object_graph_node_budget_enforced_fail_closed() {
+    let packed = pack_pages(&sample_doc("개체 수 상한 테스트")).expect("pack");
+    let tight = consorsoffice_formats::pages_engine::consorsoffice_pgx2_budget()
+        .try_with_max_object_graph_nodes(2)
+        .expect("valid tight node cap");
+    let err = consorsoffice_formats::pages_engine::inspect_iwa_objects_with_budget(&packed, &tight);
+    assert!(
+        matches!(err, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
+        "expected ResourceBudgetExceeded when object count exceeds max_object_graph_nodes, got {err:?}"
+    );
+}

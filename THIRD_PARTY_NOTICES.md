@@ -1362,7 +1362,7 @@ SOFTWARE.
 
 ## pgx2 (MIT, PD-954)
 
-Source: https://github.com/AquilaXk/pgx2 (crates.io version `2.0.0`, `Cargo.lock` checksum `c579c183e542095e8097c481aab025dfdfa6a517806aadf56c22afb25d832fa4`).
+Source: https://github.com/AquilaXk/pgx2 (crates.io version `2.1.0`, `Cargo.lock` checksum `9da7c54180ca0620102174d3da89a2c3cb848d6626203262e5183e5aeab651f5`).
 Used by `crates/consorsoffice-formats/src/pages_engine/` as the pure-Rust Pages core engine (container, wire, snappy, crypto, legacy '09, model, table, chart, equation, calc, layout, raster, PDF).
 
 ```text

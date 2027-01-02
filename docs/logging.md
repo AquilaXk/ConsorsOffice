@@ -6,19 +6,22 @@
 
 - **Rust 실행 파일**: 별도 로깅 크레이트(`log`·`tracing` 등)를 쓰지 않는다. 표준 출력(`println!`)은 사용자가 요청한 CLI 결과와 스모크 요약에만 쓰고, 진단·실패 문구는 표준 오류(`eprintln!`)로 보낸다. 로그 수준 필터와 타임스탬프는 없다.
 - **앱 WebUI (`crates/consorsoffice-app/ui/`, `vendor/` 제외)**: `console.*` 호출이 0건이다. 사용자에게 보여 줄 실패는 토스트·상태 표시줄·대화상자로 전달한다.
-- **한글 편집기 프레임 (`apps/hwp-studio/src/`)**: 복구 가능한 실패만 `console.warn` 21회, `console.error` 4회로 남긴다(16개 파일, 총 25회). `console.log`·`console.info`·`console.debug`·`console.trace`는 쓰지 않는다.
+- **한글 편집기 프레임 (`apps/hwp-studio/src/`)**: 복구 가능한 실패만 `console.warn` 21회, `console.error` 6회로 남긴다(18개 파일, 총 27회). `console.log`·`console.info`·`console.debug`·`console.trace`는 쓰지 않는다.
 - **macOS Quick Look 확장 (`apps/quicklook/Sources/`)**: OSLog `Logger` 2개로 3회 기록한다. `info`는 미리보기 준비의 쪽 수·바이트 수, `warning`은 건너뛴 이유 코드만 남기며 모두 `privacy: .public` 스칼라다. `print`·`NSLog`·`os_log` 직접 호출은 없고 파일 이름·경로·문서 내용은 기록하지 않는다.
 - **PDF 편집 워커**: 자식 프로세스의 표준 오류는 `Stdio::null()`로 버리고, 셸은 고정 문장만 받는다(PD-170). 워커 안의 파서 오류 상세는 페이지나 로그로 나가지 않는다.
 
 ### Rust 실행 파일
 
-Rust 실행 파일의 로그·CLI 출력 지점은 36개 파일이다.
+Rust 실행 파일의 로그·CLI 출력 지점은 47개 파일이다.
 
 | 파일 | 채널 |
 | :--- | :--- |
+| `crates/consorsoffice-app/src/copilot/wire.rs` | stderr(Copilot HTTP/네트워크 진단) |
 | `crates/consorsoffice-app/src/http_server.rs` | stdout(`--serve` 주소·안내), stderr(바인드 오류) |
-| `crates/consorsoffice-app/src/hwp_session.rs` | stderr(네이티브 HWP 워커 패닉 격리) |
+| `crates/consorsoffice-app/src/hwp_session.rs` | stderr(네이티브 HWP 워커 패닉 격리·세션 진단) |
 | `crates/consorsoffice-app/src/main.rs` | stdout(도움말·자체 점검·검사 JSON·부트스트랩), stderr(사용법·명령 오류) |
+| `crates/consorsoffice-app/src/render_engine_ipc.rs` | stderr(렌더 엔진 IPC 직렬화 진단) |
+| `crates/consorsoffice-app/src/sheet_session_json.rs` | stderr(시트 세션 JSON 직렬화 진단) |
 | `crates/consorsoffice-desktop/src/confirm_dialog.rs` | stderr |
 | `crates/consorsoffice-desktop/src/copilot_shared.rs` | stderr |
 | `crates/consorsoffice-desktop/src/doc_hwp.rs` | stderr |
@@ -52,6 +55,14 @@ Rust 실행 파일의 로그·CLI 출력 지점은 36개 파일이다.
 | `crates/consorsoffice-desktop/src/update_install.rs` | stderr |
 | `crates/consorsoffice-desktop/src/user_templates.rs` | stderr |
 | `crates/consorsoffice-desktop/src/window_commands.rs` | stderr |
+| `crates/consorsoffice-formats/src/deflate.rs` | stderr(압축 해제 진단) |
+| `crates/consorsoffice-formats/src/doc_engine/oss_backend/layout.rs` | stderr(문서 레이아웃·렌더 진단) |
+| `crates/consorsoffice-formats/src/hwp_engine/rhwp_compat/error.rs` | stderr(HWP 파서·직렬화 진단) |
+| `crates/consorsoffice-formats/src/ingest_gate.rs` | stderr(입력 상한·게이트 진단) |
+| `crates/consorsoffice-formats/src/sheet_engine/oss_backend/engine.rs` | stderr(시트 파서 진단) |
+| `crates/consorsoffice-formats/src/sheet_engine/oss_backend/writer.rs` | stderr(XLSX 저장 진단) |
+| `crates/consorsoffice-formats/src/slide_engine/media_stream.rs` | stderr(슬라이드 미디어 스트림 진단) |
+| `crates/consorsoffice-formats/src/zip_codec.rs` | stderr(ZIP 코덱 진단) |
 
 stderr 접두사는 `save:`, `open:`, `new document:`, `confirm:`, `doc hwp:`, `doc pdf:`, `fonts:`, `pdf edit:`, `pdf export:`, `recovery:`, `user_templates:`, `single_instance:`, `update check:`, `update install:`, `update download:`, `print_webview:`, `session_end:`, `[menu]`, `recent:`, `window:`, `enterprise policy:`, `copilot-prefs:`, `error:`, `MCP server error:`, `Self-test failed:`, `Inspect error:`, `Bootstrap error:`, `Failed to bind`, `error: port`처럼 어느 영역의 출력인지 드러내는 문자열로 시작한다.
 
@@ -67,8 +78,10 @@ stderr 접두사는 `save:`, `open:`, `new document:`, `confirm:`, `doc hwp:`, `
 | `apps/hwp-studio/src/command/date-time.ts` | 1 | 0 |
 | `apps/hwp-studio/src/command/document-info.ts` | 2 | 0 |
 | `apps/hwp-studio/src/command/file-name.ts` | 1 | 0 |
+| `apps/hwp-studio/src/command/print-pages.ts` | 0 | 1 |
 | `apps/hwp-studio/src/command/safe-cut.ts` | 3 | 0 |
 | `apps/hwp-studio/src/command/section-break.ts` | 1 | 0 |
+| `apps/hwp-studio/src/command/sort-model.ts` | 0 | 1 |
 | `apps/hwp-studio/src/command/sort.ts` | 1 | 0 |
 | `apps/hwp-studio/src/core/font-loader.ts` | 1 | 0 |
 | `apps/hwp-studio/src/core/wasm-bridge.ts` | 1 | 0 |
@@ -76,7 +89,7 @@ stderr 접두사는 `save:`, `open:`, `new document:`, `confirm:`, `doc hwp:`, `
 | `apps/hwp-studio/src/embed/open-pipeline.ts` | 3 | 3 |
 | `apps/hwp-studio/src/main.ts` | 1 | 1 |
 
-16개 파일 25회(`warn` 21, `error` 4)다. 한글 엔진은 네이티브 Rust 세션(`crates/consorsoffice-app/src/hwp_session.rs`)에서 `catch_unwind`로 패닉을 격리하고 구조화된 오류 코드만 반환한다(PD-1095). 문서 바이트·파일 이름·문서 내용은 넣지 않는다. 렌더러 진단 전역(`window.__renderBackend`·`__renderBackendFallbackReason`·`__rendererSelection`)은 `apps/hwp-studio/src/main.ts`의 `import.meta.env.DEV` 분기 안에서만 설정한다.
+18개 파일 27회(`warn` 21, `error` 6)다. 한글 엔진은 네이티브 Rust 세션(`crates/consorsoffice-app/src/hwp_session.rs`)에서 `catch_unwind`로 패닉을 격리하고 구조화된 오류 코드만 반환한다(PD-1095). 문서 바이트·파일 이름·문서 내용은 넣지 않는다. 렌더러 진단 전역(`window.__renderBackend`·`__renderBackendFallbackReason`·`__rendererSelection`)은 `apps/hwp-studio/src/main.ts`의 `import.meta.env.DEV` 분기 안에서만 설정한다.
 
 ### macOS Quick Look
 

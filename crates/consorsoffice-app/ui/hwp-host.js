@@ -801,10 +801,9 @@
         await call("createBlankDocument", { skipUnsavedGuard: true });
         if (stale()) return;
         setStatus("ready");
-      } catch (err) {
+      } catch {
         if (stale()) return;
         closeConnection("연결 실패");
-        if (typeof env.console?.error === "function") env.console.error("[hwp-host] connection failed:", err);
         setStatus("error", MSG_FAILED);
         notify(MSG_FAILED);
       }

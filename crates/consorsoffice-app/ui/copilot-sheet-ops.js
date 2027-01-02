@@ -1067,7 +1067,7 @@
     "sheet.define_named_range", "sheet.set_validation",
   ]);
 
-  const FALLBACK_FORMULA_REF_RE = /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$!])(\$?[A-Za-z]{1,3})(\$?)([1-9]\d{0,6})(?![A-Za-z0-9_(!])/g;
+  const FALLBACK_FORMULA_REF_RE = /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$])(\$?[A-Za-z]{1,3})(\$?)([1-9]\d{0,6})(?![A-Za-z0-9_(!])/g;
 
   function shiftFormulaRelativeRows(formula, rowDelta) {
     if (rowDelta === 0 || typeof formula !== "string" || !formula.startsWith("=")) return formula;

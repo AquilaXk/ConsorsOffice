@@ -148,6 +148,28 @@ test("verifyDocNumbersTool matches reference oracle across multi-table docs with
     `Map index must cut candidateChecks (${res.scanStats.candidateChecks} vs naive candidates=${naiveChecks}, full=${naiveFullTableScans})`,
   );
   assert.ok(res.scanStats.indexLookups > 0, "Map index lookups performed");
+
+  // Negative power-of-two boundary regression: -1024 (-2^10, bucket 10:-65536) vs -1023.9999995 (bucket 9:-131072)
+  // Both directions must match within 1e-6 relative tolerance just like the brute-force oracle.
+  const negBoundaryBlocks = [
+    makePara("음수 경계표"),
+    makeTable([
+      ["항목", "차액", "보정"],
+      ["A", "-512", "-511.9999995"],
+      ["B", "-512", "-512"],
+      ["합계", "-1024", "-1023.9999995"],
+    ]),
+    makePara("차액 합계는 -1023.9999995로 확인되었다."),
+    makePara("보정 합계는 -1024로 확인되었다."),
+  ];
+  const negExtOps = env.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
+    document: { getElementById: (id) => (id === "doc-editor" ? { children: negBoundaryBlocks } : null) },
+    getHwpHost: () => null,
+  });
+  const negRes = await negExtOps.verifyDocNumbersTool("DOC", { startIndex: 0, endIndex: 10 });
+  assert.equal(negRes.ok, true, `negative power-of-two boundary must match in both directions: ${JSON.stringify(negRes.mismatched)}`);
+  assert.equal(negRes.matched.filter((m) => m.kind === "body_vs_table_sum").length, 2);
+  assert.equal(negRes.mismatched.length, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -167,10 +189,11 @@ test("sheet.unmerge_fill shifts relative rows accurately with and without sheet-
     const opsApi = env.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
     const layout = env.__CONSORSOFFICE_SHEET_LAYOUT__;
 
-    // Direct helper test: protects string literals ("A1") and function names (LOG10)
+    // Direct helper test: protects string literals ("A1") and function names (LOG10),
+    // and shifts sheet-prefixed refs (=Sheet2!B2, ='Sheet 2'!B2) consistently with and without sheet-ref-tokens.
     assert.equal(
-      opsApi.shiftFormulaRelativeRows('=LOG10(B2)+$C$2+"A1"+SUM(D2:D$5)', 2),
-      '=LOG10(B4)+$C$2+"A1"+SUM(D4:D$5)',
+      opsApi.shiftFormulaRelativeRows('=LOG10(B2)+$C$2+"A1"+SUM(D2:D$5)+Sheet2!B2+\'Sheet 2\'!E2', 2),
+      '=LOG10(B4)+$C$2+"A1"+SUM(D4:D$5)+Sheet2!B4+\'Sheet 2\'!E4',
       `shiftFormulaRelativeRows with loadRefTokens=${loadRefTokens}`,
     );
 

@@ -1670,8 +1670,8 @@
       if (abs <= 2e-6) keys.push("z");
       if (q === 65536) keys.push(`${exp - 1}:131071`);
       else if (q === 131071) keys.push(`${exp + 1}:65536`);
-      else if (q === -65537) keys.push(`${exp - 1}:-131072`);
-      else if (q === -131072) keys.push(`${exp + 1}:-65537`);
+      else if (q === -65536 || q === -65537) keys.push(`${exp - 1}:-131072`);
+      else if (q === -131072) keys.push(`${exp + 1}:-65536`, `${exp + 1}:-65537`);
       return keys;
     }
 

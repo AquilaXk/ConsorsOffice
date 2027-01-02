@@ -4881,7 +4881,7 @@
     "sheet.define_named_range", "sheet.set_validation",
   ]);
 
-  const FALLBACK_FORMULA_REF_RE = /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$!])(\$?[A-Za-z]{1,3})(\$?)([1-9]\d{0,6})(?![A-Za-z0-9_(!])/g;
+  const FALLBACK_FORMULA_REF_RE = /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$])(\$?[A-Za-z]{1,3})(\$?)([1-9]\d{0,6})(?![A-Za-z0-9_(!])/g;
 
   function shiftFormulaRelativeRows(formula, rowDelta) {
     if (rowDelta === 0 || typeof formula !== "string" || !formula.startsWith("=")) return formula;
@@ -8405,8 +8405,8 @@
       if (abs <= 2e-6) keys.push("z");
       if (q === 65536) keys.push(`${exp - 1}:131071`);
       else if (q === 131071) keys.push(`${exp + 1}:65536`);
-      else if (q === -65537) keys.push(`${exp - 1}:-131072`);
-      else if (q === -131072) keys.push(`${exp + 1}:-65537`);
+      else if (q === -65536 || q === -65537) keys.push(`${exp - 1}:-131072`);
+      else if (q === -131072) keys.push(`${exp + 1}:-65536`, `${exp + 1}:-65537`);
       return keys;
     }
 

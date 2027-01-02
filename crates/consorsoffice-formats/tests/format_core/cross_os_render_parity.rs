@@ -508,4 +508,55 @@ fn adversarial_paint_trees_fail_closed_and_escape_xml_injection() {
 
     let png = render_page_layer_tree_png(&xml_inject_tree, &opts).expect("png with path+text");
     assert!(png.pages[0].png_bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+
+    // 6. SVG byte budget overflow -> Fail-Closed ResourceBudgetExceeded.
+    let tight_svg_opts = DeterministicRenderOptions {
+        max_svg_page_bytes: 256,
+        max_svg_total_bytes: 512,
+        ..DeterministicRenderOptions::default()
+    };
+    assert!(matches!(
+        render_page_layer_tree_svg_with_options(&xml_inject_tree, &tight_svg_opts),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
+
+    // 7. Flattened path segment overflow -> Fail-Closed ResourceBudgetExceeded (no silent truncation).
+    let mut overflow_cmds = Vec::with_capacity(9_001);
+    overflow_cmds.push(PathCommand::MoveTo {
+        to: PointPt::new(1.0, 1.0),
+    });
+    for i in 0..9_000 {
+        let x = 2.0 + f64::from(i % 40);
+        overflow_cmds.push(PathCommand::CubicTo {
+            ctrl1: PointPt::new(x, 4.0),
+            ctrl2: PointPt::new(x + 1.0, 6.0),
+            to: PointPt::new(x + 2.0, 8.0),
+        });
+    }
+    let seg_overflow_tree = PageLayerTree::new(
+        None,
+        vec![PageNode {
+            page_index: 0,
+            width_pt: 200.0,
+            height_pt: 200.0,
+            font_substitutions: vec![],
+            layers: vec![PaintLayer {
+                kind: PaintLayerKind::Body,
+                ops: vec![PaintOp::Path(PathOp {
+                    anchor: SourceAnchor::new("seg-overflow", None),
+                    bbox_pt: RectPt::new(0.0, 0.0, 200.0, 200.0),
+                    commands: overflow_cmds,
+                    fill: None,
+                    stroke: Some(StrokeStyle {
+                        color: ColorRgba::BLACK,
+                        width_pt: 1.0,
+                    }),
+                })],
+            }],
+        }],
+    );
+    assert!(matches!(
+        render_page_layer_tree_png(&seg_overflow_tree, &opts),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
 }

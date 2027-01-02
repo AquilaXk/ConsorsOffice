@@ -22,8 +22,9 @@ pub use raster::{
     render_page_layer_tree_png, render_page_layer_tree_svg,
     render_page_layer_tree_svg_with_options, render_single_page_png, render_single_page_svg,
     validate_page_layer_tree, DeterministicRenderOptions, RenderedPagePng, RenderedPageSvg,
-    RenderedTreePng, RenderedTreeSvg, DEFAULT_RENDER_DPI, MAX_RENDER_DIM_PX, MAX_RENDER_DPI,
-    MAX_RENDER_PIXELS, MIN_RENDER_DPI,
+    RenderedTreePng, RenderedTreeSvg, DEFAULT_RENDER_DPI, MAX_RASTER_PIXEL_OPS_PER_PAGE,
+    MAX_RASTER_SEGMENTS_PER_PAGE, MAX_RASTER_SEGMENTS_PER_PATH, MAX_RENDER_DIM_PX, MAX_RENDER_DPI,
+    MAX_RENDER_PIXELS, MAX_SVG_PAGE_BYTES, MAX_SVG_TOTAL_BYTES, MIN_RENDER_DPI,
 };
 pub use validate::{validate_bounds, PaintIrLimits};
 

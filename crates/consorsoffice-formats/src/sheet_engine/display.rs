@@ -92,6 +92,12 @@ fn current_date_system() -> DateSystem {
     }
 }
 
+/// Converts a spreadsheet serial date number to `(year, month, day)` under the active workbook
+/// date system (`in_date_1904()`).
+pub fn serial_to_ymd_current_system(serial: f64) -> Option<(i32, u32, u32)> {
+    xlsx6::grid::serial_to_ymd_with_system(serial, current_date_system()).ok()
+}
+
 fn find_fill_marker(code: &str, text: &str) -> Option<(usize, char)> {
     // Only inspect the first (positive) section when computing prefix offset.
     let mut in_quotes = false;
@@ -699,5 +705,13 @@ mod interleaved_numfmt_tests {
         let compiled = compile_for_page(&huge);
         assert!(compiled.interleaved.is_none());
         let _ = compiled.format("1");
+    }
+
+    #[test]
+    fn serial_to_ymd_current_system_respects_date_1904_guard() {
+        assert_eq!(serial_to_ymd_current_system(1.0), Some((1900, 1, 1)));
+        let _guard = crate::sheet_engine::enter_date_system(true);
+        assert_eq!(serial_to_ymd_current_system(1.0), Some((1904, 1, 2)));
+        assert_eq!(serial_to_ymd_current_system(f64::NAN), None);
     }
 }

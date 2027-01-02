@@ -47,6 +47,7 @@ test("the fixtures tree keeps the expected top-level entries and no empty or mal
   assert.deepEqual(fs.readdirSync(FIXTURES).sort(compareCodeUnits), [
     "copilot-eval",
     "design-controls",
+    "engine-oracle",
     "pii-scrub-vectors.json",
     "real-corpus",
     "rendering-fidelity",
@@ -158,17 +159,23 @@ test("every literal fixture path in code, tests and workflows exists", () => {
 test("every fixture file is referenced by a manifest or by consumer code", () => {
   const corpusManifest = JSON.parse(fs.readFileSync(path.join(FIXTURES, "real-corpus/manifest.json"), "utf8"));
   const corpusPaths = new Set(corpusManifest.documents.map((entry) => `fixtures/real-corpus/${entry.path}`));
+  const oracleManifest = JSON.parse(fs.readFileSync(path.join(FIXTURES, "engine-oracle/manifest.json"), "utf8"));
+  const oraclePaths = new Set(oracleManifest.documents.map((entry) => entry.path));
   const renderingManifest = JSON.parse(fs.readFileSync(path.join(FIXTURES, "rendering-fidelity/manifest.json"), "utf8"));
   const renderingPaths = new Set(
     Object.values(renderingManifest.fixtures).map((name) => `fixtures/rendering-fidelity/${name}`),
   );
-  const manifests = new Set(["fixtures/real-corpus/manifest.json", "fixtures/rendering-fidelity/manifest.json"]);
+  const manifests = new Set([
+    "fixtures/engine-oracle/manifest.json",
+    "fixtures/real-corpus/manifest.json",
+    "fixtures/rendering-fidelity/manifest.json",
+  ]);
   const consumers = CONSUMER_TEXT.map(([, text]) => text);
 
   const orphans = [];
   for (const file of FIXTURE_FILES) {
     const relPath = rel(file);
-    if (corpusPaths.has(relPath) || renderingPaths.has(relPath)) continue;
+    if (corpusPaths.has(relPath) || oraclePaths.has(relPath) || renderingPaths.has(relPath)) continue;
     if (relPath.startsWith("fixtures/real-corpus/") && relPath !== "fixtures/real-corpus/manifest.json") {
       orphans.push(relPath);
       continue;

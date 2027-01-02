@@ -30,7 +30,6 @@ bench = ["consorsoffice-formats/bench"]
 consorsoffice-formats = { path = "../consorsoffice-formats" }
 getrandom = { workspace = true }
 hmac = { workspace = true }
-xlsx6 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

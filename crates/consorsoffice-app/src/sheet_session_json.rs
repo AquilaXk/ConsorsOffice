@@ -11,9 +11,9 @@ use crate::sheet_session::{
 };
 use crate::ConsorsOfficeIpcRouter;
 use consorsoffice_formats::sheet_engine::{
-    rules::shift_parsed_formula_refs, Axis, AxisBudget, AxisEdit, CellRange, ChangedCell, EditKind,
-    EvaluatedCellValue, FormulaError, PackedCellCoordinate, RecalcOutcome, RecalcSession,
-    TypedCellChange,
+    collect_formula_refs, serial_to_ymd_current_system, validate_formula_syntax, Axis, AxisBudget,
+    AxisEdit, CellRange, ChangedCell, EditKind, EvaluatedCellValue, FormulaError,
+    PackedCellCoordinate, ParsedFormula, RecalcOutcome, RecalcSession, TypedCellChange,
 };
 use consorsoffice_formats::{
     numeric_cell_value, parse_strict_json_borrowed, sheet_name_problem, CellBox, CellValueKind,
@@ -817,8 +817,8 @@ fn parse_vector_op_spec(
                     "수식에 제어 문자를 포함할 수 없습니다.".to_string(),
                 ));
             }
-            xlsx6::formula::parse_formula(formula).map_err(|err| {
-                ConsorsOfficeError::InvalidArgument(format!("수식 구문 오류입니다: {err:?}"))
+            validate_formula_syntax(formula).map_err(|err| {
+                ConsorsOfficeError::InvalidArgument(format!("수식 구문 오류입니다: {err}"))
             })?;
             let guards = parse_vector_guards(obj, outer)?;
             Ok(VectorOpSpec::ApplyRangeFormula {
@@ -1194,12 +1194,7 @@ fn normalize_date_iso(raw: &str) -> Result<String, &'static str> {
     // Serial date number
     if let Some(serial) = numeric_cell_value(t) {
         if (1.0..=2_958_465.0).contains(&serial) {
-            let sys = if consorsoffice_formats::sheet_engine::in_date_1904() {
-                xlsx6::grid::DateSystem::Excel1904
-            } else {
-                xlsx6::grid::DateSystem::Excel1900
-            };
-            if let Ok((y, m, d)) = xlsx6::grid::serial_to_ymd_with_system(serial, sys) {
+            if let Some((y, m, d)) = serial_to_ymd_current_system(serial) {
                 if is_valid_calendar_date(y, m, d) {
                     return Ok(format!("{y:04}-{m:02}-{d:02}"));
                 }
@@ -1452,8 +1447,8 @@ fn expand_vector_op(
                     "벡터 연산 셀 수({count})가 허용 상한({MAX_DRY_RUN_CHANGES}개)을 초과했습니다."
                 )));
             }
-            let parsed = xlsx6::formula::parse_formula(formula).map_err(|err| {
-                ConsorsOfficeError::InvalidArgument(format!("수식 구문 오류입니다: {err:?}"))
+            let parsed = ParsedFormula::parse(formula).map_err(|err| {
+                ConsorsOfficeError::InvalidArgument(format!("수식 구문 오류입니다: {err}"))
             })?;
             let (r0, r1) = (
                 range.start.row().min(range.end.row()),
@@ -1501,7 +1496,7 @@ fn expand_vector_op(
                     let shifted = if dr == 0 && dc == 0 {
                         formula.clone()
                     } else {
-                        shift_parsed_formula_refs(&parsed, dr, dc)
+                        parsed.shift_relative_refs(dr, dc)
                     };
                     changes.push(TypedCellChange {
                         sheet: sheet.clone(),
@@ -3277,85 +3272,6 @@ impl ConsorsOfficeIpcRouter {
             depth: usize,
         }
 
-        fn collect_expr_refs(
-            expr: &xlsx6::formula::Expr,
-            own_sheet: &str,
-            depth: usize,
-            out: &mut Vec<RefNode>,
-            truncated: &mut bool,
-            cap: usize,
-        ) {
-            use xlsx6::formula::{Expr, SheetQual};
-            if out.len() >= cap {
-                *truncated = true;
-                return;
-            }
-            let resolve_sheet = |q: &SheetQual| -> (String, bool) {
-                match q {
-                    SheetQual::Local => (own_sheet.to_string(), false),
-                    SheetQual::Named(name) => {
-                        let cross = !name.eq_ignore_ascii_case(own_sheet);
-                        (name.clone(), cross)
-                    }
-                }
-            };
-            match expr {
-                Expr::Cell(q, a) | Expr::SpillRef(q, a) => {
-                    let (sh, cross) = resolve_sheet(q);
-                    let r = a.addr.row.saturating_sub(1);
-                    let c = u32::from(a.addr.col.saturating_sub(1));
-                    out.push(RefNode {
-                        sheet: sh,
-                        r0: r,
-                        c0: c,
-                        r1: r,
-                        c1: c,
-                        cross_sheet: cross,
-                        depth,
-                    });
-                }
-                Expr::Range(q, a, b) => {
-                    let (sh, cross) = resolve_sheet(q);
-                    let r0 = a.addr.row.min(b.addr.row).saturating_sub(1);
-                    let r1 = a.addr.row.max(b.addr.row).saturating_sub(1);
-                    let c0 = u32::from(a.addr.col.min(b.addr.col).saturating_sub(1));
-                    let c1 = u32::from(a.addr.col.max(b.addr.col).saturating_sub(1));
-                    out.push(RefNode {
-                        sheet: sh,
-                        r0,
-                        c0,
-                        r1,
-                        c1,
-                        cross_sheet: cross,
-                        depth,
-                    });
-                }
-                Expr::Binary(_, l, r) => {
-                    collect_expr_refs(l, own_sheet, depth, out, truncated, cap);
-                    collect_expr_refs(r, own_sheet, depth, out, truncated, cap);
-                }
-                Expr::UnaryNeg(e)
-                | Expr::UnaryPlus(e)
-                | Expr::Percent(e)
-                | Expr::Paren(e)
-                | Expr::ImplicitIntersect(e) => {
-                    collect_expr_refs(e, own_sheet, depth, out, truncated, cap);
-                }
-                Expr::Call(_, args) => {
-                    for arg in args {
-                        collect_expr_refs(arg, own_sheet, depth, out, truncated, cap);
-                    }
-                }
-                Expr::Invoke(f, args) => {
-                    collect_expr_refs(f, own_sheet, depth, out, truncated, cap);
-                    for arg in args {
-                        collect_expr_refs(arg, own_sheet, depth, out, truncated, cap);
-                    }
-                }
-                _ => {}
-            }
-        }
-
         let format_ref_box = |r0: u32, c0: u32, r1: u32, c1: u32| -> String {
             let a = PackedCellCoordinate::new(r0, c0)
                 .map(|c| c.to_a1())
@@ -3390,19 +3306,26 @@ impl ConsorsOfficeIpcRouter {
             if !raw.starts_with('=') {
                 continue;
             }
-            let Ok(ast) = xlsx6::formula::parse_formula(raw) else {
+            let Some((found, hit_cap)) = collect_formula_refs(
+                raw,
+                &sh.name,
+                MAX_TRACE_REFS.saturating_sub(precedents.len()),
+            ) else {
                 continue;
             };
-            let mut found = Vec::new();
-            collect_expr_refs(
-                &ast,
-                &sh.name,
-                depth,
-                &mut found,
-                &mut truncated,
-                MAX_TRACE_REFS.saturating_sub(precedents.len()),
-            );
-            for node in found {
+            if hit_cap {
+                truncated = true;
+            }
+            for item in found {
+                let node = RefNode {
+                    sheet: item.sheet,
+                    r0: item.r0,
+                    c0: item.c0,
+                    r1: item.r1,
+                    c1: item.c1,
+                    cross_sheet: item.cross_sheet,
+                    depth,
+                };
                 let ref_str = format_ref_box(node.r0, node.c0, node.r1, node.c1);
                 if node.cross_sheet {
                     let qual = format!("{}!{ref_str}", node.sheet);
@@ -3453,12 +3376,9 @@ impl ConsorsOfficeIpcRouter {
                     truncated = true;
                     break 'dep_scan;
                 }
-                let Ok(ast) = xlsx6::formula::parse_formula(raw) else {
+                let Some((refs, _)) = collect_formula_refs(raw, &sh.name, 64) else {
                     continue;
                 };
-                let mut refs = Vec::new();
-                let mut dummy_trunc = false;
-                collect_expr_refs(&ast, &sh.name, 1, &mut refs, &mut dummy_trunc, 64);
                 let hits_target = refs.iter().any(|n| {
                     n.sheet.eq_ignore_ascii_case(&target_sheet_name)
                         && (n.r0..=n.r1).contains(&tr)

@@ -1,0 +1,535 @@
+{
+  "schemaVersion": 1,
+  "description": "Step 1/2 30-document Tier-2 engine oracle corpus (7 synthetic KR/CJK OOXML + 23 real-corpus references without duplication).",
+  "total": 30,
+  "counts": {
+    "docx": 10,
+    "pptx": 10,
+    "xlsx": 10
+  },
+  "documents": [
+    {
+      "id": "docx-01",
+      "format": "docx",
+      "path": "fixtures/engine-oracle/corpus/docx/docx-01-kr-multipage-styles.docx",
+      "bytes": 4559,
+      "sha256": "6743e09f40241f4a3d651539d7f3ad2f11fc9414705faa36a5df7a1ffd31b1e1",
+      "origin": "synthetic-kr-ooxml",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "KR/CJK",
+        "multi-page",
+        "styles",
+        "lists",
+        "header/footer",
+        "page-break"
+      ]
+    },
+    {
+      "id": "docx-02",
+      "format": "docx",
+      "path": "fixtures/engine-oracle/corpus/docx/docx-02-kr-complex-table.docx",
+      "bytes": 1591,
+      "sha256": "de9119492b79666ba71d3041419a6e62b4492b36e2e607d3564ea288d621e6d0",
+      "origin": "synthetic-kr-ooxml",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "KR/CJK",
+        "table",
+        "gridSpan/vMerge",
+        "nested-table",
+        "shading"
+      ]
+    },
+    {
+      "id": "docx-03",
+      "format": "docx",
+      "path": "fixtures/engine-oracle/corpus/docx/docx-03-kr-image-footnote.docx",
+      "bytes": 2661,
+      "sha256": "ef26158ec3f9cdb4192bafbe0473622753dfcc95fc06e220f735cb3e0d4e0b8c",
+      "origin": "synthetic-kr-ooxml",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "KR/CJK",
+        "image-png",
+        "footnote",
+        "hyperlink"
+      ]
+    },
+    {
+      "id": "docx-04",
+      "format": "docx",
+      "path": "fixtures/real-corpus/docx/docx-057.docx",
+      "bytes": 32328,
+      "sha256": "b8d9740adbc0dfbed39d833c68979c02d81b5c8b686f8d4f95bc8b2aaabb83c3",
+      "origin": "real-corpus",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "multi-page",
+        "table",
+        "image",
+        "header/footer",
+        "chart",
+        "list",
+        "footnote",
+        "styles"
+      ]
+    },
+    {
+      "id": "docx-05",
+      "format": "docx",
+      "path": "fixtures/real-corpus/docx/docx-040.docx",
+      "bytes": 46459,
+      "sha256": "0c58de6a757f69fef210440bf0e0f95dc018d908401aee866cfbfeca1309d43c",
+      "origin": "real-corpus",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "multi-page",
+        "165-paras",
+        "table-merge",
+        "header/footer",
+        "footnote",
+        "latin-ext"
+      ]
+    },
+    {
+      "id": "docx-06",
+      "format": "docx",
+      "path": "fixtures/real-corpus/docx/docx-026.docx",
+      "bytes": 16017,
+      "sha256": "8f4e499bd93e2a8ec93f44ca6ddf8a9b729c432687977bd314717c6b14b36c68",
+      "origin": "real-corpus",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "omml-math",
+        "table",
+        "styles",
+        "edge-case"
+      ]
+    },
+    {
+      "id": "docx-07",
+      "format": "docx",
+      "path": "fixtures/real-corpus/docx/docx-042.docx",
+      "bytes": 65298,
+      "sha256": "06b63b13f0b78a7179151af52c2282557c1ed204899feee9fcef4ca575344f97",
+      "origin": "real-corpus",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "comments",
+        "image",
+        "table",
+        "styles"
+      ]
+    },
+    {
+      "id": "docx-08",
+      "format": "docx",
+      "path": "fixtures/real-corpus/docx/docx-038.docx",
+      "bytes": 34139,
+      "sha256": "908d3fdd5b961c3bb2c837acee609b5e4396e97945d1f5bd993619df1bf7ca53",
+      "origin": "real-corpus",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "table",
+        "image",
+        "header/footer",
+        "footnote"
+      ]
+    },
+    {
+      "id": "docx-09",
+      "format": "docx",
+      "path": "fixtures/real-corpus/docx/docx-029.docx",
+      "bytes": 17720,
+      "sha256": "7ecad102602586be7f1371f117fc567ea47f3ed0ca703b353e003002f1ff8d3f",
+      "origin": "real-corpus",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "lists",
+        "hyperlinks",
+        "table",
+        "styles"
+      ]
+    },
+    {
+      "id": "docx-10",
+      "format": "docx",
+      "path": "fixtures/real-corpus/docx/docx-052.docx",
+      "bytes": 7600,
+      "sha256": "5f83d21624c27f248f95c5ffcaebbcf176d37179809e53e74fac92a6752cff3e",
+      "origin": "real-corpus",
+      "dumpKind": "writer_layout_dump",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "multi-page",
+        "92-paras",
+        "bullets/numbers",
+        "page-break"
+      ]
+    },
+    {
+      "id": "pptx-01",
+      "format": "pptx",
+      "path": "fixtures/engine-oracle/corpus/pptx/pptx-01-kr-multislide-theme.pptx",
+      "bytes": 9233,
+      "sha256": "da85b11940edc4c647a4fbcf003b97ae471e132b288e8317d3d308a843f3bcfb",
+      "origin": "synthetic-kr-ooxml",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "KR/CJK",
+        "4-slides",
+        "theme",
+        "bullets",
+        "footer"
+      ]
+    },
+    {
+      "id": "pptx-02",
+      "format": "pptx",
+      "path": "fixtures/engine-oracle/corpus/pptx/pptx-02-kr-table-image-grad.pptx",
+      "bytes": 5790,
+      "sha256": "6b29b05d1da697227eb17dfe1a55f76abacf01cca9df07c367d42a4350641709",
+      "origin": "synthetic-kr-ooxml",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "KR/CJK",
+        "2-slides",
+        "table-merge",
+        "gradient",
+        "group-shape",
+        "image-png"
+      ]
+    },
+    {
+      "id": "pptx-03",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-031.pptx",
+      "bytes": 62901,
+      "sha256": "9c3d53afa3115de2ba72ec77637a616aeed505a6ff3b30a46db871c4edd32be5",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "10-slides",
+        "master-styles",
+        "table",
+        "image",
+        "notes",
+        "group",
+        "gradient"
+      ]
+    },
+    {
+      "id": "pptx-04",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-024.pptx",
+      "bytes": 44410,
+      "sha256": "79e1d218bfb2903e8dc8425a6b1997d9c1976f5a5f025bada85b0c47b5777969",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "chart-bar",
+        "table",
+        "theme",
+        "gradient"
+      ]
+    },
+    {
+      "id": "pptx-05",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-023.pptx",
+      "bytes": 43689,
+      "sha256": "faf631199e44a1eb5dae48527d233b3231e67ea0345e93fd0c9306ce5261b570",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "chart-radar",
+        "table",
+        "theme",
+        "edge-case"
+      ]
+    },
+    {
+      "id": "pptx-06",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-029.pptx",
+      "bytes": 55730,
+      "sha256": "ae762899957805da751059c50ae8e770fb97ce5905e6a177b7c9644c4b173d45",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "chart",
+        "image",
+        "table",
+        "group"
+      ]
+    },
+    {
+      "id": "pptx-07",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-025.pptx",
+      "bytes": 45681,
+      "sha256": "a1728e7e6c4cf6470fd2d5cf044b6db008ddb75f512c390ab5bc71bbcf37a909",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "animation",
+        "notes",
+        "image",
+        "table",
+        "group"
+      ]
+    },
+    {
+      "id": "pptx-08",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-007.pptx",
+      "bytes": 31301,
+      "sha256": "3c72f8c73785f45b3698477edba39f0f1bffbff54826566bc368fda453abf300",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "CJK-ZH",
+        "table",
+        "group",
+        "gradient"
+      ]
+    },
+    {
+      "id": "pptx-09",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-026.pptx",
+      "bytes": 47505,
+      "sha256": "54ae7677fd2813a815160cc72bd8960a4e482690dfc369b392868521c9b61549",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "2-slides",
+        "master-footer",
+        "table",
+        "theme"
+      ]
+    },
+    {
+      "id": "pptx-10",
+      "format": "pptx",
+      "path": "fixtures/real-corpus/pptx/pptx-015.pptx",
+      "bytes": 36518,
+      "sha256": "730a6ade20208eaad375160949db37b2ffb52af4d3704b51976ff45564bff83b",
+      "origin": "real-corpus",
+      "dumpKind": "svg",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "3-slides",
+        "dense-text",
+        "table",
+        "theme"
+      ]
+    },
+    {
+      "id": "xlsx-01",
+      "format": "xlsx",
+      "path": "fixtures/engine-oracle/corpus/xlsx/xlsx-01-kr-formulas-10fn.xlsx",
+      "bytes": 3907,
+      "sha256": "e80f9906ac835f8e1569ea3e1dc0619f9b479d6832834580e5135c953a54edc8",
+      "origin": "synthetic-kr-ooxml",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "KR/CJK",
+        "2-sheets",
+        "10+-formulas",
+        "cross-sheet",
+        "merged",
+        "numfmt-krw"
+      ]
+    },
+    {
+      "id": "xlsx-02",
+      "format": "xlsx",
+      "path": "fixtures/engine-oracle/corpus/xlsx/xlsx-02-kr-merged-condfmt.xlsx",
+      "bytes": 2737,
+      "sha256": "2cb7d4b97b768232f652e8ba7fad23579f0fadd52e42c5d049ada9581d63bfff",
+      "origin": "synthetic-kr-ooxml",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": true,
+      "features": [
+        "KR/CJK",
+        "merged-cells",
+        "wrap-text",
+        "condfmt",
+        "freeze-pane",
+        "autoFilter"
+      ]
+    },
+    {
+      "id": "xlsx-03",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-033.xlsx",
+      "bytes": 16423,
+      "sha256": "1d62b1109bef4a4ef1f74ef43739bf67feff709b5a68f17e8b5c68bf79e66f1e",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "176-formulas",
+        "styles",
+        "edge-case"
+      ]
+    },
+    {
+      "id": "xlsx-04",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-061.xlsx",
+      "bytes": 11785,
+      "sha256": "fe5953d4508fdf3d8c2e8697aa073f1d5d931d11c6706cd22bd04b316e7d2a99",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "100-formulas",
+        "styles"
+      ]
+    },
+    {
+      "id": "xlsx-05",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-062.xlsx",
+      "bytes": 14337,
+      "sha256": "46c11dd034dae5a520cec869a256efba2dc6399d25936fc92ce908fbd752591a",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "62-formulas",
+        "autoFilter",
+        "styles"
+      ]
+    },
+    {
+      "id": "xlsx-06",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-038.xlsx",
+      "bytes": 42893,
+      "sha256": "91273f55a578438ab8fe57cb3dc8b2fc6e8c8274c18d215e75511567e642992d",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "3-sheets",
+        "117-merged-cells",
+        "dense-grid"
+      ]
+    },
+    {
+      "id": "xlsx-07",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-063.xlsx",
+      "bytes": 15975,
+      "sha256": "390bab89749f06bb867290ec6b2d3e078e8374688dbc0955bd79f33397658b14",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "25-merged-cells",
+        "image",
+        "styles"
+      ]
+    },
+    {
+      "id": "xlsx-08",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-030.xlsx",
+      "bytes": 12957,
+      "sha256": "47e9e8dea87494d17dbacce9aa3a9ec31cb2b26b288de05ca95c0a4622ca7f80",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "chart",
+        "7-merged-cells",
+        "edge-case"
+      ]
+    },
+    {
+      "id": "xlsx-09",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-047.xlsx",
+      "bytes": 3788,
+      "sha256": "cf5054f59778d3244e15f71d7dd23d6154d9f2dc708ddd5a2cf4d3137c1b78da",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "fail-closed",
+      "expectCjkPixels": false,
+      "features": [
+        "pivot-table",
+        "edge-case",
+        "malformed-pivot-cache"
+      ]
+    },
+    {
+      "id": "xlsx-10",
+      "format": "xlsx",
+      "path": "fixtures/real-corpus/xlsx/xlsx-037.xlsx",
+      "bytes": 34412,
+      "sha256": "ea2c622a3123d258d09fa47c68822978054c9b43975722362a535e4a01ce10fa",
+      "origin": "real-corpus",
+      "dumpKind": "fods",
+      "expectOracleStatus": "ok",
+      "expectCjkPixels": false,
+      "features": [
+        "2-sheets",
+        "formulas",
+        "data-validation",
+        "image",
+        "styles"
+      ]
+    }
+  ]
+}

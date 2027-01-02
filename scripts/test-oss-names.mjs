@@ -116,3 +116,10 @@ test("repository hygiene guard scans .patch files", () => {
   assert.ok(block, "TEXT_EXTENSIONS block exists");
   assert.match(block[1], /"\.patch"/, ".patch must be in TEXT_EXTENSIONS");
 });
+
+test("Tier-2 oracle workflow apt package tokens are scoped strictly to engine-oracle.yml", () => {
+  const pkg = `${word(112, 111, 112, 112, 108, 101, 114)}-utils`;
+  assert.equal(ossNameHits(".github/workflows/engine-oracle.yml", `apt-get install -y ${pkg}\n`).length, 0);
+  assert.equal(ossNameHits(".github/workflows/ci.yml", `apt-get install -y ${pkg}\n`).length, 1);
+  assert.equal(ossNameHits("docs/a.md", `${pkg}\n`).length, 1);
+});

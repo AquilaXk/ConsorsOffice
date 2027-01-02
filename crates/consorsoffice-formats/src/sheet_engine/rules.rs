@@ -2364,6 +2364,139 @@ fn apply_prepared_rule_to_cell(
     }
 }
 
+/// Opaque parsed spreadsheet formula handle backed by the active sheet engine.
+#[derive(Debug, Clone)]
+pub struct ParsedFormula {
+    expr: xlsx6::formula::Expr,
+}
+
+/// Cell or rectangular range reference extracted from a parsed formula.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FormulaRefBox {
+    pub sheet: String,
+    pub r0: u32,
+    pub c0: u32,
+    pub r1: u32,
+    pub c1: u32,
+    pub cross_sheet: bool,
+}
+
+impl ParsedFormula {
+    /// Parses a formula string (with or without leading `=`) and returns an opaque handle.
+    pub fn parse(formula: &str) -> Result<Self, String> {
+        xlsx6::formula::parse_formula(formula)
+            .map(|expr| Self { expr })
+            .map_err(|err| format!("{err:?}"))
+    }
+
+    /// Shifts relative cell references by `(d_row, d_col)` and formats the result as A1 formula text.
+    pub fn shift_relative_refs(&self, d_row: i64, d_col: i64) -> String {
+        shift_parsed_formula_refs(&self.expr, d_row, d_col)
+    }
+
+    /// Extracts up to `cap` cell/range references from this formula.
+    ///
+    /// Returns `(refs, truncated)` where `truncated` is `true` if `cap` was reached before
+    /// exhausting all references in the expression tree.
+    pub fn collect_refs(&self, own_sheet: &str, cap: usize) -> (Vec<FormulaRefBox>, bool) {
+        let mut out = Vec::new();
+        let mut truncated = false;
+        collect_expr_ref_boxes(&self.expr, own_sheet, &mut out, &mut truncated, cap);
+        (out, truncated)
+    }
+}
+
+/// Validates formula syntax without exposing underlying engine AST types.
+pub fn validate_formula_syntax(formula: &str) -> Result<(), String> {
+    ParsedFormula::parse(formula).map(|_| ())
+}
+
+/// Parses `formula` and extracts up to `cap` cell/range references relative to `own_sheet`.
+pub fn collect_formula_refs(
+    formula: &str,
+    own_sheet: &str,
+    cap: usize,
+) -> Option<(Vec<FormulaRefBox>, bool)> {
+    let parsed = ParsedFormula::parse(formula).ok()?;
+    Some(parsed.collect_refs(own_sheet, cap))
+}
+
+fn collect_expr_ref_boxes(
+    expr: &xlsx6::formula::Expr,
+    own_sheet: &str,
+    out: &mut Vec<FormulaRefBox>,
+    truncated: &mut bool,
+    cap: usize,
+) {
+    use xlsx6::formula::{Expr, SheetQual};
+    if out.len() >= cap {
+        *truncated = true;
+        return;
+    }
+    let resolve_sheet = |q: &SheetQual| -> (String, bool) {
+        match q {
+            SheetQual::Local => (own_sheet.to_string(), false),
+            SheetQual::Named(name) => {
+                let cross = !name.eq_ignore_ascii_case(own_sheet);
+                (name.clone(), cross)
+            }
+        }
+    };
+    match expr {
+        Expr::Cell(q, a) | Expr::SpillRef(q, a) => {
+            let (sh, cross) = resolve_sheet(q);
+            let r = a.addr.row.saturating_sub(1);
+            let c = u32::from(a.addr.col.saturating_sub(1));
+            out.push(FormulaRefBox {
+                sheet: sh,
+                r0: r,
+                c0: c,
+                r1: r,
+                c1: c,
+                cross_sheet: cross,
+            });
+        }
+        Expr::Range(q, a, b) => {
+            let (sh, cross) = resolve_sheet(q);
+            let r0 = a.addr.row.min(b.addr.row).saturating_sub(1);
+            let r1 = a.addr.row.max(b.addr.row).saturating_sub(1);
+            let c0 = u32::from(a.addr.col.min(b.addr.col).saturating_sub(1));
+            let c1 = u32::from(a.addr.col.max(b.addr.col).saturating_sub(1));
+            out.push(FormulaRefBox {
+                sheet: sh,
+                r0,
+                c0,
+                r1,
+                c1,
+                cross_sheet: cross,
+            });
+        }
+        Expr::Binary(_, l, r) => {
+            collect_expr_ref_boxes(l, own_sheet, out, truncated, cap);
+            collect_expr_ref_boxes(r, own_sheet, out, truncated, cap);
+        }
+        Expr::UnaryNeg(e)
+        | Expr::UnaryPlus(e)
+        | Expr::Percent(e)
+        | Expr::Paren(e)
+        | Expr::ImplicitIntersect(e) => {
+            collect_expr_ref_boxes(e, own_sheet, out, truncated, cap);
+        }
+        Expr::Call(_, args) => {
+            for arg in args {
+                collect_expr_ref_boxes(arg, own_sheet, out, truncated, cap);
+            }
+        }
+        Expr::Invoke(f, args) => {
+            collect_expr_ref_boxes(f, own_sheet, out, truncated, cap);
+            for arg in args {
+                collect_expr_ref_boxes(arg, own_sheet, out, truncated, cap);
+            }
+        }
+        _ => {}
+    }
+}
+
 pub fn shift_relative_formula_refs(formula: &str, d_row: i64, d_col: i64) -> String {
     let Ok(parsed) = xlsx6::formula::parse_formula(formula) else {
         return formula.to_string();
@@ -2371,7 +2504,11 @@ pub fn shift_relative_formula_refs(formula: &str, d_row: i64, d_col: i64) -> Str
     shift_parsed_formula_refs(&parsed, d_row, d_col)
 }
 
-pub fn shift_parsed_formula_refs(parsed: &xlsx6::formula::Expr, d_row: i64, d_col: i64) -> String {
+pub(crate) fn shift_parsed_formula_refs(
+    parsed: &xlsx6::formula::Expr,
+    d_row: i64,
+    d_col: i64,
+) -> String {
     let shifted = shift_expr_rel(parsed, d_row, d_col);
     xlsx6::formula::stringify_formula_a1(&shifted)
 }
@@ -3193,5 +3330,46 @@ mod databar_tests {
         assert!(cache.total_cells <= 15);
         assert!(cache.entries.contains_key(&k1));
         assert!(!cache.entries.contains_key(&k2));
+    }
+
+    #[test]
+    fn parsed_formula_facade_shifts_validates_and_collects_bounded_refs() {
+        assert!(validate_formula_syntax("=SUM(A1:B3)+Other!C4").is_ok());
+        assert!(validate_formula_syntax("=SUM(").is_err());
+
+        let parsed = ParsedFormula::parse("=A1+$B$2").expect("valid formula");
+        assert_eq!(parsed.shift_relative_refs(2, 1), "=B3+$B$2");
+
+        let (refs, trunc) =
+            collect_formula_refs("=SUM(A1:B2)+Sheet2!C3+D4", "Sheet1", 10).expect("refs");
+        assert!(!trunc);
+        assert_eq!(refs.len(), 3);
+        assert_eq!(
+            refs[0],
+            FormulaRefBox {
+                sheet: "Sheet1".to_string(),
+                r0: 0,
+                c0: 0,
+                r1: 1,
+                c1: 1,
+                cross_sheet: false,
+            }
+        );
+        assert_eq!(
+            refs[1],
+            FormulaRefBox {
+                sheet: "Sheet2".to_string(),
+                r0: 2,
+                c0: 2,
+                r1: 2,
+                c1: 2,
+                cross_sheet: true,
+            }
+        );
+
+        let (capped, was_trunc) =
+            collect_formula_refs("=A1+B1+C1", "Sheet1", 2).expect("capped refs");
+        assert!(was_trunc);
+        assert_eq!(capped.len(), 2);
     }
 }

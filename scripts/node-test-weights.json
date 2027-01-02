@@ -811,5 +811,7 @@
   "test-hwp-object-props-align-pd1207.mjs": 1,
   "test-hwp-object-props-rpc-pd1208.mjs": 1,
   "test-hwp-icon-size-pd1211.mjs": 1,
-  "test-webui-removed-wording-guard.mjs": 1
+  "test-webui-removed-wording-guard.mjs": 1,
+  "test-engine-isolation-guard.mjs": 1,
+  "test-engine-oracle-runner.mjs": 1
 }

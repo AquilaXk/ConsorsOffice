@@ -1,0 +1,86 @@
+name: Engine Tier-2 Oracle
+
+# Non-blocking scheduled + manual Tier-2 headless oracle (PD-1216).
+# Runs headless `soffice` with fixed FONTCONFIG_FILE (Noto CJK + Carlito/Caladea) over the
+# 30-document OOXML corpus and extracts PDF page/bbox/144 DPI PNG + per-format structural dumps
+# (Writer `writer_layout_dump`, Impress `svg`, Calc `fods`) with CJK non-blank pixel checks.
+on:
+  schedule:
+    # Weekly Sunday 21:30 UTC (Monday 06:30 KST), staggered from other schedules and decoupled from push/PR gates.
+    - cron: "30 21 * * 0"
+  workflow_dispatch:
+    inputs:
+      sample:
+        description: "Optional balanced document count (e.g. 3) or 'all' for full 30-doc corpus"
+        required: false
+        default: "all"
+        type: string
+
+concurrency:
+  group: engine-oracle-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tier2-oracle:
+    name: Tier-2 Headless Oracle (Ubuntu)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "false"
+
+      - name: Install headless office converter, PDF utilities, and CJK/metric-compatible fonts
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-writer \
+            libreoffice-calc \
+            libreoffice-impress \
+            poppler-utils \
+            fontconfig \
+            fonts-noto-cjk \
+            fonts-crosextra-carlito \
+            fonts-crosextra-caladea \
+            fonts-liberation
+          fc-cache -f
+
+      - name: Run Tier-2 oracle corpus with fixed FONTCONFIG_FILE and CJK pixel assertions
+        shell: bash
+        env:
+          ORACLE_SAMPLE: ${{ inputs.sample || 'all' }}
+        run: |
+          set -euo pipefail
+          if [ "$ORACLE_SAMPLE" != "all" ] && [ -n "$ORACLE_SAMPLE" ]; then
+            if ! [[ "$ORACLE_SAMPLE" =~ ^[1-9][0-9]*$ ]]; then
+              echo "Invalid sample input: $ORACLE_SAMPLE (expected positive integer or 'all')" >&2
+              exit 1
+            fi
+            node scripts/oracle/run-tier2-oracle.mjs --out oracle-out --sample "$ORACLE_SAMPLE"
+          else
+            node scripts/oracle/run-tier2-oracle.mjs --out oracle-out
+          fi
+
+      - name: Upload Tier-2 oracle summary artifact
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: engine-tier2-oracle-summary
+          path: |
+            oracle-out/oracle-summary.json
+            oracle-out/effective-fonts.conf
+          if-no-files-found: ignore
+          retention-days: 14

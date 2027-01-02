@@ -48,7 +48,8 @@ pub use axis::{
 };
 pub use display::{
     code_shows_date, compile_for_page, format_cell_value, format_for_page, format_for_page_typed,
-    format_typed_cell_value, general_display, CellText, CompiledNumFmt, FormatColor,
+    format_typed_cell_value, general_display, serial_to_ymd_current_system, CellText,
+    CompiledNumFmt, FormatColor,
 };
 pub use names_pivots::{
     pivot_error_of, pivot_error_value, validate_names, DynamicPivotSpec, DynamicPivotSummary,
@@ -60,8 +61,9 @@ pub use render::{
     register_host_sheet_font, render_workbook_first_page_png, SheetPdfRenderOptions,
 };
 pub use rules::{
-    decode_visuals, encode_visuals, follow_sheet_change, shift_rules, validate_input, Bar,
-    CellVisual, Icon, PackedVisuals, RuleRuntime, Verdict,
+    collect_formula_refs, decode_visuals, encode_visuals, follow_sheet_change, shift_rules,
+    validate_formula_syntax, validate_input, Bar, CellVisual, FormulaRefBox, Icon, PackedVisuals,
+    ParsedFormula, RuleRuntime, Verdict,
 };
 pub use session::{
     Budget, CellChange, ChangedCell, Footprint, RecalcError, RecalcOutcome, RecalcSession,

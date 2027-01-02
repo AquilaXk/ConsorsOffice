@@ -1477,6 +1477,7 @@ test("every workflow declares a concurrency group and cancel-in-progress policy 
     ".github/workflows/ci-full.yml": { cancel: "false", group: /^ci-full-/ },
     ".github/workflows/release-artifact-smoke.yml": { cancel: "false", group: /release-artifact-smoke-/ },
     // Scheduled full-length verification keeps running instead of cancelling itself.
+    ".github/workflows/engine-oracle.yml": { cancel: "false", group: /^engine-oracle-/ },
     ".github/workflows/fuzz-smoke.yml": { cancel: "false", group: /^fuzz-smoke-/ },
     ".github/workflows/linux-gui-smoke.yml": { cancel: "false", group: /^linux-gui-smoke-/ },
     // Latest-release verification is superseded by the next release event.
@@ -1823,6 +1824,7 @@ test("scheduled workflows keep valid staggered cron triggers, manual dispatch, a
   const expectedScheduled = [
     ".github/workflows/ci-full.yml",
     ".github/workflows/dependency-audit.yml",
+    ".github/workflows/engine-oracle.yml",
     ".github/workflows/fuzz-smoke.yml",
     ".github/workflows/latest-guard.yml",
     ".github/workflows/linux-gui-smoke.yml",
@@ -1845,6 +1847,7 @@ test("scheduled workflows keep valid staggered cron triggers, manual dispatch, a
       "notify-failure",
     ],
     ".github/workflows/dependency-audit.yml": ["audit-npm", "audit-cargo"],
+    ".github/workflows/engine-oracle.yml": ["tier2-oracle"],
     ".github/workflows/fuzz-smoke.yml": ["fuzz-smoke"],
     ".github/workflows/latest-guard.yml": ["verify-latest"],
     ".github/workflows/linux-gui-smoke.yml": ["linux-gui-smoke"],
@@ -1860,6 +1863,7 @@ test("scheduled workflows keep valid staggered cron triggers, manual dispatch, a
   const expectedScheduleCancel = {
     ".github/workflows/ci-full.yml": false,
     ".github/workflows/dependency-audit.yml": false,
+    ".github/workflows/engine-oracle.yml": false,
     ".github/workflows/fuzz-smoke.yml": false,
     ".github/workflows/latest-guard.yml": true,
     ".github/workflows/linux-gui-smoke.yml": false,
@@ -2364,6 +2368,7 @@ test("workflow triggers stay on the explicit event allowlist without pull_reques
     ".github/workflows/ci.yml": ["push", "pull_request", "workflow_dispatch"],
     ".github/workflows/dependency-audit.yml": ["pull_request", "push", "schedule", "workflow_dispatch"],
     ".github/workflows/deploy-docs.yml": ["push", "workflow_dispatch"],
+    ".github/workflows/engine-oracle.yml": ["schedule", "workflow_dispatch"],
     ".github/workflows/fuzz-smoke.yml": ["schedule", "workflow_dispatch"],
     ".github/workflows/latest-guard.yml": ["release", "schedule", "workflow_dispatch"],
     ".github/workflows/linux-gui-smoke.yml": ["schedule", "workflow_dispatch"],
@@ -2462,6 +2467,7 @@ test("workflow_dispatch and workflow_call inputs are typed, env-passed and valid
     ".github/workflows/ci.yml": { workflow_dispatch: {} },
     ".github/workflows/dependency-audit.yml": { workflow_dispatch: {} },
     ".github/workflows/deploy-docs.yml": { workflow_dispatch: {} },
+    ".github/workflows/engine-oracle.yml": { workflow_dispatch: { sample: "string" } },
     ".github/workflows/fuzz-smoke.yml": { workflow_dispatch: { seconds_per_target: "string" } },
     ".github/workflows/latest-guard.yml": { workflow_dispatch: {} },
     ".github/workflows/linux-gui-smoke.yml": { workflow_dispatch: {} },

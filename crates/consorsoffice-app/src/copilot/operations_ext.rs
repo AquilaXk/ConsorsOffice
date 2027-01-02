@@ -542,7 +542,7 @@ pub(super) fn validate_extended_sheet_op(
                 *security_reason = Some(format!("sheet.apply_range_formula({range}): {msg}"));
                 return None;
             }
-            xlsx6::formula::parse_formula(&formula).ok()?;
+            consorsoffice_formats::sheet_engine::validate_formula_syntax(&formula).ok()?;
             let visible_rows_only = match StrictJsonValue::get_field(obj, "visibleRowsOnly") {
                 None | Some(StrictJsonValue::Null) => None,
                 Some(v) => Some(v.as_bool()?),

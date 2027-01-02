@@ -104,6 +104,20 @@ export const EXEMPT_PREFIXES = [
   "crates/consorsoffice-app/ui/index.html",
 ];
 
+// Scoped apt package tokens required by the Tier-2 headless oracle CI workflow (PD-1216).
+// Base64-encoded so the tokens stay out of this guard file; allowed ONLY in that workflow.
+export const CI_PACKAGE_EXCEPTIONS = [
+  {
+    file: ".github/workflows/engine-oracle.yml",
+    tokensB64: [
+      "bGlicmVvZmZpY2Utd3JpdGVy",
+      "bGlicmVvZmZpY2UtY2FsYw==",
+      "bGlicmVvZmZpY2UtaW1wcmVzcw==",
+      "cG9wcGxlci11dGlscw==",
+    ],
+  },
+];
+
 // Standard identifiers (PDF character collection and CMap names, a PDF dictionary value, an OLE2 stream
 // name of the binary presentation format) that spell a product or company name inside a format
 // specification; Base64 so they stay out of the source text. The last five are the markers a spreadsheet
@@ -175,6 +189,12 @@ export function ossNameHits(rel, content) {
   let text = withoutAttributionHeader(content);
   if (markdown) text = text.replace(SYMBOL_PATH_PREFIX, "");
   for (const identifier of STANDARD_IDENTIFIERS) text = text.split(identifier).join("");
+  for (const entry of CI_PACKAGE_EXCEPTIONS) {
+    if (entry.file !== rel) continue;
+    for (const b64 of entry.tokensB64) {
+      text = text.split(Buffer.from(b64, "base64").toString("utf8")).join("");
+    }
+  }
   const hits = [];
   text.split("\n").forEach((line, index) => {
     for (const [run] of line.matchAll(/[A-Za-z0-9_.-]+/g)) {

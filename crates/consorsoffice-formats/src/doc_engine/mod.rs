@@ -192,6 +192,13 @@ pub fn map_xml_error(err: XmlError) -> ConsorsOfficeError {
     }
 }
 
+/// Validates DOCX XML bytes against the active DOC engine's strict PD-262 XML limits.
+pub fn validate_xml_bytes_strict(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
+    docx4_xml::parse_xml_bytes(bytes, &consorsoffice_xml_limits())
+        .map(|_| ())
+        .map_err(map_xml_error)
+}
+
 /// Maps `docx4-opc` errors into neutral Korean [`ConsorsOfficeError`] values.
 pub fn map_opc_error(err: OpcError) -> ConsorsOfficeError {
     match err {

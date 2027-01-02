@@ -53,6 +53,7 @@ const EXPECTED_RUNNERS = {
   ".github/workflows/dependency-audit.yml:audit-cargo": "ubuntu-latest",
   ".github/workflows/deploy-docs.yml:build": "ubuntu-latest",
   ".github/workflows/deploy-docs.yml:deploy": "ubuntu-latest",
+  ".github/workflows/engine-oracle.yml:tier2-oracle": "ubuntu-22.04",
   ".github/workflows/fuzz-smoke.yml:fuzz-smoke": "ubuntu-22.04",
   ".github/workflows/latest-guard.yml:verify-latest": "ubuntu-latest",
   ".github/workflows/linux-gui-smoke.yml:linux-gui-smoke": "ubuntu-22.04",
@@ -277,8 +278,8 @@ test("current workflows satisfy the complete runner label, container image and t
     (count, rel) => count + [...read(rel).matchAll(/^\s+runs-on:\s*/gm)].length,
     0,
   );
-  assert.equal(workflowRunsOn, 44, "all 44 workflow runs-on declarations are covered");
-  assert.equal(Object.values(EXPECTED_RUNNERS).filter((runner) => runner !== "REUSABLE").length, 44);
+  assert.equal(workflowRunsOn, 45, "all 45 workflow runs-on declarations are covered");
+  assert.equal(Object.values(EXPECTED_RUNNERS).filter((runner) => runner !== "REUSABLE").length, 45);
 });
 
 test("the contract rejects each injected runner and container regression", () => {

@@ -2242,12 +2242,7 @@ impl DocxIdPool {
 
 fn validate_docx_xml_strict(xml: &str) -> Result<(), ConsorsOfficeError> {
     XmlSanitizer::validate_safe_xml(xml)?;
-    docx4_xml::parse_xml_bytes(
-        xml.as_bytes(),
-        &crate::doc_engine::consorsoffice_xml_limits(),
-    )
-    .map(|_| ())
-    .map_err(crate::doc_engine::map_xml_error)
+    crate::doc_engine::validate_xml_bytes_strict(xml.as_bytes())
 }
 
 /// Splices `insertion` immediately before the final `closing_tag` of `xml`.

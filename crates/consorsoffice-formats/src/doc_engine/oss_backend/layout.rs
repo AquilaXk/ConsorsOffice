@@ -630,7 +630,7 @@ impl DocLayoutEngine {
                 if cell.v_merge == VMergeKind::Continue && r_idx > 0 {
                     if let Some(owner_idx) = grid_owners[r_idx - 1][c_cursor] {
                         let owner = &mut pending[owner_idx];
-                        owner.row_span += 1;
+                        owner.row_span = owner.row_span.max(r_idx - owner.row_idx + 1);
                         grid_owners[r_idx][c_cursor..(c_cursor + span_cols)].fill(Some(owner_idx));
                         // Even if malformed DOCX puts text inside a vMerge-continue cell,
                         // append it to the owning cell so zero <w:t> text is ever dropped!

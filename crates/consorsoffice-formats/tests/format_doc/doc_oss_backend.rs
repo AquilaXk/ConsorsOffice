@@ -745,4 +745,95 @@ fn adversarial_inputs_fail_closed_cleanly() {
         DocxOssPackage::parse(&rel_traversal_zip),
         Err(ConsorsOfficeError::SecurityViolation(_))
     ));
+
+    // 10. Adversarial upperRoman numbering with start=u32::MAX must NOT OOM/hang and must
+    //     produce a short bounded fallback marker.
+    let roman_bomb_zip = ZipArchiveCodec::pack(&[
+        (
+            "[Content_Types].xml".to_string(),
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+              <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+              <Default Extension="xml" ContentType="application/xml"/>
+            </Types>"#
+                .to_vec(),
+        ),
+        (
+            "_rels/.rels".to_string(),
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+            </Relationships>"#
+                .to_vec(),
+        ),
+        (
+            "word/numbering.xml".to_string(),
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+            <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:abstractNum w:abstractNumId="0">
+                <w:lvl w:ilvl="0">
+                  <w:start w:val="4294967295"/>
+                  <w:numFmt w:val="upperRoman"/>
+                  <w:lvlText w:val="%1."/>
+                </w:lvl>
+              </w:abstractNum>
+              <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+            </w:numbering>"#
+                .to_vec(),
+        ),
+        (
+            "word/document.xml".to_string(),
+            br#"<?xml version="1.0" encoding="UTF-8"?>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body>
+                <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item one</w:t></w:r></w:p>
+                <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item two</w:t></w:r></w:p>
+              </w:body>
+            </w:document>"#
+                .to_vec(),
+        ),
+    ])
+    .expect("pack roman bomb zip");
+    let roman_res = render_docx_to_page_layer_tree(&roman_bomb_zip, &DocxRenderOptions::default())
+        .expect("u32::MAX upperRoman must fall back safely without OOM");
+    roman_res.tree.validate().expect("valid fallback tree");
+    let roman_ledger = extract_layout_ledger(&roman_res.tree);
+    let marker_rows: Vec<&str> = roman_ledger
+        .rows
+        .iter()
+        .filter(|r| r.source_node_id.ends_with("-marker"))
+        .map(|r| r.text.as_str())
+        .collect();
+    assert_eq!(marker_rows.len(), 2);
+    for m in &marker_rows {
+        assert!(m.len() <= 16, "marker must remain bounded, got {m:?}");
+    }
+    assert_eq!(marker_rows[0], "4294967295.");
+
+    // 11. Oversized `<w:lvlText>` (>128 bytes) rejected fail-closed.
+    let huge_lvl_text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+        <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:abstractNum w:abstractNumId="0">
+            <w:lvl w:ilvl="0">
+              <w:numFmt w:val="decimal"/>
+              <w:lvlText w:val="{}"/>
+            </w:lvl>
+          </w:abstractNum>
+          <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+        </w:numbering>"#,
+        "A".repeat(200)
+    );
+    let huge_lvl_zip = ZipArchiveCodec::pack(&[
+        (
+            "word/document.xml".to_string(),
+            br#"<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p/></w:body></w:document>"#.to_vec(),
+        ),
+        ("word/numbering.xml".to_string(), huge_lvl_text.into_bytes()),
+    ])
+    .expect("pack oversized lvlText zip");
+    assert!(matches!(
+        DocxOssPackage::parse(&huge_lvl_zip),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+    ));
 }

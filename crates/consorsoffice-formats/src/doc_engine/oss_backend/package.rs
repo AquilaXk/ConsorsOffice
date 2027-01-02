@@ -29,6 +29,8 @@ use super::style::{
 
 const ZIP_MAGIC: [u8; 2] = [0x50, 0x4B];
 const EMU_PER_PT: f64 = 12_700.0;
+/// Maximum byte length allowed for a numbering level `<w:lvlText>` template (Fail-Closed DoS guard).
+pub const MAX_NUMBERING_LVL_TEXT_BYTES: usize = 128;
 
 /// Fail-Closed PD-262 limits enforced by the open-source DOCX reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -390,7 +392,8 @@ impl NumberingCatalog {
 
         let placeholder = format!("%{}", ilvl + 1);
         let text = if lvl.lvl_text.contains(&placeholder) {
-            lvl.lvl_text.replace(&placeholder, &formatted_num)
+            // Replace only the first level placeholder to prevent `%1%1...` expansion amplification.
+            lvl.lvl_text.replacen(&placeholder, &formatted_num, 1)
         } else if formatted_num.is_empty() {
             String::new()
         } else {
@@ -423,8 +426,10 @@ fn alpha_marker(n: u32, upper: bool) -> String {
 }
 
 fn roman_marker(mut n: u32, upper: bool) -> String {
-    if n == 0 {
-        return "0".to_string();
+    // Standard Roman numerals are defined for 1..=3999 (at most 15 bytes: "MMMDCCCLXXXVIII").
+    // Fall back to decimal outside that range to prevent unbounded `M` repetition DoS.
+    if n == 0 || n > 3_999 {
+        return n.to_string();
     }
     const TABLE: [(u32, &str); 13] = [
         (1000, "M"),
@@ -646,6 +651,11 @@ impl DocxOssPackage {
             }
         }
         for (rel_id, is_header) in all_hf_refs {
+            if (is_header && headers.contains_key(rel_id))
+                || (!is_header && footers.contains_key(rel_id))
+            {
+                continue;
+            }
             let Some(rel) = rels.get(rel_id) else {
                 continue;
             };
@@ -1074,6 +1084,12 @@ fn parse_numbering_xml(xml: &str) -> Result<NumberingCatalog, ConsorsOfficeError
                 "lvlText" => {
                     if let Some(ref mut lvl) = cur_lvl {
                         if let Some(v) = attr_val(&attrs) {
+                            if v.len() > MAX_NUMBERING_LVL_TEXT_BYTES {
+                                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                                    "번호 매기기 서식 문자열(<w:lvlText>, {} bytes)이 보안 상한({MAX_NUMBERING_LVL_TEXT_BYTES} bytes)을 초과했습니다.",
+                                    v.len()
+                                )));
+                            }
                             lvl.lvl_text = v;
                         }
                     }

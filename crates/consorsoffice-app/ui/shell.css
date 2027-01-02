@@ -7854,8 +7854,8 @@ dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="
 #btn-doc-pc-texture,
 #btn-doc-pc-texture-clear { letter-spacing: -0.08em; }
 #sp-even-header-edit-btn,
-#sp-even-footer-edit-btn { font-size: var(--font-size-xs); letter-spacing: -0.08em; }
-dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-apply-to"] { font-size: var(--font-size-xs); letter-spacing: -0.06em; }
+#sp-even-footer-edit-btn { letter-spacing: -0.12em; }
+dialog#doc-para-border-dialog[open] .dialog-wrap .custom-select[data-select-id="doc-pg-apply-to"] { letter-spacing: -0.1em; }
 dialog#sheet-numfmt-dialog[open] .dialog-wrap .custom-select[data-select-id="sheet-numfmt-negative-select"],
 dialog#slide-fmt-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-fmt-fill-mode"],
 dialog#slide-bg-dialog[open] .dialog-wrap .custom-select[data-select-id="slide-bg-mode"],

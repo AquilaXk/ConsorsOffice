@@ -13,6 +13,8 @@ pub mod display;
 pub mod filter;
 pub mod filterxml;
 pub(crate) mod fn_catalog;
+pub(crate) mod forecast_ets;
+pub(crate) mod forecast_ets_opt;
 pub(crate) mod formula_ast;
 pub(crate) mod formula_ext;
 pub(crate) mod groupby_ext;

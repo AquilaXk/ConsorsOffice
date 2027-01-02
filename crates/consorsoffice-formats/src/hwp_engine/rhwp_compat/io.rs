@@ -586,4 +586,69 @@ mod tests {
             Err(HwpEngineError::InvalidFormat(_))
         ));
     }
+
+    #[test]
+    fn hwp5_double_roundtrip_preserves_partial_char_shapes_with_leading_controls() {
+        use super::super::model::{CharShape, ColumnDef, PageNumberConfig, Run};
+        use super::super::units::HwpUnit;
+
+        let mut doc = Document::new_blank();
+        let big_cs = CharShape {
+            id: doc.doc_info.char_shapes.len() as u16,
+            base_size: HwpUnit(2000),
+            ..CharShape::default()
+        };
+        let big_id = big_cs.id;
+        doc.doc_info.char_shapes.push(big_cs);
+        doc.sections[0].paragraphs[0].runs = vec![
+            Run::text(big_id, "안녕하"),
+            Run::text(0, "세요 한글 편집기"),
+        ];
+        doc.sections[0].page_number = Some(PageNumberConfig {
+            position: 5,
+            format: 0,
+            start_number: 1,
+            dash: true,
+            side_char: None,
+        });
+        doc.sections[0].column_def = ColumnDef {
+            count: 2,
+            ..ColumnDef::default()
+        };
+
+        let opts = SerializeOptions::for_format(SerializeFormat::Hwp5);
+        let first_bytes = serialize_document(&doc, &opts).expect("first HWP5 export");
+        let reloaded_once = parse_bytes(&first_bytes).expect("first HWP5 reload");
+        let second_bytes = serialize_document(&reloaded_once, &opts).expect("second HWP5 export");
+        let reloaded_twice = parse_bytes(&second_bytes).expect("second HWP5 reload");
+
+        let sizes_of = |d: &Document| -> Vec<i32> {
+            d.sections[0].paragraphs[0]
+                .runs
+                .iter()
+                .flat_map(|r| {
+                    let sz = d
+                        .doc_info
+                        .char_shapes
+                        .get(usize::from(r.char_shape_id))
+                        .map(|cs| cs.base_size.0)
+                        .unwrap_or(1000);
+                    std::iter::repeat_n(sz, r.text.chars().count())
+                })
+                .collect()
+        };
+        assert_eq!(
+            reloaded_once.sections[0].paragraphs[0].plain_text(),
+            "안녕하세요 한글 편집기"
+        );
+        assert_eq!(
+            reloaded_twice.sections[0].paragraphs[0].plain_text(),
+            "안녕하세요 한글 편집기"
+        );
+        let expected = vec![
+            2000, 2000, 2000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000,
+        ];
+        assert_eq!(sizes_of(&reloaded_once), expected);
+        assert_eq!(sizes_of(&reloaded_twice), expected);
+    }
 }

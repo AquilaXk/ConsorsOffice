@@ -2257,6 +2257,25 @@ fn convert_paragraph_to_rhwp(
     rpara
 }
 
+/// Inserts a leading 8-UTF-16-unit extended control at index 0 of `rp`, shifting `char_offsets`,
+/// non-zero `char_shapes` boundaries, `field_ranges` control indices, and `char_count` in lockstep
+/// (matching `rhwp::model::Paragraph::shift_position_metadata_for_stream_insertion`).
+fn prepend_leading_control(rp: &mut rm::paragraph::Paragraph, ctrl: rm::control::Control) {
+    rp.controls.insert(0, ctrl);
+    for off in &mut rp.char_offsets {
+        *off = off.saturating_add(8);
+    }
+    for cs in &mut rp.char_shapes {
+        if cs.start_pos > 0 {
+            cs.start_pos = cs.start_pos.saturating_add(8);
+        }
+    }
+    for fr in &mut rp.field_ranges {
+        fr.control_idx = fr.control_idx.saturating_add(1);
+    }
+    rp.char_count = rp.char_count.saturating_add(8);
+}
+
 /// Converts ConsorsOffice's `Document` IR into an `rhwp::model::Document` ready for serialization
 /// or `rhwp` rendering.
 pub fn to_rhwp_document(src: &Document) -> rm::document::Document {
@@ -2674,15 +2693,7 @@ pub fn to_rhwp_document_for_format(src: &Document, is_hwpx: bool) -> rm::documen
                             suffix_char: side_ch,
                             dash_char: if pn.dash { '-' } else { '\0' },
                         };
-                        rp.controls
-                            .insert(0, rm::control::Control::PageNumberPos(pnp));
-                        for off in &mut rp.char_offsets {
-                            *off = off.saturating_add(8);
-                        }
-                        for fr in &mut rp.field_ranges {
-                            fr.control_idx = fr.control_idx.saturating_add(1);
-                        }
-                        rp.char_count = rp.char_count.saturating_add(8);
+                        prepend_leading_control(&mut rp, rm::control::Control::PageNumberPos(pnp));
                     }
                 }
             }
@@ -2697,28 +2708,14 @@ pub fn to_rhwp_document_for_format(src: &Document, is_hwpx: bool) -> rm::documen
                 cd.spacing = col_def.gap.0.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
                 cd.same_width = col_def.same_width;
                 cd.separator_type = u8::from(col_def.separator_line);
-                rp.controls.insert(0, rm::control::Control::ColumnDef(cd));
-                for off in &mut rp.char_offsets {
-                    *off = off.saturating_add(8);
-                }
-                for fr in &mut rp.field_ranges {
-                    fr.control_idx = fr.control_idx.saturating_add(1);
-                }
-                rp.char_count = rp.char_count.saturating_add(8);
+                prepend_leading_control(&mut rp, rm::control::Control::ColumnDef(cd));
             } else if p_idx == 0 && sec.column_def.count > 1 {
                 let mut cd = rm::page::ColumnDef::default();
                 cd.column_count = sec.column_def.count;
                 cd.spacing = sec.column_def.gap.0.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
                 cd.same_width = sec.column_def.same_width;
                 cd.separator_type = u8::from(sec.column_def.separator_line);
-                rp.controls.insert(0, rm::control::Control::ColumnDef(cd));
-                for off in &mut rp.char_offsets {
-                    *off = off.saturating_add(8);
-                }
-                for fr in &mut rp.field_ranges {
-                    fr.control_idx = fr.control_idx.saturating_add(1);
-                }
-                rp.char_count = rp.char_count.saturating_add(8);
+                prepend_leading_control(&mut rp, rm::control::Control::ColumnDef(cd));
             }
             rsec.paragraphs.push(rp);
         }

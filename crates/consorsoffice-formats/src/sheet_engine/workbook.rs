@@ -2527,6 +2527,15 @@ fn try_eval_groupby_or_pivotby(
                     caller_addr,
                     args,
                 ))
+            } else if super::forecast_ets::is_forecast_ets_fn(bare) {
+                let mut eval_mat_local = |e: &AstExpr| eval_mat(e, caller_sid);
+                let mut eval_sc_local = |e: &AstExpr| eval_sc(e, caller_sid);
+                Some(super::forecast_ets::eval_forecast_ets_matrix(
+                    bare,
+                    args,
+                    &mut eval_mat_local,
+                    &mut eval_sc_local,
+                ))
             } else {
                 None
             }

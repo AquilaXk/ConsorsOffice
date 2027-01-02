@@ -97,6 +97,7 @@ pub(crate) fn expr_needs_ext_rewrite(expr: &Expr) -> bool {
                 || bare.eq_ignore_ascii_case("DATEVALUE")
                 || bare.eq_ignore_ascii_case("GROUPBY")
                 || bare.eq_ignore_ascii_case("PIVOTBY")
+                || super::forecast_ets::is_forecast_ets_fn(bare)
                 || (bare.eq_ignore_ascii_case("XLOOKUP") && xlookup_has_array_lit(args))
                 || unavailable_function_error(name).is_some()
             {
@@ -136,6 +137,7 @@ pub(crate) fn expr_needs_post_pass(expr: &Expr) -> bool {
                 || bare.eq_ignore_ascii_case("INFO")
                 || bare.eq_ignore_ascii_case("GROUPBY")
                 || bare.eq_ignore_ascii_case("PIVOTBY")
+                || super::forecast_ets::is_forecast_ets_fn(bare)
                 || bare.eq_ignore_ascii_case("INDIRECT")
                 || bare.eq_ignore_ascii_case("OFFSET")
                 || (bare.eq_ignore_ascii_case("XLOOKUP") && xlookup_has_array_lit(args))
@@ -440,6 +442,30 @@ pub(crate) fn rewrite_ext_expr(
                     caller_sid,
                     caller_addr,
                     args,
+                ) {
+                    Ok(mat) if mat.len() == 1 && mat[0].len() == 1 => evaluated_value_to_expr(
+                        mat.into_iter().next().unwrap().into_iter().next().unwrap(),
+                    ),
+                    Ok(mat) => Expr::ArrayLit(
+                        mat.into_iter()
+                            .map(|row| row.into_iter().map(evaluated_value_to_expr).collect())
+                            .collect(),
+                    ),
+                    Err(e) => Expr::ErrorLit(e),
+                };
+            }
+            if super::forecast_ets::is_forecast_ets_fn(bare) {
+                let mut eval_mat = |e: &Expr| {
+                    eval_matrix_arg(wb, eval_wb, spill_rects, caller_sid, caller_addr, e)
+                };
+                let mut eval_sc = |e: &Expr| {
+                    eval_scalar_arg(wb, eval_wb, spill_rects, caller_sid, caller_addr, e)
+                };
+                return match super::forecast_ets::eval_forecast_ets_matrix(
+                    bare,
+                    args,
+                    &mut eval_mat,
+                    &mut eval_sc,
                 ) {
                     Ok(mat) if mat.len() == 1 && mat[0].len() == 1 => evaluated_value_to_expr(
                         mat.into_iter().next().unwrap().into_iter().next().unwrap(),

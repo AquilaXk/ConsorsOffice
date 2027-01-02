@@ -244,6 +244,13 @@ pub struct GuardedReader<R> {
     mask_below: Rc<Cell<u64>>,
 }
 
+impl<R> GuardedReader<R> {
+    /// Returns the underlying reader once the ZIP central directory has been validated.
+    pub(crate) fn into_inner(self) -> R {
+        self.inner
+    }
+}
+
 impl<R: Read + Seek> Read for GuardedReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if buf.is_empty() || self.pos >= self.len {

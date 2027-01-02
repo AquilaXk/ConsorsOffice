@@ -368,8 +368,8 @@ pub(crate) fn media_timing_with_opts(
     );
 }
 
-/// Minimal valid 48-byte RIFF/WAVE cue clip used when an animation names a built-in sound preset.
-fn preset_wav_clip() -> MediaClip {
+/// Minimal valid 48-byte RIFF/WAVE cue clip used when an animation or action names a built-in sound preset.
+pub(crate) fn preset_wav_clip() -> MediaClip {
     let mut buf = Vec::with_capacity(48);
     buf.extend_from_slice(b"RIFF");
     buf.extend_from_slice(&40u32.to_le_bytes());

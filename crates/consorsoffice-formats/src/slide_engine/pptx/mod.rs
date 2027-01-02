@@ -28,6 +28,7 @@ use super::{
 };
 use crate::{ConsorsOfficeError, OoxmlPptxPayload, RichSlideDeck, ZipArchiveEntry};
 
+pub use action::{is_forbidden_action_uri, parse_action_uri_strict};
 pub use integrity::{
     validate_ooxml_package, OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport,
     OoxmlPackageKind, MAX_INTEGRITY_ISSUES,

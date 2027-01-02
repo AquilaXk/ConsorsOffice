@@ -7,6 +7,7 @@
 //! neutral Korean errors.
 
 pub mod legacy_ppt;
+pub mod media_stream;
 pub mod odp;
 pub mod oss_backend;
 pub mod pdf;
@@ -27,6 +28,11 @@ use crate::{
 pub use legacy_ppt::{
     pack_legacy_ppt, ppt_legacy_slides_loss, ppt_save_loss, unpack_legacy_ppt, PptSaveLoss,
 };
+pub use media_stream::{
+    list_streamable_slide_media, validate_media_part_path, MediaStreamChunk, SlideMediaStream,
+    SlideMediaStreamMeta, DEFAULT_MEDIA_STREAM_CHUNK_BYTES, MAX_MEDIA_STREAM_CHUNK_BYTES,
+    MAX_STREAM_ARCHIVE_BYTES, MAX_STREAM_COMPRESSION_RATIO, MAX_STREAM_MEDIA_BYTES,
+};
 pub use odp::{pack_odp_rich, unpack_odp, unpack_odp_rich};
 pub use oss_backend::{open_pptx_oss, OssPresentation};
 pub use pdf::{
@@ -35,9 +41,9 @@ pub use pdf::{
     SlidePdfOptions,
 };
 pub use pptx::{
-    pack_pptx, pack_pptx_rich, unpack_pptx, unpack_pptx_rich, validate_ooxml_package,
-    OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport, OoxmlPackageKind,
-    MAX_INTEGRITY_ISSUES,
+    is_forbidden_action_uri, pack_pptx, pack_pptx_rich, parse_action_uri_strict, unpack_pptx,
+    unpack_pptx_rich, validate_ooxml_package, OoxmlIntegrityCheck, OoxmlIntegrityIssue,
+    OoxmlIntegrityReport, OoxmlPackageKind, MAX_INTEGRITY_ISSUES,
 };
 pub use thmx::{
     apply_thmx_to_pptx, read_thmx_theme, write_thmx_theme, ParsedTheme, MAX_THMX_BYTES,

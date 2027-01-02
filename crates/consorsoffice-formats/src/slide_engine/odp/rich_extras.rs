@@ -256,6 +256,7 @@ pub(crate) fn write_action_listeners(out: &mut String, action: SlideAction, page
                     );
                 }
             }
+            SlideJump::OleVerb(_) => {}
         }
     }
     if !inner.is_empty() {

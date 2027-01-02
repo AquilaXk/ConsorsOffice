@@ -104,25 +104,32 @@ impl MediaFormat {
 
     /// True when the first bytes are those of this format.
     pub fn matches(self, b: &[u8]) -> bool {
-        if b.len() < MIN_MEDIA_BYTES {
+        self.matches_header(b, b.len() as u64)
+    }
+
+    /// True when `prefix` holds a valid header for this format and a container of `total_len` bytes.
+    pub fn matches_header(self, prefix: &[u8], total_len: u64) -> bool {
+        if prefix.len() < MIN_MEDIA_BYTES || total_len < MIN_MEDIA_BYTES as u64 {
             return false;
         }
         match self {
-            Self::Mp4 | Self::M4v | Self::M4a => iso_ftyp(b),
-            Self::Mov => iso_ftyp(b) || quicktime_atom(b),
-            Self::Mp3 => (b.starts_with(b"ID3") && b[3] < 0xFF) || mpeg_frame_sync(b),
-            Self::Wav => b.starts_with(b"RIFF") && &b[8..12] == b"WAVE",
+            Self::Mp4 | Self::M4v | Self::M4a => iso_ftyp_len(prefix, total_len),
+            Self::Mov => iso_ftyp_len(prefix, total_len) || quicktime_atom(prefix),
+            Self::Mp3 => {
+                (prefix.starts_with(b"ID3") && prefix[3] < 0xFF) || mpeg_frame_sync(prefix)
+            }
+            Self::Wav => prefix.starts_with(b"RIFF") && &prefix[8..12] == b"WAVE",
         }
     }
 }
 
 /// An ISO base media `ftyp` box first: its size covers the brand and fits the file. A 4CC brand is printable ASCII,
 /// including the space of the standard `M4A ` brand.
-fn iso_ftyp(b: &[u8]) -> bool {
-    let size = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize;
+fn iso_ftyp_len(b: &[u8], total_len: u64) -> bool {
+    let size = u64::from(u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
     &b[4..8] == b"ftyp"
         && size >= 16
-        && size <= b.len()
+        && size <= total_len
         && b[8..12].iter().all(|c| (0x20..=0x7e).contains(c))
 }
 
@@ -303,6 +310,23 @@ pub(crate) fn check_slide_media(
     total: &mut usize,
 ) -> Result<(), ConsorsOfficeError> {
     for fx in &ext.fx {
+        for action_clip in [
+            fx.action_sound
+                .click
+                .as_ref()
+                .and_then(|s| s.audio.as_ref()),
+            fx.action_sound
+                .hover
+                .as_ref()
+                .and_then(|s| s.audio.as_ref()),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if seen.insert(action_clip.key()) {
+                *total = total.saturating_add(action_clip.bytes.len());
+            }
+        }
         let Some(clip) = &fx.media else { continue };
         let on_picture = elements
             .iter()

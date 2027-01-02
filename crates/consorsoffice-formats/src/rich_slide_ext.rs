@@ -28,7 +28,7 @@ mod text_body;
 mod text_fx;
 mod transition;
 pub(crate) use action::check_actions;
-pub use action::{SlideAction, SlideJump};
+pub use action::{SlideAction, SlideActionSound, SlideJump, MAX_OLE_ACTION_VERB};
 pub use anim_ext::{SHAPE_FILTERS, SPLIT_FILTERS, WHEEL_SPOKES};
 pub(crate) use comments::clean_iso_comment_date;
 pub use comments::{
@@ -285,6 +285,8 @@ pub struct ElementFx {
     pub text_cols: Option<TextColumns>,
     /// What a click on the object and the pointer over it do in the show (`a:hlinkClick`, `a:hlinkHover`), PD-455.
     pub action: SlideAction,
+    /// Sound cues played on click or hover action (`a:snd` / `p:sndAc`), PD-455.
+    pub action_sound: SlideActionSound,
     /// Shape-level effects (reflection, glow, soft edge, 3D top bevel), PD-488.
     pub shape_fx: Option<ShapeEffects>,
     /// Optional PresentationML placeholder index (`<p:ph idx="..."/>`) binding this element to its slide layout.
@@ -331,6 +333,7 @@ impl ElementFx {
             && self.text_anchor.is_none()
             && self.text_cols.is_none()
             && self.action.is_none()
+            && self.action_sound.is_none()
             && self.shape_fx.as_ref().is_none_or(ShapeEffects::is_empty)
             && self.placeholder_idx.is_none()
     }

@@ -356,3 +356,110 @@ fn an_empty_legacy_link_falls_back_to_embed_on_the_same_tag() {
     let back = OoxmlCodec::unpack_pptx_rich(&edited_pkg).unwrap();
     assert_eq!(clip_of(&back, "v"), Some(video));
 }
+
+#[test]
+fn large_media_over_8_mib_streams_in_bounded_chunks_while_inline_cap_holds() {
+    use consorsoffice_formats::{
+        list_streamable_slide_media, SlideMediaStream, DEFAULT_MEDIA_STREAM_CHUNK_BYTES,
+        MAX_MEDIA_STREAM_CHUNK_BYTES, MAX_STREAM_MEDIA_BYTES,
+    };
+
+    // Existing inline cap stays 8 MiB.
+    assert_eq!(MAX_MEDIA_CLIP_BYTES, 8 * 1024 * 1024);
+    assert_eq!(MAX_STREAM_MEDIA_BYTES, 64 * 1024 * 1024);
+
+    // Build a PPTX package containing a 9.5 MiB MP4 (exceeds 8 MiB inline cap, fits 64 MiB PD-546).
+    let large_len = 9 * 1024 * 1024 + 512 * 1024 + 37;
+    let mut large_mp4 = mp4(large_len, 0x3C);
+    let marker_off = large_len - 32;
+    for (i, b) in large_mp4[marker_off..].iter_mut().enumerate() {
+        *b = (0x80 + i) as u8;
+    }
+
+    let base_pptx =
+        OoxmlCodec::pack_pptx_rich(&deck_of(vec![picture("plain", None)]), false).unwrap();
+    let mut entries: Vec<(String, Vec<u8>)> =
+        ZipArchiveCodec::unpack(&base_pptx, &ZipSecurityPolicy::default())
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.path, e.data))
+            .collect();
+    entries.push(("ppt/media/large_video.mp4".to_string(), large_mp4.clone()));
+    let pptx_with_large = ZipArchiveCodec::pack(&entries).unwrap();
+
+    // Streamable media index finds the >8 MiB video cleanly.
+    let listed = list_streamable_slide_media(&pptx_with_large).expect("list streamable");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].part_path, "ppt/media/large_video.mp4");
+    assert!(listed[0].is_large_media);
+    assert_eq!(listed[0].total_bytes, large_len as u64);
+
+    // Chunked streaming reads the entire file without violating chunk bounds.
+    let mut stream =
+        SlideMediaStream::open_from_bytes(&pptx_with_large, "ppt/media/large_video.mp4")
+            .expect("open large stream");
+    let mut total_read = 0u64;
+    let mut last_chunk = Vec::new();
+    while total_read < large_len as u64 {
+        let chunk = stream
+            .read_chunk(total_read, DEFAULT_MEDIA_STREAM_CHUNK_BYTES)
+            .expect("chunk");
+        assert_eq!(chunk.offset, total_read);
+        assert!(chunk.data.len() <= DEFAULT_MEDIA_STREAM_CHUNK_BYTES);
+        total_read += chunk.data.len() as u64;
+        last_chunk = chunk.data;
+        if chunk.eof {
+            break;
+        }
+    }
+    assert_eq!(total_read, large_len as u64);
+    assert_eq!(
+        &last_chunk[last_chunk.len() - 32..],
+        &large_mp4[marker_off..]
+    );
+
+    // Fail-closed on invalid offset or chunk size.
+    assert!(stream.read_chunk(0, 0).is_err());
+    assert!(stream
+        .read_chunk(0, MAX_MEDIA_STREAM_CHUNK_BYTES + 1)
+        .is_err());
+    assert!(stream.read_chunk(large_len as u64 + 1, 64).is_err());
+}
+
+#[test]
+fn large_media_stream_rejects_zip_bomb_path_traversal_and_forged_header() {
+    use consorsoffice_formats::{ConsorsOfficeError, SlideMediaStream};
+
+    // High-ratio deflated WAV bomb (2 MiB zeros -> ~1000:1 > 100:1 PD-262 ceiling).
+    let mut bomb_wav = vec![0u8; 2 * 1024 * 1024];
+    bomb_wav[..4].copy_from_slice(b"RIFF");
+    bomb_wav[8..12].copy_from_slice(b"WAVE");
+    let bomb_zip =
+        ZipArchiveCodec::pack_deflate(&[("ppt/media/bomb.wav".to_string(), bomb_wav)]).unwrap();
+    assert!(matches!(
+        SlideMediaStream::open_from_bytes(&bomb_zip, "ppt/media/bomb.wav"),
+        Err(ConsorsOfficeError::DecompressionBombDetected { .. })
+    ));
+
+    // Path traversal & forged HTML payload posing as MP4.
+    let hostile_zip = ZipArchiveCodec::pack(&[(
+        "ppt/media/forged.mp4".to_string(),
+        b"<html><script>alert(1)</script></html>".to_vec(),
+    )])
+    .unwrap();
+    assert!(matches!(
+        SlideMediaStream::open_from_bytes(&hostile_zip, "ppt/media/forged.mp4"),
+        Err(ConsorsOfficeError::InvalidArgument(_))
+    ));
+    for bad in [
+        "../forged.mp4",
+        "ppt/media/../../etc/passwd.mp4",
+        "file:///tmp/x.mp4",
+        "ppt/slides/slide1.xml",
+    ] {
+        assert!(matches!(
+            SlideMediaStream::open_from_bytes(&hostile_zip, bad),
+            Err(ConsorsOfficeError::SecurityViolation(_))
+        ));
+    }
+}

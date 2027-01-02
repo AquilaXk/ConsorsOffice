@@ -496,7 +496,7 @@ pub(super) fn dispatch_shape_subtree(
         let kind = el_fx_kind(&el);
         push_checked_slide_element(el, &mut acc.els, &mut acc.total_el, &mut acc.total_img_b)?;
         let idx = acc.els.len() - 1;
-        let scan = scan_fx(fx_events, ctx.palette, ctx.clr_map, (ctx.rels, ctx.slides));
+        let scan = scan_fx(fx_events, ctx);
         let mut fx = scan.fx;
         let hidden = fx.hidden;
         let alt = fx.alt.take();

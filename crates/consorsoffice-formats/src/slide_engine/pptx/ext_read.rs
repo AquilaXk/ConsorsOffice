@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::action::jump_of;
+use super::action::parse_action_tag;
 use super::parity_ext::parse_anim_sound;
 use super::rich_read::{loc, resolve_rel_entry, SlideCtx};
 use super::theme_color::{ColorSpecBuilder, PptxClrMap, PptxThemePalette};
@@ -175,12 +175,9 @@ fn own_face(raw: &str) -> Option<String> {
 }
 
 /// Reads rotation, flips, outline, shadow and the first paragraph's format from one shape subtree.
-pub(crate) fn scan_fx(
-    events: &[XmlEvent<'_>],
-    palette: &PptxThemePalette,
-    clr_map: &PptxClrMap,
-    (rels, slides): (&HashMap<String, String>, &[String]),
-) -> FxScan {
+pub(crate) fn scan_fx(events: &[XmlEvent<'_>], ctx: &mut SlideCtx<'_>) -> FxScan {
+    let palette = ctx.palette;
+    let clr_map = ctx.clr_map;
     let mut out = FxScan {
         spid: None,
         fx: ElementFx::default(),
@@ -190,6 +187,8 @@ pub(crate) fn scan_fx(
     let (mut ppr_seen, mut ln_w, mut ln_color) = (false, None::<f64>, None::<String>);
     let mut rpr_seen = false;
     let mut body_seen = false;
+    let mut click_allow_sound = false;
+    let mut hover_allow_sound = false;
     let mut para = SlideParaFmt::default();
     let mut shadow: Option<SlideShadow> = None;
     for (i, ev) in events.iter().enumerate() {
@@ -234,12 +233,53 @@ pub(crate) fn scan_fx(
                         out.fx.placeholder_idx = num::<u32>(attrs, "idx")
                             .filter(|&v| v <= crate::rich_slide_ext::MAX_PLACEHOLDER_IDX);
                     }
-                    // The jump of a click or of the pointer coming over the shape (only the listed jumps, `pptx_action.rs`).
-                    ("hlinkClick", "cNvPr") if out.fx.action.click.is_none() => {
-                        out.fx.action.click = jump_of(attrs, rels, slides);
+                    // Actions (`a:hlinkClick`, `a:hlinkHover`) and safe `<a:snd>` / `<p:sndAc>` sound cues (PD-455).
+                    ("hlinkClick", "cNvPr") => {
+                        let parsed = parse_action_tag(attrs, ctx.rels, ctx.slides);
+                        if out.fx.action.click.is_none() {
+                            out.fx.action.click = parsed.jump;
+                        }
+                        click_allow_sound = parsed.allow_sound;
                     }
-                    ("hlinkHover", "cNvPr") if out.fx.action.hover.is_none() => {
-                        out.fx.action.hover = jump_of(attrs, rels, slides);
+                    ("hlinkHover", "cNvPr") => {
+                        let parsed = parse_action_tag(attrs, ctx.rels, ctx.slides);
+                        if out.fx.action.hover.is_none() {
+                            out.fx.action.hover = parsed.jump;
+                        }
+                        hover_allow_sound = parsed.allow_sound;
+                    }
+                    ("snd", "hlinkClick")
+                        if click_allow_sound && out.fx.action_sound.click.is_none() =>
+                    {
+                        let name_attr = attr(attrs, "name");
+                        let rid = attr(attrs, "r:embed").or_else(|| attr(attrs, "embed"));
+                        out.fx.action_sound.click =
+                            parse_anim_sound(name_attr.as_deref(), rid.as_deref(), ctx);
+                    }
+                    ("snd", "hlinkHover")
+                        if hover_allow_sound && out.fx.action_sound.hover.is_none() =>
+                    {
+                        let name_attr = attr(attrs, "name");
+                        let rid = attr(attrs, "r:embed").or_else(|| attr(attrs, "embed"));
+                        out.fx.action_sound.hover =
+                            parse_anim_sound(name_attr.as_deref(), rid.as_deref(), ctx);
+                    }
+                    ("snd", "stSnd") if grand == "sndAc" => {
+                        let name_attr = attr(attrs, "name");
+                        let rid = attr(attrs, "r:embed").or_else(|| attr(attrs, "embed"));
+                        if stack.contains(&"hlinkClick")
+                            && click_allow_sound
+                            && out.fx.action_sound.click.is_none()
+                        {
+                            out.fx.action_sound.click =
+                                parse_anim_sound(name_attr.as_deref(), rid.as_deref(), ctx);
+                        } else if stack.contains(&"hlinkHover")
+                            && hover_allow_sound
+                            && out.fx.action_sound.hover.is_none()
+                        {
+                            out.fx.action_sound.hover =
+                                parse_anim_sound(name_attr.as_deref(), rid.as_deref(), ctx);
+                        }
                     }
                     ("xfrm", "spPr") => {
                         let rot = fnum(attrs, "rot").unwrap_or(0.0) / ANGLE_UNIT;
@@ -373,7 +413,13 @@ pub(crate) fn scan_fx(
                 stack.push(ln);
             }
             XmlEvent::End(_) => {
-                stack.pop();
+                if let Some(popped) = stack.pop() {
+                    if popped == "hlinkClick" {
+                        click_allow_sound = false;
+                    } else if popped == "hlinkHover" {
+                        hover_allow_sound = false;
+                    }
+                }
             }
             XmlEvent::Text(_) => {}
         }

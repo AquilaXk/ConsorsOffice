@@ -246,10 +246,14 @@ pub use rtf_xml_helpers::{unescape_xml_single_pass, RtfCodec, RtfPayload};
 pub use sheet_styling::sheet_names::{sheet_name_problem, SheetNameProblem, MAX_SHEET_NAME_UNITS};
 pub use sheet_styling::*;
 pub use slide_engine::{
-    encode_slide_pdf, encode_slide_pdf_with_options, read_thmx_theme, validate_ooxml_package,
-    validate_view_props, OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport,
-    OoxmlPackageKind, ParsedTheme, SlideColorMode, SlidePdfLayout, SlidePdfOptions,
-    MAX_INTEGRITY_ISSUES, MAX_THMX_BYTES, MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
+    encode_slide_pdf, encode_slide_pdf_with_options, is_forbidden_action_uri,
+    list_streamable_slide_media, parse_action_uri_strict, read_thmx_theme,
+    validate_media_part_path, validate_ooxml_package, validate_view_props, MediaStreamChunk,
+    OoxmlIntegrityCheck, OoxmlIntegrityIssue, OoxmlIntegrityReport, OoxmlPackageKind, ParsedTheme,
+    SlideColorMode, SlideMediaStream, SlideMediaStreamMeta, SlidePdfLayout, SlidePdfOptions,
+    DEFAULT_MEDIA_STREAM_CHUNK_BYTES, MAX_INTEGRITY_ISSUES, MAX_MEDIA_STREAM_CHUNK_BYTES,
+    MAX_STREAM_ARCHIVE_BYTES, MAX_STREAM_COMPRESSION_RATIO, MAX_STREAM_MEDIA_BYTES, MAX_THMX_BYTES,
+    MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
 };
 pub use strict_json::StrictJsonValue;
 pub use strict_json_borrow::*;

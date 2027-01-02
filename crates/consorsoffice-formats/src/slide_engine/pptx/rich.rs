@@ -168,24 +168,23 @@ impl SlideShapeEmitter<'_> {
         format!("name=\"{name}\"{hidden}")
     }
 
-    /// The end of the `p:cNvPr` of element `id`: `/>`, or the jumps of its action (`a:hlinkClick`, `a:hlinkHover`) and the close
-    /// tag; a jump to a slide adds a relationship to that slide's part, PD-455.
+    /// The end of the `p:cNvPr` of element `id`: `/>`, or the actions and optional sound cues
+    /// (`a:hlinkClick`, `a:hlinkHover`, `a:snd`) and the close tag, PD-455.
     fn cnv_end(&mut self, id: &str) -> String {
-        let action = self.ext.fx_of(id).map(|f| f.action).unwrap_or_default();
-        if action.is_none() {
+        let fx = self.ext.fx_of(id);
+        let action = fx.map(|f| f.action).unwrap_or_default();
+        let default_sound = crate::rich_slide_ext::SlideActionSound::default();
+        let action_sound = fx.map_or(&default_sound, |f| &f.action_sound);
+        if action.is_none() && action_sound.is_none() {
             return "/>".to_string();
         }
-        let (rels, next_rel) = (&mut *self.rels, &mut self.next_rel);
-        let children = action_children(&action, |place| {
-            let rid = format!("rId{next_rel}");
-            *next_rel += 1;
-            rels.push((
-                rid.clone(),
-                "slide",
-                format!("slide{}.xml", usize::from(place) + 1),
-            ));
-            rid
-        });
+        let children = action_children(
+            &action,
+            action_sound,
+            self.clips,
+            self.rels,
+            &mut self.next_rel,
+        );
         format!(">{children}</p:cNvPr>")
     }
 

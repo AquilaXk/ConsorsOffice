@@ -516,3 +516,165 @@ fn wire_names_parse_back_and_foreign_names_do_not() {
         assert_eq!(SlideJump::from_wire(hostile), None, "{hostile:?}");
     }
 }
+
+#[test]
+fn ole_verb_and_action_sound_round_trip_through_pptx() {
+    use consorsoffice_formats::{MediaClip, MediaFormat, SlideActionSound, SlideAnimSound};
+
+    let custom_wav = [
+        b"RIFF".as_slice(),
+        &[68, 0, 0, 0],
+        b"WAVEfmt ",
+        &[16, 0, 0, 0, 1, 0, 1, 0],
+        &[0x40, 0x1F, 0, 0, 0x80, 0x3E, 0, 0, 2, 0, 16, 0],
+        b"data",
+        &[32, 0, 0, 0],
+        &[0x11; 32],
+    ]
+    .concat();
+    let audio_clip = MediaClip::new(custom_wav, MediaFormat::Wav).expect("valid wav");
+
+    // 1. OLE verb + click custom audio + hover preset sound (sound-only on hover)
+    let mut d = two_slide_deck(SlideAction {
+        click: Some(SlideJump::OleVerb(0)),
+        hover: None,
+    });
+    d.slides[0].ext.fx_mut("t1").action_sound = SlideActionSound {
+        click: Some(SlideAnimSound {
+            name: "custom_cue".to_string(),
+            audio: Some(audio_clip.clone()),
+        }),
+        hover: Some(SlideAnimSound {
+            name: "chime".to_string(),
+            audio: None,
+        }),
+    };
+
+    let bytes = OoxmlCodec::pack_pptx_rich(&d, false).expect("pack ole+sound");
+    let xml = part(&bytes, "ppt/slides/slide1.xml");
+    assert!(xml.contains("action=\"ppaction://ole\""), "{xml}");
+    assert!(xml.contains("action=\"ppaction://noaction\""), "{xml}");
+    assert!(xml.contains("<a:snd r:embed=\"rId"), "{xml}");
+    assert!(xml.contains("name=\"custom_cue\""), "{xml}");
+    assert!(xml.contains("name=\"chime\""), "{xml}");
+
+    let back = OoxmlCodec::unpack_pptx_rich(&bytes).expect("unpack ole+sound");
+    let fx = back.slides[0].ext.fx_of("t1").expect("fx");
+    assert_eq!(fx.action.click, Some(SlideJump::OleVerb(0)));
+    assert_eq!(fx.action.hover, None);
+    let click_snd = fx.action_sound.click.as_ref().expect("click sound");
+    assert_eq!(click_snd.name, "custom_cue");
+    assert_eq!(click_snd.audio.as_ref(), Some(&audio_clip));
+    let hover_snd = fx.action_sound.hover.as_ref().expect("hover sound");
+    assert_eq!(hover_snd.name, "chime");
+    assert_eq!(hover_snd.audio, None);
+
+    // 2. Non-zero OLE verb (`ppaction://ole?verb=2`) round-trips cleanly.
+    let d2 = two_slide_deck(SlideAction {
+        click: Some(SlideJump::OleVerb(2)),
+        hover: Some(SlideJump::OleVerb(0)),
+    });
+    let bytes2 = OoxmlCodec::pack_pptx_rich(&d2, false).expect("pack ole verb 2");
+    let xml2 = part(&bytes2, "ppt/slides/slide1.xml");
+    assert!(xml2.contains("action=\"ppaction://ole?verb=2\""), "{xml2}");
+    let back2 = OoxmlCodec::unpack_pptx_rich(&bytes2).expect("unpack ole verb 2");
+    let a2 = back2.slides[0].ext.fx_of("t1").expect("fx").action;
+    assert_eq!(a2.click, Some(SlideJump::OleVerb(2)));
+    assert_eq!(a2.hover, Some(SlideJump::OleVerb(0)));
+
+    // 3. `<p:sndAc><p:stSnd><p:snd .../></p:stSnd></p:sndAc>` inside `hlinkClick` is also read safely.
+    let with_sndac = repacked(&bytes, "ppt/slides/slide1.xml", |x| {
+        x.replace("<a:snd ", "<p:sndAc><p:stSnd><p:snd ").replace(
+            "name=\"custom_cue\"/>",
+            "name=\"custom_cue\"/></p:stSnd></p:sndAc>",
+        )
+    });
+    let back3 = OoxmlCodec::unpack_pptx_rich(&with_sndac).expect("unpack sndAc");
+    assert_eq!(
+        back3.slides[0]
+            .ext
+            .fx_of("t1")
+            .expect("fx")
+            .action_sound
+            .click
+            .as_ref()
+            .map(|s| s.name.as_str()),
+        Some("custom_cue")
+    );
+}
+
+#[test]
+fn program_and_macro_actions_fail_closed_and_suppress_attached_sounds() {
+    use consorsoffice_formats::{
+        is_forbidden_action_uri, parse_action_uri_strict, SlideActionSound, SlideAnimSound,
+    };
+    use std::collections::HashMap;
+
+    let empty_rels = HashMap::new();
+    for forbidden in [
+        "ppaction://program",
+        "ppaction://program?cmd=calc.exe",
+        "PPACTION://PROGRAM",
+        "ppaction://macro",
+        "ppaction://macro?name=AutoRun",
+        "PPACTION://MACRO?name=Evil",
+        "ppaction://hlinkfile",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+    ] {
+        assert!(is_forbidden_action_uri(forbidden), "{forbidden}");
+        assert!(
+            matches!(
+                parse_action_uri_strict(forbidden, None, &empty_rels, &[]),
+                Err(ConsorsOfficeError::SecurityViolation(_))
+            ),
+            "{forbidden} must fail closed with SecurityViolation"
+        );
+    }
+
+    // Valid safe OLE URIs pass strict validation while malformed OLE queries fail closed.
+    assert_eq!(
+        parse_action_uri_strict("ppaction://ole", None, &empty_rels, &[]).unwrap(),
+        Some(SlideJump::OleVerb(0))
+    );
+    assert_eq!(
+        parse_action_uri_strict("ppaction://ole?verb=3", None, &empty_rels, &[]).unwrap(),
+        Some(SlideJump::OleVerb(3))
+    );
+    assert!(parse_action_uri_strict("ppaction://ole?verb=99999", None, &empty_rels, &[]).is_err());
+    assert!(parse_action_uri_strict("ppaction://ole?cmd=x", None, &empty_rels, &[]).is_err());
+
+    // Attached `<a:snd>` on a forbidden `ppaction://program` or `ppaction://macro` is also dropped.
+    let mut d = two_slide_deck(SlideAction {
+        click: Some(SlideJump::OleVerb(0)),
+        hover: None,
+    });
+    d.slides[0].ext.fx_mut("t1").action_sound = SlideActionSound {
+        click: Some(SlideAnimSound {
+            name: "chime".to_string(),
+            audio: None,
+        }),
+        hover: None,
+    };
+    let bytes = OoxmlCodec::pack_pptx_rich(&d, false).expect("pack");
+    for hostile in ["ppaction://program", "ppaction://macro?name=Evil"] {
+        let evil = repacked(&bytes, "ppt/slides/slide1.xml", |x| {
+            x.replace("ppaction://ole", hostile)
+        });
+        let read = OoxmlCodec::unpack_pptx_rich(&evil).expect("opens safely");
+        let fx = read.slides[0].ext.fx_of("t1");
+        assert!(
+            fx.is_none_or(|f| f.action.click.is_none() && f.action_sound.click.is_none()),
+            "{hostile} must drop both action and sound"
+        );
+    }
+
+    // Wire round-trip for safe OLE verbs and Fail-Closed rejection of program/macro wire strings.
+    assert_eq!(SlideJump::from_wire("ole"), Some(SlideJump::OleVerb(0)));
+    assert_eq!(SlideJump::from_wire("ole:3"), Some(SlideJump::OleVerb(3)));
+    assert_eq!(SlideJump::OleVerb(0).to_wire(), "ole");
+    assert_eq!(SlideJump::OleVerb(3).to_wire(), "ole:3");
+    for bad_wire in ["macro", "program", "ole:", "ole:-1", "ole:9999"] {
+        assert_eq!(SlideJump::from_wire(bad_wire), None, "{bad_wire}");
+    }
+}

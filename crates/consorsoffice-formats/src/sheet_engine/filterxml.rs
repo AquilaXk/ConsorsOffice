@@ -1571,4 +1571,94 @@ mod tests {
             Err(CalcError::Value)
         );
     }
+
+    #[test]
+    fn predicates_axes_boolean_logic_and_union_document_order_dedup() {
+        let xml = r#"<items><item id="10" tag="a"><v>5</v></item><item id="20" tag="b"><v>15</v></item><item id="30" tag="a"><v>25</v></item></items>"#;
+
+        assert_eq!(
+            evaluate_filterxml(xml, "/items/item[last()]/v").unwrap(),
+            vec![vec![EvaluatedCellValue::Number(25.0)]]
+        );
+        assert_eq!(
+            evaluate_filterxml(xml, "/items/item[last()-1]/v").unwrap(),
+            vec![vec![EvaluatedCellValue::Number(15.0)]]
+        );
+        assert_eq!(
+            evaluate_filterxml(xml, "/items/item[position()>1]/@id").unwrap(),
+            vec![
+                vec![EvaluatedCellValue::Number(20.0)],
+                vec![EvaluatedCellValue::Number(30.0)],
+            ]
+        );
+        assert_eq!(
+            evaluate_filterxml(xml, "/items/item[@tag='a' and v>=10]/attribute::id").unwrap(),
+            vec![vec![EvaluatedCellValue::Number(30.0)]]
+        );
+        assert_eq!(
+            evaluate_filterxml(xml, "/items/item[not(@tag='a')]/v").unwrap(),
+            vec![vec![EvaluatedCellValue::Number(15.0)]]
+        );
+        // Self/parent axes and union deduplication in document order
+        assert_eq!(
+            evaluate_filterxml(
+                xml,
+                "/items/item[2]/v/../@id | /items/item[1]/./@id | /items/item[2]/@id"
+            )
+            .unwrap(),
+            vec![
+                vec![EvaluatedCellValue::Number(10.0)],
+                vec![EvaluatedCellValue::Number(20.0)],
+            ]
+        );
+        // Wildcard and relative path
+        assert_eq!(
+            evaluate_filterxml(xml, "items/*/v").unwrap(),
+            vec![
+                vec![EvaluatedCellValue::Number(5.0)],
+                vec![EvaluatedCellValue::Number(15.0)],
+                vec![EvaluatedCellValue::Number(25.0)],
+            ]
+        );
+    }
+
+    #[test]
+    fn enforces_xpath_length_step_branch_predicate_depth_and_multi_root_limits() {
+        let xml = "<r><a/></r>";
+
+        // Empty XML or multi-root XML
+        assert_eq!(evaluate_filterxml("   ", "//a"), Err(CalcError::Value));
+        assert_eq!(evaluate_filterxml("<a/><b/>", "//a"), Err(CalcError::Value));
+
+        // Oversized XPath > 4 KiB
+        let long_xpath = format!("/{}", "a".repeat(MAX_FILTERXML_XPATH_BYTES + 1));
+        assert_eq!(evaluate_filterxml(xml, &long_xpath), Err(CalcError::Value));
+
+        // Too many location steps (> 64)
+        let many_steps = "/a".repeat(MAX_FILTERXML_XPATH_STEPS + 2);
+        assert_eq!(evaluate_filterxml(xml, &many_steps), Err(CalcError::Value));
+
+        // Too many union branches (> 32)
+        let many_branches = std::iter::repeat_n("//a", MAX_FILTERXML_XPATH_BRANCHES + 2)
+            .collect::<Vec<_>>()
+            .join(" | ");
+        assert_eq!(
+            evaluate_filterxml(xml, &many_branches),
+            Err(CalcError::Value)
+        );
+
+        // Excessive predicate nesting depth (> 16)
+        let deep_pred = format!(
+            "//a[{open}1=1{close}]",
+            open = "not(".repeat(MAX_FILTERXML_PREDICATE_DEPTH + 2),
+            close = ")".repeat(MAX_FILTERXML_PREDICATE_DEPTH + 2),
+        );
+        assert_eq!(evaluate_filterxml(xml, &deep_pred), Err(CalcError::Value));
+
+        // Unclosed predicate syntax error
+        assert_eq!(
+            evaluate_filterxml(xml, "//a[@id='1'"),
+            Err(CalcError::Value)
+        );
+    }
 }

@@ -1,10 +1,11 @@
 name: Executable size probe
 
-# Manual only (PD-397): how much of the desktop executable the symbol strip of the release profile
-# (`strip = "symbols"`, PD-293) takes off on Linux and Windows, which the macOS numbers of
-# docs/performance.md 8.4 do not say. Each job builds the desktop shell twice, as shipped and with
-# `CARGO_PROFILE_RELEASE_STRIP=none`, and writes both sizes to the job summary. Nothing is uploaded and no
-# installer is made, so the regular CI and the release do not depend on it.
+# Manual only (PD-397): measures how much of the desktop executable the release profile symbol strip
+# (`strip = "symbols"`, PD-293) removes on macOS, Linux, and Windows, and enforces the 100 MiB shipped
+# desktop binary ceiling via `scripts/check-bundle-size.mjs`. Each job builds the desktop shell twice,
+# as shipped and with `CARGO_PROFILE_RELEASE_STRIP=none`, and writes both sizes to the job summary.
+# Nothing is uploaded and no installer is made; automated 3OS size ceilings run on every nightly
+# `ci-full.yml` and every `release.yml` build.
 on:
   workflow_dispatch:
 
@@ -23,6 +24,49 @@ env:
   npm_config_fetch_retries: "10"
 
 jobs:
+  probe-macos:
+    name: Strip width (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for the hwp-studio bundle build
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        uses: ./.github/actions/setup-rust
+
+      - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Build the desktop shell as shipped and without the symbol strip, and write both sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p consorsoffice-desktop
+          CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked -p consorsoffice-desktop --target-dir target-unstripped
+          SHIPPED=$(stat -f%z target/release/ConsorsOffice)
+          UNSTRIPPED=$(stat -f%z target-unstripped/release/ConsorsOffice)
+          BUDGET_BYTES=104857600
+          {
+            echo "### Executable size, macOS arm64"
+            echo ""
+            echo "| build | bytes |"
+            echo "|---|---|"
+            echo "| as shipped (\`strip = \"symbols\"\`) | ${SHIPPED} |"
+            echo "| \`strip = \"none\"\` | ${UNSTRIPPED} |"
+            echo "| taken off by the strip | $((UNSTRIPPED - SHIPPED)) ($(( (UNSTRIPPED - SHIPPED) * 1000 / UNSTRIPPED ))‰ of the unstripped size) |"
+            echo "| 100 MiB budget ceiling (PD-1215, PD-1220) | ${BUDGET_BYTES} |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/check-bundle-size.mjs --kind desktop-bin target/release/ConsorsOffice --label "macOS arm64 desktop binary"
+
   probe-linux:
     name: Strip width (Linux x64)
     runs-on: ubuntu-22.04
@@ -66,10 +110,7 @@ jobs:
             echo "| taken off by the strip | $((UNSTRIPPED - SHIPPED)) ($(( (UNSTRIPPED - SHIPPED) * 1000 / UNSTRIPPED ))‰ of the unstripped size) |"
             echo "| 100 MiB budget ceiling (PD-1215, PD-1220) | ${BUDGET_BYTES} |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$SHIPPED" -gt "$BUDGET_BYTES" ]; then
-            echo "::error::shipped Linux desktop binary (${SHIPPED} bytes) exceeds 100 MiB budget (${BUDGET_BYTES} bytes)"
-            exit 1
-          fi
+          node scripts/check-bundle-size.mjs --kind desktop-bin target/release/ConsorsOffice --label "Linux x64 desktop binary"
 
       - name: Assert the Linux binary requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
@@ -115,7 +156,4 @@ jobs:
             echo "| taken off by the strip | $((UNSTRIPPED - SHIPPED)) ($(( (UNSTRIPPED - SHIPPED) * 1000 / UNSTRIPPED ))‰ of the unstripped size) |"
             echo "| 100 MiB budget ceiling (PD-1215, PD-1220) | ${BUDGET_BYTES} |"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$SHIPPED" -gt "$BUDGET_BYTES" ]; then
-            echo "::error::shipped Windows desktop binary (${SHIPPED} bytes) exceeds 100 MiB budget (${BUDGET_BYTES} bytes)"
-            exit 1
-          fi
+          node scripts/check-bundle-size.mjs --kind desktop-bin target/release/ConsorsOffice.exe --label "Windows x64 desktop binary"

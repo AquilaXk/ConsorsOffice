@@ -497,6 +497,8 @@ jobs:
             VERIFY_ARGS=(--require-developer-id --team-id "$APPLE_TEAM_ID")
           fi
           node scripts/verify-macos-bundle.mjs "$APP" --arch arm64 --dmg "${DMGS[0]}" ${VERIFY_ARGS[@]+"${VERIFY_ARGS[@]}"}
+          node scripts/check-bundle-size.mjs --kind desktop-bin-nolto "$APP/Contents/MacOS/ConsorsOffice" --label "macOS arm64 CI desktop binary"
+          node scripts/check-bundle-size.mjs --kind release-asset "${DMGS[0]}" --name ConsorsOffice-macos-arm64.dmg --nolto
           {
             echo "### macOS CI Bundle"
             echo ""
@@ -1096,6 +1098,15 @@ jobs:
       - name: Assert the Linux binary requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
 
+      - name: Enforce Linux CI desktop binary and package size ceilings
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-bundle-size.mjs --kind desktop-bin-nolto target/release/ConsorsOffice --label "Linux x64 CI desktop binary"
+          for f in target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb target/release/bundle/rpm/*.rpm; do
+            node scripts/check-bundle-size.mjs --kind release-asset "$f" --nolto
+          done
+
       - name: Install the deb and rpm in clean containers and verify install, desktop registration and uninstall
         id: linux-pkg-install
         timeout-minutes: 20
@@ -1326,6 +1337,14 @@ jobs:
             throw "NSIS installer is unexpectedly small: $($installers[0].Length) bytes"
           }
           Write-Output "Installer: $($installers[0].Name) ($($installers[0].Length) bytes)"
+          node scripts/check-bundle-size.mjs --kind desktop-bin-nolto target/release/ConsorsOffice.exe --label "Windows x64 CI desktop binary"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows CI desktop binary exceeded size ceiling"
+          }
+          node scripts/check-bundle-size.mjs --kind release-asset $installers[0].FullName --name ConsorsOffice-windows-x64-setup.exe --nolto
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows NSIS installer exceeded size ceiling"
+          }
           "### Windows x64 CI Installer`n`n- ``$($installers[0].Name)``: $([math]::Round($installers[0].Length / 1MB, 2)) MiB ($($installers[0].Length) bytes)" >> $env:GITHUB_STEP_SUMMARY
           $listing = & 7z l $installers[0].FullName
           if ($LASTEXITCODE -ne 0) {

@@ -73,6 +73,7 @@ const EXPECTED_RUNNERS = {
   ".github/workflows/release.yml:release-timings": "ubuntu-latest",
   ".github/workflows/security.yml:trivy": "ubuntu-latest",
   ".github/workflows/security.yml:semgrep": "ubuntu-latest",
+  ".github/workflows/size-probe.yml:probe-macos": "macos-15",
   ".github/workflows/size-probe.yml:probe-linux": "ubuntu-22.04",
   ".github/workflows/size-probe.yml:probe-windows": "windows-latest",
 };
@@ -278,8 +279,8 @@ test("current workflows satisfy the complete runner label, container image and t
     (count, rel) => count + [...read(rel).matchAll(/^\s+runs-on:\s*/gm)].length,
     0,
   );
-  assert.equal(workflowRunsOn, 45, "all 45 workflow runs-on declarations are covered");
-  assert.equal(Object.values(EXPECTED_RUNNERS).filter((runner) => runner !== "REUSABLE").length, 45);
+  assert.equal(workflowRunsOn, 46, "all 46 workflow runs-on declarations are covered");
+  assert.equal(Object.values(EXPECTED_RUNNERS).filter((runner) => runner !== "REUSABLE").length, 46);
 });
 
 test("the contract rejects each injected runner and container regression", () => {

@@ -171,6 +171,8 @@ pub fn map_hwp2x_error(err: HwpEngineError, fallback_fmt: DocumentFormat) -> Con
     if lower.contains("traversal")
         || lower.contains("zip-slip")
         || lower.contains("dtd")
+        || lower.contains("doctype")
+        || lower.contains("security violation")
         || lower.contains("entity")
         || lower.contains("shared")
         || lower.contains("duplicate")
@@ -257,7 +259,7 @@ pub fn parse_hwp_bytes_with_limits(
     let fmt = infer_hwp_format(bytes);
     let hwpx_encrypted = preflight::preflight_hwpx_limits(bytes, password, limits)?;
     let hwp5_encrypted = preflight::preflight_hwp5_limits(bytes, password, limits)?;
-    rhwp_compat::parse_bytes_with_limits(bytes, password, limits).map_err(|err| {
+    rhwp_compat::io::parse_bytes_preflighted(bytes, password, limits).map_err(|err| {
         if password.is_some()
             && (hwpx_encrypted || hwp5_encrypted)
             && is_hwp2x_decryption_failure(&err)

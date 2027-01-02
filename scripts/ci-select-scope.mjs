@@ -190,7 +190,7 @@ export const QUICKLOOK_TESTS = [
 ];
 
 const WORKFLOW_SCRIPT_RE =
-  /^scripts\/(?:verify-|release-|post-release-|latest-guard|updater-signatures|audit-windows-|smoke-windows-|check-windows-|check-linux-glibc|check-security-local|desktop-file-associations|quicklook-config|retry-on-download-failure|cargo-audit-report|cargo-cache-key|workflow-command|drop-suppressed-sarif|merge-lcov|ci-|shard-node-tests|node-test-weights)/;
+  /^scripts\/(?:verify-|release-|post-release-|latest-guard|updater-signatures|audit-windows-|smoke-windows-|check-windows-|check-linux-glibc|check-bundle-size|check-security-local|desktop-file-associations|quicklook-config|retry-on-download-failure|cargo-audit-report|cargo-cache-key|workflow-command|drop-suppressed-sarif|merge-lcov|ci-|shard-node-tests|node-test-weights)/;
 
 const DOC_ONLY_FILES = new Set([
   "CHANGELOG.md",

@@ -80,6 +80,7 @@ jobs:
     timeout-minutes: 20
     env:
       CARGO_AUDIT_VERSION: "0.23.0"
+      CARGO_DENY_VERSION: "0.22.3"
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -112,6 +113,24 @@ jobs:
           path: ~/.cargo-audit-bin
           key: cargo-audit-${{ env.CARGO_AUDIT_VERSION }}-${{ runner.os }}-${{ runner.arch }}
 
+      - name: Restore cargo-deny binary
+        id: deny-bin
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.cargo-deny-bin
+          key: cargo-deny-${{ env.CARGO_DENY_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install cargo-deny
+        if: steps.deny-bin.outputs.cache-hit != 'true'
+        run: cargo install --locked cargo-deny --version "$CARGO_DENY_VERSION" --root ~/.cargo-deny-bin
+
+      - name: Save cargo-deny binary (non-PR only)
+        if: steps.deny-bin.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ~/.cargo-deny-bin
+          key: cargo-deny-${{ env.CARGO_DENY_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
       - name: Run cargo audit against workspace and Quick Look lockfiles
         run: |
           set -euo pipefail
@@ -143,6 +162,14 @@ jobs:
             --report "workspace=$RUNNER_TEMP/audit-workspace.json" \
             --report "quicklook=$RUNNER_TEMP/audit-quicklook.json" \
             --allowlist .cargo/audit-allowlist.json
+
+      - name: Run cargo deny against workspace and Quick Look lockfiles
+        run: |
+          set -euo pipefail
+          DENY="$HOME/.cargo-deny-bin/bin/cargo-deny"
+          # Shipped workspaces only (`fuzz/` is an unshipped fuzz-target-only workspace).
+          "$DENY" --locked --config deny.toml check --hide-inclusion-graph
+          "$DENY" --locked --config deny.toml --manifest-path apps/quicklook/rust/Cargo.toml check --hide-inclusion-graph
 
       - name: Verify dependency licenses and THIRD_PARTY_NOTICES.md
         run: node scripts/check-third-party-notices.mjs

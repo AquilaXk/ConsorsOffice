@@ -2592,3 +2592,112 @@ fn redact_pii_in_text(text: &str, replacement: &str) -> (String, bool) {
     out.push_str(&text[cursor..]);
     (out, true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn document_core_undo_redo_transactions_and_atomic_batch_rollback() {
+        let mut core = DocumentCore::from_document(Document::new_blank());
+        assert_eq!(core.revision(), 1);
+        assert!(!core.can_undo());
+        assert!(!core.can_redo());
+
+        core.execute(EditCommand::InsertText {
+            section: 0,
+            paragraph: 0,
+            char_offset: 0,
+            text: "첫 문장".to_string(),
+        })
+        .expect("execute insert");
+        assert_eq!(
+            core.document().sections[0].paragraphs[0].plain_text(),
+            "첫 문장"
+        );
+        assert!(core.can_undo());
+        assert!(core.undo());
+        assert_eq!(core.document().sections[0].paragraphs[0].plain_text(), "");
+        assert!(core.can_redo());
+        assert!(core.redo());
+        assert_eq!(
+            core.document().sections[0].paragraphs[0].plain_text(),
+            "첫 문장"
+        );
+
+        // Transaction rollback restores exact pre-transaction document
+        core.begin_transaction("tx");
+        core.execute(EditCommand::InsertText {
+            section: 0,
+            paragraph: 0,
+            char_offset: 4,
+            text: " 임시".to_string(),
+        })
+        .expect("tx insert");
+        assert!(core.rollback_transaction().expect("rollback"));
+        assert_eq!(
+            core.document().sections[0].paragraphs[0].plain_text(),
+            "첫 문장"
+        );
+
+        // Transaction commit groups into a single undo frame
+        core.begin_transaction("tx-commit");
+        core.execute(EditCommand::InsertParagraph {
+            section: 0,
+            index: 1,
+            text: "커밋됨".to_string(),
+        })
+        .expect("tx para");
+        assert!(core.commit_transaction().expect("commit"));
+        assert_eq!(core.document().sections[0].paragraphs.len(), 2);
+
+        // execute_batch rolls back all earlier commands when a later command fails
+        let rev_before = core.revision();
+        let err = core
+            .execute_batch(
+                "bad-batch",
+                vec![
+                    EditCommand::InsertText {
+                        section: 0,
+                        paragraph: 0,
+                        char_offset: 0,
+                        text: "롤백되어야함 ".to_string(),
+                    },
+                    EditCommand::InsertText {
+                        section: 99,
+                        paragraph: 0,
+                        char_offset: 0,
+                        text: "boom".to_string(),
+                    },
+                ],
+            )
+            .expect_err("failing batch must error");
+        assert!(matches!(err, HwpEngineError::EditError(_)));
+        assert_eq!(core.revision(), rev_before);
+        assert_eq!(
+            core.document().sections[0].paragraphs[0].plain_text(),
+            "첫 문장"
+        );
+    }
+
+    #[test]
+    fn editor_session_lifecycle_and_pii_scanner_redaction() {
+        let mut session = EditorSession::create_blank(FontEnvironment::default());
+        assert_eq!(session.source_format(), "blank");
+        assert!(!session.is_password_protected());
+        assert!(!session.is_distribution());
+        session.core_mut().set_distribution(true);
+        assert!(session.is_distribution());
+        assert!(session.convert_to_editable().expect("convert to editable"));
+        assert!(!session.is_distribution());
+
+        let (redacted, changed) = redact_pii_in_text("연락처 010-1234-5678 확인", "[REDACTED]");
+        assert!(changed);
+        assert_eq!(redacted, "연락처 [REDACTED] 확인");
+        assert_eq!(scan_pii_in_text("연락처 010-1234-5678 확인").len(), 1);
+
+        let (clean, clean_changed) = redact_pii_in_text("일반 한글 본문", "[REDACTED]");
+        assert!(!clean_changed);
+        assert_eq!(clean, "일반 한글 본문");
+    }
+}

@@ -5,8 +5,21 @@
 all-features = false
 no-default-features = false
 
+[advisories]
+# Default `unmaintained = "workspace"` fails closed on direct workspace crates while keeping all
+# vulnerability and soundness advisories fail-closed across the full dependency graph.
+# `fuzz/` is an unshipped fuzz-target-only workspace and is excluded from the shipped audit gate.
+ignore = [
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser 0.25.1 is unmaintained upstream (harfbuzz/ttf-parser#217) with no security vulnerability; directly used by consorsoffice-desktop font inspection and transitively required by rhwp 0.9.3, fontdb 0.23.0, usvg/resvg 0.45/0.47, svg2pdf 0.13, and rustybuzz 0.20 until upstream and desktop migrate to skrifa/read-fonts." },
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+
 [licenses]
 confidence-threshold = 0.8
+unused-allowed-license = "allow"
 # Permissive SPDX allow list. Dual/triple disjunctive expressions such as
 # `MIT OR Apache-2.0 OR LGPL-2.1-or-later` satisfy this list through MIT or Apache-2.0,
 # while any copyleft-only crate (GPL/AGPL/LGPL-only) is denied fail-closed.

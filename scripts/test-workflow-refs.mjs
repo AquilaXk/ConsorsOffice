@@ -442,6 +442,13 @@ test("workflow caches include lockfile or pinned tool versions and restore compi
   assert.equal(new Set(auditKeys).size, 1);
   assert.match(auditKeys[0], /env\.CARGO_AUDIT_VERSION/);
   assert.match(audit, /cargo install --locked cargo-audit --version "\$CARGO_AUDIT_VERSION"/);
+  const denyKeys = [...audit.matchAll(/^\s+key:\s*(cargo-deny-[^\n]+)$/gm)].map((match) => match[1]);
+  assert.equal(denyKeys.length, 2, "cargo-deny restore and save use one key family");
+  assert.equal(new Set(denyKeys).size, 1);
+  assert.match(denyKeys[0], /env\.CARGO_DENY_VERSION/);
+  assert.match(audit, /cargo install --locked cargo-deny --version "\$CARGO_DENY_VERSION"/);
+  assert.match(audit, /"\$DENY" --locked --config deny\.toml check\b/);
+  assert.match(audit, /"\$DENY" --locked --config deny\.toml --manifest-path apps\/quicklook\/rust\/Cargo\.toml check\b/);
 });
 
 test("workflow job dependency and release-guard trigger contracts hold", () => {

@@ -2344,3 +2344,158 @@ pub fn execute_edit_command(doc: &mut Document, cmd: EditCommand) -> Result<()> 
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_paragraph_table_and_track_change_commands_mutate_deterministically() {
+        let mut doc = Document::new_blank();
+
+        execute_edit_command(
+            &mut doc,
+            EditCommand::InsertText {
+                section: 0,
+                paragraph: 0,
+                char_offset: 0,
+                text: "안녕 세상".to_string(),
+            },
+        )
+        .expect("insert text");
+        assert_eq!(doc.sections[0].paragraphs[0].plain_text(), "안녕 세상");
+
+        execute_edit_command(
+            &mut doc,
+            EditCommand::DeleteText {
+                section: 0,
+                paragraph: 0,
+                char_offset: 2,
+                char_len: 3,
+            },
+        )
+        .expect("delete text");
+        assert_eq!(doc.sections[0].paragraphs[0].plain_text(), "안녕");
+
+        execute_edit_command(
+            &mut doc,
+            EditCommand::InsertParagraph {
+                section: 0,
+                index: 1,
+                text: "둘째 문단".to_string(),
+            },
+        )
+        .expect("insert paragraph");
+        assert_eq!(doc.sections[0].paragraphs.len(), 2);
+        assert_eq!(doc.sections[0].paragraphs[1].plain_text(), "둘째 문단");
+
+        execute_edit_command(
+            &mut doc,
+            EditCommand::InsertTable {
+                section: 0,
+                paragraph_index: 1,
+                rows: 2,
+                cols: 2,
+            },
+        )
+        .expect("insert 2x2 table");
+        assert_eq!(doc.sections[0].paragraphs.len(), 3);
+        execute_edit_command(
+            &mut doc,
+            EditCommand::SetTableCellText {
+                section: 0,
+                paragraph: 1,
+                table_index: 0,
+                row: 0,
+                col: 1,
+                text: "셀B1".to_string(),
+            },
+        )
+        .expect("set table cell text");
+        execute_edit_command(
+            &mut doc,
+            EditCommand::InsertTableRow {
+                section: 0,
+                paragraph: 1,
+                table_index: 0,
+                at_row: 2,
+            },
+        )
+        .expect("insert table row");
+        execute_edit_command(
+            &mut doc,
+            EditCommand::DeleteTableRow {
+                section: 0,
+                paragraph: 1,
+                table_index: 0,
+                row: 2,
+            },
+        )
+        .expect("delete table row");
+
+        execute_edit_command(
+            &mut doc,
+            EditCommand::InsertTrackChange {
+                section: 0,
+                paragraph: 0,
+                id: 7,
+                op: TrackChangeOp::Insert,
+                author: "QA".to_string(),
+                text: "제안".to_string(),
+            },
+        )
+        .expect("insert track change");
+        execute_edit_command(&mut doc, EditCommand::AcceptTrackChange { id: Some(7) })
+            .expect("accept track change");
+
+        execute_edit_command(
+            &mut doc,
+            EditCommand::DeleteParagraph {
+                section: 0,
+                index: 1,
+            },
+        )
+        .expect("delete table paragraph");
+        assert_eq!(doc.sections[0].paragraphs.len(), 2);
+    }
+
+    #[test]
+    fn commands_fail_closed_on_out_of_range_indices_and_intern_shapes_dedup() {
+        let mut doc = Document::new_blank();
+        let err = execute_edit_command(
+            &mut doc,
+            EditCommand::InsertText {
+                section: 99,
+                paragraph: 0,
+                char_offset: 0,
+                text: "x".to_string(),
+            },
+        )
+        .expect_err("out-of-range section must fail");
+        assert!(matches!(err, HwpEngineError::EditError(_)));
+
+        let err = execute_edit_command(
+            &mut doc,
+            EditCommand::SetTableCellText {
+                section: 0,
+                paragraph: 0,
+                table_index: 0,
+                row: 0,
+                col: 0,
+                text: "x".to_string(),
+            },
+        )
+        .expect_err("missing table must fail");
+        assert!(matches!(err, HwpEngineError::EditError(_)));
+
+        let cs = doc.doc_info.char_shapes[0].clone();
+        let id1 = intern_char_shape(&mut doc.doc_info, cs.clone());
+        let id2 = intern_char_shape(&mut doc.doc_info, cs);
+        assert_eq!(id1, id2);
+
+        let ps = doc.doc_info.para_shapes[0].clone();
+        let pid1 = intern_para_shape(&mut doc.doc_info, ps.clone());
+        let pid2 = intern_para_shape(&mut doc.doc_info, ps);
+        assert_eq!(pid1, pid2);
+    }
+}

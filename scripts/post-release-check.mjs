@@ -23,6 +23,7 @@ import {
   releaseFileNames,
   signedVersion,
 } from "./release-assets.mjs";
+import { maxBytesForReleaseAsset } from "./check-bundle-size.mjs";
 import { escapeWorkflowCommand } from "./workflow-command.mjs";
 
 export const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
@@ -238,6 +239,12 @@ export function verifyReleaseMetadata({ release, expectedDraft, expectedVersion 
     }
     if (!Number.isSafeInteger(asset.size) || asset.size <= 0) {
       throw new Error(`release ${expectedTag} asset '${name}' has invalid size ${asset.size}`);
+    }
+    const maxBytes = maxBytesForReleaseAsset(name);
+    if (asset.size > maxBytes) {
+      throw new Error(
+        `release ${expectedTag} asset '${name}' (${asset.size} bytes) exceeds size ceiling (${maxBytes} bytes)`,
+      );
     }
   }
 

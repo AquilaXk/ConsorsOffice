@@ -3,7 +3,7 @@
 use super::convert::{from_rhwp_document, to_rhwp_document_for_format};
 use super::error::{HwpEngineError, Result};
 use super::model::{Document, DocumentVersion};
-use crate::hwp_engine::encrypt;
+use crate::hwp_engine::{encrypt, preflight};
 use crate::{FormatDetector, ZipArchiveCodec, ZipSecurityPolicy};
 
 /// Resource limits applied during HWP / HWPX parsing (PD-262).
@@ -179,13 +179,39 @@ impl SerializeOptions {
     }
 }
 
-/// Parses HWP 5.0 / HWPX bytes via `rhwp 0.9.3` using standard limits.
+/// Parses HWP 5.0 / HWPX bytes via `rhwp 0.9.3` using standard PD-262 limits.
 pub fn parse_bytes(bytes: &[u8]) -> Result<Document> {
     parse_bytes_with_limits(bytes, None, &ParseLimits::standard())
 }
 
-/// Parses HWP 5.0 / HWPX bytes via `rhwp 0.9.3` under explicit [`ParseLimits`] and optional password.
+/// Parses HWP 5.0 / HWPX bytes via `rhwp 0.9.3` under explicit [`ParseLimits`] and optional password,
+/// enforcing Fail-Closed PD-262 HWPX ZIP / HWP 5.0 OLE2 preflight checks before invoking `rhwp`.
 pub fn parse_bytes_with_limits(
+    bytes: &[u8],
+    password: Option<&str>,
+    limits: &ParseLimits,
+) -> Result<Document> {
+    if bytes.is_empty() {
+        return Err(HwpEngineError::InvalidFormat("empty input".to_string()));
+    }
+    if bytes.len() > limits.max_input_bytes {
+        return Err(HwpEngineError::LimitExceeded(format!(
+            "input size {} exceeds limit {}",
+            bytes.len(),
+            limits.max_input_bytes
+        )));
+    }
+    let _ = preflight::preflight_hwpx_limits(bytes, password, limits)
+        .map_err(HwpEngineError::from_consors_error)?;
+    let _ = preflight::preflight_hwp5_limits(bytes, password, limits)
+        .map_err(HwpEngineError::from_consors_error)?;
+    parse_bytes_preflighted(bytes, password, limits)
+}
+
+/// Parses bytes that have already passed [`preflight::preflight_hwpx_limits`] and
+/// [`preflight::preflight_hwp5_limits`]. Decrypted fallback payloads are re-validated under
+/// `limits` before handing them to `rhwp::parser::parse_document`.
+pub(crate) fn parse_bytes_preflighted(
     bytes: &[u8],
     password: Option<&str>,
     limits: &ParseLimits,
@@ -223,17 +249,15 @@ pub fn parse_bytes_with_limits(
                                 limits.max_total_uncompressed_bytes
                             )));
                         }
+                        let _ = preflight::preflight_hwpx_limits(&plain_bytes, None, limits)
+                            .map_err(HwpEngineError::from_consors_error)?;
+                        let _ = preflight::preflight_hwp5_limits(&plain_bytes, None, limits)
+                            .map_err(HwpEngineError::from_consors_error)?;
                         rhwp::parser::parse_document(&plain_bytes)
                             .map_err(HwpEngineError::from_parse_error)?
                     }
-                    Err(crate::ConsorsOfficeError::WrongPassword) => {
-                        return Err(HwpEngineError::WrongPassword("wrong password".to_string()));
-                    }
-                    Err(crate::ConsorsOfficeError::ResourceBudgetExceeded(msg)) => {
-                        return Err(HwpEngineError::LimitExceeded(msg));
-                    }
                     Err(other) => {
-                        return Err(HwpEngineError::InvalidFormat(other.to_string()));
+                        return Err(HwpEngineError::from_consors_error(other));
                     }
                 }
             }
@@ -330,4 +354,236 @@ fn strip_hwpx_preview_image(bytes: &[u8]) -> Result<Vec<u8>> {
         .collect();
     ZipArchiveCodec::pack_compressed(&filtered)
         .map_err(|err| HwpEngineError::InvalidFormat(err.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hwp_engine::rhwp_compat::model::{DocumentFormat, Run};
+    use crate::Ole2ContainerCodec;
+    use std::io::Write as _;
+
+    fn sample_doc(text: &str) -> Document {
+        let mut doc = Document::new_blank();
+        doc.sections[0].paragraphs[0].runs.push(Run::text(0, text));
+        doc
+    }
+
+    fn build_zip_raw(entries: &[(&str, &[u8], zip::CompressionMethod)]) -> Vec<u8> {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            for (name, data, method) in entries {
+                let opts = zip::write::SimpleFileOptions::default().compression_method(*method);
+                writer.start_file(*name, opts).expect("start zip entry");
+                writer.write_all(data).expect("write zip entry");
+            }
+            writer.finish().expect("finish zip");
+        }
+        cursor.into_inner()
+    }
+
+    #[test]
+    fn parse_bytes_roundtrips_hwpx_hwp5_distribution_and_encrypted_packages() {
+        let doc = sample_doc("한글 보안 프리플라이트 라운드트립");
+
+        // HWPX roundtrip
+        let hwpx = serialize_document(&doc, &SerializeOptions::for_format(SerializeFormat::Hwpx))
+            .expect("serialize HWPX");
+        let parsed_hwpx = parse_bytes(&hwpx).expect("parse HWPX via parse_bytes");
+        assert_eq!(parsed_hwpx.format, DocumentFormat::Hwpx);
+        assert!(parsed_hwpx.sections[0].paragraphs[0]
+            .plain_text()
+            .contains("한글 보안 프리플라이트 라운드트립"));
+
+        // HWP 5.0 roundtrip
+        let hwp5 = serialize_document(&doc, &SerializeOptions::for_format(SerializeFormat::Hwp5))
+            .expect("serialize HWP5");
+        let parsed_hwp5 = parse_bytes(&hwp5).expect("parse HWP5 via parse_bytes");
+        assert!(parsed_hwp5.sections[0].paragraphs[0]
+            .plain_text()
+            .contains("한글 보안 프리플라이트 라운드트립"));
+
+        // HWP 5.0 distribution roundtrip (opens without password per PD-1117)
+        let dist = serialize_document(
+            &doc,
+            &SerializeOptions::for_format(SerializeFormat::Hwp5Distribution),
+        )
+        .expect("serialize HWP5 distribution");
+        let parsed_dist = parse_bytes(&dist).expect("parse HWP5 distribution via parse_bytes");
+        assert!(!parsed_dist.sections.is_empty());
+
+        // Encrypted HWPX & HWP5: rejected without password, accepted with correct password,
+        // rejected with WrongPassword on bad password.
+        let enc_opts = EncryptOptions::deterministic_test([0x42; 32]);
+        for encrypted in [
+            serialize_hwpx_encrypted(&doc, "secret-123", &enc_opts).expect("encrypt HWPX"),
+            serialize_hwp5_encrypted(&doc, "secret-123", &enc_opts).expect("encrypt HWP5"),
+        ] {
+            let no_pw = parse_bytes(&encrypted).expect_err("encrypted doc requires password");
+            assert!(
+                no_pw.is_password_required(),
+                "expected PasswordRequired, got {no_pw:?}"
+            );
+            let bad_pw =
+                parse_bytes_with_limits(&encrypted, Some("wrong-pw"), &ParseLimits::standard())
+                    .expect_err("wrong password must fail");
+            assert!(
+                bad_pw.is_wrong_password() || matches!(bad_pw, HwpEngineError::InvalidFormat(_)),
+                "unexpected error on wrong password: {bad_pw:?}"
+            );
+            let ok =
+                parse_bytes_with_limits(&encrypted, Some("secret-123"), &ParseLimits::standard())
+                    .expect("correct password must decrypt and parse");
+            assert!(ok.sections[0].paragraphs[0]
+                .plain_text()
+                .contains("한글 보안 프리플라이트 라운드트립"));
+        }
+    }
+
+    #[test]
+    fn parse_bytes_blocks_hwpx_zip_bomb_doctype_depth_traversal_and_custom_limits() {
+        // 1. Empty & oversized raw input
+        assert!(matches!(
+            parse_bytes(&[]),
+            Err(HwpEngineError::InvalidFormat(_))
+        ));
+        let tiny_limit = ParseLimits::standard().with_max_input_bytes(8);
+        assert!(matches!(
+            parse_bytes_with_limits(&[0u8; 16], None, &tiny_limit),
+            Err(HwpEngineError::LimitExceeded(_))
+        ));
+
+        // 2. HWPX ZIP bomb (>100:1 compression ratio) must fail preflight BEFORE rhwp
+        let zero_bomb = vec![b'A'; 512 * 1024];
+        let zip_bomb = build_zip_raw(&[
+            (
+                "mimetype",
+                b"application/hwp+zip",
+                zip::CompressionMethod::Stored,
+            ),
+            (
+                "Contents/section0.xml",
+                &zero_bomb,
+                zip::CompressionMethod::Deflated,
+            ),
+        ]);
+        let err = parse_bytes(&zip_bomb).expect_err("HWPX ZIP bomb must fail preflight");
+        assert!(
+            err.is_limit_exceeded()
+                || err.to_string().to_ascii_lowercase().contains("ratio")
+                || err.to_string().contains("압축비")
+                || err.to_string().contains("상한"),
+            "expected ratio/budget error on ZIP bomb, got {err:?}"
+        );
+
+        // 3. HWPX <!DOCTYPE> XXE must be rejected fail-closed
+        let doctype_hwpx = ZipArchiveCodec::pack(&[
+            ("mimetype".to_string(), b"application/hwp+zip".to_vec()),
+            (
+                "Contents/section0.xml".to_string(),
+                br#"<?xml version="1.0"?><!DOCTYPE evil [<!ENTITY x "boom">]><hs:sec/>"#.to_vec(),
+            ),
+        ])
+        .expect("pack doctype hwpx");
+        let err = parse_bytes(&doctype_hwpx).expect_err("DOCTYPE must fail preflight");
+        assert!(
+            err.to_string().contains("DOCTYPE") || err.to_string().contains("security violation"),
+            "expected DOCTYPE security rejection, got {err:?}"
+        );
+
+        // 4. HWPX XML depth > 256 must fail with LimitExceeded
+        let mut deep_xml = String::from(r#"<?xml version="1.0" encoding="UTF-8"?>"#);
+        for _ in 0..270 {
+            deep_xml.push_str("<a>");
+        }
+        for _ in 0..270 {
+            deep_xml.push_str("</a>");
+        }
+        let deep_hwpx = ZipArchiveCodec::pack(&[
+            ("mimetype".to_string(), b"application/hwp+zip".to_vec()),
+            ("Contents/section0.xml".to_string(), deep_xml.into_bytes()),
+        ])
+        .expect("pack deep hwpx");
+        let err = parse_bytes(&deep_hwpx).expect_err("XML depth > 256 must fail preflight");
+        assert!(
+            err.is_limit_exceeded(),
+            "expected LimitExceeded on deep XML, got {err:?}"
+        );
+
+        // 5. HWPX ZIP-slip path traversal must fail preflight
+        let traversal_zip = build_zip_raw(&[
+            (
+                "mimetype",
+                b"application/hwp+zip",
+                zip::CompressionMethod::Stored,
+            ),
+            ("../escape.xml", b"<x/>", zip::CompressionMethod::Stored),
+        ]);
+        let err = parse_bytes(&traversal_zip).expect_err("ZIP-slip traversal must fail");
+        assert!(
+            err.to_string()
+                .to_ascii_lowercase()
+                .contains("security violation")
+                || err.to_string().contains("경로"),
+            "expected traversal security rejection, got {err:?}"
+        );
+
+        // 6. Custom tighter ParseLimits (max_entries / max_entry_bytes / max_xml_depth) enforced
+        let valid_hwpx = serialize_document(
+            &sample_doc("제한 테스트"),
+            &SerializeOptions::for_format(SerializeFormat::Hwpx),
+        )
+        .expect("serialize valid hwpx");
+        let tight_entries = ParseLimits::standard().with_max_entries(1);
+        assert!(parse_bytes_with_limits(&valid_hwpx, None, &tight_entries)
+            .expect_err("max_entries=1 must reject multi-entry HWPX")
+            .is_limit_exceeded());
+        let tight_entry_bytes = ParseLimits::standard().with_max_entry_bytes(16);
+        assert!(
+            parse_bytes_with_limits(&valid_hwpx, None, &tight_entry_bytes)
+                .expect_err("max_entry_bytes=16 must reject HWPX")
+                .is_limit_exceeded()
+        );
+        let tight_depth = ParseLimits::standard().with_max_xml_depth(1);
+        assert!(parse_bytes_with_limits(&valid_hwpx, None, &tight_depth)
+            .expect_err("max_xml_depth=1 must reject HWPX")
+            .is_limit_exceeded());
+    }
+
+    #[test]
+    fn parse_bytes_blocks_hwp5_ole2_deflate_bomb_and_corrupt_header() {
+        // Construct a compressed HWP 5.0 OLE2 container whose BodyText/Section0 stream inflates
+        // at >100:1 compression ratio (PD-262 DEFLATE bomb).
+        let mut header = vec![0u8; 256];
+        header[..17].copy_from_slice(b"HWP Document File");
+        // Version 5.0.3.0
+        header[32..36].copy_from_slice(&0x0500_0300u32.to_le_bytes());
+        // Flags: compressed (bit 0)
+        header[36..40].copy_from_slice(&0x0000_0001u32.to_le_bytes());
+
+        let bomb_plain = vec![0u8; 256 * 1024];
+        let bomb_deflated = crate::deflate::deflate_raw(&bomb_plain);
+        assert!(bomb_plain.len() / bomb_deflated.len().max(1) > 100);
+
+        let ole2_bomb = Ole2ContainerCodec::pack(&[
+            ("FileHeader".to_string(), header),
+            ("DocInfo".to_string(), crate::deflate::deflate_raw(b"ok")),
+            ("BodyText/Section0".to_string(), bomb_deflated),
+        ])
+        .expect("pack OLE2 bomb");
+        let err = parse_bytes(&ole2_bomb).expect_err("HWP5 DEFLATE bomb must fail preflight");
+        assert!(
+            err.is_limit_exceeded(),
+            "expected LimitExceeded on HWP5 DEFLATE bomb, got {err:?}"
+        );
+
+        // Missing FileHeader in OLE2 container fails closed before rhwp
+        let no_header = Ole2ContainerCodec::pack(&[("DocInfo".to_string(), b"abc".to_vec())])
+            .expect("pack OLE2 without FileHeader");
+        assert!(matches!(
+            parse_bytes(&no_header),
+            Err(HwpEngineError::InvalidFormat(_))
+        ));
+    }
 }

@@ -1188,6 +1188,38 @@ test("release.yml runs post-release-check after the release write as an unskippa
   assert.doesNotMatch(publish, /continue-on-error:\s*true/);
 });
 
+test("post-release-check rejects release assets exceeding their explicit size ceiling", () => {
+  const manifestText = makeManifestText("0.2.3");
+  const sumsText = makeChecksumsText(manifestText);
+  const cases = [
+    ["ConsorsOffice-macos-arm64.dmg", 120 * 1024 * 1024 + 1],
+    ["ConsorsOffice-windows-x64-setup.exe", 100 * 1024 * 1024 + 1],
+    ["ConsorsOffice-linux-x64.AppImage", 180 * 1024 * 1024 + 1],
+    ["ConsorsOffice-linux-x64.deb", 100 * 1024 * 1024 + 1],
+    ["ConsorsOffice-linux-x64.deb.sig", 16 * 1024 + 1],
+    ["latest.json", 2 * 1024 * 1024 + 1],
+  ];
+  for (const [assetName, oversizedBytes] of cases) {
+    const release = makeRelease({ tag: "v0.2.3", draft: false });
+    const target = release.assets.find((asset) => asset.name === assetName);
+    assert.ok(target, `${assetName} present in release`);
+    target.size = oversizedBytes;
+    assert.throws(
+      () =>
+        verifyReleaseRecord({
+          release,
+          manifestText,
+          sumsText,
+          latestRelease: { tag_name: "v0.2.3" },
+          expectedDraft: false,
+          expectedVersion: "0.2.3",
+        }),
+      /exceeds size ceiling/,
+      `${assetName} above ceiling must fail closed`,
+    );
+  }
+});
+
 test("post-release-check CLI escapes %, CR, and LF in ::error:: output", () => {
   const scriptPath = fileURLToPath(new URL("./post-release-check.mjs", import.meta.url));
   const res = spawnSync(

@@ -290,3 +290,114 @@ fn escape_xml_text(input: &str) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn minimal_docx(body_xml: &str) -> Vec<u8> {
+        let doc_xml = format!(
+            concat!(
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
+                r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
+                r#"<w:body>{body}<w:sectPr/></w:body></w:document>"#
+            ),
+            body = body_xml
+        );
+        ZipArchiveCodec::pack(&[
+            (
+                "[Content_Types].xml".to_string(),
+                br#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#.to_vec(),
+            ),
+            (
+                "_rels/.rels".to_string(),
+                br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#.to_vec(),
+            ),
+            ("word/document.xml".to_string(), doc_xml.into_bytes()),
+            (
+                "customXml/item1.xml".to_string(),
+                b"<custom>untouched-payload</custom>".to_vec(),
+            ),
+        ])
+        .expect("pack minimal docx")
+    }
+
+    #[test]
+    fn edit_docx_paragraph_text_escapes_xml_and_preserves_auxiliary_parts() {
+        let docx = minimal_docx(
+            r#"<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>원본</w:t></w:r></w:p><w:p><w:r><w:t>유지</w:t></w:r></w:p>"#,
+        );
+        let patched = edit_docx_paragraph_text(
+            &docx,
+            &ParagraphTextEdit {
+                paragraph_index: 0,
+                new_text: "수정 <A & B>".to_string(),
+            },
+        )
+        .expect("patch paragraph 0");
+
+        let entries = ZipArchiveCodec::unpack(&patched, &ZipSecurityPolicy::default())
+            .expect("unpack patched docx");
+        let custom = entries
+            .iter()
+            .find(|e| e.path == "customXml/item1.xml")
+            .expect("auxiliary part preserved");
+        assert_eq!(custom.data, b"<custom>untouched-payload</custom>");
+
+        let parsed = DocxOssPackage::parse(&patched).expect("re-parse patched docx");
+        let texts: Vec<String> = parsed
+            .body
+            .iter()
+            .filter_map(|b| match b {
+                super::super::package::DocBlock::Paragraph(p) => {
+                    let mut s = String::new();
+                    for run in &p.runs {
+                        for item in &run.items {
+                            if let super::super::package::DocRunItem::Text { text, .. } = item {
+                                s.push_str(text);
+                            }
+                        }
+                    }
+                    Some(s)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(texts, vec!["수정 <A & B>".to_string(), "유지".to_string()]);
+    }
+
+    #[test]
+    fn apply_docx_paragraph_edits_rejects_oversize_control_chars_and_oob_index() {
+        let docx = minimal_docx("<w:p><w:r><w:t>only</w:t></w:r></w:p>");
+
+        let oversize = edit_docx_paragraph_text(
+            &docx,
+            &ParagraphTextEdit {
+                paragraph_index: 0,
+                new_text: "a".repeat(65_537),
+            },
+        );
+        assert!(matches!(
+            oversize,
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
+        ));
+
+        let ctrl = edit_docx_paragraph_text(
+            &docx,
+            &ParagraphTextEdit {
+                paragraph_index: 0,
+                new_text: "bad\u{0000}nul".to_string(),
+            },
+        );
+        assert!(matches!(ctrl, Err(ConsorsOfficeError::InvalidArgument(_))));
+
+        let oob = edit_docx_paragraph_text(
+            &docx,
+            &ParagraphTextEdit {
+                paragraph_index: 5,
+                new_text: "ok".to_string(),
+            },
+        );
+        assert!(matches!(oob, Err(ConsorsOfficeError::InvalidArgument(_))));
+    }
+}

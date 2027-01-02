@@ -279,3 +279,127 @@ fn move_bbox_in_elements(
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paint_ir::ColorRgba;
+    use crate::slide_engine::oss_backend::model::{
+        FillSpec, ShapeGeometry, ShapeModel, SlideFeatureLossReport, SlideModel, TextAlign,
+        TextRunModel, DEFAULT_SLIDE_HEIGHT_EMU, DEFAULT_SLIDE_WIDTH_EMU,
+    };
+
+    fn two_slide_presentation() -> OssPresentation {
+        let make_slide = |slide_id: u32, node_prefix: &str, text: &str| SlideModel {
+            slide_id,
+            part_path: format!("ppt/slides/slide{slide_id}.xml"),
+            background: None,
+            elements: vec![SlideElement::Shape(ShapeModel {
+                source_node_id: format!("{node_prefix}:sp:1"),
+                byte_range: Some((0, 10)),
+                name: "Box".to_string(),
+                placeholder: None,
+                bbox_pt: RectPt::new(10.0, 20.0, 100.0, 50.0),
+                geometry: ShapeGeometry::Rect,
+                fill: FillSpec::Solid {
+                    color: ColorRgba::WHITE,
+                },
+                stroke: None,
+                paragraphs: vec![ParagraphModel {
+                    level: 0,
+                    align: TextAlign::Left,
+                    bullet: None,
+                    runs: vec![TextRunModel {
+                        source_node_id: format!("{node_prefix}:sp:1:p0:r0"),
+                        byte_range: Some((2, 8)),
+                        text: text.to_string(),
+                        requested_font: "Calibri".to_string(),
+                        font_size_pt: 16.0,
+                        weight: 400,
+                        italic: false,
+                        color: ColorRgba::BLACK,
+                    }],
+                }],
+                is_header_footer: false,
+            })],
+            inherited_elements: Vec::new(),
+            notes_text: Vec::new(),
+        };
+
+        OssPresentation {
+            document_id: Some("edit-test".to_string()),
+            slide_width_emu: DEFAULT_SLIDE_WIDTH_EMU,
+            slide_height_emu: DEFAULT_SLIDE_HEIGHT_EMU,
+            slides: vec![
+                make_slide(1, "s0", "첫 슬라이드"),
+                make_slide(2, "s1", "둘째 슬라이드"),
+            ],
+            media: std::collections::HashMap::new(),
+            loss_report: SlideFeatureLossReport::default(),
+        }
+    }
+
+    #[test]
+    fn slide_edit_updates_text_bbox_moves_and_reorders_cleanly() {
+        let mut pres = two_slide_presentation();
+
+        pres.update_text_run("s0:sp:1:p0:r0", "변경된 제목")
+            .expect("update text run");
+        pres.set_element_bbox("s0:sp:1", RectPt::new(30.0, 40.0, 120.0, 60.0))
+            .expect("set bbox");
+        pres.move_element_by("s0:sp:1", 5.0, -10.0)
+            .expect("move element");
+        pres.reorder_slides(&[1, 0]).expect("reorder slides");
+
+        assert_eq!(pres.slides[0].slide_id, 2);
+        assert_eq!(pres.slides[1].slide_id, 1);
+        let SlideElement::Shape(shape) = &pres.slides[1].elements[0] else {
+            panic!("expected shape");
+        };
+        assert_eq!(shape.paragraphs[0].runs[0].text, "변경된 제목");
+        assert!((shape.bbox_pt.x - 35.0).abs() < 1e-9);
+        assert!((shape.bbox_pt.y - 30.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn slide_edit_fails_closed_on_invalid_ids_nonfinite_coords_and_bad_permutations() {
+        let mut pres = two_slide_presentation();
+
+        assert!(matches!(
+            pres.update_text_run("   ", "x"),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.update_text_run("missing:id", "x"),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.set_element_bbox("s0:sp:1", RectPt::new(f64::NAN, 0.0, 10.0, 10.0)),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.set_element_bbox("s0:sp:1", RectPt::new(2_000_000.0, 0.0, 10.0, 10.0)),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.move_element_by("s0:sp:1", f64::INFINITY, 0.0),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.move_element_by("s0:sp:1", 2_000_000.0, 0.0),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.reorder_slides(&[0]),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.reorder_slides(&[0, 0]),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+        assert!(matches!(
+            pres.reorder_slides(&[0, 5]),
+            Err(ConsorsOfficeError::InvalidArgument(_))
+        ));
+    }
+}

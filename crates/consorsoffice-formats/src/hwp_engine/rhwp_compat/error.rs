@@ -107,6 +107,31 @@ impl HwpEngineError {
     pub fn from_serialize_error(err: rhwp::serializer::SerializeError) -> Self {
         Self::InvalidFormat(err.to_string())
     }
+
+    pub(crate) fn from_consors_error(err: crate::ConsorsOfficeError) -> Self {
+        match err {
+            crate::ConsorsOfficeError::EncryptedDocumentUnsupported(_) => {
+                Self::PasswordRequired(err.to_string())
+            }
+            crate::ConsorsOfficeError::WrongPassword => Self::WrongPassword(err.to_string()),
+            crate::ConsorsOfficeError::ResourceBudgetExceeded(msg) => Self::LimitExceeded(msg),
+            crate::ConsorsOfficeError::SecurityViolation(msg) => {
+                let lower = msg.to_ascii_lowercase();
+                if msg.contains("상한")
+                    || msg.contains("초과")
+                    || msg.contains("압축비")
+                    || lower.contains("limit")
+                    || lower.contains("exceed")
+                    || lower.contains("ratio")
+                {
+                    Self::LimitExceeded(msg)
+                } else {
+                    Self::InvalidFormat(format!("security violation: {msg}"))
+                }
+            }
+            other => Self::InvalidFormat(other.to_string()),
+        }
+    }
 }
 
 impl fmt::Display for HwpEngineError {

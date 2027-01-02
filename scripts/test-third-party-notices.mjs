@@ -271,7 +271,12 @@ test("repository THIRD_PARTY_NOTICES.md, deny.toml, and lockfiles document all 2
 
   const workflow = fs.readFileSync(path.join(REPO, ".github/workflows/dependency-audit.yml"), "utf8");
   assert.match(workflow, /node scripts\/check-third-party-notices\.mjs/);
+  assert.match(workflow, /cargo-deny/);
+  assert.match(workflow, /--config deny\.toml check\b/);
+  assert.match(workflow, /--manifest-path apps\/quicklook\/rust\/Cargo\.toml check\b/);
   assert.match(workflow, /^\s+- deny\.toml\s*$/m);
   assert.match(workflow, /^\s+- THIRD_PARTY_NOTICES\.md\s*$/m);
   assert.match(workflow, /^\s+- scripts\/check-third-party-notices\.mjs\s*$/m);
+  assert.match(sampleDenyToml(), /^\[advisories\]/m, "deny.toml configures [advisories] for cargo deny");
+  assert.match(sampleDenyToml(), /RUSTSEC-2026-0192/, "deny.toml explicitly tracks RUSTSEC-2026-0192");
 });

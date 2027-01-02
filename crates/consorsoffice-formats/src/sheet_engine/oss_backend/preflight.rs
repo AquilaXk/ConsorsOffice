@@ -742,3 +742,116 @@ fn finalize_loss_warnings(loss: &mut SheetFeatureLossReport) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write as _;
+
+    fn minimal_xlsx_entries() -> Vec<(String, Vec<u8>)> {
+        vec![
+            (
+                "[Content_Types].xml".to_string(),
+                br#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#.to_vec(),
+            ),
+            (
+                "xl/workbook.xml".to_string(),
+                br#"<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></sheets></workbook>"#.to_vec(),
+            ),
+            (
+                "xl/worksheets/sheet1.xml".to_string(),
+                br#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#.to_vec(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn detect_container_kind_distinguishes_xlsx_xlsm_ods_xls_and_rejects_empty() {
+        assert!(matches!(
+            detect_container_kind(&[]),
+            Err(ConsorsOfficeError::CorruptedContainer(_))
+        ));
+        assert!(matches!(
+            detect_container_kind(b"plain text"),
+            Err(ConsorsOfficeError::SignatureMismatch { .. })
+        ));
+
+        let xlsx = ZipArchiveCodec::pack(&minimal_xlsx_entries()).expect("pack xlsx");
+        assert_eq!(
+            detect_container_kind(&xlsx).expect("detect xlsx"),
+            SpreadsheetContainerKind::Xlsx
+        );
+
+        let mut xlsm_entries = minimal_xlsx_entries();
+        xlsm_entries.push(("xl/vbaProject.bin".to_string(), b"macro".to_vec()));
+        let xlsm = ZipArchiveCodec::pack(&xlsm_entries).expect("pack xlsm");
+        assert_eq!(
+            detect_container_kind(&xlsm).expect("detect xlsm"),
+            SpreadsheetContainerKind::Xlsm
+        );
+
+        let ods = ZipArchiveCodec::pack(&[
+            (
+                "mimetype".to_string(),
+                b"application/vnd.oasis.opendocument.spreadsheet".to_vec(),
+            ),
+            (
+                "content.xml".to_string(),
+                br#"<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>"#.to_vec(),
+            ),
+        ])
+        .expect("pack ods");
+        assert_eq!(
+            detect_container_kind(&ods).expect("detect ods"),
+            SpreadsheetContainerKind::Ods
+        );
+
+        let mut ole2_head = vec![0u8; 16];
+        ole2_head[..8].copy_from_slice(&OLE2_MAGIC);
+        assert_eq!(
+            detect_container_kind(&ole2_head).expect("detect xls"),
+            SpreadsheetContainerKind::Xls
+        );
+    }
+
+    #[test]
+    fn preflight_audits_unsupported_ooxml_features_and_rejects_zip_bomb() {
+        let mut entries = minimal_xlsx_entries();
+        entries.push((
+            "xl/charts/chart1.xml".to_string(),
+            b"<chartSpace/>".to_vec(),
+        ));
+        entries.push((
+            "xl/pivotTables/pivotTable1.xml".to_string(),
+            b"<pivotTableDefinition/>".to_vec(),
+        ));
+        entries.push(("xl/vbaProject.bin".to_string(), b"vba".to_vec()));
+        let rich = ZipArchiveCodec::pack(&entries).expect("pack rich xlsx");
+        let summary = preflight_and_audit_xlsx(&rich).expect("preflight rich xlsx");
+        assert!(summary.loss_report.has_loss());
+        assert_eq!(summary.loss_report.charts_count, 1);
+        assert_eq!(summary.loss_report.pivot_tables_count, 1);
+        assert!(summary.loss_report.vba_macros_present);
+        assert!(summary.loss_report.warnings.len() >= 3);
+
+        // ZIP bomb (>100:1) fails closed before calculation core
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            writer
+                .start_file("xl/worksheets/sheet1.xml", opts)
+                .expect("start bomb");
+            writer
+                .write_all(&vec![b'0'; 512 * 1024])
+                .expect("write bomb");
+            writer.finish().expect("finish bomb");
+        }
+        let bomb = cursor.into_inner();
+        assert!(
+            preflight_and_audit_xlsx(&bomb).is_err(),
+            "ZIP bomb must fail preflight"
+        );
+    }
+}

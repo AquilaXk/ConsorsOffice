@@ -1,9 +1,9 @@
 //! Parsing, page SVG, PNG and PDF output.
 //!
-//! The pages come from `hwp2x`'s layered SVG renderer (the same engine and profile the
-//! saved-file preview picture uses, PD-132, PD-956); `usvg` and `resvg` draw them, `svg2pdf` writes the PDF.
-//! Every size is bounded before it is used: the file, each page SVG, the pixel size, the page count
-//! and the PDF.
+//! PD-262 Fail-Closed preflight validates untrusted HWP/HWPX containers before `rhwp::DocumentCore`
+//! lays out pages to SVG (the same engine and profile the saved-file preview picture uses, PD-132);
+//! `usvg` and `resvg` draw them, `svg2pdf` writes the PDF. Every size is bounded before it is used:
+//! the file, each page SVG, the pixel size, the page count and the PDF.
 
 use crate::fonts;
 use crate::raster::{self, RasterBudget};
@@ -12,7 +12,7 @@ use crate::status::{
     STATUS_TOO_LARGE,
 };
 use consorsoffice_formats::hwp_engine;
-use hwp2x::{PaintDocument, RenderProfile};
+use rhwp::DocumentCore;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -51,23 +51,24 @@ pub fn check_input(data: &[u8]) -> Result<(), i32> {
     Ok(())
 }
 
-/// Parses and lays out the document and returns it with its page count (at least one page).
-pub fn open(data: &[u8]) -> Result<(PaintDocument, u32), i32> {
+/// Parses and lays out the document under PD-262 preflight and returns it with its page count
+/// (at least one page).
+pub fn open(data: &[u8]) -> Result<(DocumentCore, u32), i32> {
     check_input(data)?;
-    let paint = hwp_engine::layout_hwp_bytes(data, RenderProfile::Print)
-        .map_err(|_| STATUS_PARSE_FAILED)?;
-    let count = u32::try_from(paint.pages.len()).unwrap_or(u32::MAX);
-    match count {
+    hwp_engine::preflight_hwp_render_bytes(data).map_err(|_| STATUS_PARSE_FAILED)?;
+    let core = DocumentCore::from_bytes(data).map_err(|_| STATUS_PARSE_FAILED)?;
+    match core.page_count() {
         0 => Err(STATUS_EMPTY_DOCUMENT),
-        count => Ok((paint, count)),
+        count => Ok((core, count)),
     }
 }
 
 /// Page `index` as a parsed SVG tree. The SVG is parsed without any file access: path and `file:`
 /// hrefs are ignored, only data URLs are read, and a picture over the pixel limits is left out.
-pub fn page(paint: &PaintDocument, index: u32) -> Result<Page, i32> {
-    let svg =
-        hwp_engine::render_hwp_page_svg(paint, index as usize).map_err(|_| STATUS_RENDER_FAILED)?;
+pub fn page(core: &DocumentCore, index: u32) -> Result<Page, i32> {
+    let svg = core
+        .render_page_svg_native(index)
+        .map_err(|_| STATUS_RENDER_FAILED)?;
     parse_svg(&svg)
 }
 
@@ -123,8 +124,8 @@ pub fn png(page: &Page, max_side: u32) -> Result<Vec<u8>, i32> {
 /// Ported from the reference app's `apps/desktop/quicklook/rust/src/pdf.rs` (MIT, see
 /// THIRD_PARTY_NOTICES.md): chunks of the pages are renumbered into one object space. The pages go
 /// in as SVG trees directly, where the reference app rasterized them first.
-pub fn pdf(paint: &PaintDocument, page_count: u32) -> Result<(Vec<u8>, Page), i32> {
-    pdf_of(page_count, |index| page(paint, index))
+pub fn pdf(core: &DocumentCore, page_count: u32) -> Result<(Vec<u8>, Page), i32> {
+    pdf_of(page_count, |index| page(core, index))
 }
 
 /// Converts a page with its text embedded; when the font subsetter fails on it (a font it cannot

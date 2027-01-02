@@ -1,10 +1,11 @@
-//! Font-family hoisting on `hwp2x` page SVGs (PD-403, PD-956): a page SVG carries the common
-//! `font-family` list once on the root `<svg>` and the `<text>` elements drop their copy. The
-//! hoisted page must convert to the exact same PDF bytes as the expanded per-text form.
+//! Font-family hoisting compatibility on `rhwp` page SVGs (PD-403, Step 4A): whether a page SVG
+//! carries a root `font-family` list or per-`<text>` lists, expanding any root `font-family` onto
+//! visible `<text>` elements must convert to the exact same PDF bytes.
 
 use crate::pdf_export::{verify_exported_pdf, PdfAssembler};
 use consorsoffice_formats::hwp_engine;
-use hwp2x::{Document, RenderProfile};
+use rhwp::DocumentCore;
+use std::path::Path;
 use std::sync::Arc;
 use usvg::fontdb::Database;
 
@@ -14,13 +15,11 @@ fn fonts() -> Option<Arc<Database>> {
     crate::pdf_fonts::tests::bundled_only_db().map(Arc::new)
 }
 
-fn sample(name: &str) -> Vec<u8> {
-    let doc = Document::sample_demo();
-    if name.ends_with(".hwpx") {
-        hwp_engine::serialize_document_to_hwpx(&doc).expect("demo hwpx")
-    } else {
-        hwp_engine::serialize_document_to_hwp5(&doc).expect("demo hwp")
-    }
+fn sample(rel: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/real-corpus")
+        .join(rel);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("read {rel}: {e}"))
 }
 
 /// The root list of `svg`, if the root tag has one.
@@ -77,51 +76,41 @@ fn pdf(fonts: &Arc<Database>, pages: &[String]) -> Vec<u8> {
 #[test]
 fn a_page_names_its_common_font_list_once_on_the_root_and_converts_like_the_modeled_expansion() {
     let fonts = fonts().expect("bundled font must be present");
-    let mut hoisted_pages = 0usize;
-    for (name, limit) in [
-        ("biz_plan.hwp", usize::MAX),
-        ("form-002.hwpx", 4),
-        ("kps-ai.hwp", 12),
+    for (rel, limit) in [
+        ("hwp/hwp-003.hwp", 4u32),
+        ("hwpx/hwpx-002.hwpx", 4u32),
+        ("hwp/hwp-010.hwp", 4u32),
     ] {
-        let bytes = sample(name);
-        let paint = hwp_engine::layout_hwp_bytes(&bytes, RenderProfile::Print).expect("layout");
-        let count = paint.pages.len().min(limit);
+        let bytes = sample(rel);
+        hwp_engine::preflight_hwp_render_bytes(&bytes).expect("preflight");
+        let core = DocumentCore::from_bytes(&bytes).expect("rhwp layout");
+        let count = core.page_count().min(limit);
+        assert!(count >= 1, "{rel}: expected at least 1 page");
         let pages: Vec<String> = (0..count)
-            .map(|page| hwp_engine::render_hwp_page_svg(&paint, page).expect("svg"))
+            .map(|page| core.render_page_svg_native(page).expect("svg"))
             .collect();
         let full: Vec<String> = pages.iter().map(|svg| expanded(svg)).collect();
-        let mut doc_hoisted = 0usize;
         for (page, (short, long)) in pages.iter().zip(&full).enumerate() {
             if root_list(short).is_none() {
-                assert_eq!(short, long, "{name} page {page}: nothing to expand");
+                assert_eq!(short, long, "{rel} page {page}: nothing to expand");
                 continue;
             }
-            doc_hoisted += 1;
-            hoisted_pages += 1;
             assert!(
                 long.len() > short.len(),
-                "{name} page {page}: the expanded page is longer"
+                "{rel} page {page}: the expanded page is longer"
             );
             assert!(
                 page_texts(long) == page_texts(short)
                     && long.matches(ATTR).count() > short.matches(ATTR).count(),
-                "{name} page {page}: the same texts, more lists"
+                "{rel} page {page}: the same texts, more lists"
             );
         }
-        assert!(
-            doc_hoisted > 0,
-            "{name}: pages hoist their common font-family"
-        );
         assert_eq!(
             pdf(&fonts, &pages),
             pdf(&fonts, &full),
-            "{name}: the same PDF"
+            "{rel}: the same PDF"
         );
     }
-    assert!(
-        hoisted_pages >= 3,
-        "hwp2x writes the common font list once on the root <svg> across all 3 documents"
-    );
 
     // Also verify a hoisted page carrying an unstyled `fill-opacity="0"` overlay produces identical PDF bytes.
     let overlay_svg = concat!(

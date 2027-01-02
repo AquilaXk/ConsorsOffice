@@ -27,7 +27,7 @@ use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{render_into, RenderCache, RenderSettings};
-use hwp2x::RenderProfile;
+use rhwp::DocumentCore;
 use serde::Serialize;
 use usvg::fontdb::{Database, Family, Query};
 
@@ -555,8 +555,14 @@ fn render_hwp_pages(
             .name("eo-screenshot-hwp".into())
             .stack_size(WORKER_STACK_BYTES)
             .spawn_scoped(scope, move || {
-                let paint = match hwp_engine::layout_hwp_bytes(bytes, RenderProfile::Print) {
-                    Ok(p) => p,
+                if let Err(e) = hwp_engine::preflight_hwp_render_bytes(bytes) {
+                    let _ = tx.send(HwpStreamMsg::Error(ScreenshotError::rt(format!(
+                        "HWP 문서 보안 검사에 실패했습니다: {e}"
+                    ))));
+                    return;
+                }
+                let core = match DocumentCore::from_bytes(bytes) {
+                    Ok(c) => c,
                     Err(e) => {
                         let _ = tx.send(HwpStreamMsg::Error(ScreenshotError::rt(format!(
                             "HWP 문서를 배치하지 못했습니다: {e}"
@@ -564,7 +570,7 @@ fn render_hwp_pages(
                         return;
                     }
                 };
-                let page_count = paint.pages.len();
+                let page_count = core.page_count() as usize;
                 let selected = match resolve_requested_pages(spec_owned.as_deref(), page_count) {
                     Ok(s) => s,
                     Err(e) => {
@@ -580,7 +586,7 @@ fn render_hwp_pages(
                         let _ = tx.send(HwpStreamMsg::Error(ScreenshotError::rt(msg)));
                         return;
                     }
-                    match hwp_engine::render_hwp_page_svg(&paint, page - 1) {
+                    match core.render_page_svg_native((page - 1) as u32) {
                         Ok(svg) => {
                             if tx.send(HwpStreamMsg::PageSvg { page, svg }).is_err() {
                                 return;

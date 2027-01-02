@@ -1,9 +1,11 @@
-// Step 2 Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
+// Step 2/4A Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
 // Enforces:
 //   1. `pgx2*` is imported ONLY inside `crates/consorsoffice-formats/src/pages_engine/` (and format_pages tests).
-//   2. `docx4*`, `pptx5*`, `xlsx6*` have ZERO direct imports or Cargo.toml dependencies outside
-//      `crates/consorsoffice-formats/src/{doc_engine,slide_engine,sheet_engine}` (and matching format_* tests).
-//   3. `hwp2x` has NO new callers beyond its explicit temporary Step 4 deletion allowlist.
+//   2. `docx4*`, `pptx5*`, `xlsx6*`, `hwp2x*` have ZERO direct imports or Cargo.toml dependencies
+//      outside `crates/consorsoffice-formats/src/{doc_engine,slide_engine,sheet_engine,hwp_engine}`
+//      (and matching format_* tests).
+//   3. `HWP2X_TEMP_ALLOWLIST` is locked empty (0 files) after Step 4A (`rhwp 0.9.3` migration in
+//      `consorsoffice-desktop` and `apps/quicklook/rust`).
 //   4. `cargo metadata` confirms workspace dependency boundaries cleanly.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -56,28 +58,9 @@ const STRICT_ENGINE_RULES = [
 
 const HWP2X_PATTERN = /\bhwp2x::|\buse\s+hwp2x\b|\bextern\s+crate\s+hwp2x\b/g;
 
-// Explicit frozen temporary allowlist for `hwp2x` outside `consorsoffice-formats/src/hwp_engine`
-// and `tests/format_hwp` — scheduled for full removal in Step 4.
-export const HWP2X_TEMP_ALLOWLIST = new Set([
-  // consorsoffice-desktop production callers (6 files, Step 4 deletion)
-  "crates/consorsoffice-desktop/src/doc_hwp.rs",
-  "crates/consorsoffice-desktop/src/doc_pdf.rs",
-  "crates/consorsoffice-desktop/src/page_screenshot.rs",
-  "crates/consorsoffice-desktop/src/perf_bench.rs",
-  "crates/consorsoffice-desktop/src/preview/render.rs",
-  "crates/consorsoffice-desktop/src/save_thumbnail.rs",
-  // consorsoffice-desktop test callers (5 files, Step 4 deletion)
-  "crates/consorsoffice-desktop/src/doc_hwp_tests.rs",
-  "crates/consorsoffice-desktop/src/doc_pdf_tests.rs",
-  "crates/consorsoffice-desktop/src/pdf_font_family_hoist_tests.rs",
-  "crates/consorsoffice-desktop/src/preview/render_tests.rs",
-  "crates/consorsoffice-desktop/src/save_thumbnail_tests.rs",
-  // consorsoffice-app dev-only test caller (1 file, Step 4 deletion)
-  "crates/consorsoffice-app/src/hwp_session_tests.rs",
-  // apps/quicklook/rust callers (2 files, Step 4 deletion)
-  "apps/quicklook/rust/src/render.rs",
-  "apps/quicklook/rust/src/tests.rs",
-]);
+// Locked empty after Step 4A: zero `hwp2x` callers are permitted outside
+// `crates/consorsoffice-formats/src/hwp_engine/` and `crates/consorsoffice-formats/tests/format_hwp/`.
+export const HWP2X_TEMP_ALLOWLIST = new Set();
 
 const SCAN_ROOTS = [
   "crates/consorsoffice-formats",
@@ -139,7 +122,7 @@ export function findEngineImportViolations(entries) {
 /** Pure validator checking parsed `cargo metadata --no-deps` packages for engine crate boundaries. */
 export function findCargoMetadataViolations(metadata) {
   const violations = [];
-  const strictPrefixes = ["pgx2", "docx4", "pptx5", "xlsx6"];
+  const strictPrefixes = ["pgx2", "docx4", "pptx5", "xlsx6", "hwp2x"];
   for (const pkg of metadata.packages ?? []) {
     for (const dep of pkg.dependencies ?? []) {
       const name = dep.name;
@@ -147,27 +130,17 @@ export function findCargoMetadataViolations(metadata) {
       if (matchedStrict && pkg.name !== "consorsoffice-formats") {
         violations.push(`${pkg.name}: forbidden dependency '${name}' (${dep.kind ?? "normal"}) outside consorsoffice-formats`);
       }
-      if (name === "hwp2x") {
-        if (pkg.name === "consorsoffice-formats") continue;
-        if (pkg.name === "consorsoffice-desktop") continue; // Step 4 temporary allowlist
-        if (pkg.name === "consorsoffice-app" && dep.kind === "dev") continue; // Step 4 temporary test-only allowlist
-        violations.push(`${pkg.name}: unauthorized 'hwp2x' dependency (kind=${dep.kind ?? "normal"})`);
-      }
     }
   }
   return violations.sort(compareCodeUnits);
 }
 
-test("strict engine imports (pgx2, docx4, pptx5, xlsx6) and hwp2x allowlist hold across all Rust sources", () => {
+test("strict engine imports (pgx2, docx4, pptx5, xlsx6, hwp2x) and empty hwp2x allowlist hold across all Rust sources", () => {
+  assert.equal(HWP2X_TEMP_ALLOWLIST.size, 0, "Step 4A locks HWP2X_TEMP_ALLOWLIST empty");
   const files = walkRustFiles(SCAN_ROOTS);
   assert.ok(files.length > 500, `scanned ${files.length} Rust files`);
   const entries = files.map((rel) => [rel, fs.readFileSync(path.join(REPO, rel), "utf8")]);
   assert.deepEqual(findEngineImportViolations(entries), []);
-
-  // Every temporary Step 4 allowlist entry must exist on disk so stale entries get removed cleanly.
-  for (const rel of HWP2X_TEMP_ALLOWLIST) {
-    assert.ok(fs.existsSync(path.join(REPO, rel)), `temporary hwp2x allowlist entry exists: ${rel}`);
-  }
 });
 
 test("Cargo.toml manifests and cargo metadata enforce workspace engine dependency boundaries", () => {
@@ -180,7 +153,7 @@ test("Cargo.toml manifests and cargo metadata enforce workspace engine dependenc
     ["consorsoffice-desktop", desktopToml],
     ["apps/quicklook/rust", quicklookToml],
   ]) {
-    for (const forbidden of ["pgx2", "docx4", "xlsx6"]) {
+    for (const forbidden of ["pgx2", "docx4", "xlsx6", "hwp2x"]) {
       assert.doesNotMatch(
         toml,
         new RegExp(`^\\s*${forbidden}(?:-[a-z0-9_-]+)?\\s*=`, "m"),
@@ -225,14 +198,17 @@ test("engine isolation guard rejects injected xlsx6, pgx2, docx4, pptx5, and new
         name: "consorsoffice-app",
         dependencies: [
           { name: "xlsx6", kind: null },
-          { name: "hwp2x", kind: null },
+          { name: "hwp2x", kind: "dev" },
         ],
       },
       {
         name: "consorsoffice-desktop",
-        dependencies: [{ name: "pgx2-model", kind: null }],
+        dependencies: [
+          { name: "pgx2-model", kind: null },
+          { name: "hwp2x", kind: null },
+        ],
       },
     ],
   });
-  assert.equal(metaViolations.length, 3);
+  assert.equal(metaViolations.length, 4);
 });

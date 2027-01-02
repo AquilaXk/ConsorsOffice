@@ -38,6 +38,8 @@ pub(crate) mod paint_bridge;
 mod preflight;
 pub mod render;
 pub mod session;
+#[doc(hidden)]
+pub mod session_test_fixtures;
 
 pub use control_layout::HwpControlLayoutItem;
 pub use copilot_ops::{MAX_CELL_PARAGRAPHS, MAX_DOC_SHAPES};
@@ -194,6 +196,27 @@ fn is_hwp2x_decryption_failure(err: &Hwp2xError) -> bool {
         }
         _ => false,
     }
+}
+
+/// Validates untrusted HWP 5.0 / HWPX input bytes against ConsorsOffice PD-262 Fail-Closed
+/// budgets (50 MiB render input cap, ZIP/DEFLATE 100:1 decompression ratio, entry/stream count
+/// and byte caps, XML nesting depth 256 and DOCTYPE rejection, and encryption/DRM rejection)
+/// before handing bytes to `rhwp::DocumentCore::from_bytes`.
+pub fn preflight_hwp_render_bytes(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
+    if bytes.is_empty() {
+        return Err(ConsorsOfficeError::EmptyPayload);
+    }
+    let limits = render_parse_limits();
+    if bytes.len() > limits.max_input_bytes {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+            "한글 문서 크기({} 바이트)가 렌더링 보안 상한({} 바이트)을 초과했습니다.",
+            bytes.len(),
+            limits.max_input_bytes
+        )));
+    }
+    let _ = preflight::preflight_hwpx_limits(bytes, None, &limits)?;
+    let _ = preflight::preflight_hwp5_limits(bytes, None, &limits)?;
+    Ok(())
 }
 
 /// Parses an HWP 5.0 / HWPX document with explicit [`ParseLimits`] and optional password.

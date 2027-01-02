@@ -284,8 +284,9 @@ fn a_native_hangul_source_is_drawn_from_its_own_bytes() {
     verify_exported_pdf(&hwpx, 1, true).expect("one page");
     assert_searchable(&hwpx, "분기 보고서 Quarterly 초안");
 
-    let blank_hwp =
-        hwp_engine::serialize_document_to_hwp5(&hwp2x::Document::new_blank()).expect("blank hwp");
+    let mut blank = DocumentCore::new_empty();
+    blank.create_blank_document_native().expect("blank doc");
+    let blank_hwp = blank.export_hwp_with_adapter_snapshot().expect("blank hwp");
     let hwp = converted_source_pdf(&blank_hwp, "빈.hwp", &fonts);
     verify_exported_pdf(&hwp, 1, true).expect("one page");
     assert_searchable(&hwp, "초안");
@@ -420,11 +421,11 @@ fn the_page_number_and_page_count_fields_are_drawn_on_every_page() {
         }],
         ..doc.page_frame
     };
-    let paint = hwp_engine::layout_hwp_bytes(&hwpx(&doc), RenderProfile::Print).expect("layout");
-    let total = paint.pages.len();
+    let core = DocumentCore::from_bytes(&hwpx(&doc)).expect("layout");
+    let total = core.page_count() as usize;
     assert!(total >= 3, "{total} pages");
     for page in 0..total {
-        let svg = hwp_engine::render_hwp_page_svg(&paint, page).expect("page");
+        let svg = core.render_page_svg_native(page as u32).expect("page");
         let text: String = svg_text(&svg)
             .chars()
             .filter(|c| !c.is_whitespace())
@@ -490,12 +491,14 @@ fn a_page_color_is_painted_under_every_laid_out_page_only_when_asked() {
     let on = content_text(&painted);
     assert!(!off.contains(PAGE_COLOR_FILL), "no page color by default");
     assert_eq!(on.matches(PAGE_COLOR_FILL).count(), pages);
-    let paint = hwp_engine::layout_hwp_bytes(&hwpx(&doc), RenderProfile::Print).expect("layout");
-    let svg = hwp_engine::render_hwp_page_svg(&paint, 0).expect("page");
+    let core = DocumentCore::from_bytes(&hwpx(&doc)).expect("layout");
+    let mut svg = core.render_page_svg_native(0).expect("page");
     // The layout draws a white page rectangle before the content: the color has to come after it.
-    let mut svg = svg;
     crate::doc_pdf_marks::mark_page(&mut svg, 0, &painted_options).expect("marks");
-    let white = svg.find("fill=\"#ffffff\"").expect("white page rectangle");
+    let white = svg
+        .find("fill=\"#ffffff\"")
+        .or_else(|| svg.find("fill=\"white\""))
+        .expect("white page rectangle");
     let color = svg.find("fill=\"#FFF2CC\"").expect("page color");
     assert!(white < color, "the page color is hidden by the white page");
     let content_at = svg

@@ -40,7 +40,6 @@ sha2 = { workspace = true }
 
 [dev-dependencies]
 consorsoffice-formats = { path = "../consorsoffice-formats", features = ["bench"] }
-hwp2x = { workspace = true }
 
 [lints]
 workspace = true

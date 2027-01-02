@@ -4,15 +4,49 @@ use base64::Engine;
 use std::io::Write;
 use std::time::Instant;
 
-fn make_multi_page_doc(pages: usize) -> hwp2x::Document {
-    let mut doc = hwp2x::Document::sample_demo();
-    let base_sec = doc.sections[0].clone();
-    while doc.sections.len() < pages {
-        let mut extra = base_sec.clone();
-        extra.index = doc.sections.len();
-        doc.sections.push(extra);
+fn make_multi_page_core(pages: usize) -> rhwp::DocumentCore {
+    let mut blocks = Vec::with_capacity(pages);
+    for page in 0..pages {
+        blocks.push(consorsoffice_formats::RichBlock::Paragraph(Box::new(
+            consorsoffice_formats::RichParagraph {
+                runs: vec![consorsoffice_formats::RichRun::plain(format!(
+                    "한글 빠른 보기 시험 {}쪽 본문입니다.",
+                    page + 1
+                ))],
+                ..consorsoffice_formats::RichParagraph::default()
+            },
+        )));
     }
-    doc
+    let doc = consorsoffice_formats::RichDocument {
+        title: "빠른 보기".to_string(),
+        blocks,
+        ..consorsoffice_formats::RichDocument::default()
+    };
+    let hwpx = consorsoffice_formats::UniversalFormatConverter::encode_rich(
+        &doc,
+        consorsoffice_formats::DocumentFormat::Hwpx,
+        None,
+    )
+    .expect("encode multi-page hwpx");
+    let mut core = rhwp::DocumentCore::from_bytes(&hwpx).expect("rhwp parse hwpx");
+    for page in 1..pages {
+        let _ = core
+            .mark_page_break_at_paragraph_start_native(0, page)
+            .expect("mark page break");
+    }
+    core
+}
+
+fn make_multi_page_hwpx(pages: usize) -> Vec<u8> {
+    make_multi_page_core(pages)
+        .export_hwpx_native()
+        .expect("rhwp export hwpx")
+}
+
+fn make_multi_page_hwp(pages: usize) -> Vec<u8> {
+    make_multi_page_core(pages)
+        .export_hwp_with_adapter_snapshot()
+        .expect("rhwp export hwp")
 }
 
 fn solid_png(width: u32, height: u32) -> Vec<u8> {
@@ -36,17 +70,11 @@ fn hwp_with_prv_image(hwp: &[u8], prv_image: Vec<u8>) -> Vec<u8> {
 fn sample(name: &str) -> Vec<u8> {
     match name {
         "field-01.hwp" => {
-            let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(
-                &make_multi_page_doc(8),
-            )
-            .expect("serialize 8-page hwp");
+            let hwp = make_multi_page_hwp(8);
             hwp_with_prv_image(&hwp, solid_png(724, 1024))
         }
         "form-002.hwpx" => {
-            let hwpx = consorsoffice_formats::hwp_engine::serialize_document_to_hwpx(
-                &make_multi_page_doc(2),
-            )
-            .expect("serialize 2-page hwpx");
+            let hwpx = make_multi_page_hwpx(2);
             consorsoffice_formats::embed_thumbnail(
                 consorsoffice_formats::DocumentFormat::Hwpx,
                 &hwpx,
@@ -55,10 +83,7 @@ fn sample(name: &str) -> Vec<u8> {
             .expect("embed hwpx png")
         }
         "tac-case-001.hwp" => {
-            let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(
-                &make_multi_page_doc(1),
-            )
-            .expect("serialize 1-page hwp");
+            let hwp = make_multi_page_hwp(1);
             let mut gif = gif_header(177, 250);
             gif.push(0x3B);
             hwp_with_prv_image(&hwp, gif)
@@ -784,6 +809,33 @@ fn a_photo_over_the_thumbnail_limit_is_left_out() {
         r#"<image x="0" y="0" width="100" height="100" href="{big}"/>"#
     )));
     assert!(!has_red(&page), "20 MP is over 4096 x 4096");
+}
+
+#[test]
+fn real_corpus_hwp_and_hwpx_samples_render_quicklook_png_and_pdf() {
+    let corpus_dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/real-corpus");
+    for rel in [
+        "hwp/hwp-002.hwp",
+        "hwp/hwp-003.hwp",
+        "hwp/hwp-010.hwp",
+        "hwpx/hwpx-001.hwpx",
+        "hwpx/hwpx-002.hwpx",
+        "hwpx/hwpx-010.hwpx",
+    ] {
+        let data =
+            std::fs::read(corpus_dir.join(rel)).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        let png_res = first_page_png(&data, 512);
+        assert_eq!(png_res.status, STATUS_OK, "{rel} PNG");
+        assert!(png_res.page_count >= 1, "{rel} page_count");
+        let (w, h) = png_size(&take(png_res.bytes));
+        assert_eq!(w.max(h), 512, "{rel} PNG side");
+
+        let pdf_res = preview_pdf(&data);
+        assert_eq!(pdf_res.status, STATUS_OK, "{rel} PDF");
+        let pdf = take(pdf_res.bytes);
+        assert!(pdf.starts_with(b"%PDF-"), "{rel} PDF magic");
+    }
 }
 
 #[test]

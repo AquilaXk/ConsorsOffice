@@ -1,6 +1,6 @@
 //! First-page renders for the start window's cards (PD-142): the picture, its limits, the worker
 //! bounds and the cache. The renderer is injected where the test is about the bounds, and real
-//! where it is about the picture (using synthesized `hwp2x` demo fixtures).
+//! where it is about the picture (using real-corpus HWP/HWPX fixtures).
 
 use super::bounded::{self, Gate, RenderError};
 use super::card_tests::fonts;
@@ -25,11 +25,10 @@ fn valid_png_1x1() -> Vec<u8> {
 }
 
 fn sample_bytes(name: &str) -> Vec<u8> {
-    let doc = hwp2x::Document::sample_demo();
+    let corpus_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/real-corpus");
     let png = valid_png_1x1();
     if name.ends_with(".hwpx") {
-        let hwpx = consorsoffice_formats::hwp_engine::serialize_document_to_hwpx(&doc)
-            .expect("serialize demo hwpx");
+        let hwpx = fs::read(corpus_dir.join("hwpx/hwpx-002.hwpx")).expect("read corpus hwpx");
         consorsoffice_formats::embed_thumbnail(
             consorsoffice_formats::DocumentFormat::Hwpx,
             &hwpx,
@@ -37,8 +36,7 @@ fn sample_bytes(name: &str) -> Vec<u8> {
         )
         .expect("embed demo hwpx preview")
     } else {
-        let hwp = consorsoffice_formats::hwp_engine::serialize_document_to_hwp5(&doc)
-            .expect("serialize demo hwp");
+        let hwp = fs::read(corpus_dir.join("hwp/hwp-003.hwp")).expect("read corpus hwp");
         consorsoffice_formats::embed_thumbnail(
             consorsoffice_formats::DocumentFormat::Hwp,
             &hwp,

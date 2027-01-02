@@ -25,7 +25,7 @@ use crate::save_verify::verify_document_bytes;
 use consorsoffice_formats::{
     hwp_engine, DecodedContent, PdfWriteOptions, RichDocument, UniversalFormatConverter,
 };
-use hwp2x::{PdfRenderOptions, RenderProfile};
+use rhwp::DocumentCore;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -43,18 +43,21 @@ fn bundled_font_dirs() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// Parses and lays out HWP/HWPX bytes via `hwp2x` for benchmark runs.
-fn layout_hwp(bytes: &[u8]) -> hwp2x::PaintDocument {
-    hwp_engine::layout_hwp_bytes(bytes, RenderProfile::Print).expect("layout")
+/// Parses and lays out HWP/HWPX bytes via `rhwp` under PD-262 preflight for benchmark runs.
+fn open_hwp(bytes: &[u8]) -> DocumentCore {
+    hwp_engine::preflight_hwp_render_bytes(bytes).expect("preflight");
+    DocumentCore::from_bytes(bytes).expect("layout")
 }
 
-/// Direct `hwp2x` PDF 1.7 render benchmark helper.
-fn hwp2x_native_pdf(bytes: &[u8]) -> Vec<u8> {
-    let opts = PdfRenderOptions {
-        compress_streams: true,
-        ..PdfRenderOptions::default()
+/// Direct `rhwp` PDF export helper for reference benchmark runs.
+fn rhwp_native_pdf(pages: &[String]) -> Vec<u8> {
+    let options = rhwp::renderer::pdf::PdfExportOptions {
+        fallback_serif: "Noto Sans KR".to_string(),
+        fallback_sans: "Noto Sans KR".to_string(),
+        fallback_mono: "Noto Sans KR".to_string(),
+        ..rhwp::renderer::pdf::PdfExportOptions::default()
     };
-    hwp_engine::render_hwp_to_pdf(bytes, &opts, &hwp_engine::host_hwp_font_env()).expect("pdf")
+    rhwp::renderer::pdf::svgs_to_pdf_with_options(pages, &options).expect("pdf")
 }
 
 /// The reference app writes the PDF through a temporary file in the target folder.
@@ -173,28 +176,34 @@ fn run_reference_case(case: &str, input: &Path) -> Line {
             let bytes = std::fs::read(input).expect("read");
             phases.push(("read", ms(started)));
             let t = Instant::now();
-            let paint = layout_hwp(&bytes);
+            let core = open_hwp(&bytes);
             phases.push(("open", ms(t)));
             let out_bytes = if case == "preview" {
                 let t = Instant::now();
-                let svg = hwp_engine::render_hwp_page_svg(&paint, 0).expect("svg");
+                let svg = core.render_page_svg_native(0).expect("svg");
                 phases.push(("svg0", ms(t)));
                 svg.len()
             } else {
                 bytes.len()
             };
-            (out_bytes, paint.pages.len())
+            (out_bytes, core.page_count() as usize)
         }
         "pdf" => {
             let bytes = std::fs::read(input).expect("read");
             let t = Instant::now();
-            let paint = layout_hwp(&bytes);
+            let core = open_hwp(&bytes);
             phases.push(("open", ms(t)));
             let t = Instant::now();
-            let pdf = hwp2x_native_pdf(&bytes);
+            let page_count = core.page_count();
+            let svgs: Vec<String> = (0..page_count)
+                .map(|p| core.render_page_svg_native(p).expect("svg"))
+                .collect();
+            phases.push(("svg", ms(t)));
+            let t = Instant::now();
+            let pdf = rhwp_native_pdf(&svgs);
             phases.push(("pdf", ms(t)));
             phases.push(("write", write_beside(input, &pdf)));
-            (pdf.len(), paint.pages.len())
+            (pdf.len(), page_count as usize)
         }
         "pdf_svgs" => {
             let pages = page_svgs(input);
@@ -263,10 +272,10 @@ fn run_case(case: &str, input: &Path) -> Line {
             let fonts = shared_font_db(&bundled_font_dirs());
             phases.push(("fonts", ms(t)));
             let t = Instant::now();
-            let paint = layout_hwp(&bytes);
+            let core = open_hwp(&bytes);
             phases.push(("parse", ms(t)));
             let t = Instant::now();
-            let svg = hwp_engine::render_hwp_page_svg(&paint, 0).expect("svg");
+            let svg = core.render_page_svg_native(0).expect("svg");
             phases.push(("svg0", ms(t)));
             let t = Instant::now();
             let png = render_png_sized(&svg, &fonts, CARD_SIDE_PX).expect("png");
@@ -279,10 +288,10 @@ fn run_case(case: &str, input: &Path) -> Line {
             let fonts = shared_font_db(&bundled_font_dirs());
             phases.push(("fonts", ms(t)));
             let t = Instant::now();
-            let paint = layout_hwp(&bytes);
+            let core = open_hwp(&bytes);
             phases.push(("parse", ms(t)));
             let t = Instant::now();
-            let svg = hwp_engine::render_hwp_page_svg(&paint, 0).expect("svg");
+            let svg = core.render_page_svg_native(0).expect("svg");
             phases.push(("svg0", ms(t)));
             let t = Instant::now();
             let embedded = with_first_page(&extension, &bytes, &svg, &fonts).expect("embedded");
@@ -295,10 +304,12 @@ fn run_case(case: &str, input: &Path) -> Line {
             let fonts = shared_font_db(&bundled_font_dirs());
             phases.push(("fonts", ms(t)));
             let t = Instant::now();
-            let paint = layout_hwp(&bytes);
+            let core = open_hwp(&bytes);
             phases.push(("open", ms(t)));
             let t = Instant::now();
-            let pages = hwp2x::render_paint_document_to_svg(&paint);
+            let pages: Vec<String> = (0..core.page_count())
+                .map(|p| core.render_page_svg_native(p).expect("svg"))
+                .collect();
             phases.push(("svg", ms(t)));
             let t = Instant::now();
             let pages = with_fallbacks(&pages);

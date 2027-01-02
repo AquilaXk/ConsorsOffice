@@ -1,8 +1,8 @@
-//! Integration and adversarial security tests for the `docx4`-backed DOC engine (`doc_engine`,
-//! PD-956): `.docx`/`.odt`/`.rtf`/`.doc` round-trips, encrypted `.docx` password protection via
+//! Integration and adversarial security tests for the pure-Rust DOC engine (`doc_engine`):
+//! `.docx`/`.odt`/`.rtf`/`.doc` round-trips, encrypted `.docx` password protection via
 //! `ooxml_crypto`, direct PDF 1.7 export with Korean text (zero HWPX/`rhwp` detour), isolated
-//! `BundledFontDb` (`SharedFontDb`), `b:Sources` bibliography/citation updates, tabular mail-merge,
-//! and PD-262 Fail-Closed adversarial container tests.
+//! `BundledFontDb`, `b:Sources` bibliography/citation updates, tabular mail-merge, and PD-262
+//! Fail-Closed adversarial container tests.
 
 use std::collections::BTreeMap;
 
@@ -76,15 +76,66 @@ fn plain_text_of(doc: &RichDocument) -> String {
 }
 
 fn raw_zip_with_entries(entries: &[(&str, &[u8], bool)]) -> Vec<u8> {
-    let parts: Vec<(String, Vec<u8>, bool)> = entries
-        .iter()
-        .map(|&(name, data, deflate)| (name.to_string(), data.to_vec(), deflate))
-        .collect();
-    docx4_opc::build_zip_from_named_parts(&parts)
+    let mut out = Vec::new();
+    let mut cd = Vec::new();
+    for &(name, data, deflate) in entries {
+        let name_bytes = name.as_bytes();
+        let crc = ZipArchiveCodec::crc32(data);
+        let (method, payload): (u16, Vec<u8>) = if deflate {
+            (8, consorsoffice_formats::deflate_raw(data))
+        } else {
+            (0, data.to_vec())
+        };
+        let local_offset = out.len() as u32;
+        out.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&method.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&crc.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(name_bytes);
+        out.extend_from_slice(&payload);
+
+        cd.extend_from_slice(&0x0201_4B50u32.to_le_bytes());
+        cd.extend_from_slice(&20u16.to_le_bytes());
+        cd.extend_from_slice(&20u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&method.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&crc.to_le_bytes());
+        cd.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        cd.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        cd.extend_from_slice(&(name_bytes.len() as u16).to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u16.to_le_bytes());
+        cd.extend_from_slice(&0u32.to_le_bytes());
+        cd.extend_from_slice(&local_offset.to_le_bytes());
+        cd.extend_from_slice(name_bytes);
+    }
+    let cd_offset = out.len() as u32;
+    let cd_size = cd.len() as u32;
+    out.extend_from_slice(&cd);
+    out.extend_from_slice(&0x0605_4B50u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&(entries.len() as u16).to_le_bytes());
+    out.extend_from_slice(&cd_size.to_le_bytes());
+    out.extend_from_slice(&cd_offset.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out
 }
 
 #[test]
-fn docx_odt_rtf_and_doc_round_trip_through_docx4_engine() {
+fn docx_odt_rtf_and_doc_round_trip_through_doc_engine() {
     let source = sample_korean_doc();
     for (fmt, name) in [
         (DocumentFormat::Docx, "report.docx"),
@@ -153,7 +204,7 @@ fn encrypted_docx_password_protection_uses_ooxml_crypto_outer_wrapper() {
         Some("secret.docx"),
         Some("Secret-2026!"),
     )
-    .expect("correct password must decrypt and decode via docx4");
+    .expect("correct password must decrypt and decode via doc_engine");
     let DecodedContent::Document(doc) = decoded.0.content else {
         panic!("expected document content");
     };
@@ -170,7 +221,7 @@ fn direct_pdf17_export_from_docx_odt_rtf_doc_with_korean_text_and_isolated_font_
         ..PdfWriteOptions::default()
     };
 
-    // Export directly from RichDocument via docx4-layout + docx4-pdf (no HWPX/rhwp detour).
+    // Export directly from RichDocument via doc_engine::oss_backend + pdf-writer (no HWPX/rhwp detour).
     let pdf = export_rich_to_pdf(&source, &opts, None, None).expect("direct pdf 1.7");
     assert!(pdf.starts_with(b"%PDF-1.7"), "expected PDF 1.7 header");
     let lossy = String::from_utf8_lossy(&pdf);
@@ -212,7 +263,7 @@ fn direct_pdf17_export_from_docx_odt_rtf_doc_with_korean_text_and_isolated_font_
 }
 
 #[test]
-fn bibliography_sources_and_tabular_mail_merge_execute_through_docx4() {
+fn bibliography_sources_and_tabular_mail_merge_execute_through_doc_engine() {
     let mut doc = RichDocument {
         title: "참고문헌".to_string(),
         bibliography: Some(RichBibliography {
@@ -267,7 +318,7 @@ fn bibliography_sources_and_tabular_mail_merge_execute_through_docx4() {
     assert!(updated_count >= 1, "expected at least one updated field");
     assert!(updated_bytes.starts_with(b"PK"));
 
-    // Tabular mail-merge via docx4.
+    // Tabular mail-merge via doc_engine.
     doc.blocks = vec![RichBlock::Paragraph(Box::new(RichParagraph {
         runs: vec![
             RichRun::plain("수신: "),
@@ -586,8 +637,7 @@ fn encrypted_docx_is_rejected_by_open_docx_checked_and_export_docx_to_pdf() {
     let encrypted = encrypt_ooxml_agile(&docx, "secret-pw").expect("encrypt docx");
 
     let err_open = open_docx_checked(&encrypted)
-        .err()
-        .expect("open_docx_checked must reject OLE2-encrypted docx");
+        .expect_err("open_docx_checked must reject OLE2-encrypted docx");
     assert!(
         matches!(
             err_open,
@@ -841,9 +891,8 @@ fn docx_structural_xml_budgets_ignore_comments_and_reject_non_utf8_parts() {
         })
         .collect();
     let deep_docx = ZipArchiveCodec::pack_compressed(&deep_entries).expect("pack");
-    let err_deep = open_docx_checked(&deep_docx)
-        .err()
-        .expect("deep <w:sdt> nesting must fail closed");
+    let err_deep =
+        open_docx_checked(&deep_docx).expect_err("deep <w:sdt> nesting must fail closed");
     assert!(
         matches!(err_deep, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded for deep <w:sdt>, got: {err_deep:?}"

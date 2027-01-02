@@ -26,7 +26,7 @@ use crate::rich_table_style::{
 use crate::text_limits::truncate_utf8;
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
-use super::consorsoffice_xml_limits;
+use super::validate_xml_bytes_strict;
 
 /// Heading font sizes in half-points for levels 1..=6.
 const HEADING_HALF_POINTS: [u32; 6] = [32, 28, 26, 24, 22, 22];
@@ -248,9 +248,7 @@ pub(super) struct DocxNoteParts {
 
 fn validate_part_xml(xml: &str) -> Result<(), ConsorsOfficeError> {
     XmlSanitizer::validate_safe_xml(xml)?;
-    docx4_xml::parse_xml_bytes(xml.as_bytes(), &consorsoffice_xml_limits())
-        .map(|_| ())
-        .map_err(super::map_xml_error)
+    validate_xml_bytes_strict(xml.as_bytes())
 }
 
 pub(crate) fn build_docx_notes_xml(

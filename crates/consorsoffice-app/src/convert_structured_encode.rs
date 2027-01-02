@@ -673,7 +673,7 @@ fn host_draws_pdf(
     format == DocumentFormat::Pdf && source != DocumentFormat::Pdf && options.highlight.is_none()
 }
 
-fn is_docx4_pdf_source(source: DocumentFormat) -> bool {
+fn is_doc_engine_pdf_source(source: DocumentFormat) -> bool {
     matches!(
         source,
         DocumentFormat::Docx
@@ -693,7 +693,7 @@ fn is_hangul_pdf_source(source: DocumentFormat) -> bool {
 }
 
 /// [`encode_structured`], except that a DOC-family document converted to PDF goes directly through
-/// `writers.doc_pdf` (`docx4-pdf`, PD-956), a Pages document goes through `writers.pages_pdf`
+/// `writers.doc_pdf` (`doc_engine::pdf`), a Pages document goes through `writers.pages_pdf`
 /// (`pgx2-pdf`, PD-954), a Hangul document goes through `writers.pdf` (`rhwp`), and HWP 5.0 is
 /// written by `writers.hwp` (PD-178). When a host renderer fails the engine PDF is written and
 /// `warnings` says why.
@@ -735,7 +735,7 @@ pub(crate) fn encode_target(
             }
         }
     }
-    if is_docx4_pdf_source(source) {
+    if is_doc_engine_pdf_source(source) {
         if let (Some(render_doc), StructuredContent::Document(doc, options)) =
             (writers.doc_pdf, content)
         {
@@ -791,7 +791,7 @@ pub(crate) fn encode_target(
 
 /// [`encode_target`] for a converted source file. A `.hwp`/`.hwpx` source goes to `writers.pdf`
 /// (`rhwp`), a `.pages` source goes to `writers.pages_pdf` (`pgx2-pdf`), and a DOC-family source
-/// (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) goes directly to `writers.doc_pdf` (`docx4-pdf`,
+/// (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) goes directly to `writers.doc_pdf` (`doc_engine::pdf`),
 /// PD-956) without any HWPX detour.
 pub(crate) fn encode_source_target(
     content: &StructuredContent,
@@ -829,7 +829,7 @@ pub(crate) fn encode_source_target(
             }
         }
     }
-    if is_docx4_pdf_source(source) {
+    if is_doc_engine_pdf_source(source) {
         if let (Some(render_doc), StructuredContent::Document(_, options)) =
             (writers.doc_pdf, content)
         {

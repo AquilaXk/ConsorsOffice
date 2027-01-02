@@ -282,7 +282,6 @@ pub(crate) fn decode_utf16le(bytes: &[u8]) -> Result<String, ConsorsOfficeError>
     decode_utf16le_swar(bytes)
 }
 
-#[cfg(test)]
 pub(crate) fn append_len_prefixed_utf16le(buf: &mut Vec<u8>, text: &str) {
     let len_pos = buf.len();
     buf.extend_from_slice(&0u32.to_le_bytes());

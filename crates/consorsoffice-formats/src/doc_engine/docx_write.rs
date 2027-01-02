@@ -1,5 +1,5 @@
-//! DOCX writer for [`RichDocument`] and [`OoxmlDocxPayload`] backed by `docx4-xml` validation
-//! and `docx4-opc` ZIP packaging.
+//! DOCX writer for [`RichDocument`] and [`OoxmlDocxPayload`] backed by `quick-xml` validation
+//! and `ZipArchiveCodec` packaging.
 
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -36,7 +36,6 @@ use crate::rich_word_features::RichSectionBreak;
 use crate::ZipArchiveCodec;
 use crate::{ConsorsOfficeError, XmlSanitizer};
 
-use super::consorsoffice_xml_limits;
 use super::docx_write_helpers::{
     build_docx_note_parts, docx_default_fonts, docx_default_paragraph, docx_field_edges_cached,
     docx_paragraph_layout, docx_toc_page, docx_toc_style_id, docx_toc_styles_xml, docx_toc_tabs,
@@ -52,9 +51,7 @@ const DOCX_CAPTION_STYLE_XML: &str = "<w:style w:type=\"paragraph\" w:styleId=\"
 
 fn validate_docx_xml(xml: &str) -> Result<(), ConsorsOfficeError> {
     XmlSanitizer::validate_safe_xml(xml)?;
-    docx4_xml::parse_xml_bytes(xml.as_bytes(), &consorsoffice_xml_limits())
-        .map(|_| ())
-        .map_err(super::map_xml_error)
+    super::validate_xml_bytes_strict(xml.as_bytes())
 }
 
 fn pack_opc_entries(entries: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>, ConsorsOfficeError> {
@@ -1040,7 +1037,7 @@ pub fn pack_docx_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError>
     pack_opc_entries(entries)
 }
 
-/// Encodes a flat [`OoxmlDocxPayload`] into `.docx` bytes via `docx4-opc` ZIP packing.
+/// Encodes a flat [`OoxmlDocxPayload`] into `.docx` bytes via `ZipArchiveCodec` packaging.
 pub fn pack_docx_flat(payload: &OoxmlDocxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
     let content_types = concat!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",

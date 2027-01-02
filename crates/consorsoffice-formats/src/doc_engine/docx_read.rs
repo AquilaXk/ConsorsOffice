@@ -1,18 +1,18 @@
-//! DOCX reader backed by `docx4` (`OpcPackage`, `WordDocument`, `StyleSheet`, `NumberingSheet`,
-//! `DocumentSettings`, `HeaderFooterStory`, `NotesStory`, `CommentsStory`).
+//! DOCX reader backed by pure-Rust `doc_engine::opc` + `doc_engine::wml` (`quick-xml` + `zip`).
 //!
-//! Enforces ConsorsOffice PD-262 Fail-Closed security bounds through `docx4-opc` and maps
-//! `docx4` AST nodes into ConsorsOffice's [`RichDocument`] IR while preserving untouched
-//! top-level `<w:p>` raw XML slices for lossless round-trip (PD-541 / PD-710).
+//! Enforces ConsorsOffice PD-262 Fail-Closed security bounds and maps WordprocessingML AST nodes
+//! into ConsorsOffice's [`RichDocument`] IR while preserving untouched top-level `<w:p>` and
+//! `<w:tbl>` raw XML slices for lossless round-trip (PD-541 / PD-710).
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use docx4::{
-    Block, Docx, HeaderFooterSlot, HeaderFooterStory, InlineNode, NotesStory, Paragraph, Run,
-    RunItem, Table, VMergeState,
+use super::opc::{
+    parse_xml_bytes, rels_path_for_part, serialize_element, source_dir_for_rels, XmlElement,
 };
-use docx4_model::ModelBorderEdge;
-use docx4_xml::XmlElement;
+use super::wml::{
+    parse_r_pr, Block, Docx, HeaderFooterSlot, HeaderFooterStory, InlineNode, ModelBorderEdge,
+    NotesStory, Paragraph, Run, RunItem, RunProps, SectPr, TabLeaderKind, Table, VMergeState,
+};
 
 use crate::decode_budget::DecodeBudget;
 use crate::docx_lossless::{
@@ -70,7 +70,7 @@ use super::docx_read_helpers::{
 };
 use super::open_docx_checked;
 
-/// Decodes a `.docx` or `.dotx` container into a [`RichDocument`] via `docx4` under PD-262 caps.
+/// Decodes a `.docx` or `.dotx` container into a [`RichDocument`] under PD-262 caps.
 pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let docx = open_docx_checked(bytes)?;
     let main_part = docx.package.main_document_part_name();
@@ -203,7 +203,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
         ..RichPageFrame::default()
     };
 
-    let all_sect_prs: Vec<&docx4::SectPr> = docx
+    let all_sect_prs: Vec<&SectPr> = docx
         .document
         .body
         .blocks
@@ -385,7 +385,7 @@ pub fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOff
     Ok((doc, warnings))
 }
 
-/// Unpacks a `.docx` file into flat [`OoxmlDocxPayload`] via `docx4`.
+/// Unpacks a `.docx` file into flat [`OoxmlDocxPayload`].
 pub fn unpack_docx_flat(bytes: &[u8]) -> Result<OoxmlDocxPayload, ConsorsOfficeError> {
     let docx = open_docx_checked(bytes)?;
     let (title, _) = read_core_properties(&docx.package);
@@ -524,14 +524,14 @@ fn collect_comments(docx: &Docx) -> Vec<RichComment> {
 
 fn populate_headers_footers(
     docx: &Docx,
-    sect: &docx4::SectPr,
+    sect: &SectPr,
     style_meta: &StyleNameMeta,
     frame: &mut RichPageFrame,
     warnings: &mut Vec<String>,
 ) {
     let main_part = docx.package.main_document_part_name();
-    let rels_key = docx4_opc::rels_path_for_part(&main_part);
-    let base_dir = docx4_opc::source_dir_for_rels(&rels_key);
+    let rels_key = rels_path_for_part(&main_part);
+    let base_dir = source_dir_for_rels(&rels_key);
     for hf_ref in &sect.header_footer_refs {
         let story = if hf_ref.is_footer {
             docx.footers.get(&hf_ref.rel_id)
@@ -1079,11 +1079,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                 .filter(|&n| n > 0 && n <= MAX_TOC_PAGE);
             if let Some(num) = pageref_num {
                 out_p.toc_page = Some(num);
-                out_p.toc_dots = p
-                    .props
-                    .tabs
-                    .iter()
-                    .any(|t| t.leader == docx4_model::TabLeaderKind::Dot);
+                out_p.toc_dots = p.props.tabs.iter().any(|t| t.leader == TabLeaderKind::Dot);
                 // Strip trailing tab before PAGEREF
                 if let Some(last) = out_p.runs.last_mut() {
                     if last.text.ends_with('\t') {
@@ -1098,11 +1094,8 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                     if let Ok(num) = tail.trim().parse::<u32>() {
                         if num > 0 && num <= MAX_TOC_PAGE {
                             out_p.toc_page = Some(num);
-                            out_p.toc_dots = p
-                                .props
-                                .tabs
-                                .iter()
-                                .any(|t| t.leader == docx4_model::TabLeaderKind::Dot);
+                            out_p.toc_dots =
+                                p.props.tabs.iter().any(|t| t.leader == TabLeaderKind::Dot);
                             let head_owned = head.to_string();
                             if let Some(l) = out_p.runs.last_mut() {
                                 l.text = head_owned;
@@ -1361,7 +1354,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
         inlines: &[InlineNode],
         link_url: Option<&str>,
         revision: Option<&RichRevision>,
-        style_r_pr: Option<&docx4::RunProps>,
+        style_r_pr: Option<&RunProps>,
         out_p: &mut RichParagraph,
         fstate: &mut InlineFieldState,
         extra_blocks: &mut Vec<RichBlock>,
@@ -1627,7 +1620,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
         r: &Run,
         link_url: Option<&str>,
         revision: Option<&RichRevision>,
-        style_r_pr: Option<&docx4::RunProps>,
+        style_r_pr: Option<&RunProps>,
         out_p: &mut RichParagraph,
         fstate: &mut InlineFieldState,
         extra_blocks: &mut Vec<RichBlock>,
@@ -1796,7 +1789,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                             fstate.form_state.on_field_begin();
                             if let Some(ff) = find_descendant(el, "ffData") {
                                 let mut raw_ff = String::new();
-                                docx4_xml::serialize_element(ff, &mut raw_ff);
+                                serialize_element(ff, &mut raw_ff);
                                 let evs = XmlReader::new(&raw_ff).collect::<Result<Vec<_>, _>>()?;
                                 fstate.form_state.on_ff_data(&evs)?;
                             }
@@ -2046,7 +2039,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
                         let mut run = RichRun::plain(run_text);
                         if let Some(rpr) = child.child_elements().find(|c| c.local_name() == "rPr")
                         {
-                            let parsed_rp = docx4_model::parse_r_pr(rpr);
+                            let parsed_rp = parse_r_pr(rpr);
                             map_run_props(&parsed_rp, &mut run);
                         }
                         rp.runs.push(run);
@@ -2389,7 +2382,7 @@ impl<'a, 'b> ReadCtx<'a, 'b> {
     }
 }
 
-/// Scans raw `<w:p>` XML for hostile overflow values that `docx4-model`'s typed parsers drop
+/// Scans raw `<w:p>` XML for hostile overflow values that typed parsers drop
 /// (e.g. `w:sz > u16::MAX`, `w:lines > u8::MAX`, `w:hSpace > i32::MAX`, `w:ilvl > u8::MAX`,
 /// `w:line > i32::MAX`, or `<w:rPr><w:spacing w:val="> i32::MAX"/>`) and clamps/drops them per
 /// ConsorsOffice PD-262 / PD-366 / PD-367 / PD-401 / PD-405 contracts.
@@ -2402,9 +2395,7 @@ fn patch_hostile_raw_p_attrs(raw_xml: &str, out_p: &mut RichParagraph) {
     if !needs_ppr && !needs_run_w {
         return;
     }
-    let Ok(xml_doc) =
-        docx4_xml::parse_xml_bytes(raw_xml.as_bytes(), &super::consorsoffice_xml_limits())
-    else {
+    let Ok(xml_doc) = parse_xml_bytes(raw_xml.as_bytes()) else {
         return;
     };
     if let Some(ppr) = xml_doc

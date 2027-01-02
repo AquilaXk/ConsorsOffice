@@ -24,7 +24,7 @@ pub type RichHwpWriter<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 'a;
 pub type PagesPdfRenderer<'a> = dyn Fn(&[u8], Option<&str>) -> Result<Vec<u8>, String> + 'a;
 
 /// Exports a DOC-family document (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) directly to PDF 1.7
-/// via `docx4-layout` + `docx4-pdf` without an HWPX/`rhwp` detour (PD-956).
+/// via `doc_engine::pdf` without an HWPX/`rhwp` detour.
 pub type DocPdfRenderer<'a> =
     dyn Fn(&[u8], DocumentFormat, Option<&str>, &PdfWriteOptions) -> Result<Vec<u8>, String> + 'a;
 
@@ -36,7 +36,7 @@ pub type RichThumbnailRenderer<'a> = dyn Fn(&[u8]) -> Result<Vec<u8>, String> + 
 pub struct ShellWriters<'a> {
     /// Draws a Hangul (`.hwp`/`.hwpx`/`.hwt`/`.hwtx`) document as PDF pages via `rhwp`.
     pub pdf: Option<&'a RichPdfRenderer<'a>>,
-    /// Exports a DOC-family document directly to PDF 1.7 via `docx4-pdf` (PD-956).
+    /// Exports a DOC-family document directly to PDF 1.7 via `doc_engine::pdf`.
     pub doc_pdf: Option<&'a DocPdfRenderer<'a>>,
     /// Exports a `.pages` document directly to PDF 1.7 via `pgx2-pdf`.
     pub pages_pdf: Option<&'a PagesPdfRenderer<'a>>,

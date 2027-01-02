@@ -1,11 +1,12 @@
-// Step 2/4A/6B Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
+// Step 2/4A/6B/7B Engine Isolation & Cargo Metadata Boundary Guard (PD-1216).
 // Enforces:
 //   1. `pgx2*` is imported ONLY inside `crates/consorsoffice-formats/src/pages_engine/` (and format_pages tests).
-//   2. `docx4*`, `xlsx6*`, `hwp2x*` have ZERO direct imports or Cargo.toml dependencies
-//      outside `crates/consorsoffice-formats/src/{doc_engine,sheet_engine,hwp_engine}`
+//   2. `docx4*` and `pptx5*` are COMPLETELY REMOVED (Step 6B/7B): ZERO imports anywhere in Rust sources,
+//      ZERO Cargo.toml dependencies or `[patch.crates-io]` entries, and ZERO packages in `cargo metadata`
+//      across workspace, Quick Look, and fuzz.
+//   3. `xlsx6*`, `hwp2x*` have ZERO direct imports or Cargo.toml dependencies
+//      outside `crates/consorsoffice-formats/src/{sheet_engine,hwp_engine}`
 //      (and matching format_* tests).
-//   3. `pptx5*` is COMPLETELY REMOVED (Step 6B): ZERO imports anywhere in Rust sources, ZERO
-//      Cargo.toml dependencies or `[patch.crates-io]` entries, and ZERO packages in `cargo metadata`.
 //   4. `HWP2X_TEMP_ALLOWLIST` is locked empty (0 files) after Step 4A (`rhwp 0.9.3` migration in
 //      `consorsoffice-desktop` and `apps/quicklook/rust`).
 //   5. `cargo metadata` confirms workspace dependency boundaries cleanly.
@@ -33,10 +34,7 @@ const STRICT_ENGINE_RULES = [
     engine: "docx4",
     pattern: /\bdocx4(?:_[a-z0-9_]+)?::|\buse\s+docx4(?:_[a-z0-9_]+)?\b|\bextern\s+crate\s+docx4(?:_[a-z0-9_]+)?\b/g,
     depPrefix: "docx4",
-    allowedPrefixes: [
-      "crates/consorsoffice-formats/src/doc_engine/",
-      "crates/consorsoffice-formats/tests/format_doc/",
-    ],
+    allowedPrefixes: [],
   },
   {
     engine: "pptx5",
@@ -124,15 +122,19 @@ export function findEngineImportViolations(entries) {
 /** Pure validator checking parsed `cargo metadata` packages for engine crate boundaries. */
 export function findCargoMetadataViolations(metadata) {
   const violations = [];
-  const strictPrefixes = ["pgx2", "docx4", "xlsx6", "hwp2x"];
-  const bannedPrefixes = ["pptx5"];
-  const workspaceMembers = new Set(metadata.workspace_members ?? []);
-  const checkWorkspaceOnly = workspaceMembers.size > 0;
+  const bannedPrefixes = ["docx4", "pptx5"];
+  const strictPrefixes = ["pgx2", "xlsx6", "hwp2x"];
+  const workspaceMembers = Array.isArray(metadata.workspace_members)
+    ? new Set(metadata.workspace_members)
+    : null;
   for (const pkg of metadata.packages ?? []) {
-    if (bannedPrefixes.some((p) => pkg.name === p || pkg.name.startsWith(`${p}-`))) {
-      violations.push(`${pkg.name}: removed legacy engine crate must not exist in Cargo metadata`);
+    const matchedRemovedPkg = bannedPrefixes.find((p) => pkg.name === p || pkg.name.startsWith(`${p}-`));
+    if (matchedRemovedPkg) {
+      violations.push(`${pkg.name}: removed legacy engine crate must not appear in cargo metadata`);
     }
-    const isWorkspaceMember = !checkWorkspaceOnly || workspaceMembers.has(pkg.id);
+    const isWorkspaceMember = workspaceMembers
+      ? workspaceMembers.has(pkg.id)
+      : pkg.source === undefined || pkg.source === null;
     for (const dep of pkg.dependencies ?? []) {
       const name = dep.name;
       const matchedBanned = bannedPrefixes.find((p) => name === p || name.startsWith(`${p}-`));
@@ -174,8 +176,8 @@ test("Cargo.toml manifests and cargo metadata enforce workspace engine dependenc
   ]) {
     assert.doesNotMatch(
       toml,
-      /^\s*pptx5(?:-[a-z0-9_-]+)?\s*=/m,
-      `${name} Cargo.toml must not declare any pptx5* dependency or patch (Step 6B)`,
+      /^\s*(?:docx4|pptx5)(?:-[a-z0-9_-]+)?\s*=/m,
+      `${name} Cargo.toml must not declare any docx4* or pptx5* dependency or patch (Step 6B/7B)`,
     );
   }
 
@@ -213,17 +215,23 @@ test("engine isolation guard rejects injected xlsx6, pgx2, docx4, pptx5, and new
   const injected = findEngineImportViolations([
     ["crates/consorsoffice-app/src/sheet_session_json.rs", "fn f() { let _ = xlsx6::formula::parse_formula(\"=1\"); }"],
     ["crates/consorsoffice-formats/src/doc_engine/leak.rs", "use pgx2::Document;"],
+    ["crates/consorsoffice-formats/src/doc_engine/docx4_leak.rs", "use docx4::Docx;"],
     ["crates/consorsoffice-desktop/src/new_hwp_caller.rs", "use hwp2x::RenderProfile;"],
     ["crates/consorsoffice-formats/src/slide_engine/leak.rs", "use pptx5::engine::Slide;"],
   ]);
-  assert.equal(injected.length, 4);
+  assert.equal(injected.length, 5);
   assert.match(injected[0], /consorsoffice-app\/src\/sheet_session_json\.rs.*xlsx6/);
   assert.match(injected[1], /consorsoffice-desktop\/src\/new_hwp_caller\.rs.*hwp2x/);
-  assert.match(injected[2], /consorsoffice-formats\/src\/doc_engine\/leak\.rs.*pgx2/);
-  assert.match(injected[3], /consorsoffice-formats\/src\/slide_engine\/leak\.rs.*pptx5/);
+  assert.match(injected[2], /consorsoffice-formats\/src\/doc_engine\/docx4_leak\.rs.*docx4/);
+  assert.match(injected[3], /consorsoffice-formats\/src\/doc_engine\/leak\.rs.*pgx2/);
+  assert.match(injected[4], /consorsoffice-formats\/src\/slide_engine\/leak\.rs.*pptx5/);
 
   const metaViolations = findCargoMetadataViolations({
     packages: [
+      {
+        name: "consorsoffice-formats",
+        dependencies: [{ name: "docx4", kind: null }],
+      },
       {
         name: "consorsoffice-app",
         dependencies: [
@@ -240,5 +248,5 @@ test("engine isolation guard rejects injected xlsx6, pgx2, docx4, pptx5, and new
       },
     ],
   });
-  assert.equal(metaViolations.length, 4);
+  assert.equal(metaViolations.length, 5);
 });

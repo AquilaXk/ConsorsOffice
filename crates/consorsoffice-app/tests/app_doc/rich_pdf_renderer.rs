@@ -1,6 +1,6 @@
 //! A host with a page renderer (the desktop shell) takes over the PDF of a rich document:
 //! - DOC-family documents (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) go directly to the host's
-//!   `DocPdfRenderer` (`docx4-layout` + `docx4-pdf`, PD-956, zero HWPX detour),
+//!   `DocPdfRenderer` (`doc_engine::pdf`, zero HWPX detour),
 //! - native Hangul documents (`.hwp`/`.hwpx`) go unchanged to the host's `RichPdfRenderer` (`rhwp`),
 //! - and the engine keeps its own PDF as the fallback when the renderer fails or is absent.
 

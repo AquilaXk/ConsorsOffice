@@ -1,8 +1,8 @@
 //! Document-to-PDF rendering in the desktop shell:
 //!
 //! - DOC-family formats (`.docx`, `.odt`, `.rtf`, `.doc`, `.md`, `.txt`) export directly to PDF 1.7
-//!   through `docx4-layout` + `docx4-pdf` with the bundled Korean TrueType font injected (PD-956,
-//!   replacing the legacy PD-167 DOCX→HWPX→`rhwp` detour).
+//!   through `doc_engine::pdf` (`oss_backend` + `pdf-writer`) with the bundled Korean TrueType font
+//!   injected (replacing the legacy PD-167 DOCX→HWPX→`rhwp` detour).
 //! - Pages (`.pages`) exports directly to PDF 1.7 through `pgx2-pdf`.
 //! - Native Hangul (`.hwp`/`.hwpx`/`.hwt`/`.hwtx`) lays out pages via `rhwp` and exports searchable
 //!   PDF via `pdf_export.rs` (PD-101) with page rotation, watermark, and stamp overlays.
@@ -30,8 +30,8 @@ const BATCHES_AHEAD: usize = 1;
 type Batch = Result<Vec<String>, String>;
 
 /// Exports a DOC-family document (`.docx`/`.odt`/`.rtf`/`.doc`/`.md`/`.txt`) directly to PDF 1.7
-/// through `docx4-layout` + `docx4-pdf` with the bundled Korean TrueType font injected (zero
-/// HWPX/`rhwp` detour, PD-956).
+/// through `doc_engine::pdf` with the bundled Korean TrueType font injected (zero HWPX/`rhwp`
+/// detour).
 pub fn doc_to_pdf(
     source_bytes: &[u8],
     source_format: DocumentFormat,
@@ -47,7 +47,7 @@ pub fn doc_to_pdf(
     let bold = bundled_bold.as_deref().map(Vec::as_slice);
     thread::scope(|scope| {
         let worker = thread::Builder::new()
-            .name("doc-pdf-docx4".into())
+            .name("doc-pdf-oss".into())
             .stack_size(WORKER_STACK_BYTES)
             .spawn_scoped(scope, move || {
                 catch_unwind(AssertUnwindSafe(|| {

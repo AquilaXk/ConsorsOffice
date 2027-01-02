@@ -1,16 +1,20 @@
-//! Helper decoders for `doc_engine::docx_read`: OMML validation, style/numbering cascade from
-//! `docx4-style`/`docx4-numbering`, settings/core-props/page-setup/background extraction, and
-//! media/drawing/chart/textbox resolution from `docx4-opc`.
+//! Helper decoders for `doc_engine::docx_read`: OMML validation, style/numbering cascade,
+//! settings/core-props/page-setup/background extraction, and media/drawing/chart/textbox
+//! resolution from `doc_engine::opc`.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
-use docx4::{
-    ColumnLayoutSpec, DocumentSettings, HeaderFooterStory, NumFmt, NumberingSheet, OpcPackage,
-    RunProps, SectPr, SectionBreakKind, StyleSheet,
+use super::opc::{
+    parse_xml_bytes, rels_path_for_part, serialize_element, source_dir_for_rels, OpcPackage,
+    XmlElement, XmlNode,
 };
-use docx4_model::{ModelBorderEdge, ParagraphProps, TabLeaderKind, TabStopKind, VertAlignRun};
-use docx4_xml::{XmlElement, XmlNode};
+use super::wml::{
+    Block, ColumnLayoutSpec, DocumentSettings, FrameProps, HeaderFooterStory, InlineNode,
+    Justification, LineRule, ModelBorderEdge, NumFmt, NumberingSheet, ParagraphBorders,
+    ParagraphProps, RunItem, RunProps, SectPr, SectionBreakKind, StyleSheet, TabLeaderKind,
+    TabStopKind, TabStopSpec, VertAlignRun,
+};
 
 use crate::rich_char_adv::{char_kerning, char_position, char_scale, CharAdvanced};
 use crate::rich_char_fx::{
@@ -55,7 +59,6 @@ use crate::{
     RichPageGradientStyle, RichPagePattern, XmlSanitizer, MAX_PAGE_PATTERN,
 };
 
-use super::consorsoffice_xml_limits;
 use super::docx_write_helpers::generated_role_from_name;
 
 // ---------------------------------------------------------------- OMML validation (ECMA-376 §22.1)
@@ -232,33 +235,33 @@ pub fn checked_omml(omml: &str) -> Option<(String, String)> {
 
 pub(super) fn omml_element_to_checked(el: &XmlElement) -> Option<(String, String)> {
     let mut raw = String::new();
-    docx4_xml::serialize_element(el, &mut raw);
+    serialize_element(el, &mut raw);
     checked_omml(&raw)
 }
 
 // ---------------------------------------------------------------- Value mappers
 
-pub(super) fn map_justification(j: docx4::Justification) -> RichAlignment {
+pub(super) fn map_justification(j: Justification) -> RichAlignment {
     match j {
-        docx4::Justification::Start => RichAlignment::Left,
-        docx4::Justification::Center => RichAlignment::Center,
-        docx4::Justification::End => RichAlignment::Right,
-        docx4::Justification::Both => RichAlignment::Justify,
-        docx4::Justification::Distribute => RichAlignment::Distribute,
+        Justification::Start => RichAlignment::Left,
+        Justification::Center => RichAlignment::Center,
+        Justification::End => RichAlignment::Right,
+        Justification::Both => RichAlignment::Justify,
+        Justification::Distribute => RichAlignment::Distribute,
     }
 }
 
 pub(super) fn map_line_spacing(props: &ParagraphProps) -> Option<RichLineSpacing> {
     match props.line_rule {
-        Some(docx4::LineRule::AtLeast) => {
+        Some(LineRule::AtLeast) => {
             let tw = props.line_spacing_twip?.0;
             RichLineSpacing::from_twips(RichLineSpacing::AtLeast, i64::from(tw))
         }
-        Some(docx4::LineRule::Exact) => {
+        Some(LineRule::Exact) => {
             let tw = props.line_spacing_twip?.0;
             RichLineSpacing::from_twips(RichLineSpacing::Exact, i64::from(tw))
         }
-        Some(docx4::LineRule::Auto) | None => {
+        Some(LineRule::Auto) | None => {
             if let Some(l240) = props.line_spacing_auto {
                 let raw = i64::from(l240.0);
                 if raw <= 0 {
@@ -329,7 +332,7 @@ pub(super) fn map_border_edge_with_raw(
 }
 
 pub(super) fn map_para_borders_with_raw(
-    pb: &docx4_model::ParagraphBorders,
+    pb: &ParagraphBorders,
     raw_pbdr: Option<&XmlElement>,
 ) -> Option<RichParaBorders> {
     let find_side =
@@ -355,7 +358,7 @@ pub(super) fn map_para_borders_with_raw(
     (!out.is_empty()).then_some(out)
 }
 
-pub(super) fn map_tab_stops(tabs: &[docx4_model::TabStopSpec]) -> Vec<RichTabStop> {
+pub(super) fn map_tab_stops(tabs: &[TabStopSpec]) -> Vec<RichTabStop> {
     let stops = tabs.iter().take(MAX_TAB_STOPS).filter_map(|t| {
         let align = match t.kind {
             TabStopKind::Left => RichTabAlign::Left,
@@ -383,7 +386,7 @@ pub(super) fn map_tab_stops(tabs: &[docx4_model::TabStopSpec]) -> Vec<RichTabSto
     normalize_tab_stops(stops)
 }
 
-pub(super) fn map_drop_cap(fp: &docx4_model::FrameProps) -> Option<RichDropCap> {
+pub(super) fn map_drop_cap(fp: &FrameProps) -> Option<RichDropCap> {
     let in_margin = match fp.drop_cap.as_deref()? {
         "drop" => false,
         "margin" => true,
@@ -713,7 +716,7 @@ pub(super) fn parse_style_names_and_customs(
     let Some(bytes) = styles_xml else {
         return meta;
     };
-    let Ok(xml_doc) = docx4_xml::parse_xml_bytes(bytes, &consorsoffice_xml_limits()) else {
+    let Ok(xml_doc) = parse_xml_bytes(bytes) else {
         return meta;
     };
     let mut seen_custom_names: HashSet<String> = HashSet::new();
@@ -1169,7 +1172,7 @@ pub(super) fn read_settings_extras(settings: &DocumentSettings) -> DocxSettingsE
             }
             "documentProtection" => {
                 let mut raw_el = String::new();
-                docx4_xml::serialize_element(el, &mut raw_el);
+                serialize_element(el, &mut raw_el);
                 if let Ok(evs) = XmlReader::new(&raw_el).collect::<Result<Vec<_>, _>>() {
                     if let Some(XmlEvent::Start { attrs, .. }) = evs.first() {
                         out.protection = RichDocumentProtection::from_docx_attrs(attrs);
@@ -1264,7 +1267,7 @@ pub(super) fn read_core_properties(pkg: &OpcPackage) -> (String, RichProperties)
     let Some(bytes) = pkg.part_bytes("docProps/core.xml") else {
         return (title, props);
     };
-    let Ok(doc) = docx4_xml::parse_xml_bytes(bytes, &consorsoffice_xml_limits()) else {
+    let Ok(doc) = parse_xml_bytes(bytes) else {
         return (title, props);
     };
     let trim_prop = |s: String| -> Option<String> {
@@ -1701,7 +1704,7 @@ fn map_columns(
 
 pub(super) fn read_document_language(styles_xml: Option<&[u8]>) -> Option<RichDocumentLanguage> {
     let bytes = styles_xml?;
-    let doc = docx4_xml::parse_xml_bytes(bytes, &consorsoffice_xml_limits()).ok()?;
+    let doc = parse_xml_bytes(bytes).ok()?;
     let defaults = doc
         .root
         .child_elements()
@@ -1953,7 +1956,7 @@ fn find_textpath_string(el: &XmlElement) -> Option<&str> {
 }
 
 pub(super) fn extract_watermark_from_xml(xml: &str) -> Option<String> {
-    let doc = docx4_xml::parse_xml_bytes(xml.as_bytes(), &consorsoffice_xml_limits()).ok()?;
+    let doc = parse_xml_bytes(xml.as_bytes()).ok()?;
     let s = find_textpath_string(&doc.root)?;
     crate::rich_word_features::safe_watermark_text(s)
 }
@@ -1963,11 +1966,11 @@ pub(super) fn extract_header_watermark(
     raw_part_xml: Option<&str>,
 ) -> Option<String> {
     for blk in &story.blocks {
-        if let docx4::Block::Paragraph(p) = blk {
+        if let Block::Paragraph(p) = blk {
             for inl in &p.inlines {
-                if let docx4::InlineNode::Run(r) = inl {
+                if let InlineNode::Run(r) = inl {
                     for item in &r.items {
-                        if let docx4::RunItem::Opaque(el) = item {
+                        if let RunItem::Opaque(el) = item {
                             if let Some(s) = find_textpath_string(el) {
                                 if let Some(clean) =
                                     crate::rich_word_features::safe_watermark_text(s)
@@ -2019,7 +2022,7 @@ pub(super) struct DocxMediaResolver<'a> {
 impl<'a> DocxMediaResolver<'a> {
     pub(super) fn new(pkg: &'a OpcPackage) -> Self {
         let main_part = pkg.main_document_part_name();
-        let main_rels_key = docx4_opc::rels_path_for_part(&main_part);
+        let main_rels_key = rels_path_for_part(&main_part);
         let mut links = HashMap::new();
         let mut external_images = HashMap::new();
         let mut warnings = Vec::new();
@@ -2042,7 +2045,7 @@ impl<'a> DocxMediaResolver<'a> {
         }
         // Also scan raw document.xml.rels for lowercase TargetMode="external" image relationships.
         if let Some(rels_bytes) = pkg.part_bytes(&main_rels_key) {
-            if let Ok(doc) = docx4_xml::parse_xml_bytes(rels_bytes, &consorsoffice_xml_limits()) {
+            if let Ok(doc) = parse_xml_bytes(rels_bytes) {
                 for ch in doc.root.child_elements() {
                     if ch.local_name() == "Relationship" {
                         let is_ext = ch
@@ -2272,7 +2275,7 @@ impl<'a> DocxMediaResolver<'a> {
 
     pub(super) fn resolve_hf_rel(&self, rel_id: &str) -> Option<String> {
         let store = self.pkg.rels.get(&self.main_rels_key)?;
-        let base_dir = docx4_opc::source_dir_for_rels(&self.main_rels_key);
+        let base_dir = source_dir_for_rels(&self.main_rels_key);
         store.resolve_target_for_id(&base_dir, rel_id)
     }
 }

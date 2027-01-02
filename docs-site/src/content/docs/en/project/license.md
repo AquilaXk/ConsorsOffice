@@ -3,7 +3,7 @@ title: License and credits
 description: The license of ConsorsOffice and where the borrowed code comes from.
 ---
 
-ConsorsOffice runs on pure-Rust document engines (`docx4`, `xlsx6`, `hwp2x`, `pgx2`, and its open-source slide backend) and the [Tauri](https://tauri.app) v2 desktop shell.
+ConsorsOffice runs on its built-in pure-Rust word and slide engines, companion document engines (`xlsx6`, `hwp2x`, `pgx2`), and the [Tauri](https://tauri.app) v2 desktop shell.
 
 The sources and full license texts of the code taken from other projects are in [THIRD_PARTY_NOTICES.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/THIRD_PARTY_NOTICES.md). The installers for every operating system include this document too.
 

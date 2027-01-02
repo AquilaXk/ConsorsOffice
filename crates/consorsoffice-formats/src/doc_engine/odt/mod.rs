@@ -1,5 +1,5 @@
-//! ODT/OTT adapter backed by `docx4-opc` and `docx4-xml` under PD-262 Fail-Closed budgets with
-//! full ConsorsOffice `RichDocument` read/write parity.
+//! ODT/OTT adapter backed by `doc_engine::opc` and `quick-xml` under PD-262 Fail-Closed budgets
+//! with full ConsorsOffice `RichDocument` read/write parity.
 
 pub(crate) mod read;
 mod read_defaults;
@@ -13,18 +13,78 @@ mod write_notes;
 
 use std::collections::HashSet;
 
-use docx4::formats::parse_odf_meta_xml;
-
 use crate::encrypted_container::check_zip_manifest_encryption;
 use crate::odf_hwpx_codecs::OdtUnpacked;
 use crate::rich_word_features::MAX_PROPERTY_BYTES;
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
 use crate::{ConsorsOfficeError, DocumentFormat, RichDocument, ZipArchiveEntry};
 
-use super::{
-    consorsoffice_odf_limits, consorsoffice_xml_limits, decode_xml_part_strict, map_odf_error,
-    map_xml_error, open_opc_checked, part_bytes_ci,
-};
+use super::opc::OpcPackage;
+use super::{decode_xml_part_strict, open_opc_checked, part_bytes_ci, validate_xml_bytes_strict};
+
+#[derive(Default)]
+struct OdfMeta {
+    title: Option<String>,
+    creator: Option<String>,
+    subject: Option<String>,
+    description: Option<String>,
+    keywords: Vec<String>,
+}
+
+fn parse_odf_meta_xml(bytes: &[u8]) -> Result<OdfMeta, ConsorsOfficeError> {
+    let xml = decode_xml_part_strict(bytes, "meta.xml")?;
+    let mut meta = OdfMeta::default();
+    let mut active: Option<&'static str> = None;
+    let mut buf = String::new();
+    for ev in XmlReader::new(&xml) {
+        match ev? {
+            XmlEvent::Start { name, .. } => {
+                buf.clear();
+                active = match name {
+                    "dc:title" => Some("title"),
+                    "dc:creator" | "meta:initial-creator" => Some("creator"),
+                    "dc:subject" => Some("subject"),
+                    "dc:description" => Some("description"),
+                    "meta:keyword" => Some("keyword"),
+                    _ => None,
+                };
+            }
+            XmlEvent::Text(t) if active.is_some() => {
+                if buf.len().saturating_add(t.len()) <= MAX_PROPERTY_BYTES {
+                    buf.push_str(&t);
+                }
+            }
+            XmlEvent::End(_) => {
+                if let Some(slot) = active.take() {
+                    let trimmed = buf.trim();
+                    if !trimmed.is_empty() {
+                        match slot {
+                            "title" if meta.title.is_none() => {
+                                meta.title = Some(trimmed.to_string());
+                            }
+                            "creator" if meta.creator.is_none() => {
+                                meta.creator = Some(trimmed.to_string());
+                            }
+                            "subject" if meta.subject.is_none() => {
+                                meta.subject = Some(trimmed.to_string());
+                            }
+                            "description" if meta.description.is_none() => {
+                                meta.description = Some(trimmed.to_string());
+                            }
+                            "keyword" if meta.keywords.len() < 128 => {
+                                meta.keywords.push(trimmed.to_string());
+                            }
+                            _ => {}
+                        }
+                    }
+                    buf.clear();
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(meta)
+}
 
 const MAX_ODT_CELL_REPEAT_PER_CELL: u64 = 10_000;
 const MAX_ODT_TOTAL_REPEATED_CELLS: u64 = 200_000;
@@ -58,13 +118,13 @@ fn parse_cell_repeat(raw: Option<&str>) -> u64 {
 /// structural XML streaming (handles UTF-16 manifests, single/double quotes, nested table cells,
 /// and skips XML comments/CDATA; fails closed on non-UTF-8 or malformed XML).
 ///
-/// When `reject_excess_cell_repeat` is `true` (used before handing off to `docx4`'s ODT→DOCX
-/// converter in PDF export), a single cell with `table:number-columns-repeated > 10_000` is
-/// rejected immediately. When `false` (used by ConsorsOffice's native `OdtWalker`, which caps
-/// column padding per row at `MAX_PADDED_COLUMNS`), per-cell repeat counts are clamped to
-/// `MAX_PADDED_COLUMNS` for fan-out accounting while still rejecting image/paragraph/span bombs.
+/// When `reject_excess_cell_repeat` is `true` (used before direct PDF export), a single cell with
+/// `table:number-columns-repeated > 10_000` is rejected immediately. When `false` (used by
+/// ConsorsOffice's native `OdtWalker`, which caps column padding per row at `MAX_PADDED_COLUMNS`),
+/// per-cell repeat counts are clamped to `MAX_PADDED_COLUMNS` for fan-out accounting while still
+/// rejecting image/paragraph/span bombs.
 pub(crate) fn check_odt_pd262_budgets(
-    pkg: &docx4_opc::OpcPackage,
+    pkg: &OpcPackage,
     reject_excess_cell_repeat: bool,
 ) -> Result<(), ConsorsOfficeError> {
     if let Some((_, manifest)) = part_bytes_ci(pkg, "META-INF/manifest.xml") {
@@ -258,14 +318,14 @@ pub(crate) fn check_odt_pd262_budgets(
     Ok(())
 }
 
-/// Decodes an `.odt` / `.ott` archive into a [`RichDocument`] via `docx4-opc` + PD-262 budgets
+/// Decodes an `.odt` / `.ott` archive into a [`RichDocument`] under PD-262 budgets
 /// and full ConsorsOffice ODT attribute fidelity.
 pub fn read_odt(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let pkg = open_opc_checked(bytes)?;
     check_odt_pd262_budgets(&pkg, false)?;
 
     let meta = part_bytes_ci(&pkg, "meta.xml")
-        .map(|(_, mb)| parse_odf_meta_xml(mb, consorsoffice_odf_limits()).map_err(map_odf_error))
+        .map(|(_, mb)| parse_odf_meta_xml(mb))
         .transpose()?;
 
     let (mut doc, warnings) = read::read_odt_from_pkg(&pkg)?;
@@ -310,7 +370,7 @@ pub fn read_odt(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOffi
     Ok((doc, warnings))
 }
 
-/// Encodes a [`RichDocument`] into `.odt` bytes with `docx4-xml` well-formedness verification
+/// Encodes a [`RichDocument`] into `.odt` bytes with `quick-xml` well-formedness verification
 /// and PD-262 ratio-guarded DEFLATE packaging (`mimetype` stored first).
 pub fn pack_odt_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let entries = odt_rich_entries(doc)?;
@@ -318,13 +378,12 @@ pub fn pack_odt_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> 
 }
 
 /// Builds ODT ZIP entries (with `mimetype` first) and validates generated XML parts through
-/// `docx4-xml` under PD-262 XML limits.
+/// `validate_xml_bytes_strict` under PD-262 XML limits.
 pub fn odt_rich_entries(doc: &RichDocument) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     let entries = write::odt_rich_entries(doc)?;
-    let xml_limits = consorsoffice_xml_limits();
     for (name, bytes) in &entries {
         if name.to_ascii_lowercase().ends_with(".xml") {
-            docx4_xml::parse_xml_bytes(bytes, &xml_limits).map_err(map_xml_error)?;
+            validate_xml_bytes_strict(bytes)?;
         }
     }
     Ok(entries)

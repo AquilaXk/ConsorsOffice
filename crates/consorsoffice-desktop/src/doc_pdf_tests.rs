@@ -224,8 +224,8 @@ fn bytes_that_are_no_document_are_an_error_not_a_panic() {
     assert!(hwpx_to_pdf(&broken, &options, &fonts).is_err());
 }
 
-/// The whole save path of a converted DOCX document (PD-956): the engine's request handler hands
-/// the DOCX bytes directly to `doc_to_pdf` (`docx4-layout` + `docx4-pdf`), answers with PDF 1.7,
+/// The whole save path of a converted DOCX document: the engine's request handler hands
+/// the DOCX bytes directly to `doc_to_pdf` (`doc_engine::pdf`), answers with PDF 1.7,
 /// and the shell's save check accepts that PDF without any HWPX detour.
 #[test]
 fn a_converted_document_passes_through_the_engine_response_and_the_save_check() {
@@ -523,7 +523,7 @@ fn pages_to_pdf_exports_direct_pdf17_via_pgx2_without_hwpx_detour() {
 }
 
 #[test]
-fn doc_to_pdf_exports_direct_pdf17_via_docx4_without_hwpx_detour() {
+fn doc_to_pdf_exports_direct_pdf17_via_doc_engine_without_hwpx_detour() {
     if crate::pdf_font_face::bytes().is_none() {
         return;
     }

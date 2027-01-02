@@ -1,5 +1,5 @@
 //! ODT reader producing a [`RichDocument`] from `content.xml` and `styles.xml` inside a
-//! PD-262-validated `docx4-opc` package.
+//! PD-262-validated `doc_engine::opc::OpcPackage`.
 
 use std::collections::HashMap;
 
@@ -680,7 +680,7 @@ impl<'a> OdtWalker<'a> {
 
 /// Decodes `content.xml` and `styles.xml` of an already-opened PD-262-checked ODT `OpcPackage`.
 pub(super) fn read_odt_from_pkg(
-    pkg: &docx4_opc::OpcPackage,
+    pkg: &crate::doc_engine::opc::OpcPackage,
 ) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let entry_by_path: HashMap<&str, &[u8]> = pkg
         .entries

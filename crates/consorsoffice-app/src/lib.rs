@@ -192,7 +192,7 @@ impl ConsorsOfficeIpcRouter {
         Self::dispatch_inner(command, payload, "", writers)
     }
 
-    /// [`Self::dispatch`] for a host that draws DOC-family PDFs directly via `docx4-pdf` (PD-956).
+    /// [`Self::dispatch`] for a host that draws DOC-family PDFs directly via `doc_engine::pdf`.
     pub fn dispatch_with_doc_pdf_renderer(
         command: &str,
         payload: &str,

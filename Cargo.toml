@@ -59,11 +59,6 @@ pgx2-raster = "2.0.0"
 pgx2-snappy = "2.0.0"
 pgx2-table = "2.0.0"
 pgx2-wire = "2.0.0"
-docx4 = { version = "0.9.3", default-features = false, features = ["formats"] }
-docx4-docbin = "0.9.3"
-docx4-opc = "0.9.3"
-docx4-model = "0.9.3"
-docx4-xml = "0.9.3"
 xlsx6 = "0.3.4"
 calamine = { version = "0.41", default-features = false }
 ironcalc_base = { version = "0.10", default-features = false }

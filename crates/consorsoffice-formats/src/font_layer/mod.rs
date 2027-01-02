@@ -36,6 +36,19 @@ pub enum FontResolutionTier {
     GenericFallback,
 }
 
+/// Policy controlling whether host OS installed fonts participate in resolution.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FontResolutionMode {
+    /// Standard 3-tier resolution (`OsInstalled` -> `MetricCompatible` -> `GenericFallback`).
+    #[default]
+    StandardThreeTier,
+    /// Cross-OS deterministic mode: never queries host OS installed fonts and resolves strictly
+    /// against the bundled OFL font set ([`DEFAULT_BUNDLED_FAMILIES`]) with static metric-compatible
+    /// `width_scale` factors so Windows, Linux, and macOS produce identical metrics and line breaks.
+    DeterministicBundledOnly,
+}
+
 /// Substitution event emitted whenever a requested family does not resolve to an exact OS match.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FontSubstitutionBadge {
@@ -185,6 +198,20 @@ fn clean_canonical_family(raw: &str) -> Option<String> {
 pub struct FontResolver<P: InstalledFontProvider> {
     installed: P,
     bundled: InstalledFontSet,
+    mode: FontResolutionMode,
+}
+
+impl FontResolver<InstalledFontSet> {
+    /// Creates a cross-OS deterministic resolver backed exclusively by [`DEFAULT_BUNDLED_FAMILIES`]
+    /// with zero OS font lookups.
+    #[must_use]
+    pub fn deterministic_bundled() -> Self {
+        Self {
+            installed: InstalledFontSet::new(),
+            bundled: InstalledFontSet::default_bundled(),
+            mode: FontResolutionMode::DeterministicBundledOnly,
+        }
+    }
 }
 
 impl<P: InstalledFontProvider> FontResolver<P> {
@@ -194,19 +221,63 @@ impl<P: InstalledFontProvider> FontResolver<P> {
         Self {
             installed,
             bundled: InstalledFontSet::default_bundled(),
+            mode: FontResolutionMode::StandardThreeTier,
+        }
+    }
+
+    /// Creates a resolver with `installed` OS fonts, [`InstalledFontSet::default_bundled`], and
+    /// an explicit [`FontResolutionMode`].
+    #[must_use]
+    pub fn with_mode(installed: P, mode: FontResolutionMode) -> Self {
+        Self {
+            installed,
+            bundled: InstalledFontSet::default_bundled(),
+            mode,
         }
     }
 
     /// Creates a resolver with explicit `installed` OS fonts and a custom `bundled` font set.
     #[must_use]
     pub fn with_bundled(installed: P, bundled: InstalledFontSet) -> Self {
-        Self { installed, bundled }
+        Self {
+            installed,
+            bundled,
+            mode: FontResolutionMode::StandardThreeTier,
+        }
     }
 
-    /// Resolves `requested` through Tier 1 (OS exact) → Tier 2 (metric-compatible) → Tier 3
-    /// (script generic fallback).
+    /// Creates a resolver with explicit `installed` OS fonts, a custom `bundled` font set, and an
+    /// explicit [`FontResolutionMode`].
+    #[must_use]
+    pub fn with_bundled_and_mode(
+        installed: P,
+        bundled: InstalledFontSet,
+        mode: FontResolutionMode,
+    ) -> Self {
+        Self {
+            installed,
+            bundled,
+            mode,
+        }
+    }
+
+    /// Returns the active [`FontResolutionMode`].
+    #[must_use]
+    pub const fn mode(&self) -> FontResolutionMode {
+        self.mode
+    }
+
+    /// Resolves `requested` according to the active [`FontResolutionMode`].
+    ///
+    /// - [`FontResolutionMode::StandardThreeTier`]: Tier 1 (OS exact) -> Tier 2 (metric-compatible)
+    ///   -> Tier 3 (script generic fallback).
+    /// - [`FontResolutionMode::DeterministicBundledOnly`]: delegates to
+    ///   [`Self::resolve_deterministic`], ignoring host OS fonts completely.
     #[must_use]
     pub fn resolve(&self, requested: &str) -> ResolvedFont {
+        if self.mode == FontResolutionMode::DeterministicBundledOnly {
+            return self.resolve_deterministic(requested);
+        }
         let Some(canonical_req) = clean_canonical_family(requested) else {
             let fallback = self.pick_generic_family(FontScript::LatinSans);
             return build_substituted(
@@ -258,6 +329,61 @@ impl<P: InstalledFontProvider> FontResolver<P> {
         )
     }
 
+    /// Resolves `requested` strictly against `self.bundled` and static metric-compatible tables,
+    /// never querying `self.installed` (host OS fonts).
+    #[must_use]
+    pub fn resolve_deterministic(&self, requested: &str) -> ResolvedFont {
+        let Some(canonical_req) = clean_canonical_family(requested) else {
+            let fallback = self.pick_bundled_generic_family(FontScript::LatinSans);
+            return build_substituted(
+                requested.trim().to_string(),
+                fallback,
+                FontResolutionTier::GenericFallback,
+                1.0,
+                true,
+            );
+        };
+        let norm = canonical_req.to_lowercase();
+
+        // Bundled exact match: canonical bundled OFL family resolves directly at 1.0 scale.
+        if let Some(bundled_exact) = self.bundled.find_installed(&norm) {
+            return ResolvedFont {
+                requested: canonical_req,
+                resolved: bundled_exact.to_string(),
+                tier: FontResolutionTier::MetricCompatible,
+                width_scale: 1.0,
+                badge: None,
+            };
+        }
+
+        // Tier 2 (bundled-only): Metric-compatible fallback table matched strictly against bundled.
+        if let Some(candidates) = lookup_metric_fallbacks(&norm) {
+            for candidate in candidates {
+                let cand_norm = candidate.family.to_lowercase();
+                if let Some(resolved) = self.bundled.find_installed(&cand_norm) {
+                    return build_substituted(
+                        canonical_req,
+                        resolved.to_string(),
+                        FontResolutionTier::MetricCompatible,
+                        candidate.width_scale,
+                        !candidate.metric_exact,
+                    );
+                }
+            }
+        }
+
+        // Tier 3 (bundled-only): Script-aware generic fallback restricted to bundled families.
+        let script = infer_script(&norm);
+        let fallback = self.pick_bundled_generic_family(script);
+        build_substituted(
+            canonical_req,
+            fallback,
+            FontResolutionTier::GenericFallback,
+            1.0,
+            true,
+        )
+    }
+
     /// Resolves `requested` and appends its [`FontSubstitutionBadge`] to `badges` when a
     /// non-exact substitution occurs (deduplicated by `(requested, resolved, tier)`).
     pub fn resolve_and_record(
@@ -299,6 +425,38 @@ impl<P: InstalledFontProvider> FontResolver<P> {
             .unwrap_or("Noto Sans")
             .to_string()
     }
+
+    fn pick_bundled_generic_family(&self, script: FontScript) -> String {
+        let candidates = generic_fallbacks_for_script(script);
+        for &candidate in candidates {
+            let cand_norm = candidate.to_lowercase();
+            if let Some(found) = self.bundled.find_installed(&cand_norm) {
+                return found.to_string();
+            }
+        }
+        if let Some(noto) = self.bundled.find_installed("noto sans") {
+            return noto.to_string();
+        }
+        DEFAULT_BUNDLED_FAMILIES
+            .iter()
+            .copied()
+            .find(|fam| {
+                let n = fam.to_lowercase();
+                self.bundled.find_installed(&n).is_some()
+            })
+            .unwrap_or("Noto Sans")
+            .to_string()
+    }
+}
+
+/// Resolves `requested` strictly using [`DEFAULT_BUNDLED_FAMILIES`] and static metric-compatible
+/// `width_scale` tables, never probing host OS installed fonts.
+///
+/// Guarantees identical font selection, `width_scale`, and substitution metadata across Windows,
+/// Linux, and macOS.
+#[must_use]
+pub fn resolve_font_deterministic(requested: &str) -> ResolvedFont {
+    FontResolver::deterministic_bundled().resolve_deterministic(requested)
 }
 
 fn build_substituted(
@@ -484,5 +642,80 @@ mod tests {
         let parsed: Vec<FontSubstitutionBadge> =
             serde_json::from_str(&json).expect("deserialize badges");
         assert_eq!(parsed, badges);
+    }
+
+    #[test]
+    fn deterministic_bundled_only_ignores_os_installed_fonts_across_platforms() {
+        let win_os = InstalledFontSet::from_families([
+            "Calibri",
+            "Malgun Gothic",
+            "맑은 고딕",
+            "Arial",
+            "Times New Roman",
+        ]);
+        let mac_os = InstalledFontSet::from_families([
+            "Apple SD Gothic Neo",
+            "AppleMyungjo",
+            "Helvetica Neue",
+            "Hiragino Kaku Gothic ProN",
+        ]);
+        let linux_os = InstalledFontSet::from_families(["NanumGothic", "DejaVu Sans"]);
+
+        let win_resolver =
+            FontResolver::with_mode(win_os, FontResolutionMode::DeterministicBundledOnly);
+        let mac_resolver =
+            FontResolver::with_mode(mac_os, FontResolutionMode::DeterministicBundledOnly);
+        let linux_resolver =
+            FontResolver::with_mode(linux_os, FontResolutionMode::DeterministicBundledOnly);
+
+        let probes = [
+            "Calibri",
+            "Cambria",
+            "Arial",
+            "Times New Roman",
+            "Malgun Gothic",
+            "맑은 고딕",
+            "바탕",
+            "Noto Sans KR",
+            "Carlito",
+            "사내전용고딕",
+            "Unknown Brand Font",
+            "Bad\0Font",
+        ];
+
+        for req in probes {
+            let a = win_resolver.resolve(req);
+            let b = mac_resolver.resolve(req);
+            let c = linux_resolver.resolve(req);
+            let d = resolve_font_deterministic(req);
+            assert_eq!(a, b, "win vs mac mismatch for {req}");
+            assert_eq!(a, c, "win vs linux mismatch for {req}");
+            assert_eq!(a, d, "resolver vs standalone mismatch for {req}");
+            assert_ne!(
+                a.tier,
+                FontResolutionTier::OsInstalled,
+                "deterministic mode must never return OsInstalled for {req}"
+            );
+            assert!(
+                DEFAULT_BUNDLED_FAMILIES.contains(&a.resolved.as_str()),
+                "resolved family '{}' for '{req}' must belong to DEFAULT_BUNDLED_FAMILIES",
+                a.resolved
+            );
+        }
+
+        // Exact bundled families resolve with 1.0 scale and no substitution badge.
+        let bundled_exact = resolve_font_deterministic("Noto Sans KR");
+        assert_eq!(bundled_exact.resolved, "Noto Sans KR");
+        assert!((bundled_exact.width_scale - 1.0).abs() < f32::EPSILON);
+        assert!(bundled_exact.badge.is_none());
+
+        // Proprietary/OS families deterministically map to bundled twins + width_scale.
+        let calibri = resolve_font_deterministic("Calibri");
+        assert_eq!(calibri.resolved, "Carlito");
+        assert!((calibri.width_scale - 1.0).abs() < 1e-6);
+
+        let malgun = resolve_font_deterministic("맑은 고딕");
+        assert_eq!(malgun.resolved, "Noto Sans KR");
+        assert!((malgun.width_scale - 0.985).abs() < 1e-5);
     }
 }

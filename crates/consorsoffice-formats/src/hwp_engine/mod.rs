@@ -64,7 +64,8 @@ pub use memo::{
 pub use object_props::HeaderFooterKind;
 pub use preflight::MAX_HWP_COMPRESSION_RATIO;
 pub use render::{
-    font_env_with_ttf, host_hwp_font_env, layout_hwp_bytes, register_host_hwp_font,
+    font_env_with_ttf, host_hwp_font_env, hwp_bytes_to_page_layer_tree,
+    hwp_paint_document_to_page_layer_tree, layout_hwp_bytes, register_host_hwp_font,
     register_host_hwp_font_shared, register_user_host_hwp_font, render_hwp_first_page_png,
     render_hwp_page_svg, render_hwp_to_pdf, render_hwp_to_pdf_default, render_hwp_to_pngs,
     render_hwp_to_svgs, MAX_HOST_HWP_FONTS, MAX_HOST_HWP_FONT_TOTAL_BYTES,

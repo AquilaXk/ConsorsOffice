@@ -3,11 +3,18 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+use crate::font_layer::{FontResolver, FontSubstitutionBadge};
 use crate::hwp_engine::rhwp_compat::{
+    paint::{PaintPlane, SceneNode},
     render_paint_document_to_pdf_with_fonts, render_paint_document_to_pngs,
     render_paint_document_to_svg, render_paint_document_to_svg_with_options,
     render_paint_page_to_png_with_options, FontCategory, FontEnvironment, PaintDocument,
     PdfRenderOptions, RenderProfile, SharedFontDb, SvgRenderOptions,
+};
+use crate::paint_ir::{
+    ClipPushOp, ColorRgba, FillRectOp, FontSubstitution, ImageRefOp, PageLayerTree, PageNode,
+    PaintLayer, PaintLayerKind, PaintOp, PathCommand, PathOp, PointPt, RectPt, SourceAnchor,
+    StrokeRectOp, StrokeStyle, TextRunOp,
 };
 
 use super::doc_meta::read_hwp_session_meta;
@@ -520,6 +527,498 @@ pub fn render_hwp_to_pdf_default(bytes: &[u8]) -> Result<Vec<u8>, ConsorsOfficeE
         ..PdfRenderOptions::default()
     };
     render_hwp_to_pdf(bytes, &opts, &host_hwp_font_env())
+}
+
+const HWP_PX_TO_PT: f64 = 72.0 / 96.0;
+const MAX_HWP_SCENE_DEPTH: usize = 64;
+
+/// Parses and lays out HWP 5.0 / HWPX bytes into a validated, cross-OS deterministic
+/// [`PageLayerTree`] using bundled OFL font resolution only.
+pub fn hwp_bytes_to_page_layer_tree(
+    bytes: &[u8],
+    document_id: Option<String>,
+) -> Result<PageLayerTree, ConsorsOfficeError> {
+    let paint = layout_hwp_bytes(bytes, RenderProfile::Print)?;
+    hwp_paint_document_to_page_layer_tree(&paint, document_id)
+}
+
+/// Converts a laid-out HWP Paint IR v2 [`PaintDocument`] into a validated [`PageLayerTree`],
+/// converting 96-DPI CSS pixel coordinates to 72-DPI PDF points and resolving all text run font
+/// families via [`FontResolver::deterministic_bundled`].
+pub fn hwp_paint_document_to_page_layer_tree(
+    paint: &PaintDocument,
+    document_id: Option<String>,
+) -> Result<PageLayerTree, ConsorsOfficeError> {
+    if paint.pages.is_empty() {
+        return Err(ConsorsOfficeError::CorruptedContainer(
+            "변환할 한글 페이지가 없습니다.".to_string(),
+        ));
+    }
+    let resolver = FontResolver::deterministic_bundled();
+    let mut pages = Vec::with_capacity(paint.pages.len());
+
+    for (pos, page) in paint.pages.iter().enumerate() {
+        let width_pt = (page.width_px * HWP_PX_TO_PT).clamp(1.0, 14_400.0);
+        let height_pt = (page.height_px * HWP_PX_TO_PT).clamp(1.0, 14_400.0);
+        let page_index = u32::try_from(pos).unwrap_or(u32::MAX);
+        let mut badges: Vec<FontSubstitutionBadge> = Vec::new();
+        let mut layers: Vec<PaintLayer> = Vec::with_capacity(page.tree.planes.len() + 1);
+        layers.push(PaintLayer {
+            kind: PaintLayerKind::Background,
+            ops: vec![PaintOp::FillRect(FillRectOp {
+                anchor: SourceAnchor::new(format!("hwp-p{page_index}-bg"), None),
+                bbox_pt: RectPt::new(0.0, 0.0, width_pt, height_pt),
+                color: ColorRgba::WHITE,
+                corner_radius_pt: 0.0,
+            })],
+        });
+
+        for (plane_idx, plane) in page.tree.planes.iter().enumerate() {
+            let kind = match plane.plane {
+                PaintPlane::MasterBackground => PaintLayerKind::Background,
+                PaintPlane::FlowContent => PaintLayerKind::Body,
+                PaintPlane::FloatOverlay => PaintLayerKind::Float,
+                PaintPlane::PageForeground => PaintLayerKind::Overlay,
+            };
+            let mut ops = Vec::new();
+            let mut clip_depth = 0usize;
+            let mut seq = 0usize;
+            collect_hwp_scene_nodes(
+                &plane.nodes,
+                page_index,
+                plane_idx,
+                &resolver,
+                &mut badges,
+                &mut ops,
+                &mut clip_depth,
+                &mut seq,
+                0,
+            );
+            while clip_depth > 0 {
+                ops.push(PaintOp::ClipPop);
+                clip_depth -= 1;
+            }
+            if !ops.is_empty() {
+                layers.push(PaintLayer { kind, ops });
+            }
+        }
+
+        let font_substitutions = badges.iter().map(FontSubstitution::from).collect();
+        pages.push(PageNode {
+            page_index,
+            width_pt,
+            height_pt,
+            layers,
+            font_substitutions,
+        });
+    }
+
+    let tree = PageLayerTree::new(document_id, pages);
+    tree.validate()?;
+    Ok(tree)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "recursive HWP scene-tree walker tracks page/plane indices, clip balance, and font badges"
+)]
+fn collect_hwp_scene_nodes(
+    nodes: &[SceneNode],
+    page_index: u32,
+    plane_idx: usize,
+    resolver: &FontResolver<crate::font_layer::InstalledFontSet>,
+    badges: &mut Vec<FontSubstitutionBadge>,
+    ops: &mut Vec<PaintOp>,
+    clip_depth: &mut usize,
+    seq: &mut usize,
+    depth: usize,
+) {
+    if depth >= MAX_HWP_SCENE_DEPTH {
+        return;
+    }
+    for node in nodes {
+        match node {
+            SceneNode::Leaf { commands } => {
+                for cmd in commands {
+                    convert_hwp_cmd(
+                        cmd, page_index, plane_idx, resolver, badges, ops, clip_depth, seq,
+                    );
+                }
+            }
+            SceneNode::Group { children } => {
+                collect_hwp_scene_nodes(
+                    children,
+                    page_index,
+                    plane_idx,
+                    resolver,
+                    badges,
+                    ops,
+                    clip_depth,
+                    seq,
+                    depth + 1,
+                );
+            }
+        }
+    }
+}
+
+fn hwp_val_f64(val: &serde_json::Value, key: &str) -> f64 {
+    val.get(key)
+        .and_then(serde_json::Value::as_f64)
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+}
+
+fn hwp_val_color(val: Option<&serde_json::Value>) -> ColorRgba {
+    let ch = |k: &str, default: u64| -> u8 {
+        val.and_then(|c| c.get(k))
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(default)
+            .min(255) as u8
+    };
+    ColorRgba::rgba(ch("r", 0), ch("g", 0), ch("b", 0), ch("a", 255))
+}
+
+fn hwp_brush_color(brush: Option<&serde_json::Value>) -> Option<ColorRgba> {
+    let b = brush?;
+    match b.get("brush").and_then(serde_json::Value::as_str) {
+        Some("solid") => Some(hwp_val_color(b.get("data"))),
+        Some("linearGradient") | Some("radialGradient") => b
+            .get("data")
+            .and_then(|d| d.get("stops"))
+            .and_then(serde_json::Value::as_array)
+            .and_then(|s| s.first())
+            .map(|st| hwp_val_color(st.get("color"))),
+        Some("hatchPattern") => Some(hwp_val_color(b.get("data").and_then(|d| d.get("fg")))),
+        _ => None,
+    }
+}
+
+fn hwp_rect_pt(val: &serde_json::Value) -> RectPt {
+    let x = (hwp_val_f64(val, "x") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+    let y = (hwp_val_f64(val, "y") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+    let w = (hwp_val_f64(val, "width") * HWP_PX_TO_PT).clamp(0.0, 1_000_000.0);
+    let h = (hwp_val_f64(val, "height") * HWP_PX_TO_PT).clamp(0.0, 1_000_000.0);
+    RectPt::new(x, y, w, h)
+}
+
+fn hwp_path_commands(path_val: &serde_json::Value) -> (Vec<PathCommand>, RectPt) {
+    let Some(verbs) = path_val.get("verbs").and_then(serde_json::Value::as_array) else {
+        return (Vec::new(), RectPt::new(0.0, 0.0, 0.0, 0.0));
+    };
+    let mut cmds = Vec::with_capacity(verbs.len().min(16_384));
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    let mut record = |x: f64, y: f64| -> PointPt {
+        let px = (x * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+        let py = (y * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+        min_x = min_x.min(px);
+        min_y = min_y.min(py);
+        max_x = max_x.max(px);
+        max_y = max_y.max(py);
+        PointPt::new(px, py)
+    };
+    for v in verbs.iter().take(16_384) {
+        match v.get("v").and_then(serde_json::Value::as_str) {
+            Some("moveTo") => cmds.push(PathCommand::MoveTo {
+                to: record(hwp_val_f64(v, "x"), hwp_val_f64(v, "y")),
+            }),
+            Some("lineTo") => cmds.push(PathCommand::LineTo {
+                to: record(hwp_val_f64(v, "x"), hwp_val_f64(v, "y")),
+            }),
+            Some("quadTo") => cmds.push(PathCommand::QuadTo {
+                ctrl: record(hwp_val_f64(v, "x1"), hwp_val_f64(v, "y1")),
+                to: record(hwp_val_f64(v, "x"), hwp_val_f64(v, "y")),
+            }),
+            Some("cubicTo") => cmds.push(PathCommand::CubicTo {
+                ctrl1: record(hwp_val_f64(v, "x1"), hwp_val_f64(v, "y1")),
+                ctrl2: record(hwp_val_f64(v, "x2"), hwp_val_f64(v, "y2")),
+                to: record(hwp_val_f64(v, "x"), hwp_val_f64(v, "y")),
+            }),
+            Some("close") => cmds.push(PathCommand::Close),
+            _ => {}
+        }
+    }
+    let bbox = if min_x.is_finite() && min_y.is_finite() {
+        RectPt::new(
+            min_x,
+            min_y,
+            (max_x - min_x).max(0.0),
+            (max_y - min_y).max(0.0),
+        )
+    } else {
+        RectPt::new(0.0, 0.0, 0.0, 0.0)
+    };
+    (cmds, bbox)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "HWP command translator updates page op list, clip stack depth, and font badges"
+)]
+fn convert_hwp_cmd(
+    cmd: &serde_json::Value,
+    page_index: u32,
+    plane_idx: usize,
+    resolver: &FontResolver<crate::font_layer::InstalledFontSet>,
+    badges: &mut Vec<FontSubstitutionBadge>,
+    ops: &mut Vec<PaintOp>,
+    clip_depth: &mut usize,
+    seq: &mut usize,
+) {
+    let Some(tag) = cmd.get("cmd").and_then(serde_json::Value::as_str) else {
+        return;
+    };
+    let next_anchor = |seq: &mut usize| -> SourceAnchor {
+        *seq += 1;
+        SourceAnchor::new(format!("hwp-p{page_index}-l{plane_idx}-op{}", *seq), None)
+    };
+
+    match tag {
+        "fillRect" => {
+            if let (Some(rect), Some(color)) = (cmd.get("rect"), hwp_brush_color(cmd.get("brush")))
+            {
+                ops.push(PaintOp::FillRect(FillRectOp {
+                    anchor: next_anchor(seq),
+                    bbox_pt: hwp_rect_pt(rect),
+                    color,
+                    corner_radius_pt: 0.0,
+                }));
+            }
+        }
+        "strokeRect" => {
+            if let Some(rect) = cmd.get("rect") {
+                let sw = cmd
+                    .get("stroke")
+                    .map(|s| hwp_val_f64(s, "width") * HWP_PX_TO_PT)
+                    .unwrap_or(0.75)
+                    .clamp(0.1, 1000.0);
+                ops.push(PaintOp::StrokeRect(StrokeRectOp {
+                    anchor: next_anchor(seq),
+                    bbox_pt: hwp_rect_pt(rect),
+                    color: hwp_val_color(cmd.get("color")),
+                    stroke_width_pt: sw,
+                }));
+            }
+        }
+        "strokeLine" => {
+            let x1 = (hwp_val_f64(cmd, "x1") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let y1 = (hwp_val_f64(cmd, "y1") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let x2 = (hwp_val_f64(cmd, "x2") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let y2 = (hwp_val_f64(cmd, "y2") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let sw = cmd
+                .get("stroke")
+                .map(|s| hwp_val_f64(s, "width") * HWP_PX_TO_PT)
+                .unwrap_or(0.75)
+                .clamp(0.1, 1000.0);
+            ops.push(PaintOp::Path(PathOp {
+                anchor: next_anchor(seq),
+                bbox_pt: RectPt::new(x1.min(x2), y1.min(y2), (x2 - x1).abs(), (y2 - y1).abs()),
+                commands: vec![
+                    PathCommand::MoveTo {
+                        to: PointPt::new(x1, y1),
+                    },
+                    PathCommand::LineTo {
+                        to: PointPt::new(x2, y2),
+                    },
+                ],
+                fill: None,
+                stroke: Some(StrokeStyle {
+                    color: hwp_val_color(cmd.get("color")),
+                    width_pt: sw,
+                }),
+            }));
+        }
+        "fillPath" => {
+            if let (Some(path_val), Some(color)) =
+                (cmd.get("path"), hwp_brush_color(cmd.get("brush")))
+            {
+                let (commands, bbox_pt) = hwp_path_commands(path_val);
+                if !commands.is_empty() {
+                    ops.push(PaintOp::Path(PathOp {
+                        anchor: next_anchor(seq),
+                        bbox_pt,
+                        commands,
+                        fill: Some(color),
+                        stroke: None,
+                    }));
+                }
+            }
+        }
+        "strokePath" => {
+            if let Some(path_val) = cmd.get("path") {
+                let (commands, bbox_pt) = hwp_path_commands(path_val);
+                let sw = cmd
+                    .get("stroke")
+                    .map(|s| hwp_val_f64(s, "width") * HWP_PX_TO_PT)
+                    .unwrap_or(0.75)
+                    .clamp(0.1, 1000.0);
+                if !commands.is_empty() {
+                    ops.push(PaintOp::Path(PathOp {
+                        anchor: next_anchor(seq),
+                        bbox_pt,
+                        commands,
+                        fill: None,
+                        stroke: Some(StrokeStyle {
+                            color: hwp_val_color(cmd.get("color")),
+                            width_pt: sw,
+                        }),
+                    }));
+                }
+            }
+        }
+        "drawEllipse" => {
+            let cx = (hwp_val_f64(cmd, "cx") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let cy = (hwp_val_f64(cmd, "cy") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let rx = (hwp_val_f64(cmd, "rx") * HWP_PX_TO_PT).clamp(0.5, 100_000.0);
+            let ry = (hwp_val_f64(cmd, "ry") * HWP_PX_TO_PT).clamp(0.5, 100_000.0);
+            let kx = rx * 0.552_284_75;
+            let ky = ry * 0.552_284_75;
+            let fill = hwp_brush_color(cmd.get("fill").filter(|v| !v.is_null()));
+            let stroke = cmd
+                .get("stroke")
+                .and_then(serde_json::Value::as_array)
+                .map(|arr| {
+                    let sw = arr
+                        .first()
+                        .map(|s| hwp_val_f64(s, "width") * HWP_PX_TO_PT)
+                        .unwrap_or(0.75)
+                        .clamp(0.1, 1000.0);
+                    let color = hwp_val_color(arr.get(1));
+                    StrokeStyle {
+                        color,
+                        width_pt: sw,
+                    }
+                });
+            if fill.is_some() || stroke.is_some() {
+                ops.push(PaintOp::Path(PathOp {
+                    anchor: next_anchor(seq),
+                    bbox_pt: RectPt::new(cx - rx, cy - ry, rx * 2.0, ry * 2.0),
+                    commands: vec![
+                        PathCommand::MoveTo {
+                            to: PointPt::new(cx + rx, cy),
+                        },
+                        PathCommand::CubicTo {
+                            ctrl1: PointPt::new(cx + rx, cy + ky),
+                            ctrl2: PointPt::new(cx + kx, cy + ry),
+                            to: PointPt::new(cx, cy + ry),
+                        },
+                        PathCommand::CubicTo {
+                            ctrl1: PointPt::new(cx - kx, cy + ry),
+                            ctrl2: PointPt::new(cx - rx, cy + ky),
+                            to: PointPt::new(cx - rx, cy),
+                        },
+                        PathCommand::CubicTo {
+                            ctrl1: PointPt::new(cx - rx, cy - ky),
+                            ctrl2: PointPt::new(cx - kx, cy - ry),
+                            to: PointPt::new(cx, cy - ry),
+                        },
+                        PathCommand::CubicTo {
+                            ctrl1: PointPt::new(cx + kx, cy - ry),
+                            ctrl2: PointPt::new(cx + rx, cy - ky),
+                            to: PointPt::new(cx + rx, cy),
+                        },
+                        PathCommand::Close,
+                    ],
+                    fill,
+                    stroke,
+                }));
+            }
+        }
+        "drawInlineImage" => {
+            if let Some(rect) = cmd.get("rect") {
+                let bbox_pt = hwp_rect_pt(rect);
+                let opacity = cmd
+                    .get("opacity")
+                    .and_then(serde_json::Value::as_f64)
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(1.0)
+                    .clamp(0.0, 1.0) as f32;
+                let anchor = next_anchor(seq);
+                let resource_id = format!("hwp-img-{}", anchor.source_node_id);
+                ops.push(PaintOp::ImageRef(ImageRefOp {
+                    anchor,
+                    bbox_pt,
+                    resource_id,
+                    natural_width_px: (bbox_pt.width / HWP_PX_TO_PT).round().max(1.0) as u32,
+                    natural_height_px: (bbox_pt.height / HWP_PX_TO_PT).round().max(1.0) as u32,
+                    opacity,
+                }));
+            }
+        }
+        "drawText" => {
+            let text = cmd
+                .get("text")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            if text.is_empty() || text.len() > 60_000 {
+                return;
+            }
+            let x_pt = (hwp_val_f64(cmd, "x") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let baseline_pt =
+                (hwp_val_f64(cmd, "y") * HWP_PX_TO_PT).clamp(-1_000_000.0, 1_000_000.0);
+            let font_size_pt =
+                (hwp_val_f64(cmd, "font_size_px").max(4.0) * HWP_PX_TO_PT).clamp(1.0, 1000.0);
+            let width_pt = (hwp_val_f64(cmd, "width_px") * HWP_PX_TO_PT)
+                .max(text.chars().count() as f64 * font_size_pt * 0.55)
+                .clamp(1.0, 1_000_000.0);
+            let raw_family = cmd
+                .get("font_family")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Noto Serif KR");
+            let resolved = resolver.resolve_and_record(raw_family, badges);
+            let bold = cmd
+                .get("bold")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            let italic = cmd
+                .get("italic")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            ops.push(PaintOp::TextRun(TextRunOp {
+                anchor: next_anchor(seq),
+                bbox_pt: RectPt::new(
+                    x_pt,
+                    (baseline_pt - font_size_pt * 0.85).clamp(-1_000_000.0, 1_000_000.0),
+                    width_pt,
+                    (font_size_pt * 1.15).max(1.0),
+                ),
+                text: text.to_string(),
+                font_family: resolved.resolved,
+                font_size_pt,
+                weight: if bold { 700 } else { 400 },
+                italic,
+                color: hwp_val_color(cmd.get("color")),
+                baseline_y_pt: baseline_pt,
+                width_scale: resolved.width_scale,
+                glyph_advances_pt: Vec::new(),
+            }));
+        }
+        "pushClip" => {
+            if *clip_depth < 60 {
+                if let Some(rect) = cmd
+                    .get("shape")
+                    .filter(|s| s.get("kind").and_then(serde_json::Value::as_str) == Some("rect"))
+                    .and_then(|s| s.get("data"))
+                {
+                    ops.push(PaintOp::ClipPush(ClipPushOp {
+                        anchor: next_anchor(seq),
+                        bbox_pt: hwp_rect_pt(rect),
+                    }));
+                    *clip_depth += 1;
+                }
+            }
+        }
+        "popClip" => {
+            if *clip_depth > 0 {
+                ops.push(PaintOp::ClipPop);
+                *clip_depth -= 1;
+            }
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]

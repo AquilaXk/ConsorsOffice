@@ -9,7 +9,9 @@
 
 use std::collections::BTreeSet;
 
-use crate::font_layer::{FontResolver, FontSubstitutionBadge, InstalledFontSet};
+use crate::font_layer::{
+    FontResolutionMode, FontResolver, FontSubstitutionBadge, InstalledFontSet,
+};
 use crate::paint_ir::{
     ColorRgba, FillRectOp, FontSubstitution, ImageRefOp, PageLayerTree, PageNode, PaintLayer,
     PaintLayerKind, PaintOp, RectPt, SourceAnchor, StrokeRectOp, TextRunOp,
@@ -34,10 +36,25 @@ pub struct DocxRenderOptions {
     /// Host OS installed font family set for Tier 1 font resolution. When empty, Tier 2
     /// metric-compatible bundled families (`Carlito`, `Caladea`, `Noto Sans KR`, etc.) are used.
     pub installed_fonts: InstalledFontSet,
+    /// Font resolution policy (`StandardThreeTier` by default; `DeterministicBundledOnly` ignores
+    /// `installed_fonts` for 100% cross-OS deterministic rendering).
+    pub font_resolution_mode: FontResolutionMode,
     /// Fail-Closed PD-262 container/XML/style bounds.
     pub limits: DocxOssLimits,
     /// Optional document identifier stored on [`PageLayerTree::document_id`].
     pub document_id: Option<String>,
+}
+
+impl DocxRenderOptions {
+    /// Returns options locked to [`FontResolutionMode::DeterministicBundledOnly`] for cross-OS
+    /// parity rendering.
+    #[must_use]
+    pub fn deterministic_bundled() -> Self {
+        Self {
+            font_resolution_mode: FontResolutionMode::DeterministicBundledOnly,
+            ..Self::default()
+        }
+    }
 }
 
 /// Complete output of rendering a DOCX package through the Step 7 open-source backend.
@@ -68,7 +85,10 @@ pub fn render_package_to_page_layer_tree(
     pkg: &DocxOssPackage,
     options: &DocxRenderOptions,
 ) -> Result<DocxRenderResult, ConsorsOfficeError> {
-    let resolver = FontResolver::new(options.installed_fonts.clone());
+    let resolver = FontResolver::with_mode(
+        options.installed_fonts.clone(),
+        options.font_resolution_mode,
+    );
     let mut badges: Vec<FontSubstitutionBadge> = Vec::new();
     let mut layout_engine = DocLayoutEngine::new();
 

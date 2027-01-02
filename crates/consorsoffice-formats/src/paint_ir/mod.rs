@@ -6,7 +6,9 @@
 //! Every drawing and text operation carries a mandatory [`SourceAnchor`] (`source_node_id` +
 //! optional `byte_range`) and bounding box in PDF points ([`RectPt`]).
 
+mod engine_bridge;
 mod ledger;
+pub mod raster;
 mod validate;
 
 use serde::{Deserialize, Serialize};
@@ -14,7 +16,15 @@ use serde::{Deserialize, Serialize};
 use crate::font_layer::{FontResolutionTier, FontSubstitutionBadge};
 use crate::ConsorsOfficeError;
 
+pub use engine_bridge::document_bytes_to_page_layer_tree;
 pub use ledger::{extract_layout_ledger, LayoutLedger, LayoutLedgerRow};
+pub use raster::{
+    render_page_layer_tree_png, render_page_layer_tree_svg,
+    render_page_layer_tree_svg_with_options, render_single_page_png, render_single_page_svg,
+    validate_page_layer_tree, DeterministicRenderOptions, RenderedPagePng, RenderedPageSvg,
+    RenderedTreePng, RenderedTreeSvg, DEFAULT_RENDER_DPI, MAX_RENDER_DIM_PX, MAX_RENDER_DPI,
+    MAX_RENDER_PIXELS, MIN_RENDER_DPI,
+};
 pub use validate::{validate_bounds, PaintIrLimits};
 
 /// Current [`PageLayerTree`] schema version.

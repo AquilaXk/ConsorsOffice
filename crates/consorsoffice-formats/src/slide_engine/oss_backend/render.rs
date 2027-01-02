@@ -13,7 +13,9 @@
 
 use std::collections::HashSet;
 
-use crate::font_layer::{FontResolver, FontSubstitutionBadge, InstalledFontSet};
+use crate::font_layer::{
+    FontResolutionMode, FontResolver, FontSubstitutionBadge, InstalledFontSet,
+};
 use crate::paint_ir::{
     ColorRgba, FillRectOp, FontSubstitution, GroupPushOp, ImageRefOp, PageLayerTree, PageNode,
     PaintLayer, PaintLayerKind, PaintOp, PathCommand, PathOp, PointPt, RectPt, SourceAnchor,
@@ -36,6 +38,9 @@ const MAX_RUN_CHUNK_BYTES: usize = 60_000;
 pub struct SlideRenderOptions {
     pub document_id: Option<String>,
     pub installed_fonts: InstalledFontSet,
+    /// Font resolution policy (`StandardThreeTier` by default; `DeterministicBundledOnly` ignores
+    /// `installed_fonts` for 100% cross-OS deterministic rendering).
+    pub font_resolution_mode: FontResolutionMode,
     /// Number of discrete color bands emitted for a linear gradient fill (`1..=32`).
     pub gradient_bands: usize,
     /// Maximum allowed recursive group depth during rendering (Fail-Closed).
@@ -53,11 +58,24 @@ impl Default for SlideRenderOptions {
         Self {
             document_id: None,
             installed_fonts: InstalledFontSet::new(),
+            font_resolution_mode: FontResolutionMode::StandardThreeTier,
             gradient_bands: 8,
             max_group_depth: MAX_GROUP_NESTING_DEPTH,
             max_table_rows: MAX_TABLE_ROWS,
             max_table_cols: MAX_TABLE_COLS,
             max_table_cells: MAX_TABLE_CELLS,
+        }
+    }
+}
+
+impl SlideRenderOptions {
+    /// Returns options locked to [`FontResolutionMode::DeterministicBundledOnly`] for cross-OS
+    /// parity rendering.
+    #[must_use]
+    pub fn deterministic_bundled() -> Self {
+        Self {
+            font_resolution_mode: FontResolutionMode::DeterministicBundledOnly,
+            ..Self::default()
         }
     }
 }
@@ -139,7 +157,10 @@ pub fn render_presentation_to_page_layer_tree(
         )));
     }
 
-    let font_resolver = FontResolver::new(options.installed_fonts.clone());
+    let font_resolver = FontResolver::with_mode(
+        options.installed_fonts.clone(),
+        options.font_resolution_mode,
+    );
     let ctx = SlideRenderCtx {
         pres,
         font_resolver: &font_resolver,

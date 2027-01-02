@@ -341,6 +341,10 @@ impl ConsorsOfficeIpcRouter {
             return crate::convert_thmx::handle_parse_thmx(&entries)
                 .map(ConvertRequestOutcome::Response);
         }
+        if action == Some("render_engine_page") {
+            return crate::render_engine_ipc::handle_render_engine_page(&entries)
+                .map(ConvertRequestOutcome::Response);
+        }
         if let Some(b64) = Self::optional_json_str(&entries, "sourceBase64")? {
             return Self::handle_source_file_request(&entries, b64, writers)
                 .map(ConvertRequestOutcome::Response);

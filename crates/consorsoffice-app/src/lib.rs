@@ -61,6 +61,7 @@ mod perf_bench_ooxml;
 mod perf_bench_sheet;
 mod pii_identifiers;
 pub mod readback;
+mod render_engine_ipc;
 pub mod ribbon;
 mod ribbon_session;
 mod security_ipc;

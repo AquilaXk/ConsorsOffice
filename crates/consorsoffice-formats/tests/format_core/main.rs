@@ -16,6 +16,7 @@ mod char_advanced_pd372;
 mod char_fx_pd376;
 mod char_open_type_pd376;
 mod crc32_equivalence;
+mod cross_os_render_parity;
 mod decode_budget_ods;
 mod decode_budget_ole2;
 mod decode_budget_xlsx;

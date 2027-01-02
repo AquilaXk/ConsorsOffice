@@ -1568,3 +1568,13 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 ```
+
+## Open-source text shaping and box layout crates (`parley`, `parlance`, `taffy`)
+
+`crates/consorsoffice-formats/src/doc_engine/oss_backend/` depends on three permissive pure-Rust text shaping and box layout crates (zero GPL/AGPL/LGPL/MPL dependencies in the resolved closure checked with `cargo metadata`, all MSRV <= 1.88):
+
+- **`parley` 0.13.0 (`Apache-2.0 OR MIT`)** — Copyright (c) The Parley Authors (Linebender), <https://github.com/linebender/parley>. Used unmodified for Unicode UAX #14 CJK/Latin line breaking, text shaping, and run/line metrics.
+- **`parlance` 0.1.1 (`Apache-2.0 OR MIT`)** — Copyright (c) The Linebender Authors, <https://github.com/linebender/parley>. Pinned at `=0.1.1` for Rust 1.93.1 MSRV compatibility (PD-1215).
+- **`taffy` 0.17.0 (`MIT`)** — Copyright (c) Dioxus Labs and Taffy Contributors, <https://github.com/DioxusLabs/taffy>. Used unmodified (`default-features = false`, features `["std", "block_layout", "flexbox", "grid", "taffy_tree"]`) for document block flow and table cell layout.
+
+Additional transitive permissive crates added to `Cargo.lock` by these three dependencies: `dlib` 0.5.3 (`MIT`), `fontique` 0.13.0 (`Apache-2.0 OR MIT`), `harfrust` 0.15.0 (`MIT`), `icu_locale_fallback` 2.3.0 and `icu_locale_fallback_data` 2.3.0 (`Unicode-3.0`), `icu_segmenter` 2.3.0 and `icu_segmenter_data` 2.3.0 (`Unicode-3.0`), `parley_data` 0.13.0 and `parley_engine` 0.13.0 (`Apache-2.0 OR MIT`), `parley_emoji` 0.13.0 (`MIT`), `roxmltree` 0.21.3 (`MIT OR Apache-2.0`), and `yeslogic-fontconfig-sys` 6.0.2 (`MIT`). No source code from these crates was copied into the repository; their license texts travel in their crates.io packages (MIT and Apache-2.0 texts are reproduced above; Unicode License v3 is cited under "Unicode Unihan data" above).

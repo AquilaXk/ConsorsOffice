@@ -69,6 +69,9 @@ xlsx6 = "0.3.4"
 calamine = { version = "0.41", default-features = false }
 ironcalc_base = { version = "0.10", default-features = false }
 rust_xlsxwriter = { version = "0.109", default-features = false }
+parley = "0.13"
+parlance = "=0.1.1"
+taffy = { version = "0.17", default-features = false, features = ["std", "block_layout", "flexbox", "grid", "taffy_tree"] }
 hayro-syntax = { version = "0.10", default-features = false, features = ["std"] }
 hayro = "0.10"
 serde = { version = "1", features = ["derive"] }

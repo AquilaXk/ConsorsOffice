@@ -45,6 +45,9 @@ xlsx6 = { workspace = true }
 calamine = { workspace = true }
 ironcalc_base = { workspace = true }
 rust_xlsxwriter = { workspace = true }
+parley = { workspace = true }
+parlance = { workspace = true }
+taffy = { workspace = true }
 quick-xml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

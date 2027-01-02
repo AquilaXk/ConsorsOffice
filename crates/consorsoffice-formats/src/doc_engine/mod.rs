@@ -14,6 +14,7 @@ mod docx_read_helpers;
 pub mod docx_write;
 pub(crate) mod docx_write_helpers;
 pub mod odt;
+pub mod oss_backend;
 pub mod pdf;
 pub mod rtf;
 

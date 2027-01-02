@@ -25,6 +25,7 @@ mod doc_generated_blocks_pd451;
 mod doc_image_table_pd251;
 mod doc_korean_defaults_pd307;
 mod doc_notes_track_pd252;
+mod doc_oss_backend;
 mod doc_p15_pd421;
 mod doc_page_look_pd446;
 mod doc_pages_official_pd399;
